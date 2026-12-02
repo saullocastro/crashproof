@@ -337,6 +337,11 @@ class Surface:
         element volume). Use :meth:`shell_stiffness` and :meth:`solid_stiffness`. Default 0.
     name : str, optional
         Label.
+    elements : list of (block, (k,) int array, (k,) int array), optional
+        Elements the segments come from, for the deletion of segments of eroded elements
+        (interface flag ``idel``): ``(block, element indices, segment indices)``, the segment
+        ``seg[i]`` being alive while ``block.active[elem[i]]``. Default ``None``: the segments
+        never die.
 
     Attributes
     ----------
@@ -358,13 +363,37 @@ class Surface:
         Edges of two segments whose normals make an angle larger than ``180 - edge_angle``.
     """
 
-    def __init__(self, segs, thick=0., kseg=0., name=''):
+    def __init__(self, segs, thick=0., kseg=0., name='', elements=None):
         self.segs_np = np.asarray(segs, dtype=np.int64).reshape(-1, 4)
         ns = len(self.segs_np)
         self.thick_np = np.broadcast_to(np.asarray(thick, float), (ns,)).copy()
         self.kseg_np = np.broadcast_to(np.asarray(kseg, float), (ns,)).copy()
         self.name = name
+        self.elements = list(elements) if elements else []
         self.dev = None
+
+    def seg_alive(self):
+        r"""Segments whose element is not eroded, (ns,) bool tensor (all True without
+        :attr:`elements`); after :meth:`setup`"""
+        alive = torch.ones(self.ns, dtype=torch.bool, device=self.dev)
+        for blk, e, s in self.elements:
+            act = getattr(blk, 'active', None)
+            if act is not None:
+                alive[torch.as_tensor(np.asarray(s), device=self.dev)] = \
+                    act[torch.as_tensor(np.asarray(e), device=act.device)].to(self.dev)
+        return alive
+
+    def node_alive(self, alive=None):
+        r"""Nodes of the surface (order of :attr:`nodes`) with at least one alive segment"""
+        alive = self.seg_alive() if alive is None else alive
+        out = torch.zeros(len(self.nodes), dtype=torch.bool, device=self.dev)
+        out[self.nloc[self.segs[alive]].reshape(-1)] = True
+        return out
+
+    def edge_alive(self, alive=None):
+        r"""Edges (order of :attr:`edges`) with at least one alive adjacent segment"""
+        alive = self.seg_alive() if alive is None else alive
+        return alive[self.edge_segs[:, 0]] | alive[self.edge_segs[:, 1].clamp_min(0)]
 
     @staticmethod
     def shell_stiffness(E, t):
@@ -479,6 +508,9 @@ class _Pass:
         self.p0 = torch.zeros(nsec, dtype=dt, device=dev)
         self.off = torch.zeros(nsec, dtype=torch.bool, device=dev)       # deactivated (Inacti 1)
         self.moff = torch.zeros(len(main), dtype=torch.bool, device=dev)  # deactivated main (Inacti 2)
+        self.dsec = torch.zeros(nsec, dtype=torch.bool, device=dev)      # deleted (Idel)
+        self.dmain = torch.zeros(len(main), dtype=torch.bool, device=dev)
+        self.idel_src = None        # (secondary source, main source) for Idel, see _update_deleted
         self.pold = torch.zeros(nsec, dtype=dt, device=dev)
         self.kold = torch.zeros(nsec, dtype=dt, device=dev)
         self.cand = (torch.zeros(0, dtype=torch.long, device=dev),) * 2
@@ -488,7 +520,7 @@ class _Interface:
     r"""Common machinery of :class:`Type7` and :class:`Type25` (broad phase, sums, energies)"""
 
     def _common(self, fric, ifric, C, ifiltr, xfreq, vis_s, stfac, istf, stmin, stmax,
-                rebuild_every, margin, tstart, tstop, name):
+                rebuild_every, margin, tstart, tstop, name, idel=0):
         if ifric not in (0, 1, 4):
             raise NotImplementedError('Ifric = %d (supported: 0 Coulomb, 1 generalised viscous, '
                                       '4 exponential decay)' % ifric)
@@ -516,6 +548,28 @@ class _Interface:
         self.impulse_n = None  # time integral of fn_sum
         self.impulse_t = None
         self.npairs = 0
+        self.idel = abs(int(idel))
+        if self.idel not in (0, 1, 2):
+            raise ValueError('Idel = %d' % idel)
+
+    def _update_deleted(self):
+        r"""Switch off the secondary and main entities of eroded elements (``idel`` 1, 2)
+
+        A segment dies with its element (:attr:`Surface.elements`), a secondary node when none
+        of its segments in the secondary surface is alive, an edge when none of its two
+        segments is alive. For shell surfaces every segment has one element, so ``Idel`` 1
+        (segment removed when all its elements are deleted) and 2 (when one is) coincide.
+        """
+        for p in self.passes:
+            if p.idel_src is None:
+                continue
+            (ks, ss, sidx), (km, mm, midx) = p.idel_src
+            if ss is not None and ss.elements:
+                a = ss.node_alive() if ks == 'node' else ss.edge_alive()
+                p.dsec = ~a[sidx]
+            if mm is not None and mm.elements:
+                a = mm.seg_alive() if km == 'seg' else mm.edge_alive()
+                p.dmain = ~a if midx is None else ~a[midx]
 
     # --- stiffness combination ---
     def _combine(self, km, ks, scale_ks):
@@ -708,7 +762,7 @@ class _Interface:
         g = dict(isec=ip, jm=jm, d=d, n=nrm, nseg=nseg, sdist=(r * nseg).sum(-1), ws=ws, wm=wm,
                  sec_nodes=sec_nodes, main_nodes=main_nodes, gap=gap, r=r, xc=xc, nA=nA,
                  border=border)
-        valid = (d < gap) & ~p.off[ip] & ~p.moff[jm]
+        valid = (d < gap) & ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
         if p.kind == 'ee':
             valid = valid & inner
         g['valid'] = valid
@@ -821,6 +875,8 @@ class _Interface:
                 p.pold.zero_()
             self._assemble(solver, [], dt)
             return
+        if self.idel:
+            self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
         x = solver.X0 + solver.u
@@ -907,6 +963,11 @@ class Type7(_Interface):
         ``2.5 v_max dt rebuild_every``, at least a quarter of the largest gap.
     name : str
         Label.
+    idel : int
+        Deletion of the contact entities of eroded elements (``Idel`` of the card): 0 none
+        (default); 1 or 2 (the sign is ignored) the segments of eroded elements and the
+        secondary nodes without an alive segment are switched off, using the ``elements`` of
+        the :class:`Surface` objects (see :meth:`_Interface._update_deleted`).
 
     Attributes
     ----------
@@ -966,9 +1027,9 @@ class Type7(_Interface):
                  stmin=0., stmax=0., igap=1000, gap_min=0., fscale_gap=1., gap_max=0.,
                  percent_mesh_size=0., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., iform=1,
                  inacti=1000, vis_s=None, vis_f=None, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE7'):
+                 margin=None, name='TYPE7', idel=0):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
-                     stmin, stmax, rebuild_every, margin, tstart, tstop, name)
+                     stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.secondary_np = np.asarray(secondary, dtype=np.int64).reshape(-1)
         self.main_surf = main
         self.sec_surf = secondary_surface
@@ -1002,7 +1063,8 @@ class Type7(_Interface):
                    ifiltr=int(g('Ifiltr', 0)), xfreq=g('Xfreq'), iform=int(g('Iform', 0)),
                    inacti=int(g('Inacti', 0)), vis_s=card.get('VIS_S') or None,
                    vis_f=card.get('VIS_F') or None,
-                   tstart=g('Tstart'), tstop=g('Tstop'), name=card.get('title', 'TYPE7'), **kw)
+                   tstart=g('Tstart'), tstop=g('Tstop'), name=card.get('title', 'TYPE7'),
+                   **dict(dict(idel=int(g('Idel', 0))), **kw))
 
     def setup(self, solver):
         r"""Build the device data, the gaps and the initial penetrations"""
@@ -1034,6 +1096,8 @@ class Type7(_Interface):
             else:
                 self.gap_min = 0.1 * lmin
         p = _Pass('ns', sec, ms.segs, gs, gm, ks, ms.kseg, False, sec_area=area)
+        p.idel_src = (('node', self.sec_surf, loc if self.sec_surf is not None else None),
+                      ('seg', ms, None))
         p.lms, p.lmm = lms, ms.lmin_seg
         gmax = self.gap_min if self.igap in (0, 1000) else max(
             self.gap_min, float(gs.max()) + float(gm.max()) if nsn and ms.ns else 0.)
@@ -1209,7 +1273,8 @@ class Type25(_Interface):
     penetration_jump : bool
         Limit the stiffness when the penetration grows faster than the closing velocity allows
         (a node found deep in a segment after a change of segment), see Notes. Default True.
-    tstart, tstop, rebuild_every, margin, name : as :class:`Type7`
+    tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
+        switches off the edges whose two segments are deleted)
 
     Notes
     -----
@@ -1268,9 +1333,9 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25'):
+                 margin=None, name='TYPE25', idel=0):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
-                     stmin, stmax, rebuild_every, margin, tstart, tstop, name)
+                     stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.surf1, self.surf2 = surf1, surf2
         self.stfac_mdt = float(stfac_mdt) if stfac_mdt else 0.1
         if igap not in (0, 1):
@@ -1301,7 +1366,7 @@ class Type25(_Interface):
                    C=[g('C%d' % i) for i in range(1, 7)], ifiltr=int(g('Ifiltr', 0)),
                    xfreq=g('Xfreq'), inacti=int(g('Inacti', 0)), vis_s=card.get('VIS_S') or None,
                    ishape=int(g('Ishape', 0)), tstart=g('Tstart'), tstop=g('Tstop'),
-                   name=card.get('title', 'TYPE25'), **kw)
+                   name=card.get('title', 'TYPE25'), **dict(dict(idel=int(g('Idel', 0))), **kw))
 
     def _node_gap(self, s):
         gs = self.gap_scale * s.gs_node
@@ -1338,6 +1403,7 @@ class Type25(_Interface):
             gm = (self.gap_scale * 0.5 * mm.thick).clamp_max(self.gap_max_m)
             ks = ss.ks_node
             p = _Pass('ns', ss.nodes, mm.segs, gs, gm, ks, mm.kseg, self_c, sec_area=ss.area_node)
+            p.idel_src = (('node', ss, slice(None)), ('seg', mm, None))
             p.gmax = p.gmax_pair = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
             p.solid = mm.thick <= 0
             p.seg_edge_free = mm.seg_edge_free
@@ -1361,6 +1427,7 @@ class Type25(_Interface):
                 ge_m = (self.gap_scale * sb.edge_ge[ie_m]).clamp_max(self.gap_max_m)
                 p = _Pass('ee', sa.edges[ie_s], sb.edges[ie_m], ge_s, ge_m, sa.edge_k[ie_s],
                           sb.edge_k[ie_m], self_c)
+                p.idel_src = (('edge', sa, ie_s), ('edge', sb, ie_m))
                 p.gmax = p.gmax_pair = (float(ge_s.max()) if len(ie_s) else 0.) + \
                     (float(ge_m.max()) if len(ie_m) else 0.)
                 p.main_free = sb.edge_free[ie_m]
@@ -1406,7 +1473,7 @@ class Type25(_Interface):
             # one-sided solid faces
             depth = p.depth[jm]
             ssd = torch.where(sd >= 0, d, -d)
-            v_sol = (ssd < gap) & (ssd > -depth) & ~p.off[ip]
+            v_sol = (ssd < gap) & (ssd > -depth) & ~p.off[ip] & ~p.dsec[ip] & ~p.dmain[jm]
             pen = torch.where(solid, gap - ssd, pen)
             n = torch.where((solid & (ssd <= 0))[:, None], nseg, n)
             valid = torch.where(solid, v_sol, valid)

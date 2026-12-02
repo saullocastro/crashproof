@@ -1,0 +1,522 @@
+r"""Run an OpenRadioss deck with :class:`fextorch.explicit.solver.CrashSolver` and write its time
+histories in the column layout of OpenRadioss ``th_to_csv``.
+
+The model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss`. The CSV has the
+columns that ``th_to_csv`` writes for the ``T01`` file of the same deck (latest-20260615): the
+time, the 22 global variables, then the ``/TH`` groups ordered by type (``PART``, ``INTER``,
+``RWALL``, ``SECTIO``, ``ACCEL``, ``BRIC``, ``NODE``, ``SHEL``, ``SH3N``, ``RBODY``; the order of
+``SECTIO``, ``ACCEL`` and ``BRIC`` among themselves is assumed) and within a type in the order of
+the deck, with the same header strings, so that the files can be compared column by column.
+Groups or variables that are not computed are written as ``nan`` (shell and brick stresses,
+sections, accelerometers, part eroded mass, ...).
+
+Variables (OpenRadioss names, values of fextorch; impulses are time integrals of forces):
+
+- global: INTERNAL ENERGY (``ALLIE - ALLHG``: OpenRadioss excludes the hourglass energy),
+  KINETIC ENERGY (translational) and ROTATION ENERGY (nodal rotations and rigid-body
+  rotation), X/Y/Z-MOMENTUM, MASS (incl. rigid-body card masses and added masses), TIME STEP
+  (last increment), EXTERNAL WORK (``ALLWK``, incl. the rigid-wall work), CONTACT ENERGY
+  (elastic + friction), HOURGLASS ENERGY, ELASTIC, FRICTIONAL and DAMPING CONTACT ENERGY,
+  PLASTIC WORK (energy dissipated by the materials), ADDED MASS and PERCENTAGE ADDED MASS
+  (conventional mass scaling), the others 0;
+- ``/TH/PART``: IE (without hourglass), KE (translational), XMOM, YMOM, ZMOM, MASS, HE, ERODED
+  (nan), HEAT (0), from the part's own block masses;
+- ``/TH/NODE``: DX DY DZ, VX VY VZ, AX AY AZ, VRX VRY VRZ, ARX ARY ARZ, X Y Z (``DEF`` = D, V
+  in this order, checked on runs); a group with REAC, REACX..., DR... is supported when it
+  holds only one such triple; REACX... and REACXX... are the impulses (time integrals) of the reactions
+  plus the applied loads of the node, as OpenRadioss writes them; at rigid-body slaves without rotational dofs VR, AR,
+  DR are those of the master (what OpenRadioss writes);
+- ``/TH/RBODY``: FX FY FZ, MX MY MZ (impulses of the sum of the forces on the body and of
+  their moment about its centre) and RX RY RZ (sum of ``w dt`` of the master) = ``DEF``;
+- ``/TH/RWALL``: FNX FNY FNZ, FTX FTY FTZ (normal and tangential impulses on the wall) =
+  ``DEF``; OpenRadioss writes at time ``t^n`` the impulse including the wall action that starts
+  the next increment, so these columns are taken one increment later;
+- ``/TH/INTER``: FNX FNY FNZ, FTX FTY FTZ impulses = ``DEF``; sign: TYPE7 main side (the
+  negative of the secondary side), TYPE25 normal on the secondary side and tangential on the
+  main side (signs found on the reruns of ``verif/crash/contact``).
+
+Rows: time 0, then the first increment at or after every multiple of the ``/TFILE`` interval
+(the rule of OpenRadioss). Velocities: half-step ``v^{n-1/2}`` (``--velocity half``, default;
+what OpenRadioss writes outside rigid-wall impacts) or full-step ``v^{n-1/2} + dt/2 a^n``
+(``--velocity full``). Kinetic energies and momenta use the full-step velocity.
+
+Usage::
+
+    ~/bin/pyfex verif/crash/run_rad.py NAME_0000.rad [NAME_0001.rad] [-o OUT.csv]
+        [--device cpu|cuda] [--velocity half|full] [--compare NAMET01.csv] [--no-strict]
+
+Default output: ``NAMET01_fextorch.csv`` next to the starter deck. ``--compare`` prints, per
+column of the OpenRadioss CSV, ``max |ours - OR| / max |OR|`` over the OpenRadioss rows (ours
+interpolated linearly in time).
+"""
+import argparse
+import csv
+import math
+import os
+import sys
+import time
+import warnings
+
+import numpy as np
+import torch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
+from fextorch.explicit.solver import CrashSolver  # noqa: E402
+
+GLOBAL = ['INTERNAL ENERGY', 'KINETIC ENERGY', 'X-MOMENTUM', 'Y-MOMENTUM', 'Z-MOMENTUM', 'MASS',
+          'TIME STEP', 'ROTATION ENERGY', 'EXTERNAL WORK', 'SPRING ENERGY', 'CONTACT ENERGY',
+          'HOURGLASS ENERGY', 'ELASTIC CONTACT ENERGY', 'FRICTIONAL CONTACT ENERGY',
+          'DAMPING CONTACT ENERGY ', 'PLASTIC WORK', 'ADDED MASS', 'PERCENTAGE ADDED MASS',
+          'INLET MASS', 'OUTLET MASS', 'INLET ENERGY', 'OUTLET ENERGY']
+TYPE_ORDER = ['PART', 'INTER', 'RWALL', 'SECTIO', 'ACCEL', 'BRIC', 'NODE', 'SHEL', 'SH3N', 'RBODY']
+_ALIAS = {'SHELL': 'SHEL', 'BRICK': 'BRIC', 'SECT': 'SECTIO', 'SH3': 'SH3N', 'INTERF': 'INTER'}
+PART_VARS = ['IE', 'KE', 'XMOM', 'YMOM', 'ZMOM', 'MASS', 'HE', 'ERODED', 'HEAT']
+NODE_ORDER = ['DX', 'DY', 'DZ', 'VX', 'VY', 'VZ', 'AX', 'AY', 'AZ', 'VRX', 'VRY', 'VRZ', 'ARX', 'ARY',
+              'ARZ', 'X', 'Y', 'Z']
+NODE_GROUPS = {'DEF': ['DX', 'DY', 'DZ', 'VX', 'VY', 'VZ'], 'D': ['DX', 'DY', 'DZ'],
+               'V': ['VX', 'VY', 'VZ'], 'A': ['AX', 'AY', 'AZ'], 'VR': ['VRX', 'VRY', 'VRZ'],
+               'AR': ['ARX', 'ARY', 'ARZ'], 'XYZ': ['X', 'Y', 'Z'], 'DR': ['DRX', 'DRY', 'DRZ'],
+               'REAC': ['REACX', 'REACY', 'REACZ'], 'REACM': ['REACXX', 'REACYY', 'REACZZ']}
+# triples whose position among the other node variables is not known: alone in a group only
+NODE_SOLO = [['DRX', 'DRY', 'DRZ'], ['REACX', 'REACY', 'REACZ'], ['REACXX', 'REACYY', 'REACZZ']]
+RBODY_ORDER = ['FX', 'FY', 'FZ', 'MX', 'MY', 'MZ', 'RX', 'RY', 'RZ']
+FORCE6 = ['FNX', 'FNY', 'FNZ', 'FTX', 'FTY', 'FTZ']
+# number of DEF variables of the groups written as nan
+NAN_DEF = {'SHEL': 11, 'SH3N': 11, 'SECTIO': 9, 'ACCEL': 3, 'BRIC': 11}
+# element variable names that give several columns (found on runs)
+NAN_MULTI = {('SHEL', 'PLAS'): 2, ('SH3N', 'PLAS'): 2}
+
+
+def _hdr(title, oid, name, k):
+    return '%-40s %s %-40s var %d' % (title, oid, name, k)
+
+
+def _expand_node(vs):
+    out = []
+    for v in vs:
+        v = v.upper()
+        out += NODE_GROUPS.get(v, [v])
+    out = list(dict.fromkeys(out))
+    for trip in NODE_SOLO:
+        if any(v in trip for v in out):
+            if sorted(out) != sorted(trip):
+                return None
+            return trip
+    if any(v not in NODE_ORDER for v in out):
+        return None
+    return [v for v in NODE_ORDER if v in out]
+
+
+class THWriter:
+    r"""Columns and rows of the OpenRadioss-like time history of a model built from a deck
+
+    Parameters
+    ----------
+    model : CrashModel
+        Built by :func:`~fextorch.explicit.from_radioss.model_from_radioss`.
+    solver : CrashSolver
+        Its solver (after construction, before the first increment).
+    velocity : str
+        ``'half'`` or ``'full'``, see the module docstring.
+
+    Attributes
+    ----------
+    header : list of str
+        Column titles, as ``th_to_csv``.
+    rows : list of list of float
+    """
+
+    def __init__(self, model, solver, velocity='half'):
+        self.m, self.s, self.velocity = model, solver, velocity
+        info = model.radioss
+        self.info = info
+        deck = info.deck
+        s = solver
+        self.dev = s.dev
+        self.header = ['time'] + GLOBAL
+        self.kinds = [('TIME', 'time')] + [('GLOBAL', g.strip()) for g in GLOBAL]
+        self._typ = ''
+        self.getters = []           # (ncol, function() -> list of floats, lagged)
+        self.skipped = []
+        # rigid-body nodes, impulses
+        self.rb_imp = {rid: [np.zeros(3), np.zeros(3)] for rid in info.rbodies}
+        self.slave_rb = {int(n): rb for rb in info.rbodies.values() for n in rb.slaves}
+        self.masters = {rb.master for rb in info.rbodies.values()}
+        self.imp_rf = torch.zeros_like(s.u)
+        self.imp_rm = torch.zeros_like(s.u)
+        # unscaled mass for the added mass
+        self.m_unscaled = None
+        if model.dt_min_target:
+            m0 = torch.zeros_like(s.mass)
+            for b in model.blocks:
+                m0 += b.masses(torch.ones_like(b.stable_dt()))[0]
+            if model.added_mass is not None:
+                m0 += torch.as_tensor(model.added_mass, dtype=s.dtype, device=s.dev)
+            self.m_unscaled = float(m0.sum())
+        # part masses (with the mass scaling of the solver)
+        target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
+        self.part_mass = {}
+        for pid, b in info.parts.items():
+            d = b.stable_dt()
+            sc = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
+            self.part_mass[pid] = b.masses(sc)[0]
+        groups = []
+        for g in info.th:
+            typ = g['keyword'].split('/')[2].upper() if g['keyword'].count('/') >= 2 else ''
+            typ = _ALIAS.get(typ, typ)
+            groups.append((typ, g))
+        unknown = [t for t, _ in groups if t not in TYPE_ORDER]
+        for t in sorted(set(unknown)):
+            warnings.warn('/TH/%s: group type not written (position unknown)' % t)
+            self.skipped.append('/TH/%s' % t)
+        for typ in TYPE_ORDER:
+            for t, g in groups:
+                if t == typ:
+                    self._group(typ, g)
+
+    # ------------------------------------------------------------------------------------------
+    def _ids(self, g, per_line=False):
+        out = []
+        for line in g['lines']:
+            if per_line:
+                f = line[:10].strip()
+                if f.lstrip('-').isdigit():
+                    out.append((int(f), int(line[10:20].strip() or 0), line[20:].strip()))
+            else:
+                for k in range(0, len(line), 10):
+                    f = line[k:k + 10].strip()
+                    if f.lstrip('-').isdigit() and int(f) > 0:
+                        out.append(int(f))
+        return out
+
+    def _add(self, titles, fn, lag=False, kinds=None):
+        self.header += titles
+        self.kinds += kinds if kinds is not None else [(self._typ, '')] * len(titles)
+        self.getters.append((len(titles), fn, lag))
+
+    def _nan(self, titles):
+        self._add(titles, lambda n=len(titles): [math.nan] * n)
+
+    def _group(self, typ, g):
+        deck, info, s = self.info.deck, self.info, self.s
+        self._typ = typ
+        vars_ = [v.upper() for v in g['variables']] or ['DEF']
+        title = g['title']
+        if typ == 'PART':
+            pv = []
+            for v in vars_:
+                pv += PART_VARS if v in ('DEF', 'ALL') else [v]
+            pv = [v for v in PART_VARS if v in pv]
+            for pid in self._ids(g):
+                if pid not in deck.parts:
+                    continue
+                ptitle = deck.parts[pid]['title']
+                self._add(['%-40s  %s ' % (ptitle, v) for v in pv],
+                          lambda pid=pid, pv=pv: self._part(pid, pv), kinds=[('PART', v) for v in pv])
+            return
+        if typ == 'NODE':
+            nv = _expand_node(vars_)
+            for nid, skew, name in self._ids(g, per_line=True):
+                k0 = len(self.header)
+                if nv is None:
+                    n = None
+                    self.skipped.append('/TH/NODE/%d variables %s' % (g['id'], vars_))
+                    warnings.warn('/TH/NODE/%d: variables %s not written' % (g['id'], vars_))
+                    return
+                titles = [_hdr(title, nid, name, k0 + j) for j in range(len(nv))]
+                if skew:
+                    self.skipped.append('/TH/NODE/%d node %d with skew' % (g['id'], nid))
+                    self._nan(titles)
+                    continue
+                i = int(deck.node_index([nid])[0])
+                self._add(titles, lambda i=i, nv=nv: self._node(i, nv),
+                          kinds=[('NODE', v) for v in nv])
+            return
+        if typ == 'RBODY':
+            rv = [v for v in RBODY_ORDER if v in sum([RBODY_ORDER if v in ('DEF', 'ALL') else [v]
+                                                      for v in vars_], [])]
+            ok = len(rv) == len([v for v in vars_ if v not in ('DEF',)]) or vars_ == ['DEF']
+            for rid in self._ids(g):
+                rb = info.rbodies.get(rid)
+                k0 = len(self.header)
+                name = deck.rbodies[rid]['title'] if rid in deck.rbodies else ''
+                n = len(rv) if ok else 0
+                titles = [_hdr(title, rid, name, k0 + j) for j in range(n)]
+                if rb is None or not ok:
+                    self.skipped.append('/TH/RBODY/%d' % g['id'])
+                    if ok:
+                        self._nan(titles)
+                    continue
+                self._add(titles, lambda rid=rid, rv=rv: self._rbody(rid, rv),
+                          kinds=[('RBODY', v) for v in rv])
+            return
+        if typ in ('RWALL', 'INTER'):
+            if vars_ != ['DEF']:
+                fv = [v for v in FORCE6 if v in vars_]
+                if len(fv) != len(vars_):
+                    self.skipped.append('/TH/%s/%d variables %s' % (typ, g['id'], vars_))
+                    warnings.warn('/TH/%s/%d: variables %s not written' % (typ, g['id'], vars_))
+                    return
+            else:
+                fv = FORCE6
+            for oid in self._ids(g):
+                k0 = len(self.header)
+                if typ == 'RWALL':
+                    obj = info.walls.get(oid)
+                    name = obj.name if obj is not None else ''
+                else:
+                    obj = info.interfaces.get(oid)
+                    name = deck.interfaces[oid]['title'] if oid in deck.interfaces else ''
+                titles = [_hdr(title, oid, name, k0 + j) for j in range(len(fv))]
+                if obj is None:
+                    self._nan(titles)
+                    continue
+                kd = [(typ, v) for v in fv]
+                if typ == 'RWALL':
+                    self._add(titles, lambda w=obj, fv=fv: self._wall(w, fv), lag=True, kinds=kd)
+                else:
+                    self._add(titles, lambda c=obj, i=oid, fv=fv: self._inter(c, i, fv), kinds=kd)
+            return
+        # groups written as nan
+        # explicit lists of element variables: one column per name (names that stand for
+        # several variables, DEF and ALL, only alone)
+        n = NAN_DEF.get(typ) if vars_ == ['DEF'] else \
+            (sum(NAN_MULTI.get((typ, v), 1) for v in vars_)
+             if typ in ('SHEL', 'SH3N', 'BRIC') and 'ALL' not in vars_ and 'DEF' not in vars_
+             else None)
+        if n is None:
+            self.skipped.append('/TH/%s/%d (column count unknown)' % (typ, g['id']))
+            warnings.warn('/TH/%s/%d: not written (column count unknown)' % (typ, g['id']))
+            return
+        per_line = typ in ('BRIC', 'SHEL', 'SH3N')
+        titles = {}
+        if not per_line:
+            from fextorch.explicit.admas import unknown_blocks
+            kw = {'SECTIO': '/SECT', 'ACCEL': '/ACCEL'}.get(typ)
+            for parts, lines in (unknown_blocks(deck, kw) if kw else []):
+                if parts[-1].isdigit() and lines:
+                    titles[int(parts[-1])] = lines[0].strip()
+        for it in self._ids(g, per_line=per_line):
+            oid, name = (it[0], it[2]) if per_line else (it, titles.get(it, ''))
+            k0 = len(self.header)
+            self._nan([_hdr(title, oid, name, k0 + j) for j in range(n)])
+
+    # ------------------------------------------------------------------------------------------
+    def _vfull(self):
+        s = self.s
+        return s.v + 0.5 * s.dt_prev * s.a if s.inc else s.v
+
+    def _part(self, pid, pv):
+        b = self.info.parts[pid]
+        m = self.part_mass[pid]
+        v = self._vfull()
+        ie = float(b.eint.sum()) - float(getattr(b, 'ehg', torch.zeros(1)).sum())
+        he = float(getattr(b, 'ehg', torch.zeros(1)).sum())
+        mom = (m[:, None] * v).sum(0)
+        val = dict(IE=ie, KE=0.5 * float((m[:, None] * v * v).sum()), XMOM=float(mom[0]),
+                   YMOM=float(mom[1]), ZMOM=float(mom[2]), MASS=float(m.sum()), HE=he,
+                   ERODED=math.nan, HEAT=0.)
+        return [val[k] for k in pv]
+
+    def _node(self, i, nv):
+        s = self.s
+        v = s.v if self.velocity == 'half' else self._vfull()
+        src = {'D': s.u, 'V': v, 'A': s.a, 'VR': s.w, 'AR': s.wdot, 'DR': s.th,
+               'REAC': self.imp_rf, 'REACM': self.imp_rm}
+        rb = self.slave_rb.get(i)
+        if rb is not None and not bool(s.rot[i]):
+            # OpenRadioss writes the body's angular velocity and acceleration at the slaves
+            # without rotational dofs (fextorch keeps them zero there)
+            m = rb.master
+            src['VR'], src['AR'], src['DR'] = (z[m].expand(s.nn, 3) for z in (s.w, s.wdot, s.th))
+        out = []
+        rigid0 = s.inc == 0 and (i in self.slave_rb or i in self.masters)
+        for name in nv:
+            if rigid0 and name[0] == 'A':
+                out.append(math.nan)      # accelerations of rigid bodies at t = 0: not computed
+            elif name in ('X', 'Y', 'Z'):
+                out.append(float(s.X0[i, 'XYZ'.index(name)] + s.u[i, 'XYZ'.index(name)]))
+            elif name.startswith('REAC'):
+                k = 'REACM' if len(name) == 6 else 'REAC'
+                out.append(float(src[k][i, 'XYZ'.index(name[-1])]))
+            else:
+                out.append(float(src[name[:-1]][i, 'XYZ'.index(name[-1])]))
+        return out
+
+    def _rbody(self, rid, rv):
+        rb = self.info.rbodies[rid]
+        F, M = self.rb_imp[rid]
+        th = self.s.th[rb.master].detach().cpu().numpy()
+        val = dict(FX=F[0], FY=F[1], FZ=F[2], MX=M[0], MY=M[1], MZ=M[2], RX=th[0], RY=th[1],
+                   RZ=th[2])
+        return [float(val[k]) for k in rv]
+
+    def _wall(self, w, fv):
+        h = w.history()
+        x = np.concatenate([h['IN'], h['IT']])
+        return [float(x[FORCE6.index(k)]) for k in fv]
+
+    def _inter(self, c, iid, fv):
+        h = c.history()
+        sn, st = (-1., -1.) if self.info.inter_type[iid] == 'TYPE7' else (1., -1.)
+        x = [sn * h['imp_n' + a] for a in 'xyz'] + [st * h['imp_t' + a] for a in 'xyz']
+        return [float(x[FORCE6.index(k)]) for k in fv]
+
+    def _global(self):
+        s, m = self.s, self.m
+        E = s.E
+        vf = self._vfull()
+        wf = s.w + 0.5 * s.dt_prev * s.wdot if s.inc else s.w
+        k = s.ke_mask
+        ket = 0.5 * float((s.mass[k, None] * vf[k] ** 2).sum())
+        ker = 0.5 * float((s.Ir[k, None] * wf[k] ** 2).sum())
+        mom = (s.mass[k, None] * vf[k]).sum(0).detach().cpu().numpy()
+        mass = float(s.mass[k].sum())
+        for rb in m.rigid:
+            V = (rb.V + 0.5 * s.dt_prev * rb.A) if s.inc else rb.V
+            kt = 0.5 * rb.M * float(V @ V)
+            ket += kt
+            ker += rb.ke - kt
+            mom = mom + rb.M * V.detach().cpu().numpy()
+            mass += rb.M
+        ect = sum(c.energy - c.edamp for c in m.contacts)
+        eel = sum(c.eelastic for c in m.contacts)
+        efr = sum(c.efric for c in m.contacts)
+        eda = sum(c.edamp for c in m.contacts)
+        pw = sum(float(b.edis.sum()) for b in m.blocks if hasattr(b, 'edis'))
+        added = float(s.mass.sum()) - self.m_unscaled if self.m_unscaled is not None else 0.
+        tot = float(s.mass.sum())
+        return [E['ALLIE'] - E['ALLHG'], ket, mom[0], mom[1], mom[2], mass,
+                s.dt_prev if s.inc else s.dt, ker, E['ALLWK'], 0., ect, E['ALLHG'], eel, efr, eda,
+                pw, added, 100. * added / tot if tot else 0., 0., 0., 0., 0.]
+
+    # ------------------------------------------------------------------------------------------
+    def after_step(self, dt):
+        r"""Update the impulses of the reactions and rigid bodies (call after every increment)"""
+        self.imp_rf += dt * (self.s.rf + self.s.fext)
+        self.imp_rm += dt * (self.s.rm + self.s.mext)
+        for rid, (F, M) in self.rb_imp.items():
+            rb = self.info.rbodies[rid]
+            F += dt * rb.F.detach().cpu().numpy()
+            M += dt * rb.Mc.detach().cpu().numpy()
+
+    def row(self):
+        r"""Values of the current state: (row, lagged column positions)"""
+        r = [self.s.t] + self._global()
+        lag = []
+        for n, fn, lg in self.getters:
+            if lg:
+                lag.append((len(r), n, fn))
+            r += fn()
+        return r, lag
+
+
+def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=True, verbose=True,
+        model=None):
+    r"""Run a deck and write the CSV; return ``(header, rows, solver)``"""
+    if model is None:
+        model = model_from_radioss(starter, engine, strict=strict)
+    info = model.radioss
+    t0 = time.time()
+    s = CrashSolver(model, device=device)
+    w = THWriter(model, s, velocity)
+    s.th_writer = w
+    dth = info.tfile
+    rows = []
+    pending = []
+    r, lag = w.row()
+    rows.append(r)
+    pending = lag
+    nxt = dth if dth > 0 else math.inf
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        w.after_step(s.dt_prev)
+        for pos, n, fn in pending:
+            rows[-1][pos:pos + n] = fn()
+        pending = []
+        if s.t >= nxt:
+            r, pending = w.row()
+            rows.append(r)
+            while nxt <= s.t:
+                nxt += dth
+    if verbose:
+        print('%s: %d increments, t = %g, %.1f s; %d columns, %d rows'
+              % (os.path.basename(os.fspath(starter)), s.inc, s.t, time.time() - t0,
+                 len(w.header), len(rows)))
+        for k in w.skipped:
+            print('  not written:', k)
+    if out:
+        with open(out, 'w', newline='') as f:
+            cw = csv.writer(f, quoting=csv.QUOTE_NONNUMERIC)
+            cw.writerow(w.header)
+            for r in rows:
+                cw.writerow([float('%.10e' % x) for x in r])
+    return w.header, rows, s
+
+
+def read_csv(fn):
+    r"""Header and data array of a ``th_to_csv`` file (or of ours)"""
+    with open(fn) as f:
+        rows = list(csv.reader(f))
+    head = [h.strip() for h in rows[0]]
+    while head and not head[-1]:
+        head.pop()
+    data = np.array([[float(x) for x in r[:len(head)]] for r in rows[1:] if r], float)
+    return head, data
+
+
+def compare(or_csv, fx_csv, tmin=0., quiet=False):
+    r"""Per column ``max |FX - OR| / max |OR|`` (ours interpolated at the OpenRadioss times)
+
+    Returns
+    -------
+    list of (column index, header, rel. difference, max |OR|)
+    """
+    ho, do = read_csv(or_csv) if isinstance(or_csv, str) else or_csv
+    hf, df = read_csv(fx_csv) if isinstance(fx_csv, str) else fx_csv
+    if len(ho) != len(hf):
+        raise ValueError('different numbers of columns: %d (OpenRadioss) and %d' % (len(ho), len(hf)))
+    bad = [i for i in range(len(ho)) if ho[i].strip() != hf[i].strip()]
+    if bad and not quiet:
+        print('warning: %d column titles differ, first: %r / %r' % (len(bad), ho[bad[0]], hf[bad[0]]))
+    t = do[:, 0]
+    sel = t >= tmin
+    out = []
+    for j in range(1, len(ho)):
+        y = np.interp(t, df[:, 0], df[:, j])
+        if np.all(np.isnan(df[:, j])):
+            continue
+        sc = np.nanmax(np.abs(do[sel, j])) if sel.any() else 0.
+        d = np.nanmax(np.abs(y[sel] - do[sel, j])) if sel.any() else 0.
+        out.append((j, ho[j], d / sc if sc > 0 else d, sc))
+    if not quiet:
+        for j, h, r, sc in out:
+            print('%4d %-60s %10.3e  (max |OR| %.4e)' % (j, h.strip()[:60], r, sc))
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('starter')
+    ap.add_argument('engine', nargs='?')
+    ap.add_argument('-o', '--out')
+    ap.add_argument('--device', default='cpu')
+    ap.add_argument('--velocity', default='half', choices=('half', 'full'))
+    ap.add_argument('--compare')
+    ap.add_argument('--no-strict', action='store_true')
+    a = ap.parse_args(argv)
+    out = a.out
+    if out is None:
+        base = os.fspath(a.starter)
+        base = base[:-len('_0000.rad')] if base.endswith('_0000.rad') else os.path.splitext(base)[0]
+        out = base + 'T01_fextorch.csv'
+    run(a.starter, a.engine, out, device=a.device, velocity=a.velocity, strict=not a.no_strict)
+    print('written', out)
+    if a.compare:
+        compare(a.compare, out)
+
+
+if __name__ == '__main__':
+    main()
