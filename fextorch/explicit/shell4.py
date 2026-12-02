@@ -6,9 +6,11 @@ Four-node shell with one in-plane point (:mod:`fextorch.explicit.shell4`)
 (:class:`fextorch.explicit.solver.CrashSolver`): four-node shells with one in-plane integration
 point, ``N`` points through the thickness, corotational kinematics of Belytschko, Lin and Tsay
 (1984), rotations at the nodes and the hourglass control of the OpenRadioss ``Ishell = 1`` and
-``Ishell = 4`` shells. The materials of its integration points are those of
-:mod:`fextorch.explicit.plane_stress` (re-exported here: :class:`ElasticPlaneStress`). Vectorised over the elements in torch (``float64``, CPU or CUDA); the
-reference of the fused kernels written later.
+``Ishell = 4`` shells. :class:`ShellQEPH` is the one-point shell with the physical hourglass
+stabilisation of Zeng and Combescure (1998), the OpenRadioss ``Ishell = 24`` (QEPH). The
+materials of the integration points are those of :mod:`fextorch.explicit.plane_stress`
+(re-exported here: :class:`ElasticPlaneStress`). Vectorised over the elements in torch
+(``float64``, CPU or CUDA); the reference of the fused kernels written later.
 
 Units are those of the model (e.g. kg, mm, ms with forces in kN and stresses in GPa).
 """
@@ -21,7 +23,7 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 
-__all__ = ['Shell4', 'thickness_rule', 'ElasticPlaneStress']
+__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'ElasticPlaneStress']
 
 
 # ---------------------------------------------------------------------------------------------
@@ -96,7 +98,8 @@ class Shell4:
         Default 5.
     ishell : int
         1 or 4, the OpenRadioss formulation flag of ``/PROP/SHELL`` reproduced: 1 (flat
-        kinematics), 4 (with the correction for warped elements). Default 1.
+        kinematics), 4 (with the correction for warped elements). Default 1. ``Ishell = 24``
+        is :class:`ShellQEPH`.
     hm, hf, hr : float
         Hourglass coefficients of the membrane, out-of-plane and rotational modes (``/PROP/SHELL``
         defaults 0.01).
@@ -264,7 +267,8 @@ class Shell4:
     `L_c = \max(A / \max(d_{13}, d_{24}), \min(l_{12}, l_{23}, l_{34}, l_{41}, d_{13}, d_{24}))`
     (Radioss Theory Manual, Stability Time Step) and the wave speed `c` of the material
     (``wave_speed``, `\sqrt{E/\rho}` by default as in OpenRadioss); the solver
-    multiplies it by its safety factor. The hourglass length of the manual,
+    multiplies it by its safety factor. :meth:`stable_dt_current` evaluates it on the current
+    geometry, as OpenRadioss does at every cycle. The hourglass length of the manual,
     `\tfrac12 (L_1 + L_2) / \max(h_m, h_f)`, only matters for `h > 1/2` and is included.
 
     **Erosion.** When the material flags a failed point (``delete_flag``), the element factor
@@ -488,6 +492,17 @@ class Shell4:
         r"""Element time steps `L_c / c` on the initial geometry (before the safety factor)"""
         return self.char_length() / self.wave_speed
 
+    def stable_dt_current(self, solver):
+        r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
+        safety factor), as OpenRadioss recomputes them at every cycle; eroded elements give
+        `+\infty`"""
+        dte = self.stable_dt_of((solver.X0 + solver.u)[self.c])
+        return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+
+    def stable_dt_of(self, xe):
+        r"""Element time steps `L_c / c` of the nodal positions ``xe`` (ne, 4, 3)"""
+        return self.char_length(xe) / self.wave_speed
+
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
         r"""Internal forces and moments at the end of the increment
@@ -541,53 +556,8 @@ class Shell4:
         elif self.rotation_correction == 'normal':
             ax, ay = gzx * dt, gzy * dt
             de = de - torch.stack((0.5 * ax * ax, 0.5 * ay * ay, torch.zeros_like(ax)), 1)
-        # erosion (OpenRadioss progressive removal): an element factor 0.8 at the first failed
-        # point, times 0.8 at every following increment, element deleted below 0.1
-        off_old = self.off
-        off = torch.where(off_old < 0.1, torch.zeros_like(off_old),
-                          torch.where(off_old < 1., 0.8 * off_old, off_old))
-        self.active = self.active & (off > 0)
+        de, dk, dg, Nn, Mn, Qn = self._resultants(de, dk, dg, A, dt)
         act = self.active
-        de = de * act[:, None]
-        dk = dk * act[:, None]
-        dg = dg * act[:, None]
-        # material at the points
-        t = self.thk
-        ne, N = self.ne, self.N
-        zt = self.zeta[None, :] * t[:, None]
-        deps = de[:, None, :] + zt[..., None] * dk[:, None, :]
-        kw = {}
-        if self._pass_epsd:
-            epsd = shell_equivalent_strain_rate(de, dk, t, dt)
-            kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
-        out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
-                                   self.sv.reshape(ne * N, -1), dt, **kw)
-        sig = out[0].reshape(ne, N, 3)
-        self.sv = out[1].reshape(ne, N, -1)
-        if self.ithick:
-            if len(out) > 3:
-                de33 = out[3].reshape(ne, N)
-            else:   # elastic part of plane stress plus incompressible plastic part
-                E, nu = self.material.E, self.material.nu
-                ds = (sig - self.sig)[..., :2].sum(2)
-                de33 = -deps[..., :2].sum(2) + (1. - 2. * nu) / E * ds
-            self.thk = t + t * (self.wN[None, :] * de33).sum(1) * act
-        self.edis = self.edis + t * A * (self.wN[None, :] * out[2].reshape(ne, N)).sum(1) * act
-        self.sig = sig
-        if hasattr(self.material, 'delete_flag'):
-            failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
-            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
-        self.off = off * act
-        G = self.material.E / (2. * (1. + self.material.nu))
-        self.tau = self.tau + self.kshear * G * dg
-        Nn = t[:, None] * (self.wN[None, :, None] * sig).sum(1)
-        Mn = (t * t)[:, None] * (self.wM[None, :, None] * sig).sum(1)
-        Qn = t[:, None] * self.tau
-        sc = self.off[:, None]
-        Nn, Mn, Qn = Nn * sc, Mn * sc, Qn * sc
-        self.eint = self.eint + A * (0.5 * (self.Nres + Nn) * de).sum(1) \
-            + A * (0.5 * (self.Mres + Mn) * dk).sum(1) + A * (0.5 * (self.Qres + Qn) * dg).sum(1)
-        self.Nres, self.Mres, self.Qres = Nn, Mn, Qn
         # nodal forces and moments, element axes
         fx = A[:, None] * (Nn[:, 0:1] * bx + Nn[:, 2:3] * by)
         fy = A[:, None] * (Nn[:, 2:3] * bx + Nn[:, 1:2] * by)
@@ -611,6 +581,86 @@ class Shell4:
         mg = torch.einsum('eji,eaj->eai', R, ml)
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+
+    def _resultants(self, de, dk, dg, A, dt):
+        r"""Erosion factor, material update at the points through the thickness and resultants
+
+        Parameters
+        ----------
+        de, dk, dg : (ne, 3), (ne, 3), (ne, 2) tensors
+            Increments of the membrane strains, curvatures and transverse shear strains.
+        A : (ne,) tensor
+            Area.
+        dt : float
+            Increment.
+
+        Returns
+        -------
+        de, dk, dg : tensors
+            The increments, zero for eroded elements.
+        Nn, Mn, Qn : (ne, 3), (ne, 3), (ne, 2) tensors
+            Resultants at the end of the increment, scaled by the erosion factor.
+
+        Notes
+        -----
+        Updates ``off``, ``active``, ``sig``, ``sv``, ``tau``, ``thk``, ``edis``, ``eint`` and
+        the stored resultants; the old state variables are kept in ``self._sv_old``. See the
+        Notes of :class:`Shell4` (through the thickness, internal energy, erosion).
+        """
+        # erosion (OpenRadioss progressive removal): an element factor 0.8 at the first failed
+        # point, times 0.8 at every following increment, element deleted below 0.1
+        off_old = self.off
+        off = torch.where(off_old < 0.1, torch.zeros_like(off_old),
+                          torch.where(off_old < 1., 0.8 * off_old, off_old))
+        self.active = self.active & (off > 0)
+        act = self.active
+        de = de * act[:, None]
+        dk = dk * act[:, None]
+        dg = dg * act[:, None]
+        # material at the points
+        t = self.thk
+        ne, N = self.ne, self.N
+        zt = self.zeta[None, :] * t[:, None]
+        deps = de[:, None, :] + zt[..., None] * dk[:, None, :]
+        kw = {}
+        if self._pass_epsd:
+            epsd = shell_equivalent_strain_rate(de, dk, t, dt)
+            kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
+        self._sv_old = self.sv
+        out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
+                                   self.sv.reshape(ne * N, -1), dt, **kw)
+        sig = out[0].reshape(ne, N, 3)
+        self.sv = out[1].reshape(ne, N, -1)
+        if self.ithick:
+            if len(out) > 3:
+                de33 = out[3].reshape(ne, N)
+            else:   # elastic part of plane stress plus incompressible plastic part
+                E, nu = self.material.E, self.material.nu
+                ds = (sig - self.sig)[..., :2].sum(2)
+                de33 = -deps[..., :2].sum(2) + (1. - 2. * nu) / E * ds
+            self.thk = t + t * (self.wN[None, :] * de33).sum(1) * act
+        self.edis = self.edis + t * A * (self.wN[None, :] * out[2].reshape(ne, N)).sum(1) * act
+        self.sig = sig
+        if hasattr(self.material, 'delete_flag'):
+            failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
+            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
+        self.off = off * act
+        G = self.material.E / (2. * (1. + self.material.nu))
+        self.tau = self.tau + self.kshear * G * dg
+        Nn = t[:, None] * (self.wN[None, :, None] * sig).sum(1)
+        Mn = (t * t)[:, None] * (self.wM[None, :, None] * sig).sum(1)
+        Qn = t[:, None] * self.tau
+        Nn = Nn + self._membrane_damping(de, t, A, dt)
+        sc = self.off[:, None]
+        Nn, Mn, Qn = Nn * sc, Mn * sc, Qn * sc
+        self.eint = self.eint + A * (0.5 * (self.Nres + Nn) * de).sum(1) \
+            + A * (0.5 * (self.Mres + Mn) * dk).sum(1) + A * (0.5 * (self.Qres + Qn) * dg).sum(1)
+        self.Nres, self.Mres, self.Qres = Nn, Mn, Qn
+        return de, dk, dg, Nn, Mn, Qn
+
+    def _membrane_damping(self, de, t, A, dt):
+        r"""Viscous membrane resultants of the increment (none for :class:`Shell4`)"""
+        return torch.zeros_like(de)
 
     def _hourglass(self, vx, vy, vz, wx, wy, xl, yl, bx, by, A, dt):
         r"""Hourglass forces (element axes) and the hourglass energy increment; see the Notes of
@@ -643,3 +693,552 @@ class Shell4:
                   + (hel[:, 2] + Fz - self.hgf[:, 2]) * qz + Rx * rx + Ry * ry)
         return (Fx[:, None] * gam, Fy[:, None] * gam, Fz[:, None] * gam,
                 Rx[:, None] * Gm, Ry[:, None] * Gm, e)
+
+
+# ---------------------------------------------------------------------------------------------
+_D13 = (1., 0., -1., 0.)
+_D24 = (0., 1., 0., -1.)
+
+
+class ShellQEPH(Shell4):
+    r"""Block of four-node shells with one-point quadrature and physical hourglass stabilisation
+    (QEPH, OpenRadioss ``Ishell = 24``)
+
+    Parameters
+    ----------
+    conn : (ne, 4) int array
+        Connectivity (0-based node indices), counter-clockwise about the normal.
+    t : float or (ne,) array
+        Initial thickness.
+    material : object
+        Material of the points through the thickness, as for :class:`Shell4`. With
+        :class:`~fextorch.explicit.plane_stress.J2JohnsonCookPlaneStress` the hourglass
+        stresses follow the plasticity of the points (see Notes).
+    N : int
+        Number of points through the thickness (1 to 10), see :func:`thickness_rule`. Default 5.
+    dn : float
+        Coefficient of the hourglass damping (``dn`` of ``/PROP/SHELL``). Default 0.015, the
+        OpenRadioss default of ``Ishell = 24``.
+    dm : float
+        Coefficient of the membrane damping (``dm``). Default 0.015, the value OpenRadioss uses
+        for ``Ishell = 24`` with ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` when ``dm`` is 0.
+    shear_factor : float
+        Transverse shear factor, default 5/6 (0 for ``N = 1``).
+    ithick : bool
+        Update the thickness (``Ithick = 1``). Default ``False``.
+    projection : bool
+        Projection of Belytschko and Leviathan (1994) for warped elements. Default ``True``.
+    wave_speed : float, optional
+        Wave speed `c` of the time step, default `\sqrt{E/\rho}`.
+    idrill : int
+        Drilling stiffness (``Idrill``); only 0 is implemented.
+
+    Attributes
+    ----------
+    eint : (ne,) tensor
+        Cumulative internal energy: work of the resultants (with the membrane damping), elastic
+        energy of the hourglass stresses and work of the hourglass damping.
+    ehg : (ne,) tensor
+        Work of the hourglass damping. OpenRadioss reports no hourglass energy for this element
+        (the damping work only enters its part balance), and its internal energy is
+        ``eint - ehg`` with the hourglass part of the previous cycle (its energy balance is
+        evaluated before the hourglass forces).
+    estab : (ne,) tensor
+        Elastic energy of the hourglass stresses.
+    hgs : (ne, 12) tensor
+        Hourglass stresses (see Notes).
+    sig, sv, tau, Nres, Mres, Qres, thk, off, active, edis
+        As in :class:`Shell4`; ``Nres`` includes the membrane damping.
+
+    Notes
+    -----
+    **Kinematics.** Element axes as the ``'bisector'`` frame of :class:`Shell4` on the
+    positions `\boldsymbol x^{n+1}`; local coordinates `x_I, y_I` of the nodes relative to their
+    mean, the warping `z_I = Z \Gamma_I`, `\boldsymbol\Gamma = (1, -1, 1, -1)` (`Z = 0` and the
+    element treated as flat when `Z^2 < 10^{-8} (l_{13}^2 + l_{24}^2)/8`, or ``N = 1``). With
+    `x_{IJ} = (x_I - x_J)/2`, `\bar x_{IJ} = (x_I + x_J)/2` (same for `y`) and the shape
+    function derivatives `\boldsymbol b_x, \boldsymbol b_y` of :class:`Shell4`, the
+    rates (velocities `\boldsymbol v_I`, angular velocities `\boldsymbol\omega_I` in element
+    axes) are those of the one-point element of the Radioss Theory Manual (One-Point
+    Quadrature Shell Element), from Zeng and Combescure (1998):
+
+    .. math::
+        \dot\varepsilon = (\boldsymbol b_x\cdot\boldsymbol v_x,\ \boldsymbol b_y\cdot
+        \boldsymbol v_y,\ \boldsymbol b_y\cdot\boldsymbol v_x + \boldsymbol b_x\cdot
+        \boldsymbol v_y), \qquad
+        \dot\kappa = (\boldsymbol b_x\cdot\boldsymbol\omega_y,\ -\boldsymbol b_y\cdot
+        \boldsymbol\omega_x,\ \boldsymbol b_y\cdot\boldsymbol\omega_y - \boldsymbol b_x\cdot
+        \boldsymbol\omega_x) + \frac{4Z}{A^2}(\boldsymbol w_x\cdot\boldsymbol v_x,\
+        \boldsymbol w_y\cdot\boldsymbol v_y,\ \boldsymbol w_x\cdot\boldsymbol v_y +
+        \boldsymbol w_y\cdot\boldsymbol v_x)
+
+    with `\boldsymbol w_x = x_{13}\boldsymbol d_{13} - x_{24}\boldsymbol d_{24}`,
+    `\boldsymbol w_y = y_{13}\boldsymbol d_{13} - y_{24}\boldsymbol d_{24}`, `\boldsymbol
+    d_{13} = (1, 0, -1, 0)`, `\boldsymbol d_{24} = (0, 1, 0, -1)` (the curvature terms of a
+    warped element), the transverse shear rates of the assumed-strain field at the centre
+    (Belytschko and Leviathan, 1994a)
+
+    .. math::
+        \dot\gamma_{xz} = \boldsymbol b_x\cdot\boldsymbol v_z + \tfrac14\textstyle\sum
+        \omega_{yI} + \bar x_{13}\, \boldsymbol e\cdot\boldsymbol\omega_y - \bar y_{13}\,
+        \boldsymbol e\cdot\boldsymbol\omega_x, \quad
+        \dot\gamma_{yz} = \boldsymbol b_y\cdot\boldsymbol v_z - \tfrac14\textstyle\sum
+        \omega_{xI} + \bar y_{13}\, \boldsymbol f\cdot\boldsymbol\omega_x - \bar x_{13}\,
+        \boldsymbol f\cdot\boldsymbol\omega_y,
+
+    `\boldsymbol e = (y_{24}\boldsymbol d_{13} + y_{13}\boldsymbol d_{24})/A`, `\boldsymbol f
+    = (x_{13}\boldsymbol d_{24} + x_{24}\boldsymbol d_{13})/A`, and six hourglass rates: membrane
+    `\dot q_1 = \boldsymbol\gamma\cdot\boldsymbol v_x + Z\,\boldsymbol b_x\cdot\boldsymbol
+    v_z`, `\dot q_2 = \boldsymbol\gamma\cdot\boldsymbol v_y + Z\,\boldsymbol b_y\cdot
+    \boldsymbol v_z`, bending `\dot q_3 = \boldsymbol\gamma\cdot\boldsymbol\omega_y`,
+    `\dot q_4 = -\boldsymbol\gamma\cdot\boldsymbol\omega_x` with `\boldsymbol\gamma =
+    \boldsymbol\Gamma/4 - \bar x_{13}\boldsymbol b_x - \bar y_{13}\boldsymbol b_y`, and
+    transverse shear
+
+    .. math::
+        \dot q_{5,6} = 4\big[\boldsymbol\Gamma\cdot\boldsymbol v_z - \bar y_{13}\textstyle
+        \sum\omega_{xI} + \bar x_{13}\sum\omega_{yI} + \bar y_{\alpha}\,\boldsymbol
+        d_\pm\cdot\boldsymbol\omega_x - \bar x_{\alpha}\,\boldsymbol d_\pm\cdot
+        \boldsymbol\omega_y\big]
+
+    (`\alpha = 23`, `\boldsymbol d_+ = \boldsymbol d_{13} + \boldsymbol d_{24}` for `q_5`;
+    `\alpha = 34`, `\boldsymbol d_- = \boldsymbol d_{13} - \boldsymbol d_{24}` for `q_6`).
+    All 14 rates are one linear operator `\boldsymbol B` of the 24 nodal velocities
+    (:meth:`_bmatrix`); the nodal forces are `\boldsymbol B^T` times the conjugate generalised
+    forces `A(\boldsymbol N, \boldsymbol M, \boldsymbol Q)` and `F_1 \dots F_6`, so the
+    element power is exact. As in OpenRadioss, the in-plane velocities are first rotated back by
+    half the rotation of the element in the increment, `v_x \leftarrow v_x - \tfrac12\Delta t
+    (\boldsymbol b_x\cdot\boldsymbol v_z) v_z - \theta_1 v_y`, `v_y \leftarrow v_y -
+    \tfrac12\Delta t(\boldsymbol b_y\cdot\boldsymbol v_z) v_z - \theta_2 v_x`, `\theta_1 =
+    \tfrac14\Delta t\,(\boldsymbol d_{13} - \boldsymbol d_{24})\cdot\boldsymbol v_y/(x_{13} -
+    x_{24})`, `\theta_2 = \tfrac14\Delta t\,(\boldsymbol d_{13} + \boldsymbol d_{24})\cdot
+    \boldsymbol v_x/(y_{13} + y_{24})` (in place of the incremental-strain correction of
+    :class:`Shell4`; the forces are not rotated back). For a warped element the velocities
+    and then the nodal forces are projected (Belytschko and Leviathan, 1994b): the least-squares
+    components on the three rigid rotations about the centre and on the four drilling
+    rotations about the normals `\boldsymbol n_I` of the bilinear surface at the nodes are
+    removed (:meth:`_project`), so a rigid rotation of a warped element gives no strain.
+
+    **Hourglass stresses** (Radioss Theory Manual, Advanced Elasto-plastic Hourglass Control;
+    Zeng and Combescure 1998). With the derivative of `\phi = \xi\eta` from the Jacobian at
+    the centre, `\phi_{,x} = h^x_\eta\eta - h^x_\xi\xi`, `\phi_{,y} = -h^y_\eta\eta +
+    h^y_\xi\xi`, `\boldsymbol h^x = 4(\bar y_{34}, \bar y_{23})/A`, `\boldsymbol h^y =
+    4(\bar x_{34}, \bar x_{23})/A`, the membrane hourglass strains `\phi_{,x} q_1`,
+    `\phi_{,y} q_2` (no shear part) give stresses linear in `\eta`, `\xi`, whose four
+    coefficients (signs as in `\boldsymbol h`) are accumulated,
+
+    .. math::
+        \Delta\boldsymbol S^x = A_{11}\boldsymbol h^x \Delta q_1 - A_{12}\boldsymbol h^y
+        \Delta q_2, \quad \Delta\boldsymbol S^y = A_{11}\boldsymbol h^y \Delta q_2 -
+        A_{12}\boldsymbol h^x\Delta q_1
+
+    (`A_{11} = E/(1-\nu^2)`, `A_{12} = \nu A_{11}`); the same with `q_3`, `q_4` for bending,
+    and `\Delta\boldsymbol T^5 = \tfrac{kG}{64}(h^x_\eta, h^y_\eta)\Delta q_5`, `\Delta
+    \boldsymbol T^6 = \tfrac{kG}{64}(h^x_\xi, h^y_\xi)\Delta q_6` for transverse shear. With
+    `\int\eta^2 dA = \int\xi^2 dA = A/3` the conjugate forces are `F_1 = t\tfrac A3
+    \boldsymbol h^x\cdot\boldsymbol S^x`, `F_2 = t\tfrac A3\boldsymbol h^y\cdot\boldsymbol
+    S^y`, `F_{3,4} = \tfrac{t^3}{12}\tfrac A3\boldsymbol h^{x,y}\cdot\boldsymbol S^{b\,x,y}`,
+    `F_{5,6} = \tfrac t4 \tfrac A3 \boldsymbol h_{\eta,\xi}\cdot\boldsymbol T^{5,6}`.
+    Elasto-plastic materials (the conventions of OpenRadioss, read from its source): with
+    `E_t/E = H/(H + E)` at the points that yield in the increment (`H` the hardening slope at
+    the plastic strain of the start plus `10^{-7}`; 1 elsewhere), its mean `\lambda_m` and
+    minimum `\lambda_b` over the points, and the mean yield stress `\sigma_y`, the increments
+    of the membrane (bending) hourglass stresses are scaled by `1 - e_1` (`1 - e_2`):
+    `e_1 = \max(1 - \lambda_m, 0.999\min(\bar\sigma^2/\sigma_y^2, 1))`, `e_2 = \max(1 -
+    \lambda_b, 0.999)` when a point yields or when the equivalent stress `\bar\sigma^2 =
+    s_N + 25 s_M` of the resultants and the hourglass stresses (coefficients 0.85 and
+    `0.85t/16`) exceeds `\sigma_y^2` (`\bar\sigma^2` taken as 0 in `e_1` when a point
+    yields); no scaling when the increment unloads (`\boldsymbol F\cdot\Delta\boldsymbol q <
+    0`). The manual's `\lambda_m = \bar E_t/E`, `\lambda_b = \min E_t/E`, with the bending
+    hourglass stresses nearly frozen in the plastic range.
+
+    **Damping.** Hourglass damping (OpenRadioss conventions): `\eta_h = d_n\sqrt{\rho A}`,
+    `F_1 \mathrel{+}= t\eta_h \tfrac A3 (\sqrt{A_{11}}|\boldsymbol h^x|^2\dot q_1 -
+    \sqrt{A_{12}}\,\boldsymbol h^x\cdot\boldsymbol h^y\dot q_2)`, the same for `F_2`, for
+    `F_{3,4}` with a factor `t^2/\sqrt{12}`, and `F_{5,6} \mathrel{+}= \tfrac{t}{4}\eta_h
+    \sqrt{kG/12}\,\tfrac{A}{16}|\boldsymbol h_{\eta,\xi}|^2\dot q_{5,6}`. Membrane damping
+    added to the resultants (not accumulated): `\boldsymbol N \mathrel{+}= t\eta_m
+    (\Delta\varepsilon_{xx} + \tfrac12\Delta\varepsilon_{yy}, \Delta\varepsilon_{yy} +
+    \tfrac12\Delta\varepsilon_{xx}, \tfrac13\Delta\gamma_{xy})`, `\eta_m = \sqrt2 d_m\rho c
+    \sqrt A/\Delta t`.
+
+    **Energies.** Resultants as in :class:`Shell4`; elastic hourglass energy by the
+    trapezoidal rule, `\tfrac12(\boldsymbol F^n + \boldsymbol F^{n+1})\cdot\Delta\boldsymbol q`
+    (elastic parts, the old stresses with the geometry of the end of the increment); damping
+    work `\boldsymbol F_v\cdot\Delta\boldsymbol q` in :attr:`ehg`.
+
+    **Masses and time step.** `m_I = \rho t A/4`, `I_I = m_I (A + t^2)/12`. Time step
+    (OpenRadioss conventions for ``Ishell = 24``, checked against its runs): `\Delta t_e =
+    L (\sqrt{1 + \mu^2} - \mu)/c` with `\mu = \max(d_n, d_m)` and `L = A/\sqrt{2 f_1 f_2
+    (5/4 + h_s) \max(l_{13}, l_{24})^2/4}`, `f_1 = 1 + \min(\tfrac12, \tfrac14(r_{max}/r_{min}
+    - 1))` (`r` the lengths of the mid-side axes), `f_2 = 0.78 + 0.22\,(3.413\max(0,
+    4A/(r_1 r_2) - 0.7071))^3`, `h_s = \max(|\boldsymbol x_2\times\boldsymbol x_4|,
+    |\boldsymbol x_1\times\boldsymbol x_3|)/A` (positions relative to the centre); on the
+    current geometry at every increment (:meth:`stable_dt_current`).
+
+    Erosion and the points through the thickness as in :class:`Shell4`. Limits: no drilling
+    stiffness (``Idrill = 1`` not implemented), no offset.
+
+    References
+    ----------
+    - Zeng, Q. and Combescure, A., A new one-point quadrature, general non-linear
+      quadrilateral shell element with physical stabilization, International Journal for
+      Numerical Methods in Engineering, 42(7), 1307-1338, 1998.
+      https://doi.org/10.1002/(SICI)1097-0207(19980815)42:7<1307::AID-NME444>3.0.CO;2-%23
+    - Belytschko, T. and Leviathan, I., Physical stabilization of the 4-node shell element
+      with one point quadrature, Computer Methods in Applied Mechanics and Engineering,
+      113(3-4), 321-350, 1994 (1994a). https://doi.org/10.1016/0045-7825(94)90052-3
+    - Belytschko, T. and Leviathan, I., Projection schemes for one-point quadrature shell
+      elements, Computer Methods in Applied Mechanics and Engineering, 115(3-4), 277-286,
+      1994 (1994b). https://doi.org/10.1016/0045-7825(94)90063-9
+    - Altair Engineering, Radioss Theory Manual (Element Library: Shell Formulations, One-Point
+      Quadrature Shell Element, Advanced Elasto-plastic Hourglass Control), release 2026,
+      https://help.altair.com/hwsolvers/rad/
+    """
+
+    def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
+                 ithick=False, projection=True, wave_speed=None, idrill=0):
+        super().__init__(conn, t, material, N=N, ishell=1, hm=0., hf=0., hr=0.,
+                         shear_factor=shear_factor, ithick=ithick, frame='bisector',
+                         rotation_correction='none', wave_speed=wave_speed)
+        self.dn = float(dn)
+        self.dm = float(dm)
+        self.dt_damping = max(self.dn, self.dm)
+        self.projection = bool(projection)
+        if idrill not in (0,):
+            raise NotImplementedError('idrill = 1 not implemented')
+        self.idrill = int(idrill)
+
+    def setup(self, solver):
+        super().setup(solver)
+        if self.N == 1:
+            self.kshear = 0.
+        self.hgs = torch.zeros(self.ne, 12, dtype=self.dtype, device=self.dev)
+        self.estab = torch.zeros(self.ne, dtype=self.dtype, device=self.dev)
+        dt = self.dtype
+        self._d13 = torch.tensor(_D13, dtype=dt, device=self.dev)
+        self._d24 = torch.tensor(_D24, dtype=dt, device=self.dev)
+
+    # -----------------------------------------------------------------------------------------
+    def masses(self, scale):
+        r"""Lumped masses `\rho t A/4` and rotary inertias `m (A + t^2)/12` of the nodes"""
+        t = self.thk
+        me = self.material.rho * t * self.A0 * scale / 4.
+        Ie = me * (self.A0 + t * t) / 12.
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        Ir = torch.zeros_like(m)
+        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
+        Ir.index_add_(0, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
+        return m, Ir
+
+    def _geom(self, xe):
+        r"""Element axes and the local geometric quantities of the QEPH formulation"""
+        R, bx, by, xl, yl, zl, A = self.geometry(xe)
+        g = dict(R=R, bx=bx, by=by, xl=xl, yl=yl, A=A)
+        g['X13'] = 0.5 * (xl[:, 0] - xl[:, 2])
+        g['X24'] = 0.5 * (xl[:, 1] - xl[:, 3])
+        g['Y13'] = 0.5 * (yl[:, 0] - yl[:, 2])
+        g['Y24'] = 0.5 * (yl[:, 1] - yl[:, 3])
+        g['MX13'] = 0.5 * (xl[:, 0] + xl[:, 2])
+        g['MY13'] = 0.5 * (yl[:, 0] + yl[:, 2])
+        g['MX23'] = 0.5 * (xl[:, 1] + xl[:, 2])
+        g['MY23'] = 0.5 * (yl[:, 1] + yl[:, 2])
+        g['MX34'] = 0.5 * (xl[:, 2] + xl[:, 3])
+        g['MY34'] = 0.5 * (yl[:, 2] + yl[:, 3])
+        Z1 = zl[:, 0]
+        L13 = g['X13'] ** 2 + g['Y13'] ** 2
+        L24 = g['X24'] ** 2 + g['Y24'] ** 2
+        g['L13'], g['L24'] = L13, L24
+        flat = Z1 * Z1 < 0.5 * (L13 + L24) * 1e-8
+        if self.N == 1:
+            flat = torch.ones_like(flat)
+        g['flat'] = flat
+        g['Z1'] = torch.where(flat, torch.zeros_like(Z1), Z1)
+        return g
+
+    def char_length(self, xe=None):
+        r"""Characteristic length of the time step of each element (initial geometry by
+        default); see the Notes"""
+        if xe is None:
+            xe = self.X0[self.c]
+        g = self._geom(xe)
+        xl, yl, A = g['xl'], g['yl'], g['A']
+        rx = (xl[:, 1] + xl[:, 2]) - (xl[:, 0] + xl[:, 3])
+        ry = (yl[:, 1] + yl[:, 2]) - (yl[:, 0] + yl[:, 3])
+        sx = (xl[:, 2] + xl[:, 3]) - (xl[:, 0] + xl[:, 1])
+        sy = (yl[:, 2] + yl[:, 3]) - (yl[:, 0] + yl[:, 1])
+        c1 = torch.sqrt(rx * rx + ry * ry)
+        c2 = torch.sqrt(sx * sx + sy * sy)
+        f1 = 1. + torch.clamp(0.25 * (torch.maximum(c1, c2) / torch.minimum(c1, c2) - 1.), max=0.5)
+        f2 = 3.413 * torch.clamp(4. * A / (c1 * c2) - 0.7071, min=0.)
+        f2 = 0.78 + 0.22 * f2 ** 3
+        cr1 = xl[:, 1] * yl[:, 3] - yl[:, 1] * xl[:, 3]
+        cr2 = xl[:, 0] * yl[:, 2] - yl[:, 0] * xl[:, 2]
+        hs = torch.maximum(cr1.abs(), cr2.abs()) / A
+        ll = torch.maximum(g['L13'], g['L24'])
+        s = torch.sqrt(2. * f1 * f2 * (1.25 + hs) * ll).clamp_min(1e-10)
+        return A / s
+
+    def stable_dt(self):
+        r"""Element time steps on the initial geometry (before the safety factor)"""
+        return self.stable_dt_of(self.X0[self.c])
+
+    def stable_dt_of(self, xe):
+        r"""Element time steps of the nodal positions ``xe`` (ne, 4, 3); see the Notes"""
+        mu = self.dt_damping
+        return self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed
+
+    # -----------------------------------------------------------------------------------------
+    def _bmatrix(self, g):
+        r"""Operator from the local nodal velocities (ne, 4, 6) to the 14 generalised rates"""
+        ne, dtp, dev = self.ne, self.dtype, self.dev
+        A, bx, by, Z1 = g['A'], g['bx'], g['by'], g['Z1']
+        d13, d24 = self._d13[None, :], self._d24[None, :]
+        Gm = self.Gam[None, :]
+        one = torch.ones_like(Gm)
+        col = lambda s: s[:, None]
+        X13, X24, Y13, Y24 = col(g['X13']), col(g['X24']), col(g['Y13']), col(g['Y24'])
+        MX13, MY13 = col(g['MX13']), col(g['MY13'])
+        MX23, MY23, MX34, MY34 = col(g['MX23']), col(g['MY23']), col(g['MX34']), col(g['MY34'])
+        Ai = col(1. / A)
+        B = torch.zeros(ne, 14, 4, 6, dtype=dtp, device=dev)
+        # membrane strain rates
+        B[:, 0, :, 0] = bx
+        B[:, 1, :, 1] = by
+        B[:, 2, :, 0] = by
+        B[:, 2, :, 1] = bx
+        # curvature rates, with the coupling to the in-plane velocities of a warped element
+        cw = col(4. * Z1 / (A * A))
+        wx = X13 * d13 - X24 * d24
+        wy = Y13 * d13 - Y24 * d24
+        B[:, 3, :, 4] = bx
+        B[:, 3, :, 0] = cw * wx
+        B[:, 4, :, 3] = -by
+        B[:, 4, :, 1] = cw * wy
+        B[:, 5, :, 4] = by
+        B[:, 5, :, 3] = -bx
+        B[:, 5, :, 1] = cw * wx
+        B[:, 5, :, 0] = cw * wy
+        # transverse shear strain rates at the centre
+        e = (Y24 * d13 + Y13 * d24) * Ai
+        f = (X13 * d24 + X24 * d13) * Ai
+        B[:, 6, :, 2] = bx
+        B[:, 6, :, 4] = 0.25 + MX13 * e
+        B[:, 6, :, 3] = -MY13 * e
+        B[:, 7, :, 2] = by
+        B[:, 7, :, 3] = -0.25 + MY13 * f
+        B[:, 7, :, 4] = -MX13 * f
+        # hourglass rates
+        gam = 0.25 * Gm - MX13 * bx - MY13 * by
+        B[:, 8, :, 0] = gam
+        B[:, 8, :, 2] = col(Z1) * bx
+        B[:, 9, :, 1] = gam
+        B[:, 9, :, 2] = col(Z1) * by
+        B[:, 10, :, 4] = gam
+        B[:, 11, :, 3] = -gam
+        B[:, 12, :, 2] = 4. * Gm
+        B[:, 12, :, 3] = -4. * (MY13 * one - MY23 * (d13 + d24))
+        B[:, 12, :, 4] = -4. * (MX23 * (d13 + d24) - MX13 * one)
+        B[:, 13, :, 2] = 4. * Gm
+        B[:, 13, :, 3] = -4. * (MY13 * one - MY34 * (d13 - d24))
+        B[:, 13, :, 4] = -4. * (MX34 * (d13 - d24) - MX13 * one)
+        return B
+
+    def _rigid_basis(self, g):
+        r"""Rigid rotations and nodal drilling rotations (ne, 4, 6, 7) of a warped element"""
+        xl, yl = g['xl'], g['yl']
+        zl = g['Z1'][:, None] * self.Gam[None, :]
+        p = torch.stack((xl, yl, zl), 2)
+        W = torch.zeros(self.ne, 4, 6, 7, dtype=self.dtype, device=self.dev)
+        eye = torch.eye(3, dtype=self.dtype, device=self.dev)
+        for k in range(3):
+            W[:, :, 0:3, k] = torch.cross(eye[k].expand_as(p), p, dim=2)
+            W[:, :, 3 + k, k] = 1.
+        nxt, prv = [1, 2, 3, 0], [3, 0, 1, 2]
+        nI = torch.cross(p[:, nxt] - p, p[:, prv] - p, dim=2)
+        nI = nI / nI.norm(dim=2, keepdim=True)
+        for J in range(4):
+            W[:, J, 3:6, 3 + J] = nI[:, J]
+        return W
+
+    def _project(self, W, x, mask):
+        r"""Remove from ``x`` (ne, 4, 6) its least-squares components on the columns of ``W``"""
+        Wf = W.reshape(self.ne, 24, 7)
+        xf = x.reshape(self.ne, 24)
+        G = torch.einsum('eik,eil->ekl', Wf, Wf)
+        G = torch.where(mask[:, None, None], G, torch.eye(7, dtype=G.dtype, device=G.device))
+        a = torch.linalg.solve(G, torch.einsum('eik,ei->ek', Wf, xf)[..., None])[..., 0]
+        a = a * mask[:, None]
+        return (xf - torch.einsum('eik,ek->ei', Wf, a)).reshape(self.ne, 4, 6)
+
+    def _membrane_damping(self, de, t, A, dt):
+        r"""Viscous membrane resultants `t\,\eta\,(\Delta\varepsilon_{xx} + \tfrac12
+        \Delta\varepsilon_{yy}, \Delta\varepsilon_{yy} + \tfrac12\Delta\varepsilon_{xx},
+        \tfrac13\Delta\gamma_{xy})` with `\eta = \sqrt2\, d_m \rho c \sqrt{A} / \Delta t`
+        (not accumulated); see the Notes"""
+        if self.dm == 0.:
+            return torch.zeros_like(de)
+        eta = math.sqrt(2.) * self.dm * self.material.rho * self.wave_speed * A.abs().sqrt() / dt
+        return (t * eta)[:, None] * torch.stack((de[:, 0] + 0.5 * de[:, 1], de[:, 1] + 0.5 * de[:, 0],
+                                                 de[:, 2] / 3.), 1)
+
+    def _plastic_factors(self):
+        r"""Mean and smallest ratio `E_t/E` of the points and the mean yield stress of each
+        element (``None`` for a material without plasticity)"""
+        h = getattr(self.material, 'h', None)
+        if h is None or not hasattr(h, 'flow'):
+            return None
+        E = self.material.E
+        sv0, sv1 = self._sv_old, self.sv
+        ep0 = sv0[..., 0]
+        yielded = sv1[..., 0] > ep0
+        q = h.rate_factor(sv1[..., 1].reshape(-1)).reshape(ep0.shape)
+        sy0 = h.flow(ep0.reshape(-1), q.reshape(-1))[0].reshape(ep0.shape)
+        smax = h.sig_max * q if h.icc == 1 else torch.full_like(q, h.sig_max)
+        if h.n == 1.:
+            H = h.b * q
+        else:
+            H = h.n * h.b * q * (ep0 + 1e-7) ** (h.n - 1.)
+        H = torch.where(sy0 >= smax, torch.zeros_like(H), H)
+        etse = torch.where(yielded, H / (H + E), torch.ones_like(H))
+        return etse.mean(1), etse.min(1).values, sy0.mean(1)
+
+    # -----------------------------------------------------------------------------------------
+    def forces(self, s, dt):
+        r"""Internal forces and moments at the end of the increment (see :meth:`Shell4.forces`)"""
+        c = self.c
+        xe = (s.X0 + s.u)[c]
+        g = self._geom(xe)
+        R, A, bx, by = g['R'], g['A'], g['bx'], g['by']
+        ne = self.ne
+        vl = torch.einsum('eij,eaj->eai', R, s.v[c])
+        wl = torch.einsum('eij,eaj->eai', R, s.w[c])
+        vx, vy, vz = vl.unbind(2)
+        # velocities rotated back by half the rotation of the element in the increment
+        thy = 0.5 * dt * (bx * vz).sum(1, keepdim=True)
+        thx = 0.5 * dt * (by * vz).sum(1, keepdim=True)
+        V13, V24 = vl[:, 0] - vl[:, 2], vl[:, 1] - vl[:, 3]
+        den1 = g['X13'] - g['X24']
+        den2 = g['Y13'] + g['Y24']
+        ok1, ok2 = den1.abs() >= 1e-10, den2.abs() >= 1e-10
+        z0 = torch.zeros_like(den1)
+        rz1 = torch.where(ok1, 0.25 * dt * (V13[:, 1] - V24[:, 1]) / torch.where(ok1, den1, 1. + z0), z0)
+        rz2 = torch.where(ok2, 0.25 * dt * (V13[:, 0] + V24[:, 0]) / torch.where(ok2, den2, 1. + z0), z0)
+        vx2 = vx - thy * vz - rz1[:, None] * vy
+        vy2 = vy - thx * vz - rz2[:, None] * vx
+        x = torch.cat((torch.stack((vx2, vy2, vz), 2), wl), 2)
+        warped = ~g['flat']
+        proj = self.projection and bool(warped.any())
+        if proj:
+            W = self._rigid_basis(g)
+            x = self._project(W, x, warped)
+        B = self._bmatrix(g)
+        r = torch.einsum('ekin,ein->ek', B, x)
+        de, dk, dg = r[:, 0:3] * dt, r[:, 3:6] * dt, r[:, 6:8] * dt
+        de, dk, dg, Nn, Mn, Qn = self._resultants(de, dk, dg, A, dt)
+        act = self.active
+        F = torch.zeros(ne, 14, dtype=self.dtype, device=self.dev)
+        F[:, 0:3] = A[:, None] * Nn
+        F[:, 3:6] = A[:, None] * Mn
+        F[:, 6:8] = A[:, None] * Qn
+        F[:, 8:14] = self._hourglass_qeph(g, r[:, 8:14] * act[:, None], dt, Nn, Mn)
+        F = F * act[:, None]
+        fl = torch.einsum('ekin,ek->ein', B, F)
+        if proj:
+            fl = self._project(W, fl, warped)
+        fg = torch.einsum('eji,eaj->eai', R, fl[..., 0:3])
+        mg = torch.einsum('eji,eaj->eai', R, fl[..., 3:6])
+        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
+        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+
+    def _hourglass_qeph(self, g, q, dt, Nn, Mn):
+        r"""Update of the hourglass stresses and the generalised hourglass forces (ne, 6)
+        conjugate to the hourglass rates ``q`` (ne, 6); energies"""
+        mat = self.material
+        E, nu, rho = mat.E, mat.nu, mat.rho
+        A11 = E / (1. - nu * nu)
+        A12 = nu * A11
+        G = E / (2. * (1. + nu))
+        A, t, off = g['A'], self.thk, self.off
+        k = self.kshear
+        dq = q * dt
+        hx = torch.stack((g['MY34'], g['MY23']), 1) * (4. / A)[:, None]
+        hy = torch.stack((g['MX34'], g['MX23']), 1) * (4. / A)[:, None]
+        he = torch.stack((hx[:, 0], hy[:, 0]), 1)
+        hk = torch.stack((hx[:, 1], hy[:, 1]), 1)
+        A3 = A / 3.
+        S = self.hgs
+        dot = lambda a, b: (a * b).sum(1)
+        t3 = t * t * t / 12. if self.N > 1 else torch.zeros_like(t)
+
+        def gen(S):
+            return (off * A3 * dot(hx, S[:, 0:2]), off * A3 * dot(hy, S[:, 2:4]),
+                    off * A3 * dot(hx, S[:, 4:6]), -off * A3 * dot(hy, S[:, 6:8]),
+                    off * t * A3 * dot(he, S[:, 8:10]), off * t * A3 * dot(hk, S[:, 10:12]))
+
+        o1, o2, of1, of2, oc5, oc6 = gen(S)
+        e_old = 0.5 * (t * (o1 * dq[:, 0] + o2 * dq[:, 1]) + 0.25 * (oc5 * dq[:, 4] + oc6 * dq[:, 5])
+                       + t3 * (of1 * dq[:, 2] - of2 * dq[:, 3]))
+        esx = o1 * dq[:, 0] + o2 * dq[:, 1]
+        emx = of1 * dq[:, 2] - of2 * dq[:, 3]
+        # elastic increments of the hourglass stresses
+        D = torch.zeros_like(S)
+        D[:, 0:2] = A11 * hx * dq[:, 0:1] - A12 * hy * dq[:, 1:2]
+        D[:, 2:4] = A11 * hy * dq[:, 1:2] - A12 * hx * dq[:, 0:1]
+        D[:, 4:6] = A11 * hx * dq[:, 2:3] - A12 * hy * dq[:, 3:4]
+        D[:, 6:8] = A11 * hy * dq[:, 3:4] - A12 * hx * dq[:, 2:3]
+        c2 = G * k / 64.
+        D[:, 8:10] = c2 * he * dq[:, 4:5]
+        D[:, 10:12] = c2 * hk * dq[:, 5:6]
+        S = S + D
+        pf = self._plastic_factors()
+        if pf is not None:
+            fac1, fac2, sigy = pf
+            elastic = (torch.minimum(fac1, fac2) - 1.).abs() < 1e-18
+            vm = lambda a, b, c: a * a + b * b - a * b + 3. * c * c
+            sn = Nn / t[:, None]
+            sm = Mn / (t * t)[:, None]
+            sxy0 = vm(sn[:, 0], sn[:, 1], sn[:, 2])
+            mxy0 = vm(sm[:, 0], sm[:, 1], sm[:, 2])
+            cn, cm = 0.85, 0.85 * t / 16.
+            nx, ny, nxk, nyk = cn * S[:, 0], cn * S[:, 2], cn * S[:, 1], cn * S[:, 3]
+            mx, my, mxk, myk = cm * S[:, 4], cm * S[:, 6], cm * S[:, 5], cm * S[:, 7]
+            sxy0 = sxy0 + nx * nx + ny * ny - nx * ny + nxk * nxk + nyk * nyk - nxk * nyk \
+                + (nx * (2. * nxk - nyk) + ny * (2. * nyk - nxk)).abs()
+            mxy0 = mxy0 + mx * mx + my * my - mx * my + mxk * mxk + myk * myk - mxk * myk \
+                + (mx * (2. * mxk - myk) + my * (2. * myk - mxk)).abs()
+            svm = sxy0 + 25. * mxy0
+            sxy0 = torch.where(elastic, sxy0, torch.zeros_like(sxy0))
+            sy2 = sigy * sigy
+            red = ((~elastic) | (svm > sy2)).to(S.dtype)
+            eh1 = torch.clamp(sxy0 / torch.clamp(sy2, min=1e-18), max=1.)
+            eh1 = torch.maximum(0.999 * eh1, 1. - fac1)
+            eh2 = torch.clamp(1. - fac2, min=0.999)
+            eh1 = torch.where(esx < 0, torch.zeros_like(eh1), eh1) * red
+            eh2 = torch.where(emx < 0, torch.zeros_like(eh2), eh2) * red
+            S = torch.cat((S[:, 0:4] - eh1[:, None] * D[:, 0:4], S[:, 4:8] - eh2[:, None] * D[:, 4:8],
+                           S[:, 8:12]), 1)
+        self.hgs = S
+        n1, n2, nf1, nf2, nc5, nc6 = gen(S)
+        # hourglass damping
+        hvl = self.dn * torch.sqrt(rho * A) * off
+        base = hvl * A / 3.
+        sa11, sa12 = math.sqrt(A11), math.sqrt(A12)
+        hxx, hyy, hxy = dot(hx, hx), dot(hy, hy), dot(hx, hy)
+        v1 = base * (sa11 * hxx * q[:, 0] - sa12 * hxy * q[:, 1])
+        v2 = base * (sa11 * hyy * q[:, 1] - sa12 * hxy * q[:, 0])
+        fb = math.sqrt(12.) if self.N > 1 else 0.
+        vf1 = fb * base * (sa11 * hxx * q[:, 2] - sa12 * hxy * q[:, 3])
+        vf2 = -fb * base * (sa11 * hyy * q[:, 3] - sa12 * hxy * q[:, 2])
+        c2v = hvl * math.sqrt(G * k / 12.)
+        vc5 = A / 16. * dot(he, he) * c2v * q[:, 4] * t
+        vc6 = A / 16. * dot(hk, hk) * c2v * q[:, 5] * t
+        e_new = 0.5 * (t * (n1 * dq[:, 0] + n2 * dq[:, 1]) + 0.25 * (nc5 * dq[:, 4] + nc6 * dq[:, 5])
+                       + t3 * (nf1 * dq[:, 2] - nf2 * dq[:, 3]))
+        e_vis = t * (v1 * dq[:, 0] + v2 * dq[:, 1]) + t3 * (vf1 * dq[:, 2] - vf2 * dq[:, 3]) \
+            + 0.25 * (vc5 * dq[:, 4] + vc6 * dq[:, 5])
+        self.estab = self.estab + e_old + e_new
+        self.ehg = self.ehg + e_vis
+        self.eint = self.eint + e_old + e_new + e_vis
+        return torch.stack((t * (n1 + v1), t * (n2 + v2), t3 * (nf1 + vf1), -t3 * (nf2 + vf2),
+                            0.25 * (nc5 + vc5), 0.25 * (nc6 + vc6)), 1)

@@ -18,10 +18,26 @@ codes keep a bounded strain energy ~5e-7 of the kinetic energy (start-up of the 
 velocity), the trajectories agree to 3e-4 to 6e-4. Ratios of small quantities (membrane force
 in bending, angular velocity at a symmetry point) are not meaningful.
 
+QEPH (Ishell = 24, :class:`ShellQEPH`; cases ``q_*``, ``runs/summary_qeph.txt``, time step
+recomputed at every increment as OpenRadioss): single elements, free hourglass modes (flat,
+distorted, warped), clamped plates and the plate impulse agree to 1e-7 to 7e-6 (energies,
+displacements, angular velocities, resultants); spins 2e-7 on the trajectories. J2
+Johnson-Cook aluminium (``qal_*``, N = 5, Iplas = 1, Ithick = 1): plastic strip with a hinge
+(large rotation) 7e-7 (displacements) and 2e-6 (internal energy), twist 1.5e-6, single-element
+bending 2e-5 to 5e-4, uniaxial tension 3e-3 (force 2e-4, thickness 1e-6), plate impulse at
+50 m/s 5e-3 to 1.5e-2 (Ishell 1, ``al_*``: 2e-2; not the number of return-mapping iterations,
+checked). Conventions of OpenRadioss for QEPH found on these runs: the internal energy of its
+time history takes the elastic hourglass energy of the previous cycle; it reports no hourglass
+energy (the damping work only enters the part balance); a membrane damping ``dm`` = 0.015 is
+applied when ``dm`` is 0 and enters the time step with ``dn``; the internal forces act already
+at t = 0 (cycle 0: the hourglass damping of initial velocities), reproduced by
+:func:`initial_forces`.
+
 OpenRadioss conventions found on these runs: its INTERNAL ENERGY excludes the hourglass energy
 (compared as ALLIE - ALLHG); TH F1, F2, F12, Q1, Q2 are resultants per unit thickness and M1, M2,
 M12 per unit thickness squared, in the element axes.
 """
+import math
 import os
 import sys
 
@@ -36,6 +52,7 @@ from radrun import write_deck, run  # noqa: E402
 MAT = dict(rho=7.85e-6, E=210., nu=0.3)
 SQ = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0.]])
 DIST = np.array([[0, 0, 0], [10, 0, 0], [12, 9, 0], [1, 11, 0.]])
+MAT_AL = dict(rho=2.7e-3, E=70000., nu=0.3, jc=(337., 343., 0.41, 0., 0.))
 WARP = np.array([[0, 0, 0], [10, 0, 0.5], [10, 10, 0], [0, 10, 0.5]])
 
 
@@ -55,6 +72,31 @@ def plate(n=4, L=20., distort=0.):
                       (j + 1) * (n + 1) + i] for j in range(n) for i in range(n)])
     edge = np.array([k for k in range(len(X)) if X[k, 0] in (0, L) or X[k, 1] in (0, L)])
     return X, conn, edge
+
+
+def tube(a=42.43, L=60., nside=8, nz=12, delta=0.1):
+    r"""Square tube of side ``a`` and length ``L`` (z), ``4 nside`` elements around and ``nz``
+    along, outward normals; the walls are given the imperfection ``delta sin(pi z/L) sin(pi s/a)``
+    along their normal (``s`` the position along the side), inward on two opposite sides and
+    outward on the other two. Returns X, conn, bottom nodes, top nodes."""
+    pts = []
+    corners = np.array([[-a / 2, -a / 2], [a / 2, -a / 2], [a / 2, a / 2], [-a / 2, a / 2]])
+    for k in range(4):
+        p0, p1 = corners[k], corners[(k + 1) % 4]
+        for i in range(nside):
+            pts.append((p0 + (p1 - p0) * i / nside, k, i / nside))
+    nc = len(pts)
+    X = []
+    for j in range(nz + 1):
+        z = L * j / nz
+        for (p, k, f) in pts:
+            nrm = {0: (0., -1.), 1: (1., 0.), 2: (0., 1.), 3: (-1., 0.)}[k]
+            w = delta * math.sin(math.pi * z / L) * math.sin(math.pi * f) * (1. if k % 2 == 0 else -1.)
+            X.append([p[0] + w * nrm[0], p[1] + w * nrm[1], z])
+    X = np.array(X)
+    conn = np.array([[j * nc + i, j * nc + (i + 1) % nc, (j + 1) * nc + (i + 1) % nc, (j + 1) * nc + i]
+                     for j in range(nz) for i in range(nc)])
+    return X, conn, np.arange(nc), np.arange(nz * nc, (nz + 1) * nc)
 
 
 def ramp(t1, v, T=1e3):
@@ -110,6 +152,48 @@ def _cases():
     v0[[k for k in range(len(X)) if k not in set(edge)], 2] = 1.
     C['plate_impulse'] = dict(X=X, conn=conn, T=0.3, bcs=[('111 111', list(edge))], v0=v0,
                               th_nodes=[12])
+    # the same cases with the QEPH shell (Ishell = 24)
+    for name in ('membrane', 'free_hourglass', 'free_hourglass_dist', 'bend', 'bend_dist',
+                 'bend_warp1', 'twist', 'spin_x', 'spin_xy', 'spin_z', 'plate', 'plate_dist',
+                 'plate_impulse'):
+        C['q_' + name] = dict(C[name], ishell=24)
+    C['q_free_hourglass_warp'] = dict(C['free_hourglass'], X=WARP, ishell=24)
+    # J2 Johnson-Cook aluminium (units g, mm, ms: N, MPa, mJ), N = 5, Iplas = 1, Ithick = 1
+    al = dict(mat=MAT_AL, units=('g', 'mm', 'ms'), t=1.5, N=5, prop=dict(iplas=1, ithick=1))
+    for ish, pre in ((24, 'qal_'), (1, 'al_')):
+        a = dict(al, ishell=ish)
+        # uniaxial tension to 5 % strain
+        C[pre + 'membrane'] = dict(a, X=SQ, conn=[[0, 1, 2, 3]], T=0.2,
+                                   bcs=[('100 000', [0, 3]), ('010 000', [0]), ('001 000', [0, 1, 2, 3])],
+                                   impvel=[(1, 'X', [1, 2], 1.)], funct=[(1,) + tuple(ramp(0.05, 2.5))])
+        # cantilever element, tip pushed to 5 mm (large plastic bending)
+        C[pre + 'bend'] = dict(a, X=SQ, conn=[[0, 1, 2, 3]], T=0.5, bcs=[('111 111', [0, 3])],
+                               impvel=[(1, 'Z', [1, 2], 1.)], funct=[(1,) + tuple(ramp(0.1, 11.))])
+        C[pre + 'bend_dist'] = dict(C[pre + 'bend'], X=DIST)
+        C[pre + 'twist'] = dict(a, X=SQ, conn=[[0, 1, 2, 3]], T=0.5,
+                                bcs=[('111 000', [0]), ('011 000', [1]), ('001 000', [3])],
+                                impvel=[(1, 'Z', [2], 1.)], funct=[(1,) + tuple(ramp(0.1, 11.))])
+        # strip of 4 elements clamped at one end, tip pushed by 15 mm: plastic hinge, large rotation
+        Xs = np.array([[10. * i, 10. * j, 0.] for j in range(2) for i in range(5)])
+        cs = [[i, i + 1, i + 6, i + 5] for i in range(4)]
+        C[pre + 'strip'] = dict(a, X=Xs, conn=cs, T=1.0, bcs=[('111 111', [0, 5])],
+                                impvel=[(1, 'Z', [4, 9], 1.)], funct=[(1,) + tuple(ramp(0.2, 16.67))])
+        # clamped 4x4 plate, impulse of 50 m/s on the interior nodes
+        X, conn, edge = plate(4, 20., 0.)
+        v0 = np.zeros_like(X)
+        v0[[k for k in range(len(X)) if k not in set(edge)], 2] = 50.
+        C[pre + 'plate_impulse'] = dict(a, X=X, conn=conn, T=0.1, bcs=[('111 111', list(edge))], v0=v0,
+                                        th_nodes=[12])
+        Xd, conn, edge = plate(4, 20., 0.15)
+        C[pre + 'plate_impulse_dist'] = dict(C[pre + 'plate_impulse'], X=Xd)
+    # square tube (Tom's outer section scaled by 1/2), quasi-static axial compression by 10 mm at
+    # 1 mm/ms (ramped over 1 ms), no contact; reaction of the top nodes and energies compared
+    Xt, ct, bot, top = tube()
+    for ish, pre in ((24, 'qal_'), (1, 'al_')):
+        C[pre + 'tube'] = dict(al, ishell=ish, X=Xt, conn=ct, T=10.5,
+                               bcs=[('111 111', list(bot)), ('110 111', list(top))],
+                               impvel=[(1, 'Z', list(top), -1.)], funct=[(1,) + tuple(ramp(1.0, 1.0))],
+                               th_nodes=list(top), nout=210)
     return C
 
 
@@ -119,7 +203,8 @@ CASES = _cases()
 def openradioss(name, case, prop=None):
     r"""Run case ``name`` in OpenRadioss (under ``runs/<name>``); return its histories"""
     c = case
-    p = dict(ishell=c.get('ishell', 1), N=c.get('N', 5), t=1.0)
+    p = dict(ishell=c.get('ishell', 1), N=c.get('N', 5), t=c.get('t', 1.0))
+    p.update(c.get('prop', {}))
     if prop:
         p.update(prop)
     nn = len(c['X'])
@@ -132,26 +217,65 @@ def openradioss(name, case, prop=None):
     th_nodes = c.get('th_nodes', list(range(nn)))
     th_shells = list(range(len(c['conn'])))
     path = os.path.join(HERE, 'runs', name)
-    write_deck(path, name.upper(), c['X'], c['conn'], MAT, p, bcs=c.get('bcs', ()),
+    write_deck(path, name.upper(), c['X'], c['conn'], c.get('mat', MAT), p, bcs=c.get('bcs', ()),
                impvel=c.get('impvel', ()), cload=c.get('cload', ()), inivel=inivel,
                funct=c.get('funct', ()), th_nodes=th_nodes, th_shells=th_shells, T=c['T'],
-               dt_his=c['T'] / 100,
+               dt_his=c['T'] / c.get('nout', 100), units=c.get('units', ('kg', 'mm', 'ms')),
                extra_engine='/DT\n%20s%20s\n' % (c.get('dtf', 0.9), 0.) if 'dtf' in c else '')
     return run(path, name.upper(), th_nodes=th_nodes, th_shells=th_shells)
 
 
+def material(case):
+    r"""Material of the points of a case: elastic, or J2 Johnson-Cook (``'jc'`` in the
+    material dict: a, b, n, eps_max, sig_max)"""
+    from fextorch.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
+    M = case.get('mat', MAT)
+    if 'jc' in M:
+        a, b, n, emax, smax = M['jc']
+        return J2JohnsonCookPlaneStress.from_radioss(
+            M['E'], M['nu'], M['rho'], iplas=case.get('prop', {}).get('iplas', 1), a=a, b=b, n=n,
+            eps_max=emax, sig_max=smax, c=M.get('c', 0.), eps_dot0=M.get('eps_dot0', 0.))
+    return ElasticPlaneStress(M['E'], M['nu'], M['rho'])
+
+
+def initial_forces(s, blk):
+    r"""Accelerations at time 0 from the internal forces of the initial velocities (the cycle 0
+    of OpenRadioss; for QEPH the hourglass damping acts already at t = 0)"""
+    import torch
+    s.fint.zero_()
+    s.mint.zero_()
+    blk.forces(s, 1e-300)
+    msafe = torch.where(s.mass > 0, s.mass, torch.ones_like(s.mass))
+    Isafe = torch.where(s.Ir > 0, s.Ir, torch.ones_like(s.Ir))
+    s.a = (s.fext - s.fint) / msafe[:, None] * (~s.presc[:, :3])
+    s.wdot = (s.mext - s.mint) / Isafe[:, None] * s.rot[:, None] * (~s.presc[:, 3:])
+
+
 def ours(case, prop=None, callback=None):
-    r"""Run the case with :class:`Shell4`; return histories at every increment"""
+    r"""Run the case with :class:`Shell4` (``ishell`` 1, 4) or :class:`ShellQEPH`
+    (``ishell`` 24); return histories at every increment"""
     import torch
     from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
     from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import Shell4, ElasticPlaneStress
+    from fextorch.explicit.shell4 import Shell4, ShellQEPH
     c = case
-    kw = dict(N=c.get('N', 5), ishell=c.get('ishell', 1), hg_energy='radioss')
+    mat = material(c)
+    cp = dict(c.get('prop', {}))
     if prop:
-        kw.update(prop)
-    mat = ElasticPlaneStress(MAT['E'], MAT['nu'], MAT['rho'])
-    blk = Shell4(c['conn'], 1.0, mat, **kw)
+        cp.update(prop)
+    if c.get('ishell', 1) == 24:
+        kw = dict(N=c.get('N', 5), dn=cp.get('dn', 0.015) or 0.015, dm=cp.get('dm', 0.015) or 0.015,
+                  ithick=cp.get('ithick', 2) == 1)
+        for k in ('projection', 'idrill'):
+            if k in cp:
+                kw[k] = cp[k]
+        blk = ShellQEPH(c['conn'], c.get('t', 1.0), mat, **kw)
+    else:
+        kw = dict(N=c.get('N', 5), ishell=c.get('ishell', 1), hg_energy='radioss')
+        kw.update({k: v for k, v in cp.items() if k not in ('iplas', 'ithick', 'dn')})
+        if cp.get('ithick', 2) == 1:
+            kw['ithick'] = True
+        blk = Shell4(c['conn'], c.get('t', 1.0), mat, **kw)
     fun = {f[0]: Amplitude('table', t=np.array(f[1]), f=np.array(f[2])) for f in c.get('funct', ())}
     pres = []
     for code, nodes in c.get('bcs', ()):
@@ -166,23 +290,29 @@ def ours(case, prop=None, callback=None):
                    prescribed=pres, loads=loads, v0=c.get('v0'), w0=c.get('w0'), T=c['T'],
                    dt_factor=c.get('dtf', 0.9))
     s = CrashSolver(m)
-    H = dict(time=[s.t], IE=[0.], HG=[0.], KE=[s.E['ALLKE']], WK=[0.], u=[s.u.clone()],
-             w=[s.w.clone()], rf=[s.rf.clone()], N=[blk.Nres.clone()], M=[blk.Mres.clone()])
+    qeph = isinstance(blk, ShellQEPH)
+    if qeph:
+        initial_forces(s, blk)
+    H = dict(time=[s.t], IE=[0.], IEOR=[0.], HG=[0.], KE=[s.E['ALLKE']], WK=[0.], u=[s.u.clone()],
+             w=[s.w.clone()], rf=[s.rf.clone()], N=[blk.Nres / blk.thk[:, None]], M=[blk.Mres / blk.thk[:, None] ** 2])
     while s.t < m.T * (1 - 1e-12):
+        es0 = float(blk.estab.sum()) if qeph else 0.
         s.step()
         H['time'].append(s.t)
         H['IE'].append(s.E['ALLIE'])
+        # OpenRadioss internal energy: the elastic hourglass energy of QEPH enters one cycle late
+        H['IEOR'].append(s.E['ALLIE'] - s.E['ALLHG'] - (float(blk.estab.sum()) - es0 if qeph else 0.))
         H['HG'].append(s.E['ALLHG'])
         H['KE'].append(s.E['ALLKE'])
         H['WK'].append(s.E['ALLWK'])
         H['u'].append(s.u.clone())
         H['w'].append(s.w.clone())
         H['rf'].append(s.rf.clone())
-        H['N'].append(blk.Nres.clone())
-        H['M'].append(blk.Mres.clone())
+        H['N'].append(blk.Nres / blk.thk[:, None])          # per unit thickness, as the TH
+        H['M'].append(blk.Mres / blk.thk[:, None] ** 2)
         if callback:
             callback(s, blk)
-    out = {k: np.array(v) if k in ('time', 'IE', 'HG', 'KE', 'WK') else torch.stack(v).numpy()
+    out = {k: np.array(v) if k in ('time', 'IE', 'IEOR', 'HG', 'KE', 'WK') else torch.stack(v).numpy()
            for k, v in H.items()}
     out['solver'], out['block'] = s, blk
     return out
@@ -201,8 +331,10 @@ def compare(name, prop=None, verbose=True):
     ip = lambda y: np.interp(tr, o['time'], y)
     rel = lambda a, b: float(np.max(np.abs(a - b)) / max(np.max(np.abs(b)), 1e-300))
     res = {}
-    res['IE'] = rel(ip(o['IE'] - o['HG']), d['INTERNAL ENERGY'])
-    res['HG'] = rel(ip(o['HG']), d['HOURGLASS ENERGY'])
+    res['IE'] = rel(ip(o['IEOR']), d['INTERNAL ENERGY'])
+    # QEPH: OpenRadioss reports no hourglass energy (the damping work is only in the part
+    # balance), compared as 0
+    res['HG'] = rel(ip(o['HG']), d['HOURGLASS ENERGY']) if c.get('ishell', 1) != 24 else 0.
     res['KE'] = rel(ip(o['KE']), d['KINETIC ENERGY'] + d['ROTATION ENERGY'])
     nodes = c.get('th_nodes', list(range(len(c['X']))))
     U = np.stack([[ip(o['u'][:, n, k]) for k in range(3)] for n in nodes])
@@ -214,11 +346,11 @@ def compare(name, prop=None, verbose=True):
     ne = len(c['conn'])
     Fr = np.stack([[d['E%d.%s' % (e, v)] for v in ('F1', 'F2', 'F12')] for e in range(ne)])
     F = np.stack([[ip(o['N'][:, e, k]) for k in range(3)] for e in range(ne)])
-    res['N'] = rel(F, Fr)       # thickness 1: per unit thickness = per unit length
+    res['N'] = rel(F, Fr)
     Mr = np.stack([[d['E%d.%s' % (e, v)] for v in ('M1', 'M2', 'M12')] for e in range(ne)])
     M = np.stack([[ip(o['M'][:, e, k]) for k in range(3)] for e in range(ne)])
     res['M'] = rel(M, Mr) if np.max(np.abs(Mr)) > 0 else float(np.max(np.abs(M)))
-    res['IE_end'] = (float(ip(o['IE'] - o['HG'])[-1]), float(d['INTERNAL ENERGY'][-1]))
+    res['IE_end'] = (float(ip(o['IEOR'])[-1]), float(d['INTERNAL ENERGY'][-1]))
     res['HG_end'] = (float(ip(o['HG'])[-1]), float(d['HOURGLASS ENERGY'][-1]))
     if verbose:
         print(name, ' '.join('%s=%.2e' % (k, v) for k, v in res.items() if not isinstance(v, tuple)),

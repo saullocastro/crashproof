@@ -15,7 +15,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
 from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ElasticPlaneStress, thickness_rule  # noqa: E402
+from fextorch.explicit.shell4 import Shell4, ShellQEPH, ElasticPlaneStress, thickness_rule  # noqa: E402
 
 E, NU, RHO = 210., 0.3, 7.85e-6
 SQ = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0.]])
@@ -46,8 +46,8 @@ class _State:
         self.mint = torch.zeros(self.nn, 3, dtype=torch.float64)
 
 
-def _block(conn, X, **kw):
-    b = Shell4(conn, kw.pop('t', 1.0), kw.pop('material', mat()), **kw)
+def _block(conn, X, cls=None, **kw):
+    b = (cls or Shell4)(conn, kw.pop('t', 1.0), kw.pop('material', mat()), **kw)
     b.setup(_State(X, 0 * X, 0 * X, 0 * X))
     return b
 
@@ -334,3 +334,201 @@ def test_j2_johnson_cook_points_and_progressive_erosion():
     assert offs[k + 10] < 0.1 and offs[k + 11] == 0. and not bool(b.active[0])
     s.step()
     assert float(s.fint.abs().max()) == 0. and float(s.mint.abs().max()) == 0.
+
+
+# ---------------------------------------------------------------------------------------------
+# QEPH (Ishell = 24)
+WARP = np.array([[0, 0, 0], [10, 0, 0.5], [10, 10, 0], [0, 10, 0.5]])
+
+
+def test_qeph_masses_and_time_step():
+    """Mass rho t A / 4, rotary inertia m (A + t^2)/12; time step of the 10 x 10 x 1 square with
+    the default damping (dn = dm = 0.015) as printed by the OpenRadioss starter for Ishell = 24
+    (1.7037411172872e-3 ms): agreement 2.5e-8 (tolerance 1e-7; the starter rounds a constant
+    or the sound speed differently)."""
+    b = _block([[0, 1, 2, 3]], SQ, cls=ShellQEPH)
+    m, Ir = b.masses(torch.ones(1, dtype=torch.float64))
+    m0 = RHO * 100. / 4.
+    assert np.allclose(m.numpy(), m0, rtol=1e-12)
+    assert np.allclose(Ir.numpy(), m0 * (100. + 1.) / 12., rtol=1e-12)
+    assert abs(float(b.stable_dt()[0]) / 1.7037411172872e-3 - 1.) < 1e-7
+
+
+@pytest.mark.parametrize('X', [SQ, DIST, WARP])
+def test_qeph_rigid_motion_gives_no_force(X):
+    """Rigid translation and rotation velocities on an arbitrarily oriented element (flat,
+    distorted, warped): the rates vanish (for the warped element after the projection of
+    Belytschko and Leviathan), forces below 1e-12 of those of a unit strain rate. The
+    half-step rotation of the velocities leaves a strain of order (omega dt)^2: dt = 1e-9, and
+    the membrane damping (a stress proportional to that strain over dt) is off."""
+    Q = rotation(0.3, -0.7, 1.1)
+    Xr = X @ Q.T + np.array([3., -2., 5.])
+    b = _block([[0, 1, 2, 3]], Xr, cls=ShellQEPH, dm=0.)
+    V, om = np.array([0.3, -0.1, 0.7]), np.array([0.2, -0.5, 0.4])
+    v = V + np.cross(om, Xr - Xr.mean(0))
+    w = np.tile(om, (4, 1))
+    f, mm = _forces(b, Xr, 0 * Xr, v, w, 1e-9)
+    ref = E * 1. * 10. * 1e-3
+    assert np.abs(f).max() < 1e-12 * ref and np.abs(mm).max() < 1e-11 * ref
+
+
+def test_qeph_warped_without_projection_resists_rigid_rotation():
+    """Without the projection the same warped element resists a rigid rotation (the reason
+    for the projection)."""
+    om = np.array([0.3, -0.4, 0.])
+    v = np.cross(om, WARP - WARP.mean(0))
+    b = _block([[0, 1, 2, 3]], WARP, cls=ShellQEPH, projection=False)
+    f, _ = _forces(b, WARP, 0 * WARP, v, np.tile(om, (4, 1)), 1e-3)
+    assert np.abs(f).max() > 1e-6 * E * 10. * 1e-3
+
+
+def test_qeph_power_is_exact():
+    """Nodal forces are the transpose of the rate operator: for random velocities and a
+    random state, sum(f . v + m . w) equals the power of the generalised forces (A N, A M,
+    A Q, F_hg) on the 14 rates, to round-off (1e-12), flat and warped (with the projection)."""
+    rng = np.random.default_rng(3)
+    for X in (DIST, WARP):
+        b = _block([[0, 1, 2, 3]], X, cls=ShellQEPH, dm=0.)
+        # load a state: one increment with random velocities
+        _forces(b, X, 0 * X, rng.normal(size=(4, 3)), rng.normal(size=(4, 3)) * 0.01, 1e-3)
+        v, w = rng.normal(size=(4, 3)), rng.normal(size=(4, 3)) * 0.01
+        x0 = torch.as_tensor(X[None], dtype=torch.float64)
+        g = b._geom(x0)
+        B = b._bmatrix(g)
+        R = g['R'][0].numpy()
+        xl = torch.as_tensor(np.concatenate((v @ R.T, w @ R.T), 1)[None], dtype=torch.float64)
+        if not bool(g['flat'][0]):
+            W = b._rigid_basis(g)
+            xl = b._project(W, xl, ~g['flat'])
+        r = torch.einsum('ekin,ein->ek', B, xl)[0].numpy()
+        F = torch.randn(1, 14, dtype=torch.float64, generator=torch.Generator().manual_seed(1))
+        fl = torch.einsum('ekin,ek->ein', B, F)
+        if not bool(g['flat'][0]):
+            fl = b._project(W, fl, ~g['flat'])
+        P1 = float((fl[0].numpy() * xl[0].numpy()).sum())
+        P2 = float((F[0].numpy() * r).sum())
+        assert abs(P1 - P2) < 1e-12 * np.abs(F.numpy()).sum() * np.abs(r).max()
+
+
+def test_qeph_membrane_and_bending_patch_distorted():
+    """Patch tests on the distorted 4 x 4 mesh (membrane damping off, transverse shear off for
+    bending): linear velocity fields give the exact constant strain and curvature increments in
+    every element, zero hourglass rates, and forces and moments that cancel at the interior
+    nodes (round-off 1e-11)."""
+    X, conn, edge = _patch_mesh()
+    inner = [k for k in range(len(X)) if k not in set(edge)]
+    b = _block(conn, X, cls=ShellQEPH, dm=0.)
+    G = np.array([[1e-3, 4e-4, 0.], [-2e-4, -5e-4, 0.], [0., 0., 0.]])
+    f, mm = _forces(b, X, 0 * X, X @ G.T, 0 * X, 1e-9)
+    assert float(b.estab.abs().max()) < 1e-30 and float(b.hgs.abs().max()) < 1e-20
+    assert np.abs(f[inner]).max() < 1e-11 * np.abs(f).max()
+    b = _block(conn, X, cls=ShellQEPH, dm=0., shear_factor=0.)
+    k1, k2, k3 = 1e-3, -4e-4, 3e-4
+    w = np.zeros_like(X)
+    w[:, 1] = k1 * X[:, 0] + k3 * X[:, 1]
+    w[:, 0] = -k2 * X[:, 1]
+    f, mm = _forces(b, X, 0 * X, 0 * X, w, 1.0)
+    D = E / (12 * (1 - NU ** 2))
+    Mexp = D * np.array([k1 + NU * k2, NU * k1 + k2, 0.5 * (1 - NU) * k3])
+    M = b.Mres.numpy()          # element axes differ by element: compare invariants
+    assert np.allclose(M[:, 0] + M[:, 1], Mexp[0] + Mexp[1], rtol=1e-11)
+    assert np.allclose(M[:, 0] * M[:, 1] - M[:, 2] ** 2, Mexp[0] * Mexp[1] - Mexp[2] ** 2, rtol=1e-10)
+    assert float(b.hgs[:, 4:8].abs().max()) < 1e-12 * E
+    assert np.abs(mm[inner]).max() < 1e-11 * np.abs(mm).max()
+
+
+@pytest.mark.parametrize('X', [SQ, DIST])
+def test_qeph_hourglass_modes_are_stiff(X):
+    """Free element given each hourglass pattern of velocity (membrane x, y, out-of-plane z,
+    rotations about x, y): the physical stabilisation stores elastic energy in every mode,
+    rotational ones included (unlike the perturbation control of Shell4), and the energy is
+    conserved: KE + IE within 0.1 of the initial KE. The hourglass frequencies are high (omega dt
+    up to 0.55 at the time-step factor 0.5), and the kinetic energy of the full-step velocity
+    differs from the energy that central differences conserve by (omega dt)^2/4 of the elastic
+    energy (8 % here, measured 6 % at most)."""
+    G = np.array([1., -1., 1., -1.])
+    for mode in range(5):
+        v0, w0 = np.zeros((4, 3)), np.zeros((4, 3))
+        if mode < 3:
+            v0[:, mode] = 0.05 * G
+        else:
+            w0[:, mode - 3] = 0.005 * G
+        b = ShellQEPH([[0, 1, 2, 3]], 1.0, mat())
+        m = CrashModel(X0=X, rot=np.ones(4, bool), blocks=[b], v0=v0, w0=w0, T=0.1, dt_factor=0.5)
+        s = CrashSolver(m)
+        emax = 0.
+        while s.t < m.T * (1 - 1e-12):
+            s.step()
+            emax = max(emax, float(b.estab.sum()))
+        ke0 = 0.5 * float((s.mass[:, None] * torch.as_tensor(v0) ** 2).sum()
+                          + (s.Ir[:, None] * torch.as_tensor(w0) ** 2).sum())
+        assert emax > 0.1 * ke0, mode
+        assert abs(s.E['ALLIE'] + s.E['ALLKE'] - ke0) < 0.1 * ke0, mode
+
+
+def test_qeph_free_spin_of_warped_element():
+    """Warped element spinning freely by 0.5 rad about an in-plane axis (T = 1 ms): with the
+    projection the strain energy stays below 1e-4 of the kinetic energy and KE + IE is
+    conserved to 1e-4."""
+    om = np.array([0.3, 0.4, 0.])
+    r = WARP - WARP.mean(0)
+    b = ShellQEPH([[0, 1, 2, 3]], 1.0, mat())
+    m = CrashModel(X0=WARP, rot=np.ones(4, bool), blocks=[b], v0=np.cross(om, r), dt_factor=0.5,
+                   w0=np.tile(om, (4, 1)), T=1.0)
+    s, h = _run(m, b)
+    ke0 = h[0, 2]
+    assert np.max(h[:, 1]) < 1e-4 * ke0
+    assert np.max(np.abs(h[:, 1] + h[:, 2] - ke0)) < 1e-4 * ke0
+
+
+def test_qeph_cantilever_tip_load_against_beam_theory():
+    """The cantilever of :func:`test_cantilever_tip_load_against_beam_theory` with QEPH: tip
+    deflection within 3 % of beam theory (the physical stabilisation makes the coarse strip
+    close to exact for a linear moment)."""
+    L, B, t, n = 50., 10., 2., 5
+    xs = np.linspace(0, L, n + 1)
+    X = np.array([[x, y, 0.] for x in xs for y in (0., B)])
+    conn = np.array([[2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1] for i in range(n)])
+    P = 0.01
+    b = ShellQEPH(conn, t, mat())
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b],
+                   prescribed=[Prescribed(np.array([0, 1]), (0, 1, 2, 3, 4, 5))],
+                   loads=[Load(np.array([2 * n, 2 * n + 1]), 2, P / 2, Amplitude('smooth', T=15.))],
+                   T=20.)
+    s = CrashSolver(m)
+    tip = []
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+        if s.t > 15.:
+            tip.append(float(s.u[2 * n:, 2].mean()))
+    I = B * t ** 3 / 12
+    G = E / (2 * (1 + NU))
+    d = P * L ** 3 / (3 * E * I) + P * L / (5. / 6. * G * B * t)
+    assert abs(np.mean(tip) / d - 1) < 0.03, np.mean(tip) / d
+
+
+def test_qeph_plastic_hourglass_factors():
+    """J2 Johnson-Cook points: in uniaxial tension of one element beyond yield the factors are
+    E_t/E = H/(H + E) at the yielding points (H at the plastic strain of the start plus 1e-7),
+    mean and minimum over the points, and the mean yield stress of the start of the increment
+    (exact formulas, round-off 1e-14)."""
+    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    h = JohnsonCookHardening(0.3, 0.4, 0.3)
+    amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))
+    for cls, kw in ((ShellQEPH, dict(dm=0.)),):
+        b = cls([[0, 1, 2, 3]], 1.0, J2JohnsonCookPlaneStress(E, NU, RHO, h), **kw)
+        m = CrashModel(X0=SQ, rot=np.ones(4, bool), blocks=[b], T=0.1,
+                       prescribed=[Prescribed(np.array([0, 3]), (0,)), Prescribed(np.array([0]), (1,)),
+                                   Prescribed(np.arange(4), (2, 3, 4, 5)),
+                                   Prescribed(np.array([1, 2]), (0,), 'velocity', 0.5, amp)])
+        s = CrashSolver(m)
+        for _ in range(40):
+            s.step()
+        if cls is ShellQEPH:
+            ep0 = b._sv_old[0, :, 0]
+            assert bool((b.sv[0, :, 0] > ep0).all())
+            Ht = 0.3 * 0.4 * (ep0 + 1e-7) ** (0.3 - 1.)
+            l1, l2, sy = b._plastic_factors()
+            assert abs(float(l1[0]) - float((Ht / (Ht + E)).mean())) < 1e-14
+            assert abs(float(l2[0]) - float((Ht / (Ht + E)).min())) < 1e-14
+            assert abs(float(sy[0]) - float((0.3 + 0.4 * ep0 ** 0.3).mean())) < 1e-14

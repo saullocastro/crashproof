@@ -25,7 +25,8 @@ def _i10(i):
 
 
 def write_deck(path, name, X, conn, mat, prop, bcs=(), impvel=(), cload=(), inivel=(), funct=(),
-               th_nodes=None, th_shells=None, T=1.0, dt_his=1e-3, extra_engine=''):
+               th_nodes=None, th_shells=None, T=1.0, dt_his=1e-3, extra_engine='',
+               units=('kg', 'mm', 'ms')):
     r"""Write ``NAME_0000.rad`` and ``NAME_0001.rad`` into ``path``
 
     Parameters
@@ -45,12 +46,14 @@ def write_deck(path, name, X, conn, mat, prop, bcs=(), impvel=(), cload=(), iniv
     funct : list of (id, x array, y array)
     th_nodes, th_shells : node and element indices (0-based) saved in the time history
     T, dt_his : end time and time-history interval (ms)
+    units : mass, length and time units of the deck (input and working), default kg, mm, ms
     """
     os.makedirs(path, exist_ok=True)
     L = []
     a = L.append
     a('#RADIOSS STARTER\n/BEGIN\n%s\n      2024         0\n' % name)
-    a('                  kg                  mm                  ms\n' * 2)
+    a(''.join('%20s' % u for u in units) + '\n')
+    a(''.join('%20s' % u for u in units) + '\n')
     a('/TITLE\n%s\n' % name)
     a('/NODE\n')
     for i, x in enumerate(np.asarray(X, float)):

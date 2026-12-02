@@ -23,3 +23,6 @@ verif/crash/shell3/runs/ct3a/CT3AV4T01.csv
 verif/crash/shell3/runs/plate_ish3n1/PLATET01.csv
 verif/crash/shell3/runs/plate_dist_ish3n1/PLATE_DISTT01.csv
 verif/crash/shell3/runs/ct3a_ish3n2/CT3AV4T01.csv
+verif/crash/**/*.rst
+verif/crash/shell4/runs/al_tube/
+verif/crash/shell4/runs/qal_tube/
