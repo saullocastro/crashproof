@@ -16,7 +16,7 @@ export XDG_CACHE_HOME=/scratch/$USER/.cache PIP_NO_CACHE_DIR=1 FEX_BUILD_DIR=/sc
 nvidia-smi -L
 cd /scratch/$USER/repos/fextorch
 R=/scratch/$USER/2026_paper_Humberto_graph_NN/runs
-O=/scratch/$USER/fex_runs/coupons
+O=${OUT:-/scratch/$USER/fex_runs/coupons}
 mkdir -p $O
 for c in ${CASES:-f_UNC_S_XC420_G12p5 f_OHC_S_XC420_G12p5 f_NC_S_XC420_G12p5}; do
   echo "== $c $(date)"
