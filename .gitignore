@@ -6,3 +6,6 @@ __pycache__/
 *.o
 *.exe
 /build/
+/doc/build/
+/doc/source/_autosummary/
+csrc/test/*.so

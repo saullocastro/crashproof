@@ -1,0 +1,130 @@
+r"""The fused increment (:class:`fextorch.fused.FusedSolver`, ``csrc/fex_core.h`` compiled for
+the CPU) against the torch :class:`fextorch.solver.Solver`, which is the reference
+implementation of the same increment.
+
+Model: a 2 x 2 x 2 block of distorted C3D8 (``block`` of ``test_solver_patch.py``), alternate
+elements ccf3d (coupon properties read from ``tests/data/se_ccf_shear.inp``, material axes
+rotated by 30 degrees about z, Green-Naghdi frame) and nylon J2 (E = 1430 MPa, nu = 0.26,
+yield 58.49 MPa, Jaumann frame); nodes with z < 0.25 fixed, nodes with z > 0.75 moved by 0.3 mm
+in x with a smooth step over 1.6e-5 s, the middle layer of nodes free; fixed mass scaling to
+1e-7 s and bulk viscosity (0.06, 1.2). The run is dynamic (ALLKE about 17 % of ALLWK), the
+ccf3d points damage and are deleted: the first element is deleted at increment 213, all four
+ccf3d elements by increment 300.
+
+The two implementations perform the same floating-point operations in a different order
+(per-element loops and a node gather in place of tensor operations and a scatter-add), so
+they agree to round-off, amplified only by the number of increments. Measured after 300
+increments: displacements 1.1e-16 mm (of 0.27 mm), stress 1.1e-13 MPa (of 36 MPa), nylon SDVs
+6e-15 (of 3.4), energies and reactions to 15 digits. Asserted: 1e-12 relative to the largest value of
+each field (displacement, stress, SDVs, reactions, energies).
+
+Notes
+-----
+After an element is deleted the two implementations differ in the state variables of its
+points: the torch Solver keeps calling the material update for the points of deleted elements
+(their stress is then set to zero, but the SDVs, the point deletion flags and the dissipated
+energy per unit volume keep evolving), the fused increment leaves them unchanged.
+Displacements, stresses, reactions, ALLIE, ALLWK, ALLKE
+and ALLVD are not affected; ALLPD and the SDVs of deleted points are (ALLPD 2.353 vs 1.932 after
+300 increments here). :func:`test_deleted_state_frozen` records this as an expected failure.
+"""
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fextorch.deck import AbaqusDeck  # noqa: E402
+from fextorch.materials.basic import J2PerfectPlastic  # noqa: E402
+from fextorch.materials.ccf3d_mat import CCF3D  # noqa: E402
+from fextorch.solver import Model, Solver  # noqa: E402
+from test_solver_patch import block  # noqa: E402
+
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+TOL = 1e-12
+ENERGIES = ('ALLIE', 'ALLWK', 'ALLKE', 'ALLVD', 'ALLPD')
+
+
+def model():
+    r"""The mixed ccf3d / nylon block of the module docstring"""
+    md = AbaqusDeck(os.path.join(DATA, 'se_ccf_shear.inp')).materials['MAT']
+    X, conn, _ = block(2, 2, 2, seed=11)
+    emat = np.array([0, 1, 0, 1, 0, 1, 0, 1])
+    th = np.radians(30.)
+    Q = np.array([[np.cos(th), -np.sin(th), 0.], [np.sin(th), np.cos(th), 0.], [0., 0., 1.]])
+    m = Model(X, conn, [CCF3D(md), J2PerfectPlastic(1430., 0.26, 58.49, 1.14e-9)], emat,
+              np.tile(Q, (len(conn), 1, 1)))
+    bot = np.nonzero(X[:, 2] < 0.25)[0]
+    top = np.nonzero(X[:, 2] > 0.75)[0]
+    m.prescribe(bot, slice(None), 0.)
+    m.prescribe(top, slice(None), 0.)
+    m.prescribe(top, 0, 0.3)
+    m.groups['TOP'] = top
+    m.mass_scaling_dt = 1e-7
+    m.T = m.T_amp = 1.6e-5
+    return m
+
+
+@pytest.fixture(scope='module')
+def runs():
+    r"""States of both solvers after 200 increments (no element deleted yet) and after 300
+    increments (all ccf3d elements deleted)"""
+    from fextorch.fused import FusedSolver
+    r, f = Solver(model()), FusedSolver(model())
+    out = {}
+    for n in (200, 300):
+        while r.inc < n:
+            r.step()
+        f.advance(n - f.inc)
+        f.sync()
+        out[n] = dict(u=(r.u.clone(), f.u.clone()), stress=(r.stress.clone(), f.stress.clone()),
+                      eact=(r.eact.clone(), f.eact.clone()),
+                      ipact=(r.ipact.clone(), f.ipact.clone()),
+                      sv=[(gr['sv'].clone(), gf['sv'].clone())
+                          for gr, gf in zip(r.groups, f.groups)],
+                      hist=(r.history(), f.history()))
+    return out
+
+
+def close(a, b):
+    return float((a - b).abs().max()) <= TOL * max(float(a.abs().max()), 1e-300)
+
+
+@pytest.mark.parametrize('n', [200, 300])
+def test_fused_equals_torch(runs, n):
+    r"""After ``n`` increments: equal element deletion flags, and point deletion flags of the
+    elements not deleted; displacements, stresses,
+    reactions of the top face and the energies ALLIE, ALLWK, ALLKE, ALLVD equal to 1e-12
+    relative; SDVs of the points that are not deleted equal to 1e-12 relative; no element
+    deleted and ALLPD equal for n = 200."""
+    o = runs[n]
+    ea = o['eact'][0]
+    assert torch.equal(*o['eact']) and torch.equal(o['ipact'][0][ea], o['ipact'][1][ea])
+    assert close(*o['u']) and close(*o['stress'])
+    hr, hf = o['hist']
+    assert np.abs(hr['RF_TOP'] - hf['RF_TOP']).max() <= TOL * np.abs(hr['RF_TOP']).max()
+    for k in ENERGIES[:4]:
+        assert abs(hr[k] - hf[k]) <= TOL * abs(hr[k]), k
+    live = o['ipact'][0] & o['eact'][0][:, None]
+    emat = torch.as_tensor(model().emat)
+    for (svr, svf), g in zip(o['sv'], (0, 1)):
+        lv = live[emat == g]
+        if bool(lv.any()):
+            assert float((svr - svf)[lv].abs().max()) <= TOL * float(svr.abs().max())
+    if n == 200:
+        assert bool(o['eact'][0].all())
+        assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']
+
+
+@pytest.mark.xfail(strict=True, reason='torch Solver updates the SDVs of deleted points, the '
+                   'fused increment freezes them (module Notes)')
+def test_deleted_state_frozen(runs):
+    r"""After 300 increments (all ccf3d elements deleted) the SDVs of all points and ALLPD
+    agree between the two implementations. Fails: see the module Notes."""
+    o = runs[300]
+    for svr, svf in o['sv']:
+        assert close(svr, svf)
+    hr, hf = o['hist']
+    assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']

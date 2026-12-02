@@ -1,20 +1,21 @@
-# Copied from structfea/abaqus_inp.py (branch explicit-solid, commit 7b51d9f, same author),
-# reader part only (AbaqusDeck); model builders removed.
+# Reader adapted from structfea/abaqus_inp.py (branch explicit-solid, commit 7b51d9f): the
+# deck reader only (AbaqusDeck); the model builders of structfea are not included.
 r"""
-==========================================================================
-Reader of Abaqus/Explicit input decks (:mod:`structfea.abaqus_inp`)
-==========================================================================
+=====================================================================
+Reader of Abaqus/Explicit input decks (:mod:`fextorch.deck`)
+=====================================================================
 
-.. currentmodule:: structfea.abaqus_inp
+.. currentmodule:: fextorch.deck
 
-Reads the subset of the Abaqus keyword language used by flat or
-part/assembly decks of solid models (as written by Abaqus/CAE), and builds
-an :class:`structfea.implicit.ImplicitModel` or an
-:class:`structfea.explicit.ExplicitModel` from it.
+:class:`AbaqusDeck` reads the subset of the Abaqus keyword language used by
+part/assembly decks of solid models, as written by Abaqus/CAE, into numpy
+arrays and dictionaries. :func:`fextorch.build.model_from_deck` builds the
+solver model from it.
 
-Read: ``*Part``/``*End Part``, ``*Instance`` (without transformation),
-``*Assembly``, ``*Node``, ``*Element`` (``C3D8``, also ``C3D8R`` read as
-``C3D8``), ``*Nset``/``*Elset`` (lists and ``generate``, ``instance=``),
+Keywords read: ``*Part``/``*End Part``, ``*Instance`` (without
+transformation), ``*Assembly``, ``*Node``, ``*Element`` (``C3D8``; also
+``C3D8R``, read as ``C3D8``: the solver always integrates with 2x2x2
+points), ``*Nset``/``*Elset`` (lists and ``generate``, ``instance=``),
 ``*Surface, type=ELEMENT`` (faces ``S1``-``S6``), ``*Orientation``
 (rectangular, ``definition=COORDINATES``, with the additional rotation
 line), ``*Solid Section``, ``*Coupling``/``*Kinematic``, ``*Material``,
@@ -23,7 +24,11 @@ line), ``*Solid Section``, ``*Coupling``/``*Kinematic``, ``*Material``,
 ``*Amplitude`` (``SMOOTH STEP`` and tabular), ``*Boundary`` (in the model
 data and in the step, with ``amplitude=``, also ``ENCASTRE``/``PINNED``),
 ``*Step``, ``*Dynamic, Explicit``, ``*Fixed Mass Scaling`` and
-``*Bulk Viscosity``. Other keywords are kept in ``deck.ignored``.
+``*Bulk Viscosity``. Other keywords are listed in ``AbaqusDeck.ignored``.
+Flat decks (without ``*Part``/``*Instance``), other element types,
+instance transformations, part-level surfaces, assembly-level elements and
+orientations, surfaces given by element labels, other boundary types and
+other procedures than ``*Dynamic, Explicit`` raise ``NotImplementedError``.
 
 """
 import re
@@ -38,6 +43,10 @@ C3D8_FACES = {'S1': [0, 1, 2, 3], 'S2': [4, 7, 6, 5], 'S3': [0, 4, 5, 1],
 
 
 def _params(line):
+    r"""Keyword (upper case) and parameters (upper-case keys) of a keyword line
+
+    Parameters without ``=`` get the value ``True``.
+    """
     parts = [p.strip() for p in line.split(',')]
     kw = parts[0].lstrip('*').strip().upper()
     par = {}
@@ -53,7 +62,25 @@ def _params(line):
 
 
 def _blocks(path):
-    r"""Yields ``(keyword, parameters, data lines)``"""
+    r"""Keyword blocks of a deck
+
+    Comment lines (``**``) and empty lines are skipped.
+
+    Parameters
+    ----------
+    path : str
+        Path of the deck.
+
+    Yields
+    ------
+    keyword : str
+        Upper-case keyword without the ``*``.
+    parameters : dict
+        As :func:`_params`.
+    data : list of str
+        Data lines of the keyword, stripped.
+
+    """
     kw = None
     par = None
     data = []
@@ -74,6 +101,7 @@ def _blocks(path):
 
 
 def _fields(data):
+    r"""Non-empty comma-separated fields of data lines, as strings"""
     out = []
     for line in data:
         out.extend([v.strip() for v in line.split(',') if v.strip() != ''])
@@ -82,6 +110,16 @@ def _fields(data):
 
 class AbaqusDeck(object):
     r"""Contents of an Abaqus input deck
+
+    Parameters
+    ----------
+    path : str
+        Path of the ``.inp`` file.
+
+    Raises
+    ------
+    NotImplementedError
+        For keywords or options outside the subset of :mod:`fextorch.deck`.
 
     Attributes
     ----------
@@ -114,7 +152,20 @@ class AbaqusDeck(object):
         ``set``, ``dof1``, ``dof2``, ``value``, ``amplitude``, ``step``.
     step : dict
         ``time``, ``nlgeom``, ``mass_scaling`` (``dt``, ``type``),
-        ``bulk_viscosity``.
+        ``bulk_viscosity`` (default ``(0.06, 1.2)``).
+    ignored : list of str
+        Keywords not read.
+
+    Notes
+    -----
+    ``*Orientation, definition=COORDINATES`` with the points `\boldsymbol{a}`
+    (on the local 1 axis), `\boldsymbol{b}` (in the local 1-2 plane) and
+    `\boldsymbol{c}` (origin, default 0) gives `\boldsymbol{e}_1 =
+    (\boldsymbol{a} - \boldsymbol{c})/|\cdot|`, `\boldsymbol{e}_3 =
+    \boldsymbol{e}_1 \times (\boldsymbol{b} - \boldsymbol{c})/|\cdot|`,
+    `\boldsymbol{e}_2 = \boldsymbol{e}_3 \times \boldsymbol{e}_1`; the
+    optional second line rotates the two other axes about the local axis
+    given, by the angle given in degrees.
 
     """
     def __init__(self, path):
@@ -412,14 +463,43 @@ class AbaqusDeck(object):
         self.instances = instances
 
     def surface_nodes(self, name):
-        r"""Sorted unique node indices of the surface ``name``"""
+        r"""Node indices of a surface
+
+        Parameters
+        ----------
+        name : str
+            Surface name (case-insensitive).
+
+        Returns
+        -------
+        (k,) ndarray of int
+            Sorted unique indices in ``nodes`` of the nodes of its faces.
+
+        """
         out = set()
         for e, f in self.surfaces[name.upper()]:
             out.update(self.elements[e, C3D8_FACES[f]].tolist())
         return np.array(sorted(out), dtype=int)
 
     def set_nodes(self, name):
-        r"""Node indices of a node set, or of a single node label"""
+        r"""Node indices of a node set
+
+        Parameters
+        ----------
+        name : str
+            Node set name (case-insensitive).
+
+        Returns
+        -------
+        ndarray of int
+            Indices in ``nodes``.
+
+        Raises
+        ------
+        KeyError
+            If there is no such node set.
+
+        """
         name = name.upper()
         if name in self.nsets:
             return self.nsets[name]

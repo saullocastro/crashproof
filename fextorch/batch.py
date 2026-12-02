@@ -1,8 +1,13 @@
-r"""Batching of several coupon models into one system of disjoint meshes.
+r"""
+=====================================================================
+Batches of models (:mod:`fextorch.batch`)
+=====================================================================
 
-All models must share the step time and amplitude; materials are matched by
-name (the first model's material objects are used). Reference groups are
-renamed ``<k>:<name>`` (k = position in the batch).
+.. currentmodule:: fextorch.batch
+
+Several models in one :class:`fextorch.solver.Model` of disjoint meshes, so
+that one solver advances all of them with the same increment and one kernel
+launch per phase.
 """
 import numpy as np
 
@@ -10,6 +15,41 @@ from .solver import Model
 
 
 def concat_models(models):
+    r"""One model of the disjoint meshes of several models
+
+    Parameters
+    ----------
+    models : list of :class:`fextorch.solver.Model`
+        Models with the same step time and amplitude time. Their materials
+        are matched by name with those of the first model, whose material
+        objects are used for all; materials of the same name must therefore
+        have the same properties (not checked).
+
+    Returns
+    -------
+    batch : :class:`fextorch.solver.Model`
+        Nodes and elements of model ``k`` follow those of models ``0..k-1``.
+        Extra attributes: ``n_models`` and ``offsets`` (n_models + 1,), the
+        first element index of each model and the total number of elements.
+        Node groups are renamed ``'<k>:<name>'``.
+
+    Raises
+    ------
+    ValueError
+        If the step or amplitude times differ, or a material name of a model
+        is not among those of the first model.
+
+    Notes
+    -----
+    The mass-scaling factors of each model are computed on its own (with
+    :meth:`fextorch.solver.Model.mass_scale_factors`, or its override) and
+    stored in ``ms_factor_override`` of the batch, so each mesh keeps its
+    mass. The bulk viscosity, ``dt_factor`` and ``del_mode`` are those of the
+    first model; ``del_inverted`` and ``jdel`` keep their defaults. The
+    increment of a solver of the batch is the smallest of the models'
+    stable increments: every model advances with it.
+
+    """
     m0 = models[0]
     names = [mt.name for mt in m0.materials]
     nodes, conn, emat, orient, presc, pval, ms = [], [], [], [], [], [], []

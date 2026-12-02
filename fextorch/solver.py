@@ -1,24 +1,29 @@
-r"""Explicit central-difference solver of C3D8 meshes (torch, fp64, CPU/CUDA).
+r"""
+=====================================================================
+Explicit central-difference solver (:mod:`fextorch.solver`)
+=====================================================================
 
-Increment n -> n+1 (Abaqus/Explicit):
-    v(n+1/2) = v(n-1/2) + (dt(n+1) + dt(n))/2 a(n)   (free dofs)
-    v(n+1/2) = (ubar(t(n+1)) - u(n)) / dt(n+1)        (prescribed dofs)
-    u(n+1) = u(n) + dt(n+1) v(n+1/2)
-    a(n+1) = -fint(n+1) / m                           (free); abar (prescribed)
-    reaction of a prescribed dof: fint + m abar.
+.. currentmodule:: fextorch.solver
 
-Element (Abaqus C3D8): 2x2x2 Gauss points with the selectively reduced
-(mean dilatation) volumetric part. Strain increment = sym(d du / d x_mid),
-volumetric part replaced by the element mean, rotated to the corotational
-material frame T of the point:
-    'gn'      T = R(F(n+1)) Q  (Green-Naghdi; Q = material orientation)
-    'jaumann' T(n+1) = dR T(n), dR = (I - W/2)^-1 (I + W/2), W = skew(d du/d x_mid)
-Cauchy stress T s T^T (+ bulk-viscosity pressure) gives the internal forces in
-the current configuration. Bulk viscosity as Abaqus: p = b1 rho c_d L_e edot_vol
-plus -rho (b2 L_e edot_vol)^2 in compression (rho, c_d with the scaled mass).
+Explicit dynamics of meshes of 8-node hexahedra (C3D8, 2x2x2 Gauss points,
+mean dilatation) in fp64 with torch, on CPU or CUDA. :class:`Model` holds the
+mesh, the materials, the prescribed displacements and the step data as numpy
+arrays; :class:`Solver` builds the lumped mass and the device state from a
+model and advances it by one increment per call of :meth:`Solver.step`. The
+torch implementation is the reference of the compiled increment of
+:class:`fextorch.fused.FusedSolver`.
 
-State per point: stress s (ne, 8, 6) VUMAT order 11, 22, 33, 12, 23, 31 in the
-material frame, SDVs per material group, frames for 'jaumann'.
+Units are those of the decks: mm, N, s, tonne/mm^3, MPa.
+
+The stress of a point is stored in the corotational material frame of the
+point, as a 6-vector in the VUMAT order 11, 22, 33, 12, 23, 31; strains and
+strain increments are stored with tensor shear components (``eps_12``, not
+``gamma_12``).
+
+The module also has the smooth-step amplitude (:func:`smooth_step`), the
+conversions between symmetric 3x3 tensors and 6-vectors
+(:func:`sym_to_voigt`, :func:`voigt_to_sym`) and the frame rotations
+(:func:`rot_to_frame`, :func:`rot_from_frame`).
 """
 import math
 
@@ -27,11 +32,40 @@ import torch
 
 from . import hex8
 
+# weights of the 6-vector components in a double contraction s : e with tensor shear
 VOIGT_W = (1., 1., 1., 2., 2., 2.)
 
 
 def smooth_step(t, T):
-    r"""Abaqus SMOOTH STEP from (0, 0) to (T, 1): value and second derivative"""
+    r"""Smooth-step amplitude from (0, 0) to (T, 1) and its second time derivative
+
+    Parameters
+    ----------
+    t : float
+        Time, in s.
+    T : float
+        Time at which the amplitude reaches 1, in s.
+
+    Returns
+    -------
+    amp : float
+        Amplitude, 0 for ``t <= 0`` and 1 for ``t >= T``.
+    ampdd : float
+        Second derivative of the amplitude with respect to time, in 1/s^2.
+
+    Notes
+    -----
+    With `s = t/T`, the amplitude of the ``*Amplitude, definition=SMOOTH STEP``
+    keyword of Abaqus between the points (0, 0) and (T, 1) is
+
+    .. math::
+
+        a(s) = s^3 (10 - 15 s + 6 s^2), \quad
+        \ddot{a} = \frac{60 s - 180 s^2 + 120 s^3}{T^2}
+
+    with zero first and second derivatives at both ends.
+
+    """
     s = t / T
     if s <= 0.:
         return 0., 0.
@@ -41,11 +75,45 @@ def smooth_step(t, T):
 
 
 def sym_to_voigt(A):
+    r"""6-vector, order 11, 22, 33, 12, 23, 31, of symmetric 3x3 tensors
+
+    Parameters
+    ----------
+    A : (..., 3, 3) tensor
+        Symmetric tensors.
+
+    Returns
+    -------
+    v : (..., 6) tensor
+        Components, shear components unscaled (tensor shear for a strain).
+
+    See Also
+    --------
+    voigt_to_sym : the inverse operation.
+
+    """
     return torch.stack([A[..., 0, 0], A[..., 1, 1], A[..., 2, 2],
                         A[..., 0, 1], A[..., 1, 2], A[..., 2, 0]], -1)
 
 
 def voigt_to_sym(s):
+    r"""Symmetric 3x3 tensors from 6-vectors in the order 11, 22, 33, 12, 23, 31
+
+    Parameters
+    ----------
+    s : (..., 6) tensor
+        Components, shear components unscaled.
+
+    Returns
+    -------
+    A : (..., 3, 3) tensor
+        Symmetric tensors.
+
+    See Also
+    --------
+    sym_to_voigt : the inverse operation.
+
+    """
     a, b, c, d, e, f = (s[..., k] for k in range(6))
     return torch.stack([torch.stack([a, d, f], -1),
                         torch.stack([d, b, e], -1),
@@ -53,25 +121,113 @@ def voigt_to_sym(s):
 
 
 def rot_to_frame(T, A):
-    r"""T^T A T"""
+    r"""Components ``T^T A T`` of global tensors in the frame ``T``
+
+    Parameters
+    ----------
+    T : (..., 3, 3) tensor
+        Frames, columns are the local axes in global components.
+    A : (..., 3, 3) tensor
+        Tensors in global components.
+
+    Returns
+    -------
+    (..., 3, 3) tensor
+        Tensors in the local components of ``T``.
+
+    """
     return T.transpose(-1, -2) @ A @ T
 
 
 def rot_from_frame(T, A):
-    r"""T A T^T"""
+    r"""Global components ``T A T^T`` of tensors given in the frame ``T``
+
+    Parameters
+    ----------
+    T : (..., 3, 3) tensor
+        Frames, columns are the local axes in global components.
+    A : (..., 3, 3) tensor
+        Tensors in the local components of ``T``.
+
+    Returns
+    -------
+    (..., 3, 3) tensor
+        Tensors in global components.
+
+    """
     return T @ A @ T.transpose(-1, -2)
 
 
 class Model(object):
-    r"""Mesh, materials, boundary conditions and step data (numpy, host side)
+    r"""Mesh, materials, prescribed displacements and step data of an analysis
 
-    nodes (nn, 3); conn (ne, 8) zero-based; materials: list; emat (ne,) index
-    into materials; orient (ne, 3, 3) columns = local axes (identity if None);
-    presc: (nn, 3) bool mask and presc_val (nn, 3) values at amplitude 1;
-    groups: name -> node indices whose reactions are summed in the history;
-    T: step time; amplitude T_amp (smooth step); bulk = (b1, b2);
-    mass_scaling_dt: fixed mass scaling 'below min' target (None = off), with the
-    element estimate of :meth:`abaqus_element_dt` (length key ``ms_length``).
+    All data are numpy arrays on the host. A model is usually built from an
+    Abaqus deck by :func:`fextorch.build.model_from_deck`; the attributes not
+    set by the constructor have the defaults listed below and can be changed
+    before a :class:`Solver` is created.
+
+    Parameters
+    ----------
+    nodes : (nn, 3) array_like
+        Nodal coordinates, in mm.
+    conn : (ne, 8) array_like of int
+        Zero-based connectivity, C3D8 node order.
+    materials : list
+        Material objects with the interface of :mod:`fextorch.materials.basic`.
+    emat : (ne,) array_like of int
+        Index of the material of each element in ``materials``.
+    orient : (ne, 3, 3) array_like, optional
+        Material orientation ``Q`` of each element, columns are the local
+        axes in global components. Default ``None``, the identity.
+
+    Attributes
+    ----------
+    presc : (nn, 3) ndarray of bool
+        Prescribed translational dofs. Default none.
+    presc_val : (nn, 3) ndarray
+        Prescribed displacements at amplitude 1, in mm.
+    groups : dict
+        Name -> node indices whose reactions are summed, and displacements
+        averaged, in :meth:`Solver.history`.
+    T : float
+        Step time, in s. Default 1.0.
+    T_amp : float or None
+        Rise time of the smooth-step amplitude, in s. Default ``None``, the
+        step time ``T``.
+    bulk : tuple of float
+        Linear and quadratic bulk viscosity coefficients ``(b1, b2)``.
+        Default ``(0.06, 1.2)``, the defaults of Abaqus/Explicit.
+    mass_scaling_dt : float or None
+        Target increment of the fixed mass scaling of the elements whose
+        estimated stable increment is below it, in s. Default ``None``, no
+        mass scaling.
+    ms_length : str
+        Key of :func:`fextorch.hex8.element_geometry` used as element length
+        in :meth:`abaqus_element_dt`. Default ``'L_fb'``.
+    ms_factor_override : (ne,) ndarray, optional
+        Element mass-scaling factors that replace the estimate of
+        :meth:`mass_scale_factors` when set, e.g. those exported from Abaqus.
+    dt_factor : float
+        Factor on the element bound of the stable increment in
+        :meth:`Solver.stable_dt`. Default 0.9.
+    del_mode : {'any', 'all'}
+        ``'any'`` (default): an element is deleted when any of its points has
+        its deletion flag at 0; ``'all'``: when all of them have.
+    del_inverted : bool
+        Delete an element when ``det J <= jdel det J0`` at any of its points.
+        Default ``True``.
+    jdel : float
+        Ratio of the deletion test above. Default 0.0, an inverted point.
+    N, dN : ndarray
+        Tables of :func:`fextorch.hex8.shape_tables`.
+    geom : dict of ndarray
+        :func:`fextorch.hex8.element_geometry` of the initial mesh.
+
+    See Also
+    --------
+    fextorch.build.model_from_deck : model of an Abaqus/Explicit deck.
+    fextorch.batch.concat_models : several models in one.
+
     """
     def __init__(self, nodes, conn, materials, emat, orient=None):
         self.nodes = np.asarray(nodes, dtype=np.float64)
@@ -94,27 +250,87 @@ class Model(object):
         # (an inverted point for jdel = 0): the analysis would be invalid from there on
         self.del_inverted = True
         self.jdel = 0.0
-        self.del_mode = 'any'   # Abaqus/Explicit C3D8 + VUMAT: element deleted when any point is deleted (D111)
+        # Abaqus/Explicit C3D8 with a VUMAT deletes the element as soon as one point is deleted
+        self.del_mode = 'any'
         self.N, self.dN = hex8.shape_tables()
         self.geom = {k: v.numpy() for k, v in hex8.element_geometry(torch.as_tensor(self.nodes[self.conn]), self.dN).items()}
 
     def prescribe(self, nodes, dof, value):
+        r"""Prescribe a displacement on nodes
+
+        The displacement applied at time ``t`` is ``value`` times the
+        smooth-step amplitude.
+
+        Parameters
+        ----------
+        nodes : int or array_like of int
+            Zero-based node indices.
+        dof : int
+            Zero-based translational dof, 0, 1 or 2.
+        value : float or array_like
+            Displacement at amplitude 1, in mm.
+
+        """
         self.presc[nodes, dof] = True
         self.presc_val[nodes, dof] = value
 
     def abaqus_element_dt(self):
-        r"""Element stable increments of the Abaqus element estimate,
-        (sqrt(1 + b1^2) - b1) L / sqrt(M / rho), with M = mat.ms_modulus (the
-        modulus Abaqus derives for the material) or mat.wave_modulus"""
+        r"""Element stable increments of the element estimate of Abaqus/Explicit
+
+        Returns
+        -------
+        dte : (ne,) ndarray
+            Stable increment of each element on the initial mesh, unscaled
+            density, in s.
+
+        See Also
+        --------
+        mass_scale_factors : the mass scaling from these increments.
+
+        Notes
+        -----
+        .. math::
+
+            \Delta t_e = f \left(\sqrt{1 + b_1^2} - b_1\right) \frac{L_e}{\sqrt{M/\rho}}
+
+        with `L_e` the length ``geom[ms_length]`` (default `L_{fb}`, see
+        :func:`fextorch.hex8.element_geometry`), `\rho` the unscaled density,
+        `M` the attribute ``ms_modulus`` of the material if present, else
+        ``wave_modulus``, else ``wave_modulus_max``, and `f` the attribute
+        ``ms_dt_factor`` (default 1). The factor `\sqrt{1 + b_1^2} - b_1`
+        reduces the increment for the damping of the linear bulk viscosity.
+
+        For the ccf3d VUMAT, `M` = 12,026.115 MPa and `f` = 0.95 are the
+        values decoded from the element stable increments and mass-scaling
+        factors that Abaqus/Explicit exported for the coupon decks; with
+        them, the factors of :meth:`mass_scale_factors` equal those of
+        Abaqus on box-shaped elements. On thick or distorted elements they
+        differ, because `L_{fb}` differs from the Abaqus length; reading the
+        factors of Abaqus (``ms_factor_override``) then gives the same mass.
+
+        """
         b1 = self.bulk[0]
         fac = math.sqrt(1 + b1 ** 2) - b1
         M = np.array([getattr(m, 'ms_modulus', getattr(m, 'wave_modulus', m.wave_modulus_max)) for m in self.materials])[self.emat]
         rho = np.array([m.rho for m in self.materials])[self.emat]
-        # Abaqus applies 0.95 to VUMAT elements in the mass scaling (D110)
+        # Abaqus/Explicit scales VUMAT elements to 0.95 of their estimate (ms_dt_factor)
         f = np.array([getattr(m, 'ms_dt_factor', 1.0) for m in self.materials])[self.emat]
         return f * fac * self.geom[self.ms_length] / np.sqrt(M / rho)
 
     def mass_scale_factors(self):
+        r"""Element density factors of the fixed mass scaling
+
+        Returns
+        -------
+        s : (ne,) ndarray
+            ``ms_factor_override`` if set; otherwise
+            `(\Delta t_{target} / \Delta t_e)^2` for the elements with
+            `\Delta t_e < \Delta t_{target}` = ``mass_scaling_dt`` and 1 for
+            the others (``*Fixed Mass Scaling, dt=..., type=BELOW MIN``), with
+            `\Delta t_e` from :meth:`abaqus_element_dt`; all ones without
+            mass scaling.
+
+        """
         if getattr(self, 'ms_factor_override', None) is not None:
             return self.ms_factor_override
         dte = self.abaqus_element_dt()
@@ -126,6 +342,86 @@ class Model(object):
 
 
 class Solver(object):
+    r"""Explicit central-difference solver of a :class:`Model` (torch reference)
+
+    The constructor builds the scaled lumped mass, the wave speeds, the
+    reference gradients and the state on the device, and computes the
+    increment :attr:`dt` with :meth:`stable_dt`. :meth:`step` advances one
+    increment; the increment stays ``dt`` unless :meth:`step` is given
+    another one.
+
+    Parameters
+    ----------
+    model : :class:`Model`
+        The model; it is not copied and must not change afterwards.
+    device : str or torch.device, optional
+        Device of the state, e.g. ``'cpu'`` or ``'cuda'``. Default ``'cpu'``.
+    dtype : torch.dtype, optional
+        Floating-point type. Default ``torch.float64``; the verification was
+        done in fp64 only.
+
+    Attributes
+    ----------
+    u, v, a : (nn, 3) tensor
+        Displacements at ``t`` (mm), velocities at ``t - dt_prev/2`` (mm/s)
+        and accelerations at ``t`` (mm/s^2).
+    fint : (nn, 3) tensor
+        Internal forces, in N.
+    rf : (nn, 3) tensor
+        Reactions of the prescribed dofs, zero on the free dofs, in N.
+    mass : (nn,) tensor
+        Lumped nodal masses with mass scaling, in tonne.
+    mass_total, mass_unscaled_total : float
+        Total mass with and without mass scaling, in tonne.
+    ms_factor : (ne,) ndarray
+        Element density factors of the mass scaling.
+    stress : (ne, 8, 6) tensor
+        Stress of each point in its material frame, VUMAT order, in MPa,
+        without the bulk-viscosity pressure; zero at deleted points.
+    le : (ne, 8, 6) tensor
+        Sum of the strain increments in the material frame (tensor shear).
+    ipact : (ne, 8) bool tensor
+        Points not deleted by their material.
+    eact : (ne,) bool tensor
+        Elements not deleted.
+    groups : list of dict
+        One per material in use: ``mat``, ``idx`` (element indices), ``n``,
+        ``sv`` (n, 8, nsdv) state variables, ``ener`` (n, 8) dissipated
+        energy per unit reference volume (MPa) and, for the Jaumann frame,
+        ``Tj`` (n, 8, 3, 3) the frames of the points.
+    E : dict of 0-d tensors
+        Energies ``ALLIE``, ``ALLKE``, ``ALLVD``, ``ALLWK``, in mJ (N mm).
+    t, dt, dt_prev : float
+        Time, increment and previous increment, in s.
+    inc : int
+        Number of increments done.
+
+    Raises
+    ------
+    ValueError
+        If a node has no mass (not connected to an element).
+
+    See Also
+    --------
+    fextorch.fused.FusedSolver : the same increment compiled for CPU and CUDA.
+
+    Notes
+    -----
+    The nodal masses are the row sums of the consistent mass matrix,
+
+    .. math::
+
+        m_a = \sum_e \rho_e s_e \sum_g N_a(\boldsymbol{\xi}_g) \det \boldsymbol{J}^0_g
+
+    with `s_e` the mass-scaling factor of the element and
+    `\det \boldsymbol{J}^0_g` the volume of the point in the initial mesh.
+    The dilatational wave speed of an element is
+    `c_d = \sqrt{M_w / (\rho_e s_e)}`, with `M_w` the ``wave_modulus`` of its
+    material, or ``wave_modulus_max`` when it has none, and the speed for the
+    stable increment is `c_{max} = \sqrt{M_{max} / (\rho_e s_e)}` with
+    `M_{max}` = ``wave_modulus_max``.
+
+    """
     def __init__(self, model, device='cpu', dtype=torch.float64):
         m = model
         self.model = m
@@ -157,7 +453,7 @@ class Solver(object):
         self.mass = tt(mass)
         self.mass_unscaled_total = mass_u.sum()
         self.mass_total = mass.sum()
-        # wave modulus (bulk viscosity) and its bound (stable increment)
+        # wave speeds with the scaled density: c_d for the bulk viscosity, c_max for the stable increment
         Mw = np.array([getattr(mt, 'wave_modulus', mt.wave_modulus_max) for mt in m.materials])[m.emat]
         Mmax = np.array([mt.wave_modulus_max for mt in m.materials])[m.emat]
         self.cd = tt(np.sqrt(Mw / rho_s))
@@ -202,8 +498,35 @@ class Solver(object):
 
     # ------------------------------------------------------------------
     def stable_dt(self, x=None):
-        r"""Element bound of the stable increment on the current geometry:
-        dt_factor (sqrt(1 + b1^2) - b1) min_e L_fb / c_max (one host sync)"""
+        r"""Element bound of the stable increment
+
+        Parameters
+        ----------
+        x : (nn, 3) tensor, optional
+            Nodal coordinates, in mm. Default ``None``, the current ones,
+            ``X0 + u``.
+
+        Returns
+        -------
+        dt : float
+            Stable increment times ``model.dt_factor``, in s. Deleted
+            elements are skipped. One host-device synchronisation.
+
+        Notes
+        -----
+        .. math::
+
+            \Delta t = f_{dt} \left(\sqrt{1 + b_1^2} - b_1\right)
+                \min_e \frac{L_{fb,e}}{c_{max,e}}
+
+        with `L_{fb}` the length of :func:`fextorch.hex8.element_geometry`
+        on the coordinates ``x``, `c_{max}` the wave speed with the largest
+        modulus of the material and the scaled density, and `f_{dt}` =
+        ``model.dt_factor``. The largest modulus is used, rather than the
+        modulus of the mass scaling, so that the bound also holds in the
+        fibre direction of an orthotropic material.
+
+        """
         if x is None:
             x = self.X0 + self.u
         geo = hex8.element_geometry(x[self.conn], self.dN)
@@ -214,12 +537,171 @@ class Solver(object):
 
     # ------------------------------------------------------------------
     def step(self, dt=None):
+        r"""Advance the solution by one increment
+
+        Updates ``u``, ``v``, ``a``, ``fint``, ``rf``, ``stress``, ``le``, the
+        state of the material groups, the deletion flags, the energies, ``t``,
+        ``dt_prev`` and ``inc``. No host-device synchronisation except inside
+        a material that needs one (the compact plane search of ccf3d).
+
+        Parameters
+        ----------
+        dt : float, optional
+            Increment, in s. Default ``None``, :attr:`dt`. An increment that
+            would pass the step time ``T`` is shortened to end at ``T``.
+
+        See Also
+        --------
+        fextorch.fused.FusedSolver.advance : many increments in one call.
+
+        Notes
+        -----
+        **Central differences.** With `\Delta t_{n+1}` the increment from
+        `t_n` to `t_{n+1}` and `a(t)` the smooth-step amplitude
+        (:func:`smooth_step`), the free dofs follow
+
+        .. math::
+
+            \boldsymbol{v}^{n+1/2} = \boldsymbol{v}^{n-1/2}
+                + \frac{\Delta t_{n+1} + \Delta t_n}{2} \boldsymbol{a}^n, \quad
+            \boldsymbol{u}^{n+1} = \boldsymbol{u}^n + \Delta t_{n+1} \boldsymbol{v}^{n+1/2}, \quad
+            \boldsymbol{a}^{n+1} = -\boldsymbol{f}_{int}^{n+1} / m
+
+        and a prescribed dof with value `\bar u` at amplitude 1 takes
+        `v^{n+1/2} = (a(t_{n+1}) \bar u - u^n)/\Delta t_{n+1}`, so that
+        `u^{n+1} = a(t_{n+1}) \bar u` exactly, and
+        `a^{n+1} = \ddot a(t_{n+1}) \bar u`. Its reaction is
+        `r = f_{int} + m\, a^{n+1}`.
+
+        **Strain increment.** At each Gauss point of the configuration
+        `\boldsymbol{x}^{n+1/2} = \boldsymbol{x}^{n+1} - \Delta\boldsymbol{u}/2`,
+
+        .. math::
+
+            \boldsymbol{G} = \frac{\partial \Delta\boldsymbol{u}}{\partial \boldsymbol{x}^{n+1/2}}, \quad
+            \Delta\boldsymbol{\varepsilon} = \operatorname{sym} \boldsymbol{G}
+                + \frac{1}{3}\left(\overline{\operatorname{tr}} - \operatorname{tr}
+                \Delta\boldsymbol{\varepsilon}_g\right) \boldsymbol{I}, \quad
+            \overline{\operatorname{tr}} = \frac{\sum_g \operatorname{tr}
+                \Delta\boldsymbol{\varepsilon}_g \det \boldsymbol{J}_g^{n+1/2}}
+                {V^{n+1/2}}
+
+        i.e. the volumetric part of each point is replaced by the element
+        mean (mean dilatation [1]_, the selectively reduced integration
+        generalised by Hughes [2]_).
+
+        **Corotational frame.** The increment is rotated to the material frame
+        `\boldsymbol{T}` of the point, `\Delta\boldsymbol{\varepsilon}_m =
+        \boldsymbol{T}^\top \Delta\boldsymbol{\varepsilon} \boldsymbol{T}`,
+        with, for materials with ``frame == 'gn'`` (Green-Naghdi; the ccf3d
+        VUMAT and the orthotropic material),
+
+        .. math::
+
+            \boldsymbol{T} = \boldsymbol{R}(\boldsymbol{F}^{n+1}) \boldsymbol{Q}, \quad
+            \boldsymbol{F} = \sum_a \boldsymbol{x}_a \otimes \frac{\partial N_a}{\partial \boldsymbol{X}}
+
+        with `\boldsymbol{R}` from :func:`fextorch.hex8.polar_rotation` and
+        `\boldsymbol{Q}` the material orientation, and, for
+        ``frame == 'jaumann'`` (isotropic materials), the increment of Hughes
+        and Winget [3]_
+
+        .. math::
+
+            \boldsymbol{T}^{n+1} = \left(\boldsymbol{I} - \tfrac{1}{2}\boldsymbol{W}\right)^{-1}
+                \left(\boldsymbol{I} + \tfrac{1}{2}\boldsymbol{W}\right) \boldsymbol{T}^n, \quad
+            \boldsymbol{W} = \operatorname{skw} \boldsymbol{G}
+
+        starting from `\boldsymbol{Q}`. The two frames give different stresses
+        under large shear [4]_. The material update receives
+        `\Delta\boldsymbol{\varepsilon}_m`, the stress of the start of the
+        increment in the same frame, and the characteristic length
+        `|V^{n+1}|^{1/3}`.
+
+        **Internal forces.** With the Cauchy stress `\boldsymbol{\sigma}_g =
+        \boldsymbol{T} \boldsymbol{s}_g \boldsymbol{T}^\top + p_{bv} \boldsymbol{I}`,
+        `p_g = \operatorname{tr}\boldsymbol{\sigma}_g / 3` and the mean
+        gradient `\bar{\nabla} N_a = \sum_g \nabla N_a \det\boldsymbol{J}_g / V`
+        on the configuration `n+1`,
+
+        .. math::
+
+            \boldsymbol{f}_a = \sum_g \left[ \boldsymbol{\sigma}_g \nabla N_a
+                + p_g \left( \bar{\nabla} N_a - \nabla N_a \right) \right]
+                \det \boldsymbol{J}_g
+
+        the deviatoric part integrated at the points and the pressure with
+        the mean gradient.
+
+        **Bulk viscosity.** With `\dot\varepsilon_{vol} =
+        \overline{\operatorname{tr}} / \Delta t`, the length
+        `L_e = V / \sqrt{2 \sum_a |\boldsymbol{b}_a|^2}` of the configuration
+        `n+1`, and the scaled density `\rho` and wave speed `c_d` of the
+        element,
+
+        .. math::
+
+            p_{bv} = b_1 \rho c_d L_e \dot\varepsilon_{vol}
+                - \rho \left( b_2 L_e \dot\varepsilon_{vol} \right)^2
+                  [\dot\varepsilon_{vol} < 0]
+
+        the linear term and the quadratic term of von Neumann and Richtmyer
+        [5]_ (compression only), with the coefficients of the Abaqus
+        ``*Bulk Viscosity`` keyword. `p_{bv}` is added to the normal stresses
+        for the forces only; it is not stored.
+
+        **Energies.**
+        ``ALLIE`` `\mathrel{+}= \sum_g \tfrac{1}{2}(\boldsymbol{s}^n + \boldsymbol{s}^{n+1})
+        : \Delta\boldsymbol{\varepsilon}_m \det\boldsymbol{J}^{n+1/2}_g`;
+        ``ALLVD`` `\mathrel{+}= \sum_e p_{bv} \overline{\operatorname{tr}} V^{n+1/2}`;
+        ``ALLWK`` `\mathrel{+}= \sum \tfrac{1}{2}(r^n + r^{n+1}) \Delta u`
+        over the prescribed dofs;
+        ``ALLKE`` `= \tfrac{1}{2}\sum m |\boldsymbol{v}^{n+1/2}|^2`.
+        ``ALLPD`` and ``ALLSE`` are computed in :meth:`history`.
+
+        **Deletion.** A point is deleted when its material's deletion flag
+        (state variable ``delete_sdv``) is not positive. With ``del_mode ==
+        'any'`` the element is deleted when any point is deleted, which is the
+        behaviour of Abaqus/Explicit for C3D8 with a VUMAT (checked on a
+        single element); with ``'all'``, when all are. An element is also
+        deleted when `\det\boldsymbol{J}^{n+1}_g \le j_{del}
+        \det\boldsymbol{J}^0_g` at any point (``del_inverted``, `j_{del}` =
+        ``jdel``, 0 by default: an inverted point). This test is not part of
+        the Abaqus model; it stops an inverted element, with which the
+        analysis would be invalid, from growing its dissipation without
+        bound. Deleted points carry zero stress and deleted elements give no
+        force; their mass stays on the nodes.
+
+        References
+        ----------
+        .. [1] Nagtegaal, J. C., Parks, D. M., and Rice, J. R., On numerically
+           accurate finite element solutions in the fully plastic range,
+           Computer Methods in Applied Mechanics and Engineering, 4(2),
+           153-177, 1974. https://doi.org/10.1016/0045-7825(74)90032-2
+        .. [2] Hughes, T. J. R., Generalization of selective integration
+           procedures to anisotropic and nonlinear media, International
+           Journal for Numerical Methods in Engineering, 15(9), 1413-1418,
+           1980. https://doi.org/10.1002/nme.1620150914
+        .. [3] Hughes, T. J. R., and Winget, J., Finite rotation effects in
+           numerical integration of rate constitutive equations arising in
+           large-deformation analysis, International Journal for Numerical
+           Methods in Engineering, 15(12), 1862-1867, 1980.
+           https://doi.org/10.1002/nme.1620151210
+        .. [4] Dienes, J. K., On the analysis of rotation and stress rate in
+           deforming bodies, Acta Mechanica, 32(4), 217-232, 1979.
+           https://doi.org/10.1007/BF01379008
+        .. [5] von Neumann, J., and Richtmyer, R. D., A method for the
+           numerical calculation of hydrodynamic shocks, Journal of Applied
+           Physics, 21(3), 232-237, 1950. https://doi.org/10.1063/1.1699639
+
+        """
         dt = self.dt if dt is None else dt
         if self.t + dt > self.T * (1 - 1e-12):
             dt = self.T - self.t
         t1 = self.t + dt
         amp, ampdd = smooth_step(t1, self.T_amp)
         dtavg = 0.5 * (dt + self.dt_prev)
+        # half-step velocity: central difference (free), from the prescribed value (prescribed)
         v = torch.where(self.presc, (amp * self.pval - self.u) / dt, self.v + dtavg * self.a)
         du = dt * v
         self.u = self.u + du
@@ -227,7 +709,7 @@ class Solver(object):
         x = self.X0 + self.u
         xe = x[self.conn]
         dde = du[self.conn]
-        xm = xe - 0.5 * dde
+        xm = xe - 0.5 * dde                                             # midpoint configuration
         dNe, detE = hex8.gradients(xe, self.dN)
         dNm, detM = hex8.gradients(xm, self.dN)
         VE = detE.sum(1)
@@ -235,17 +717,17 @@ class Solver(object):
         G = torch.einsum('eai,egaj->egij', dde, dNm)                  # d du_i / d x_mid_j
         eps = 0.5 * (G + G.transpose(-1, -2))
         trg = eps.diagonal(dim1=-2, dim2=-1).sum(-1)                    # (ne, 8)
-        trbar = (trg * detM).sum(1) / VM                                # (ne,)
+        trbar = (trg * detM).sum(1) / VM                                # (ne,) mean volumetric increment
         corr = (trbar[:, None] - trg) / 3.
         eye = torch.eye(3, dtype=self.dtype, device=self.dev)
         eps = eps + corr[..., None, None] * eye
-        dNbE = torch.einsum('egai,eg->eai', dNe, detE) / VE[:, None, None]
+        dNbE = torch.einsum('egai,eg->eai', dNe, detE) / VE[:, None, None]   # mean gradients
 
         s_old = self.stress
         s_new = torch.empty_like(s_old)
         de_all = torch.empty_like(s_old)
         Tall = torch.empty(self.ne, 8, 3, 3, dtype=self.dtype, device=self.dev)
-        Lc = VE.abs() ** (1. / 3.)                                       # VUMAT characteristic length
+        Lc = VE.abs() ** (1. / 3.)                                       # characteristic length passed to the material
         for g in self.groups:
             idx = g['idx']
             mt = g['mat']
@@ -293,6 +775,7 @@ class Solver(object):
         pbv = pbv * self.eact
         dVD = (pbv * trbar * VM).sum()
 
+        # Cauchy stress, deviatoric part at the points, pressure with the mean gradients
         sg = rot_from_frame(Tall, voigt_to_sym(s_new)) + (pbv[:, None, None, None] * eye)
         pm = sg.diagonal(dim1=-2, dim2=-1).sum(-1) / 3.                 # (ne, 8)
         fe = torch.einsum('egij,egaj->eai', sg * detE[..., None, None], dNe)
@@ -316,13 +799,35 @@ class Solver(object):
 
     # ------------------------------------------------------------------
     def allpd(self):
+        r"""Energy dissipated by the materials, ``ALLPD``
+
+        Returns
+        -------
+        0-d tensor
+            `\sum_g w_g \det\boldsymbol{J}^0_g`, with `w_g` the cumulative
+            dissipated energy per unit reference volume returned by the
+            material update (``ener``), in mJ.
+
+        """
         s = 0.
         for g in self.groups:
             s = s + (g['ener'] * self.detJ0[g['idx']]).sum()
         return s
 
     def history(self):
-        r"""Reactions per group (sum over nodes) and energies (host floats)"""
+        r"""Output of the current increment: reactions, displacements and energies
+
+        Returns
+        -------
+        out : dict
+            ``time``, ``inc``, ``dt`` (the last increment); for each node group
+            ``k`` of the model, ``RF_k`` (3,) the sum of the reactions (N) and
+            ``U_k`` (3,) the mean displacement (mm); the energies ``ALLIE``,
+            ``ALLKE``, ``ALLVD``, ``ALLWK``, ``ALLPD`` and ``ALLSE =
+            ALLIE - ALLPD``, in mJ. Values are host floats and numpy arrays
+            (one synchronisation).
+
+        """
         out = dict(time=self.t, inc=self.inc, dt=self.dt_prev)
         for k, nodes in self.rgroups.items():
             out['RF_' + k] = self.rf[nodes].sum(0).cpu().numpy()

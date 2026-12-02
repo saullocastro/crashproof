@@ -1,9 +1,11 @@
 """Deletion of an element with an inverted integration point, torch Solver and fused CPU increment.
 
-A single nylon C3D8 (tests/data/se_ny_shear.inp) is given a displacement that pushes one corner node
-through the opposite face, so that det J < 0 at the point next to it; after one increment the
-element must be inactive in both solvers, with zero stress and zero internal force, and both must
-agree. With the guard switched off the element stays active.
+A single nylon C3D8 (``tests/data/se_ny_shear.inp``) has its node 1 freed and moved past the
+element centroid (to -1.6 times its offset from it), so that det J < 0 at the point next to it.
+With the guard (``Model.del_inverted = True``, ``jdel = 0``) the element must be inactive after
+one increment, with zero stress, in both solvers; with the guard off it stays active.
+The rule is a property of the solver (an inverted element makes the analysis
+invalid), not a behaviour of Abaqus/Explicit.
 """
 import os
 import sys
@@ -20,6 +22,7 @@ DECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'se_ny_s
 
 
 def invert(s):
+    r"""Free node 0 of the element and displace it to -1.6 times its offset from the centroid"""
     X = s.X0[s.conn[0]]
     c = X.mean(0)
     n = s.conn[0, 0]                        # node 0 freed and moved past the centroid
@@ -30,6 +33,7 @@ def invert(s):
 
 
 def run(cls, guard):
+    r"""One increment of ``cls`` (Solver or FusedSolver) on the inverted element"""
     m = model_from_deck(DECK)
     m.del_inverted = guard
     s = cls(m, device='cpu')
@@ -42,6 +46,8 @@ def run(cls, guard):
 
 @pytest.mark.parametrize('guard', [True, False])
 def test_torch(guard):
+    r"""torch Solver: element inactive and stress exactly zero with the guard, active
+    without it."""
     s = run(Solver, guard)
     assert bool(s.eact[0]) is (not guard)
     if guard:
@@ -50,6 +56,8 @@ def test_torch(guard):
 
 @pytest.mark.parametrize('guard', [True, False])
 def test_fused_equals_torch(guard):
+    r"""Fused CPU increment: same deletion flag as the torch Solver, stress and displacement
+    equal to 1e-12 relative (1e-12 MPa, 1e-15 mm absolute)."""
     from fextorch.fused import FusedSolver
     r, f = run(Solver, guard), run(FusedSolver, guard)
     assert bool(f.eact8[0]) == bool(r.eact[0])

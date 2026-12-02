@@ -1,12 +1,18 @@
-r"""Build a :class:`fextorch.solver.Model` from an Abaqus/Explicit deck of the
-coupon type (C3D8 mesh, kinematic couplings of grip surfaces to reference
-points whose rotations are fixed, smooth-step displacement, fixed mass
-scaling, bulk viscosity).
+r"""
+=====================================================================
+Model from an Abaqus/Explicit deck (:mod:`fextorch.build`)
+=====================================================================
 
-The kinematic coupling with fixed reference-point rotations reduces to
-prescribed displacements of the coupled translational dofs of the surface
-nodes, equal to those of the reference point; the reaction of the reference
-point is the sum of the reactions of its surface nodes.
+.. currentmodule:: fextorch.build
+
+Builds a :class:`fextorch.solver.Model` from an Abaqus/Explicit input deck
+of the coupon type, read with :class:`fextorch.deck.AbaqusDeck`: C3D8 mesh,
+solid sections with orientations, kinematic couplings of the grip surfaces
+to reference points whose rotations are fixed, displacements with a
+smooth-step amplitude, fixed mass scaling and bulk viscosity.
+
+:func:`make_material` maps the material options of the deck to the built-in
+materials or to a user material; :func:`model_from_deck` does the rest.
 """
 import numpy as np
 
@@ -16,6 +22,40 @@ from .materials.basic import ElasticIso, ElasticOrtho, J2PerfectPlastic
 
 
 def make_material(md, user_factory=None):
+    r"""Solver material of the material options read from a deck
+
+    Parameters
+    ----------
+    md : dict
+        Material of :attr:`fextorch.deck.AbaqusDeck.materials`: ``name``,
+        ``density`` (tonne/mm^3), and ``elastic``, ``plastic``, ``user``,
+        ``depvar``, ``delete`` as present.
+    user_factory : callable, optional
+        ``user_factory(md)`` returns the material object of a
+        ``*User Material``, e.g. :class:`fextorch.materials.ccf3d_mat.CCF3D`.
+        Default ``None``.
+
+    Returns
+    -------
+    material
+        ``user_factory(md)`` for a user material;
+        :class:`fextorch.materials.basic.J2PerfectPlastic` for
+        ``*Elastic`` isotropic with a ``*Plastic`` table of one row at zero
+        plastic strain; :class:`fextorch.materials.basic.ElasticIso` for
+        ``*Elastic`` isotropic alone;
+        :class:`fextorch.materials.basic.ElasticOrtho` for
+        ``*Elastic, type=ENGINEERING CONSTANTS``.
+
+    Raises
+    ------
+    ValueError
+        If the material is a user material and ``user_factory`` is ``None``.
+    NotImplementedError
+        For a ``*Plastic`` table with hardening (more than one row, or a
+        first plastic strain not zero), plasticity with engineering
+        constants, or another ``*Elastic`` type.
+
+    """
     rho = float(md['density'])
     if 'user' in md:
         if user_factory is None:
@@ -38,9 +78,71 @@ def make_material(md, user_factory=None):
 
 
 def model_from_deck(path, user_factory=None, ms_factor=None):
-    r"""Model of the deck at ``path``. ``ms_factor``: optional (ne,) element
-    mass-scaling factors (e.g. EMSF exported from Abaqus) replacing the
-    element estimate."""
+    r"""Model of an Abaqus/Explicit deck of the coupon type
+
+    Parameters
+    ----------
+    path : str
+        Path of the ``.inp`` file.
+    user_factory : callable, optional
+        Factory of user materials, see :func:`make_material`. Default
+        ``None``.
+    ms_factor : (ne,) array_like, optional
+        Element mass-scaling factors, in the element order of the deck, that
+        replace the estimate of :meth:`fextorch.solver.Model.mass_scale_factors`,
+        e.g. the factors EMSF exported from an Abaqus data check of the same
+        deck. Default ``None``.
+
+    Returns
+    -------
+    model : :class:`fextorch.solver.Model`
+        With the extra attributes ``deck`` (the :class:`fextorch.deck.AbaqusDeck`)
+        and ``node_map`` (deck node index -> model node index, -1 for nodes
+        without elements). ``groups`` has one entry per coupling reference
+        point (its surface nodes) and per other boundary set.
+
+    Raises
+    ------
+    ValueError
+        If an element has no section, or a boundary condition outside the
+        couplings is on nodes without elements.
+    NotImplementedError
+        For a deck outside the supported subset, see Notes.
+
+    Notes
+    -----
+    **Mesh.** Nodes not connected to an element (the reference points) are
+    removed and the others renumbered. Every element gets the material and
+    the orientation of its ``*Solid Section``. ``nlgeom`` is read but not
+    used: the solver is always geometrically nonlinear.
+
+    **Step.** The step time is that of ``*Dynamic, Explicit``; the
+    ``*Bulk Viscosity`` coefficients are copied (default 0.06, 1.2).
+    ``*Fixed Mass Scaling, dt=..., type=BELOW MIN`` sets
+    ``mass_scaling_dt``; another type with ``dt`` raises
+    ``NotImplementedError``; a ``*Fixed Mass Scaling`` without ``dt`` (e.g.
+    with ``factor`` only) is ignored.
+
+    **Boundary conditions.** Values of ``*Boundary`` in the step are taken
+    as given, those in the model data as zero. Every amplitude must be a
+    ``SMOOTH STEP`` with the two points (0, 0) and (T, 1); its time T is the
+    rise time of all prescribed displacements, also of those given without
+    an amplitude. Without any amplitude, ``T_amp`` is ``None`` and the solver
+    uses a smooth step over the whole step time.
+
+    **Kinematic couplings.** A kinematic coupling of a surface to a
+    reference point whose three rotations are fixed to zero moves the
+    surface nodes with the translation of the reference point. It is
+    therefore replaced by the prescribed displacements of the coupled
+    translational dofs of the surface nodes, equal to those of the reference
+    point, and the reaction of the reference point is the sum of the
+    reactions of its surface nodes (group named after the reference point).
+    A reference point with a rotation not fixed to zero, or with a coupled
+    translation that has no boundary condition, raises
+    ``NotImplementedError``. Boundary conditions on other node sets
+    prescribe their translational dofs; rotational dofs are ignored.
+
+    """
     d = AbaqusDeck(path)
     used = np.unique(d.elements)
     remap = -np.ones(len(d.nodes), dtype=np.int64)
@@ -78,7 +180,7 @@ def model_from_deck(path, user_factory=None, ms_factor=None):
             if str(ms.get('type', '')).upper() != 'BELOW MIN':
                 raise NotImplementedError(ms)
             m.mass_scaling_dt = float(ms['dt'])
-    # boundary conditions on reference points
+    # boundary conditions per set name: dof (one-based) -> value
     rp_bc = {}
     amp_T = None
     for bc in d.boundaries:
@@ -91,6 +193,7 @@ def model_from_deck(path, user_factory=None, ms_factor=None):
                 raise NotImplementedError((kind, data))
             amp_T = float(data[1, 0])
     m.T_amp = amp_T
+    # kinematic couplings with fixed reference-point rotations -> prescribed surface nodes
     for cp in d.couplings:
         ref = cp['ref'].upper()
         bcs = rp_bc.get(ref, {})

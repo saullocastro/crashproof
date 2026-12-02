@@ -1,4 +1,11 @@
-// shared host-side helpers of the CPU and CUDA bindings
+// =======================================================================================
+// fex_bind_common.h: host-side helpers shared by the CPU and CUDA bindings.
+//
+// Contents: make_mats (material table from the Python lists) and make_arrays (Arrays of
+// pointers from the 29 state tensors). Included by fex_cpu.cpp and fex_cuda.cu, which
+// fextorch/fused.py compiles with torch.utils.cpp_extension.load (JIT; flags in the header
+// of fex_core.h). Needs torch/extension.h, so it is host code only.
+// =======================================================================================
 #pragma once
 #include <torch/extension.h>
 #include <vector>
@@ -6,6 +13,22 @@
 
 namespace fex {
 
+// make_mats: material table of up to MAXMAT materials.
+//
+// Parameters (one entry per material k, in the order of Model.materials):
+//   types  MatType codes (0 ISO, 1 J2, 2 ORTHO, 3 CCF)
+//   gn     1 Green-Naghdi frame, 0 Hughes-Winget / Jaumann
+//   lam    first Lame constant [stress] (ISO, J2; 0 otherwise)
+//   mu     shear modulus [stress] (ISO, J2; 0 otherwise)
+//   sy     yield stress [stress] (J2; 0 otherwise)
+//   C      float64 tensor (>= n, 36), any device: row k = 6x6 orthotropic stiffness, row-major,
+//          VUMAT order, engineering shear (ORTHO; zeros otherwise)
+//   ccf    float64 tensor (>= n, 23), any device: row k = ccf3d PROPS 1-23 (CCF; zeros
+//          otherwise), turned into CCF3DProps by ccf3d_init
+// Returns:
+//   Mats; slots k >= n are ISO with zero constants (never referenced by emat)
+// Raises:
+//   c10::Error (TORCH_CHECK) when there are more than MAXMAT materials
 inline Mats make_mats(const std::vector<int64_t>& types, const std::vector<int64_t>& gn,
                       const std::vector<double>& lam, const std::vector<double>& mu,
                       const std::vector<double>& sy, torch::Tensor C, torch::Tensor ccf) {
@@ -31,6 +54,30 @@ inline Mats make_mats(const std::vector<int64_t>& types, const std::vector<int64
     return M;
 }
 
+// make_arrays: Arrays of raw pointers into the state tensors of one model.
+//
+// Parameters:
+//   T        29 contiguous tensors on the device of the build, in this order (shapes and
+//            meaning in the comment of Arrays, fex_core.h; FusedSolver._tensors):
+//             0 X0  1 u  2 du  3 v  4 a  5 rf  6 fint  7 mass  8 pval      float64
+//             9 presc                                                      uint8
+//            10 wk                                                         float64
+//            11 node_ptr  12 node_adj  13 conn                             int32
+//            14 Q                                                          float64
+//            15 emat                                                       int32
+//            16 rho_s  17 cd  18 stress  19 le  20 sdv  21 Tj  22 ener     float64
+//            23 ipact  24 eact                                             uint8
+//            25 fe  26 eie  27 evd  28 detJ0                               float64
+//   ne, nn   number of elements and nodes
+//   b1, b2   linear and quadratic bulk viscosity coefficients
+//   del_any  1: delete an element when any point is inactive, 0: when all are
+//   jdel     inversion threshold (det J <= jdel det J0 deletes)
+//   del_inv  1: the inversion rule is active
+// Returns:
+//   Arrays; the tensors must outlive every launch that uses it (the pointers are not owned)
+// Raises:
+//   c10::Error (TORCH_CHECK) when the count is not 29, a tensor is not contiguous, or
+//   (data_ptr<T>) a tensor has another dtype
 inline Arrays make_arrays(const std::vector<torch::Tensor>& T, int64_t ne, int64_t nn, double b1, double b2,
                           int64_t del_any, double jdel, int64_t del_inv) {
     TORCH_CHECK(T.size() == 29, "expected 29 tensors");

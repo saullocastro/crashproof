@@ -1,7 +1,38 @@
-// Fused explicit increment of C3D8 meshes: element, node predictor and node force routines,
-// written once for host (g++, CPU tests) and device (nvcc). Mirrors fextorch/solver.py
-// (the torch reference): mean-dilatation C3D8, GN / Jaumann frames, bulk viscosity,
-// element deletion, materials iso elastic, J2 perfectly plastic, orthotropic, ccf3d.
+// =======================================================================================
+// fex_core.h: one explicit increment of a C3D8 mesh as three per-entity routines.
+//
+// Contents: the material table (MatSlot, Mats), the flat state (Arrays), the C3D8 helpers
+// (shape_deriv, inv3, matmul3, polar_rotation, gradients), the material update (material),
+// and the three routines of an increment: node_predict (one node), element (one element)
+// and node_force (one node), plus the amplitude smooth_step. The increment is the one of
+// fextorch/solver.py (Solver.step, the vectorised torch reference): C3D8 with 2x2x2 Gauss
+// points and mean dilatation, Green-Naghdi or Hughes-Winget (Jaumann) material frames,
+// linear and quadratic bulk viscosity, element deletion, and the materials isotropic
+// elastic, J2 perfectly plastic, orthotropic elastic and ccf3d.
+//
+// Build and call: header only, written once for the host and the device (FEX_HD expands to
+// __host__ __device__ under nvcc). It is included by fex_bind_common.h and compiled into
+// two torch C++ extensions by fextorch/fused.py (torch.utils.cpp_extension.load, JIT,
+// cached in $FEX_BUILD_DIR or ~/.cache/fex_build/{cpu,cuda}):
+//   fex_cpu.cpp   g++   -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp
+//   fex_cuda.cu   nvcc  -O3 -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo
+//                       (+ -fmad=false when the environment variable FEX_NOFMAD is set)
+// FEX_HAVE_CCF3D includes ccf3d.cuh and enables the material type CCF; without it a CCF
+// slot leaves the stress unchanged. All arithmetic is in fp64. Units: any consistent set
+// (the coupons use N, mm, s, t/mm^3, MPa).
+//
+// Flat array conventions (all row-major, C-contiguous; ne elements, nn nodes, 8 points):
+//   stress, le      (ne, 8, 6)  material-frame Voigt order 11, 22, 33, 12, 23, 31 (the VUMAT
+//                               order), tensor shear for strains (eps_12, not gamma_12)
+//   sdv             (ne, 8, NS) state variables per point, NS = 31; a material uses the first
+//                               nsdv entries
+//   Tj              (ne, 8, 9)  3x3 frame per point, row-major (Jaumann materials only)
+//   Q               (ne, 9)     3x3 material orientation, row-major, columns = local axes
+//   fe              (ne, 24)    element nodal forces, entry 3 a + i = node a, direction i
+//   node_ptr        (nn + 1,)   CSR offsets into node_adj
+//   node_adj        (8 ne,)     offsets 24 e + 3 a into fe of the (element e, local node a)
+//                               pairs of each node, sorted by element index
+// =======================================================================================
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -19,10 +50,25 @@
 namespace fex {
 
 constexpr int NS = 31;          // state variables per point (max over materials)
-constexpr int MAXMAT = 4;
+constexpr int MAXMAT = 4;       // material slots in Mats
 
+// Material type of a slot (MatSlot::type), the same codes as fextorch/fused.py:
+//   ISO    isotropic linear elastic, hypoelastic increment (lam, mu)
+//   J2     isotropic elastic, von Mises perfectly plastic, radial return (lam, mu, sy)
+//   ORTHO  orthotropic linear elastic, hypoelastic increment (C)
+//   CCF    ccf3d continuum damage model of a fibre-reinforced layer (ccf; FEX_HAVE_CCF3D)
 enum MatType : int { ISO = 0, J2 = 1, ORTHO = 2, CCF = 3 };
 
+// One material: type, frame and constants.
+//   type  MatType code
+//   gn    material frame: 1 Green-Naghdi (T = R(F) Q), 0 Hughes-Winget / Jaumann (Tj)
+//   lam   first Lame constant [stress] (ISO, J2)
+//   mu    shear modulus [stress] (ISO, J2)
+//   sy    yield stress [stress] (J2)
+//   C     6x6 stiffness [stress], row-major, VUMAT order 11, 22, 33, 12, 23, 31, acting on
+//         engineering shear strains (ORTHO)
+//   ccf   ccf3d constants and tables built by ccf3d_init (CCF; only with FEX_HAVE_CCF3D)
+// Unused fields are zero. Filled on the host by make_mats (fex_bind_common.h).
 struct MatSlot {
     int type;
     int gn;                     // 1: Green-Naghdi frame, 0: Jaumann
@@ -33,10 +79,54 @@ struct MatSlot {
 #endif
 };
 
+// Material table: MAXMAT slots, indexed by the element material index emat. Passed by
+// reference on the host (fex_cpu.cpp) and held in __constant__ memory on the device
+// (fex_cuda.cu; 26,016 bytes with FEX_HAVE_CCF3D, of the 64 kB available).
 struct Mats {
     MatSlot m[MAXMAT];
 };
 
+// Pointers to the flat state of one model and the scalar settings of an increment. The
+// tensors are owned by fextorch/fused.py (FusedSolver) and packed by make_arrays in a fixed
+// order of 29. The struct is passed by value to the kernels. Shapes and meaning:
+//   Nodes
+//   X0        (nn, 3)   reference coordinates [length]                               in
+//   u         (nn, 3)   displacement u(n) -> u(n+1) [length]                         in/out
+//   du        (nn, 3)   displacement increment u(n+1) - u(n) [length]                out
+//   v         (nn, 3)   velocity v(n-1/2) -> v(n+1/2) [length/time]                  in/out
+//   a         (nn, 3)   acceleration a(n) -> a(n+1) [length/time^2]                  in/out
+//   rf        (nn, 3)   reaction at prescribed dofs, 0 at free dofs [force]          in/out
+//   fint      (nn, 3)   internal force [force]                                       out
+//   mass      (nn,)     row-sum lumped mass, mass scaling included [mass]            in
+//   pval      (nn, 3)   prescribed displacement at amplitude 1 [length]              in
+//   presc     (nn, 3)   1 where the dof is prescribed                                in
+//   wk        (nn,)     accumulated external work of the node (ALLWK) [energy]       in/out
+//   node_ptr  (nn + 1,), node_adj (8 ne,): gather lists of fe (see the file header)  in
+//   Elements
+//   conn      (ne, 8)   zero-based node indices, Abaqus C3D8 node order              in
+//   Q         (ne, 9)   material orientation (columns = local axes, reference frame) in
+//   emat      (ne,)     material slot index                                          in
+//   rho_s     (ne,)     density with the mass scaling factor [mass/length^3]         in
+//   cd        (ne,)     dilatational wave speed with rho_s, for the bulk viscosity
+//                       [length/time]                                                in
+//   stress    (ne, 8, 6)  Cauchy stress in the material frame [stress]               in/out
+//   le        (ne, 8, 6)  integrated corotational strain, tensor shear               in/out
+//   sdv       (ne, 8, NS) state variables                                            in/out
+//   Tj        (ne, 8, 9)  Jaumann frames T(n) -> T(n+1)                              in/out
+//   ener      (ne, 8)   dissipated energy per unit reference volume (ALLPD density)
+//                       [energy/length^3]                                            out
+//   ipact     (ne, 8)   1 while the point is active                                  in/out
+//   eact      (ne,)     1 while the element is active                                in/out
+//   fe        (ne, 24)  element internal forces of this increment [force]            out
+//   eie       (ne,)     accumulated internal energy (ALLIE) [energy]                 in/out
+//   evd       (ne,)     accumulated bulk-viscosity dissipation (ALLVD) [energy]      in/out
+//   detJ0     (ne, 8)   det J of the reference configuration [length^3]              in
+//   Scalars
+//   ne, nn    number of elements and nodes
+//   b1, b2    linear and quadratic bulk viscosity coefficients (Abaqus defaults 0.06, 1.2)
+//   del_any   1: delete an element when any point is inactive; 0: when all are
+//   jdel      inversion threshold: delete when det J <= jdel det J0 at any point (0 default)
+//   del_inv   1: the inversion rule is active
 struct Arrays {
     // nodes
     const double* X0; double* u; double* du; double* v; double* a; double* rf; double* fint;
@@ -52,6 +142,17 @@ struct Arrays {
     const double* detJ0; double jdel; int del_inv;   // deletion of elements with an inverted point
 };
 
+// ---------------------------------------------------------------------------------------
+// shape_deriv: derivatives of the C3D8 shape function N_a at Gauss point g in the parent
+// coordinates (xi, eta, zeta).
+//
+// Parameters:
+//   g  Gauss point 0..7 of the 2x2x2 rule, coordinates +-1/sqrt(3), xi fastest, then eta,
+//      then zeta (the order of hex8.shape_tables)
+//   a  local node 0..7, Abaqus C3D8 order (corners (-1,-1,-1), (1,-1,-1), (1,1,-1), ...)
+//   d  out, (3,): dN_a/dxi, dN_a/deta, dN_a/dzeta
+// Notes:
+//   N_a = (1 + xi_a xi)(1 + eta_a eta)(1 + zeta_a zeta) / 8 with the corner signs NX, NY, NZ.
 FEX_HD inline void shape_deriv(int g, int a, double d[3]) {
     const double gp = 0.57735026918962576451;     // 1/sqrt(3)
     const double NX[8] = {-1., 1., 1., -1., -1., 1., 1., -1.};
@@ -65,6 +166,13 @@ FEX_HD inline void shape_deriv(int g, int a, double d[3]) {
     d[2] = NZ[a] * (1. + NX[a] * xi) * (1. + NY[a] * eta) / 8.;
 }
 
+// inv3: inverse of a 3x3 matrix by cofactors.
+//
+// Parameters:
+//   A   (9,) row-major matrix
+//   Ai  out, (9,) row-major inverse A^-1 = adj(A) / det A (no check of det A = 0)
+// Returns:
+//   det A
 FEX_HD inline double inv3(const double* A, double* Ai) {
     double c00 = A[4] * A[8] - A[5] * A[7];
     double c01 = A[2] * A[7] - A[1] * A[8];
@@ -82,13 +190,28 @@ FEX_HD inline double inv3(const double* A, double* Ai) {
     return det;
 }
 
+// matmul3: C = A B for row-major 3x3 matrices, each (9,). C must not alias A or B.
 FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
             C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
 }
 
-// scaled Newton polar rotation, 8 fixed iterations (as hex8.polar_rotation)
+// polar_rotation: rotation R of the polar decomposition F = R U, by 8 fixed iterations of the
+// scaled Newton method (the same iteration as hex8.polar_rotation).
+//
+// Parameters:
+//   F  (9,) row-major deformation gradient, det F > 0
+//   R  out, (9,) row-major rotation
+// Notes:
+//   R_0 = F, R_{k+1} = (gamma_k R_k + R_k^-T / gamma_k) / 2 with the determinant scaling
+//   gamma_k = |det R_k|^(-1/3). The Newton iteration converges quadratically to the
+//   orthogonal polar factor; the scaling reduces the number of iterations for large
+//   stretches. The count is fixed (no convergence test), so every thread takes the same
+//   path.
+// References:
+//   N. J. Higham, Computing the polar decomposition, with applications, SIAM J. Sci. Stat.
+//   Comput. 7(4) (1986) 1160-1174, doi:10.1137/0907079.
 FEX_HD inline void polar_rotation(const double* F, double* R) {
     double Ri[9], Rn[9];
     for (int i = 0; i < 9; i++) R[i] = F[i];
@@ -102,7 +225,14 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
     }
 }
 
-// gradients dN/dx (8 x 3) at Gauss point g for nodal coordinates x (8 x 3); returns det J
+// gradients: spatial derivatives of the shape functions and det J at one Gauss point.
+//
+// Parameters:
+//   x     (8, 3) nodal coordinates of the element in the configuration of interest [length]
+//   g     Gauss point 0..7
+//   dNdx  out, (8, 3): dN_a/dx_i = sum_j dN_a/dxi_j (J^-1)_ji, J_ij = sum_a x_ai dN_a/dxi_j
+// Returns:
+//   det J [length^3]; the point's volume weight (the Gauss weights are 1)
 FEX_HD inline double gradients(const double* x, int g, double* dNdx) {
     double J[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0}, Ji[9], d[3];
     for (int a = 0; a < 8; a++) {
@@ -119,7 +249,30 @@ FEX_HD inline double gradients(const double* x, int g, double* dNdx) {
     return det;
 }
 
-// material update in the corotational material frame, VUMAT order, tensor shear de
+// ---------------------------------------------------------------------------------------
+// material: stress update of one point in the corotational material frame (the VUMAT
+// interface: strain increment in, stress and state out).
+//
+// Parameters:
+//   M        material slot
+//   de       (6,) strain increment, VUMAT order 11, 22, 33, 12, 23, 31, tensor shear
+//   s0       (6,) Cauchy stress at the start of the increment, same order [stress]
+//   sv       (NS,) state variables, updated in place:
+//              J2   sv[0] equivalent plastic strain, sv[1] plastic work per unit volume
+//              CCF  SDV 1-31 of the ccf3d VUMAT (see ccf3d.cuh)
+//              ISO, ORTHO  unused
+//   dt       time increment [time] (ccf3d viscous regularisation)
+//   charlen  characteristic length [length] (ccf3d crack band; cbrt of the element volume)
+//   s1       out, (6,) stress at the end of the increment [stress]
+//   ener     out, dissipated energy per unit volume [energy/length^3]: sv[1] (J2), SDV 19
+//            (ccf3d, total work minus recoverable energy), 0 otherwise
+// Notes:
+//   ISO, J2: trial stress s0 + 2 mu de + lam tr(de) I. J2 returns radially: with the
+//   deviator s, the mean stress p and q = sqrt(3/2 s:s), if q > sy the deviator is scaled
+//   by sy/q and the equivalent plastic strain grows by (q - sy)/(3 mu), the plastic work by
+//   sy times that. ORTHO: s1 = s0 + C de_eng (engineering shear 2 de_12, ...). CCF: the
+//   components are reordered to the ccf3d order 11, 22, 33, 12, 13, 23 with engineering
+//   shear, ccf3d_vumat is called and the stress is mapped back. An unknown type keeps s0.
 FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0, double* sv, double dt,
                             double charlen, double* s1, double& ener) {
     if (M.type == ISO || M.type == J2) {
@@ -180,7 +333,21 @@ FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0
 }
 
 // ---------------------------------------------------------------------------------------
-// node predictor: v(n+1/2), du, u(n+1)
+// node_predict: velocity, displacement increment and displacement of node n (first routine
+// of an increment; one thread per node).
+//
+// Parameters:
+//   A      state; reads presc, pval, a, u, v; writes v = v(n+1/2), du, u = u(n+1)
+//   n      node index
+//   dt     increment dt(n+1) = t(n+1) - t(n) [time]
+//   dtavg  (dt(n+1) + dt(n)) / 2 [time]; dt(n) = 0 in the first increment
+//   amp    amplitude at t(n+1) (smooth_step)
+// Notes:
+//   Central differences with half-step velocities:
+//     free dof        v(n+1/2) = v(n-1/2) + dtavg a(n)
+//     prescribed dof  v(n+1/2) = (amp pval - u(n)) / dt, so that u(n+1) = amp pval
+//     u(n+1) = u(n) + dt v(n+1/2).
+//   In the first increment v(1/2) = v(0) + dt a(0) / 2.
 FEX_HD inline void node_predict(const Arrays& A, int n, double dt, double dtavg, double amp) {
     for (int i = 0; i < 3; i++) {
         int d = 3 * n + i;
@@ -191,7 +358,23 @@ FEX_HD inline void node_predict(const Arrays& A, int n, double dt, double dtavg,
     }
 }
 
-// node forces: fint (gathered in a fixed order), accelerations, reactions, external work
+// node_force: internal force, acceleration, reaction and external work of node n (third
+// routine of an increment, after element; one thread per node).
+//
+// Parameters:
+//   A      state; reads fe, node_ptr, node_adj, presc, pval, mass, du, rf; writes fint,
+//          a = a(n+1), rf, and adds to wk
+//   n      node index
+//   ampdd  second time derivative of the amplitude at t(n+1) [1/time^2]
+// Notes:
+//   Deterministic gather: fint is the sum of the element contributions fe[node_adj[k] + i],
+//   k = node_ptr[n] .. node_ptr[n+1] - 1, always in the same order (increasing element
+//   index), with no atomics, so the result does not depend on the thread schedule and the
+//   CPU and GPU builds add in the same order. Then
+//     free dof        a(n+1) = -fint / m,  rf = 0
+//     prescribed dof  a(n+1) = abar = ampdd pval,  rf = fint + m abar
+//   and the external work grows by the trapezoidal rule (rf(n) + rf(n+1)) / 2 . du; only
+//   prescribed dofs contribute, as there are no applied loads.
 FEX_HD inline void node_force(const Arrays& A, int n, double ampdd) {
     double wk = 0.;
     for (int i = 0; i < 3; i++) {
@@ -215,6 +398,71 @@ FEX_HD inline void node_force(const Arrays& A, int n, double ampdd) {
 }
 
 // ---------------------------------------------------------------------------------------
+// element: strain increment, material update, deletion, energies and internal forces of
+// element e (second routine of an increment, after node_predict; one thread per element).
+//
+// Parameters:
+//   A   state; reads X0, u, du (of n+1), conn, Q, emat, rho_s, cd, detJ0; updates stress,
+//       le, sdv, Tj, ener, ipact, eact, eie, evd; writes fe (zero for a deleted element)
+//   MS  material table
+//   e   element index
+//   dt  increment [time]
+// Notes:
+//   An element already deleted (eact = 0) only zeroes fe: its stress, state and energies
+//   are no longer updated. Otherwise, with x = X0 + u(n+1), the midpoint configuration
+//   x_mid = x - du/2 and the 2x2x2 Gauss points g:
+//   1. Strain increment (midpoint rule): G_g = d du / d x_mid at g, deps_g = sym(G_g).
+//      Mean dilatation: the trace is replaced by the element mean
+//        trbar = sum_g tr(G_g) detM_g / VM,   deps_g += (trbar - tr G_g) / 3 I,
+//      with detM_g and VM = sum_g detM_g of x_mid.
+//   2. Material frame T_g (columns = material axes in the current configuration):
+//        Green-Naghdi (M.gn = 1): T = R(F) Q, F = dx/dX = (sum_a X_a (x) dN_a/dx)^-1 at g,
+//          R from polar_rotation;
+//        Hughes-Winget (M.gn = 0): T(n+1) = dR T(n), dR = (I - W/2)^-1 (I + W/2),
+//          W = skew(G_g); T(n+1) is stored in Tj. dR is orthogonal and integrates the
+//          spin of the Jaumann rate.
+//      The material receives em = T^T deps T (Voigt, tensor shear), which is also added to le.
+//   3. material() updates the stress and state of each point. ccf3d sets ipact = 0 at a
+//      point whose deletion flag SDV 31 is 0.
+//   4. Deletion. Rule 1 (del_any = 1): the element is deleted when any point is inactive,
+//      as Abaqus/Explicit does for C3D8 with a VUMAT deletion variable (verified on a single
+//      element in bending); del_any = 0 deletes when all points are inactive. Rule 2
+//      (del_inv = 1): the element is deleted when det J_g <= jdel det J0_g at any point
+//      (jdel = 0: an inverted point; a NaN det J also deletes). Rule 2 is not an Abaqus
+//      feature: an inverted element makes the analysis invalid. The stress of inactive
+//      points and deleted elements is set to zero.
+//   5. Internal energy increment (trapezoidal, midpoint volume), added to eie:
+//        dW = sum_g sum_k w_k (s_old + s_new)_k / 2 em_k detM_g,  w = (1, 1, 1, 2, 2, 2).
+//   6. Bulk viscosity pressure (zero for a deleted element), with the current volume
+//      VE = sum_g detE_g, the volume-integrated gradients b_a = sum_g dN_a/dx|_g detE_g
+//      (exact for the trilinear element), L_e = VE / sqrt(2 sum_a |b_a|^2), edot = trbar / dt:
+//        pbv = b1 rho_s cd L_e edot - rho_s (b2 L_e edot)^2   (second term only if edot < 0)
+//      pbv is added to the diagonal of the Cauchy stress (tension positive), so it resists
+//      the volume rate; the dissipation pbv trbar VM is added to evd.
+//   7. Internal forces in the current configuration, sigma_g = T s_g T^T + pbv I,
+//      p_g = tr(sigma_g)/3:
+//        fe_a = sum_g [sigma_g dN_a/dx|_g - p_g dN_a/dx|_g + p_g bbar_a] detE_g,
+//      bbar_a = b_a / VE: the deviatoric part is integrated at the points and the mean
+//      stress with the element-mean gradient, the force counterpart of step 1.
+//   The characteristic length passed to the material is cbrt(|VE|).
+// References:
+//   J. C. Nagtegaal, D. M. Parks, J. R. Rice, On numerically accurate finite element
+//   solutions in the fully plastic range, Comput. Methods Appl. Mech. Eng. 4(2) (1974)
+//   153-177, doi:10.1016/0045-7825(74)90032-2 (mean dilatation).
+//   T. J. R. Hughes, Generalization of selective integration procedures to anisotropic and
+//   nonlinear media, Int. J. Numer. Methods Eng. 15(9) (1980) 1413-1418,
+//   doi:10.1002/nme.1620150914 (B-bar).
+//   T. J. R. Hughes, J. Winget, Finite rotation effects in numerical integration of rate
+//   constitutive equations arising in large-deformation analysis, Int. J. Numer. Methods
+//   Eng. 15(12) (1980) 1862-1867, doi:10.1002/nme.1620151210 (dR, midpoint strain).
+//   J. K. Dienes, On the analysis of rotation and stress rate in deforming bodies, Acta
+//   Mech. 32 (1979) 217-232, doi:10.1007/BF01379008 (Green-Naghdi and Jaumann rates).
+//   D. P. Flanagan, T. Belytschko, A uniform strain hexahedron and quadrilateral with
+//   orthogonal hourglass control, Int. J. Numer. Methods Eng. 17(5) (1981) 679-706,
+//   doi:10.1002/nme.1620170504 (b_a and the element length L_e).
+//   J. von Neumann, R. D. Richtmyer, A method for the numerical calculation of
+//   hydrodynamic shocks, J. Appl. Phys. 21(3) (1950) 232-237, doi:10.1063/1.1699639
+//   (quadratic artificial viscosity).
 FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     double* fe = A.fe + 24 * e;
     if (!A.eact[e]) {
@@ -222,6 +470,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
         return;
     }
     const MatSlot& M = MS.m[A.emat[e]];
+    // reference, current (n+1) and midpoint coordinates, displacement increments (8 x 3)
     double X[24], x[24], xm[24], dd[24];
     for (int a = 0; a < 8; a++) {
         int n = A.conn[8 * e + a];
@@ -232,10 +481,11 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
             xm[3 * a + i] = x[3 * a + i] - 0.5 * dd[3 * a + i];
         }
     }
+    // dNe, detE: current configuration (forces, frame); dNm, detM: midpoint (strain)
     double dNe[8 * 24], detE[8], dNm[24], detM[8];
     double VE = 0., VM = 0., trbar = 0.;
     double trg[8];
-    double G[8][9];
+    double G[8][9];             // d du / d x_mid per point, row-major
     for (int g = 0; g < 8; g++) {
         detE[g] = gradients(x, g, dNe + 24 * g);
         VE += detE[g];
@@ -249,17 +499,19 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
         trbar += trg[g] * detM[g];
     }
     trbar /= VM;
+    // element-mean gradient bbar_a = b_a / VE (current configuration)
     double dNbE[24];
     for (int k = 0; k < 24; k++) {
         double acc = 0.;
         for (int g = 0; g < 8; g++) acc += dNe[24 * g + k] * detE[g];
         dNbE[k] = acc / VE;
     }
-    double Lc = cbrt(fabs(VE));
+    double Lc = cbrt(fabs(VE));   // characteristic length of the material
     const double* Qe = A.Q + 9 * e;
     double T[8][9], em[8][6], sold[8][6];
     double* st = A.stress + 48 * e;
     for (int g = 0; g < 8; g++) {
+        // strain increment with the mean-dilatation trace correction
         double eps[9];
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) eps[3 * i + j] = 0.5 * (G[g][3 * i + j] + G[g][3 * j + i]);
@@ -276,6 +528,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
             polar_rotation(F, R);
             matmul3(R, Qe, Tg);
         } else {
+            // Hughes-Winget: dR = (I - W/2)^-1 (I + W/2), T(n+1) = dR T(n)
             double W[9], Am[9], Ai[9], Bm[9], dR[9];
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 3; j++) W[3 * i + j] = 0.5 * (G[g][3 * i + j] - G[g][3 * j + i]);
@@ -343,6 +596,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
         for (int k = 0; k < 24; k++) fe[k] = 0.;
         return;
     }
+    // internal forces: deviatoric part at the points, mean stress with the mean gradient
     double f[24];
     for (int k = 0; k < 24; k++) f[k] = 0.;
     for (int g = 0; g < 8; g++) {
@@ -368,6 +622,16 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     for (int k = 0; k < 24; k++) fe[k] = f[k];
 }
 
+// smooth_step: Abaqus SMOOTH STEP amplitude from (0, 0) to (T, 1), as solver.smooth_step.
+//
+// Parameters:
+//   t      time [time]
+//   T      ramp time T_amp [time], > 0
+//   amp    out, amplitude a(t)
+//   ampdd  out, second derivative d2a/dt2 [1/time^2]
+// Notes:
+//   With s = t/T in [0, 1]: a = s^3 (10 - 15 s + 6 s^2), a fifth-degree polynomial with zero
+//   first and second derivatives at both ends; a = 0 before and 1 after the ramp.
 FEX_HD inline void smooth_step(double t, double T, double& amp, double& ampdd) {
     double s = t / T;
     if (s <= 0.) { amp = 0.; ampdd = 0.; return; }
