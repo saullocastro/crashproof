@@ -414,7 +414,7 @@ class THWriter:
 
 
 def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=True, verbose=True,
-        model=None):
+        model=None, t_end=None, progress=0):
     r"""Run a deck and write the CSV; return ``(header, rows, solver)``"""
     if model is None:
         model = model_from_radioss(starter, engine, strict=strict)
@@ -430,8 +430,15 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
     rows.append(r)
     pending = lag
     nxt = dth if dth > 0 else math.inf
+    if t_end is not None:
+        model.T = min(model.T, t_end)
+    tw = time.time()
     while s.t < model.T * (1 - 1e-12):
         s.step()
+        if progress and s.inc % progress == 0:
+            print('inc %d t %.5g dt %.4g  %.2f ms/inc  KE %.6g IE %.6g'
+                  % (s.inc, s.t, s.dt_prev, 1e3 * (time.time() - tw) / s.inc, s.E['ALLKE'], s.E['ALLIE']),
+                  flush=True)
         w.after_step(s.dt_prev)
         for pos, n, fn in pending:
             rows[-1][pos:pos + n] = fn()
@@ -506,13 +513,16 @@ def main(argv=None):
     ap.add_argument('--velocity', default='half', choices=('half', 'full'))
     ap.add_argument('--compare')
     ap.add_argument('--no-strict', action='store_true')
+    ap.add_argument('--t-end', type=float, default=None, help='stop at this time (deck units)')
+    ap.add_argument('--progress', type=int, default=0, help='print every N increments')
     a = ap.parse_args(argv)
     out = a.out
     if out is None:
         base = os.fspath(a.starter)
         base = base[:-len('_0000.rad')] if base.endswith('_0000.rad') else os.path.splitext(base)[0]
         out = base + 'T01_fextorch.csv'
-    run(a.starter, a.engine, out, device=a.device, velocity=a.velocity, strict=not a.no_strict)
+    run(a.starter, a.engine, out, device=a.device, velocity=a.velocity, strict=not a.no_strict,
+        t_end=a.t_end, progress=a.progress)
     print('written', out)
     if a.compare:
         compare(a.compare, out)
