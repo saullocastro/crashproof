@@ -199,7 +199,13 @@ class CrashSolver:
         dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + self.dt_prev)   # v^{1/2} = v^0 + dt/2 a^0
         self.v = self.v + dtavg * self.a
         self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
+        vp, wp = self.v.clone(), self.w.clone()
         self._apply_prescribed(self.t, dt)
+        # work of the velocity overwrite at prescribed dofs (the impulse of a step in a prescribed
+        # velocity, which the finite-difference reaction misses; ~0 for smooth amplitudes)
+        pt, pr = self.presc[:, :3], self.presc[:, 3:]
+        self._wk += float((0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
+                          + (0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
         for w in self.model.walls:
             w.update_velocity(self, dtavg, dt)
         for r in self.model.rigid:

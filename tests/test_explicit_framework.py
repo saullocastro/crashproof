@@ -80,3 +80,19 @@ def test_constant_force_on_free_mass():
     s.run()
     assert abs(float(s.u[1, 0]) - F * s.t ** 2 / (2 * m)) < 1e-12
     assert abs(s.E['ALLWK'] - s.E['ALLKE']) < 1e-12 * s.E['ALLKE']
+
+
+def test_step_prescribed_velocity_work():
+    """A prescribed velocity that starts as a step (constant amplitude from t = 0) on a free mass
+    with no stiffness: the work done on it, ALLWK, equals its kinetic energy 1/2 m V^2 (the
+    impulse at the jump included) to round-off."""
+    m, V = 2.0, 3.0
+    X0 = np.array([[0., 0., 0.], [1., 0., 0.]])
+    model = CrashModel(X0=X0, blocks=[Spring([[0, 1]], 0.0, m, 1e-2 / 0.9)],
+                       prescribed=[Prescribed(nodes=np.array([0]), dofs=(0, 1, 2)),
+                                   Prescribed(nodes=np.array([1]), dofs=(0,), kind='velocity', value=V)],
+                       T=0.1)
+    s = CrashSolver(model)
+    s.run()
+    assert abs(s.E['ALLWK'] - 0.5 * m * V ** 2) < 1e-12 * m * V ** 2
+    assert abs(s.E['ALLKE'] - 0.5 * m * V ** 2) < 1e-12 * m * V ** 2
