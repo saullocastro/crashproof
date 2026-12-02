@@ -68,6 +68,27 @@ class Prescribed:
 
 
 @dataclass
+class Load:
+    r"""Concentrated force or moment on a set of nodes (global axes)
+
+    Parameters
+    ----------
+    nodes : (n,) int array
+        Node indices (0-based).
+    dof : int
+        0-2 force components, 3-5 moment components.
+    value : float or (n,) array
+        Magnitude (force or moment units of the deck) multiplied by the amplitude.
+    amplitude : Amplitude
+        Time function.
+    """
+    nodes: np.ndarray
+    dof: int
+    value: object = 1.
+    amplitude: Amplitude = field(default_factory=Amplitude)
+
+
+@dataclass
 class CrashModel:
     r"""Container of a model of the general explicit solver
 
@@ -86,6 +107,8 @@ class CrashModel:
         Contact interfaces (:mod:`fextorch.explicit.contact`).
     prescribed : list of Prescribed
         Boundary conditions.
+    loads : list of Load
+        Concentrated forces and moments (OpenRadioss /CLOAD).
     v0, w0 : (nn, 3) float arrays, optional
         Initial translational and angular velocities (global axes).
     added_mass : (nn,) float array, optional
@@ -103,6 +126,7 @@ class CrashModel:
     rigid: list = field(default_factory=list)
     contacts: list = field(default_factory=list)
     prescribed: list = field(default_factory=list)
+    loads: list = field(default_factory=list)
     v0: np.ndarray = None
     w0: np.ndarray = None
     added_mass: np.ndarray = None

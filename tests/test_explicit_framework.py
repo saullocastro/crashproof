@@ -64,3 +64,19 @@ def test_spring_mass_period_and_energy():
     x_exact = amp * np.sin(om * s.t)
     assert abs(float(s.u[1, 0]) - x_exact) < 2e-3 * amp
     assert max(err[1:]) < 2e-3
+
+
+def test_constant_force_on_free_mass():
+    """A constant force F on a free node of mass m (a zero-stiffness spring gives the mass) gives
+    u = F t^2 / (2 m) exactly with central differences from rest when the initial acceleration
+    is taken from the load at t = 0, and ALLWK = ALLKE to round-off (no internal energy)."""
+    from fextorch.explicit.model import Load
+    m, F = 3.0, 2.0
+    X0 = np.array([[0., 0., 0.], [1., 0., 0.]])
+    model = CrashModel(X0=X0, blocks=[Spring([[0, 1]], 0.0, m, 1e-2 / 0.9)],
+                       loads=[Load(nodes=np.array([1]), dof=0, value=F)],
+                       prescribed=[Prescribed(nodes=np.array([0]), dofs=(0, 1, 2))], T=1.0)
+    s = CrashSolver(model)
+    s.run()
+    assert abs(float(s.u[1, 0]) - F * s.t ** 2 / (2 * m)) < 1e-12
+    assert abs(s.E['ALLWK'] - s.E['ALLKE']) < 1e-12 * s.E['ALLKE']

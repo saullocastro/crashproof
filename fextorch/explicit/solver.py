@@ -109,6 +109,16 @@ class CrashSolver:
         for c in model.contacts:
             c.setup(self)
         self.E = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0.)
+        # initial accelerations from the loads at t = 0 (undeformed, stress-free start)
+        for ld in model.loads:
+            nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
+            tgt = self.fext if ld.dof < 3 else self.mext
+            tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=dtype,
+                                                      device=self.dev) * ld.amplitude(0.)
+        msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
+        Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
+        self.a = self.fext / msafe[:, None] * (~self.presc[:, :3])
+        self.wdot = self.mext / Isafe[:, None] * self.rot[:, None] * (~self.presc[:, 3:])
         self._E_ke()
 
     # ---------------------------------------------------------------------------------------
@@ -179,7 +189,7 @@ class CrashSolver:
             dt = self.model.T - self.t
         if not dt > 0.:
             return
-        dtavg = 0.5 * (dt + self.dt_prev)
+        dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + self.dt_prev)   # v^{1/2} = v^0 + dt/2 a^0
         self.v = self.v + dtavg * self.a
         self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
         self._apply_prescribed(self.t, dt)
@@ -195,6 +205,11 @@ class CrashSolver:
             x.zero_()
         self.fext = torch.zeros_like(self.u)
         self.mext = torch.zeros_like(self.u)
+        for ld in self.model.loads:
+            nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
+            tgt = self.fext if ld.dof < 3 else self.mext
+            tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=self.dtype,
+                                                      device=self.dev) * ld.amplitude(self.t + dt)
         for b in self.model.blocks:
             b.forces(self, dt)
         for c in self.model.contacts:
