@@ -6,8 +6,11 @@ become invalid. A deleted element keeps its nodes, which may belong to other
 elements, but it contributes no stress, no internal force and no bulk
 viscosity from then on. The
 flags are ``ipact`` (active points) and ``eact`` (active elements) of the
-solver; deletion is permanent. Both rules below are applied in the torch and
-the fused increments alike.
+solver; deletion is permanent. From the increment after its deletion the
+state of the element is frozen: no material update, so its state variables,
+material frame, dissipated energy and integrated strain keep their last
+values, and ALLPD keeps the energy it dissipated. Both rules below, and the
+freezing, are applied in the torch and the fused increments alike.
 
 
 Material failure: the deletion flag

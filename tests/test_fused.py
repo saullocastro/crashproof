@@ -20,13 +20,11 @@ each field (displacement, stress, SDVs, reactions, energies).
 
 Notes
 -----
-After an element is deleted the two implementations differ in the state variables of its
-points: the torch Solver keeps calling the material update for the points of deleted elements
-(their stress is then set to zero, but the SDVs, the point deletion flags and the dissipated
-energy per unit volume keep evolving), the fused increment leaves them unchanged.
-Displacements, stresses, reactions, ALLIE, ALLWK, ALLKE
-and ALLVD are not affected; ALLPD and the SDVs of deleted points are (ALLPD 2.353 vs 1.932 after
-300 increments here). :func:`test_deleted_state_frozen` records this as an expected failure.
+Once an element is deleted, both implementations freeze its state: no material update, so
+its SDVs, point deletion flags, frame and dissipated energy keep the values of the increment in
+which it was deleted, and its strain is no longer accumulated. :func:`test_deleted_state_frozen`
+checks this after all ccf3d elements are deleted (the torch Solver used to keep updating them:
+ALLPD 2.353 vs 1.932 after 300 increments here).
 """
 import os
 import sys
@@ -118,11 +116,9 @@ def test_fused_equals_torch(runs, n):
         assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']
 
 
-@pytest.mark.xfail(strict=True, reason='torch Solver updates the SDVs of deleted points, the '
-                   'fused increment freezes them (module Notes)')
 def test_deleted_state_frozen(runs):
     r"""After 300 increments (all ccf3d elements deleted) the SDVs of all points and ALLPD
-    agree between the two implementations. Fails: see the module Notes."""
+    agree between the two implementations: both freeze the state of a deleted element."""
     o = runs[300]
     for svr, svf in o['sv']:
         assert close(svr, svf)

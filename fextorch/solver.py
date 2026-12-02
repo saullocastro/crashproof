@@ -670,7 +670,9 @@ class Solver(object):
         the Abaqus model; it stops an inverted element, with which the
         analysis would be invalid, from growing its dissipation without
         bound. Deleted points carry zero stress and deleted elements give no
-        force; their mass stays on the nodes.
+        force; their mass stays on the nodes. From the increment after its
+        deletion, an element's state (SDVs, frame, dissipated energy, strain)
+        is frozen, as in the fused increment.
 
         References
         ----------
@@ -698,6 +700,8 @@ class Solver(object):
         dt = self.dt if dt is None else dt
         if self.t + dt > self.T * (1 - 1e-12):
             dt = self.T - self.t
+        if not dt > 0.:
+            return                                                     # end of the step reached
         t1 = self.t + dt
         amp, ampdd = smooth_step(t1, self.T_amp)
         dtavg = 0.5 * (dt + self.dt_prev)
@@ -728,6 +732,7 @@ class Solver(object):
         de_all = torch.empty_like(s_old)
         Tall = torch.empty(self.ne, 8, 3, 3, dtype=self.dtype, device=self.dev)
         Lc = VE.abs() ** (1. / 3.)                                       # characteristic length passed to the material
+        act0 = self.eact.clone()                # elements deleted before this increment keep their state frozen
         for g in self.groups:
             idx = g['idx']
             mt = g['mat']
@@ -739,6 +744,7 @@ class Solver(object):
                 Wsk = 0.5 * (G[idx] - G[idx].transpose(-1, -2))
                 A, _ = hex8.inv3(eye - 0.5 * Wsk)
                 Tm = A @ (eye + 0.5 * Wsk) @ g['Tj']
+                Tm = torch.where(act0[idx][:, None, None, None], Tm, g['Tj'])
                 g['Tj'] = Tm
             Tall[idx] = Tm
             em = sym_to_voigt(rot_to_frame(Tm, eps[idx]))               # tensor shear
@@ -748,12 +754,13 @@ class Solver(object):
                                       g['sv'].reshape(n, -1), dt,
                                       Lc[idx][:, None].expand(-1, 8).reshape(n))
             s_new[idx] = s1.reshape(-1, 8, 6)
-            g['sv'] = sv1.reshape(g['n'], 8, -1)
-            g['ener'] = ener.reshape(g['n'], 8)
+            a0 = act0[idx][:, None]
+            g['sv'] = torch.where(a0[..., None], sv1.reshape(g['n'], 8, -1), g['sv'])
+            g['ener'] = torch.where(a0, ener.reshape(g['n'], 8), g['ener'])
             if mt.delete_sdv is not None:
                 alive = g['sv'][..., mt.delete_sdv] > 0.
                 self.ipact[idx] = self.ipact[idx] & alive
-        self.le = self.le + de_all
+        self.le = self.le + de_all * act0[:, None, None]
         if self.model.del_mode == 'all':
             self.eact = self.eact & self.ipact.any(1)
         else:
