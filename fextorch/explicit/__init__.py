@@ -1,0 +1,14 @@
+r"""
+General explicit solver (:mod:`fextorch.explicit`)
+==================================================
+
+Nodes with three or six degrees of freedom, element blocks (shells, solids), rigid bodies, contact
+and mass scaling, integrated with central differences. The torch implementation here is the
+reference of the fused kernels in ``csrc/``. The coupon solver :mod:`fextorch.solver` is separate.
+
+.. autosummary::
+    :toctree: _autosummary
+
+    fextorch.explicit.model
+    fextorch.explicit.solver
+"""
