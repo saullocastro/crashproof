@@ -33,7 +33,7 @@ def main():
     ap.add_argument('--max-inc', type=int, default=-1)
     ap.add_argument('--dt-factor', type=float, default=0.9)
     ap.add_argument('--threads', type=int, default=1)
-    ap.add_argument('--del-mode', default='all')
+    ap.add_argument('--del-mode', default='any')
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     ms = None

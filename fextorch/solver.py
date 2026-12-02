@@ -90,7 +90,7 @@ class Model(object):
         self.mass_scaling_dt = None
         self.ms_length = 'L_fb'
         self.dt_factor = 0.9
-        self.del_mode = 'all'
+        self.del_mode = 'any'   # Abaqus/Explicit C3D8 + VUMAT: element deleted when any point is deleted (D111)
         self.N, self.dN = hex8.shape_tables()
         self.geom = {k: v.numpy() for k, v in hex8.element_geometry(torch.as_tensor(self.nodes[self.conn]), self.dN).items()}
 

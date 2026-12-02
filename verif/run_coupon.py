@@ -1,0 +1,183 @@
+r"""Run a coupon deck (or a batch of decks) with fextorch and write the project format.
+
+    python verif/run_coupon.py <deck.inp> [<deck2.inp> ...] --out-dir DIR [--device cuda]
+        [--ms-npz a.npz b.npz ...] [--n-hist 1000] [--n-frames 50] [--threads 4] [--del-mode all]
+
+Per deck <name>: DIR/<name>_fd.csv (time, u, F, ALLWK, ALLSE, ALLPD, ALLVD, ALLKE, ALLIE: u = shortening
+of the top grip, F = compressive force) and DIR/<name>_fields.npz in the format of
+scripts/fe/extract_coupon.py (xyz, iscf, conn, node_xyz, time, d1, d2, d6, phi1p, phi1m, phi2, alpha,
+peeq, s11, s22, s12, le11: element means; CF stress/strain in the material frame, nylon in global
+axes) plus the D106 fields: r1p, r1m, r2p, r2m (SDV 1-4, max over points), d1p, d1m, d2p, d2m
+(SDV 9-12, max over points), theta (fibre angle per element, deg, NaN for nylon), status (element
+active), and the run record.
+With several decks they are concatenated into one system (batch); energies are then per batch.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fextorch.build import model_from_deck  # noqa: E402
+from fextorch.batch import concat_models  # noqa: E402
+from fextorch.solver import Solver, voigt_to_sym, rot_from_frame, sym_to_voigt  # noqa: E402
+from fextorch import hex8  # noqa: E402
+
+
+def user_factory(md, search='compact'):
+    from fextorch.materials.ccf3d_mat import CCF3D
+    return CCF3D(md, search=search)
+
+
+def element_fields(s, ranges):
+    r"""Per element means/maxima for each model of the batch (numpy)"""
+    ne = s.ne
+    dev = s.dev
+    nanv = torch.full((ne,), float('nan'), dtype=s.dtype, device=dev)
+    out = {k: nanv.clone() for k in ('d1', 'd2', 'd6', 'phi1p', 'phi1m', 'phi2', 'alpha', 'peeq',
+                                     'r1p', 'r1m', 'r2p', 'r2m', 'd1p', 'd1m', 'd2p', 'd2m')}
+    x = s.X0 + s.u
+    sglob = torch.empty(ne, 8, 6, dtype=s.dtype, device=dev)
+    for g in s.groups:
+        idx = g['idx']
+        sv = g['sv']
+        name = type(g['mat']).__name__
+        if g['mat'].frame == 'gn':
+            F = torch.einsum('eai,egaj->egij', x[s.conn][idx], s.dNdX0[idx])
+            T = hex8.polar_rotation(F) @ s.Q[idx][:, None]
+        else:
+            T = g['Tj']
+        sglob[idx] = sym_to_voigt(rot_from_frame(T, voigt_to_sym(s.stress[idx])))
+        if name == 'CCF3D':
+            for k, j in (('d1', 4), ('d2', 5), ('d6', 7), ('phi1p', 12), ('phi1m', 13), ('phi2', 14), ('alpha', 15)):
+                out[k][idx] = sv[..., j].mean(1)
+            for k, j in (('r1p', 0), ('r1m', 1), ('r2p', 2), ('r2m', 3), ('d1p', 8), ('d1m', 9), ('d2p', 10), ('d2m', 11)):
+                out[k][idx] = sv[..., j].max(1).values
+        elif name == 'J2PerfectPlastic':
+            out['peeq'][idx] = sv[..., 0].mean(1)
+    iscf = s.iscf_t
+    smat = s.stress.mean(1)
+    sg = sglob.mean(1)
+    sel = torch.where(iscf[:, None], smat, sg)
+    out['s11'], out['s22'], out['s12'] = sel[:, 0], sel[:, 1], sel[:, 3]
+    # strain: integrated corotational strain; global axes for nylon (T of the point)
+    out['le11'] = torch.where(iscf, s.le[:, :, 0].mean(1), s.le_glob11())
+    out['status'] = s.eact.to(s.dtype)
+    res = []
+    for a, b in ranges:
+        res.append({k: v[a:b].cpu().numpy().astype(np.float32) for k, v in out.items()})
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('decks', nargs='+')
+    ap.add_argument('--out-dir', required=True)
+    ap.add_argument('--device', default='cpu')
+    ap.add_argument('--ms-npz', nargs='*', default=None)
+    ap.add_argument('--n-hist', type=int, default=1000)
+    ap.add_argument('--n-frames', type=int, default=50)
+    ap.add_argument('--threads', type=int, default=1)
+    ap.add_argument('--del-mode', default='any')
+    ap.add_argument('--dt-factor', type=float, default=0.9)
+    ap.add_argument('--search', default='compact')
+    ap.add_argument('--max-time', type=float, default=None, help='stop at this step time (testing)')
+    a = ap.parse_args()
+    torch.set_num_threads(a.threads)
+    os.makedirs(a.out_dir, exist_ok=True)
+    search = a.search if a.search in ('compact',) else int(a.search)
+    models, names = [], []
+    for k, dk in enumerate(a.decks):
+        ms = np.load(a.ms_npz[k])['EMSF0'] if a.ms_npz else None
+        m = model_from_deck(dk, user_factory=lambda md: user_factory(md, search), ms_factor=ms)
+        m.dt_factor = a.dt_factor
+        m.del_mode = a.del_mode
+        models.append(m)
+        names.append(os.path.splitext(os.path.basename(dk))[0])
+    M = models[0] if len(models) == 1 else concat_models(models)
+    ranges = [(0, len(models[0].conn))] if len(models) == 1 else list(zip(M.offsets[:-1], M.offsets[1:]))
+    t0 = time.time()
+    s = Solver(M, device=a.device)
+    iscf = np.zeros(s.ne, dtype=bool)
+    for g in s.groups:
+        if type(g['mat']).__name__ == 'CCF3D':
+            iscf[g['idx'].cpu().numpy()] = True
+    s.iscf_t = torch.as_tensor(iscf, device=s.dev)
+
+    def le_glob11():
+        T = torch.empty(s.ne, 8, 3, 3, dtype=s.dtype, device=s.dev)
+        x = s.X0 + s.u
+        for g in s.groups:
+            idx = g['idx']
+            if g['mat'].frame == 'gn':
+                F = torch.einsum('eai,egaj->egij', x[s.conn][idx], s.dNdX0[idx])
+                T[idx] = hex8.polar_rotation(F) @ s.Q[idx][:, None]
+            else:
+                T[idx] = g['Tj']
+        return sym_to_voigt(rot_from_frame(T, voigt_to_sym(s.le)))[..., 0].mean(1)
+    s.le_glob11 = le_glob11
+    setup = time.time() - t0
+    T = M.T if a.max_time is None else min(M.T, a.max_time)
+    # top grip group of each model: the reference point that moves (RPT)
+    gtop = [[g for g in s.rgroups if g.endswith('RPT') and (len(models) == 1 or g.startswith('%d:' % k))][0]
+            for k in range(len(models))]
+    hist = [[] for _ in models]
+    frames = [[] for _ in models]
+    ftimes = []
+
+    def rec_hist():
+        h = s.history()
+        for k, g in enumerate(gtop):
+            hist[k].append([s.t, -h['U_' + g][0], -h['RF_' + g][0], h['ALLWK'], h['ALLSE'], h['ALLPD'],
+                            h['ALLVD'], h['ALLKE'], h['ALLIE']])
+
+    def rec_frame():
+        ftimes.append(s.t)
+        for k, f in enumerate(element_fields(s, ranges)):
+            frames[k].append(f)
+
+    rec_hist()
+    rec_frame()
+    th, tf = M.T / a.n_hist, M.T / a.n_frames
+    nh, nf = 1, 1
+    tw = time.time()
+    while s.t < T * (1 - 1e-12):
+        s.step()
+        if s.t >= nh * th * (1 - 1e-9):
+            rec_hist()
+            nh += 1
+            if nh % 100 == 0:
+                print('t %.4e (%.1f %%) inc %d wall %.0f s F %s' % (s.t, 100 * s.t / M.T, s.inc, time.time() - tw,
+                      ' '.join('%.1f' % hh[-1][2] for hh in hist)), flush=True)
+        if s.t >= nf * tf * (1 - 1e-9):
+            rec_frame()
+            nf += 1
+    wall = time.time() - tw
+    for k, nm in enumerate(names):
+        H = np.array(hist[k])
+        np.savetxt(os.path.join(a.out_dir, nm + '_fd.csv'), H, delimiter=',', comments='', fmt='%.8g',
+                   header='time,u,F,ALLWK,ALLSE,ALLPD,ALLVD,ALLKE,ALLIE')
+        a0, b0 = ranges[k]
+        mk = models[k]
+        xyz = mk.nodes[mk.conn].mean(1)
+        fr = frames[k]
+        np.savez_compressed(os.path.join(a.out_dir, nm + '_fields.npz'), xyz=xyz, iscf=iscf[a0:b0].astype(np.int8),
+                            time=np.array(ftimes), conn=mk.conn.astype(np.int32), node_xyz=mk.nodes.astype(np.float32),
+                            theta=np.where(iscf[a0:b0], np.degrees(np.arctan2(mk.orient[:, 1, 0], mk.orient[:, 0, 0])), np.nan).astype(np.float32),
+                            **{key: np.array([f[key] for f in fr]) for key in fr[0]})
+        json.dump(dict(deck=os.path.abspath(a.decks[k]), device=a.device, batch=len(models), ne=int(s.ne), inc=s.inc,
+                       dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode,
+                       mass_change_pct=100 * (s.mass_total / s.mass_unscaled_total - 1),
+                       ms_npz=a.ms_npz[k] if a.ms_npz else None,
+                       gpu=torch.cuda.get_device_name() if a.device.startswith('cuda') else None),
+                  open(os.path.join(a.out_dir, nm + '_run.json'), 'w'), indent=1)
+    print('done: %d increments, wall %.1f s (%.3f ms per increment), batch %d'
+          % (s.inc, wall, 1e3 * wall / max(1, s.inc), len(models)))
+
+
+if __name__ == '__main__':
+    main()

@@ -27,7 +27,7 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--frames', type=int, default=50)
     ap.add_argument('--nylon-frame', default=None)
-    ap.add_argument('--del-mode', default='all')
+    ap.add_argument('--del-mode', default='any')
     ap.add_argument('--dt', type=float, default=None)
     a = ap.parse_args()
     m = model_from_deck(a.deck, user_factory=user_factory)
