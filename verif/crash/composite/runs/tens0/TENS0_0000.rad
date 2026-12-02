@@ -1,0 +1,123 @@
+#RADIOSS STARTER
+/BEGIN
+TENS0
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+TENS0
+/NODE
+         1                   0                   0                   0
+         2                  10                   0                   0
+         3                  10                  10                   0
+         4                   0                  10                   0
+/MAT/COMPSH/1
+compsh
+             1.6e-06
+                  40                  10                 0.3         0                             0
+                   4                   3                   4               0.025                   0
+                0.01                0.02                   0                   0                   0
+                   0               0.001         2                             0
+                 0.3                 0.5                   0
+                   5                0.05                   5                0.15                   1
+                0.06                0.06                   0                   0         0
+                   0                   0                   0
+         0                   0
+/PROP/SH_COMP/1
+shcomp
+         1         4         0         0                                       0
+                   0                   0                   0               1e-20                   0
+         2         0                   1                   0                   2         0
+                   1                   0                   0         0                   0         0
+                   0                   0
+/PART/1
+part
+         1         1         0
+/SHELL/1
+         1         1         2         3         4
+/GRNOD/NODE/101
+group
+         1         4
+/BCS/1
+bc
+   100 000         0       101
+/GRNOD/NODE/102
+group
+         1
+/BCS/2
+bc
+   010 000         0       102
+/GRNOD/NODE/103
+group
+         1         2         3         4
+/BCS/3
+bc
+   001 000         0       103
+/FUNCT/1
+f
+                   0                   0
+                 0.1                 0.3
+                1000                 0.3
+/GRNOD/NODE/104
+group
+         2         3
+/IMPVEL/1
+iv
+         1         X         0         0       104         0         0
+                   1                   1                   0               1e+30
+/TH/NODE/1
+g0
+DX        DY        DZ        
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/2
+g1
+VX        VY        VZ        
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/3
+g2
+VRX       VRY       VRZ       
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/4
+g3
+REACX     REACY     REACZ     
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/5
+g4
+REACXX    REACYY    REACZZ    
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/SHEL/6
+g5
+F1        F2        F12       Q1        Q2        M1        M2        M12       
+         1         0
+/TH/SHEL/7
+g6
+E1        E2        E12       SH1       SH2       K1        K2        K12       
+         1         0
+/TH/SHEL/8
+g7
+IEM       
+         1         0
+/TH/SHEL/9
+g8
+IEB       
+         1         0
+/TH/SHEL/10
+g9
+THIC      
+         1         0
+/END
