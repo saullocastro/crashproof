@@ -8,8 +8,9 @@
 #SBATCH --mem-per-cpu=8G
 #SBATCH --time=00:40:00
 #SBATCH --output=/scratch/%u/fex_runs/logs/%x_%j.out
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate /scratch/$USER/envs/gt
+module load 2024r1 2>/dev/null; module load python/3.11.9 2>/dev/null || { module load 2025; module load python/3.11.9; }
+source /scratch/$USER/envs/gtv/bin/activate
+export XDG_CACHE_HOME=/scratch/$USER/.cache PIP_NO_CACHE_DIR=1
 nvidia-smi -L
 cd /scratch/$USER/repos/fextorch
 DECK=/scratch/$USER/2026_paper_Humberto_graph_NN/runs/fe/p_OHC_U_XC420_G12p5/p_OHC_U_XC420_G12p5.inp
