@@ -104,7 +104,8 @@ The documentation has four levels:
    `References:` comment blocks), with the equations in the notation of the code and the sources;
 3. theory in a larger context: the Sphinx pages in `doc/source/`, built with `make -C doc html`
    (requirements in `requirements_doc.txt`);
-4. worked examples: Jupyter notebooks in `notebooks/` (planned).
+4. worked examples: Jupyter notebooks in `notebooks/` with stored outputs, rendered under "Worked
+   examples" in the Sphinx site.
 
 ## Development environment
 

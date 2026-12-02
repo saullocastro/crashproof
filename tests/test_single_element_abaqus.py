@@ -24,7 +24,7 @@ Tolerances (relative to the largest Abaqus value of the same quantity):
 ccf3d. The torch port of the VUMAT equals the Fortran VUMAT to round-off (``test_ccf3d.py``),
 so the difference left is that of the element kinematics and of the order of the floating-point
 operations, amplified at the damage snap. Measured: end shear force 1.7e-8, end normal force
-2.7e-8, history of the forces 1.1e-6 (at the snap), energies ALLIE, ALLWK, ALLPD 3e-8. Asserted:
+2.7e-8, history of the shear force 1.7e-7 and of the normal force 1.1e-6 (at the snap), energies ALLIE, ALLWK, ALLPD 3e-8. Asserted:
 1e-6 at the end, 1e-5 over the history, 1e-6 for the energies. A change of the increment
 sequence alone (the solver's own stable increment, 1440 increments instead of 545) changes the
 end forces by 3e-4 and 3e-3, so these tolerances detect any difference in the strain increments

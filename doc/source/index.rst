@@ -75,6 +75,16 @@ Verification
     performance.rst
 
 
+Worked examples
+---------------
+
+.. toctree::
+    :maxdepth: 1
+
+    notebooks/getting_started.nblink
+    notebooks/single_element_abaqus.nblink
+
+
 API reference
 -------------
 

@@ -28,6 +28,7 @@ extensions = [
     'numpydoc',
     'sphinx.ext.mathjax',
     'nbsphinx',
+    'nbsphinx_link',
 ]
 
 templates_path = ['_templates']
