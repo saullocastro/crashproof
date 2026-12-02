@@ -25,9 +25,12 @@ def ortho_factory(md):
     return mt
 
 
+SEARCH = 'compact'
+
+
 def ccf_factory(md):
     from fextorch.materials.ccf3d_mat import CCF3D
-    return CCF3D(md)
+    return CCF3D(md, search=SEARCH)
 
 
 def main():
@@ -37,7 +40,10 @@ def main():
     ap.add_argument('--n-inc', type=int, default=2000)
     ap.add_argument('--batch', type=int, nargs='+', default=[1])
     ap.add_argument('--ccf', action='store_true')
+    ap.add_argument('--search', default='compact')
     a = ap.parse_args()
+    global SEARCH
+    SEARCH = a.search if a.search == 'compact' else int(a.search)
     fac = ccf_factory if a.ccf else ortho_factory
     for B in a.batch:
         ms = [model_from_deck(a.deck, user_factory=fac) for _ in range(B)]
