@@ -1,0 +1,7 @@
+#RADIOSS ENGINE
+/RUN/T13DOFS/1
+                   8
+/TFILE/4
+                0.01
+/PRINT/-1000
+/VERS/2024

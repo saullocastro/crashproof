@@ -1,0 +1,45 @@
+#RADIOSS STARTER
+/BEGIN
+T4DAMPED
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+T4DAMPED
+/NODE
+         1                   0                   0                   0
+         2                  10                   0                   0
+/PART/1
+part1
+         1         0         0
+/PROP/SPRING/1
+spring
+                0.02                                       0         0         0
+                   2               0.005                   0                   0                   0
+         0         0         0         0         0                             0                   0
+                   0                   0                   0                   0
+/SPRING/1
+       100         1         2
+/GRNOD/NODE/101
+group
+         1
+/BCS/1
+bc
+   111 000         0       101
+/GRNOD/NODE/102
+group
+         2
+/INIVEL/TRA/1
+iv
+                 0.5                   1                 0.3       102         0
+/TH/NODE/1
+nodes
+DX        DY        DZ        VX        VY        VZ        VRX       VRY       VRZ       
+         1         0
+         2         0
+/TH/SPRING/2
+springs
+OFF       FX        FY        FZ        MX        MY        MZ        LX        LY        LZ        
+RX        RY        RZ        IE        
+       100
+/END

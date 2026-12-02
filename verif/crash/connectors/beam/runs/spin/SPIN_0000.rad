@@ -1,0 +1,99 @@
+#RADIOSS STARTER
+/BEGIN
+SPIN
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+SPIN
+/NODE
+         1                 -50                   0                   0
+         2                 -25                   0                   0
+         3                   0                   0                   0
+         4                  25                   0                   0
+         5                  50                   0                   0
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/BEAM/1
+beam
+                   4
+                   0                   0
+                 100       833.333333333       833.333333333                1410
+   000 000         0
+/PART/1
+part
+         1         1         0
+/BEAM/1
+         1         1         2         0                   0                   0                   0
+         2         2         3         0                   0                   0                   0
+         3         3         4         0                   0                   0                   0
+         4         4         5         0                   0                   0                   0
+/GRNOD/NODE/101
+group
+         1
+/INIVEL/TRA/1
+iv
+                   0                 -25                   0       101         0
+/GRNOD/NODE/102
+group
+         2
+/INIVEL/TRA/2
+iv
+                   0               -12.5                   0       102         0
+/GRNOD/NODE/103
+group
+         3
+/INIVEL/TRA/3
+iv
+                   0                   0                   0       103         0
+/GRNOD/NODE/104
+group
+         4
+/INIVEL/TRA/4
+iv
+                   0                12.5                   0       104         0
+/GRNOD/NODE/105
+group
+         5
+/INIVEL/TRA/5
+iv
+                   0                  25                   0       105         0
+/GRNOD/NODE/106
+group
+         1         2         3         4         5
+/INIVEL/ROT/6
+iv
+                   0                   0                 0.5       106         0
+/TH/BEAM/1
+g0
+F1        F2        F3        M1        M2        M3        
+         1
+         2
+/TH/NODE/2
+g1
+DX        DY        DZ        
+         1
+         5
+/TH/NODE/3
+g2
+VX        VY        VZ        
+         1
+         5
+/TH/NODE/4
+g3
+VRX       VRY       VRZ       
+         1
+         5
+/TH/NODE/5
+g4
+REACX     REACY     REACZ     
+         1
+         5
+/TH/NODE/6
+g5
+REACXX    REACYY    REACZZ    
+         1
+         5
+/END

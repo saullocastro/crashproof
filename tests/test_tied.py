@@ -1,0 +1,252 @@
+"""Kinematic tied interface (:mod:`fextorch.explicit.tied`, OpenRadioss /INTER/TYPE2) in the
+central-difference solver.
+
+- projection at time 0: parametric coordinates of points on a flat parallelogram and a triangle
+  recovered to round-off, offset points, closest-segment choice, search distance and ``Ignore``;
+- mass transfer: total mass and the main-node increments ``H2 m_s`` (clipped coordinates);
+- static pull: a force and a moment on an offset secondary node over a clamped main segment give
+  main-node reactions ``-H_j f`` and ``-H_j (m + d x f)``;
+- rigid motion: two shell plates joined by the tie in free uniform translation (secondary nodes
+  follow exactly, no strain); main nodes of a quadrilateral and a triangle in prescribed rigid
+  rotation (0.48 turn in 100 increments): offset secondary nodes on the rigid motion to round-off;
+- conservation: the free lap joint with smooth initial velocities keeps its linear momentum to
+  round-off; its energy error decreases with the square of the increment (as without the tie);
+- ``Spotflag`` 4: the secondary rotation stays free (own inertia), no moment reaches the main nodes;
+- prescribed secondary nodes and nodes tied twice raise ``ValueError``.
+"""
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from fextorch.explicit.shell4 import Shell4  # noqa: E402
+from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from fextorch.explicit.tied import TiedType2, project_nodes, shape4  # noqa: E402
+
+MAT = ElasticPlaneStress(210., 0.3, 7.85e-6)
+
+
+class PointMasses:
+    """Lumped masses and rotary inertias at all nodes, no forces, a fixed element time step"""
+
+    def __init__(self, m, Ir, dt_elem=1e-3):
+        self.m, self.Ir, self.dt_elem = np.asarray(m, float), np.asarray(Ir, float), dt_elem
+
+    def setup(self, s):
+        self.eint = torch.zeros(1, dtype=s.dtype)
+
+    def masses(self, scale):
+        return torch.as_tensor(self.m), torch.as_tensor(self.Ir)
+
+    def stable_dt(self):
+        return torch.full((1,), self.dt_elem, dtype=torch.float64)
+
+    def forces(self, s, dt):
+        pass
+
+
+def grid(x0, x1, nx, y0, y1, ny, z, off):
+    xs, ys = np.linspace(x0, x1, nx + 1), np.linspace(y0, y1, ny + 1)
+    X = np.array([[x, y, z] for y in ys for x in xs])
+    conn = np.array([[j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1,
+                      (j + 1) * (nx + 1) + i] for j in range(ny) for i in range(nx)]) + off
+    return X, conn
+
+
+def lap_joint():
+    """Plate 1 (4 x 2 shells, z = 0) and plate 2 (5 x 3 shells, z = 1) overlapping on 15 <= x <= 20"""
+    X1, c1 = grid(0, 20, 4, 0, 10, 2, 0., 0)
+    X2, c2 = grid(15, 35, 5, 0, 10, 3, 1., len(X1))
+    X = np.vstack([X1, X2])
+    sec = [len(X1) + k for k in range(len(X2)) if X2[k, 0] <= 20 + 1e-9]
+    main = c1[[e for e in range(len(c1)) if X1[c1[e]][:, 0].min() >= 15 - 1e-9]]
+    return X, np.vstack([c1, c2]), sec, main
+
+
+def test_projection():
+    """Parametric coordinates on a parallelogram and a triangle, offsets, choice and search"""
+    Xn = np.array([[0, 0, 0], [4, 1, 0], [5, 4, 0], [1, 3, 0.],      # parallelogram
+                   [10, 0, 0], [13, 0, 0], [10, 2, 0.]])               # triangle
+    segs = np.array([[0, 1, 2, 3], [4, 5, 6, 6]])
+    rng = np.random.default_rng(1)
+    st = rng.uniform(-1, 1, (20, 2))
+    Pq = shape4(st[:, 0], st[:, 1]) @ Xn[:4] + np.array([0, 0, 0.3])
+    lam = rng.dirichlet(np.ones(3), 10)
+    Pt = lam @ Xn[4:7] - np.array([0, 0, 0.2])
+    iseg, H, stp, dist = project_nodes(np.vstack([Pq, Pt]), Xn, segs, 1.)
+    assert (iseg[:20] == 0).all() and (iseg[20:] == 1).all()
+    assert np.allclose(stp[:20], st, atol=1e-13)
+    assert np.allclose(H[20:, :3], lam, atol=1e-13) and np.all(H[20:, 3] == 0)
+    assert np.allclose(dist, [0.3] * 20 + [0.2] * 10, atol=1e-13)
+    # a point beyond the edge: (s, t) extrapolated, distance to the edge
+    iseg, H, stp, dist = project_nodes([[4.5 + 0.1, 2.5 - 0.4, 0.]], Xn, segs, 1.)
+    assert iseg[0] == 0 and stp[0, 0] > 1 and dist[0] > 0
+    # search distance and Ignore
+    far = np.array([[2.5, 2., 3.]])
+    assert project_nodes(far, Xn, segs, 1.)[0][0] == -1
+    m = CrashModel(X0=np.vstack([Xn, far]), blocks=[PointMasses(np.ones(8), np.zeros(8))],
+                   rigid=[TiedType2([7], segs[:1], dsearch=1.)], T=1.)
+    with pytest.raises(ValueError):
+        CrashSolver(m)
+    m.rigid = [TiedType2([7], segs[:1], dsearch=1., ignore=1)]
+    s = CrashSolver(m)
+    assert len(m.rigid[0].sec) == 0 and float(s.mass.sum()) == 8.
+
+
+def test_mass_transfer():
+    """Total mass kept; main nodes get ``H2 m_s`` with the clipped coordinates (Iproj 1)"""
+    X, conn, sec, main = lap_joint()
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[Shell4(conn, 1., MAT, N=3)],
+                   rigid=[TiedType2(sec, main, t_main=1., t_sec=1.)], T=1.)
+    s0 = CrashSolver(CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[Shell4(conn, 1., MAT, N=3)]))
+    s = CrashSolver(m)
+    tie = m.rigid[0]
+    assert abs(float(s.mass.sum() - s0.mass.sum())) < 1e-15 * float(s0.mass.sum())
+    assert float(s.mass[tie.sec].abs().max()) == 0. and not bool(s.ke_mask[tie.sec].any())
+    dm = torch.zeros_like(s.mass)
+    dm.index_add_(0, tie.seg.reshape(-1), (tie.H2 * s0.mass[tie.sec, None]).reshape(-1))
+    keep = torch.ones(len(X), dtype=torch.bool)
+    keep[tie.sec] = False
+    assert torch.allclose(s.mass[keep], s0.mass[keep] + dm[keep], rtol=1e-14)
+    # rotary inertia: own inertia + |d|^2 m_s (d = 1 mm offset), total kept
+    Itot0 = float(s0.Ir.sum() + s0.mass[tie.sec].sum() * 1.0)
+    assert abs(float(s.Ir.sum()) - Itot0) < 1e-12 * Itot0
+
+
+def test_static_pull():
+    """Force and moment on an offset secondary node: main reactions ``-H f``, ``-H (m + d x f)``"""
+    Xn = np.array([[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0.5, 1.5, 0.4]])
+    n = len(Xn)
+    blk = PointMasses(np.full(n, 0.1), np.full(n, 0.01))
+    f = np.array([0.3, -0.2, 0.5])
+    mo = np.array([0.05, 0.02, -0.01])
+    loads = [Load(np.array([4]), k, f[k]) for k in range(3)] + [Load(np.array([4]), 3 + k, mo[k]) for k in range(3)]
+    tie = TiedType2([4], [[0, 1, 2, 3]], dsearch=1.)
+    m = CrashModel(X0=Xn, rot=np.ones(n, bool), blocks=[blk], rigid=[tie], loads=loads, T=0.01,
+                   prescribed=[Prescribed(np.arange(4), (0, 1, 2, 3, 4, 5))])
+    s = CrashSolver(m)
+    s.run()
+    H = shape4(-0.5, 0.5)
+    d = np.array([0, 0, 0.4])
+    assert np.allclose(s.u.numpy(), 0., atol=1e-15)
+    assert np.allclose(s.rf[:4].numpy(), -H[:, None] * f, rtol=1e-12, atol=1e-15)
+    assert np.allclose(s.rm[:4].numpy(), -H[:, None] * (mo + np.cross(d, f)), rtol=1e-12, atol=1e-15)
+    assert np.allclose(tie.force, f, rtol=1e-12)
+
+
+def _free_lap(v0=None, w0=None, T=0.05, spotflag=0):
+    X, conn, sec, main = lap_joint()
+    tie = TiedType2(sec, main, t_main=1., t_sec=1., spotflag=spotflag)
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[Shell4(conn, 1., MAT, N=3)],
+                   rigid=[tie], v0=v0, w0=w0, T=T)
+    return m, tie
+
+
+def test_rigid_translation():
+    """Uniform translation: secondary nodes move exactly with the main surface, no strain"""
+    X, _, sec, _ = lap_joint()
+    v = np.array([1.0, -0.5, 2.0])
+    m, tie = _free_lap(v0=np.tile(v, (len(X), 1)))
+    s = CrashSolver(m)
+    s.run()
+    assert np.allclose(s.u.numpy(), v * s.t, rtol=1e-13, atol=1e-16)
+    assert abs(s.E['ALLIE']) < 1e-20
+
+
+class _RotAmp:
+    """Displacement of a node under the rigid rotation ``om t`` about z through ``c``"""
+
+    def __init__(self, X, c, om, k):
+        self.X, self.c, self.om, self.k = X, c, om, k
+
+    def __call__(self, t):
+        th = self.om * t
+        R = np.array([[np.cos(th), -np.sin(th), 0], [np.sin(th), np.cos(th), 0], [0, 0, 1]])
+        return float((self.c + R @ (self.X - self.c) - self.X)[self.k])
+
+
+def test_rigid_spin():
+    """Main nodes in prescribed rigid rotation: an offset secondary node follows it to round-off"""
+    Xn = np.array([[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0.5, 1.5, 0.4],
+                   [3, 1, 0], [3, 1, 0.]])
+    segs = [[0, 1, 2, 3], [1, 5, 2, 2]]
+    sec = [4, 6]
+    Xn[6] = [2.3, 1.1, -0.3]                  # over the triangle, below its plane
+    n = len(Xn)
+    c, om = np.array([1., -0.5, 0.]), 3.
+    pres = [Prescribed(np.array([j]), (k,), 'displacement', 1., _RotAmp(Xn[j], c, om, k))
+            for j in (0, 1, 2, 3, 5) for k in range(3)]
+    pres.append(Prescribed(np.array([0, 1, 2, 3, 5]), (5,), 'displacement', 1., lambda t: om * t))
+    tie = TiedType2(sec, segs, dsearch=1.)
+    m = CrashModel(X0=Xn, rot=np.ones(n, bool), blocks=[PointMasses(np.full(n, 0.1), np.full(n, 0.01), 1e-2)],
+                   rigid=[tie], prescribed=pres, T=1.)
+    s = CrashSolver(m)
+    s.run()
+    R = np.array([[np.cos(om), -np.sin(om), 0], [np.sin(om), np.cos(om), 0], [0, 0, 1]])
+    xr = c + (Xn - c) @ R.T
+    assert np.allclose(Xn + s.u.numpy(), xr, rtol=0, atol=1e-12)
+    assert np.allclose(s.th[sec, 2].numpy(), om, rtol=1e-12)
+
+
+def test_momentum_energy():
+    """Free lap joint: momentum to round-off, energy error second order in the increment"""
+    X, _, sec, _ = lap_joint()
+    v0 = np.zeros_like(X)
+    v0[:, 2] = np.sin(np.pi * X[:, 0] / 35.)
+    v0[:, 0] = 0.3 * np.cos(np.pi * X[:, 1] / 10)
+    w0 = np.zeros_like(X)
+    w0[:, 1] = -np.pi / 35 * np.cos(np.pi * X[:, 0] / 35.)
+    err = []
+    for f in (0.8, 0.2):
+        m, tie = _free_lap(v0=v0, w0=w0, T=0.05)
+        m.dt_factor = f
+        s = CrashSolver(m)
+        s.step()
+        p0 = (s.mass[:, None] * s.v).sum(0)        # half-step momentum (no external force)
+        E0 = s.E['ALLKE'] + s.E['ALLIE']
+        e = 0.
+        while s.t < m.T * (1 - 1e-12):
+            s.step()
+            p = (s.mass[:, None] * s.v).sum(0)
+            assert torch.allclose(p, p0, rtol=0, atol=1e-13 * float(p0.abs().max()))
+            e = max(e, abs(s.E['ALLKE'] + s.E['ALLIE'] - E0) / E0)
+        err.append(e)
+        assert s.E['ALLIE'] > 0.1 * E0              # the joint deforms
+    assert err[0] < 5e-3 and err[0] / err[1] > 8.
+
+
+def test_spotflag4_free_rotation():
+    """Spotflag 4: a moment on the secondary node spins it alone; main nodes get no moment"""
+    Xn = np.array([[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0.5, 1.5, 0.4]])
+    n = len(Xn)
+    blk = PointMasses(np.full(n, 0.1), np.full(n, 0.01))
+    tie = TiedType2([4], [[0, 1, 2, 3]], dsearch=1., spotflag=4)
+    m = CrashModel(X0=Xn, rot=np.ones(n, bool), blocks=[blk], rigid=[tie], T=0.01,
+                   loads=[Load(np.array([4]), 5, 0.02)],
+                   prescribed=[Prescribed(np.arange(4), (0, 1, 2, 3, 4, 5))])
+    s = CrashSolver(m)
+    s.run()
+    assert abs(float(s.th[4, 2]) - 0.5 * 0.02 / 0.01 * s.t ** 2) < 1e-12
+    assert float(s.rm.abs().max()) == 0.
+    assert float(s.mass[4]) == 0. and float(s.Ir[4]) == 0.01
+
+
+def test_errors():
+    """Prescribed secondary nodes and nodes tied twice are rejected"""
+    Xn = np.array([[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [1, 1, 0.]])
+    blk = PointMasses(np.ones(5), np.zeros(5))
+    m = CrashModel(X0=Xn, blocks=[blk], rigid=[TiedType2([4], [[0, 1, 2, 3]])],
+                   prescribed=[Prescribed(np.array([4]), (0,))])
+    with pytest.raises(ValueError):
+        CrashSolver(m)
+    m = CrashModel(X0=Xn, blocks=[blk], rigid=[TiedType2([4], [[0, 1, 2, 3]]),
+                                               TiedType2([4], [[0, 1, 2, 3]])])
+    with pytest.raises(ValueError):
+        CrashSolver(m)
+    with pytest.raises(NotImplementedError):
+        TiedType2([4], [[0, 1, 2, 3]], spotflag=25)

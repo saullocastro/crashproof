@@ -1,0 +1,3 @@
+lap u=2.63e-04 u_sec=3.16e-04 w=8.04e-04 reac=5.29e-04 IE=1.52e-03 KE=5.25e-04 HG=1.75e-03 WK=5.28e-04 impulse=5.24e-04 imp_sign=1.00e+00 IE_end fx/or 5.997834e-01 / 5.988709e-01
+lap_sf4 u=8.37e-07 u_sec=9.28e-07 w=0.00e+00 reac=4.92e-06 IE=1.62e-05 KE=5.28e-04 HG=8.13e-06 WK=7.81e-06 impulse=7.75e-06 imp_sign=1.00e+00 IE_end fx/or 9.727085e-01 / 9.727241e-01
+edge u=1.52e-05 u_sec=1.43e-05 w=6.09e-06 reac=5.23e-05 IE=1.01e-06 KE=6.37e-07 HG=1.26e-05 WK=2.66e-05 impulse=3.48e-05 imp_sign=1.00e+00 IE_end fx/or 4.234970e-04 / 4.234968e-04

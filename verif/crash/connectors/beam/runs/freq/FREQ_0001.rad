@@ -1,0 +1,7 @@
+#RADIOSS ENGINE
+/RUN/FREQ/1
+                  60
+/TFILE/4
+                0.05
+/PRINT/-1000
+/VERS/2024

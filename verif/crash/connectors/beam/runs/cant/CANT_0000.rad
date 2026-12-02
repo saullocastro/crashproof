@@ -1,0 +1,80 @@
+#RADIOSS STARTER
+/BEGIN
+CANT
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+CANT
+/NODE
+         1                   0                   0                   0
+         2                  25                   0                   0
+         3                  50                   0                   0
+         4                  75                   0                   0
+         5                 100                   0                   0
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/BEAM/1
+beam
+                   4
+                   0                   0
+                 100       833.333333333       833.333333333                1410
+   000 000         0
+/PART/1
+part
+         1         1         0
+/BEAM/1
+         1         1         2         0                   0                   0                   0
+         2         2         3         0                   0                   0                   0
+         3         3         4         0                   0                   0                   0
+         4         4         5         0                   0                   0                   0
+/GRNOD/NODE/101
+group
+         1
+/BCS/1
+bc
+   111 111         0       101
+/FUNCT/1
+f
+                   0                   0
+                   1                   1
+                 100                   1
+/GRNOD/NODE/102
+group
+         5
+/CLOAD/1
+cl
+         1         Z         0         0       102         1                   1                0.01
+/TH/BEAM/1
+g0
+F1        F2        F3        M1        M2        M3        
+         1
+         4
+/TH/NODE/2
+g1
+DX        DY        DZ        
+         3
+         5
+/TH/NODE/3
+g2
+VX        VY        VZ        
+         3
+         5
+/TH/NODE/4
+g3
+VRX       VRY       VRZ       
+         3
+         5
+/TH/NODE/5
+g4
+REACX     REACY     REACZ     
+         3
+         5
+/TH/NODE/6
+g5
+REACXX    REACYY    REACZZ    
+         3
+         5
+/END

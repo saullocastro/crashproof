@@ -1,0 +1,87 @@
+#RADIOSS STARTER
+/BEGIN
+FREQ
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+FREQ
+/NODE
+         1                   0                   0                   0
+         2                  50                   0                   0
+         3                 100                   0                   0
+         4                 150                   0                   0
+         5                 200                   0                   0
+         6                 250                   0                   0
+         7                 300                   0                   0
+         8                 350                   0                   0
+         9                 400                   0                   0
+        10                 450                   0                   0
+        11                 500                   0                   0
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/BEAM/1
+beam
+                   4
+                   0               1e-12
+                 100       833.333333333       833.333333333                1410
+   000 000         0
+/PART/1
+part
+         1         1         0
+/BEAM/1
+         1         1         2         0                   0                   0                   0
+         2         2         3         0                   0                   0                   0
+         3         3         4         0                   0                   0                   0
+         4         4         5         0                   0                   0                   0
+         5         5         6         0                   0                   0                   0
+         6         6         7         0                   0                   0                   0
+         7         7         8         0                   0                   0                   0
+         8         8         9         0                   0                   0                   0
+         9         9        10         0                   0                   0                   0
+        10        10        11         0                   0                   0                   0
+/GRNOD/NODE/101
+group
+         1
+/BCS/1
+bc
+   111 111         0       101
+/FUNCT/1
+f
+                   0                   0
+                 0.5                   1
+                   1                   0
+                 100                   0
+/GRNOD/NODE/102
+group
+        11
+/CLOAD/1
+cl
+         1         Z         0         0       102         1                   1                0.01
+/TH/BEAM/1
+g0
+F1        F2        F3        M1        M2        M3        
+         1
+/TH/NODE/2
+g1
+DX        DY        DZ        
+        11
+/TH/NODE/3
+g2
+VX        VY        VZ        
+        11
+/TH/NODE/4
+g3
+VRX       VRY       VRZ       
+        11
+/TH/NODE/5
+g4
+REACX     REACY     REACZ     
+        11
+/TH/NODE/6
+g5
+REACXX    REACYY    REACZZ    
+        11
+/END
