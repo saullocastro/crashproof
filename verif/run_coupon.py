@@ -40,7 +40,7 @@ def element_fields(s, ranges):
     dev = s.dev
     nanv = torch.full((ne,), float('nan'), dtype=s.dtype, device=dev)
     out = {k: nanv.clone() for k in ('d1', 'd2', 'd6', 'phi1p', 'phi1m', 'phi2', 'alpha', 'peeq',
-                                     'r1p', 'r1m', 'r2p', 'r2m', 'd1p', 'd1m', 'd2p', 'd2m')}
+                                     'r1p', 'r1m', 'r2p', 'r2m', 'd1p', 'd1m', 'd2p', 'd2m', 'pd')}
     x = s.X0 + s.u
     sglob = torch.empty(ne, 8, 6, dtype=s.dtype, device=dev)
     for g in s.groups:
@@ -52,6 +52,7 @@ def element_fields(s, ranges):
             T = hex8.polar_rotation(F) @ s.Q[idx][:, None]
         else:
             T = g['Tj']
+        out['pd'][idx] = (g['ener'] * s.detJ0[idx]).sum(1)
         sglob[idx] = sym_to_voigt(rot_from_frame(T, voigt_to_sym(s.stress[idx])))
         if name == 'CCF3D':
             for k, j in (('d1', 4), ('d2', 5), ('d6', 7), ('phi1p', 12), ('phi1m', 13), ('phi2', 14), ('alpha', 15)):
@@ -68,6 +69,8 @@ def element_fields(s, ranges):
     # strain: integrated corotational strain; global axes for nylon (T of the point)
     out['le11'] = torch.where(iscf, s.le[:, :, 0].mean(1), s.le_glob11())
     out['status'] = s.eact.to(s.dtype)
+    _, detJ = hex8.gradients(x[s.conn], s.dN)
+    out['jmin'] = (detJ / s.detJ0).min(1).values      # min over points of the current/initial volume ratio
     res = []
     for a, b in ranges:
         res.append({k: v[a:b].cpu().numpy().astype(np.float32) for k, v in out.items()})
@@ -89,6 +92,8 @@ def main():
     ap.add_argument('--max-time', type=float, default=None, help='stop at this step time (testing)')
     ap.add_argument('--fused', action='store_true', help='fused compiled increment (csrc), many increments per call')
     ap.add_argument('--block-e', type=int, default=64)
+    ap.add_argument('--ckpt', action='store_true', help='fused: checkpoint the state at every frame (last two kept)')
+    ap.add_argument('--stop-nan', action='store_true', help='stop at the first non-finite displacement')
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     os.makedirs(a.out_dir, exist_ok=True)
@@ -139,6 +144,8 @@ def main():
                             h['ALLVD'], h['ALLKE'], h['ALLIE']])
 
     def rec_frame():
+        if a.fused:
+            s.sync()
         ftimes.append(s.t)
         for k, f in enumerate(element_fields(s, ranges)):
             frames[k].append(f)
@@ -163,8 +170,23 @@ def main():
             if s.t < s.T * (1 - 1e-12):
                 s.step(s.T - s.t)
 
+    def save_ckpt():
+        p = os.path.join(a.out_dir, names[0] + '_ckpt.pt')
+        if os.path.exists(p):
+            os.replace(p, p.replace('_ckpt.pt', '_ckpt_prev.pt'))
+        torch.save(dict(tensors=[x.cpu() for x in s._tensors()], t=s.t, dt_prev=s.dt_prev, inc=s.inc), p)
+
+    nan_stop = False
     while s.t < T * (1 - 1e-12):
         run_until(min(nh * th, nf * tf, T))
+        if a.stop_nan and not bool(torch.isfinite(s.u).all()):
+            bad = (~torch.isfinite(s.stress)).flatten(1).any(1).nonzero().flatten().cpu().numpy()
+            print('NON-FINITE at t %.6e inc %d: %d elements with non-finite stress, first %s'
+                  % (s.t, s.inc, len(bad), bad[:20]), flush=True)
+            rec_hist()
+            rec_frame()
+            nan_stop = True
+            break
         if s.t >= nh * th * (1 - 1e-9):
             rec_hist()
             nh += 1
@@ -174,6 +196,8 @@ def main():
         if s.t >= nf * tf * (1 - 1e-9):
             rec_frame()
             nf += 1
+            if a.ckpt and a.fused:
+                save_ckpt()
     if a.device.startswith('cuda'):
         torch.cuda.synchronize()
     wall = time.time() - tw
@@ -190,7 +214,7 @@ def main():
                             theta=np.where(iscf[a0:b0], np.degrees(np.arctan2(mk.orient[:, 1, 0], mk.orient[:, 0, 0])), np.nan).astype(np.float32),
                             **{key: np.array([f[key] for f in fr]) for key in fr[0]})
         json.dump(dict(deck=os.path.abspath(a.decks[k]), device=a.device, batch=len(models), ne=int(s.ne), inc=s.inc,
-                       dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode, fused=a.fused,
+                       dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode, fused=a.fused, nan_stop=nan_stop,
                        mass_change_pct=100 * (s.mass_total / s.mass_unscaled_total - 1),
                        ms_npz=a.ms_npz[k] if a.ms_npz else None,
                        gpu=torch.cuda.get_device_name() if a.device.startswith('cuda') else None),
