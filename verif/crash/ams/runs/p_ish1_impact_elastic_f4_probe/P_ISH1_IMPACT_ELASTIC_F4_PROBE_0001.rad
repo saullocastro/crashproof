@@ -1,0 +1,9 @@
+#RADIOSS ENGINE
+/RUN/P_ISH1_IMPACT_ELASTIC_F4_PROBE/1
+               0.005
+/TFILE/4
+             2.5e-05
+/PRINT/-1000
+/VERS/2024
+/DT/AMS
+                 0.9                1e-09

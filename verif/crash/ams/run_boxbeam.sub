@@ -1,0 +1,16 @@
+#!/bin/bash
+# AMS verification: QA AMS/boxbeam with and without AMS, OpenRadioss and ours (4 tasks in parallel)
+#   qsub -o ~/repos/fextorch/verif/crash/ams/runs/joblogs/ ~/repos/fextorch/verif/crash/ams/run_boxbeam.sub
+#PBS -N ams_boxbeam
+#PBS -q guest
+#PBS -l nodes=1:ppn=4,mem=8gb,walltime=03:00:00
+#PBS -j oe
+cd $HOME/repos/fextorch/verif/crash/ams
+export OMP_NUM_THREADS=1
+L=runs/joblogs
+$HOME/bin/pyfex boxbeam.py or ams > $L/bb_or_ams.log 2>&1 &
+$HOME/bin/pyfex boxbeam.py or noams > $L/bb_or_noams.log 2>&1 &
+$HOME/bin/pyfex boxbeam.py ours ams > $L/bb_ours_ams.log 2>&1 &
+$HOME/bin/pyfex boxbeam.py ours noams > $L/bb_ours_noams.log 2>&1 &
+wait
+$HOME/bin/pyfex boxbeam.py compare > $L/bb_compare.log 2>&1

@@ -1,0 +1,13 @@
+#!/bin/bash
+# AMS verification: clamped plate cases of or_ams_compare.py (OpenRadioss + ours), 4 cases in parallel
+#   qsub -o ~/repos/fextorch/verif/crash/ams/runs/joblogs/ ~/repos/fextorch/verif/crash/ams/run_plate.sub
+#PBS -N ams_plate
+#PBS -q guest
+#PBS -l nodes=1:ppn=4,mem=8gb,walltime=02:00:00
+#PBS -j oe
+cd $HOME/repos/fextorch/verif/crash/ams
+export OMP_NUM_THREADS=1
+for C in ${CASES:-"1 impact elastic 4" "24 impact elastic 4" "1 pulse elastic 4" "24 pulse elastic 4"}; do
+  ( $HOME/bin/pyfex or_ams_compare.py $C > runs/joblogs/case_$(echo $C | tr ' ' '_').log 2>&1 ) &
+done
+wait

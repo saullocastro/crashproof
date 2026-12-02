@@ -1,0 +1,9 @@
+#!/bin/bash
+# AMS boxbeam: our run with AMS only (after code changes)
+#PBS -N ams_bb2
+#PBS -q guest
+#PBS -l nodes=1:ppn=1,mem=4gb,walltime=01:00:00
+#PBS -j oe
+cd $HOME/repos/fextorch/verif/crash/ams
+export OMP_NUM_THREADS=1
+$HOME/bin/pyfex boxbeam.py ours ams > runs/joblogs/bb_ours_ams2.log 2>&1
