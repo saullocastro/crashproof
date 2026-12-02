@@ -104,6 +104,18 @@ def model_from_deck(path, user_factory=None, ms_factor=None):
                     raise NotImplementedError('free coupled translation %s %d' % (ref, dof))
                 m.prescribe(snodes, dof - 1, bcs[dof])
         m.groups[ref] = snodes
+    # boundary conditions directly on node sets (not coupling reference points)
+    refs = set(cp['ref'].upper() for cp in d.couplings)
+    for name, bcs in rp_bc.items():
+        if name in refs:
+            continue
+        nodes_ = remap[d.set_nodes(name)]
+        if np.any(nodes_ < 0):
+            raise ValueError('boundary on nodes without elements: %s' % name)
+        for dof, val in bcs.items():
+            if dof <= 3:
+                m.prescribe(nodes_, dof - 1, val)
+        m.groups[name] = nodes_
     if ms_factor is not None:
         m.ms_factor_override = np.asarray(ms_factor, dtype=np.float64)
     return m
