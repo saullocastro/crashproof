@@ -113,8 +113,8 @@ class Shell4:
         (OpenRadioss with ``/SHFRA/V4``); see :meth:`local_frame`.
     rotation_correction : str
         Second-order correction of the membrane strain increments for the rotation of the
-        element during the increment: ``'full'`` (default), ``'normal'`` (normal strains only)
-        or ``'none'``; see Notes.
+        element during the increment: ``'full'`` (default), ``'normal'`` (normal strains only),
+        ``'radioss'`` (the term of OpenRadioss for the chosen ``ishell``) or ``'none'``; see Notes.
     hg_energy : str
         Integration of the work of the elastic hourglass forces: ``'trapezoid'`` (default) or
         ``'radioss'`` (end-of-increment force, as OpenRadioss); see Notes.
@@ -194,7 +194,19 @@ class Shell4:
     for a rigid rotation of a flat element; ``'normal'``
     keeps only `-\tfrac12 H_{z\alpha}^2` in the normal strains (the second-order term of the
     OpenRadioss ``Ishell = 4`` shell, read from its source), ``'none'`` uses `\Delta t\,
-    \dot\varepsilon`.
+    \dot\varepsilon`. ``'radioss'`` is ``'normal'`` for ``ishell = 4`` and, for ``ishell = 1``,
+    the correction of the OpenRadioss ``Ishell = 1`` shell (read from its source): with
+    `v_{z13} = v_{z1} - v_{z3}`, `v_{z24} = v_{z2} - v_{z4}`, the in-plane velocity differences
+    along the diagonals are corrected by `c_1 = \Delta t (v_{z13} - v_{z24})^2 / (4A(b_{y1} +
+    b_{y2}))` (`v_{x13} \mathrel{-}= c_1`, `v_{x24} \mathrel{+}= c_1`) and `c_2 = \Delta t
+    (v_{z13} + v_{z24})^2 / (4A(b_{x2} - b_{x1}))` (`v_{y13}`, `v_{y24} \mathrel{+}= c_2`)
+    before the membrane strain rates are formed, which adds `(c_1(b_{x2} - b_{x1}),\
+    c_2(b_{y1} + b_{y2}),\ c_1(b_{y2} - b_{y1}) + c_2(b_{x1} + b_{x2}))`. For a rectangle this is
+    `-\Delta t (\partial v_z/\partial x_\alpha)^2` in the normal strain rates, twice the
+    term of ``'normal'``: a rigid rotation `\theta` per increment then gives the strain
+    `-\theta^2/2`. The hourglass rates are not corrected. Needed to reproduce OpenRadioss when
+    the rotation per increment is not small (plate impulse at 50 m/s: energies 3.5e-2 with
+    ``'full'``, 1e-4 with ``'radioss'``; ``verif/crash/shell4``).
 
     For ``ishell = 4`` the nodes of a warped element are out of its mean plane by
     `z_I - \bar z` (`\pm h/2` with the normal along `\boldsymbol{d}_{13} \times
@@ -321,7 +333,7 @@ class Shell4:
         if frame not in ('bisector', 'v4'):
             raise ValueError(frame)
         self.frame = frame
-        if rotation_correction not in ('full', 'normal', 'none'):
+        if rotation_correction not in ('full', 'normal', 'radioss', 'none'):
             raise ValueError(rotation_correction)
         self.rotation_correction = rotation_correction
         if hg_energy not in ('trapezoid', 'radioss'):
@@ -553,9 +565,19 @@ class Shell4:
             de = de - torch.stack((0.5 * (hxx * hxx + hyx * hyx + hzx * hzx),
                                    0.5 * (hxy * hxy + hyy * hyy + hzy * hzy),
                                    hxx * hxy + hyx * hyy + hzx * hzy), 1)
-        elif self.rotation_correction == 'normal':
+        elif self.rotation_correction == 'normal' or (self.rotation_correction == 'radioss'
+                                                      and self.ishell == 4):
             ax, ay = gzx * dt, gzy * dt
             de = de - torch.stack((0.5 * ax * ax, 0.5 * ay * ay, torch.zeros_like(ax)), 1)
+        elif self.rotation_correction == 'radioss':
+            # OpenRadioss Ishell = 1: diagonal in-plane velocity differences corrected (Notes)
+            vz13, vz24 = vz[:, 0] - vz[:, 2], vz[:, 1] - vz[:, 3]
+            sgn = lambda a: torch.where(a >= 0, a.clamp_min(1e-20), a.clamp_max(-1e-20))
+            bxd, bys = bx[:, 1] - bx[:, 0], by[:, 0] + by[:, 1]
+            c1 = 0.25 * dt * (vz13 - vz24) ** 2 / sgn(A * bys)
+            c2 = 0.25 * dt * (vz13 + vz24) ** 2 / sgn(A * bxd)
+            de = de + dt * torch.stack((c1 * bxd, c2 * bys, c1 * (by[:, 1] - by[:, 0])
+                                        + c2 * (bx[:, 0] + bx[:, 1])), 1)
         de, dk, dg, Nn, Mn, Qn = self._resultants(de, dk, dg, A, dt)
         act = self.active
         # nodal forces and moments, element axes
@@ -731,7 +753,7 @@ class ShellQEPH(Shell4):
     wave_speed : float, optional
         Wave speed `c` of the time step, default `\sqrt{E/\rho}`.
     idrill : int
-        Drilling stiffness (``Idrill``); only 0 is implemented.
+        Drilling stiffness (``Idrill``); only 0 is implemented (see Notes, Limits).
 
     Attributes
     ----------
@@ -840,8 +862,9 @@ class ShellQEPH(Shell4):
     S^y`, `F_{3,4} = \tfrac{t^3}{12}\tfrac A3\boldsymbol h^{x,y}\cdot\boldsymbol S^{b\,x,y}`,
     `F_{5,6} = \tfrac t4 \tfrac A3 \boldsymbol h_{\eta,\xi}\cdot\boldsymbol T^{5,6}`.
     Elasto-plastic materials (the conventions of OpenRadioss, read from its source): with
-    `E_t/E = H/(H + E)` at the points that yield in the increment (`H` the hardening slope at
-    the plastic strain of the start plus `10^{-7}`; 1 elsewhere), its mean `\lambda_m` and
+    `E_t/E = H/(H + E)` at the points whose trial stress exceeds the flow stress (``last_yield``
+    of the material; `H` the hardening slope at the plastic strain of the start plus
+    `10^{-7}`; 1 elsewhere), its mean `\lambda_m` and
     minimum `\lambda_b` over the points, and the mean yield stress `\sigma_y`, the increments
     of the membrane (bending) hourglass stresses are scaled by `1 - e_1` (`1 - e_2`):
     `e_1 = \max(1 - \lambda_m, 0.999\min(\bar\sigma^2/\sigma_y^2, 1))`, `e_2 = \max(1 -
@@ -876,8 +899,17 @@ class ShellQEPH(Shell4):
     |\boldsymbol x_1\times\boldsymbol x_3|)/A` (positions relative to the centre); on the
     current geometry at every increment (:meth:`stable_dt_current`).
 
-    Erosion and the points through the thickness as in :class:`Shell4`. Limits: no drilling
-    stiffness (``Idrill = 1`` not implemented), no offset.
+    Erosion and the points through the thickness as in :class:`Shell4`. Limits: no offset;
+    no drilling stiffness. The ``Idrill = 1`` option of OpenRadioss for this element (drilling
+    rotations in the membrane interpolation, as in the element of Zhu and Zacharia (1996), with
+    a patch-test correction and drilling terms in the hourglass stresses and the projection)
+    is not described in the Radioss Theory Manual, which only cites that paper; it is left out
+    rather than taken from the AGPL source. Its effect, measured with OpenRadioss alone
+    (``verif/crash/shell4/drill.py``, ``Idrill`` 1 against 0): square tube in axial
+    compression, internal energy 1.7e-3, force history 5.9e-3, mean force +0.19 %, peak force
+    +0.06 %; plastic plate impulse 3 %, distorted plastic cantilever element 6 %, elastic
+    distorted plate 5 %; in-plane rotation, membrane and twist: internal energy below 1e-5;
+    free hourglass oscillations of a single element 70-80 %.
 
     References
     ----------
@@ -891,6 +923,9 @@ class ShellQEPH(Shell4):
     - Belytschko, T. and Leviathan, I., Projection schemes for one-point quadrature shell
       elements, Computer Methods in Applied Mechanics and Engineering, 115(3-4), 277-286,
       1994 (1994b). https://doi.org/10.1016/0045-7825(94)90063-9
+    - Zhu, Y. and Zacharia, T., A new one-point quadrature, quadrilateral shell element with
+      drilling degrees of freedom, Computer Methods in Applied Mechanics and Engineering,
+      136(1-2), 165-203, 1996. https://doi.org/10.1016/0045-7825(96)01059-6
     - Altair Engineering, Radioss Theory Manual (Element Library: Shell Formulations, One-Point
       Quadrature Shell Element, Advanced Elasto-plastic Hourglass Control), release 2026,
       https://help.altair.com/hwsolvers/rad/
@@ -1091,7 +1126,10 @@ class ShellQEPH(Shell4):
         E = self.material.E
         sv0, sv1 = self._sv_old, self.sv
         ep0 = sv0[..., 0]
-        yielded = sv1[..., 0] > ep0
+        ly = getattr(self.material, 'last_yield', None)
+        # points whose trial stress exceeded the flow stress (OpenRadioss: even when the return
+        # leaves the plastic strain unchanged), else those whose plastic strain grew
+        yielded = ly.reshape(ep0.shape) if ly is not None and ly.numel() == ep0.numel() else sv1[..., 0] > ep0
         q = h.rate_factor(sv1[..., 1].reshape(-1)).reshape(ep0.shape)
         sy0 = h.flow(ep0.reshape(-1), q.reshape(-1))[0].reshape(ep0.shape)
         smax = h.sig_max * q if h.icc == 1 else torch.full_like(q, h.sig_max)

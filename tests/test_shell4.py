@@ -532,3 +532,64 @@ def test_qeph_plastic_hourglass_factors():
             assert abs(float(l1[0]) - float((Ht / (Ht + E)).mean())) < 1e-14
             assert abs(float(l2[0]) - float((Ht / (Ht + E)).min())) < 1e-14
             assert abs(float(sy[0]) - float((0.3 + 0.4 * ep0 ** 0.3).mean())) < 1e-14
+
+
+def test_rotation_correction_radioss_ishell1():
+    """``rotation_correction = 'radioss'`` (OpenRadioss ``Ishell = 1``): a rectangle (20 x 12,
+    elastic, N = 1) turned rigidly by theta = 0.02 about the x axis in one increment, velocities
+    (x_end - x_start)/dt, axes of the end configuration. The strain increment is H_yy - H_zy^2 =
+    (1 - cos theta) - sin^2 theta, exactly (-theta^2/2 to leading order), so N_yy = t A11 and
+    N_xx = t nu A11 times it (tolerance 1e-10 relative); 'full' (incremental Almansi strain)
+    gives zero to round-off. """
+    Xr = np.array([[0, 0, 0], [20, 0, 0], [20, 12, 0], [0, 12, 0.]])
+    th, dt, t = 0.02, 1e-3, 1.0
+    c = Xr.mean(0)
+    Q = rotation(th, 0., 0.)
+    Xe = (Xr - c) @ Q.T + c
+    v = (Xe - Xr) / dt
+    w = np.tile([th / dt, 0., 0.], (4, 1))
+    A11 = E / (1. - NU ** 2)
+    de = (1. - math.cos(th)) - math.sin(th) ** 2
+    b = _block([[0, 1, 2, 3]], Xr, N=1, rotation_correction='radioss')
+    _forces(b, Xr, Xe - Xr, v, w, dt)
+    Nr = b.Nres[0].numpy()
+    assert abs(Nr[1] - t * A11 * de) < 1e-10 * abs(t * A11 * de)
+    assert abs(Nr[0] - t * NU * A11 * de) < 1e-10 * abs(t * A11 * de)
+    assert abs(Nr[2]) < 1e-10 * abs(t * A11 * de)
+    bf = _block([[0, 1, 2, 3]], Xr, N=1, rotation_correction='full')
+    _forces(bf, Xr, Xe - Xr, v, w, dt)
+    assert np.abs(bf.Nres[0].numpy()).max() < 1e-12 * abs(t * A11 * de)
+
+
+def test_radioss_return_map_first_yield():
+    """J2 Johnson-Cook point (a 337, b 343 MPa, n 0.41, aluminium), uniaxial-stress strain
+    increment of twice the yield strain from a virgin state: ``return_map = 'converged'`` ends
+    on the yield surface (1e-10); ``'radioss'`` (OpenRadioss Iplas = 1: two Newton updates
+    with the hardening slope at the plastic strain of the start plus 1e-7) underestimates the
+    plastic strain and leaves the stress outside (above the flow stress by more than 5 %). From
+    a plastic strain of 0.05, where the slope varies slowly, with an increment of 0.2 yield
+    strains, both agree to 1e-6 (stress, flow stress) and 1e-5 (plastic strain increment)."""
+    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress
+    Ea, nua = 70000., 0.3
+    mk = lambda rm: J2JohnsonCookPlaneStress.from_radioss(Ea, nua, 2.7e-9, iplas=1, a=337., b=343.,
+                                                          n=0.41, return_map=rm)
+    tt = lambda a: torch.as_tensor(np.asarray(a, float), dtype=torch.float64)
+    ey = 337. / Ea
+    deps = tt([[2. * ey, -nua * 2. * ey, 0.]])
+    res = {}
+    for rm in ('converged', 'radioss'):
+        m = mk(rm)
+        for ep0 in (0., 0.05):
+            sv = tt([[ep0, 0., 337.]])
+            sig0 = tt([[337. + 343. * ep0 ** 0.41, 0., 0.]]) if ep0 else tt([[0., 0., 0.]])
+            sig, sv1, _, _ = m.update(deps if ep0 == 0. else 0.1 * deps, sig0, sv, 1e-3)
+            s = sig[0].numpy()
+            sb = math.sqrt(s[0] ** 2 + s[1] ** 2 - s[0] * s[1] + 3 * s[2] ** 2)
+            sy = 337. + 343. * float(sv1[0, 0]) ** 0.41
+            res[rm, ep0] = (sb, sy, float(sv1[0, 0]) - ep0)
+    sb, sy, _ = res['converged', 0.]
+    assert abs(sb - sy) < 1e-10 * sy
+    sb, sy, dep = res['radioss', 0.]
+    assert sb > 1.05 * sy and dep < res['converged', 0.][2]
+    for k, tol in ((0, 1e-6), (1, 1e-6), (2, 1e-5)):
+        assert abs(res['radioss', 0.05][k] - res['converged', 0.05][k]) < tol * abs(res['converged', 0.05][k])

@@ -357,6 +357,9 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
         Relative tolerance on the consistency condition (``iplas = 1``). Default 1e-12.
     maxit : int, optional
         Largest number of Newton iterations (``iplas = 1``). Default 50.
+    return_map : {'converged', 'radioss'}, optional
+        ``iplas = 1`` only: ``'converged'`` (default), the return iterated to the tolerance;
+        ``'radioss'``, the fixed iterations of OpenRadioss (see Notes), to reproduce its results.
 
     Attributes
     ----------
@@ -391,10 +394,20 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     single root in `[0, (\bar\sigma^{tr}/\sigma_y^n - 1)\,2(1-\nu)/E]`; it is solved by Newton's
     method safeguarded by bisection on this bracket, started from the radial-return estimate
     `\Delta\bar\varepsilon_p = (\bar\sigma^{tr} - \sigma_y^n)/(3G + H)`. The result is
-    independent of the starting point and exact for any increment size. OpenRadioss
-    ``Iplas = 1`` solves the same equation in `\Delta\bar\varepsilon_p` with a fixed number of
-    approximate Newton steps (three, checked in its source); both agree at explicit time
-    steps.
+    independent of the starting point and exact for any increment size.
+
+    ``return_map = 'radioss'`` (OpenRadioss ``Iplas = 1``, conventions checked in its source):
+    the same equation in the form `f(\Delta\bar\varepsilon_p) = \bar\sigma^2 -
+    \sigma_y^2(\bar\varepsilon_p^n + \Delta\bar\varepsilon_p) = 0`, from the same start, with
+    two Newton updates whose derivative keeps the hardening slope of the start,
+    `H_0 = n b (\bar\varepsilon_p^n + 10^{-7})^{n-1}` (0 at `\sigma_{max}`), clipped at
+    `\Delta\bar\varepsilon_p \ge 0`; the stress, the plastic strain and the thickness strain
+    are those of the second update. It is not converged where `H` varies fast: at the first
+    yield of a point with `n < 1`, `H_0` is `10^{7(1-n)} n b` and the first plastic increment
+    is underestimated, the stress left outside the yield surface (recovered at the following
+    increments). With strain increments of the order of the yield strain (impact) this
+    changes the resultants by 10-20 % in that increment and the energies by about 1 %;
+    ``'converged'`` gives the exact first plastic increment.
 
     ``iplas = 0`` (OpenRadioss ``Iplas = 0``, conventions checked in its source): the trial
     stress is scaled radially onto the yield surface of the start of the increment,
@@ -429,6 +442,10 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     strain rate of the point with `\dot\varepsilon_{33}` taken as 0 (as in OpenRadioss); 1, the
     filtered plastic strain rate of the previous increment.
 
+    After each :meth:`update` the attribute ``last_yield`` (n,) bool marks the points whose
+    trial stress exceeded the flow stress (with ``'radioss'`` a point can be marked with a zero
+    plastic increment, when a Newton update is clipped at 0).
+
     Failure: :meth:`delete_flag` is True once `\bar\varepsilon_p \ge \varepsilon_{max}`.
     OpenRadioss then removes the whole shell element progressively, starting at the first failed
     point (an element factor set to 0.8 and multiplied by 0.8 at each following cycle, the
@@ -449,19 +466,22 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     """
     nsv = 3
 
-    def __init__(self, E, nu, rho, hardening, iplas=1, tol=1e-12, maxit=50):
+    def __init__(self, E, nu, rho, hardening, iplas=1, tol=1e-12, maxit=50, return_map='converged'):
         super().__init__(E, nu, rho)
         if iplas not in (0, 1):
             raise ValueError('iplas must be 0 or 1')
+        if return_map not in ('converged', 'radioss'):
+            raise ValueError("return_map must be 'converged' or 'radioss'")
         self.h, self.iplas, self.tol, self.maxit = hardening, int(iplas), float(tol), int(maxit)
+        self.return_map = return_map
 
     @classmethod
-    def from_radioss(cls, E, nu, rho, iplas=1, **fields):
+    def from_radioss(cls, E, nu, rho, iplas=1, return_map='converged', **fields):
         r"""Material from the fields of ``/MAT/PLAS_JOHNS``, see
         :meth:`JohnsonCookHardening.radioss_args` (``iplas``: ``/PROP/SHELL``, 0 meaning 1 is
-        not assumed: pass the value in effect)"""
+        not assumed: pass the value in effect; ``return_map``: see the class)"""
         return cls(E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(
-            E=E, **fields)), iplas=iplas)
+            E=E, **fields)), iplas=iplas, return_map=return_map)
 
     def sv0(self, n=None):
         r"""Initial state variables (3,) or (n, 3): zero plastic strain and rate, flow stress `a`"""
@@ -470,6 +490,31 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     def delete_flag(self, sv):
         r"""Failed points (n,) bool: `\bar\varepsilon_p \ge \varepsilon_{max}`"""
         return sv[:, 0] >= self.h.eps_max
+
+    def _return_radioss(self, ep, q, st, A, B, sbt, sy0, yld):
+        r"""Return of ``return_map = 'radioss'`` (see Notes): stress, plastic strain increment,
+        in-plane plastic strain trace and flow stress"""
+        h, E, nu = self.h, self.E, self.nu
+        zero = torch.zeros_like(ep)
+        smax = h.sig_max * q if h.icc == 1 else torch.full_like(q, h.sig_max)
+        H0 = h.n * h.b * q * (ep + 1e-7) ** (h.n - 1.) if h.n != 1. else h.b * q
+        H0 = torch.where(sy0 >= smax, zero, H0)
+        c1, c2 = 1. / (1. - nu), 3. / (1. + nu)
+        dep = torch.where(yld, (sbt - sy0) / (3. * self.G + H0), zero)
+        for _ in range(2):
+            Y = h.flow(ep + dep, q)[0]
+            r = 0.5 * E * dep / Y
+            p, s = 1. / (1. + c1 * r), 1. / (1. + c2 * r)
+            f = A * p * p + B * s * s - Y * Y
+            df = -(A * c1 * p ** 3 + B * c2 * s ** 3) * (E - 2. * r * H0) / Y - 2. * H0 * Y
+            dep = torch.where(dep > 0, torch.clamp(dep - f / df, min=0.), zero)
+        Y = h.flow(ep + dep, q)[0]
+        x = dep / Y
+        p, s = 1. / (1. + 0.5 * E * c1 * x), 1. / (1. + 0.5 * E * c2 * x)
+        S1, S2 = (st[:, 0] + st[:, 1]) * p, (st[:, 0] - st[:, 1]) * s
+        sig = torch.stack([0.5 * (S1 + S2), 0.5 * (S1 - S2), st[:, 2] * s], 1)
+        sig = torch.where(yld[:, None], sig, st)
+        return sig, dep, torch.where(yld, 0.5 * x * S1, zero), torch.where(yld, Y, sy0)
 
     def _rate(self, deps, sv, dt, epsd):
         r"""Strain rate of the rate term and the stored (filtered) rate before the return"""
@@ -519,6 +564,8 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
             dep = torch.where(yld, (sbt - sy0) / E, zero)
             ezz = dep * 0.5 * (sig[:, 0] + sig[:, 1]) / sy0
             syn = sy0
+        elif self.return_map == 'radioss':
+            sig, dep, ezz, syn = self._return_radioss(ep, q, st, A, B, sbt, sy0, yld)
         else:
             al, be = E / (2. * (1. - nu)), 3. * G
             lo, hi = zero, torch.where(yld, (sbt / sy0 - 1.) / al, zero)
@@ -563,4 +610,5 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
         else:
             sv1[:, 1] = rate
         sv1[:, 2] = syn
+        self.last_yield = yld        # trial stress above the flow stress (read by ShellQEPH)
         return sig, sv1, dener, de33

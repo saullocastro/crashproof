@@ -7,31 +7,42 @@ two runs have the same nodes, elements, boundary conditions, loads and initial v
 Histories compared: global energies (internal, hourglass, kinetic, external work), nodal
 displacements, angular velocities and reactions, element resultants.
 
-Results (``runs/summary*.txt``; ``max |ours - OR| / max |OR|`` over the run; Ishell = 1, N = 5,
-OpenRadioss latest-20260615, hourglass energy with ``hg_energy='radioss'``): single elements
-(membrane, bend, bend_dist, bend_warp1, twist): energies, displacements, angular velocities and
-moments 1e-7 to 4e-6; bend_warp4 (Ishell = 4, warped): 2e-6 to 3e-5; free_hourglass (all modes
-excited): internal and hourglass energy 3e-4 / 7e-5, displacements 2e-6; clamped 4x4 plates
-under a load ramp, regular and distorted: 5e-7 (energies, displacements, moments); plate impulse:
-1e-5 at the start, drifting to 6e-4 at 0.3 ms (phase). Spins (rigid rotation of 0.5-1 rad): both
-codes keep a bounded strain energy ~5e-7 of the kinetic energy (start-up of the half-step
-velocity), the trajectories agree to 3e-4 to 6e-4. Ratios of small quantities (membrane force
-in bending, angular velocity at a symmetry point) are not meaningful.
+Results (``runs/summary_qeph.txt``; ``max |ours - OR| / max |OR|`` over the run; OpenRadioss
+latest-20260615; :class:`Shell4` with ``hg_energy='radioss'`` and ``rotation_correction=
+'radioss'``, J2 Johnson-Cook points with ``return_map='radioss'``, the forces of the initial
+velocities applied at t = 0 by :func:`initial_forces`). Ishell = 1, elastic steel, N = 5:
+single elements, clamped plates (regular, distorted), plate impulse, free hourglass modes and
+spins 1e-7 to 5e-5 (energies, displacements, angular velocities, moments); bend_warp4
+(Ishell = 4) 2e-6 to 3e-5. Ratios of small quantities (membrane force in bending, angular
+velocity at a symmetry point) are not meaningful.
 
-QEPH (Ishell = 24, :class:`ShellQEPH`; cases ``q_*``, ``runs/summary_qeph.txt``, time step
-recomputed at every increment as OpenRadioss): single elements, free hourglass modes (flat,
-distorted, warped), clamped plates and the plate impulse agree to 1e-7 to 7e-6 (energies,
-displacements, angular velocities, resultants); spins 2e-7 on the trajectories. J2
-Johnson-Cook aluminium (``qal_*``, N = 5, Iplas = 1, Ithick = 1): plastic strip with a hinge
-(large rotation) 7e-7 (displacements) and 2e-6 (internal energy), twist 1.5e-6, single-element
-bending 2e-5 to 5e-4, uniaxial tension 3e-3 (force 2e-4, thickness 1e-6), plate impulse at
-50 m/s 5e-3 to 1.5e-2 (Ishell 1, ``al_*``: 2e-2; not the number of return-mapping iterations,
-checked). Conventions of OpenRadioss for QEPH found on these runs: the internal energy of its
-time history takes the elastic hourglass energy of the previous cycle; it reports no hourglass
+QEPH (Ishell = 24, :class:`ShellQEPH`; cases ``q_*``): single elements, free hourglass modes
+(flat, distorted, warped), clamped plates and the plate impulse 1e-7 to 7e-6; spins 2e-7 on
+the trajectories. J2 Johnson-Cook aluminium (``qal_*`` / ``al_*``: Ishell 24 / 1, N = 5,
+Iplas = 1, Ithick = 1): plastic strip with a hinge 4e-7 / 5e-7 (internal energy), twist 1e-6
+/ 3e-5, single-element bending 2e-6, uniaxial tension 1e-4, plate impulse at 50 m/s 2e-5 /
+1.5e-4 (displacements 1e-5 / 1.3e-6). Square tube (:mod:`tube`): internal energy 2e-5 / 4e-6,
+mean force 44244.0 / 44243.6 N (QEPH), 40968.6 / 40967.2 N (Ishell 1).
+
+Three OpenRadioss conventions were needed for the plastic and impulse cases (each read in its
+source after the gap was located on the runs): (1) its ``Iplas = 1`` return is two Newton
+updates with the hardening slope of the start (``return_map='radioss'`` of
+:class:`~fextorch.explicit.plane_stress.J2JohnsonCookPlaneStress`), which at the first yield
+of a point (n < 1) leaves the stress outside the yield surface: with the converged return the
+plate impulse differed by 1.1e-2 (QEPH) from the fourth cycle on, resultants of the yielding
+elements 15 % off in that cycle; (2) the Ishell = 1 strain rates carry a second-order
+correction of the in-plane velocities (``rotation_correction='radioss'`` of :class:`Shell4`;
+plate impulse 3.5e-2 -> 1e-4, spins 0.38 -> 3e-5); (3) QEPH scales the hourglass stresses at
+every point whose trial stress exceeds the flow stress, also when the return leaves its plastic
+strain unchanged (strip 1.1e-4 -> 4e-7). The thickness update (Ithick 1 against 2 changes
+nothing in the gap) and the strain rate of the rate term (no rate term, c = 0) were ruled out.
+Conventions of OpenRadioss for QEPH found on these runs: the internal energy of its time
+history takes the elastic hourglass energy of the previous cycle; it reports no hourglass
 energy (the damping work only enters the part balance); a membrane damping ``dm`` = 0.015 is
-applied when ``dm`` is 0 and enters the time step with ``dn``; the internal forces act already
-at t = 0 (cycle 0: the hourglass damping of initial velocities), reproduced by
-:func:`initial_forces`.
+applied when ``dm`` is 0 and enters the time step with ``dn``. Both shells: the viscous forces
+of the initial velocities act already at t = 0 (cycle 0), reproduced by :func:`initial_forces`.
+``Idrill = 1`` (not in :class:`ShellQEPH`): its effect in OpenRadioss is measured by
+:mod:`drill`.
 
 OpenRadioss conventions found on these runs: its INTERNAL ENERGY excludes the hourglass energy
 (compared as ALLIE - ALLHG); TH F1, F2, F12, Q1, Q2 are resultants per unit thickness and M1, M2,
@@ -234,13 +245,16 @@ def material(case):
         a, b, n, emax, smax = M['jc']
         return J2JohnsonCookPlaneStress.from_radioss(
             M['E'], M['nu'], M['rho'], iplas=case.get('prop', {}).get('iplas', 1), a=a, b=b, n=n,
-            eps_max=emax, sig_max=smax, c=M.get('c', 0.), eps_dot0=M.get('eps_dot0', 0.))
+            eps_max=emax, sig_max=smax, c=M.get('c', 0.), eps_dot0=M.get('eps_dot0', 0.),
+            return_map=case.get('return_map', 'radioss'))
     return ElasticPlaneStress(M['E'], M['nu'], M['rho'])
 
 
 def initial_forces(s, blk):
     r"""Accelerations at time 0 from the internal forces of the initial velocities (the cycle 0
-    of OpenRadioss; for QEPH the hourglass damping acts already at t = 0)"""
+    of OpenRadioss: the viscous forces of the initial velocities, hourglass damping of QEPH and
+    the quadratic hourglass viscosity of ``Ishell = 1, 4``, act already at t = 0; free
+    hourglass element ``Ishell = 1``: internal energy 4.7e-4 without, 7.5e-6 with them)"""
     import torch
     s.fint.zero_()
     s.mint.zero_()
@@ -271,7 +285,8 @@ def ours(case, prop=None, callback=None):
                 kw[k] = cp[k]
         blk = ShellQEPH(c['conn'], c.get('t', 1.0), mat, **kw)
     else:
-        kw = dict(N=c.get('N', 5), ishell=c.get('ishell', 1), hg_energy='radioss')
+        kw = dict(N=c.get('N', 5), ishell=c.get('ishell', 1), hg_energy='radioss',
+                  rotation_correction='radioss')
         kw.update({k: v for k, v in cp.items() if k not in ('iplas', 'ithick', 'dn')})
         if cp.get('ithick', 2) == 1:
             kw['ithick'] = True
@@ -291,8 +306,7 @@ def ours(case, prop=None, callback=None):
                    dt_factor=c.get('dtf', 0.9))
     s = CrashSolver(m)
     qeph = isinstance(blk, ShellQEPH)
-    if qeph:
-        initial_forces(s, blk)
+    initial_forces(s, blk)       # the cycle 0 of OpenRadioss, for both shells
     H = dict(time=[s.t], IE=[0.], IEOR=[0.], HG=[0.], KE=[s.E['ALLKE']], WK=[0.], u=[s.u.clone()],
              w=[s.w.clone()], rf=[s.rf.clone()], N=[blk.Nres / blk.thk[:, None]], M=[blk.Mres / blk.thk[:, None] ** 2])
     while s.t < m.T * (1 - 1e-12):
