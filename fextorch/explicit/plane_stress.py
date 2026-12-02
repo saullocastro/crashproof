@@ -1,0 +1,566 @@
+r"""
+Plane-stress materials of the shell points (:mod:`fextorch.explicit.plane_stress`)
+=================================================================================
+
+.. currentmodule:: fextorch.explicit.plane_stress
+
+Materials of the through-thickness integration points of the shell elements: isotropic
+elasticity (:class:`ElasticPlaneStress`) and von Mises plasticity with Johnson-Cook isotropic
+hardening, strain-rate dependence and erosion (:class:`J2JohnsonCookPlaneStress`, the
+OpenRadioss ``/MAT/PLAS_JOHNS`` material with the ``Iplas`` options of ``/PROP/SHELL``). The
+hardening law and the OpenRadioss input conventions are in :class:`JohnsonCookHardening`, shared
+with the solid version :mod:`fextorch.explicit.solid_materials`.
+
+Material interface (torch tensors, fp64, ``n`` points, all on the same device):
+
+``nsv``
+    Number of state variables per point.
+``sv0(n=None)``
+    Initial state variables, (nsv,) or (n, nsv).
+``rho``
+    Density, tonne/mm^3.
+``wave_modulus``
+    Modulus `M`, MPa, of the membrane wave speed `\sqrt{M/\rho}` used for the stable time step.
+``update(deps, sig_old, sv, dt, epsd=None) -> (sig_new, sv_new, dener, deps33)``
+    ``deps`` (n, 3): in-plane strain increment 11, 22, 12 (engineering shear, `\Delta\gamma_{12} =
+    2\Delta\varepsilon_{12}`) in the corotational frame of the point; ``sig_old`` (n, 3): stress
+    11, 22, 12 at the start of the increment, MPa; ``sv`` (n, nsv); ``dt``: time increment, s;
+    ``epsd`` (n,), optional: equivalent total strain rate of the element, 1/s (see
+    :class:`J2JohnsonCookPlaneStress`). Returns the stress (n, 3), the new state variables, the
+    dissipated energy density of the increment ``dener`` (n,), MPa, and the thickness strain
+    increment ``deps33`` (n,) that keeps `\sigma_{33} = 0`.
+``delete_flag(sv) -> (n,) bool``
+    True at points that have failed (erosion).
+
+The transverse shear stresses are elastic and handled by the shell element, not here.
+"""
+import math
+
+import torch
+
+__all__ = ['JohnsonCookHardening', 'ElasticPlaneStress', 'J2JohnsonCookPlaneStress',
+           'jc_from_uts', 'shell_equivalent_strain_rate']
+
+
+def _sv0(vals, n):
+    v = torch.tensor(vals, dtype=torch.float64)
+    return v if n is None else v.expand(n, len(vals)).clone()
+
+
+def jc_from_uts(E, sig_y, uts, euts):
+    r"""Hardening parameters `b`, `n` from the ultimate tensile strength (``Iflag = 1``)
+
+    Parameters
+    ----------
+    E : float
+        Young's modulus, MPa.
+    sig_y : float
+        Yield stress `a`, MPa.
+    uts : float
+        Ultimate tensile strength, engineering stress, MPa.
+    euts : float
+        Engineering strain at the ultimate tensile strength.
+
+    Returns
+    -------
+    b : float
+        Hardening modulus, MPa.
+    n : float
+        Hardening exponent.
+
+    Notes
+    -----
+    The engineering values are converted to true values, `R_m = \mathrm{UTS}(1 +
+    \varepsilon_{UTS})` and `A_g = \ln(1 + \varepsilon_{UTS})`, and the curve `\sigma = a +
+    b\,\varepsilon^n` is made to pass through `(A_g, R_m)` with the Considère condition of
+    diffuse necking `d\sigma/d\varepsilon = \sigma` there (the total strain `A_g` taken as the
+    plastic strain):
+
+    .. math::
+
+        n = \frac{R_m A_g}{R_m - a}, \qquad b = \frac{R_m}{n A_g^{n - 1}}.
+
+    If this gives `n > 1`, the hardening is made linear (`n = 1`) with `b = (R_m - a) / (A_g -
+    R_m/E - a/E)`; if it gives `b < 0` and `n < 0`, there is no hardening (`b = n = 0`). These
+    two fallbacks follow the OpenRadioss starter of ``/MAT/PLAS_JOHNS`` (``Iflag = 1``),
+    checked in its source.
+    """
+    rm = uts * (1. + euts)
+    ag = math.log(1. + euts)
+    n = rm * ag / (rm - sig_y)
+    b = rm / max(n * ag ** (n - 1.), 1e-20)
+    if n > 1.:
+        n = 1.
+        b = (rm - sig_y) / (ag - rm / E - sig_y / E)
+    if n < 0. and b < 0.:
+        n, b = 0., 0.
+    return b, n
+
+
+def shell_equivalent_strain_rate(de, dk, thk, dt):
+    r"""Equivalent total strain rate of a shell element (OpenRadioss ``VP = 2`` for shells)
+
+    Parameters
+    ----------
+    de : (ne, 3) tensor
+        Membrane strain increment 11, 22, 12 (engineering shear) of the element.
+    dk : (ne, 3) tensor
+        Curvature increment 11, 22, 12 (engineering twist), 1/mm.
+    thk : (ne,) tensor
+        Thickness, mm.
+    dt : float
+        Time increment, s.
+
+    Returns
+    -------
+    epsd : (ne,) tensor
+        Equivalent strain rate, 1/s, to be passed to ``update(..., epsd=...)`` of all the points
+        of the element.
+
+    Notes
+    -----
+    The strain rate whose square gives the elastic strain energy of the section averaged through
+    the thickness (membrane part plus bending part, `\int_{-t/2}^{t/2} z^2 dz / t = t^2/12`):
+
+    .. math::
+
+        \dot\varepsilon_{eq} = \frac{1}{\Delta t}\sqrt{\tfrac{4}{3}\left(\Delta e_{11}^2 +
+        \Delta e_{22}^2 + \Delta e_{11}\Delta e_{22} + \tfrac{1}{4}\Delta e_{12}^2\right) +
+        \tfrac{t^2}{9}\left(\Delta\kappa_{11}^2 + \Delta\kappa_{22}^2 +
+        \Delta\kappa_{11}\Delta\kappa_{22} + \tfrac{1}{4}\Delta\kappa_{12}^2\right)}.
+
+    This is the element strain rate of the OpenRadioss 4-node shells (definition and factors
+    checked in its source); without bending it equals the point value used by
+    :meth:`J2JohnsonCookPlaneStress.update` when ``epsd`` is not given.
+    """
+    em = (4. / 3.) * (de[:, 0] ** 2 + de[:, 1] ** 2 + de[:, 0] * de[:, 1] + 0.25 * de[:, 2] ** 2)
+    ek = (dk[:, 0] ** 2 + dk[:, 1] ** 2 + dk[:, 0] * dk[:, 1] + 0.25 * dk[:, 2] ** 2) * thk ** 2 / 9.
+    return torch.sqrt(em + ek) / dt
+
+
+class JohnsonCookHardening(object):
+    r"""Johnson-Cook flow stress with the OpenRadioss ``/MAT/PLAS_JOHNS`` conventions
+
+    Parameters
+    ----------
+    a : float
+        Yield stress, MPa (> 0).
+    b : float, optional
+        Hardening modulus, MPa. Default 0.
+    n : float, optional
+        Hardening exponent, `0 \le n \le 1`. Default 1.
+    eps_max : float, optional
+        Failure plastic strain. Default ``inf`` (no failure).
+    sig_max : float, optional
+        Largest flow stress `\sigma_{max0}`, MPa. Default ``inf``.
+    c : float, optional
+        Strain-rate coefficient. Default 0 (rate independent).
+    eps_dot0 : float, optional
+        Reference strain rate, 1/s. Default 1.
+    icc : {1, 2}, optional
+        1: the strain-rate factor also multiplies `\sigma_{max0}`; 2: it does not. Default 1.
+    vp : {1, 2, 3}, optional
+        Strain rate of the rate term: 1, equivalent plastic strain rate; 2, total strain rate;
+        3, deviatoric strain rate. Default 2.
+    fcut : float, optional
+        Cut-off frequency of the strain-rate filter, Hz. ``None`` (default): no filtering
+        (``vp`` = 2, 3) or 10 kHz (``vp = 1``).
+
+    Notes
+    -----
+    Flow stress (Johnson and Cook, 1985, Eq. 1 without the temperature term):
+
+    .. math::
+
+        \sigma_y = \min\left[(a + b\,\bar\varepsilon_p^{\,n})\, q,\ \sigma_{max}\right], \quad
+        q = 1 + c \ln\frac{\max(\dot\varepsilon, \dot\varepsilon_0)}{\dot\varepsilon_0}, \quad
+        \sigma_{max} = \sigma_{max0}\, q \ (\texttt{icc} = 1) \text{ or } \sigma_{max0}
+        \ (\texttt{icc} = 2),
+
+    so that rates below `\dot\varepsilon_0` do not soften the material. The rate factor `q` is
+    evaluated once per increment from the strain rate of the increment (``vp`` = 2, 3) or from
+    the filtered plastic strain rate of the previous increment (``vp = 1``), and held fixed in
+    the return mapping. The strain rate is filtered, when ``c != 0``, by the first-order
+    low-pass filter `\dot\varepsilon \leftarrow \alpha \dot\varepsilon^{new} + (1 - \alpha)
+    \dot\varepsilon^{old}` with `\alpha = \min(1, 2\pi f_{cut} \Delta t)`. Hardening slope:
+    `H = n b q \bar\varepsilon_p^{\,n - 1}`, zero on the cap `\sigma_{max}`.
+
+    OpenRadioss input conventions (``from_radioss``): a zero entry means the default (`n = 1`,
+    `\varepsilon_{max} = \sigma_{max0} = \infty`, ``icc = 1``, ``vp = 2``); ``Iflag = 1``
+    replaces `b`, `n` by :func:`jc_from_uts`; the strain-rate filter is active only when
+    `c \neq 0` (the ``Fsmooth`` flag is then implied), with ``Fcut = 0`` meaning no filtering
+    and ``vp = 1`` forcing 10 kHz (in units of 1/s). These conventions and the strain-rate
+    definitions were checked against the OpenRadioss source (read only). Not implemented: the
+    temperature term (`m`, `T_{melt}`, `\rho C_p`), the kinematic hardening ``Chard`` and the
+    pressure cut-off ``Pmin``. ``/MAT/PLAS_JOHNS`` has no tension failure strains (they belong
+    to other laws, e.g. ``/MAT/PLAS_TAB``); erosion is by `\varepsilon_{max}` only.
+
+    References
+    ----------
+    G. R. Johnson and W. H. Cook, Fracture characteristics of three metals subjected to various
+    strains, strain rates, temperatures and pressures, Engineering Fracture Mechanics 21 (1985)
+    31-48. https://doi.org/10.1016/0013-7944(85)90052-9
+    """
+    def __init__(self, a, b=0., n=1., eps_max=math.inf, sig_max=math.inf, c=0., eps_dot0=1.,
+                 icc=1, vp=2, fcut=None):
+        if a <= 0:
+            raise ValueError('yield stress a must be positive')
+        if vp not in (1, 2, 3) or icc not in (1, 2):
+            raise ValueError('vp must be 1, 2 or 3 and icc 1 or 2')
+        self.a, self.b, self.n = float(a), float(b), float(n)
+        self.eps_max, self.sig_max = float(eps_max), float(sig_max)
+        self.c, self.eps_dot0, self.icc, self.vp = float(c), float(eps_dot0), int(icc), int(vp)
+        if fcut is None:
+            fcut = 1e4 if vp == 1 else math.inf
+        self.fcut = float(fcut)
+
+    @staticmethod
+    def radioss_args(a=0., b=0., n=0., eps_max=0., sig_max=0., c=0., eps_dot0=0., icc=0, vp=0,
+                     fcut=0., iflag=0, E=None, uts=0., euts=0., time_unit=1.):
+        r"""Keyword arguments of :class:`JohnsonCookHardening` from ``/MAT/PLAS_JOHNS`` fields
+
+        Parameters
+        ----------
+        a, b, n, eps_max, sig_max, c, eps_dot0, icc, vp, fcut : float or int
+            The fields ``a`` (or ``SIG_Y`` with ``iflag = 1``), ``b``, ``n``, ``EPS_p_max``,
+            ``SIG_max0``, ``c``, ``EPS_DOT_0``, ``ICC``, ``flagVP``, ``F_cut`` of the keyword,
+            zero meaning the OpenRadioss default.
+        iflag : {0, 1}, optional
+            Input form; 1: ``b``, ``n`` from ``uts``, ``euts`` (needs ``E``).
+        E, uts, euts : float, optional
+            Young's modulus, engineering UTS and strain at UTS for ``iflag = 1``.
+        time_unit : float, optional
+            Time unit of the deck in s (for the 10 kHz default of ``vp = 1``). Default 1.
+
+        Returns
+        -------
+        dict
+            Keyword arguments.
+        """
+        if iflag == 1:
+            b, n = jc_from_uts(E, a, uts, euts)
+        elif n == 0.:
+            n = 1.
+        kw = dict(a=a, b=b, n=n, eps_max=eps_max if eps_max > 0 else math.inf,
+                  sig_max=sig_max if sig_max > 0 else math.inf, c=c,
+                  eps_dot0=eps_dot0 if (eps_dot0 > 0 and c != 0) else 1.,
+                  icc=icc if icc else 1, vp=vp if vp else 2)
+        if kw['vp'] == 1:
+            kw['fcut'] = 1e4 / time_unit
+        else:
+            kw['fcut'] = fcut if fcut > 0 else math.inf
+        return kw
+
+    def alpha(self, dt):
+        r"""Coefficient `\alpha` of the strain-rate filter for the increment ``dt``"""
+        if self.c == 0. or math.isinf(self.fcut):
+            return 1.
+        return min(1., 2. * math.pi * self.fcut * float(dt))
+
+    def rate_factor(self, rate):
+        r"""Rate factor `q` (n,) of the strain rate ``rate`` (n,), 1/s"""
+        if self.c == 0.:
+            return torch.ones_like(rate)
+        return 1. + self.c * torch.log(torch.clamp(rate, min=self.eps_dot0) / self.eps_dot0)
+
+    def flow(self, ep, q):
+        r"""Flow stress `\sigma_y` and hardening slope `H` (n,) at plastic strain ``ep``
+
+        Parameters
+        ----------
+        ep : (n,) tensor
+            Equivalent plastic strain.
+        q : (n,) tensor
+            Rate factor.
+
+        Returns
+        -------
+        sy, H : (n,) tensor
+            Flow stress and `d\sigma_y / d\bar\varepsilon_p`, MPa. At `\bar\varepsilon_p = 0`
+            with `n < 1`, `H` is evaluated at `10^{-12}` (the exact slope is infinite).
+        """
+        smax = self.sig_max * q if self.icc == 1 else torch.full_like(q, self.sig_max)
+        epc = torch.clamp(ep, min=1e-12)
+        if self.n == 1.:
+            s = (self.a + self.b * ep) * q
+            H = self.b * q
+        else:
+            s = (self.a + self.b * torch.where(ep > 0, ep, torch.zeros_like(ep)) ** self.n) * q
+            H = self.n * self.b * q * epc ** (self.n - 1.)
+        capped = s >= smax
+        return torch.where(capped, smax, s), torch.where(capped, torch.zeros_like(H), H)
+
+
+class ElasticPlaneStress(object):
+    r"""Isotropic linear elasticity in plane stress
+
+    Parameters
+    ----------
+    E : float
+        Young's modulus, MPa.
+    nu : float
+        Poisson's ratio.
+    rho : float
+        Density, tonne/mm^3.
+
+    Notes
+    -----
+    `\Delta\sigma_{11} = \frac{E}{1-\nu^2}(\Delta\varepsilon_{11} + \nu\Delta\varepsilon_{22})`,
+    `\Delta\sigma_{22} = \frac{E}{1-\nu^2}(\Delta\varepsilon_{22} + \nu\Delta\varepsilon_{11})`,
+    `\Delta\sigma_{12} = G\Delta\gamma_{12}`, `\Delta\varepsilon_{33} =
+    -\frac{\nu}{1-\nu}(\Delta\varepsilon_{11} + \Delta\varepsilon_{22})`. Wave modulus
+    `E/(1-\nu^2)`.
+    """
+    nsv = 0
+
+    def __init__(self, E, nu, rho):
+        self.E, self.nu, self.rho = float(E), float(nu), float(rho)
+        self.G = self.E / (2. * (1. + self.nu))
+        self.A11 = self.E / (1. - self.nu ** 2)
+        self.wave_modulus = self.A11
+
+    def sv0(self, n=None):
+        r"""Initial state variables: none, (0,) or (n, 0)"""
+        return _sv0([], n)
+
+    def elastic(self, deps):
+        r"""Plane-stress elastic stress increment (n, 3) of the strain increment ``deps`` (n, 3)"""
+        d = torch.empty_like(deps)
+        d[:, 0] = self.A11 * (deps[:, 0] + self.nu * deps[:, 1])
+        d[:, 1] = self.A11 * (deps[:, 1] + self.nu * deps[:, 0])
+        d[:, 2] = self.G * deps[:, 2]
+        return d
+
+    def update(self, deps, sig_old, sv, dt, epsd=None):
+        r"""Stress update, see the material interface in :mod:`fextorch.explicit.plane_stress`"""
+        de33 = -self.nu / (1. - self.nu) * (deps[:, 0] + deps[:, 1])
+        return sig_old + self.elastic(deps), sv, torch.zeros_like(de33), de33
+
+    def delete_flag(self, sv):
+        r"""No failure: all False (n,)"""
+        return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
+
+
+class J2JohnsonCookPlaneStress(ElasticPlaneStress):
+    r"""Plane-stress von Mises plasticity with Johnson-Cook hardening (``/MAT/PLAS_JOHNS``)
+
+    Parameters
+    ----------
+    E, nu, rho : float
+        Young's modulus (MPa), Poisson's ratio, density (tonne/mm^3).
+    hardening : JohnsonCookHardening
+        Flow stress, strain-rate options and failure strain.
+    iplas : {1, 0}, optional
+        Plane-stress algorithm, as ``Iplas`` of the OpenRadioss ``/PROP/SHELL``: 1, consistent
+        return mapping, iterated to convergence; 0, radial return with scaling. Default 1.
+    tol : float, optional
+        Relative tolerance on the consistency condition (``iplas = 1``). Default 1e-12.
+    maxit : int, optional
+        Largest number of Newton iterations (``iplas = 1``). Default 50.
+
+    Attributes
+    ----------
+    nsv : int
+        3 state variables: 0, equivalent plastic strain `\bar\varepsilon_p`; 1, (filtered)
+        strain rate of the rate term, 1/s; 2, flow stress `\sigma_y` of the last increment, MPa.
+
+    Notes
+    -----
+    Plane-stress von Mises yield function `\bar\sigma^2 = \sigma_{11}^2 + \sigma_{22}^2 -
+    \sigma_{11}\sigma_{22} + 3\sigma_{12}^2 \le \sigma_y^2`, written with `S_1 = \sigma_{11} +
+    \sigma_{22}`, `S_2 = \sigma_{11} - \sigma_{22}`, `\tau = \sigma_{12}` as `\bar\sigma^2 =
+    \tfrac14 S_1^2 + \tfrac34 S_2^2 + 3\tau^2`. Elastic predictor `\boldsymbol\sigma^{tr} =
+    \boldsymbol\sigma^n + \boldsymbol C\Delta\boldsymbol\varepsilon` (plane-stress `\boldsymbol
+    C`).
+
+    ``iplas = 1`` (Simo and Taylor, 1986). Backward-Euler return `\boldsymbol\sigma =
+    \boldsymbol\sigma^{tr} - \Delta\lambda\, \boldsymbol C \boldsymbol P \boldsymbol\sigma`
+    with the plane-stress projection `\boldsymbol P` (`\bar\sigma^2 = \tfrac32
+    \boldsymbol\sigma^T\boldsymbol P\boldsymbol\sigma`). `\boldsymbol C` and `\boldsymbol P`
+    share the eigenvectors (1, 1, 0), (1, -1, 0), (0, 0, 1), so that with `x = \Delta\bar
+    \varepsilon_p / \bar\sigma` (`= \tfrac23\Delta\lambda`)
+
+    .. math::
+
+        S_1 = \frac{S_1^{tr}}{1 + \frac{E}{2(1-\nu)} x}, \quad
+        S_2 = \frac{S_2^{tr}}{1 + 3G x}, \quad \tau = \frac{\tau^{tr}}{1 + 3G x},
+
+    and the consistency condition is the scalar equation `r(x) = \bar\sigma(x) -
+    \sigma_y(\bar\varepsilon_p^n + x\,\bar\sigma(x)) = 0`. `\bar\sigma(x)` decreases and
+    `x\,\bar\sigma(x)` increases with `x`, so `r` is strictly decreasing with `r(0) > 0` and a
+    single root in `[0, (\bar\sigma^{tr}/\sigma_y^n - 1)\,2(1-\nu)/E]`; it is solved by Newton's
+    method safeguarded by bisection on this bracket, started from the radial-return estimate
+    `\Delta\bar\varepsilon_p = (\bar\sigma^{tr} - \sigma_y^n)/(3G + H)`. The result is
+    independent of the starting point and exact for any increment size. OpenRadioss
+    ``Iplas = 1`` solves the same equation in `\Delta\bar\varepsilon_p` with a fixed number of
+    approximate Newton steps (three, checked in its source); both agree at explicit time
+    steps.
+
+    ``iplas = 0`` (OpenRadioss ``Iplas = 0``, conventions checked in its source): the trial
+    stress is scaled radially onto the yield surface of the start of the increment,
+    `\boldsymbol\sigma = \boldsymbol\sigma^{tr}\sigma_y^n/\bar\sigma^{tr}`, and the plastic
+    strain increment is the uniaxial estimate `\Delta\bar\varepsilon_p = (\bar\sigma^{tr} -
+    \sigma_y^n)/E`. The radial direction is not the plane-stress normal (the plastic strain is
+    not normal to the yield surface and `\sigma_{33} = 0` is only kept through the thickness
+    strain below), the hardening of the increment enters at the next increment, and the
+    plastic strain is smaller than with ``iplas = 1`` (`E` in place of `3G + H`); the stress
+    stays on the yield surface. It is cheaper and not iterated.
+
+    Thickness strain from `\sigma_{33} = 0` and plastic incompressibility, with the in-plane
+    plastic strain trace `\Delta\varepsilon^p_{11} + \Delta\varepsilon^p_{22} =
+    \Delta\bar\varepsilon_p S_1/(2\sigma_y)`:
+
+    .. math::
+
+        \Delta\varepsilon_{33} = \frac{-\nu(\Delta\varepsilon_{11} + \Delta\varepsilon_{22}) -
+        (1 - 2\nu)(\Delta\varepsilon^p_{11} + \Delta\varepsilon^p_{22})}{1 - \nu}.
+
+    Dissipated energy density of the increment: `\tfrac12(\boldsymbol\sigma^n +
+    \boldsymbol\sigma^{n+1})\cdot\Delta\boldsymbol\varepsilon^p` with `\Delta\boldsymbol
+    \varepsilon^p = \Delta\boldsymbol\varepsilon - \boldsymbol C^{-1}(\boldsymbol\sigma^{n+1} -
+    \boldsymbol\sigma^n)`, i.e. the trapezoidal stress work minus the change of the elastic
+    energy, so that internal energy = elastic + dissipated energy for both algorithms.
+
+    Strain rate of the rate term (``hardening.vp``): 2, the ``epsd`` argument (element value of
+    :func:`shell_equivalent_strain_rate`) or, if ``None``, the same formula at the point without
+    curvature, `\tfrac{1}{\Delta t}\sqrt{\tfrac43(\Delta\varepsilon_{11}^2 +
+    \Delta\varepsilon_{22}^2 + \Delta\varepsilon_{11}\Delta\varepsilon_{22} +
+    \tfrac14\Delta\gamma_{12}^2)}`; 3, the von Mises equivalent of the in-plane deviatoric
+    strain rate of the point with `\dot\varepsilon_{33}` taken as 0 (as in OpenRadioss); 1, the
+    filtered plastic strain rate of the previous increment.
+
+    Failure: :meth:`delete_flag` is True once `\bar\varepsilon_p \ge \varepsilon_{max}`.
+    OpenRadioss then removes the whole shell element progressively, starting at the first failed
+    point (an element factor set to 0.8 and multiplied by 0.8 at each following cycle, the
+    element deleted when it falls below a small threshold; about ten cycles in the
+    single-element check); that is the element's task.
+
+    References
+    ----------
+    J. C. Simo and R. L. Taylor, A return mapping algorithm for plane stress elastoplasticity,
+    International Journal for Numerical Methods in Engineering 22 (1986) 649-670.
+    https://doi.org/10.1002/nme.1620220310
+
+    J. C. Simo and T. J. R. Hughes, Computational Inelasticity, Springer, New York, 1998.
+    https://doi.org/10.1007/b98904
+
+    G. R. Johnson and W. H. Cook, Engineering Fracture Mechanics 21 (1985) 31-48, see
+    :class:`JohnsonCookHardening`.
+    """
+    nsv = 3
+
+    def __init__(self, E, nu, rho, hardening, iplas=1, tol=1e-12, maxit=50):
+        super().__init__(E, nu, rho)
+        if iplas not in (0, 1):
+            raise ValueError('iplas must be 0 or 1')
+        self.h, self.iplas, self.tol, self.maxit = hardening, int(iplas), float(tol), int(maxit)
+
+    @classmethod
+    def from_radioss(cls, E, nu, rho, iplas=1, **fields):
+        r"""Material from the fields of ``/MAT/PLAS_JOHNS``, see
+        :meth:`JohnsonCookHardening.radioss_args` (``iplas``: ``/PROP/SHELL``, 0 meaning 1 is
+        not assumed: pass the value in effect)"""
+        return cls(E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(
+            E=E, **fields)), iplas=iplas)
+
+    def sv0(self, n=None):
+        r"""Initial state variables (3,) or (n, 3): zero plastic strain and rate, flow stress `a`"""
+        return _sv0([0., 0., self.h.a], n)
+
+    def delete_flag(self, sv):
+        r"""Failed points (n,) bool: `\bar\varepsilon_p \ge \varepsilon_{max}`"""
+        return sv[:, 0] >= self.h.eps_max
+
+    def _rate(self, deps, sv, dt, epsd):
+        r"""Strain rate of the rate term and the stored (filtered) rate before the return"""
+        h = self.h
+        if h.vp == 1:
+            return sv[:, 1]
+        if h.vp == 2:
+            if epsd is None:
+                d = deps
+                epsd = torch.sqrt((4. / 3.) * (d[:, 0] ** 2 + d[:, 1] ** 2 + d[:, 0] * d[:, 1]
+                                               + 0.25 * d[:, 2] ** 2)) / dt
+        else:
+            dav = (deps[:, 0] + deps[:, 1]) / 3.
+            e1, e2, e3, e4 = deps[:, 0] - dav, deps[:, 1] - dav, -dav, 0.5 * deps[:, 2]
+            epsd = torch.sqrt((2. / 3.) * (e1 ** 2 + e2 ** 2 + e3 ** 2 + 2. * e4 ** 2)) / dt
+        al = h.alpha(dt)
+        return al * epsd + (1. - al) * sv[:, 1]
+
+    def update(self, deps, sig_old, sv, dt, epsd=None):
+        r"""Stress update, see the material interface in :mod:`fextorch.explicit.plane_stress`
+
+        Returns
+        -------
+        sig_new : (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+        sv_new : (n, 3) tensor
+            State variables.
+        dener : (n,) tensor
+            Dissipated energy density of the increment, MPa.
+        deps33 : (n,) tensor
+            Thickness strain increment.
+        """
+        h, E, nu, G = self.h, self.E, self.nu, self.G
+        ep = sv[:, 0]
+        rate = self._rate(deps, sv, dt, epsd)
+        q = h.rate_factor(rate)
+        st = sig_old + self.elastic(deps)
+        S1t, S2t, tt = st[:, 0] + st[:, 1], st[:, 0] - st[:, 1], st[:, 2]
+        A, B = 0.25 * S1t ** 2, 0.75 * S2t ** 2 + 3. * tt ** 2
+        sbt = torch.sqrt(A + B)
+        sy0, H0 = h.flow(ep, q)
+        yld = (sbt > sy0) & (ep < h.eps_max)
+        zero = torch.zeros_like(ep)
+        if self.iplas == 0:
+            r = torch.where(yld, sy0 / torch.clamp(sbt, min=1e-300), torch.ones_like(sbt))
+            sig = st * r[:, None]
+            dep = torch.where(yld, (sbt - sy0) / E, zero)
+            ezz = dep * 0.5 * (sig[:, 0] + sig[:, 1]) / sy0
+            syn = sy0
+        else:
+            al, be = E / (2. * (1. - nu)), 3. * G
+            lo, hi = zero, torch.where(yld, (sbt / sy0 - 1.) / al, zero)
+            x = torch.clamp((sbt - sy0) / (be + H0) / sy0, max=0.5 * hi)
+            x = torch.where(yld, x, zero)
+            act = yld.clone()
+            for _ in range(self.maxit):
+                p, s = 1. / (1. + al * x), 1. / (1. + be * x)
+                sb = torch.sqrt(A * p * p + B * s * s)
+                dsb = -(A * al * p ** 3 + B * be * s ** 3) / torch.clamp(sb, min=1e-300)
+                sy, Hs = h.flow(ep + x * sb, q)
+                res = sb - sy
+                act = act & (res.abs() > self.tol * sy)
+                if not bool(act.any()):
+                    break
+                lo = torch.where(act & (res > 0), x, lo)
+                hi = torch.where(act & (res < 0), x, hi)
+                dres = dsb - Hs * (sb + x * dsb)
+                xn = x - res / dres
+                bad = ~((xn > lo) & (xn < hi))
+                xn = torch.where(bad, 0.5 * (lo + hi), xn)
+                x = torch.where(act, xn, x)
+            p, s = 1. / (1. + al * x), 1. / (1. + be * x)
+            S1, S2 = S1t * p, S2t * s
+            sig = torch.stack([0.5 * (S1 + S2), 0.5 * (S1 - S2), tt * s], 1)
+            sb = torch.sqrt(A * p * p + B * s * s)
+            dep = torch.where(yld, x * sb, zero)
+            ezz = 0.5 * x * S1
+            syn = torch.where(yld, sb, sy0)
+        de33 = (-nu * (deps[:, 0] + deps[:, 1]) - (1. - 2. * nu) * ezz) / (1. - nu)
+        # plastic strain vector of the increment: total minus elastic (engineering shear)
+        ds = sig - sig_old
+        dp = torch.stack([deps[:, 0] - (ds[:, 0] - nu * ds[:, 1]) / E,
+                          deps[:, 1] - (ds[:, 1] - nu * ds[:, 0]) / E,
+                          deps[:, 2] - ds[:, 2] / G], 1)
+        dener = 0.5 * ((sig_old + sig) * dp).sum(1)
+        sv1 = sv.clone()
+        sv1[:, 0] = ep + dep
+        if h.vp == 1:
+            al = h.alpha(dt)
+            sv1[:, 1] = al * dep / dt + (1. - al) * sv[:, 1]
+        else:
+            sv1[:, 1] = rate
+        sv1[:, 2] = syn
+        return sig, sv1, dener, de33
