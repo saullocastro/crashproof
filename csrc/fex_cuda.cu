@@ -24,9 +24,9 @@ void set_mats(std::vector<int64_t> types, std::vector<int64_t> gn, std::vector<d
 }
 
 std::vector<double> advance(std::vector<torch::Tensor> T, int64_t ne, int64_t nn, double b1, double b2,
-                            int64_t del_any, double t, double dt_prev, double dt, double T_amp, int64_t n_inc,
+                            int64_t del_any, double jdel, int64_t del_inv, double t, double dt_prev, double dt, double T_amp, int64_t n_inc,
                             int64_t block_e, int64_t block_n) {
-    fex::Arrays A = fex::make_arrays(T, ne, nn, b1, b2, del_any);
+    fex::Arrays A = fex::make_arrays(T, ne, nn, b1, b2, del_any, jdel, del_inv);
     auto stream = c10::cuda::getCurrentCUDAStream();
     int ge = (A.ne + block_e - 1) / block_e, gn = (A.nn + block_n - 1) / block_n;
     for (int64_t k = 0; k < n_inc; k++) {

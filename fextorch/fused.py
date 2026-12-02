@@ -101,16 +101,18 @@ class FusedSolver(Solver):
                 raise NotImplementedError(nm)
         self.ext.set_mats(types, gn, lam, mu, sy, torch.as_tensor(C), torch.as_tensor(ccf))
         self.del_any = 1 if model.del_mode == 'any' else 0
+        self.detJ0c = self.detJ0.contiguous()
+        self.jdel, self.del_inv = float(model.jdel), 1 if model.del_inverted else 0
 
     def _tensors(self):
         return [self.X0, self.u, self.du, self.v, self.a, self.rf, self.fint, self.mass, self.pval, self.presc8,
                 self.wkn, self.node_ptr, self.node_adj, self.conn32, self.Qf, self.emat32, self.rho_s, self.cd,
                 self.stress, self.le, self.sdv, self.Tjf, self.enerf, self.ipact8, self.eact8, self.fe, self.eie,
-                self.evd]
+                self.evd, self.detJ0c]
 
     def advance(self, n, dt=None):
         dt = self.dt if dt is None else dt
-        args = [self._tensors(), self.ne, self.nn, self.b1, self.b2, self.del_any, self.t, self.dt_prev, dt,
+        args = [self._tensors(), self.ne, self.nn, self.b1, self.b2, self.del_any, self.jdel, self.del_inv, self.t, self.dt_prev, dt,
                 self.T_amp, int(n)]
         if self.dev.type == 'cuda':
             args += [self.block_e, self.block_n]

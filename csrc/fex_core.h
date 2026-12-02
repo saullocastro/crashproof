@@ -49,6 +49,7 @@ struct Arrays {
     int ne, nn;
     double b1, b2;
     int del_any;
+    const double* detJ0; double jdel; int del_inv;   // deletion of elements with an inverted point
 };
 
 FEX_HD inline void shape_deriv(int g, int a, double d[3]) {
@@ -314,6 +315,9 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     int nact = 0;
     for (int g = 0; g < 8; g++) nact += A.ipact[8 * e + g];
     if (A.del_any ? (nact < 8) : (nact == 0)) A.eact[e] = 0;
+    if (A.del_inv)
+        for (int g = 0; g < 8; g++)
+            if (!(detE[g] > A.jdel * A.detJ0[8 * e + g])) A.eact[e] = 0;
     int ea = A.eact[e];
     for (int g = 0; g < 8; g++)
         if (!(A.ipact[8 * e + g] && ea))

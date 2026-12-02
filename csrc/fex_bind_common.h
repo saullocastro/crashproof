@@ -32,8 +32,8 @@ inline Mats make_mats(const std::vector<int64_t>& types, const std::vector<int64
 }
 
 inline Arrays make_arrays(const std::vector<torch::Tensor>& T, int64_t ne, int64_t nn, double b1, double b2,
-                          int64_t del_any) {
-    TORCH_CHECK(T.size() == 28, "expected 28 tensors");
+                          int64_t del_any, double jdel, int64_t del_inv) {
+    TORCH_CHECK(T.size() == 29, "expected 29 tensors");
     for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "tensors must be contiguous");
     Arrays A;
     A.X0 = T[0].data_ptr<double>(); A.u = T[1].data_ptr<double>(); A.du = T[2].data_ptr<double>();
@@ -47,7 +47,9 @@ inline Arrays make_arrays(const std::vector<torch::Tensor>& T, int64_t ne, int64
     A.Tj = T[21].data_ptr<double>(); A.ener = T[22].data_ptr<double>();
     A.ipact = T[23].data_ptr<uint8_t>(); A.eact = T[24].data_ptr<uint8_t>();
     A.fe = T[25].data_ptr<double>(); A.eie = T[26].data_ptr<double>(); A.evd = T[27].data_ptr<double>();
+    A.detJ0 = T[28].data_ptr<double>();
     A.ne = (int)ne; A.nn = (int)nn; A.b1 = b1; A.b2 = b2; A.del_any = (int)del_any;
+    A.jdel = jdel; A.del_inv = (int)del_inv;
     return A;
 }
 

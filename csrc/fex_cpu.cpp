@@ -9,8 +9,8 @@ void set_mats(std::vector<int64_t> types, std::vector<int64_t> gn, std::vector<d
 }
 
 std::vector<double> advance(std::vector<torch::Tensor> T, int64_t ne, int64_t nn, double b1, double b2,
-                            int64_t del_any, double t, double dt_prev, double dt, double T_amp, int64_t n_inc) {
-    fex::Arrays A = fex::make_arrays(T, ne, nn, b1, b2, del_any);
+                            int64_t del_any, double jdel, int64_t del_inv, double t, double dt_prev, double dt, double T_amp, int64_t n_inc) {
+    fex::Arrays A = fex::make_arrays(T, ne, nn, b1, b2, del_any, jdel, del_inv);
     for (int64_t k = 0; k < n_inc; k++) {
         double amp, ampdd;
         fex::smooth_step(t + dt, T_amp, amp, ampdd);

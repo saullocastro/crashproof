@@ -1,0 +1,89 @@
+*Heading
+** fextorch single-element check se_ny_shear
+*Part, name=P
+*Node
+1, 0, 0, 0
+2, 1, 0, 0
+3, 1, 1, 0
+4, 0, 1, 0
+5, 0, 0, 1
+6, 1, 0, 1
+7, 1, 1, 1
+8, 0, 1, 1
+*Element, type=C3D8, elset=E
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*Solid Section, elset=E, material=MAT
+,
+*End Part
+*Assembly, name=Assembly
+*Instance, name=I, part=P
+*End Instance
+*Nset, nset=N1, instance=I
+1,
+*Nset, nset=N2, instance=I
+2,
+*Nset, nset=N3, instance=I
+3,
+*Nset, nset=N4, instance=I
+4,
+*Nset, nset=N5, instance=I
+5,
+*Nset, nset=N6, instance=I
+6,
+*Nset, nset=N7, instance=I
+7,
+*Nset, nset=N8, instance=I
+8,
+*Nset, nset=ALL, instance=I
+1, 2, 3, 4, 5, 6, 7, 8
+*End Assembly
+*Material, name=MAT
+*Density
+1.14e-09,
+*Elastic
+1430., 0.26
+*Plastic
+58.49, 0.
+*Amplitude, name=RAMP, definition=SMOOTH STEP
+0., 0., 0.0001, 1.
+*Step, name=load, nlgeom=YES
+*Dynamic, Explicit
+, 0.0001
+*Fixed Mass Scaling, dt=1e-07, type=below min
+*Bulk Viscosity
+0.06, 1.2
+*Boundary, amplitude=RAMP
+N1, 1, 1, 0
+N1, 2, 2, 0
+N1, 3, 3, 0
+N2, 1, 1, 0
+N2, 2, 2, 0
+N2, 3, 3, 0
+N3, 1, 1, 0
+N3, 2, 2, 0
+N3, 3, 3, 0
+N4, 1, 1, 0
+N4, 2, 2, 0
+N4, 3, 3, 0
+N5, 1, 1, 1
+N5, 2, 2, 0
+N5, 3, 3, 0
+N6, 1, 1, 1
+N6, 2, 2, 0
+N6, 3, 3, 0
+N7, 1, 1, 1
+N7, 2, 2, 0
+N7, 3, 3, 0
+N8, 1, 1, 1
+N8, 2, 2, 0
+N8, 3, 3, 0
+*Output, field, number interval=50
+*Node Output
+U, RF
+*Element Output, directions=YES
+S, LE, PEEQ, EVOL
+*Output, history, variable=PRESELECT
+*Output, history, frequency=1
+*Node Output, nset=ALL
+U1, U2, U3, RF1, RF2, RF3
+*End Step
