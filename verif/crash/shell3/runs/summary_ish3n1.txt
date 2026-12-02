@@ -1,0 +1,14 @@
+membrane       ish3n=1 IE=3.21e-07 KE=2.67e-07 u=2.05e-07 w=0.00e+00 N=1.74e-07 M=0.00e+00 Q=0.00e+00  IE_end ours/OR = 1.240709e-07 / 1.240709e-07
+membrane_shear ish3n=1 IE=3.63e-07 KE=3.91e-07 u=2.74e-07 w=0.00e+00 N=2.83e-07 M=0.00e+00 Q=0.00e+00  IE_end ours/OR = 4.670407e-08 / 4.670405e-08
+bend           ish3n=1 IE=7.47e-07 KE=8.02e-07 u=5.82e-07 w=1.78e-06 N=5.16e-06 M=4.08e-07 Q=1.27e-06  IE_end ours/OR = 1.131893e-06 / 1.131893e-06
+bend_dist      ish3n=1 IE=7.54e-07 KE=3.88e-07 u=4.02e-07 w=1.03e-06 N=2.17e-06 M=3.64e-07 Q=7.57e-07  IE_end ours/OR = 1.183602e-06 / 1.183602e-06
+twist          ish3n=1 IE=5.87e-07 KE=5.00e-07 u=5.82e-07 w=1.36e-06 N=7.22e-06 M=4.78e-07 Q=1.36e-06  IE_end ours/OR = 4.003910e-07 / 4.003910e-07
+free_tri       ish3n=1 IE=3.36e-05 KE=1.35e-05 u=4.37e-07 w=2.82e-05 N=5.17e-05 M=5.27e-06 Q=6.10e-05  IE_end ours/OR = 2.027677e-07 / 2.027659e-07
+spin_x         ish3n=1 IE=3.72e-05 KE=1.26e-07 u=2.50e-07 w=1.28e-07 N=3.79e-05 M=1.48e-07 Q=2.68e-06  IE_end ours/OR = 7.485167e-11 / 7.485309e-11
+spin_xy        ish3n=1 IE=3.86e-05 KE=1.16e-07 u=2.11e-07 w=1.61e-07 N=4.11e-05 M=4.67e-07 Q=2.48e-05  IE_end ours/OR = 9.041518e-11 / 9.040968e-11
+spin_z         ish3n=1 IE=1.11e-01 KE=2.61e-07 u=2.24e-07 w=0.00e+00 N=6.36e-02 M=0.00e+00 Q=0.00e+00  IE_end ours/OR = 4.391095e-09 / 3.528471e-09
+plate          ish3n=1 IE=5.34e-07 KE=5.32e-06 u=5.16e-07 w=7.34e-01 N=4.98e-07 M=5.29e-07 Q=3.47e-07  IE_end ours/OR = 3.379610e-09 / 3.379609e-09
+plate_dist     ish3n=1 IE=6.74e-07 KE=5.94e-06 u=4.32e-07 w=6.35e-06 N=6.88e-07 M=5.17e-07 Q=4.02e-07  IE_end ours/OR = 3.397815e-09 / 3.397815e-09
+plate_impulse  ish3n=1 IE=1.32e-05 KE=1.19e-05 u=1.44e-05 w=7.88e-05 N=4.32e-05 M=1.24e-05 Q=3.76e-05  IE_end ours/OR = 8.341151e-04 / 8.341216e-04
+jc_membrane    ish3n=1 IE=1.44e-06 KE=7.24e-05 u=2.36e-06 w=1.00e+00 N=2.18e-06 M=1.00e+00 Q=1.00e+00  IE_end ours/OR = 9.285996e-03 / 9.285989e-03
+jc_bend        ish3n=1 IE=9.12e-07 KE=9.42e-07 u=2.71e-07 w=1.93e-06 N=4.85e-06 M=5.61e-07 Q=1.02e-06  IE_end ours/OR = 1.301231e-04 / 1.301231e-04

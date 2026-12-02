@@ -1,0 +1,9 @@
+#RADIOSS ENGINE
+/RUN/SPIN_X/1
+                   1
+/TFILE/4
+                0.01
+/PRINT/-1000
+/VERS/2024
+/DT
+                 0.5                 0.0

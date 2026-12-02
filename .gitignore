@@ -13,3 +13,13 @@ verif/crash/**/*T01
 verif/crash/**/*.out
 verif/crash/**/*A0[0-9][0-9]
 __pycache__/
+verif/crash/shell3/runs/membrane/08_MEMBRANE_0000051639_000000.tmp
+verif/crash/shell3/runs/plate_dist/PLATE_DISTT01.csv
+verif/crash/shell3/runs/plate/PLATET01.csv
+verif/crash/shell3/runs/plate_impulse/PLATE_IMPULSET01.csv
+verif/crash/shell3/runs/plate_impulse_ish3n1/PLATE_IMPULSET01.csv
+verif/crash/shell3/runs/ct3a_iplas1/CT3AV4T01.csv
+verif/crash/shell3/runs/ct3a/CT3AV4T01.csv
+verif/crash/shell3/runs/plate_ish3n1/PLATET01.csv
+verif/crash/shell3/runs/plate_dist_ish3n1/PLATE_DISTT01.csv
+verif/crash/shell3/runs/ct3a_ish3n2/CT3AV4T01.csv

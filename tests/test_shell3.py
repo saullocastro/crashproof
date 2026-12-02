@@ -1,0 +1,377 @@
+"""Tests of the three-node shell block :class:`fextorch.explicit.shell3.Shell3`.
+
+Units kg, mm, ms (forces kN, stresses GPa, energies J); steel E = 210 GPa, nu = 0.3,
+rho = 7.85e-6 kg/mm^3 unless stated. The comparisons with OpenRadioss are in
+``verif/crash/shell3``; these tests need no external program.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
+from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from fextorch.explicit.shell3 import Shell3, ElasticPlaneStress  # noqa: E402
+
+E, NU, RHO = 210., 0.3, 7.85e-6
+TRI = np.array([[0, 0, 0], [10, 0, 0], [3, 8, 0.]])
+SQ = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0.]])
+
+
+def mat():
+    return ElasticPlaneStress(E, NU, RHO)
+
+
+def rotation(a, b, c):
+    """Rotation matrix from three angles (rad), x then y then z"""
+    Rx = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    Ry = np.array([[math.cos(b), 0, math.sin(b)], [0, 1, 0], [-math.sin(b), 0, math.cos(b)]])
+    Rz = np.array([[math.cos(c), -math.sin(c), 0], [math.sin(c), math.cos(c), 0], [0, 0, 1]])
+    return Rz @ Ry @ Rx
+
+
+class _State:
+    """Minimal stand-in for the solver in direct calls of ``Shell3.forces``"""
+
+    def __init__(self, X0, u, v, w):
+        tt = lambda a: torch.as_tensor(np.asarray(a, float), dtype=torch.float64)
+        self.X0, self.u, self.v, self.w = tt(X0), tt(u), tt(v), tt(w)
+        self.nn = len(X0)
+        self.dev, self.dtype = torch.device('cpu'), torch.float64
+        self.fint = torch.zeros(self.nn, 3, dtype=torch.float64)
+        self.mint = torch.zeros(self.nn, 3, dtype=torch.float64)
+
+
+def _block(conn, X, **kw):
+    b = Shell3(conn, kw.pop('t', 1.0), kw.pop('material', mat()), **kw)
+    b.setup(_State(X, 0 * X, 0 * X, 0 * X))
+    return b
+
+
+def _forces(b, X0, u, v, w, dt):
+    s = _State(X0, u, v, w)
+    b.forces(s, dt)
+    return s.fint.numpy(), s.mint.numpy()
+
+
+def _plate(n, L, distort=0.):
+    """Triangulated plate of ``verif/crash/shell3/cases.py`` (loaded under its own name: the
+    shell4 tests import another ``cases`` module)"""
+    import importlib.util
+    fn = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif',
+                      'crash', 'shell3', 'cases.py')
+    spec = importlib.util.spec_from_file_location('shell3_cases', fn)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.plate(n, L, distort)
+
+
+def _ct3a_mesh():
+    """Mesh of the OpenRadioss QA deck COQUES3N/ct3a: strip 1.525 x 12.25 (units m), 10 squares
+    cut into 4 triangles each by their centre node"""
+    X = ([[0, 1.225 * k, 0] for k in range(11)] + [[1.525, 1.225 * k, 0] for k in range(11)]
+         + [[.7625, .6125 + 1.225 * k, 0] for k in range(10)])
+    conn = []
+    for k in range(10):
+        conn += [[k, k + 1, 22 + k], [12 + k, 22 + k, k + 1], [11 + k, 22 + k, 12 + k],
+                 [k, 22 + k, 11 + k]]
+    return np.array(X, float), np.array(conn)
+
+
+# ---------------------------------------------------------------------------------------------
+def test_masses_inertia_and_time_step_match_openradioss_starter():
+    """QA deck ct3a (rho = 2.7, E = 0.7173, t = 0.3175): total mass, inertia about the centre of
+    mass and the smallest element time step printed by the OpenRadioss starter
+    (16.01450156250; 203.0625925357, 6.452056399739, 207.7180581853; 1.188331363873):
+    angle-weighted lumping, rotary inertia m (2A/9 + t^2/12), time step (2A / l_max) /
+    sqrt(E/rho). Tolerance 1e-11 (printed digits). Equal lumping gives other inertias."""
+    X, conn = _ct3a_mesh()
+    b = _block(conn, X, t=0.3175, material=ElasticPlaneStress(0.7173, 0.3, 2.7))
+    m, Ir = [a.numpy() for a in b.masses(torch.ones(len(conn), dtype=torch.float64))]
+    c = (m[:, None] * X).sum(0) / m.sum()
+    d = X - c
+    I = [(m * (d[:, 1] ** 2 + d[:, 2] ** 2)).sum() + Ir.sum(),
+         (m * (d[:, 0] ** 2 + d[:, 2] ** 2)).sum() + Ir.sum(),
+         (m * (d[:, 0] ** 2 + d[:, 1] ** 2)).sum() + Ir.sum()]
+    assert abs(m.sum() / 16.01450156250 - 1) < 1e-11
+    assert np.allclose(I, [203.0625925357, 6.452056399739, 207.7180581853], rtol=1e-11)
+    assert abs(float(b.stable_dt().min()) / 1.188331363873 - 1) < 1e-11
+    be = _block(conn, X, t=0.3175, material=ElasticPlaneStress(0.7173, 0.3, 2.7), lumping='equal')
+    me = be.masses(torch.ones(len(conn), dtype=torch.float64))[0].numpy()
+    assert abs(me.sum() - m.sum()) < 1e-12 and np.abs(me - m).max() > 1e-2
+
+
+def test_shear_operator_is_free_of_locking_for_kirchhoff_modes():
+    """Linked interpolation: nodal values of a quadratic deflection w and the rotations of the
+    Kirchhoff normal (omega_y = -dw/dx, omega_x = dw/dy) give a zero transverse shear strain
+    (round-off 1e-14), whereas the plain nodal mean of the rotations does not; a uniform rotation
+    gives the shear strain (omega_y, -omega_x)."""
+    rng = np.random.default_rng(3)
+    for _ in range(5):
+        X = np.c_[rng.uniform(-5, 5, (3, 2)), np.zeros(3)]
+        if np.cross(X[1] - X[0], X[2] - X[0])[2] < 0:
+            X = X[[0, 2, 1]]
+        R, bx, by, xl, yl, A = Shell3.geometry(torch.tensor(X)[None])
+        cxx, cxy, cyx, cyy = Shell3.shear_operator(bx, by, xl, yl)
+        a, bb, cc, d, e = rng.normal(size=5)
+        x, y = xl[0].numpy(), yl[0].numpy()
+        w = a * x * x + bb * x * y + cc * y * y + d * x + e * y
+        wxd, wyd = 2 * a * x + bb * y + d, bb * x + 2 * cc * y + e
+        ox, oy = wyd, -wxd
+        gx = (bx[0].numpy() * w).sum() + (cxx[0].numpy() * ox + cxy[0].numpy() * oy).sum()
+        gy = (by[0].numpy() * w).sum() + (cyx[0].numpy() * ox + cyy[0].numpy() * oy).sum()
+        assert abs(gx) < 1e-12 and abs(gy) < 1e-12
+        gx_mean = (bx[0].numpy() * w).sum() + oy.mean()
+        assert abs(gx_mean) > 1e-6
+        one = np.ones(3)
+        assert abs((cxx[0].numpy() * 0.3 * one + cxy[0].numpy() * 0.7 * one).sum() - 0.7) < 1e-14
+        assert abs((cyx[0].numpy() * 0.3 * one + cyy[0].numpy() * 0.7 * one).sum() + 0.3) < 1e-14
+
+
+@pytest.mark.parametrize('X', [TRI, SQ[[0, 1, 2]]])
+def test_rigid_motion_gives_no_strain_and_no_force(X):
+    """Rigid translation plus rotation velocity fields (v = V + omega x r, nodal angular velocity
+    omega) on an arbitrarily oriented triangle: the linear strain rates vanish identically; with
+    an increment of 1e-9 ms the second-order terms are below 1e-18, so the forces are zero to
+    round-off: tolerance 1e-12 relative to the forces of a strain increment 1e-3."""
+    Q = rotation(0.3, -0.7, 1.1)
+    Xr = X @ Q.T + np.array([3., -2., 5.])
+    V, om = np.array([0.3, -0.1, 0.7]), np.array([0.2, -0.5, 0.4])
+    v = V + np.cross(om, Xr - Xr.mean(0))
+    w = np.tile(om, (3, 1))
+    ref = E * 1. * 10. * 1e-3
+    for ish3n in (1, 2):
+        b = _block([[0, 1, 2]], Xr, ish3n=ish3n)
+        f, mm = _forces(b, Xr, 0 * Xr, v, w, 1e-9)
+        assert np.abs(f).max() < 1e-12 * ref and np.abs(mm).max() < 1e-12 * ref * 10
+
+
+def test_finite_rigid_rotation_increment():
+    """A finite rigid rotation increment (the chord velocity (x^{n+1} - x^n)/dt of a rotation by
+    theta = 0.01 rad, positions at n + 1): the linear strain is theta^2/2 = 5e-5; the
+    second-order terms remove it to O(theta^4) for an out-of-plane rotation (both ish3n) and for
+    an in-plane rotation with ish3n = 2 only (ish3n = 1 keeps theta^2/2)."""
+    th = 0.01
+    for axis, ok1 in (((1., 0., 0.), True), ((0., 0., 1.), False)):
+        k = np.array(axis)
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        Rm = np.eye(3) + math.sin(th) * K + (1 - math.cos(th)) * K @ K
+        x1 = TRI @ Rm.T
+        for ish3n in (1, 2):
+            b = _block([[0, 1, 2]], TRI, ish3n=ish3n)
+            _forces(b, TRI, x1 - TRI, x1 - TRI, np.tile(th * k, (3, 1)), 1.0)
+            emax = float(b.sig.abs().max()) / E
+            if ish3n == 2 or ok1:
+                assert emax < 1e-8, (axis, ish3n, emax)
+            else:
+                assert emax > 4e-5, (axis, ish3n, emax)
+
+
+def _run(model):
+    s = CrashSolver(model)
+    hist = []
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        hist.append((s.t, s.E['ALLIE'], s.E['ALLKE'], s.E['ALLWK']))
+    return s, np.array(hist)
+
+
+@pytest.mark.parametrize('om', [(0.5, 0., 0.), (0.3, 0.4, 0.), (0., 0., 1.), (0.2, -0.3, 0.5)])
+def test_free_spin_large_rotation(om):
+    """Free triangle spinning by 0.5 to 1 rad (T = 1 ms, time-step factor 0.5) with ish3n = 2:
+    the strain energy stays below 1e-5 of the kinetic energy and does not grow (last half of the
+    run below twice the first tenth); KE + IE conserved to 2e-5; the sides keep their lengths
+    to 1e-5 mm."""
+    om = np.array(om)
+    r = TRI - TRI.mean(0)
+    b = Shell3([[0, 1, 2]], 1.0, mat())
+    m = CrashModel(X0=TRI, rot=np.ones(3, bool), blocks=[b], v0=np.cross(om, r), dt_factor=0.5,
+                   w0=np.tile(om, (3, 1)), T=1.0)
+    s, h = _run(m)
+    ke0 = h[0, 2]
+    n = len(h)
+    assert np.max(h[:, 1]) < 1e-5 * ke0
+    assert np.max(h[n // 2:, 1]) < 2 * np.max(h[:n // 10, 1])
+    assert np.max(np.abs(h[:, 1] + h[:, 2] - ke0)) < 2e-5 * ke0
+    x = (s.X0 + s.u).numpy()
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        assert abs(np.linalg.norm(x[i] - x[j]) - np.linalg.norm(TRI[i] - TRI[j])) < 1e-5
+
+
+def test_in_plane_spin_needs_ish3n_2():
+    """Free triangle spinning about its normal (1 rad/ms for 1 ms, about 1000 increments): with
+    ish3n = 1 the spurious in-plane strain (omega dt)^2/2 of every increment is balanced by a
+    real contraction, so the sides shrink steadily (by about omega^2 dt/2 per ms, 5e-4; asserted
+    more than 1e-3 mm on 10 mm); ish3n = 2 keeps them within 1e-5 mm."""
+    om = np.array([0., 0., 1.])
+    r = TRI - TRI.mean(0)
+    out = {}
+    for ish3n in (1, 2):
+        b = Shell3([[0, 1, 2]], 1.0, mat(), ish3n=ish3n)
+        m = CrashModel(X0=TRI, rot=np.ones(3, bool), blocks=[b], v0=np.cross(om, r),
+                       dt_factor=0.5, w0=np.tile(om, (3, 1)), T=1.0)
+        s, h = _run(m)
+        x = (s.X0 + s.u).numpy()
+        out[ish3n] = np.linalg.norm(x[1] - x[0]) - 10.
+    assert abs(out[2]) < 1e-5 and out[1] < -1e-3, out
+
+
+def test_membrane_patch_distorted():
+    """Patch test of the membrane (constant strain triangle): a linear velocity field on a
+    distorted, rotated mesh gives the same strain increment in every element and internal forces
+    that cancel at the interior nodes. Increment 1e-9 ms, so that the second-order terms are
+    1e-12 of the linear ones; round-off 1e-10."""
+    X, conn, edge = _plate(4, 20., 0.15)
+    Q = rotation(0.4, 0.2, -0.3)
+    Xr = X @ Q.T
+    b = _block(conn, Xr)
+    G = np.array([[1e-3, 4e-4, 0.], [-2e-4, -5e-4, 0.], [0., 0., 0.]])   # local gradient
+    dt = 1e-9
+    v = (X @ G.T) @ Q.T
+    f, mm = _forces(b, Xr, 0 * Xr, v, 0 * v, dt)
+    de = dt * np.array([G[0, 0], G[1, 1], G[0, 1] + G[1, 0]])
+    Nexp = E / (1 - NU ** 2) * np.array([de[0] + NU * de[1], NU * de[0] + de[1], 0.5 * (1 - NU) * de[2]])
+    N = b.Nres.numpy()
+    # the frame differs by element: compare the invariants of the membrane force
+    tr = N[:, 0] + N[:, 1]
+    det = N[:, 0] * N[:, 1] - N[:, 2] ** 2
+    assert np.allclose(tr, Nexp[0] + Nexp[1], rtol=1e-10)
+    assert np.allclose(det, Nexp[0] * Nexp[1] - Nexp[2] ** 2, rtol=1e-9)
+    inner = [k for k in range(len(X)) if k not in set(edge)]
+    assert np.abs(f[inner]).max() < 1e-10 * np.abs(f).max()
+    assert np.abs(mm).max() < 1e-12 * np.abs(f).max()
+
+
+def test_bending_patch_distorted():
+    """Patch test of the bending: a quadratic deflection w with the Kirchhoff rotations
+    (omega_y = -dw/dx, omega_x = dw/dy) on a distorted mesh gives the constant curvature
+    rates in every element, zero transverse shear (linked interpolation) and moments that
+    cancel at the interior nodes. Small increment so that the second-order terms are negligible;
+    round-off 1e-10."""
+    X, conn, edge = _plate(4, 20., 0.15)
+    b = _block(conn, X)
+    k1, k2, k3 = 1e-3, -4e-4, 3e-4                 # w = -(k1 x^2 + k2 y^2 + k3 x y)/2
+    x, y = X[:, 0], X[:, 1]
+    dt = 1e-9
+    v = np.zeros_like(X)
+    v[:, 2] = -(k1 * x * x + k2 * y * y + k3 * x * y) / 2 / dt
+    w = np.zeros_like(X)
+    w[:, 1] = (k1 * x + 0.5 * k3 * y) / dt          # omega_y = -dw/dx
+    w[:, 0] = -(k2 * y + 0.5 * k3 * x) / dt         # omega_x = dw/dy
+    f, mm = _forces(b, X, 0 * X, v, w, dt)
+    D = E / (12 * (1 - NU ** 2))
+    Mexp = D * np.array([k1 + NU * k2, NU * k1 + k2, 0.5 * (1 - NU) * k3])
+    M = b.Mres.numpy()
+    tr = M[:, 0] + M[:, 1]
+    det = M[:, 0] * M[:, 1] - M[:, 2] ** 2
+    assert np.allclose(tr, Mexp[0] + Mexp[1], rtol=1e-10)
+    assert np.allclose(det, Mexp[0] * Mexp[1] - Mexp[2] ** 2, rtol=1e-9)
+    assert float(b.Qres.abs().max()) < 1e-10 * float(b.Mres.abs().max())
+    inner = [k for k in range(len(X)) if k not in set(edge)]
+    assert np.abs(mm[inner]).max() < 1e-10 * np.abs(mm).max()
+
+
+def _cantilever(n, ny=1):
+    """Strip L = 50, B = 10, t = 2 mm, n x ny squares cut into triangles (alternating
+    diagonals), clamped at x = 0, tip load P = 0.01 kN ramped smoothly over 15 ms then held:
+    mean tip deflection after 15 ms over the beam value with shear"""
+    L, B, t = 50., 10., 2.
+    xs, ys = np.linspace(0, L, n + 1), np.linspace(0, B, ny + 1)
+    X = np.array([[x, y, 0.] for y in ys for x in xs])
+    conn = []
+    for j in range(ny):
+        for i in range(n):
+            a, b_ = j * (n + 1) + i, j * (n + 1) + i + 1
+            c, d = (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i
+            conn += [[a, b_, c], [a, c, d]] if (i + j) % 2 == 0 else [[a, b_, d], [b_, c, d]]
+    clamp = np.array([k for k in range(len(X)) if X[k, 0] == 0.])
+    tip = np.array([k for k in range(len(X)) if X[k, 0] == L])
+    P = 0.01
+    b = Shell3(conn, t, mat())
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b],
+                   prescribed=[Prescribed(clamp, (0, 1, 2, 3, 4, 5))],
+                   loads=[Load(tip, 2, P / len(tip), Amplitude('smooth', T=15.))], T=20.)
+    s = CrashSolver(m)
+    tv = []
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+        if s.t > 15.:
+            tv.append(float(s.u[tip, 2].mean()))
+    I = B * t ** 3 / 12
+    G = E / (2 * (1 + NU))
+    return np.mean(tv) / (P * L ** 3 / (3 * E * I) + P * L / (5. / 6. * G * B * t))
+
+
+def test_cantilever_tip_load_against_beam_theory():
+    """Bending of the C0 triangle (constant curvature per element, linked shear): cantilever
+    strip with a tip load on 5 x 1 squares cut into 10 triangles. Measured tip deflection over
+    beam theory: 0.966 (10 x 2 squares: 0.976; the 4-node shell on 5 x 1: 0.985), i.e. the
+    triangle mesh is a little stiffer; dynamic residue of the ramp ~0.5 %. Asserted: between
+    0.94 and 1.0."""
+    r = _cantilever(5, 1)
+    assert 0.94 < r < 1.0, r
+
+
+def test_clamped_plate_uniform_load():
+    """Clamped square plate a = 100 mm, t = 2 mm, uniform load q = 1e-6 kN/mm^2 as nodal forces on
+    an 8 x 8 mesh of squares cut into 128 triangles, ramped smoothly over 6 ms then held 2 ms:
+    centre deflection over the Kirchhoff value 0.00126 q a^4 / D. Measured 0.854 (the 4-node
+    shell on the 8 x 8 mesh: 1.017; Mindlin correction ~1 %): the constant-curvature triangle
+    is stiff in plate bending on coarse meshes (4 x 4: 0.095, 16 x 16: 0.985).
+    Asserted: between 0.82 and 0.89."""
+    a, t, n = 100., 2., 8
+    X, conn, edge = _plate(n, a, 0.)
+    q = 1e-6
+    h = a / n
+    inner = np.array([k for k in range(len(X)) if k not in set(edge)])
+    b = Shell3(conn, t, mat())
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b],
+                   prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))],
+                   loads=[Load(inner, 2, q * h * h, Amplitude('smooth', T=6.))], T=8.)
+    s = CrashSolver(m)
+    c = (n // 2) * (n + 1) + n // 2
+    wc = []
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+        if s.t > 6.:
+            wc.append(float(s.u[c, 2]))
+    D = E * t ** 3 / (12 * (1 - NU ** 2))
+    r = np.mean(wc) / (0.00126 * q * a ** 4 / D)
+    assert 0.82 < r < 0.89, r
+
+
+def test_j2_johnson_cook_points_and_progressive_erosion():
+    """Membrane tension of two triangles with the J2 Johnson-Cook material (a = 0.3 GPa,
+    b = 0.4 GPa, n = 0.3, eps_max = 0.02): before failure every point carries the same stress and
+    the membrane force equals t times it (round-off 1e-12); after the first failed point the
+    element factor is 0.8, 0.64, ... and the element is deleted below 0.1, then gives no force."""
+    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    mj = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(0.3, 0.4, 0.3, eps_max=0.02))
+    b = Shell3([[0, 1, 2], [0, 2, 3]], 1.0, mj)
+    amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))
+    m = CrashModel(X0=SQ, rot=np.ones(4, bool), blocks=[b], T=0.6,
+                   prescribed=[Prescribed(np.array([0, 3]), (0,)), Prescribed(np.array([0]), (1,)),
+                               Prescribed(np.arange(4), (2, 3, 4, 5)),
+                               Prescribed(np.array([1, 2]), (0,), 'velocity', 0.5, amp)])
+    s = CrashSolver(m)
+    offs = []
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+        offs.append(b.off.numpy().copy())
+        for e in range(2):
+            if offs[-1][e] == 1.:
+                assert torch.allclose(b.Nres[e], b.sig[e, 2], rtol=1e-12, atol=1e-15)
+                assert torch.allclose(b.sig[e], b.sig[e, 2].expand(5, 3), rtol=1e-12, atol=1e-15)
+    offs = np.array(offs)[:, 0]
+    k = int(np.argmax(offs < 1.))
+    assert k > 0 and abs(offs[k] - 0.8) < 1e-14
+    assert np.allclose(offs[k:k + 10], 0.8 ** np.arange(1, 11), rtol=1e-12)
+    assert offs[k + 10] < 0.1 and offs[k + 11] == 0. and not bool(b.active[0])
+    while bool(b.active.any()):
+        s.step()
+    s.step()
+    assert float(s.fint.abs().max()) == 0. and float(s.mint.abs().max()) == 0.

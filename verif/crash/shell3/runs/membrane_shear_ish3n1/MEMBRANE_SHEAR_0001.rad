@@ -1,0 +1,7 @@
+#RADIOSS ENGINE
+/RUN/MEMBRANE_SHEAR/1
+                0.04
+/TFILE/4
+              0.0004
+/PRINT/-1000
+/VERS/2024

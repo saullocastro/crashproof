@@ -1,0 +1,113 @@
+#RADIOSS STARTER
+/BEGIN
+FREE_TRI
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+FREE_TRI
+/NODE
+         1                   0                   0                   0
+         2                  10                   0                   0
+         3                   3                   8                   0
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/SHELL/1
+shell
+         0         4         2         0         0                             0
+                   0                   0                   0                   0                   0
+         5                             1                   0                   2         2         0
+/PART/1
+part
+         1         1         0
+/SH3N/1
+         1         1         2         3
+/GRNOD/NODE/101
+group
+         1
+/INIVEL/TRA/1
+iv
+                0.05               -0.03                0.04       101         0
+/GRNOD/NODE/102
+group
+         2
+/INIVEL/TRA/2
+iv
+               -0.02                0.04               -0.05       102         0
+/GRNOD/NODE/103
+group
+         3
+/INIVEL/TRA/3
+iv
+                0.01                0.02                0.03       103         0
+/GRNOD/NODE/104
+group
+         1
+/INIVEL/ROT/4
+iv
+               0.004              -0.003                   0       104         0
+/GRNOD/NODE/105
+group
+         2
+/INIVEL/ROT/5
+iv
+              -0.002               0.005                   0       105         0
+/GRNOD/NODE/106
+group
+         3
+/INIVEL/ROT/6
+iv
+               0.003               0.001                   0       106         0
+/TH/NODE/1
+g0
+DX        DY        DZ        
+         1         0
+         2         0
+         3         0
+/TH/NODE/2
+g1
+VX        VY        VZ        
+         1         0
+         2         0
+         3         0
+/TH/NODE/3
+g2
+VRX       VRY       VRZ       
+         1         0
+         2         0
+         3         0
+/TH/NODE/4
+g3
+REACX     REACY     REACZ     
+         1         0
+         2         0
+         3         0
+/TH/NODE/5
+g4
+REACXX    REACYY    REACZZ    
+         1         0
+         2         0
+         3         0
+/TH/SH3N/6
+g5
+F1        F2        F12       Q1        Q2        M1        M2        M12       
+         1         0
+/TH/SH3N/7
+g6
+E1        E2        E12       SH1       SH2       K1        K2        K12       
+         1         0
+/TH/SH3N/8
+g7
+IEM       
+         1         0
+/TH/SH3N/9
+g8
+IEB       
+         1         0
+/TH/SH3N/10
+g9
+THIC      
+         1         0
+/END

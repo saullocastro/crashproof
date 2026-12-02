@@ -1,0 +1,16 @@
+ct3a Ish3n=1: dt fex 5.941657e-01, OpenRadioss first dt 5.942668e-01, increments fex 3358
+IE   max|OR|  2.4497e-04  max|diff|/max|OR| 3.322e-06  end OR 2.38177e-04 fex 2.38177e-04
+KE   max|OR|  2.4750e-04  max|diff|/max|OR| 3.180e-06  end OR 9.45118e-06 fex 9.45117e-06
+DX   max|OR|  1.0350e-02  max|diff|/max|OR| 1.469e-05
+DY   max|OR|  6.0131e-02  max|diff|/max|OR| 4.847e-06
+DZ   max|OR|  1.7599e+00  max|diff|/max|OR| 1.161e-06
+VX   max|OR|  4.8836e-04  max|diff|/max|OR| 4.478e-01
+VY   max|OR|  1.0791e-03  max|diff|/max|OR| 1.419e-01
+VZ   max|OR|  1.3768e-02  max|diff|/max|OR| 5.573e-02
+F1   max|OR|  1.4626e-03  max|diff|/max|OR| 6.850e-05
+F2   max|OR|  1.9813e-03  max|diff|/max|OR| 5.269e-05
+F12  max|OR|  1.4544e-03  max|diff|/max|OR| 3.363e-05
+M1   max|OR|  5.9234e-04  max|diff|/max|OR| 5.500e-05
+M2   max|OR|  6.7477e-04  max|diff|/max|OR| 6.175e-05
+M12  max|OR|  3.2964e-04  max|diff|/max|OR| 5.936e-05
+plastic work OR end 2.48372e-04, fex dissipated 2.48300e-04
