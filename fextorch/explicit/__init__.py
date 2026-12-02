@@ -14,6 +14,7 @@ reference of the fused kernels in ``csrc/``. The coupon solver :mod:`fextorch.so
     fextorch.explicit.shell4
     fextorch.explicit.rigid
     fextorch.explicit.rwall
+    fextorch.explicit.contact
     fextorch.explicit.admas
     fextorch.explicit.plane_stress
     fextorch.explicit.solid_materials

@@ -1,0 +1,462 @@
+"""Penalty contact of :mod:`fextorch.explicit.contact` against closed forms and invariances.
+
+Kernels: closest points (triangle, segment, edges) against brute force, the sorted spatial hash
+against the all-pairs test, the deterministic segmented sum against ``index_add_``.
+
+Closed forms (no damping unless stated):
+
+- a mass dropped on a fixed plate with the linear TYPE25 penalty ``k`` stays in contact for half a
+  period ``pi sqrt(m / k)`` and rebounds with the impact speed; ``ALLKE + ALLCT`` stays equal to
+  the initial kinetic energy;
+- the same drop with the non-linear TYPE7 penalty ``F = k g p / (g - p)``: rebound with the impact
+  speed and the largest penetration from ``m v0^2 / 2 = k g^2 (s - 1 - ln s)``, ``s = (g - p)/g``;
+- a block sliding on a plate under gravity with Coulomb friction decelerates at ``mu g`` and
+  stops after ``v0^2 / (2 mu g)`` (TYPE25 incremental friction and TYPE7 viscous friction);
+- the frictionless oblique impact of an elastic square (four masses and springs) conserves
+  ``ALLKE + ALLIE + ALLCT``;
+- the contact forces of a penetrating pair rotate with a rigid rotation of the pair and do not
+  change with a rigid translation; they are in force and moment balance;
+- a folding strip (truss flap hinged to a fixed strip, self-contact of one surface) lands on the
+  strip without passing through it and conserves energy;
+- edge-to-edge contact of two crossing plates (a rigid falling plate and a fixed one): contact
+  only through the edges, starting at the distance ``t/2`` (square gap at the free edge of the
+  main plate), half period ``pi sqrt(M / k)``, rebound with the impact speed.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fextorch.explicit.contact import (Surface, Type7, Type25, box_candidates,  # noqa: E402
+                                       closest_point_segment, closest_point_triangle,
+                                       closest_points_edges, segmented_sum)
+from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from fextorch.explicit.solver import CrashSolver  # noqa: E402
+
+DT = torch.float64
+
+
+class Masses:
+    """Lumped masses without stiffness (test block)"""
+
+    def __init__(self, m, dt_elem):
+        self.m = np.asarray(m, float)
+        self.dt_elem = dt_elem
+
+    def setup(self, s):
+        self.dev = s.dev
+        self.eint = torch.zeros(1, dtype=DT)
+
+    def masses(self, scale):
+        m = torch.as_tensor(self.m, dtype=DT)
+        return m, torch.zeros_like(m)
+
+    def stable_dt(self):
+        return torch.full((1,), self.dt_elem, dtype=DT)
+
+    def forces(self, s, dt):
+        pass
+
+
+class Truss:
+    """Geometrically non-linear springs ``f = k (L - L0)`` along the current axis (test block)"""
+
+    def __init__(self, conn, k, dt_elem):
+        self.conn = np.asarray(conn)
+        self.k = k
+        self.dt_elem = dt_elem
+
+    def setup(self, s):
+        self.c = torch.as_tensor(self.conn)
+        self.L0 = (s.X0[self.c[:, 1]] - s.X0[self.c[:, 0]]).norm(dim=-1)
+        self.eint = torch.zeros(len(self.conn), dtype=DT)
+        self.nn = s.nn
+
+    def masses(self, scale):
+        z = torch.zeros(self.nn, dtype=DT)
+        return z, z.clone()
+
+    def stable_dt(self):
+        return torch.full((len(self.conn),), self.dt_elem, dtype=DT)
+
+    def forces(self, s, dt):
+        x = s.X0 + s.u
+        d = x[self.c[:, 1]] - x[self.c[:, 0]]
+        L = d.norm(dim=-1)
+        f = (self.k * (L - self.L0) / L)[:, None] * d
+        s.fint.index_add_(0, self.c[:, 1], f)
+        s.fint.index_add_(0, self.c[:, 0], -f)
+        self.eint = 0.5 * self.k * (L - self.L0) ** 2
+
+
+# ------------------------------------------------------------------------------------------------
+# kernels
+# ------------------------------------------------------------------------------------------------
+def test_closest_point_triangle_brute_force():
+    g = torch.Generator().manual_seed(1)
+    m = 300
+    a, b, c = (torch.randn(m, 3, generator=g, dtype=DT) for _ in range(3))
+    p = 1.5 * torch.randn(m, 3, generator=g, dtype=DT)
+    W = closest_point_triangle(p, a, b, c)
+    assert torch.allclose(W.sum(1), torch.ones(m, dtype=DT))
+    assert (W >= -1e-12).all()
+    xc = W[:, 0:1] * a + W[:, 1:2] * b + W[:, 2:3] * c
+    dist = (p - xc).norm(dim=1)
+    # brute force on a barycentric grid
+    n = 120
+    u, v = np.meshgrid(np.linspace(0, 1, n + 1), np.linspace(0, 1, n + 1))
+    keep = u + v <= 1 + 1e-12
+    u, v = torch.as_tensor(u[keep]), torch.as_tensor(v[keep])
+    pts = (1 - u - v)[None, :, None] * a[:, None] + u[None, :, None] * b[:, None] + v[None, :, None] * c[:, None]
+    dmin = (pts - p[:, None]).norm(dim=-1).min(1).values
+    assert (dist <= dmin + 1e-12).all()
+    assert (dmin - dist).max() < 0.05
+
+
+def test_closest_point_segment_quad_and_triangle():
+    xs = torch.tensor([[[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]],
+                       [[0., 0, 0], [2, 0, 0], [0, 2, 0], [0, 2, 0]]], dtype=DT)
+    tri = torch.tensor([False, True])
+    p = torch.tensor([[0.5, 1.5, 0.3], [0.5, 0.5, -0.2]], dtype=DT)
+    h, xc = closest_point_segment(p, xs, tri)
+    assert torch.allclose(xc, torch.tensor([[0.5, 1.5, 0.], [0.5, 0.5, 0.]], dtype=DT))
+    assert torch.allclose(h.sum(1), torch.ones(2, dtype=DT))
+    assert torch.allclose(torch.einsum('mn,mnd->md', h, xs), xc)
+    # outside the border: closest point on the edge
+    h, xc = closest_point_segment(torch.tensor([[3., 1., 0.5]], dtype=DT), xs[:1], tri[:1])
+    assert torch.allclose(xc, torch.tensor([[2., 1., 0.]], dtype=DT))
+
+
+def test_closest_points_edges_brute_force():
+    g = torch.Generator().manual_seed(2)
+    m = 200
+    a, b, c, d = (torch.randn(m, 3, generator=g, dtype=DT) for _ in range(4))
+    s, t = closest_points_edges(a, b, c, d)
+    dist = ((a + s[:, None] * (b - a)) - (c + t[:, None] * (d - c))).norm(dim=1)
+    q = torch.linspace(0, 1, 201, dtype=DT)
+    P = a[:, None] + q[None, :, None] * (b - a)[:, None]
+    Q = c[:, None] + q[None, :, None] * (d - c)[:, None]
+    dmin = (P[:, :, None] - Q[:, None, :]).norm(dim=-1).flatten(1).min(1).values
+    assert (dist <= dmin + 1e-12).all()
+
+
+def test_box_candidates_match_all_pairs():
+    g = torch.Generator().manual_seed(3)
+    pts = 10 * torch.rand(400, 3, generator=g, dtype=DT)
+    c = 10 * torch.rand(150, 3, generator=g, dtype=DT)
+    ext = 0.2 + 2 * torch.rand(150, 3, generator=g, dtype=DT)
+    ext[0] = 9.          # one large box
+    blo, bhi = c - ext / 2, c + ext / 2
+    ip, jb = box_candidates(pts, blo, bhi)
+    inside = ((pts[:, None] >= blo[None]) & (pts[:, None] <= bhi[None])).all(-1)
+    ref = torch.nonzero(inside)
+    assert torch.equal(torch.stack([ip, jb], 1), ref)       # same pairs, lexicographic order
+
+
+def test_segmented_sum_matches_index_add():
+    g = torch.Generator().manual_seed(4)
+    idx = torch.randint(0, 30, (500,), generator=g)
+    val = torch.randn(500, 3, generator=g, dtype=DT)
+    ref = torch.zeros(40, 3, dtype=DT).index_add_(0, idx, val)
+    assert torch.allclose(segmented_sum(idx, val, 40), ref, atol=1e-13)
+
+
+# ------------------------------------------------------------------------------------------------
+# closed forms
+# ------------------------------------------------------------------------------------------------
+def _plate(nodes_offset, L=10.):
+    X = np.array([[-L, -L, 0.], [L, -L, 0.], [L, L, 0.], [-L, L, 0.]])
+    seg = np.array([[0, 1, 2, 3]]) + nodes_offset
+    return X, seg
+
+
+def _square(c, a=0.2, z=0.):
+    return np.array([[c[0] - a, c[1] - a, z], [c[0] + a, c[1] - a, z], [c[0] + a, c[1] + a, z],
+                     [c[0] - a, c[1] + a, z]])
+
+
+def _first_contact_window(hist):
+    on = [i for i, h in enumerate(hist) if h[1] > 0]
+    return on[0], on[-1]
+
+
+@pytest.mark.parametrize('kind', ['type25', 'type7'])
+def test_drop_on_plate_rebound(kind):
+    m, v0, E, t1, t2 = 0.5, 2.0, 1e5, 0.2, 0.1
+    Xp, segp = _plate(0)
+    gap = 0.5 * (t1 + t2) if kind == 'type25' else t1
+    Xs = _square((0., 0.), z=gap + 0.05)
+    X = np.vstack([Xp, Xs])
+    k0 = 0.5 * E * t1                                  # K = Stfac E t of the plate, k = K / 2
+    om = math.sqrt(k0 / m)
+    dt = 0.01 / om
+    plate = Surface(segp, thick=t1, kseg=E * t1)
+    sq = Surface(np.array([[4, 5, 6, 7]]), thick=t2, kseg=E * t2)
+    if kind == 'type25':
+        ct = Type25(plate, sq, vis_s=0.)
+    else:
+        ct = Type7(np.arange(4, 8), plate, vis_s=0., igap=1000, gap_min=gap)
+    v = np.zeros((8, 3))
+    v[4:, 2] = -v0
+    model = CrashModel(X0=X, blocks=[Masses(np.r_[np.ones(4), m * np.ones(4)], dt / 0.9)],
+                       contacts=[ct], v0=v, prescribed=[Prescribed(np.arange(4), (0, 1, 2))],
+                       T=0.05 / v0 + 2 * math.pi / om)
+    s = CrashSolver(model)
+    ke0 = 4 * 0.5 * m * v0 ** 2
+    hist, err, pmax = [], [], 0.
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        hist.append((s.t, ct.npairs))
+        err.append(abs(s.E['ALLKE'] + s.E['ALLCT'] - ke0) / ke0)
+        pmax = max(pmax, gap - float((s.X0 + s.u)[4:, 2].min()))
+    i0, i1 = _first_contact_window(hist)
+    vz = float(s.v[4:, 2].mean())
+    assert abs(vz - v0) < 2e-3 * v0                      # rebound with the impact speed
+    assert max(err) < 5e-3
+    assert abs(s.E['ALLCT']) < 1e-3 * ke0                # no energy left in the contact
+    if kind == 'type25':
+        tc = hist[i1][0] - hist[i0][0] + dt
+        assert abs(tc - math.pi / om) < 2 * dt
+        assert abs(pmax - v0 / om) < 5e-3 * v0 / om
+    else:
+        # largest penetration from the energy: m v0^2 / 2 = k0 g^2 (s - 1 - ln s)
+        f = lambda sv: k0 * gap ** 2 * (sv - 1 - math.log(sv)) - 0.5 * m * v0 ** 2
+        lo, hi = 1e-12, 1.
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if f(mid) > 0 else (lo, mid)
+        pex = gap * (1 - lo)
+        assert abs(pmax - pex) < 5e-3 * pex
+
+
+@pytest.mark.parametrize('kind', ['type25', 'type7_viscous', 'type7_incremental'])
+def test_block_sliding_with_friction(kind):
+    m, mu, g, v0, E, t1 = 1.0, 0.3, 50., 1.0, 1e7, 0.1
+    Xp, segp = _plate(0)
+    k0 = 0.5 * E * t1
+    gap = t1 if kind != 'type25' else 0.5 * t1
+    if kind == 'type25':
+        zeq = gap - m * g / k0
+    else:
+        # static penetration of the non-linear penalty: k0 g p / (g - p) = m g
+        p = m * g * gap / (k0 * gap + m * g)
+        zeq = gap - p
+    Xs = _square((0., 0.), z=zeq)
+    X = np.vstack([Xp, Xs])
+    om = math.sqrt(k0 / m)
+    dt = 0.05 / om
+    plate = Surface(segp, thick=t1, kseg=E * t1)
+    if kind == 'type25':
+        ct = Type25(plate, Surface(np.array([[4, 5, 6, 7]]), thick=0., kseg=E * t1), fric=mu)
+    else:
+        ct = Type7(np.arange(4, 8), plate, fric=mu, gap_min=gap,
+                   iform=1 if kind == 'type7_viscous' else 2)
+    v = np.zeros((8, 3))
+    v[4:, 0] = v0
+    T = v0 / (mu * g)
+    model = CrashModel(X0=X, blocks=[Masses(np.r_[np.ones(4), m * np.ones(4)], dt / 0.9)],
+                       contacts=[ct], v0=v, prescribed=[Prescribed(np.arange(4), (0, 1, 2))],
+                       loads=[Load(np.arange(4, 8), 2, -m * g)], T=1.3 * T)
+    s = CrashSolver(model)
+    while s.t < 0.5 * T:
+        s.step()
+    vx = float(s.v[4:, 0].mean())
+    # tolerance: the tangential penalty (elastic slip) oscillates with the amplitude mu g / omega_t
+    assert abs(vx - (v0 - mu * g * s.t)) < 0.02 * v0
+    s.run()
+    dist = float(s.u[4:, 0].mean())
+    assert abs(dist - v0 ** 2 / (2 * mu * g)) < 0.01 * v0 ** 2 / (2 * mu * g)
+    assert abs(float(s.v[4:, 0].mean())) < 0.03 * v0            # stopped (stick)
+    # the dissipation is the initial kinetic energy (plus the small normal oscillation)
+    ke0 = 4 * 0.5 * m * v0 ** 2
+    assert abs(ct.efric - ke0) < 0.02 * ke0
+
+
+def test_frictionless_oblique_impact_energy():
+    m, E, t1, k_spr = 0.3, 2e5, 0.1, 5e4
+    Xp, segp = _plate(0)
+    th = math.radians(20.)
+    sq = _square((0., 0.), a=0.3, z=0.)
+    R = np.array([[math.cos(th), 0, math.sin(th)], [0, 1, 0], [-math.sin(th), 0, math.cos(th)]])
+    sq = sq @ R.T
+    sq[:, 2] += 0.4 - sq[:, 2].min()
+    X = np.vstack([Xp, sq])
+    conn = np.array([[4, 5], [5, 6], [6, 7], [7, 4], [4, 6], [5, 7]])
+    om = math.sqrt(max(k_spr * 4, 0.5 * E * t1) / m)
+    dt = 0.04 / om
+    plate = Surface(segp, thick=t1, kseg=E * t1)
+    ct = Type25(plate, Surface(np.array([[4, 5, 6, 7]]), thick=t1, kseg=E * t1), vis_s=0.)
+    v = np.zeros((8, 3))
+    v[4:] = [1.0, 0.3, -2.0]
+    model = CrashModel(X0=X, blocks=[Masses(np.r_[np.ones(4), m * np.ones(4)], dt / 0.9),
+                                     Truss(conn, k_spr, dt / 0.9)],
+                       contacts=[ct], v0=v, prescribed=[Prescribed(np.arange(4), (0, 1, 2))], T=0.45)
+    s = CrashSolver(model)
+    ke0 = s.E['ALLKE']
+    err = []
+    touched = False
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        touched |= ct.npairs > 0
+        err.append(abs(s.E['ALLKE'] + s.E['ALLIE'] + s.E['ALLCT'] - ke0) / ke0)
+    assert touched and ct.npairs == 0
+    assert float(s.v[4:, 2].mean()) > 0                      # rebounded
+    assert max(err) < 2e-3
+    assert abs(s.E['ALLCT']) < 2e-3 * ke0
+
+
+class _State:
+    """Minimal solver state for one call of ``forces``"""
+
+    def __init__(self, X, v, m):
+        self.X0 = torch.as_tensor(X, dtype=DT)
+        self.nn = len(X)
+        self.u = torch.zeros_like(self.X0)
+        self.v = torch.as_tensor(v, dtype=DT)
+        self.mass = torch.as_tensor(m, dtype=DT)
+        self.fcont = torch.zeros_like(self.X0)
+        self.dev, self.dtype, self.t, self.dt = torch.device('cpu'), DT, 0., 1e-3
+
+
+def _pair_forces(kind, X, v, fric=0.3):
+    m = np.ones(len(X))
+    seg = Surface(np.array([[0, 1, 2, 3]]), thick=0.2, kseg=1e3)
+    sec = Surface(np.array([[4, 5, 6, 6]]), thick=0.2, kseg=1e3)
+    if kind == 'type7':
+        ct = Type7([4, 5, 6], seg, fric=fric, iform=2, gap_min=0.2)
+    else:
+        ct = Type25(seg, sec, fric=fric)
+    s0 = _State(X, 0 * v, m)          # set up without penetration history
+    s0.X0 = torch.as_tensor(X, dtype=DT) + torch.tensor([0., 0., 5.], dtype=DT) * \
+        (torch.arange(len(X)) >= 4)[:, None]
+    ct.setup(s0)
+    s = _State(X, v, m)
+    s.u = torch.as_tensor(X, dtype=DT) - s0.X0
+    s.X0 = s0.X0
+    ct.forces(s, 1e-3)
+    return s.fcont.numpy(), ct.npairs
+
+
+@pytest.mark.parametrize('kind', ['type7', 'type25'])
+def test_rigid_motion_invariance_and_balance(kind):
+    g = np.random.default_rng(5)
+    seg = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0.1], [0, 1, 0]])
+    tri = np.array([[0.3, 0.4, 0.12], [0.7, 0.3, 0.05], [0.5, 0.7, 0.09]])
+    X = np.vstack([seg, tri])
+    v = 0.1 * g.standard_normal((7, 3))
+    # frictionless: force and moment balance (normal forces along x_s - x_c)
+    F, npairs = _pair_forces(kind, X, v, fric=0.)
+    assert npairs >= 3
+    assert np.allclose(F.sum(0), 0., atol=1e-10 * np.abs(F).max())
+    assert np.allclose(np.cross(X, F).sum(0), 0., atol=1e-10 * np.abs(F).max())
+    # with friction: force balance (the tangential force and its reaction are offset by the gap)
+    F, npairs = _pair_forces(kind, X, v)
+    assert np.abs(F).max() > 0
+    assert np.allclose(F.sum(0), 0., atol=1e-10 * np.abs(F).max())
+    # rigid rotation + translation of positions and velocities
+    a = g.standard_normal(3)
+    a /= np.linalg.norm(a)
+    th = 0.7
+    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    R = np.eye(3) + math.sin(th) * K + (1 - math.cos(th)) * K @ K
+    X2 = X @ R.T + np.array([3., -2., 1.])
+    F2, _ = _pair_forces(kind, X2, v @ R.T)
+    assert np.allclose(F2, F @ R.T, atol=1e-10 * np.abs(F).max())
+
+
+@pytest.mark.parametrize('kind', ['type25', 'type7'])
+def test_folding_strip_self_contact(kind):
+    # strip of nx x 1 quads along x, fixed for x <= 0, flap 0 < x <= L hinged at x = 0
+    nx, L, w, t, m = 6, 1.2, 0.4, 0.04, 0.05
+    xs = np.linspace(-L, L, 2 * nx + 1)
+    X = np.array([[x, y, 0.] for x in xs for y in (0., w)])
+    nid = lambda i, j: 2 * i + j
+    segs = np.array([[nid(i, 0), nid(i + 1, 0), nid(i + 1, 1), nid(i, 1)] for i in range(2 * nx)])
+    flap = np.array([n for n in range(len(X)) if X[n, 0] > 1e-12])
+    fixed = np.array([n for n in range(len(X)) if X[n, 0] <= 1e-12])
+    conn = []
+    for i in range(nx, 2 * nx):
+        a, b, c, d = segs[i]
+        conn += [[a, b], [b, c], [c, d], [d, a], [a, c], [b, d]]
+    conn = np.unique(np.sort(np.array(conn), 1), axis=0)
+    k_spr, E = 2e4, 1e6
+    om_spr = math.sqrt(4 * k_spr / m)
+    dt = 0.05 / om_spr
+    omega = 6.                                         # flap angular velocity about the hinge (y)
+    v = np.zeros_like(X)
+    # rotation about y through the hinge, folding the flap upwards: v = omega e_y x r
+    v[flap] = omega * np.cross(np.array([0., -1., 0.]), X[flap])
+    surf = Surface(segs, thick=t, kseg=E * t)
+    if kind == 'type25':
+        ct = Type25(surf, vis_s=0.)
+        gap = t
+    else:
+        ct = Type7(np.arange(len(X)), surf, vis_s=0., igap=1, gap_min=1e-6)
+        gap = t
+    model = CrashModel(X0=X, blocks=[Masses(m * np.ones(len(X)), dt / 0.9), Truss(conn, k_spr, dt / 0.9)],
+                       contacts=[ct], v0=v, prescribed=[Prescribed(fixed, (0, 1, 2))],
+                       T=1.25 * math.pi / omega)
+    s = CrashSolver(model)
+    ke0 = s.E['ALLKE']
+    err, zmin_fold, first_contact = [], [], None
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        x = (s.X0 + s.u).numpy()
+        err.append(abs(s.E['ALLKE'] + s.E['ALLIE'] + s.E['ALLCT'] - ke0) / ke0)
+        if ct.npairs and first_contact is None:
+            first_contact = s.t
+        # flap nodes that are folded over the fixed half (x < 0) must stay above it
+        over = flap[x[flap, 0] < -0.1]
+        if len(over):
+            zmin_fold.append(x[over, 2].min())
+    assert first_contact is not None and first_contact > 0.8 * math.pi / omega   # no spurious contact
+    assert min(zmin_fold) > 0.                                  # no pass-through
+    # penetration: TYPE25 (linear) below half the gap; TYPE7 (stiffening) leaves part of the gap
+    assert min(zmin_fold) > (0.5 if kind == 'type25' else 0.2) * gap
+    assert max(err) < 0.02
+
+
+def test_edge_to_edge_crossing_plates():
+    from fextorch.explicit.rigid import RigidBody
+    E, t, h, v0, Mn = 1e5, 0.1, 0.3, 1.0, 0.25
+    A = np.array([[-1., 0, -1], [1, 0, -1], [1, 0, 0], [-1, 0, 0]])            # fixed, top edge z = 0
+    B = np.array([[0., -1, h], [0, 1, h], [0, 1, h + 1], [0, -1, h + 1]])        # falling, edge z = h
+    X = np.vstack([A, B, [[0., 0., h + 0.5]]])                                    # node 8: master of B
+    surfA = Surface(np.array([[0, 1, 2, 3]]), thick=t, kseg=E * t)
+    surfB = Surface(np.array([[4, 5, 6, 7]]), thick=t, kseg=E * t)
+    M = 4 * Mn
+    k0 = 0.5 * E * t
+    om = math.sqrt(k0 / M)
+    dt = 0.01 / om
+    # square gap (ishape 1): the main gap does not extend beyond the free edge of the fixed
+    # plate, so the edges touch at the secondary gap t/2 (as OpenRadioss, verif/crash/contact)
+    gap = 0.5 * t
+    v = np.zeros((9, 3))
+    v[4:, 2] = -v0
+    T = (h - gap) / v0 + 1.5 * math.pi / om
+    res = {}
+    for iedge in (1000, 1):
+        ct = Type25(surfA, surfB, iedge=iedge, vis_s=0.)
+        rb = RigidBody(8, [4, 5, 6, 7], ispher=1)
+        model = CrashModel(X0=X, blocks=[Masses(np.r_[np.ones(4), Mn * np.ones(4), 0.], dt / 0.9)],
+                           rigid=[rb], contacts=[ct], v0=v,
+                           prescribed=[Prescribed(np.arange(4), (0, 1, 2))], T=T)
+        s = CrashSolver(model)
+        on = []
+        while s.t < model.T * (1 - 1e-12):
+            s.step()
+            if ct.npairs:
+                on.append(s.t)
+        res[iedge] = (float(s.v[4:8, 2].mean()), on, ct)
+    vz, on, _ = res[1000]
+    assert not on and vz < 0                                   # no edge contact: passes through
+    vz, on, ct = res[1]
+    assert on
+    assert abs(on[0] - (h - gap) / v0) < 2 * dt                # contact at the distance t/2
+    assert abs(vz - v0) < 3e-3 * v0                            # rebound
+    tc = on[-1] - on[0] + dt
+    assert abs(tc - math.pi / om) < 2 * dt

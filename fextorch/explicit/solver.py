@@ -78,7 +78,8 @@ class CrashSolver:
         for b in model.blocks:
             b.setup(self)
         dte = [b.stable_dt() for b in model.blocks]
-        self.dt_elem = min(float(d.min()) for d in dte) if dte else np.inf
+        self._dt_block0 = [float(d.min()) for d in dte]
+        self.dt_elem = min(self._dt_block0) if dte else np.inf
         target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
         for b, d in zip(model.blocks, dte):
             scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
@@ -187,7 +188,8 @@ class CrashSolver:
         `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\, a^{n+1}`, at the same time as the internal
         energy, which makes the energy balance second-order in the increment.
         """
-        dt = self.dt if dt is None else dt
+        if dt is None:
+            dt = self.next_dt()
         if self.t + dt > self.model.T * (1 - 1e-12):
             dt = self.model.T - self.t
         if not dt > 0.:
@@ -254,6 +256,27 @@ class CrashSolver:
         self.dt_prev = dt
         self.t = t1
         self.inc += 1
+
+    def next_dt(self):
+        r"""Time increment of the next step
+
+        ``model.dt_factor`` times the smallest of the element time steps (on the current geometry
+        for blocks with a ``stable_dt_current(solver)`` method, else on the initial geometry) and
+        the contact time steps (``contact.stable_dt()``, from the last increment), as OpenRadioss
+        recomputes it every cycle. With conventional mass scaling to a target
+        (``model.dt_min_target``) the increment stays at :attr:`dt`. Sets and returns :attr:`dt`.
+        """
+        if self.model.dt_min_target:
+            return self.dt
+        d = np.inf
+        for b, d0 in zip(self.model.blocks, self._dt_block0):
+            d = min(d, float(b.stable_dt_current(self).min()) if hasattr(b, 'stable_dt_current') else d0)
+        self.dt_elem = d
+        for c in self.model.contacts:
+            if hasattr(c, 'stable_dt'):
+                d = min(d, float(c.stable_dt()))
+        self.dt = self.model.dt_factor * d
+        return self.dt
 
     def run(self, T=None, every=None, callback=None):
         r"""Step to ``T`` (default ``model.T``), calling ``callback(self)`` every ``every`` increments"""
