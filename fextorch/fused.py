@@ -37,6 +37,9 @@ def _ext(device):
         mod = load(name='fex_cpu', sources=[os.path.join(CSRC, 'fex_cpu.cpp')], extra_cflags=flags + ['-fopenmp'],
                    extra_ldflags=['-fopenmp'], extra_include_paths=[CSRC], build_directory=build, verbose=False)
     else:
+        # fixed arch list: the same build flags on a login node (no GPU) and on an A100 node, so a
+        # prebuilt module is reused
+        os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.0')
         cuflags = ['-O3', '-DFEX_HAVE_CCF3D', '-std=c++17', '-arch=sm_80', '-lineinfo']
         if os.environ.get('FEX_NOFMAD'):
             cuflags.append('-fmad=false')
