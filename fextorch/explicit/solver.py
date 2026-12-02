@@ -10,7 +10,7 @@ the rigid bodies and the contacts plug in through the interfaces of
 - ``block.setup(solver)``, ``block.masses() -> (m, Ir)``, ``block.stable_dt() -> (ne,)``,
   ``block.forces(solver, dt)`` (adds to ``solver.fint``, ``solver.mint``), ``block.eint``,
   ``block.ehg`` (cumulative energies per element);
-- ``rigid.setup(solver)``, ``rigid.update_velocity(solver, dtavg)`` (sets the velocities of its
+- ``rigid.setup(solver)``, ``rigid.update_velocity(solver, dtavg, dt)`` (sets the velocities of its
   nodes from the master), ``rigid.update_acceleration(solver)`` (collects the forces of its nodes),
   ``rigid.kinetic_energy()``;
 - ``contact.setup(solver)``, ``contact.forces(solver, dt)`` (adds to ``solver.fcont``,
@@ -194,7 +194,7 @@ class CrashSolver:
         self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
         self._apply_prescribed(self.t, dt)
         for r in self.model.rigid:
-            r.update_velocity(self, dtavg)
+            r.update_velocity(self, dtavg, dt)
         du = dt * self.v
         self.u = self.u + du
         self.th = self.th + dt * self.w
@@ -228,6 +228,9 @@ class CrashSolver:
         wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
         self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
         self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
+        for r in self.model.rigid:
+            if hasattr(r, 'reactions'):
+                r.reactions(self)                  # reactions of a master with prescribed motion (whole body)
         self.a, self.wdot = a, wd
         # kinetic energy at n + 1 with the full-step velocity v^{n+1/2} + dt/2 a^{n+1}
         self._E_ke(self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd)
