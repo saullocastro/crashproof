@@ -1,0 +1,63 @@
+#RADIOSS STARTER
+/BEGIN
+coh
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+coh
+/NODE
+         1                   0                   0                   0
+         2                   1                   0                   0
+         3                   1                   1                   0
+         4                   0                   1                   0
+         5                   0                   0                   0
+         6                   1                   0                   0
+         7                   1                   1                   0
+         8                   0                   1                   0
+/MAT/LAW117/1
+coh
+               1e-06
+                 100                 100         1         4         2
+         0         0                0.03                0.04                   0
+              0.0005               0.001                   2                   2                   1
+/PROP/CONNECT/1
+connect
+         0                                                                                         0
+/PART/1
+part
+         1         1         0
+/BRICK/1
+         1         1         2         3         4         5         6         7         8
+/GRNOD/NODE/1
+bot
+         1         2         3         4
+/GRNOD/NODE/2
+top
+         5         6         7         8
+/BCS/1
+bot
+   111 000         0         1
+/BCS/2
+top
+   010 000         0         2
+/FUNCT/1
+const
+                   0                   1
+                  10                   1
+/IMPVEL/1
+iv
+         1         X         0         0         2         0         0
+                   1                0.07                   0               1e+30
+/TH/NODE/1
+bot
+REACX     REACY     REACZ     
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/BRIC/2
+el
+SZ        SXZ       LSZ       LSXZ      OFF       
+         1         0
+/END

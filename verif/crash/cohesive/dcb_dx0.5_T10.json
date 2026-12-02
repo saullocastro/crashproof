@@ -1,0 +1,20 @@
+{
+ "dx": 0.5,
+ "T": 10.0,
+ "Pmax": 0.041502550153241155,
+ "D_at_Pmax": 1.4232870419529775,
+ "Pc_lefm": 0.04677071733467427,
+ "Dc_lefm": 1.0690449676496976,
+ "Pmax_over_Plefm_at_D": 1.0238798901528388,
+ "secant_at_D02_over_beam": 0.8357306394571735,
+ "foundation_estimate": 0.877788823397704,
+ "prop_load_rel_err_mean": -0.0014417891344037238,
+ "prop_load_rel_err_rms": 0.02609041296579477,
+ "prop_load_rel_err_max": 0.08343028426009047,
+ "dissipated": 0.0798099141136348,
+ "GIC_times_deleted_area": 0.07625,
+ "energy_balance": 6.11790925742939e-10,
+ "ndel": 61,
+ "inc": 169014,
+ "wall_s": 672.9567399024963
+}

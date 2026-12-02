@@ -1,0 +1,52 @@
+{
+ "mode1": {
+  "abq_err_vs_closed_energy": 4.70350220723087e-08,
+  "abq_err_vs_closed_traction": 4.70350220723087e-08,
+  "abq_ALLIE_end": 0.00050002080388,
+  "abq_ALLDMD_end": 0.00050208094763,
+  "abq_ALLSE_end": -2.0601273718e-06,
+  "Gc": 0.0005,
+  "fex_ALLIE_end": 0.0004999997745400777,
+  "abq_sdeg_end": 1.0
+ },
+ "mode2": {
+  "abq_err_vs_closed_energy": 4.6583197174214475e-08,
+  "abq_err_vs_closed_traction": 4.6583197174214475e-08,
+  "abq_ALLIE_end": 0.0010000249604,
+  "abq_ALLDMD_end": 0.0010041156784,
+  "abq_ALLSE_end": -4.0906406866e-06,
+  "Gc": 0.001,
+  "fex_ALLIE_end": 0.000999999502427558,
+  "abq_sdeg_end": 1.0
+ },
+ "mixed45": {
+  "abq_err_vs_closed_energy": 4.5750069215253606e-08,
+  "abq_err_vs_closed_traction": 4.5750069215253606e-08,
+  "abq_ALLIE_end": 0.00062502821675,
+  "abq_ALLDMD_end": 0.00062778691063,
+  "abq_ALLSE_end": -2.758710707e-06,
+  "Gc": 0.0006249999999999999,
+  "fex_ALLIE_end": 0.0006249998196127871,
+  "abq_sdeg_end": 1.0
+ },
+ "mixed30_ENES": {
+  "abq_err_vs_closed_energy": 7.314168219630706e-08,
+  "abq_err_vs_closed_traction": 0.043952966715055344,
+  "abq_ALLIE_end": 0.00050695246318,
+  "abq_ALLDMD_end": 0.00050998473307,
+  "abq_ALLSE_end": -3.0322419207e-06,
+  "Gc": 0.0005069204152249135,
+  "fex_ALLIE_end": 0.0005069198835334972,
+  "abq_sdeg_end": 1.0
+ },
+ "mixed60_power": {
+  "abq_err_vs_closed_energy": 6.806752240316108e-08,
+  "abq_err_vs_closed_traction": 6.806752229347898e-08,
+  "abq_ALLIE_end": 0.0011094359215,
+  "abq_ALLDMD_end": 0.0011143892771,
+  "abq_ALLSE_end": -4.9534060054e-06,
+  "Gc": 0.0011094003924504582,
+  "fex_ALLIE_end": 0.0011094000307219406,
+  "abq_sdeg_end": 1.0
+ }
+}
