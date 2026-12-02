@@ -105,6 +105,8 @@ class CrashSolver:
             val = torch.broadcast_to(tt(p.value), (len(nodes), len(dofs))).clone()
             self.presc[nodes[:, None], torch.as_tensor(dofs, device=self.dev)[None, :]] = True
             self._presc.append((nodes, dofs, p.kind, val, p.amplitude))
+        if model.ams is not None:
+            model.ams.setup(self)                  # may change self.dt (target time step)
         for w in model.walls:
             w.setup(self)
         for r in model.rigid:
@@ -225,8 +227,12 @@ class CrashSolver:
         mnet = self.mext + self.mcont - self.mint
         msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
         Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
-        a = fnet / msafe[:, None]
-        wd = mnet / Isafe[:, None] * self.rot[:, None]
+        if self.model.ams is not None:
+            # selective mass scaling: solve the non-diagonal mass system for the accelerations
+            a, wd = self.model.ams.accelerations(self, fnet, mnet)
+        else:
+            a = fnet / msafe[:, None]
+            wd = mnet / Isafe[:, None] * self.rot[:, None]
         for w in self.model.walls:
             w.update_acceleration(self, a, wd)
         for r in self.model.rigid:

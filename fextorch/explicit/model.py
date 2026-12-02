@@ -105,6 +105,9 @@ class CrashModel:
         Rigid bodies (:mod:`fextorch.explicit.rigid`).
     contacts : list
         Contact interfaces (:mod:`fextorch.explicit.contact`).
+    ams : object, optional
+        Selective mass scaling (:mod:`fextorch.explicit.ams`): ``setup(solver)`` and
+        ``accelerations(solver, fnet, mnet) -> (a, wd)`` replace the lumped-mass division.
     walls : list
         Rigid walls (:mod:`fextorch.explicit.rwall`): kinematic conditions on the half-step
         velocities, applied after the prescribed motions and before the rigid bodies.
@@ -129,6 +132,7 @@ class CrashModel:
     rigid: list = field(default_factory=list)
     contacts: list = field(default_factory=list)
     walls: list = field(default_factory=list)
+    ams: object = None
     prescribed: list = field(default_factory=list)
     loads: list = field(default_factory=list)
     v0: np.ndarray = None
