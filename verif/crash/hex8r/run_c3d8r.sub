@@ -1,0 +1,22 @@
+#!/bin/bash
+# Hex8R verification: Abaqus/Explicit C3D8R cases of verif/crash/hex8r/abaqus_c3d8r.py, 1 core (5 tokens)
+#   qsub -v RUNDIR=$HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r/abaqus \
+#        -o $HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r/abaqus/ \
+#        ~/repos/fextorch/verif/crash/hex8r/run_c3d8r.sub
+#PBS -N hex8r_abq
+#PBS -q guest
+#PBS -l nodes=1:ppn=1,mem=4gb,walltime=01:00:00
+#PBS -j oe
+D=${RUNDIR:-$HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r/abaqus}
+module load abaqus/2023hf7 > /dev/null 2>&1
+for C in ${CASES:-se_shear cant1_relax cant1_enhanced cant1_stiffness cant2_relax cant2_enhanced cant2_stiffness}; do
+  cd $D/$C || continue
+  rm -f $C.odb $C.lck $C.sta $C.msg $C.dat
+  T0=$(date +%s)
+  abaqus job=$C input=$C.inp cpus=1 double=both interactive ask_delete=OFF > abaqus_stdout.log 2>&1
+  EX=$?
+  T1=$(date +%s)
+  [ -f $C.odb ] && abaqus python $D/extract.py $C.odb > extract.log 2>&1
+  { echo "case: $C"; echo "wall_s: $((T1-T0))"; echo "exit_status: $EX"; echo "sta_last: $(tail -2 $C.sta 2>/dev/null | tr '\n' ' ')"; } > run_record.txt
+  rm -f $C.com $C.prt $C.sim $C.mdl $C.stt $C.res $C.abq $C.pac $C.sel $C.023 2>/dev/null
+done
