@@ -485,7 +485,7 @@ def _blocks(lines):
     blocks = []
     cur = None
     for text, fname, ln in lines:
-        if text[:1] in '#$' or text.startswith('Copyright>'):
+        if (text[:1] and text[:1] in '#$') or text.startswith('Copyright>'):
             continue
         if text[:1] == '/' and len(text) > 1 and text[1].isalpha():
             if text.strip().upper() == '/END':

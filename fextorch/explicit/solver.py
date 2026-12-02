@@ -104,11 +104,14 @@ class CrashSolver:
             val = torch.broadcast_to(tt(p.value), (len(nodes), len(dofs))).clone()
             self.presc[nodes[:, None], torch.as_tensor(dofs, device=self.dev)[None, :]] = True
             self._presc.append((nodes, dofs, p.kind, val, p.amplitude))
+        for w in model.walls:
+            w.setup(self)
         for r in model.rigid:
             r.setup(self)
         for c in model.contacts:
             c.setup(self)
         self.E = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0.)
+        self._wk = 0.
         # initial accelerations from the loads at t = 0 (undeformed, stress-free start)
         for ld in model.loads:
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
@@ -193,6 +196,8 @@ class CrashSolver:
         self.v = self.v + dtavg * self.a
         self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
         self._apply_prescribed(self.t, dt)
+        for w in self.model.walls:
+            w.update_velocity(self, dtavg, dt)
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
         du = dt * self.v
@@ -220,6 +225,8 @@ class CrashSolver:
         Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
         a = fnet / msafe[:, None]
         wd = mnet / Isafe[:, None] * self.rot[:, None]
+        for w in self.model.walls:
+            w.update_acceleration(self, a, wd)
         for r in self.model.rigid:
             r.update_acceleration(self, a, wd)
         t1 = self.t + dt
@@ -236,8 +243,10 @@ class CrashSolver:
         self._E_ke(self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd)
         # energies
         dth = dt * self.w
-        self.E['ALLWK'] += float((0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
+        self._wk += float((0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
                                  + (0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
+        # external work: loads, reactions and rigid walls (OpenRadioss counts the wall work there)
+        self.E['ALLWK'] = self._wk + float(sum(w.work for w in self.model.walls))
         self.E['ALLIE'] = float(sum(b.eint.sum() for b in self.model.blocks)) if self.model.blocks else 0.
         self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
             if self.model.blocks else 0.

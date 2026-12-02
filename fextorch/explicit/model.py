@@ -105,6 +105,9 @@ class CrashModel:
         Rigid bodies (:mod:`fextorch.explicit.rigid`).
     contacts : list
         Contact interfaces (:mod:`fextorch.explicit.contact`).
+    walls : list
+        Rigid walls (:mod:`fextorch.explicit.rwall`): kinematic conditions on the half-step
+        velocities, applied after the prescribed motions and before the rigid bodies.
     prescribed : list of Prescribed
         Boundary conditions.
     loads : list of Load
@@ -125,6 +128,7 @@ class CrashModel:
     blocks: list = field(default_factory=list)
     rigid: list = field(default_factory=list)
     contacts: list = field(default_factory=list)
+    walls: list = field(default_factory=list)
     prescribed: list = field(default_factory=list)
     loads: list = field(default_factory=list)
     v0: np.ndarray = None
