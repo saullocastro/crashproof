@@ -26,6 +26,7 @@ from fextorch.build import model_from_deck  # noqa: E402
 from fextorch.batch import concat_models  # noqa: E402
 from fextorch.solver import Solver, voigt_to_sym, rot_from_frame, sym_to_voigt  # noqa: E402
 from fextorch import hex8  # noqa: E402
+from fextorch.fused import FusedSolver  # noqa: E402
 
 
 def user_factory(md, search='compact'):
@@ -86,6 +87,8 @@ def main():
     ap.add_argument('--dt-factor', type=float, default=0.9)
     ap.add_argument('--search', default='compact')
     ap.add_argument('--max-time', type=float, default=None, help='stop at this step time (testing)')
+    ap.add_argument('--fused', action='store_true', help='fused compiled increment (csrc), many increments per call')
+    ap.add_argument('--block-e', type=int, default=64)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     os.makedirs(a.out_dir, exist_ok=True)
@@ -101,7 +104,7 @@ def main():
     M = models[0] if len(models) == 1 else concat_models(models)
     ranges = [(0, len(models[0].conn))] if len(models) == 1 else list(zip(M.offsets[:-1], M.offsets[1:]))
     t0 = time.time()
-    s = Solver(M, device=a.device)
+    s = FusedSolver(M, device=a.device, block_e=a.block_e) if a.fused else Solver(M, device=a.device)
     iscf = np.zeros(s.ne, dtype=bool)
     for g in s.groups:
         if type(g['mat']).__name__ == 'CCF3D':
@@ -145,8 +148,23 @@ def main():
     th, tf = M.T / a.n_hist, M.T / a.n_frames
     nh, nf = 1, 1
     tw = time.time()
+    def run_until(tn):
+        if not a.fused:
+            s.step()
+            return
+        # whole increments of the fixed dt up to the next output time (at least one); the last one ends at T
+        n = max(1, int(np.ceil((tn - s.t) / s.dt * (1 - 1e-9))))
+        nT = int(np.floor((s.T - s.t) / s.dt * (1 + 1e-12)))
+        if n <= nT:
+            s.advance(n)
+        else:
+            if nT > 0:
+                s.advance(nT)
+            if s.t < s.T * (1 - 1e-12):
+                s.step(s.T - s.t)
+
     while s.t < T * (1 - 1e-12):
-        s.step()
+        run_until(min(nh * th, nf * tf, T))
         if s.t >= nh * th * (1 - 1e-9):
             rec_hist()
             nh += 1
@@ -156,6 +174,8 @@ def main():
         if s.t >= nf * tf * (1 - 1e-9):
             rec_frame()
             nf += 1
+    if a.device.startswith('cuda'):
+        torch.cuda.synchronize()
     wall = time.time() - tw
     for k, nm in enumerate(names):
         H = np.array(hist[k])
@@ -170,7 +190,7 @@ def main():
                             theta=np.where(iscf[a0:b0], np.degrees(np.arctan2(mk.orient[:, 1, 0], mk.orient[:, 0, 0])), np.nan).astype(np.float32),
                             **{key: np.array([f[key] for f in fr]) for key in fr[0]})
         json.dump(dict(deck=os.path.abspath(a.decks[k]), device=a.device, batch=len(models), ne=int(s.ne), inc=s.inc,
-                       dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode,
+                       dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode, fused=a.fused,
                        mass_change_pct=100 * (s.mass_total / s.mass_unscaled_total - 1),
                        ms_npz=a.ms_npz[k] if a.ms_npz else None,
                        gpu=torch.cuda.get_device_name() if a.device.startswith('cuda') else None),
