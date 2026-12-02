@@ -1,0 +1,101 @@
+#RADIOSS STARTER
+/BEGIN
+BEND_WARP4
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+BEND_WARP4
+/NODE
+         1                   0                   0                   0
+         2                  10                   0                 0.5
+         3                  10                  10                   0
+         4                   0                  10                 0.5
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/SHELL/1
+shell
+         4         4         0         0         0                             0
+                   0                   0                   0                   0                   0
+         5                             1                   0                   2         2         0
+/PART/1
+part
+         1         1         0
+/SHELL/1
+         1         1         2         3         4
+/GRNOD/NODE/101
+group
+         1         4
+/BCS/1
+bc
+   111 111         0       101
+/FUNCT/1
+f
+                   0                   0
+                0.05                0.01
+                1000                0.01
+/GRNOD/NODE/102
+group
+         2         3
+/IMPVEL/1
+iv
+         1         Z         0         0       102         0         0
+                   1                   1                   0               1e+30
+/TH/NODE/1
+g0
+DX        DY        DZ        
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/2
+g1
+VX        VY        VZ        
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/3
+g2
+VRX       VRY       VRZ       
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/4
+g3
+REACX     REACY     REACZ     
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/5
+g4
+REACXX    REACYY    REACZZ    
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/SHEL/6
+g5
+F1        F2        F12       Q1        Q2        M1        M2        M12       
+         1         0
+/TH/SHEL/7
+g6
+E1        E2        E12       SH1       SH2       K1        K2        K12       
+         1         0
+/TH/SHEL/8
+g7
+IEM       
+         1         0
+/TH/SHEL/9
+g8
+IEB       
+         1         0
+/TH/SHEL/10
+g9
+THIC      
+         1         0
+/END

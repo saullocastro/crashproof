@@ -1,0 +1,14 @@
+membrane IE=6.55e-07 HG=4.10e-07 KE=5.33e-07 u=2.86e-07 w=0.00e+00 N=1.81e-07 M=0.00e+00 IE_end ours/OR = 1.286961e-07 / 1.163725e-07 HG_end 4.464e-12 / 4.648e-12
+free_hourglass IE=2.86e-04 HG=6.64e-05 KE=4.73e-05 u=1.78e-06 w=2.63e-07 N=1.30e-04 M=3.21e-20 IE_end ours/OR = 1.043701e-16 / 1.296287e-16 HG_end 2.092e-06 / 2.219e-06
+free_hourglass_dist IE=4.39e-04 HG=2.79e-05 KE=1.89e-05 u=1.42e-06 w=5.35e-07 N=3.38e-04 M=4.74e-20 IE_end ours/OR = 8.471685e-11 / 7.852193e-11 HG_end 2.417e-06 / 2.415e-06
+bend IE=6.99e-07 HG=4.17e-06 KE=6.24e-07 u=8.28e-07 w=1.29e-06 N=5.12e-04 M=3.06e-07 IE_end ours/OR = 1.061082e-06 / 1.041418e-06 HG_end 3.484e-15 / 3.477e-15
+bend_dist IE=4.48e-07 HG=6.22e-07 KE=3.60e-07 u=7.57e-07 w=5.16e-07 N=7.29e-04 M=3.38e-07 IE_end ours/OR = 9.141121e-07 / 9.029667e-07 HG_end 1.210e-11 / 1.195e-11
+bend_warp1 IE=9.48e-07 HG=4.34e-06 KE=5.89e-06 u=8.28e-07 w=1.22e-05 N=5.22e-04 M=4.45e-07 IE_end ours/OR = 1.061082e-06 / 1.041409e-06 HG_end 3.484e-15 / 3.477e-15
+bend_warp4 IE=6.46e-07 HG=1.63e-06 KE=2.15e-05 u=3.71e-07 w=3.34e-05 N=1.73e-06 M=5.28e-06 IE_end ours/OR = 1.061082e-06 / 1.041416e-06 HG_end 1.468e-11 / 1.374e-11
+twist IE=3.74e-06 HG=5.94e-07 KE=1.35e-07 u=4.30e-07 w=6.42e-07 N=2.91e-02 M=5.66e-21 IE_end ours/OR = 3.604157e-13 / 1.336168e-13 HG_end 8.671e-10 / 8.511e-10
+spin_x IE=3.78e-01 HG=0.00e+00 KE=1.65e-04 u=2.62e-04 w=1.65e-04 N=2.83e-01 M=0.00e+00 IE_end ours/OR = 1.461830e-09 / 3.797811e-12 HG_end 0.000e+00 / 0.000e+00
+spin_xy IE=3.59e-01 HG=9.96e-01 KE=1.32e-05 u=2.03e-04 w=4.60e-05 N=3.08e-01 M=1.13e-17 IE_end ours/OR = 1.461830e-09 / 1.166018e-10 HG_end 6.923e-36 / 1.696e-33
+spin_z IE=4.58e-01 HG=6.36e-01 KE=7.83e-04 u=6.21e-04 w=0.00e+00 N=3.31e-01 M=0.00e+00 IE_end ours/OR = 9.073988e-10 / 7.102434e-10 HG_end 8.754e-33 / 2.863e-32
+plate_impulse IE=7.98e-04 HG=5.25e-04 KE=6.16e-04 u=8.67e-04 w=1.17e+00 N=1.07e+00 M=8.37e-04 IE_end ours/OR = 1.710237e-04 / 5.601599e-04 HG_end 1.671e-06 / 1.700e-06
+plate IE=5.25e-07 HG=6.49e-07 KE=3.28e-06 u=3.93e-07 w=1.33e+00 N=5.75e-03 M=4.70e-07 IE_end ours/OR = 9.578833e-09 / 9.475755e-09 HG_end 2.370e-12 / 2.345e-12
+plate_dist IE=6.18e-07 HG=8.19e-07 KE=4.01e-06 u=4.12e-07 w=2.87e-06 N=4.93e-03 M=4.56e-07 IE_end ours/OR = 8.431495e-09 / 8.401521e-09 HG_end 2.125e-12 / 2.117e-12
