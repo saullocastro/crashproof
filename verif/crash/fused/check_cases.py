@@ -114,9 +114,11 @@ def run_pair(c, n, device='cpu', opts=None):
         fl = dict(res=1e-6 * E, sig=1e-6 * E,
                   hg=1e-6 * E * (1. if qe else float((blk.thk * blk.A0.abs().sqrt()).max())))
         fl['drl'] = 1e-6 * E * float((blk.thk ** 3).max())
+        fl['hgd'] = 1e-6 * E
         st = dict(sig=blk.sig, sv=blk.sv, thk=blk.thk, off=blk.off, tau=blk.tau,
                   hg=blk.hgs if isinstance(blk, ShellQEPH) else blk.hgf,
-                  act=blk.active.double(), drl=blk.mdr)
+                  act=blk.active.double(), drl=blk.mdr,
+                  hgd=blk.hgd if qe else torch.zeros(1, dtype=torch.float64))
         out.append((H, st, k, int((~blk.active).sum())))
     (H0, S0, k0, ne0), (H1, S1, k1, ne1) = out
     d = {kk: rel(H1[kk], H0[kk], fl.get(kk, 0.)) for kk in H0}
@@ -156,6 +158,19 @@ def _variants():
         V[base + '+erosion+drill'] = (base, dict(mat=jc(iplas=1, eps_max=0.004), drilling=1.))
     for nm in DRILL_CASES:
         V[nm + '+drill'] = (nm, dict(drilling=1.))
+    # drilling rotations of Zhu and Zacharia (ShellQEPH drilling_model='zhu')
+    V['qal_plate_impulse+zhu'] = ('qal_plate_impulse_dist', dict(drilling_model='zhu'))
+    V['qal_plate_impulse+erosion+zhu'] = ('qal_plate_impulse', dict(mat=jc(iplas=1, eps_max=0.004),
+                                                                   drilling_model='zhu'))
+    V['q_bend_warp1+zhu'] = ('q_bend_warp1', dict(drilling_model='zhu'))
+    V['qal_plate_impulse+zhu_radioss'] = ('qal_plate_impulse_dist', dict(drilling_model='zhu',
+                                                                      drill_coupling='radioss'))
+    V['q_free_hourglass_dist_wz+zhu_radioss'] = ('q_free_hourglass_dist_wz', dict(drilling_model='zhu',
+                                                                                  drill_coupling='radioss'))
+    for nm in DRILL_CASES:
+        if nm.startswith('q_'):
+            V[nm + '+zhu'] = (nm, dict(drilling_model='zhu'))
+            V[nm + '+zhu_k1'] = (nm, dict(drilling_model='zhu', kdrill=1.))
     return V
 
 
@@ -190,7 +205,7 @@ def main(argv=None):
     if a.variants:
         V = _variants()
         todo += [(nm, ALL[b], o) for nm, (b, o) in V.items() if not a.names or nm in a.names]
-    keys = ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'drl')
+    keys = ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'drl', 'hgd')
     print('%-34s %5s ' % ('case', 'inc') + ' '.join('%8s' % k for k in keys) + '   t_torch t_fused  deleted')
     worst = 0.
     for nm, c, o in todo:

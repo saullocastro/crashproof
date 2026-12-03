@@ -1,11 +1,13 @@
-r"""Gap between :class:`ShellQEPH` (no drilling stiffness, or the drilling penalty of
-Abaqus/Explicit, ``drilling = 1``) and OpenRadioss QEPH with ``Idrill = 1`` on the cases of
+r"""Gap between :class:`ShellQEPH` (no drilling stiffness ``none``, the drilling penalty of
+Abaqus/Explicit ``penalty`` (``drilling = 1``), the drilling rotations of Zhu and Zacharia ``zhu``
+(``drilling_model = 'zhu'``, ``drill_coupling`` 'radioss', or 'none' for ``zhu_none``)) and OpenRadioss QEPH with ``Idrill = 1`` on the cases of
 D118 (:mod:`drill`): ``max |ours - OR| / max |OR|`` over the run of the internal energy, the
 displacements of the saved nodes and, for the tube, the axial force; mean force of the tube
 for u > 2 mm. The OpenRadioss runs are those of :mod:`drill` (``runs/<name>_drill1`` and
 ``runs/<name>``); ours run with the compiled block (:mod:`fextorch.explicit.fused_shell`).
 
-Usage: ``python drill_gap.py qal_plate_impulse qal_bend_dist q_plate_dist q_free_hourglass ...``
+Usage: ``python drill_gap.py qal_plate_impulse qal_bend_dist q_plate_dist q_free_hourglass ...
+[variants=none,zhu]``
 """
 import os
 import sys
@@ -22,9 +24,14 @@ import check_cases  # noqa: E402
 from fextorch.explicit.solver import CrashSolver  # noqa: E402
 
 
-def ours(name, drilling):
+FUSED = os.environ.get('DRILL_GAP_TORCH') is None
+VARIANTS = {'none': {}, 'penalty': dict(drilling=1.), 'zhu': dict(drilling_model='zhu', drill_coupling='radioss'),
+            'zhu_none': dict(drilling_model='zhu')}
+
+
+def ours(name, opts):
     c = CASES[name]
-    m, blk = check_cases.build(c, True, dict(drilling=drilling))
+    m, blk = check_cases.build(c, FUSED, dict(opts))
     s = CrashSolver(m)
     H = dict(time=[s.t], IE=[0.], u=[s.u.clone()], rf=[s.rf.clone()])
     while s.t < m.T * (1 - 1e-12):
@@ -39,7 +46,7 @@ def ours(name, drilling):
     return {k: np.array(v) if k in ('time', 'IE') else torch.stack(v).numpy() for k, v in H.items()}, blk
 
 
-def gap(name):
+def gap(name, variants=('none', 'penalty', 'zhu')):
     c = CASES[name]
     d1, nodes = _load(name + '_drill1', c)
     d0, _ = _load(name, c)
@@ -57,8 +64,8 @@ def gap(name):
         u = -np.mean([d1['N%d.DZ' % n] for n in nodes], 0)
         k = 0.5 * (u[1:] + u[:-1]) > 2.
         out['OR Idrill0'].update(F=rel(F0, F1), Fmean=F0[k].mean() / F1[k].mean() - 1.)
-    for drl in (0., 1.):
-        o, blk = ours(name, drl)
+    for lab in variants:
+        o, blk = ours(name, VARIANTS[lab])
         ip = lambda y: np.interp(t, o['time'], y)
         U = np.array([[ip(o['u'][:, n, k]) for k in range(3)] for n in nodes])
         r = dict(IE=rel(ip(o['IE']), d1['INTERNAL ENERGY']), u=rel(U, U1),
@@ -70,7 +77,7 @@ def gap(name):
             imp = np.concatenate(([0.], np.cumsum(0.5 * (rz[1:] + rz[:-1]) * np.diff(tt))))
             F = np.diff(np.interp(t, tt, imp)) / np.diff(t)
             r.update(F=rel(F, F1), Fmean=F[k].mean() / F1[k].mean() - 1.)
-        out['ours drilling=%g' % drl] = r
+        out['ours ' + lab] = r
     for kk, r in out.items():
         print('%-22s %-12s' % (name, kk), ' '.join('%s=%.2e' % (a, b) for a, b in r.items()), flush=True)
     return out
@@ -78,5 +85,7 @@ def gap(name):
 
 if __name__ == '__main__':
     torch.set_num_threads(1)
-    for n in sys.argv[1:]:
-        gap(n)
+    args = sys.argv[1:]
+    var = [a.split('=')[1].split(',') for a in args if a.startswith('variants=')]
+    for n in [a for a in args if not a.startswith('variants=')]:
+        gap(n, *var)

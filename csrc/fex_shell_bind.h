@@ -14,15 +14,15 @@
 namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
-constexpr int NPARAM = 38 + 3 * MAXN;
-constexpr int NELEM_T = 22;
+constexpr int NPARAM = 40 + 3 * MAXN;
+constexpr int NELEM_T = 23;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
 //   10 hm 11 hf 12 hr 13 kshear 14 dn 15 dm 16 wave 17 dtdamp
 //   18 type 19 E 20 nu 21 rho 22 G 23 A11 24 a 25 b 26 n 27 eps_max 28 sig_max 29 c
 //   30 eps_dot0 31 icc 32 vp 33 iplas 34 rmap 35 maxit 36 tol
-//   37.. zeta (MAXN), wN (MAXN), wM (MAXN)   37 + 3 MAXN drill
+//   37.. zeta (MAXN), wN (MAXN), wM (MAXN)   37 + 3 MAXN drill   38 + 3 MAXN zhu   39 + 3 MAXN kdrill
 inline ShellParams make_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
@@ -39,6 +39,8 @@ inline ShellParams make_params(const std::vector<double>& p) {
         P.zeta[k] = p[37 + k]; P.wN[k] = p[37 + MAXN + k]; P.wM[k] = p[37 + 2 * MAXN + k];
     }
     P.drill = p[37 + 3 * MAXN];
+    P.zhu = (int)p[38 + 3 * MAXN];
+    P.kdrill = p[39 + 3 * MAXN];
     TORCH_CHECK(P.N >= 1 && P.N <= MAXN, "fex_shell: N out of range");
     TORCH_CHECK(P.nsv <= MAXSV, "fex_shell: too many state variables");
     return P;
@@ -50,7 +52,7 @@ inline ShellParams make_params(const std::vector<double>& p) {
 //          4 thk  5 sig  6 sv  7 off                               float64
 //          8 active                                                bool
 //          9 tau 10 Nres 11 Mres 12 Qres 13 hg 14 eint 15 ehg 16 edis 17 estab 18 fe 19 dte
-//          20 mdr 21 edrill                                        float64
+//          20 mdr 21 edrill 22 hgd                                 float64
 //   p     settings vector (make_params)
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
@@ -70,6 +72,7 @@ struct ShellBlockBase {
         A.ehg = T[15].data_ptr<double>(); A.edis = T[16].data_ptr<double>(); A.estab = T[17].data_ptr<double>();
         A.fe = T[18].data_ptr<double>(); A.dte = T[19].data_ptr<double>();
         A.mdr = T[20].data_ptr<double>(); A.edrill = T[21].data_ptr<double>();
+        A.hgd = T[22].data_ptr<double>();
         TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");
     }
     // nodes: pointers to the solver node tensors of this call

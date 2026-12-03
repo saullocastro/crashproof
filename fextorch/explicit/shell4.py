@@ -873,6 +873,12 @@ class Shell4:
 # ---------------------------------------------------------------------------------------------
 _D13 = (1., 0., -1., 0.)
 _D24 = (0., 1., 0., -1.)
+# natural coordinates of the nodes and, for the Allman functions of Zhu and Zacharia (1996),
+# Eq. (12), the neighbour on the same edge xi = xi_I (J) and on the edge eta = eta_I (L)
+_XI = (-1., 1., 1., -1.)
+_ET = (-1., -1., 1., 1.)
+_JN = (3, 2, 1, 0)
+_LN = (1, 0, 3, 2)
 
 
 class ShellQEPH(Shell4):
@@ -907,10 +913,22 @@ class ShellQEPH(Shell4):
     wave_speed : float, optional
         Wave speed `c` of the time step, default `\sqrt{E/\rho}`.
     idrill : int
-        ``Idrill`` of OpenRadioss; only 0 is implemented (see Notes, Limits).
+        ``Idrill`` of OpenRadioss: 1 selects ``drilling_model = 'zhu'``. Default 0.
     drilling : float
         Factor of the drilling penalty of Abaqus/Explicit (see :class:`Shell4`), default 0;
         not the ``Idrill = 1`` formulation of OpenRadioss.
+    drilling_model : {None, 'zhu'}
+        ``'zhu'``: drilling rotations of Zhu and Zacharia (1996), the formulation of
+        ``Idrill = 1`` of OpenRadioss (see Notes, drilling). Default ``None`` (no drilling
+        stiffness, unless ``drilling > 0``).
+    kdrill : float
+        Factor `k` of the drilling modulus `\gamma = kG` of ``drilling_model = 'zhu'``.
+        Default 1e-3 (the value of OpenRadioss; the paper uses 1).
+    drill_coupling : {'none', 'radioss'}
+        Drilling rotations in the constant membrane strains (``drilling_model = 'zhu'``):
+        ``'none'`` (default; passes the membrane patch test) or ``'radioss'``, minus the mean
+        of their linear Allman field over the element, as OpenRadioss does (differs only for
+        elements that are not parallelograms; see Notes, drilling).
 
     Attributes
     ----------
@@ -926,6 +944,13 @@ class ShellQEPH(Shell4):
         Elastic energy of the hourglass stresses.
     hgs : (ne, 12) tensor
         Hourglass stresses (see Notes).
+    hgd : (ne, 7) tensor
+        ``drilling_model = 'zhu'``: in-plane shear hourglass stresses (`\xi`, `\eta`),
+        drilling stresses of the hourglass (`\xi`, `\eta`), constant drilling stress,
+        twisting hourglass stresses (`\xi`, `\eta`); zero otherwise.
+    edrill : (ne,) tensor
+        Energy of the drilling stresses (``drilling_model = 'zhu'``; part of ``estab``) or of
+        the drilling penalty (``drilling > 0``).
     sig, sv, tau, Nres, Mres, Qres, thk, off, active, edis
         As in :class:`Shell4`; ``Nres`` includes the membrane damping.
 
@@ -1057,22 +1082,41 @@ class ShellQEPH(Shell4):
     current geometry at every increment (:meth:`stable_dt_current`).
 
     Erosion and the points through the thickness as in :class:`Shell4`. Limits: no offset.
-    The ``Idrill = 1`` option of OpenRadioss for this element is not reproduced: the Radioss
-    Theory Manual only cites Zhu and Zacharia (1996) (drilling rotations interpolated with the
-    Allman functions in a Hughes-Brezzi formulation, one-point quadrature), whose text could
-    not be obtained (closed access), and the AGPL source is not translated. On single elements
-    it couples the drilling rotations to the membrane hourglass mode (no coupling to the
-    constant strains, a weak penalty on the mean rotation) and it does not change the time step
-    (``verif/crash/shell4/drill_element.py``, ``drill_bench.py``; Tom's tube: same starter and
-    engine time step with ``Idrill`` 0 and 1). Its effect, measured with OpenRadioss alone
-    (``verif/crash/shell4/drill.py``, ``Idrill`` 1 against 0): square tube in axial
-    compression, internal energy 1.7e-3, force history 5.9e-3, mean force +0.19 %, peak force
-    +0.06 %; plastic plate impulse 3 %, distorted plastic cantilever element 6 %, elastic
-    distorted plate 5 %; in-plane rotation, membrane and twist: internal energy below 1e-5;
-    free hourglass oscillations of a single element 70-80 %. It is more accurate than this
-    block without it on in-plane benchmarks (``drill_bench.py``: MacNeal-Harder parallelogram
-    mesh, in-plane shear 0.0601 against 0.0073, exact 0.1081; Cook's membrane 2 x 2: 19.37
-    against 14.51, reference 25.17; Raasch hook 5 x 36: 5.05 against 6.36, reference 5.02).
+
+    **Drilling** (``drilling_model = 'zhu'``, ``Idrill = 1`` of OpenRadioss; Zhu and Zacharia
+    1996, equation numbers (Z.n); full specification in ``doc/source/explicit_qeph_drilling.rst``).
+    The in-plane velocity gets the Allman terms of the nodal drilling rates `\omega_{zI}`
+    (Z.9, Z.11, Z.12) and the drilling strain rate is `\dot d = \tfrac12(\partial_x v_y -
+    \partial_y v_x) - N_I\omega_{zI}` (Z.23, Z.76) with the stress `\gamma\dot d`, `\gamma =
+    kG` (Z.15, Z.20; ``kdrill``). The derivatives of the Allman functions are expanded to first
+    order in `\xi, \eta` with the Jacobian matrix linear and its determinant at the centre
+    (Z.63-Z.66). Added to the rates of QEPH (:meth:`_zhu_bmatrix`): the Allman parts of the
+    membrane hourglass strains (`\omega_z` columns of Z.68b, c, added to `\boldsymbol h^x q_1`,
+    `\boldsymbol h^y q_2`), the in-plane shear hourglass (shear rows of Z.68b, c: translations
+    and Allman terms), the twisting hourglass (shear rows of Z.68e, f), the constant and linear
+    drilling rates (Z.77a-c). The centre values of the drilling terms of the constant membrane
+    strains (Z.68a) are left out (they make the alternating drilling mode plus a uniform
+    stretch a mechanism of the element); with ``drill_coupling = 'radioss'`` the constant
+    membrane strain rates get instead `-(J_1 \boldsymbol N^\xi + J_2 \boldsymbol N^\eta)/(3J_0)`
+    (minus the mean of the linear Allman field over the element, `J = J_0 + J_1\xi +
+    J_2\eta`; zero for a parallelogram), the convention of OpenRadioss, which leaves drilling
+    moments at the interior nodes of an irregular patch under a uniform stress (the default
+    passes that patch test). Stresses (:attr:`hgd`) by increments: shear and twist
+    `G`, scaled in plasticity by `1 - e_1` as the membrane hourglass stresses (the mid-surface
+    tangent of Z.85), drilling `kG`; generalised forces with `\int\xi^2 dA = A/3` (Z.93):
+    `t\tfrac A3`, `\tfrac{t^3}{12}\tfrac A3` (twist), `tA` (constant drilling). No damping of the
+    new terms; the time step is unchanged. Warped elements: only the rigid rotations are
+    projected out (Z.48-Z.51) and the nodal rotations are mapped by (Z.46) (:meth:`_zhu_P`).
+    Conventions settled by black-box measurements of OpenRadioss latest-20260615 (single-element
+    stiffness, ``verif/crash/shell4/drill_zhu_probe.py``, and the cases of ``drill_gap.py``; the
+    OpenRadioss source was not read): no centre coupling to the constant strains but the mean
+    term above (``'radioss'``), `k = 10^{-3}`, shear and twisting hourglass restored, no
+    damping, the time step;
+    the scaling `1 - e_1` was chosen as the closest of the candidates on the plastic cases. The added
+    stiffness equals that of OpenRadioss to 2e-5 (square, rectangle, parallelogram, distorted
+    quadrilateral with ``'radioss'``). The alternating drilling mode of a parallelogram has no stiffness (one
+    zero-energy mode beyond the rigid ones, as in OpenRadioss).
+
     The drilling penalty of Abaqus/Explicit (``drilling``, see :class:`Shell4`) is available
     here too but is not that option: it stiffens the in-plane bending of this element
     (MacNeal-Harder, regular mesh: 0.0402 against 0.0977 without) and changes the tube far more
@@ -1099,7 +1143,8 @@ class ShellQEPH(Shell4):
     """
 
     def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
-                 ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.):
+                 ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.,
+                 drilling_model=None, kdrill=1e-3, drill_coupling='none'):
         super().__init__(conn, t, material, N=N, ishell=1, hm=0., hf=0., hr=0.,
                          shear_factor=shear_factor, ithick=ithick, frame='bisector',
                          rotation_correction='none', wave_speed=wave_speed, drilling=drilling)
@@ -1107,9 +1152,23 @@ class ShellQEPH(Shell4):
         self.dm = float(dm)
         self.dt_damping = max(self.dn, self.dm)
         self.projection = bool(projection)
-        if idrill not in (0,):
-            raise NotImplementedError('idrill = 1 not implemented')
+        if idrill not in (0, 1):
+            raise ValueError('idrill must be 0 or 1')
         self.idrill = int(idrill)
+        if drilling_model in (None, 'none'):
+            drilling_model = 'zhu' if self.idrill == 1 else None
+        if drilling_model not in (None, 'zhu'):
+            raise ValueError("drilling_model must be None or 'zhu'")
+        self.drilling_model = drilling_model
+        self.zhu = drilling_model == 'zhu'
+        if self.zhu and self.drilling > 0.:
+            raise ValueError("drilling (the Abaqus penalty) and drilling_model='zhu' exclude each other")
+        self.kdrill = float(kdrill)
+        if self.kdrill < 0.:
+            raise ValueError('kdrill must be >= 0')
+        if drill_coupling not in ('none', 'radioss'):
+            raise ValueError("drill_coupling must be 'none' or 'radioss'")
+        self.drill_coupling = drill_coupling
 
     def setup(self, solver):
         super().setup(solver)
@@ -1117,6 +1176,10 @@ class ShellQEPH(Shell4):
             self.kshear = 0.
         self.hgs = torch.zeros(self.ne, 12, dtype=self.dtype, device=self.dev)
         self.estab = torch.zeros(self.ne, dtype=self.dtype, device=self.dev)
+        # Zhu-Zacharia drilling: in-plane shear hourglass stresses (xi, eta), drilling stresses
+        # of the hourglass (xi, eta) and constant part, twisting (bending shear) hourglass
+        # stresses (xi, eta)
+        self.hgd = torch.zeros(self.ne, 7, dtype=self.dtype, device=self.dev)
         dt = self.dtype
         self._d13 = torch.tensor(_D13, dtype=dt, device=self.dev)
         self._d24 = torch.tensor(_D24, dtype=dt, device=self.dev)
@@ -1246,6 +1309,106 @@ class ShellQEPH(Shell4):
         B[:, 13, :, 4] = -4. * (MX34 * (d13 - d24) - MX13 * one)
         return B
 
+    def _zhu_bmatrix(self, g):
+        r"""Operator from the local nodal velocities (ne, 4, 6) to the nine rates of the drilling
+        formulation of Zhu and Zacharia (1996) (``drilling_model = 'zhu'``; see the Notes):
+        the Allman parts of the membrane hourglass strains (``0:2`` added to the coefficients
+        `\boldsymbol h^x q_1` of `\varepsilon_{xx}`, ``2:4`` to `\boldsymbol h^y q_2` of
+        `\varepsilon_{yy}`), the in-plane shear hourglass rates `\dot s_\xi, \dot s_\eta`
+        (``4:6``) and the drilling rates `\dot d_0, \dot d_\xi, \dot d_\eta` (``6:9``)"""
+        ne, dtp, dev = self.ne, self.dtype, self.dev
+        xl, yl, A, Z1 = g['xl'], g['yl'], g['A'], g['Z1']
+        XI = xl.new_tensor(_XI)[None, :]
+        ET = xl.new_tensor(_ET)[None, :]
+        Hm = self.Gam[None, :]
+        col = lambda v: v[:, None]
+        sm = lambda a, b: (a * b).sum(1)
+        J0 = col(A / 4.)
+        # Jacobian of the bilinear map, linear in xi and eta: x_xi = (sxx + eta shx), etc.
+        sxx, sex, shx = sm(XI, xl) / 4., sm(ET, xl) / 4., sm(Hm, xl) / 4.
+        sxy, sey, shy = sm(XI, yl) / 4., sm(ET, yl) / 4., sm(Hm, yl) / 4.
+        z0 = torch.zeros_like(sxx)
+        # J^-1 = [[y_eta, -y_xi], [-x_eta, x_xi]] / J, Eq. (60), (const, xi, eta) coefficients
+        jxix = torch.stack((sey, shy, z0), 1)[..., None] / J0[..., None]
+        jetx = -torch.stack((sxy, z0, shy), 1)[..., None] / J0[..., None]
+        jxiy = -torch.stack((sex, shx, z0), 1)[..., None] / J0[..., None]
+        jety = torch.stack((sxx, z0, shx), 1)[..., None] / J0[..., None]
+
+        def mul(a, b):      # product of two linear fields, second-order terms dropped
+            return torch.stack((a[:, 0] * b[:, 0], a[:, 0] * b[:, 1] + a[:, 1] * b[:, 0],
+                                a[:, 0] * b[:, 2] + a[:, 2] * b[:, 0]), 1)
+
+        JN, LN = list(_JN), list(_LN)
+        der = {}
+        # Allman functions, Eq. (11): N_xI from y_IJ, y_IL, N_yI from -x_IJ, -x_IL
+        for comp, cIJ, cIL in (('x', yl - yl[:, JN], yl - yl[:, LN]),
+                               ('y', -(xl - xl[:, JN]), -(xl - xl[:, LN]))):
+            zz = torch.zeros_like(cIJ)
+            Nxi = torch.stack((cIJ * XI, -2. * cIL, zz), 1) / 16.     # Eq. (63a, c)
+            Net = torch.stack((cIL * ET, zz, -2. * cIJ), 1) / 16.     # Eq. (63b, d)
+            der[comp + 'x'] = mul(jxix, Nxi) + mul(jetx, Net)         # Eq. (64)-(66)
+            der[comp + 'y'] = mul(jxiy, Nxi) + mul(jety, Net)
+        Nxx, Nxy, Nyx, Nyy = der['xx'], der['xy'], der['yx'], der['yy']
+        # derivatives of xi * eta, Eq. (58): b_x,xi ...
+        bxxi, bxet = col(-sm(XI, yl) / A), col(sm(ET, yl) / A)
+        byxi, byet = col(sm(XI, xl) / A), col(-sm(ET, xl) / A)
+        bx, by = g['bx'], g['by']
+        gam = 0.25 * Hm - col(g['MX13']) * bx - col(g['MY13']) * by
+        Zb = col(Z1)
+        B = torch.zeros(ne, 11, 4, 6, dtype=dtp, device=dev)
+        # Allman parts of the normal hourglass strains, QEPH coefficient order (eta, -xi)
+        B[:, 0, :, 5] = Nxx[:, 2]
+        B[:, 1, :, 5] = -Nxx[:, 1]
+        B[:, 2, :, 5] = -Nyy[:, 2]
+        B[:, 3, :, 5] = Nyy[:, 1]
+        # in-plane shear hourglass, Eq. (68b, c), with q1, q2 of the warped element
+        for r, (cy, cx, k) in enumerate(((byxi, bxxi, 1), (byet, bxet, 2))):
+            B[:, 4 + r, :, 0] = cy * gam
+            B[:, 4 + r, :, 1] = cx * gam
+            B[:, 4 + r, :, 2] = Zb * (cy * bx + cx * by)
+            B[:, 4 + r, :, 5] = Nyx[:, k] + Nxy[:, k]
+        # drilling strain rates, Eq. (76)-(77)
+        B[:, 6, :, 0] = -0.5 * by
+        B[:, 6, :, 1] = 0.5 * bx
+        B[:, 6, :, 5] = 0.5 * (Nyx[:, 0] - Nxy[:, 0]) - 0.25
+        for r, (cy, cx, k, nat) in enumerate(((byxi, bxxi, 1, XI), (byet, bxet, 2, ET))):
+            B[:, 7 + r, :, 0] = -0.5 * cy * gam
+            B[:, 7 + r, :, 1] = 0.5 * cx * gam
+            B[:, 7 + r, :, 5] = 0.5 * (Nyx[:, k] - Nxy[:, k]) - 0.25 * nat
+        # twisting hourglass (shear row of the bending hourglass, Eq. (68e, f)), with q3 = gam . wy
+        # and q4 = -gam . wx
+        for r, (cy, cx) in enumerate(((byxi, bxxi), (byet, bxet))):
+            B[:, 9 + r, :, 4] = cy * gam
+            B[:, 9 + r, :, 3] = -cx * gam
+        # constant membrane strain rates of the drilling rotations: minus the mean of their
+        # linear (hourglass) field over the element, -(J1 N_xi + J2 N_eta) / (3 J0) with
+        # J = J0 + J1 xi + J2 eta (zero for a parallelogram; see the Notes)
+        J1 = col(sxx * shy - shx * sxy)
+        J2 = col(shx * sey - sex * shy)
+        c3 = -1. / (3. * J0)
+        Bc = torch.stack((c3 * (J1 * Nxx[:, 1] + J2 * Nxx[:, 2]), c3 * (J1 * Nyy[:, 1] + J2 * Nyy[:, 2]),
+                          c3 * (J1 * (Nyx[:, 1] + Nxy[:, 1]) + J2 * (Nyx[:, 2] + Nxy[:, 2]))), 1)
+        return B, Bc
+
+    def _zhu_normals(self, g):
+        r"""Pseudo-normals `\hat{\boldsymbol n}_I` (ne, 4, 3) of a warped element at its nodes,
+        local axes (Zhu and Zacharia 1996, Section 4.1)"""
+        p = torch.stack((g['xl'], g['yl'], g['Z1'][:, None] * self.Gam[None, :]), 2)
+        nxt, prv = [1, 2, 3, 0], [3, 0, 1, 2]
+        nI = torch.cross(p[:, nxt] - p, p[:, prv] - p, dim=2)
+        return nI / nI.norm(dim=2, keepdim=True)
+
+    @staticmethod
+    def _zhu_P(nI, w, transpose=False):
+        r"""Drilling projection of Zhu and Zacharia (1996), Eq. (46), applied to the nodal
+        rotations ``w`` (ne, 4, 3), or its transpose to the nodal moments"""
+        if not transpose:
+            wn = (w * nI).sum(2, keepdim=True)
+            out = w - wn * nI
+            return torch.cat((out[..., 0:2], wn), 2)
+        mt = torch.cat((w[..., 0:2], torch.zeros_like(w[..., 2:3])), 2)
+        return mt - (w[..., 0:2] * nI[..., 0:2]).sum(2, keepdim=True) * nI + w[..., 2:3] * nI
+
     def _rigid_basis(self, g):
         r"""Rigid rotations and nodal drilling rotations (ne, 4, 6, 7) of a warped element"""
         xl, yl = g['xl'], g['yl']
@@ -1265,10 +1428,11 @@ class ShellQEPH(Shell4):
 
     def _project(self, W, x, mask):
         r"""Remove from ``x`` (ne, 4, 6) its least-squares components on the columns of ``W``"""
-        Wf = W.reshape(self.ne, 24, 7)
+        k = W.shape[-1]
+        Wf = W.reshape(self.ne, 24, k)
         xf = x.reshape(self.ne, 24)
         G = torch.einsum('eik,eil->ekl', Wf, Wf)
-        G = torch.where(mask[:, None, None], G, torch.eye(7, dtype=G.dtype, device=G.device))
+        G = torch.where(mask[:, None, None], G, torch.eye(k, dtype=G.dtype, device=G.device))
         a = torch.linalg.solve(G, torch.einsum('eik,ei->ek', Wf, xf)[..., None])[..., 0]
         a = a * mask[:, None]
         return (xf - torch.einsum('eik,ek->ei', Wf, a)).reshape(self.ne, 4, 6)
@@ -1343,8 +1507,20 @@ class ShellQEPH(Shell4):
         proj = self.projection and bool(warped.any())
         if proj:
             W = self._rigid_basis(g)
-            x = self._project(W, x, warped)
+            if self.zhu:
+                # rigid rotations removed, nodal drilling rotations kept (Eq. (46), (48)-(51))
+                W = W[..., 0:3]
+                x = self._project(W, x, warped)
+                nI = self._zhu_normals(g)
+                wm = warped[:, None, None]
+                x = torch.cat((x[..., 0:3], torch.where(wm, self._zhu_P(nI, x[..., 3:6]), x[..., 3:6])), 2)
+            else:
+                x = self._project(W, x, warped)
         B = self._bmatrix(g)
+        if self.zhu:
+            Bz, Bc = self._zhu_bmatrix(g)
+            if self.drill_coupling == 'radioss':
+                B[:, 0:3, :, 5] = Bc
         r = torch.einsum('ekin,ein->ek', B, x)
         de, dk, dg = r[:, 0:3] * dt, r[:, 3:6] * dt, r[:, 6:8] * dt
         self._xe_cur = xe                          # for the time-step length of size-regularised failure
@@ -1354,10 +1530,19 @@ class ShellQEPH(Shell4):
         F[:, 0:3] = A[:, None] * Nn
         F[:, 3:6] = A[:, None] * Mn
         F[:, 6:8] = A[:, None] * Qn
-        F[:, 8:14] = self._hourglass_qeph(g, r[:, 8:14] * act[:, None], dt, Nn, Mn)
+        if self.zhu:
+            rz = torch.einsum('ekin,ein->ek', Bz, x) * act[:, None]
+            F[:, 8:14], Fz = self._hourglass_qeph(g, r[:, 8:14] * act[:, None], dt, Nn, Mn, rz)
+        else:
+            F[:, 8:14] = self._hourglass_qeph(g, r[:, 8:14] * act[:, None], dt, Nn, Mn)
         F = F * act[:, None]
         fl = torch.einsum('ekin,ek->ein', B, F)
+        if self.zhu:
+            fl = fl + torch.einsum('ekin,ek->ein', Bz, Fz * act[:, None])
         if proj:
+            if self.zhu:
+                fl = torch.cat((fl[..., 0:3], torch.where(wm, self._zhu_P(nI, fl[..., 3:6], True),
+                                                          fl[..., 3:6])), 2)
             fl = self._project(W, fl, warped)
         if self.drilling > 0.:
             # the velocities of the increment, not rotated back (exact spin of a linear field)
@@ -1369,9 +1554,11 @@ class ShellQEPH(Shell4):
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
 
-    def _hourglass_qeph(self, g, q, dt, Nn, Mn):
+    def _hourglass_qeph(self, g, q, dt, Nn, Mn, rz=None):
         r"""Update of the hourglass stresses and the generalised hourglass forces (ne, 6)
-        conjugate to the hourglass rates ``q`` (ne, 6); energies"""
+        conjugate to the hourglass rates ``q`` (ne, 6); energies. With the rates ``rz`` (ne, 9)
+        of :meth:`_zhu_bmatrix` (``drilling_model = 'zhu'``) also the forces (ne, 9) conjugate
+        to them."""
         mat = self.material
         E, nu, rho = mat.E, mat.nu, mat.rho
         A11 = E / (1. - nu * nu)
@@ -1399,16 +1586,36 @@ class ShellQEPH(Shell4):
                        + t3 * (of1 * dq[:, 2] - of2 * dq[:, 3]))
         esx = o1 * dq[:, 0] + o2 * dq[:, 1]
         emx = of1 * dq[:, 2] - of2 * dq[:, 3]
+        zhu = rz is not None
+        if zhu:
+            dz = rz * dt
+            Sd = self.hgd
+            Fz_old = self._zhu_gen(S, Sd, A, t, off, t3)
+            ez_old = 0.5 * (Fz_old * dz).sum(1)
+            e_old = e_old + ez_old
+            # power of the old stresses on the Zhu rates in the unloading tests of the scaling
+            esx = esx + off * A3 * (dot(S[:, 0:2], dz[:, 0:2]) + dot(S[:, 2:4], dz[:, 2:4])
+                                    + dot(Sd[:, 0:2], dz[:, 4:6]))
+            emx = emx + off * A3 * dot(Sd[:, 5:7], dz[:, 9:11])
+            ex = hx * dq[:, 0:1] + dz[:, 0:2]
+            ey = hy * dq[:, 1:2] + dz[:, 2:4]
+        else:
+            ex = hx * dq[:, 0:1]
+            ey = hy * dq[:, 1:2]
         # elastic increments of the hourglass stresses
         D = torch.zeros_like(S)
-        D[:, 0:2] = A11 * hx * dq[:, 0:1] - A12 * hy * dq[:, 1:2]
-        D[:, 2:4] = A11 * hy * dq[:, 1:2] - A12 * hx * dq[:, 0:1]
+        D[:, 0:2] = A11 * ex - A12 * ey
+        D[:, 2:4] = A11 * ey - A12 * ex
         D[:, 4:6] = A11 * hx * dq[:, 2:3] - A12 * hy * dq[:, 3:4]
         D[:, 6:8] = A11 * hy * dq[:, 3:4] - A12 * hx * dq[:, 2:3]
         c2 = G * k / 64.
         D[:, 8:10] = c2 * he * dq[:, 4:5]
         D[:, 10:12] = c2 * hk * dq[:, 5:6]
         S = S + D
+        if zhu:
+            Dd = torch.cat((G * dz[:, 4:6], self.kdrill * G * dz[:, 7:9], self.kdrill * G * dz[:, 6:7],
+                            G * dz[:, 9:11]), 1)
+            Sd = Sd + Dd
         pf = self._plastic_factors()
         if pf is not None:
             fac1, fac2, sigy = pf
@@ -1436,7 +1643,14 @@ class ShellQEPH(Shell4):
             eh2 = torch.where(emx < 0, torch.zeros_like(eh2), eh2) * red
             S = torch.cat((S[:, 0:4] - eh1[:, None] * D[:, 0:4], S[:, 4:8] - eh2[:, None] * D[:, 4:8],
                            S[:, 8:12]), 1)
+            if zhu:
+                # the tangent C(0) of Eq. (85) for the shear and twisting hourglass stresses:
+                # their increments are scaled as those of the membrane hourglass stresses
+                rm = eh1[:, None]
+                Sd = torch.cat((Sd[:, 0:2] - rm * Dd[:, 0:2], Sd[:, 2:5], Sd[:, 5:7] - rm * Dd[:, 5:7]), 1)
         self.hgs = S
+        if zhu:
+            self.hgd = Sd
         n1, n2, nf1, nf2, nc5, nc6 = gen(S)
         # hourglass damping
         hvl = self.dn * torch.sqrt(rho * A) * off
@@ -1455,8 +1669,28 @@ class ShellQEPH(Shell4):
                        + t3 * (nf1 * dq[:, 2] - nf2 * dq[:, 3]))
         e_vis = t * (v1 * dq[:, 0] + v2 * dq[:, 1]) + t3 * (vf1 * dq[:, 2] - vf2 * dq[:, 3]) \
             + 0.25 * (vc5 * dq[:, 4] + vc6 * dq[:, 5])
+        if zhu:
+            Fz = self._zhu_gen(S, Sd, A, t, off, t3)
+            ez_new = 0.5 * (Fz * dz).sum(1)
+            e_new = e_new + ez_new
+            # energy of the drilling stresses (part of estab)
+            Fd_old, Fd_new = Fz_old[:, 6:9], Fz[:, 6:9]
+            self.edrill = self.edrill + 0.5 * ((Fd_old + Fd_new) * dz[:, 6:9]).sum(1)
         self.estab = self.estab + e_old + e_new
         self.ehg = self.ehg + e_vis
         self.eint = self.eint + e_old + e_new + e_vis
-        return torch.stack((t * (n1 + v1), t * (n2 + v2), t3 * (nf1 + vf1), -t3 * (nf2 + vf2),
-                            0.25 * (nc5 + vc5), 0.25 * (nc6 + vc6)), 1)
+        Fq = torch.stack((t * (n1 + v1), t * (n2 + v2), t3 * (nf1 + vf1), -t3 * (nf2 + vf2),
+                          0.25 * (nc5 + vc5), 0.25 * (nc6 + vc6)), 1)
+        if zhu:
+            return Fq, Fz
+        return Fq
+
+    @staticmethod
+    def _zhu_gen(S, Sd, A, t, off, t3):
+        r"""Generalised forces (ne, 11) conjugate to the rates of :meth:`_zhu_bmatrix`: `t\tfrac A3`
+        times the membrane hourglass stresses (Allman parts), the shear hourglass stresses and
+        the drilling stresses of the hourglass, `tA` times the constant drilling stress,
+        `\tfrac{t^3}{12}\tfrac A3` times the twisting hourglass stresses"""
+        a3 = (off * t * A / 3.)[:, None]
+        return torch.cat((a3 * S[:, 0:4], a3 * Sd[:, 0:2], (off * t * A)[:, None] * Sd[:, 4:5],
+                          a3 * Sd[:, 2:4], (off * t3 * A / 3.)[:, None] * Sd[:, 5:7]), 1)

@@ -93,6 +93,7 @@ General explicit solver
 
     explicit_overview.rst
     explicit_elements.rst
+    explicit_qeph_drilling.rst
     explicit_materials.rst
     explicit_constraints_contact.rst
     explicit_mass_scaling.rst

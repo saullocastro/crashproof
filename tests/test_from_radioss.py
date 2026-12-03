@@ -455,9 +455,10 @@ def test_noda_cst_contact_mass(tmp_path):
 
 @pytest.mark.parametrize('ishell', [24, 1])
 def test_idrill_mapping(tmp_path, ishell):
-    """Idrill = 1: not reproduced for QEPH (an error with strict, unless drilling= is given,
-    which maps it to the Abaqus/Explicit drilling penalty with a note); ignored for Ishell 1
-    and 4 with a note, as OpenRadioss does (its starter warning 854)."""
+    """Idrill = 1: the drilling rotations of Zhu and Zacharia for QEPH by default (a note);
+    drilling=1. maps it to the Abaqus/Explicit drilling penalty (a note), drilling='off' leaves
+    it out (an error with strict); ignored for Ishell 1 and 4 with a note, as OpenRadioss does
+    (its starter warning 854)."""
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
     from radrun import write_deck as rad_deck
     X = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0.]])
@@ -467,10 +468,13 @@ def test_idrill_mapping(tmp_path, ishell):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RadiossWarning)
         if ishell == 24:
+            m = model_from_radioss(st)
+            assert m.blocks[0].zhu and m.blocks[0].drilling == 0.
+            assert any('Zhu and Zacharia' in n for n in m.radioss.notes)
             with pytest.raises(NotImplementedError):
-                model_from_radioss(st)
+                model_from_radioss(st, drilling='off')
             m = model_from_radioss(st, drilling=1.)
-            assert m.blocks[0].drilling == 1.
+            assert m.blocks[0].drilling == 1. and not m.blocks[0].zhu
             assert any('Idrill = 1 modelled by the drilling penalty' in n for n in m.radioss.notes)
         else:
             m = model_from_radioss(st)

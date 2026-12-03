@@ -85,3 +85,16 @@ def test_drilling(name):
     d, k, _ = check_cases.run_pair(check_cases.ALL[base], 150, opts=opts)
     for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'drl'):
         assert d[key] < TOL, (name, key, d[key])
+
+
+@pytest.mark.parametrize('name', ['q_free_hourglass_dist_wz+zhu', 'q_free_hourglass_warp_wz+zhu',
+                                  'q_free_hourglass_warp_wz+zhu_k1', 'qal_plate_impulse+zhu',
+                                  'qal_plate_impulse+erosion+zhu', 'q_bend_warp1+zhu',
+                                  'qal_plate_impulse+zhu_radioss', 'q_free_hourglass_dist_wz+zhu_radioss'])
+def test_drilling_zhu(name):
+    # the drilling rotations of Zhu and Zacharia (ShellQEPH drilling_model='zhu') in the
+    # compiled block: distorted and warped elements (projection), plasticity, erosion
+    base, opts = check_cases._variants()[name]
+    d, k, _ = check_cases.run_pair(check_cases.ALL[base], 150, opts=opts)
+    for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'hgd'):
+        assert d[key] < 1e-13, (name, key, d[key])

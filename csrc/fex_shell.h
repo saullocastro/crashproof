@@ -38,6 +38,7 @@
 //   eint, ehg, edis, estab (ne,)  cumulative energies       in/out (estab QEPH only)
 //   mdr        (ne, 4)    drilling moments                  in/out
 //   edrill     (ne,)      drilling energy                   in/out
+//   hgd        (ne, 7)    QEPH drilling stresses of Zhu and Zacharia (ShellQEPH.hgd)   in/out
 //   fe         (ne, 4, 6) element nodal forces and moments, global axes   out
 //   dte        (ne,)      element time step on the geometry of the call (inf if deleted)  out
 //   nlist (nb,), nptr (nb + 1,), nadj (4 ne,): the nb nodes of the block, CSR lists of the
@@ -87,10 +88,15 @@ struct PSMat {
 //   dn, dm   QEPH hourglass and membrane damping
 //   wave     wave speed of the time step; dtdamp = max(dn, dm) (QEPH)
 //   drill    factor of the drilling penalty (Shell4.drilling; 0: none)
+//   zhu      1: drilling rotations of Zhu and Zacharia (ShellQEPH drilling_model = 'zhu'),
+//            2: the same with drill_coupling = 'radioss'
+//   kdrill   factor k of the drilling stresses (ShellQEPH.kdrill)
 //   zeta, wN, wM   points and weights through the thickness (thickness_rule)
 struct ShellParams {
     int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
     double hm, hf, hr, kshear, dn, dm, wave, dtdamp, drill;
+    int zhu;
+    double kdrill;
     double zeta[MAXN], wN[MAXN], wM[MAXN];
     PSMat m;
 };
@@ -105,7 +111,7 @@ struct ShellArrays {
     double *thk, *sig, *sv, *off;
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
-    double *mdr, *edrill;
+    double *mdr, *edrill, *hgd;
 };
 
 FEX_HD inline double sq(double x) { return x * x; }
@@ -656,9 +662,11 @@ FEX_HD inline void qeph_forces_t(const QB& b, const double* F, double fl[4][6]) 
 // up to round-off.
 struct QProj {
     double p[4][3], nI[4][3], dd[4], Si[3][3];
+    int keep;   // 1: only the rigid rotations are removed (drilling_model = 'zhu')
 };
 
-FEX_HD inline void qeph_proj_setup(const QGeom& g, QProj& Q) {
+FEX_HD inline void qeph_proj_setup(const QGeom& g, QProj& Q, int keep = 0) {
+    Q.keep = keep;
     const double Gm[4] = {1., -1., 1., -1.};
     for (int J = 0; J < 4; J++) { Q.p[J][0] = g.xl[J]; Q.p[J][1] = g.yl[J]; Q.p[J][2] = g.Z1 * Gm[J]; }
     for (int J = 0; J < 4; J++) {
@@ -676,7 +684,8 @@ FEX_HD inline void qeph_proj_setup(const QGeom& g, QProj& Q) {
             double v = k == l ? 4. : 0.;
             for (int J = 0; J < 4; J++) {
                 double pp = Q.p[J][0] * Q.p[J][0] + Q.p[J][1] * Q.p[J][1] + Q.p[J][2] * Q.p[J][2];
-                v += (k == l ? pp : 0.) - Q.p[J][k] * Q.p[J][l] - Q.nI[J][k] * Q.nI[J][l] / Q.dd[J];
+                v += (k == l ? pp : 0.) - Q.p[J][k] * Q.p[J][l];
+                if (!keep) v -= Q.nI[J][k] * Q.nI[J][l] / Q.dd[J];
             }
             S[k][l] = v;
         }
@@ -697,18 +706,19 @@ FEX_HD inline void qeph_project(const QProj& Q, double x[4][6]) {
         double pv[3];
         cross3(Q.p[J], x[J], pv);
         for (int k = 0; k < 3; k++) rr[k] += pv[k] + x[J][3 + k];
-        rd[J] = Q.nI[J][0] * x[J][3] + Q.nI[J][1] * x[J][4] + Q.nI[J][2] * x[J][5];
+        rd[J] = Q.keep ? 0. : Q.nI[J][0] * x[J][3] + Q.nI[J][1] * x[J][4] + Q.nI[J][2] * x[J][5];
     }
     double bb[3];
     for (int k = 0; k < 3; k++) {
         double v = rr[k];
-        for (int J = 0; J < 4; J++) v -= Q.nI[J][k] * rd[J] / Q.dd[J];
+        if (!Q.keep)
+            for (int J = 0; J < 4; J++) v -= Q.nI[J][k] * rd[J] / Q.dd[J];
         bb[k] = v;
     }
     double ar[3];
     for (int k = 0; k < 3; k++) ar[k] = Q.Si[k][0] * bb[0] + Q.Si[k][1] * bb[1] + Q.Si[k][2] * bb[2];
     for (int J = 0; J < 4; J++) {
-        double ad = (rd[J] - (Q.nI[J][0] * ar[0] + Q.nI[J][1] * ar[1] + Q.nI[J][2] * ar[2])) / Q.dd[J];
+        double ad = Q.keep ? 0. : (rd[J] - (Q.nI[J][0] * ar[0] + Q.nI[J][1] * ar[1] + Q.nI[J][2] * ar[2])) / Q.dd[J];
         double t[3];
         cross3(ar, Q.p[J], t);
         for (int k = 0; k < 3; k++) {
@@ -718,11 +728,149 @@ FEX_HD inline void qeph_project(const QProj& Q, double x[4][6]) {
     }
 }
 
+// Drilling rotations of Zhu and Zacharia (1996) (ShellQEPH._zhu_bmatrix): coefficients of the
+// eleven rates rz = Bz x at the four nodes,
+//   rz0..3: n0..n3 . wz (Allman parts of the membrane hourglass strains)
+//   rz4, rz5: s?x . vx + s?y . vy + s?z . vz + s?w . wz (in-plane shear hourglass, xi and eta)
+//   rz6..8: d?x . vx + d?y . vy + d?w . wz (constant, xi and eta drilling rates)
+//   rz9, rz10: k?x . wx + k?y . wy (twisting hourglass, xi and eta)
+struct QZ {
+    double n[4][4], sx[2][4], sy[2][4], sz[2][4], sw[2][4], dx[3][4], dy[3][4], dw[3][4], kx[2][4], ky[2][4];
+    double c[3][4];   // wz coefficients of the constant membrane strain rates r0..r2
+};
+
+FEX_HD inline void zhu_bmat(const QGeom& g, const QB& b, QZ& z) {
+    const double XI[4] = {-1., 1., 1., -1.}, ET[4] = {-1., -1., 1., 1.}, Hm[4] = {1., -1., 1., -1.};
+    const int JN[4] = {3, 2, 1, 0}, LN[4] = {1, 0, 3, 2};
+    const double* xl = g.xl; const double* yl = g.yl;
+    double A = g.A, J0 = A / 4.;
+    double sxx = 0., sex = 0., shx = 0., sxy = 0., sey = 0., shy = 0.;
+    for (int i = 0; i < 4; i++) {
+        sxx += XI[i] * xl[i]; sex += ET[i] * xl[i]; shx += Hm[i] * xl[i];
+        sxy += XI[i] * yl[i]; sey += ET[i] * yl[i]; shy += Hm[i] * yl[i];
+    }
+    double bxxi = -sxy / A, bxet = sey / A, byxi = sxx / A, byet = -sex / A;
+    sxx /= 4.; sex /= 4.; shx /= 4.; sxy /= 4.; sey /= 4.; shy /= 4.;
+    // J^-1 entries (const, xi, eta)
+    double jxix[3] = {sey / J0, shy / J0, 0. / J0}, jetx[3] = {-sxy / J0, -0. / J0, -shy / J0};
+    double jxiy[3] = {-sex / J0, -shx / J0, -0. / J0}, jety[3] = {sxx / J0, 0. / J0, shx / J0};
+    // derivatives of the Allman functions: d[comp][dir][c][I], comp x/y, dir x/y, c const/xi/eta
+    double d[2][2][3][4];
+    for (int i = 0; i < 4; i++) {
+        for (int comp = 0; comp < 2; comp++) {
+            double cIJ = comp == 0 ? yl[i] - yl[JN[i]] : -(xl[i] - xl[JN[i]]);
+            double cIL = comp == 0 ? yl[i] - yl[LN[i]] : -(xl[i] - xl[LN[i]]);
+            double Nxi[3] = {cIJ * XI[i] / 16., -2. * cIL / 16., 0. * cIL / 16.};
+            double Net[3] = {cIL * ET[i] / 16., 0. * cIJ / 16., -2. * cIJ / 16.};
+            const double* ja[2] = {jxix, jxiy};
+            const double* jb[2] = {jetx, jety};
+            for (int dir = 0; dir < 2; dir++) {
+                const double* a = ja[dir]; const double* bb = jb[dir];
+                d[comp][dir][0][i] = a[0] * Nxi[0] + bb[0] * Net[0];
+                d[comp][dir][1][i] = (a[0] * Nxi[1] + a[1] * Nxi[0]) + (bb[0] * Net[1] + bb[1] * Net[0]);
+                d[comp][dir][2][i] = (a[0] * Nxi[2] + a[2] * Nxi[0]) + (bb[0] * Net[2] + bb[2] * Net[0]);
+            }
+        }
+    }
+    // d[0][0] = Nxx, d[0][1] = Nxy, d[1][0] = Nyx, d[1][1] = Nyy
+    const double cy[2] = {byxi, byet}, cx[2] = {bxxi, bxet};
+    double J1 = sxx * shy - shx * sxy, J2 = shx * sey - sex * shy, c3 = -1. / (3. * J0);
+    for (int i = 0; i < 4; i++) {
+        z.c[0][i] = c3 * (J1 * d[0][0][1][i] + J2 * d[0][0][2][i]);
+        z.c[1][i] = c3 * (J1 * d[1][1][1][i] + J2 * d[1][1][2][i]);
+        z.c[2][i] = c3 * (J1 * (d[1][0][1][i] + d[0][1][1][i]) + J2 * (d[1][0][2][i] + d[0][1][2][i]));
+    }
+    for (int i = 0; i < 4; i++) {
+        z.n[0][i] = d[0][0][2][i];
+        z.n[1][i] = -d[0][0][1][i];
+        z.n[2][i] = -d[1][1][2][i];
+        z.n[3][i] = d[1][1][1][i];
+        for (int r = 0; r < 2; r++) {
+            z.sx[r][i] = cy[r] * b.gam[i];
+            z.sy[r][i] = cx[r] * b.gam[i];
+            z.sz[r][i] = g.Z1 * (cy[r] * g.bx[i] + cx[r] * g.by[i]);
+            z.sw[r][i] = d[1][0][1 + r][i] + d[0][1][1 + r][i];
+        }
+        z.dx[0][i] = -0.5 * g.by[i];
+        z.dy[0][i] = 0.5 * g.bx[i];
+        z.dw[0][i] = 0.5 * (d[1][0][0][i] - d[0][1][0][i]) - 0.25;
+        const double nat[2] = {XI[i], ET[i]};
+        for (int r = 0; r < 2; r++) {
+            z.ky[r][i] = cy[r] * b.gam[i];
+            z.kx[r][i] = -cx[r] * b.gam[i];
+        }
+        for (int r = 0; r < 2; r++) {
+            z.dx[1 + r][i] = -0.5 * cy[r] * b.gam[i];
+            z.dy[1 + r][i] = 0.5 * cx[r] * b.gam[i];
+            z.dw[1 + r][i] = 0.5 * (d[1][0][1 + r][i] - d[0][1][1 + r][i]) - 0.25 * nat[r];
+        }
+    }
+}
+
+FEX_HD inline void zhu_rates(const QZ& z, const double x[4][6], double* rz) {
+    for (int k = 0; k < 11; k++) rz[k] = 0.;
+    for (int i = 0; i < 4; i++) {
+        const double vx = x[i][0], vy = x[i][1], vz = x[i][2], wx = x[i][3], wy = x[i][4], wz = x[i][5];
+        for (int r = 0; r < 2; r++) rz[9 + r] += z.kx[r][i] * wx + z.ky[r][i] * wy;
+        for (int k = 0; k < 4; k++) rz[k] += z.n[k][i] * wz;
+        for (int r = 0; r < 2; r++) rz[4 + r] += z.sx[r][i] * vx + z.sy[r][i] * vy + z.sz[r][i] * vz + z.sw[r][i] * wz;
+        for (int r = 0; r < 3; r++) rz[6 + r] += z.dx[r][i] * vx + z.dy[r][i] * vy + z.dw[r][i] * wz;
+    }
+}
+
+// zhu_forces_t: fl (4, 6) += Bz^T Fz
+FEX_HD inline void zhu_forces_t(const QZ& z, const double* Fz, double fl[4][6]) {
+    for (int i = 0; i < 4; i++) {
+        double fx = 0., fy = 0., fz = 0., mx = 0., my = 0., mz = 0.;
+        for (int k = 0; k < 4; k++) mz += z.n[k][i] * Fz[k];
+        for (int r = 0; r < 2; r++) { mx += z.kx[r][i] * Fz[9 + r]; my += z.ky[r][i] * Fz[9 + r]; }
+        for (int r = 0; r < 2; r++) {
+            fx += z.sx[r][i] * Fz[4 + r]; fy += z.sy[r][i] * Fz[4 + r];
+            fz += z.sz[r][i] * Fz[4 + r]; mz += z.sw[r][i] * Fz[4 + r];
+        }
+        for (int r = 0; r < 3; r++) {
+            fx += z.dx[r][i] * Fz[6 + r]; fy += z.dy[r][i] * Fz[6 + r]; mz += z.dw[r][i] * Fz[6 + r];
+        }
+        fl[i][0] += fx; fl[i][1] += fy; fl[i][2] += fz; fl[i][3] += mx; fl[i][4] += my; fl[i][5] += mz;
+    }
+}
+
+// Pseudo-normals of a warped element at its nodes (ShellQEPH._zhu_normals) and the drilling
+// projection of Eq. (46) (ShellQEPH._zhu_P) on the rotations (or its transpose on the moments).
+FEX_HD inline void zhu_P(const QProj& Q, double x[4][6], bool transpose) {
+    for (int J = 0; J < 4; J++) {
+        const double* n = Q.nI[J];
+        double w0 = x[J][3], w1 = x[J][4], w2 = x[J][5];
+        if (!transpose) {
+            double wn = w0 * n[0] + w1 * n[1] + w2 * n[2];
+            x[J][3] = w0 - wn * n[0]; x[J][4] = w1 - wn * n[1]; x[J][5] = wn;
+        } else {
+            double s = w0 * n[0] + w1 * n[1];
+            x[J][3] = w0 - s * n[0] + w2 * n[0];
+            x[J][4] = w1 - s * n[1] + w2 * n[1];
+            x[J][5] = 0. - s * n[2] + w2 * n[2];
+        }
+    }
+}
+
+// zhu_gen: generalised forces (11,) conjugate to rz (ShellQEPH._zhu_gen).
+FEX_HD inline void zhu_gen(const double* Sv, const double* Sd, double A, double t, double off, double t3,
+                           double* Fz) {
+    double a3 = off * t * A / 3.;
+    for (int i = 0; i < 4; i++) Fz[i] = a3 * Sv[i];
+    Fz[4] = a3 * Sd[0]; Fz[5] = a3 * Sd[1];
+    Fz[6] = off * t * A * Sd[4];
+    Fz[7] = a3 * Sd[2]; Fz[8] = a3 * Sd[3];
+    double b3 = off * t3 * A / 3.;
+    Fz[9] = b3 * Sd[5]; Fz[10] = b3 * Sd[6];
+}
+
 // qeph_hourglass: hourglass stresses and the generalised hourglass forces F (6,) conjugate to
 // the hourglass rates q (6,) (ShellQEPH._hourglass_qeph); energies estab, ehg, eint.
 FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, int e, const QGeom& g,
                                   const double* q, double dt, const double* Nn, const double* Mn,
-                                  const PlasticFactors& pf, double* F) {
+                                  const PlasticFactors& pf, double* F, const double* rz = nullptr,
+                                  double* Fz = nullptr) {
     const PSMat& M = P.m;
     const double E = M.E, nu = M.nu, rho = M.rho;
     const double A11 = E / (1. - nu * nu), A12 = nu * A11, G = E / (2. * (1. + nu));
@@ -745,16 +893,37 @@ FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, in
                           + t3 * (of1 * dq[2] - of2 * dq[3]));
     double esx = o1 * dq[0] + o2 * dq[1];
     double emx = of1 * dq[2] - of2 * dq[3];
+    const bool zhu = rz != nullptr;
+    double dz[11], Sd[7], Fz_old[11], Dd[7];
+    double ex[2] = {hx[0] * dq[0], hx[1] * dq[0]}, ey[2] = {hy[0] * dq[1], hy[1] * dq[1]};
+    if (zhu) {
+        for (int i = 0; i < 11; i++) dz[i] = rz[i] * dt;
+        for (int i = 0; i < 7; i++) Sd[i] = S.hgd[7 * e + i];
+        zhu_gen(Sv, Sd, A, t, off, t3, Fz_old);
+        double s = 0.;
+        for (int i = 0; i < 11; i++) s += Fz_old[i] * dz[i];
+        e_old = e_old + 0.5 * s;
+        esx = esx + off * A3 * ((Sv[0] * dz[0] + Sv[1] * dz[1]) + (Sv[2] * dz[2] + Sv[3] * dz[3])
+                                + (Sd[0] * dz[4] + Sd[1] * dz[5]));
+        emx = emx + off * A3 * (Sd[5] * dz[9] + Sd[6] * dz[10]);
+        for (int i = 0; i < 2; i++) { ex[i] = ex[i] + dz[i]; ey[i] = ey[i] + dz[2 + i]; }
+    }
     double D[12];
     for (int i = 0; i < 2; i++) {
-        D[0 + i] = A11 * hx[i] * dq[0] - A12 * hy[i] * dq[1];
-        D[2 + i] = A11 * hy[i] * dq[1] - A12 * hx[i] * dq[0];
+        D[0 + i] = A11 * ex[i] - A12 * ey[i];
+        D[2 + i] = A11 * ey[i] - A12 * ex[i];
         D[4 + i] = A11 * hx[i] * dq[2] - A12 * hy[i] * dq[3];
         D[6 + i] = A11 * hy[i] * dq[3] - A12 * hx[i] * dq[2];
     }
     double c2 = G * k / 64.;
     for (int i = 0; i < 2; i++) { D[8 + i] = c2 * he[i] * dq[4]; D[10 + i] = c2 * hk[i] * dq[5]; }
     for (int i = 0; i < 12; i++) Sv[i] = Sv[i] + D[i];
+    if (zhu) {
+        Dd[0] = G * dz[4]; Dd[1] = G * dz[5];
+        Dd[2] = P.kdrill * G * dz[7]; Dd[3] = P.kdrill * G * dz[8]; Dd[4] = P.kdrill * G * dz[6];
+        Dd[5] = G * dz[9]; Dd[6] = G * dz[10];
+        for (int i = 0; i < 7; i++) Sd[i] = Sd[i] + Dd[i];
+    }
     if (pf.has) {
         double fac1 = pf.fac1, fac2 = pf.fac2, sigy = pf.sigy;
         bool elastic = fabs(dmin(fac1, fac2) - 1.) < 1e-18;
@@ -783,8 +952,15 @@ FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, in
         eh2 = (emx < 0. ? 0. : eh2) * red;
         for (int i = 0; i < 4; i++) Sv[i] = Sv[i] - eh1 * D[i];
         for (int i = 4; i < 8; i++) Sv[i] = Sv[i] - eh2 * D[i];
+        if (zhu) {
+            double rm = eh1;
+            Sd[0] = Sd[0] - rm * Dd[0]; Sd[1] = Sd[1] - rm * Dd[1];
+            Sd[5] = Sd[5] - rm * Dd[5]; Sd[6] = Sd[6] - rm * Dd[6];
+        }
     }
     for (int i = 0; i < 12; i++) Sg[i] = Sv[i];
+    if (zhu)
+        for (int i = 0; i < 7; i++) S.hgd[7 * e + i] = Sd[i];
     double n1 = off * A3 * FEXS_DOT(hx, Sv[0], Sv[1]), n2 = off * A3 * FEXS_DOT(hy, Sv[2], Sv[3]);
     double nf1 = off * A3 * FEXS_DOT(hx, Sv[4], Sv[5]), nf2 = -off * A3 * FEXS_DOT(hy, Sv[6], Sv[7]);
     double nc5 = off * t * A3 * FEXS_DOT(he, Sv[8], Sv[9]), nc6 = off * t * A3 * FEXS_DOT(hk, Sv[10], Sv[11]);
@@ -806,6 +982,14 @@ FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, in
                           + t3 * (nf1 * dq[2] - nf2 * dq[3]));
     double e_vis = t * (v1 * dq[0] + v2 * dq[1]) + t3 * (vf1 * dq[2] - vf2 * dq[3])
                    + 0.25 * (vc5 * dq[4] + vc6 * dq[5]);
+    if (zhu) {
+        zhu_gen(Sv, Sd, A, t, off, t3, Fz);
+        double s = 0., sd = 0.;
+        for (int i = 0; i < 11; i++) s += Fz[i] * dz[i];
+        e_new = e_new + 0.5 * s;
+        for (int i = 6; i < 9; i++) sd += (Fz_old[i] + Fz[i]) * dz[i];
+        S.edrill[e] = S.edrill[e] + 0.5 * sd;
+    }
     S.estab[e] = S.estab[e] + e_old + e_new;
     S.ehg[e] = S.ehg[e] + e_vis;
     S.eint[e] = S.eint[e] + e_old + e_new + e_vis;
@@ -876,13 +1060,23 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     bool proj = P.proj && !g.flat;
     QProj Q;
     if (proj) {
-        qeph_proj_setup(g, Q);
+        qeph_proj_setup(g, Q, P.zhu);
         qeph_project(Q, x);
+        if (P.zhu) zhu_P(Q, x, false);
     }
     QB b;
     qeph_bmat(g, b);
     double r[14];
     qeph_rates(b, x, r);
+    QZ z;
+    double rz[11], Fz[11];
+    if (P.zhu) {
+        zhu_bmat(g, b, z);
+        zhu_rates(z, x, rz);
+        if (P.zhu == 2)
+            for (int k = 0; k < 3; k++)
+                for (int i = 0; i < 4; i++) r[k] += z.c[k][i] * x[i][5];
+    }
     double de[3] = {r[0] * dt, r[1] * dt, r[2] * dt}, dk[3] = {r[3] * dt, r[4] * dt, r[5] * dt};
     double dg[2] = {r[6] * dt, r[7] * dt};
     double Nn[3], Mn[3], Qn[2];
@@ -894,11 +1088,25 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     F[6] = g.A * Qn[0]; F[7] = g.A * Qn[1];
     double q[6];
     for (int i = 0; i < 6; i++) q[i] = r[8 + i] * fa;
-    qeph_hourglass(P, S, e, g, q, dt, Nn, Mn, pf, F + 8);
+    if (P.zhu) {
+        for (int i = 0; i < 11; i++) rz[i] = rz[i] * fa;
+        qeph_hourglass(P, S, e, g, q, dt, Nn, Mn, pf, F + 8, rz, Fz);
+    } else {
+        qeph_hourglass(P, S, e, g, q, dt, Nn, Mn, pf, F + 8);
+    }
     for (int i = 0; i < 14; i++) F[i] = F[i] * fa;
     double fl[4][6];
     qeph_forces_t(b, F, fl);
-    if (proj) qeph_project(Q, fl);
+    if (P.zhu) {
+        for (int i = 0; i < 11; i++) Fz[i] = Fz[i] * fa;
+        zhu_forces_t(z, Fz, fl);
+        if (P.zhu == 2)
+            for (int i = 0; i < 4; i++) fl[i][5] += z.c[0][i] * F[0] + z.c[1][i] * F[1] + z.c[2][i] * F[2];
+    }
+    if (proj) {
+        if (P.zhu) zhu_P(Q, fl, true);
+        qeph_project(Q, fl);
+    }
     if (P.drill > 0.) {
         double dvx[4], dvy[4], dwz[4], dfx[4], dfy[4], dmz[4];
         for (int a = 0; a < 4; a++) { dvx[a] = vl[a][0]; dvy[a] = vl[a][1]; dwz[a] = wl[a][2]; }

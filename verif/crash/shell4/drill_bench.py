@@ -32,26 +32,31 @@ Cases (``CASES``; reference values):
 Results (displacement per unit load; ``OR0``/``OR1`` OpenRadioss
 latest-20260615 QEPH ``Idrill`` 0/1 (``runs/drill/or_all.log``; fextorch ShellQEPH without
 drilling equals ``OR0`` to 1e-6), ``Q+pen`` ShellQEPH with ``drilling = 1`` (the Abaqus
-penalty, ``runs/drill/ours.jsonl``), ``S4R``/``S4RS``/``S4RS-off`` Abaqus/Explicit 2023 with the
-default drill stiffness / drill constraint off; angle reference 5.04e-3 from the 80 x 16
+penalty, ``runs/drill/ours.jsonl``), ``Zhu`` ShellQEPH ``drilling_model='zhu'`` with
+``drill_coupling='radioss'`` (as mapped from ``Idrill = 1``) and ``Zhu-0`` with the default
+``drill_coupling='none'`` (same where the elements are parallelograms; compiled block,
+``runs/fextorch_verif/drill/zhu_bench``), ``S4R``/``S4RS``/``S4RS-off`` Abaqus/Explicit 2023
+with the default drill stiffness / drill constraint off; angle reference 5.04e-3 from the 80 x 16
 meshes: OpenRadioss 5.036e-3, S4R 5.046e-3)::
 
-    case        ref       OR0      OR1      Q+pen    S4R      S4RS     S4RS-off
-    mh_rect_iy  0.1081    0.0977   0.0977   0.0402   0.0624   0.0608   0.533
-    mh_trap_iy  0.1081    0.00574  0.00535  0.00492  0.0236   0.0211   0.0649
-    mh_para_iy  0.1081    0.00726  0.0601   0.00645  0.0526   0.0495   0.197
-    mh_trap_oz  0.4321    0.4199   0.4167   -        0.4245   0.4278   0.4278
-    cook_2      25.17     14.51    19.37    14.48    26.35    25.43    25.56
-    cook_4      25.17     20.59    23.08    20.52    25.32    25.20    25.35
-    cook_8      25.17     23.46    24.30    23.37    25.07    25.06    25.21
-    cook_16     25.17     24.52    24.79    -        25.07    25.06    25.17
-    tb_fy (e-3) 5.424     5.418    5.414    5.406    5.421    5.434    193.9
-    tb_fz (e-3) 1.754     1.728    1.727    1.688    1.800    1.802    463.1
-    hook_1x9    5.020     4.660    4.564    4.600    7.495    137.6    139.7
-    hook_3x18   5.020     5.145    4.839    4.785    4.913    5.326    231.0
-    hook_5x36   5.020     6.357    5.051    -        4.966    5.061    356.1
-    angle_10    5.04e-3   4.899e-3 4.899e-3 -        6.294e-3 6.280e-3 6.345e-3
-    angle_20    5.04e-3   4.998e-3 4.998e-3 -        5.269e-3 5.267e-3 5.305e-3
+    case        ref       OR0      OR1      Zhu      Zhu-0    Q+pen    S4R      S4RS     S4RS-off
+    mh_rect_iy  0.1081    0.0977   0.0977   0.0977   =        0.0402   0.0624   0.0608   0.533
+    mh_trap_iy  0.1081    0.00574  0.00535  0.00535  0.00531  0.00492  0.0236   0.0211   0.0649
+    mh_para_iy  0.1081    0.00726  0.0601   0.0601   =        0.00645  0.0526   0.0495   0.197
+    mh_trap_oz  0.4321    0.4199   0.4167   0.4167   0.4167   -        0.4245   0.4278   0.4278
+    cook_2      25.17     14.51    19.37    19.37    21.05    14.48    26.35    25.43    25.56
+    cook_4      25.17     20.59    23.08    23.08    23.49    20.52    25.32    25.20    25.35
+    cook_8      25.17     23.46    24.30    24.30    24.41    23.37    25.07    25.06    25.21
+    cook_16     25.17     24.52    24.79    24.79    24.82    -        25.07    25.06    25.17
+    tb_fy (e-3) 5.424     5.418    5.414    5.418    5.418    5.406    5.421    5.434    193.9
+    tb_fz (e-3) 1.754     1.728    1.727    1.728    1.728    1.688    1.800    1.802    463.1
+    hook_1x9    5.020     4.660    4.564    4.564    4.564    4.600    7.495    137.6    139.7
+    hook_3x18   5.020     5.145    4.839    4.839    4.839    4.785    4.913    5.326    231.0
+    hook_5x36   5.020     6.357    5.051    5.051    5.051    -        4.966    5.061    356.1
+    angle_10    5.04e-3   4.899e-3 4.899e-3 4.899e-3 =        -        6.294e-3 6.280e-3 6.345e-3
+    angle_20    5.04e-3   4.998e-3 4.998e-3 4.998e-3 =        -        5.269e-3 5.267e-3 5.305e-3
+
+``Zhu`` equals ``OR1`` to 4e-6 on all cases but the twisted beam (warped elements, 7e-4).
 
 The time step is the same with and without drilling in all three codes (OpenRadioss also on
 Tom's tube deck). Shell4 (Ishell 1, hm = 0.01) without drilling has in-plane mechanisms
@@ -323,9 +328,10 @@ def run_or(name, idrill, ishell=24, N=5):
 
 
 # ------------------------------------------------------------------------------- fextorch
-def run_ours(name, block='qeph', device='cpu', **kw):
+def run_ours(name, block='qeph', device='cpu', fused=False, **kw):
     r"""Run case ``name`` with :class:`ShellQEPH` (``block='qeph'``) or :class:`Shell4`
-    (``'blt'``) and the block keywords ``kw``; returns dict(u, IE, dt)"""
+    (``'blt'``) and the block keywords ``kw`` (compiled block with ``fused=True``); returns
+    dict(u, IE, dt)"""
     import torch
     from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
     from fextorch.explicit.solver import CrashSolver
@@ -349,6 +355,9 @@ def run_ours(name, block='qeph', device='cpu', **kw):
     m = CrashModel(X0=np.array(c['X'], float), rot=np.ones(nn, bool), blocks=[blk], prescribed=pres,
                    loads=loads, T=c['T'], dt_factor=0.9)
     add_damping(m, RayleighDamping(None, alpha=c['alpha']))
+    if fused:
+        from fextorch.explicit.fused_shell import fuse_model
+        fuse_model(m, strict=True)
     s = CrashSolver(m, device=device)
     dts = []
     while s.t < m.T * (1 - 1e-12):
