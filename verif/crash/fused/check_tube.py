@@ -11,15 +11,20 @@ plastically (and erode with ``--eps-max``).
 
 Modes (``--mode``):
 
-``compare``  run ``--n`` increments twice (``--pair``, default ``torch,fused``: torch blocks,
-             then compiled blocks, :func:`fextorch.explicit.fused_shell.fuse_model`) and print
+Runs are of three kinds: ``torch`` (torch blocks and contacts), ``fused`` (compiled shell
+blocks, :func:`fextorch.explicit.fused_shell.fuse_model`, torch contacts) and ``full`` (compiled
+shell blocks and compiled TYPE25 contacts, :func:`fextorch.explicit.fused_contact.fuse_contacts`).
+
+``compare``  run ``--n`` increments twice (``--pair``, default ``torch,fused``; e.g.
+             ``fused,full`` compares the compiled contact with the torch one) and print
              the largest relative differences of u, v, w, the energies, the time increment and
              the block states, and of u, w, sig at checkpoints (growth of the difference;
              ``torch,torch`` gives the run-to-run scatter of the torch solver on CUDA, whose
              scatter additions are not deterministic).
-``time``     time per increment of torch and fused runs (``--n`` increments after ``--warm``
+``time``     time per increment of the runs of ``--which`` (``both``: torch and fused, ``all``:
+             torch, fused and full; ``--n`` increments after ``--warm``
              warm-up increments), no synchronisation inside the step.
-``profile``  per-component time of the fused (``--fused``) or torch run: each block's
+``profile``  per-component time of the ``--kind`` run (``--fused``: fused): each block's
              ``forces``, each contact's ``forces``, the rigid bodies, the walls, ``next_dt``,
              the kinetic energy and the rest of ``CrashSolver.step``; the device is
              synchronised around each component, so the total exceeds the ``time`` mode.
@@ -43,6 +48,7 @@ sys.path.insert(0, ROOT)
 from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
 from fextorch.explicit.solver import CrashSolver  # noqa: E402
 from fextorch.explicit.fused_shell import fuse_model  # noqa: E402
+from fextorch.explicit.fused_contact import fuse_contacts  # noqa: E402
 
 DATA = os.path.join(ROOT, 'tests', 'data', 'radioss')
 
@@ -73,6 +79,8 @@ def make(starter, engine, fused, device):
         w0[nodes] += 0.2 * V0 * rng.standard_normal((len(nodes), 3))
         m.v0, m.w0 = v0, w0
     nf = fuse_model(m) if fused else 0
+    if fused == 'full':
+        nf += fuse_contacts(m)
     t0 = time.time()
     s = CrashSolver(m, device=device)
     return m, s, nf, time.time() - t0
@@ -92,13 +100,14 @@ def rel(a, b):
 
 def compare(a):
     res = []
-    pair = [x == 'fused' for x in a.pair.split(',')]
+    pair = [{'torch': False, 'fused': True, 'full': 'full'}[x] for x in a.pair.split(',')]
     U = []
     for fused in pair:
         m, s, nf, _ = make(a.starter, a.engine, fused, a.device)
-        E, DT, uc = [], [], {}
+        E, DT, uc, NP = [], [], {}, []
         for k in range(a.n):
             s.step()
+            NP.append(sum(c.npairs for c in m.contacts))
             if k + 1 in CHECK:
                 uc[k + 1] = (s.u.clone(), s.w.clone(), torch.cat([b.sig.reshape(-1) for b in m.blocks]))
             E.append([s.E[k] for k in ('ALLIE', 'ALLHG', 'ALLKE', 'ALLWK', 'ALLCT')])
@@ -107,9 +116,9 @@ def compare(a):
         st = [torch.cat([b.sig.reshape(-1) for b in m.blocks]), torch.cat([b.sv.reshape(-1) for b in m.blocks]),
               torch.cat([b.thk for b in m.blocks]), torch.cat([b.hgs.reshape(-1) for b in m.blocks]),
               torch.cat([b.eint for b in m.blocks])]
-        res.append((s, np.array(E), np.array(DT), st, nf, m))
+        res.append((s, np.array(E), np.array(DT), st, nf, m, NP))
         U.append(uc)
-    (s0, E0, D0, S0, _, m0), (s1, E1, D1, S1, nf, m1) = res
+    (s0, E0, D0, S0, _, m0, N0), (s1, E1, D1, S1, nf, m1, N1) = res
     print('pair %s: run 1 against run 0' % a.pair)
     for k in sorted(U[0]):
         print('  increment %5d: u %.2e  w %.2e  sig %.2e' % (k, rel(U[1][k][0], U[0][k][0]), rel(U[1][k][1], U[0][k][1]),
@@ -125,13 +134,19 @@ def compare(a):
     print('  dt %.2e' % (np.abs(D1 - D0).max() / D0.max()))
     for nm, x, y in zip(('sig', 'sv', 'thk', 'hgs', 'eint'), S1, S0):
         print('  %s %.2e' % (nm, rel(x, y)))
+    nd = [k for k in range(a.n) if N0[k] != N1[k]]
+    print('contact pairs: first increment with pairs %s, at the end %d / %d, increments with a different '
+          'count %d (first %s)' % (next((k + 1 for k in range(a.n) if N0[k]), None), N0[-1], N1[-1], len(nd),
+                                   nd[0] + 1 if nd else None))
     print('largest plastic strain %.4g' % max(float(b.sv[..., 0].max()) for b in m1.blocks if b.sv.shape[-1]))
     print('deleted elements: torch %d, fused %d' % (sum(int((~b.active).sum()) for b in m0.blocks),
                                                     sum(int((~b.active).sum()) for b in m1.blocks)))
 
 
 def timing(a):
-    for fused in ((False, True) if a.which == 'both' else ((a.which == 'fused'),)):
+    kinds = {'both': (False, True), 'all': (False, True, 'full'), 'torch': (False,), 'fused': (True,),
+             'full': ('full',)}[a.which]
+    for fused in kinds:
         m, s, nf, tset = make(a.starter, a.engine, fused, a.device)
         for _ in range(a.warm):
             s.step()
@@ -143,12 +158,13 @@ def timing(a):
         dt = time.time() - t0
         print('%s: %d elements, %d increments, %.3f ms per increment (setup %.1f s), t = %.5g, dt = %.4g, '
               'ALLIE %.6g ALLKE %.6g ALLCT %.6g'
-              % ('fused' if fused else 'torch', sum(b.ne for b in m.blocks), a.n, 1e3 * dt / a.n, tset,
+              % ({False: 'torch', True: 'fused', 'full': 'full'}[fused], sum(b.ne for b in m.blocks), a.n, 1e3 * dt / a.n, tset,
                  s.t, s.dt, s.E['ALLIE'], s.E['ALLKE'], s.E['ALLCT']), flush=True)
 
 
 def profile(a):
-    m, s, nf, _ = make(a.starter, a.engine, a.fused, a.device)
+    kind = {'torch': False, 'fused': True, 'full': 'full'}[a.kind or ('fused' if a.fused else 'torch')]
+    m, s, nf, _ = make(a.starter, a.engine, kind, a.device)
     T = defaultdict(float)
     dev = a.device
 
@@ -170,7 +186,8 @@ def profile(a):
             wrap(b, 'stable_dt_current', 'block stable_dt_current')
     for c in m.contacts:
         wrap(c, 'forces', 'contact forces (%s)' % type(c).__name__)
-        for nm in ('_update_deleted', '_need_rebuild', '_rebuild', '_narrow', '_pass_forces', '_assemble'):
+        for nm in ('_update_deleted', '_need_rebuild', '_rebuild', '_narrow', '_pass_forces', '_assemble',
+                   '_kernels', '_reduce', '_assemble_fused'):
             if hasattr(c, nm):
                 wrap(c, nm, '  contact %s' % nm)
     for r in m.rigid:
@@ -194,7 +211,7 @@ def profile(a):
     sync(dev)
     tot = time.perf_counter() - t0
     print('%s profile, %d increments, %.3f ms per increment (synchronised)'
-          % ('fused' if a.fused else 'torch', a.n, 1e3 * tot / a.n))
+          % ({False: 'torch', True: 'fused', 'full': 'full'}[kind], a.n, 1e3 * tot / a.n))
     for c in m.contacts:
         print('  contact %s: passes %s, candidate pairs %s, rebuild_every %s, nodes %d'
               % (type(c).__name__, [p.kind for p in c.passes], [int(p.cand[0].numel()) for p in c.passes],
@@ -218,9 +235,10 @@ def main(argv=None):
     ap.add_argument('--n', type=int, default=300)
     ap.add_argument('--warm', type=int, default=20)
     ap.add_argument('--device', default='cpu')
-    ap.add_argument('--which', default='both', choices=('both', 'torch', 'fused'))
+    ap.add_argument('--which', default='both', choices=('both', 'all', 'torch', 'fused', 'full'))
     ap.add_argument('--fused', action='store_true')
-    ap.add_argument('--pair', default='torch,fused', help='compare: the two runs (torch or fused each)')
+    ap.add_argument('--kind', default=None, choices=('torch', 'fused', 'full'), help='profile: the run')
+    ap.add_argument('--pair', default='torch,fused', help='compare: the two runs (torch, fused or full each)')
     ap.add_argument('--threads', type=int, default=1)
     ap.add_argument('--v0', type=float, default=0., help='random initial velocities of the shell nodes')
     ap.add_argument('--eps-max', type=float, default=0., help='failure plastic strain of all shells')

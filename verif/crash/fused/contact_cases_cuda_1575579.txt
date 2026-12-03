@@ -1,0 +1,18 @@
+1575579       COMPLETED   00:10:14 
+drop                                   increments    400 (contact    47)  torch,fused max 6.04e-15  [fcont 6.0e-15, fn 1.5e-15, stifn 3.6e-16]  fused,fused max 0.00e+00  (63 s)
+drop_damped                            increments    400 (contact    47)  torch,fused max 6.25e-15  [fcont 6.2e-15, fn 1.5e-15, stifn 2.1e-16]  fused,fused max 0.00e+00  (5 s)
+edges                                  increments   2240 (contact   314)  torch,fused max 5.62e-10  [v 5.6e-10, wfric 3.5e-12, wfric_ee 3.5e-12]  fused,fused max 0.00e+00  (51 s)
+fold                                   increments  16558 (contact   439)  torch,fused max 2.00e-12  [v 2.0e-12, fcont 1.3e-12, pold0 9.7e-13]  fused,fused max 1.53e-12  (169 s)
+oblique                                increments   9186 (contact   725)  torch,fused max 3.23e-13  [v 3.2e-13, fcont 4.9e-14, pold1 4.9e-14]  fused,fused max 0.00e+00  (117 s)
+self_close                             increments    400 (contact    47)  torch,fused max 1.16e-15  [fcont 1.2e-15, v 1.2e-16, u 4.7e-18]  fused,fused max 0.00e+00  (4 s)
+sheets                                 increments    250 (contact   250)  torch,fused max 2.52e-12  [kold1 2.5e-12, ft1 6.2e-13, stifn 6.1e-13]  fused,fused max 3.19e-15  (4 s)
+sheets_idel_window                     increments    250 (contact   220)  torch,fused max 3.43e-12  [ft0 3.4e-12, fcont 3.1e-12, ft1 1.4e-12]  fused,fused max 1.19e-14  (4 s)
+sheets_ifric1_filter1_istf2: 7 secondary-node increments with a different (tied) segment
+sheets_ifric1_filter1_istf2            increments    250 (contact   250)  torch,fused max 2.75e-11  [fcont 2.7e-11, ft0 2.1e-11, fn 1.1e-11]  fused,fused max 3.22e-15  (3 s)
+sheets_ifric4_filter3_istf5_inacti5    increments    250 (contact   250)  torch,fused max 2.87e-12  [ft0 2.9e-12, ft1 2.2e-12, fcont 1.2e-12]  fused,fused max 7.37e-14  (4 s)
+sheets_istf3_frictionless_iedge13      increments    250 (contact   250)  torch,fused max 2.91e-13  [kold0 2.9e-13, kold1 1.4e-13, stifn 4.2e-14]  fused,fused max 6.65e-15  (4 s)
+sheets_istf7_ishape2_nojump            increments    250 (contact    34)  torch,fused max 2.79e-13  [ft 2.8e-13, ft1 2.2e-13, imp_t 1.5e-13]  fused,fused max 8.27e-16  (4 s)
+sliding                                increments    600 (contact   600)  torch,fused max 4.52e-14  [fcont 4.5e-14, ft1 4.1e-14, pold1 3.6e-14]  fused,fused max 0.00e+00  (8 s)
+largest torch,fused difference over the cases: 5.62e-10 (tolerance 1e-12)
+
+[exited with code 0]

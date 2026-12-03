@@ -1,0 +1,746 @@
+// =======================================================================================
+// fex_contact.h: TYPE25 penalty contact of the general explicit solver (node-to-segment and
+// edge-to-edge passes), one secondary entity per thread, written once for the host (OpenMP)
+// and the device (CUDA).
+//
+// Contents: the geometric kernels (closest point on a triangle and on a 4-node segment,
+// segment normal, closest points of two edges), the broad phase of one pass (t25_broad: the
+// candidate main entities of one secondary entity from a uniform grid of the main entities),
+// the narrow phase and forces of one secondary node (t25_ns) or edge (t25_ee), and the
+// deterministic node gather of the pair forces and stiffnesses (t25_gather).
+//
+// Each routine is a port of the vectorised torch reference fextorch/explicit/contact.py,
+// which holds the theory and the references in its docstrings:
+//   closest_point_triangle, closest_point_segment, segment_normal, closest_points_edges,
+//   _Interface._narrow, _Interface._combine, _Interface._mu, _Interface._friction_incremental,
+//   Type25._penetration, Type25._pass_forces, _Interface._pair_contribs, _add_stiffness,
+//   _Interface._assemble (segmented_sum).
+// The order of the floating-point operations follows the torch expressions, so that the CPU
+// build equals the reference to round-off. Wrapped by fextorch/explicit/fused_contact.py;
+// bindings fex_contact_cpu.cpp and fex_contact_cuda.cu. All arithmetic in fp64.
+//
+// Thread layout and sums. The narrow phase runs one thread per secondary entity over its
+// candidate list (CSR cptr/cj, increasing main index, the order of the torch candidates): the
+// thread evaluates every candidate, keeps the valid pair of smallest distance (first on ties,
+// as _scatter_first_min), updates the history of its secondary entity (friction force, side,
+// segment, initial penetration, previous penetration and stiffness) and writes the pair force,
+// weights and scalar terms into its own row of `out`. The gather runs one thread per model
+// node over a CSR list of the (pass, secondary or candidate, slot) entries that can act on the
+// node, built at each candidate rebuild in the order of the torch segmented sum (pass, secondary
+// index, slot), and adds the entries of the selected pairs. No atomic operations: the result
+// does not depend on the thread schedule.
+//
+// Flat array conventions (row-major, C-contiguous; nn model nodes):
+//   X0, u, v (nn, 3), mass (nn,)        solver arrays; x = X0 + u (current configuration)
+//   f (nn, 3), stifn (nn,)              gather outputs: contact forces of the increment and
+//                                       interface nodal stiffness
+// One pass (PassArrays; nsec secondary entities, nm main entities):
+//   kind 0 node-to-segment ('ns'): sec (nsec,) nodes, main (nm, 4) segment nodes (a triangle
+//        repeats its third node)
+//   kind 1 edge-to-edge ('ee'): sec (nsec, 2), main (nm, 2) edge nodes
+//   gs, ks, area (nsec,) gm, km (nm,)  gaps, stiffnesses, secondary area (ns only, may be null)
+//   solid, depth, sef (nm,), (nm,), (nm, 4)   ns: solid face, one-sided depth, free borders
+//   mfree (nm,), mseg (nm, 4)          ee: main edge on a free border, its first segment
+//   off, dsec (nsec,), moff, dmain (nm,)       switched-off entities (bool)
+//   excl (nsec,), piece (nn,)          self-contact exclusion radius and connected piece
+//   skey, mkey (nsec,), (nm,), s_in_m, m_in_s  ee self-contact: each unordered pair once
+//   p0, pold, kold, side (nsec,) ft (nsec, 3) hseg (nsec,) int64   history, in/out
+//   cptr (nsec + 1,), cj, ci (ncand,)  candidates: main index and secondary index of each
+//   sel (nsec,) int32                  selected candidate of each secondary (-1: none), out
+//   out (nsec, NOUT)                   per-secondary results of the increment, out (layout
+//                                      below)
+// =======================================================================================
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+#ifdef __CUDACC__
+#define FEX_HD __host__ __device__
+#else
+#define FEX_HD
+#endif
+
+namespace fexc {
+
+constexpr double TINY = 1e-30;
+constexpr int MAXPASS = 4;
+// columns of out
+constexpr int O_F = 0;       // pair force F = Fn n + Ft on the secondary side (3)
+constexpr int O_W = 3;       // weights: ws0, ws1, wm0, wm1, wm2, wm3 (6)
+constexpr int O_KN = 9;      // nodal stiffness of the pair k + c / dt
+constexpr int O_EEL = 10;    // elastic energy 0.5 k p^2
+constexpr int O_CVV = 11;    // c vn vn (damping power)
+constexpr int O_DISS = 12;   // friction dissipation of the increment
+constexpr int O_FTV = 13;    // Ft . vrel
+constexpr int O_FN = 14;     // Fn n (3)
+constexpr int O_FT = 17;     // Ft (3)
+constexpr int O_DTC = 20;    // contact time step 2 sqrt(mh / k) (+inf without contact)
+constexpr int O_SEL = 21;    // 1 if the secondary entity is in contact
+constexpr int NOUT = 22;
+
+// Interface settings (constant over a run), Type25 attributes of the same names.
+//   istf 0/1000 main stiffness, 1 Stfac, 2 mean, 3 max, 4 min, 5 series, 7 stability based
+//   ifric 0 Coulomb, 1 generalised viscous, 4 exponential decay; has_fric: fric > 0 or ifric != 0
+//   inacti 0 or 5; ishape 1 square, 2 round; pen_jump: penetration_jump
+struct T25Params {
+    int istf;
+    double stfac, stmin, stmax, stfac_mdt;
+    int ifric, has_fric;
+    double fric, C1, C2, C3, C4, C5;
+    double vis_s;
+    int inacti, ishape, pen_jump;
+};
+
+struct PassArrays {
+    int kind, nsec, nm, nss, nms;      // nss, nms: nodes per secondary / main entity
+    int has_excl, has_piece, has_dedupe;
+    const int32_t* sec;
+    const int32_t* main;
+    const double *gs, *ks, *area, *gm, *km;
+    const bool* solid;
+    const double* depth;
+    const bool* sef;
+    const bool* mfree;
+    const int32_t* mseg;
+    const bool *off, *dsec, *moff, *dmain;
+    const double* excl;
+    const int32_t* piece;
+    const int32_t *skey, *mkey;
+    const bool *s_in_m, *m_in_s;
+    double *p0, *pold, *kold, *ft, *side;
+    int64_t* hseg;
+    const int32_t *cptr, *cj, *ci;
+    int32_t* sel;
+    double* out;
+};
+
+struct NodeArrays {
+    const double *X0, *u, *v, *mass;
+    double *f, *stifn;
+};
+
+// ------------------------------------------------------------------------------------------
+// small vector helpers (sums left to right, as torch's (a * b).sum(-1) over 3 entries)
+// ------------------------------------------------------------------------------------------
+FEX_HD inline double dot3(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+FEX_HD inline void sub3(const double* a, const double* b, double* c) {
+    c[0] = a[0] - b[0]; c[1] = a[1] - b[1]; c[2] = a[2] - b[2];
+}
+FEX_HD inline void cross3(const double* a, const double* b, double* c) {
+    c[0] = a[1] * b[2] - a[2] * b[1];
+    c[1] = a[2] * b[0] - a[0] * b[2];
+    c[2] = a[0] * b[1] - a[1] * b[0];
+}
+FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
+FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
+FEX_HD inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
+// torch.minimum / maximum / clamp propagate NaN; the inputs here are finite
+FEX_HD inline void xnode(const NodeArrays& N, int n, double* x) {
+    for (int c = 0; c < 3; c++) x[c] = N.X0[3 * n + c] + N.u[3 * n + c];
+}
+
+// closest_point_triangle: barycentric weights W of the closest point of triangle abc to p
+// (Voronoi regions selected in the reverse priority order of the torch.where chain).
+FEX_HD inline void cp_triangle(const double* p, const double* a, const double* b, const double* c, double* W) {
+    double ab[3], ac[3], ap[3], bp[3], cp[3];
+    sub3(b, a, ab); sub3(c, a, ac); sub3(p, a, ap); sub3(p, b, bp); sub3(p, c, cp);
+    double d1 = dot3(ab, ap), d2 = dot3(ac, ap), d3 = dot3(ab, bp), d4 = dot3(ac, bp);
+    double d5 = dot3(ab, cp), d6 = dot3(ac, cp);
+    double va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+    auto sdiv = [](double x, double y) { return x / (fabs(y) > TINY ? y : 1.); };
+    // vertex A, vertex B, edge AB, vertex C, edge AC, edge BC, interior (first match wins)
+    if (d1 <= 0 && d2 <= 0) { W[0] = 1.; W[1] = 0.; W[2] = 0.; return; }
+    if (d3 >= 0 && d4 <= d3) { W[0] = 0.; W[1] = 1.; W[2] = 0.; return; }
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+        double t = sdiv(d1, d1 - d3);
+        W[0] = 1. - t; W[1] = t; W[2] = 0.; return;
+    }
+    if (d6 >= 0 && d5 <= d6) { W[0] = 0.; W[1] = 0.; W[2] = 1.; return; }
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+        double t = sdiv(d2, d2 - d6);
+        W[0] = 1. - t; W[1] = 0.; W[2] = t; return;
+    }
+    if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+        double t = sdiv(d4 - d3, (d4 - d3) + (d5 - d6));
+        W[0] = 0.; W[1] = 1. - t; W[2] = t; return;
+    }
+    double den = va + vb + vc;
+    double v = sdiv(vb, den), w = sdiv(vc, den);
+    W[0] = 1. - v - w; W[1] = v; W[2] = w;
+}
+
+// closest_point_segment (sub=True): weights h (4) of the closest point xc of the 4-node
+// segment xs (4, 3) to p, sub-triangle k and its barycentric weights B.
+// Quadrilateral: triangles (node k, node k+1, centre); triangle (x4 = x3): itself, 4 times.
+FEX_HD inline void cp_segment(const double* p, const double (*xs)[3], bool tri, double* h, double* xc, int& kk,
+                              double* Bk) {
+    double ctr[3];
+    for (int c = 0; c < 3; c++)
+        ctr[c] = 0.25 * xs[0][c] + 0.25 * xs[1][c] + 0.25 * xs[2][c] + 0.25 * xs[3][c];
+    double best = 0.;
+    kk = 0;
+    for (int k = 0; k < (tri ? 1 : 4); k++) {
+        const double* a = tri ? xs[0] : xs[k];
+        const double* b = tri ? xs[1] : xs[(k + 1) % 4];
+        const double* c = tri ? xs[2] : ctr;
+        double W[3], x[3];
+        cp_triangle(p, a, b, c, W);
+        for (int d = 0; d < 3; d++) x[d] = W[0] * a[d] + W[1] * b[d] + W[2] * c[d];
+        double r[3];
+        sub3(p, x, r);
+        double d2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+        if (k == 0 || d2 < best) {
+            best = d2; kk = k;
+            Bk[0] = W[0]; Bk[1] = W[1]; Bk[2] = W[2];
+            xc[0] = x[0]; xc[1] = x[1]; xc[2] = x[2];
+        }
+    }
+    if (tri) {
+        h[0] = Bk[0]; h[1] = Bk[1]; h[2] = Bk[2]; h[3] = 0.;
+    } else {
+        // h_n = B0 W0n + B1 W1n + B2 W2n with W0 = e_k, W1 = e_{k+1}, W2 = 1/4
+        for (int n = 0; n < 4; n++) {
+            double w0 = (n == kk) ? 1. : 0., w1 = (n == (kk + 1) % 4) ? 1. : 0.;
+            h[n] = Bk[0] * w0 + Bk[1] * w1 + Bk[2] * 0.25;
+        }
+    }
+}
+
+// segment_normal: unit (x3 - x1) x (x4 - x2)
+FEX_HD inline void seg_normal(const double (*xs)[3], double* n) {
+    double a[3], b[3];
+    sub3(xs[2], xs[0], a); sub3(xs[3], xs[1], b);
+    cross3(a, b, n);
+    double l = dmax(norm3(n), TINY);
+    n[0] /= l; n[1] /= l; n[2] /= l;
+}
+
+// closest_points_edges: parameters s, t of the closest points of edges ab and cd (Lumelsky)
+FEX_HD inline void cp_edges(const double* a, const double* b, const double* c, const double* d, double& s,
+                            double& t) {
+    double d1[3], d2[3], r[3];
+    sub3(b, a, d1); sub3(d, c, d2); sub3(a, c, r);
+    double A = dot3(d1, d1), E = dot3(d2, d2), f = dot3(d2, r), cc = dot3(d1, r), bb = dot3(d1, d2);
+    double den = A * E - bb * bb;
+    bool ok = den > 1e-12 * A * E;
+    s = ok ? clampd((bb * f - cc * E) / den, 0., 1.) : 0.;
+    t = (bb * s + f) / dmax(E, TINY);
+    double s1 = s;
+    if (t < 0) s1 = clampd(-cc / dmax(A, TINY), 0., 1.);
+    if (t > 1) s1 = clampd((bb - cc) / dmax(A, TINY), 0., 1.);
+    s = s1;
+    t = clampd(t, 0., 1.);
+}
+
+// segment nodes of main entity j at x = X0 + u (or at X0 when init is true)
+FEX_HD inline void seg_coords(const NodeArrays& N, const int32_t* m, double (*xs)[3], bool init) {
+    for (int q = 0; q < 4; q++)
+        for (int c = 0; c < 3; c++)
+            xs[q][c] = init ? N.X0[3 * m[q] + c] : N.X0[3 * m[q] + c] + N.u[3 * m[q] + c];
+}
+
+// distance of secondary entity i to main entity j, at x (init false) or X0 (init true)
+FEX_HD inline double pair_dist(const PassArrays& A, const NodeArrays& N, int i, int j, bool init) {
+    if (A.kind == 0) {
+        double xs[4][3], p[3], h[4], xc[3], B[3];
+        const int32_t* m = A.main + 4 * j;
+        seg_coords(N, m, xs, init);
+        int s = A.sec[i];
+        for (int c = 0; c < 3; c++) p[c] = init ? N.X0[3 * s + c] : N.X0[3 * s + c] + N.u[3 * s + c];
+        int kk;
+        cp_segment(p, xs, m[2] == m[3], h, xc, kk, B);
+        double r[3];
+        sub3(p, xc, r);
+        return norm3(r);
+    }
+    double e[4][3];
+    int nd[4] = {A.sec[2 * i], A.sec[2 * i + 1], A.main[2 * j], A.main[2 * j + 1]};
+    for (int q = 0; q < 4; q++)
+        for (int c = 0; c < 3; c++) e[q][c] = init ? N.X0[3 * nd[q] + c] : N.X0[3 * nd[q] + c] + N.u[3 * nd[q] + c];
+    double s, t;
+    cp_edges(e[0], e[1], e[2], e[3], s, t);
+    double r[3];
+    for (int c = 0; c < 3; c++) r[c] = (e[0][c] + s * (e[1][c] - e[0][c])) - (e[2][c] + t * (e[3][c] - e[2][c]));
+    return norm3(r);
+}
+
+// ------------------------------------------------------------------------------------------
+// broad phase
+// ------------------------------------------------------------------------------------------
+// Uniform grid of the main entities (not the large ones): cell size h, lower corner lo, dims,
+// keys (ix dims1 + iy) dims2 + iz of the cell of the centre of the main bounding box, sorted
+// (skeys) with the main indices (sidx); large main entities (bounding box larger than the
+// cell allows) are listed in large and tested by every secondary entity.
+struct Grid {
+    double lo[3], h, margin, slack;
+    int64_t dims[3];
+    int nsm, nlarge;
+    const int64_t* skeys;
+    const int32_t* sidx;
+    const int32_t* large;
+};
+
+FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, double* lo, double* hi) {
+    for (int c = 0; c < 3; c++) {
+        lo[c] = INFINITY; hi[c] = -INFINITY;
+    }
+    for (int q = 0; q < k; q++)
+        for (int c = 0; c < 3; c++) {
+            double x = N.X0[3 * nd[q] + c] + N.u[3 * nd[q] + c];
+            lo[c] = dmin(lo[c], x); hi[c] = dmax(hi[c], x);
+        }
+}
+
+// reach of a pair: the largest distance at which it can be valid (shell: gap; solid face:
+// max(gap, depth), the one-sided contact range -depth < s < gap)
+FEX_HD inline double pair_reach(const PassArrays& A, int i, int j) {
+    double g = A.gs[i] + A.gm[j];
+    if (A.kind == 0 && A.solid[j]) g = dmax(g, A.depth[j]);
+    return g;
+}
+
+// t25_test: is main entity j a candidate of secondary entity i (sbox: box of i)?
+// The filters of Type25._broad (own segment / shared node, each unordered edge pair once,
+// initial-distance exclusion within a connected piece) and the distance at the rebuild below
+// the reach plus the margin (see fused_contact.FusedType25._rebuild for the safety argument).
+FEX_HD inline bool t25_test(const PassArrays& A, const NodeArrays& N, const Grid& G, int i, int j, const double* slo,
+                            const double* shi) {
+    double R = pair_reach(A, i, j) + G.margin;
+    double mlo[3], mhi[3];
+    const int32_t* m = A.main + A.nms * j;
+    entity_box(N, m, A.nms, mlo, mhi);
+    for (int c = 0; c < 3; c++)
+        if (slo[c] > mhi[c] + R || shi[c] < mlo[c] - R) return false;
+    const int32_t* s = A.sec + A.nss * i;
+    for (int a = 0; a < A.nss; a++)
+        for (int q = 0; q < A.nms; q++)
+            if (m[q] == s[a]) return false;
+    if (A.has_dedupe && A.skey[i] > A.mkey[j] && A.s_in_m[i] && A.m_in_s[j]) return false;
+    if (A.has_excl) {
+        bool other = A.has_piece && (A.piece[s[0]] != A.piece[m[0]]);
+        if (!other && !(pair_dist(A, N, i, j, true) >= A.excl[i])) return false;
+    }
+    return pair_dist(A, N, i, j, false) < R * (1. + G.slack);
+}
+
+// lower bound of key in sorted keys[0, n)
+FEX_HD inline int lower_key(const int64_t* keys, int n, int64_t key) {
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = (lo + hi) >> 1;
+        if (keys[mid] < key) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+}
+
+// t25_broad: candidates of secondary entity i. mode 0: count into cnt[i]; mode 1: write them
+// into cj[cptr[i] ...] in increasing main index (insertion sort of the short list).
+FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Grid& G, int i, int mode,
+                             int32_t* cnt, const int32_t* cptr, int32_t* cj) {
+    double slo[3], shi[3], ctr[3];
+    entity_box(N, A.sec + A.nss * i, A.nss, slo, shi);
+    int64_t ic[3];
+    for (int c = 0; c < 3; c++) {
+        ctr[c] = 0.5 * (slo[c] + shi[c]);
+        ic[c] = (int64_t)floor((ctr[c] - G.lo[c]) / G.h);
+    }
+    int n = 0;
+    int base = mode ? cptr[i] : 0;
+    for (int64_t dx = -1; dx <= 1; dx++) {
+        int64_t ix = ic[0] + dx;
+        if (ix < 0 || ix >= G.dims[0]) continue;
+        for (int64_t dy = -1; dy <= 1; dy++) {
+            int64_t iy = ic[1] + dy;
+            if (iy < 0 || iy >= G.dims[1]) continue;
+            for (int64_t dz = -1; dz <= 1; dz++) {
+                int64_t iz = ic[2] + dz;
+                if (iz < 0 || iz >= G.dims[2]) continue;
+                int64_t key = (ix * G.dims[1] + iy) * G.dims[2] + iz;
+                for (int k = lower_key(G.skeys, G.nsm, key); k < G.nsm && G.skeys[k] == key; k++) {
+                    int j = G.sidx[k];
+                    if (t25_test(A, N, G, i, j, slo, shi)) {
+                        if (mode) cj[base + n] = j;
+                        n++;
+                    }
+                }
+            }
+        }
+    }
+    for (int k = 0; k < G.nlarge; k++) {
+        int j = G.large[k];
+        if (t25_test(A, N, G, i, j, slo, shi)) {
+            if (mode) cj[base + n] = j;
+            n++;
+        }
+    }
+    if (!mode) {
+        cnt[i] = n;
+        return;
+    }
+    for (int a = 1; a < n; a++) {
+        int32_t v = cj[base + a];
+        int b = a - 1;
+        while (b >= 0 && cj[base + b] > v) {
+            cj[base + b + 1] = cj[base + b];
+            b--;
+        }
+        cj[base + b + 1] = v;
+    }
+}
+
+// ------------------------------------------------------------------------------------------
+// narrow phase and forces
+// ------------------------------------------------------------------------------------------
+// _combine (scale_ks True) and the istf 7 stiffness: full pair stiffness K
+FEX_HD inline double pair_K(const T25Params& P, double km, double ks, double ms, double mm, double dtK) {
+    if (P.istf == 7) return P.stfac_mdt * ms * mm / dmax(ms + mm, TINY) / (dtK * dtK);
+    km = P.stfac * km;
+    ks = P.stfac * ks;
+    if (P.istf == 1) return P.stfac;
+    if (P.istf == 0 || P.istf == 1000) return km;
+    double k;
+    if (P.istf == 2) k = 0.5 * (km + ks);
+    else if (P.istf == 3) k = dmax(km, ks);
+    else if (P.istf == 4) k = dmin(km, ks);
+    else k = km * ks / dmax(km + ks, TINY);
+    return clampd(k, P.stmin, P.stmax);
+}
+
+// _mu
+FEX_HD inline double fric_mu(const T25Params& P, double fn, double vt, double area) {
+    double mu = P.fric;
+    if (P.ifric == 1) {
+        double p = fn / dmax(area, TINY);
+        mu = mu + P.C1 * p + P.C2 * vt + P.C3 * p * vt + P.C4 * p * p + P.C5 * vt * vt;
+    } else if (P.ifric == 4) {
+        mu = P.C1 + (P.fric - P.C1) * exp(-P.C2 * vt);
+    }
+    return mu;
+}
+
+// Geometry and penetration of one candidate pair (the selected one is recomputed by the
+// caller from the stored values).
+struct PairGeo {
+    double d, pen, gap, p0n, n[3], w[6], side;
+    bool valid;
+};
+
+// square gap along a main free border (Type25._penetration, ishape 1)
+FEX_HD inline void square_border(const double* r, const double* nA, double gap, double gmj, PairGeo& g) {
+    double rn = dot3(r, nA);
+    double rt[3] = {r[0] - rn * nA[0], r[1] - rn * nA[1], r[2] - rn * nA[2]};
+    double rl = norm3(rt);
+    double e = dmax(fabs(rn) - gmj, 0.);
+    double dist = sqrt(e * e + rl * rl);
+    double gsec = gap - gmj;
+    double rc = clampd(rn, -gmj, gmj);
+    double q[3] = {r[0] - rc * nA[0], r[1] - rc * nA[1], r[2] - rc * nA[2]};
+    if (dist > 1e-12 * dmax(gap, TINY)) {
+        double l = dmax(dist, TINY);
+        g.n[0] = q[0] / l; g.n[1] = q[1] / l; g.n[2] = q[2] / l;
+    }
+    g.pen = gsec - dist;
+    g.valid = g.valid && (dist < gsec);
+}
+
+// p0n, pe and the final validity (Type25._pass_forces)
+FEX_HD inline void finish_pen(const T25Params& P, double p0, PairGeo& g) {
+    double p0n = p0;
+    if (P.inacti == 5 && g.valid) p0n = dmax(dmin(p0, 0.95 * p0 + 0.05 * g.pen), 0.);
+    g.p0n = p0n;
+    g.pen = g.pen - p0n;
+    g.valid = g.valid && (g.pen > 0);
+}
+
+// node-to-segment pair (secondary node s at xp, main segment j)
+FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
+                           const double* xp, bool has, double side_i, const double* nh, PairGeo& g) {
+    const int32_t* m = A.main + 4 * j;
+    bool tri = m[2] == m[3];
+    double xs[4][3], h[4], xc[3], B[3];
+    seg_coords(N, m, xs, false);
+    int kk;
+    cp_segment(xp, xs, tri, h, xc, kk, B);
+    double r[3];
+    sub3(xp, xc, r);
+    double d = norm3(r);
+    double nseg[3];
+    seg_normal(xs, nseg);
+    // closest point on a free border of the segment (edge k = nodes k, k+1)
+    const bool* sef = A.sef + 4 * j;
+    const double eps = 1e-12;
+    bool border;
+    if (tri)
+        border = (B[2] <= eps && sef[0]) || (B[0] <= eps && sef[1]) || (B[1] <= eps && sef[3]);
+    else
+        border = (B[2] <= eps && sef[kk]) || (B[0] >= 1 - eps && sef[(kk + 3) % 4]) ||
+                 (B[1] >= 1 - eps && sef[(kk + 1) % 4]);
+    double gap = A.gs[i] + A.gm[j];
+    g.gap = gap;
+    g.d = d;
+    double nrm[3];
+    if (d > 1e-12 * dmax(gap, TINY)) {
+        double l = dmax(d, TINY);
+        nrm[0] = r[0] / l; nrm[1] = r[1] / l; nrm[2] = r[2] / l;
+    } else {
+        nrm[0] = nseg[0]; nrm[1] = nseg[1]; nrm[2] = nseg[2];
+    }
+    double sd = dot3(r, nseg);
+    bool on = !A.off[i] && !A.dsec[i] && !A.dmain[j];
+    bool valid = (d < gap) && on && !A.moff[j];
+    // _penetration: one-sided solid faces
+    bool solid = A.solid[j];
+    double ssd = sd >= 0 ? d : -d;
+    double pen;
+    if (solid) {
+        pen = gap - ssd;
+        valid = (ssd < gap) && (ssd > -A.depth[j]) && on;
+    } else {
+        pen = gap - d;
+    }
+    double n[3] = {nrm[0], nrm[1], nrm[2]};
+    if (solid && ssd <= 0) { n[0] = nseg[0]; n[1] = nseg[1]; n[2] = nseg[2]; }
+    // shells: remembered side
+    double side_now = sd >= 0 ? 1. : -1.;
+    double side_ref = side_now;
+    if (has) {
+        double c = dot3(nh, nseg);
+        double sg = c > 0 ? 1. : (c < 0 ? -1. : 0.);
+        side_ref = side_i * sg;
+        if (side_ref == 0) side_ref = side_now;
+    }
+    bool border2 = (P.ishape == 1) && border && !solid;
+    bool crossed = !solid && (side_ref != side_now) && !border2;
+    if (crossed) {
+        pen = gap + d;
+        n[0] = side_ref * nseg[0]; n[1] = side_ref * nseg[1]; n[2] = side_ref * nseg[2];
+    }
+    g.side = solid ? 1. : side_ref;
+    g.pen = pen;
+    g.valid = valid;
+    g.n[0] = n[0]; g.n[1] = n[1]; g.n[2] = n[2];
+    if (border2) square_border(r, nseg, gap, A.gm[j], g);
+    g.w[0] = 1.; g.w[1] = 0.;
+    for (int q = 0; q < 4; q++) g.w[2 + q] = h[q];
+}
+
+// edge-to-edge pair (secondary edge i with end points a, b; main edge j)
+FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
+                           const double* a, const double* b, PairGeo& g) {
+    double c[3], dd[3];
+    xnode(N, A.main[2 * j], c);
+    xnode(N, A.main[2 * j + 1], dd);
+    double s, t;
+    cp_edges(a, b, c, dd, s, t);
+    double xp[3], xc[3], r[3];
+    for (int q = 0; q < 3; q++) {
+        xp[q] = a[q] + s * (b[q] - a[q]);
+        xc[q] = c[q] + t * (dd[q] - c[q]);
+        r[q] = xp[q] - xc[q];
+    }
+    double d = norm3(r);
+    double ba[3], dc[3], nseg[3];
+    sub3(b, a, ba); sub3(dd, c, dc);
+    cross3(ba, dc, nseg);
+    double l = dmax(norm3(nseg), TINY);
+    nseg[0] /= l; nseg[1] /= l; nseg[2] /= l;
+    double gap = A.gs[i] + A.gm[j];
+    g.gap = gap;
+    g.d = d;
+    if (d > 1e-12 * dmax(gap, TINY)) {
+        double ld = dmax(d, TINY);
+        g.n[0] = r[0] / ld; g.n[1] = r[1] / ld; g.n[2] = r[2] / ld;
+    } else {
+        g.n[0] = nseg[0]; g.n[1] = nseg[1]; g.n[2] = nseg[2];
+    }
+    bool inner = (s > 0.) && (s < 1.) && (t > 0.) && (t < 1.);
+    g.valid = (d < gap) && !A.off[i] && !A.moff[j] && !A.dsec[i] && !A.dmain[j] && inner;
+    g.pen = gap - d;
+    g.side = 0.;
+    if (P.ishape == 1 && A.mfree[j]) {
+        double xs[4][3], nA[3];
+        seg_coords(N, A.mseg + 4 * j, xs, false);
+        seg_normal(xs, nA);
+        square_border(r, nA, gap, A.gm[j], g);
+    }
+    g.w[0] = 1. - s; g.w[1] = s; g.w[2] = 1. - t; g.w[3] = t; g.w[4] = 0.; g.w[5] = 0.;
+}
+
+// forces of the selected pair of secondary entity i (Type25._pass_forces after the selection)
+FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
+                               const PairGeo& g, double dt, double alpha, double dtK) {
+    const int32_t* sn = A.sec + A.nss * i;
+    const int32_t* mn = A.main + A.nms * j;
+    double* o = A.out + (int64_t)NOUT * i;
+    const double* ws = g.w;
+    const double* wm = g.w + 2;
+    // masses and relative velocity
+    double ms = 0., mm = 0., vs[3] = {0., 0., 0.}, vm[3] = {0., 0., 0.};
+    for (int a = 0; a < A.nss; a++) {
+        ms = (a == 0) ? ws[0] * N.mass[sn[0]] : ms + ws[a] * N.mass[sn[a]];
+        for (int c = 0; c < 3; c++) vs[c] = (a == 0) ? ws[0] * N.v[3 * sn[0] + c] : vs[c] + ws[a] * N.v[3 * sn[a] + c];
+    }
+    for (int q = 0; q < A.nms; q++) {
+        mm = (q == 0) ? wm[0] * N.mass[mn[0]] : mm + wm[q] * N.mass[mn[q]];
+        for (int c = 0; c < 3; c++) vm[c] = (q == 0) ? wm[0] * N.v[3 * mn[0] + c] : vm[c] + wm[q] * N.v[3 * mn[q] + c];
+    }
+    double vrel[3] = {vs[0] - vm[0], vs[1] - vm[1], vs[2] - vm[2]};
+    const double* n = g.n;
+    double pen = g.pen;
+    double K = pair_K(P, A.km[j], A.ks[i], ms, mm, dtK);
+    double k = 0.5 * K;
+    double vn = dot3(vrel, n);
+    if (P.pen_jump) {
+        double dpen = dmax(-vn * dt, 0.);
+        double pold = A.pold[i], kold = A.kold[i];
+        bool fresh = pold <= 0;
+        bool jump = pen > pold + dpen + 1e-10 * dmax(g.gap, TINY);
+        double kj = (kold * pold + k * dpen) / dmax(pen, TINY);
+        k = jump ? kj : (fresh ? k : kold);
+    }
+    A.pold[i] = pen;
+    A.kold[i] = k;
+    if (A.kind == 0) {
+        A.side[i] = g.side;
+        A.hseg[i] = j;
+    }
+    double mh = ms * mm / dmax(ms + mm, TINY);
+    double c = P.vis_s * sqrt(2. * k * mh);
+    double Fn = k * pen - c * vn;
+    double Ft[3] = {0., 0., 0.};
+    double diss = 0., ftv = 0.;
+    if (P.has_fric) {
+        double vt[3] = {vrel[0] - vn * n[0], vrel[1] - vn * n[1], vrel[2] - vn * n[2]};
+        double area = A.area ? A.area[i] : 0.;
+        double mu = fric_mu(P, fabs(Fn), norm3(vt), area);
+        double aK = alpha * K;
+        double ft[3];
+        for (int q = 0; q < 3; q++) ft[q] = A.ft[3 * i + q] - aK * vrel[q] * dt;
+        double fn_ = dot3(ft, n);
+        for (int q = 0; q < 3; q++) ft[q] = ft[q] - fn_ * n[q];
+        double ftn = norm3(ft);
+        double lim = mu * fabs(Fn);
+        double beta = ftn > lim ? lim / dmax(ftn, TINY) : 1.;
+        double dif[3];
+        for (int q = 0; q < 3; q++) {
+            Ft[q] = ft[q] * beta;
+            dif[q] = ft[q] - Ft[q];
+        }
+        diss = dot3(dif, Ft) / dmax(K, TINY);
+        ftv = dot3(Ft, vrel);
+    }
+    for (int q = 0; q < 3; q++) {
+        A.ft[3 * i + q] = Ft[q];
+        o[O_FN + q] = Fn * n[q];
+        o[O_FT + q] = Ft[q];
+        o[O_F + q] = Fn * n[q] + Ft[q];
+    }
+    for (int q = 0; q < 6; q++) o[O_W + q] = g.w[q];
+    o[O_KN] = k + c / dt;
+    o[O_EEL] = 0.5 * k * (pen * pen);
+    o[O_CVV] = c * vn * vn;
+    o[O_DISS] = diss;
+    o[O_FTV] = ftv;
+    o[O_DTC] = 2. * sqrt(mh / dmax(k, TINY));
+    o[O_SEL] = 1.;
+}
+
+FEX_HD inline void no_contact(const PassArrays& A, int i) {
+    double* o = A.out + (int64_t)NOUT * i;
+    for (int q = 0; q < NOUT; q++) o[q] = 0.;
+    o[O_DTC] = INFINITY;
+    A.sel[i] = -1;
+    A.p0[i] = 0.;
+    A.pold[i] = 0.;
+    A.kold[i] = 0.;
+    A.side[i] = 0.;
+    A.hseg[i] = -1;
+    for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;
+}
+
+// t25_secondary: narrow phase over the candidates of secondary entity i, selection of the
+// closest valid pair, history update and pair force.
+FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
+                                 double alpha, double dtK) {
+    int k0 = A.cptr[i], k1 = A.cptr[i + 1];
+    double p0 = A.p0[i];
+    PairGeo best, g;
+    int kbest = -1;
+    best.d = INFINITY;
+    if (A.kind == 0) {
+        double xp[3], nh[3] = {0., 0., 0.};
+        xnode(N, A.sec[i], xp);
+        double side_i = A.side[i];
+        int64_t hs = A.hseg[i];
+        bool has = (side_i != 0) && (hs >= 0);
+        if (has) {
+            double xs[4][3];
+            seg_coords(N, A.main + 4 * hs, xs, false);
+            seg_normal(xs, nh);
+        }
+        for (int k = k0; k < k1; k++) {
+            ns_pair(P, A, N, i, A.cj[k], xp, has, side_i, nh, g);
+            finish_pen(P, p0, g);
+            if (g.valid && (kbest < 0 || g.d < best.d)) {
+                best = g; kbest = k;
+            }
+        }
+    } else {
+        double a[3], b[3];
+        xnode(N, A.sec[2 * i], a);
+        xnode(N, A.sec[2 * i + 1], b);
+        for (int k = k0; k < k1; k++) {
+            ee_pair(P, A, N, i, A.cj[k], a, b, g);
+            finish_pen(P, p0, g);
+            if (g.valid && (kbest < 0 || g.d < best.d)) {
+                best = g; kbest = k;
+            }
+        }
+    }
+    if (kbest < 0) {
+        no_contact(A, i);
+        return;
+    }
+    A.sel[i] = kbest;
+    A.p0[i] = best.p0n;
+    pair_forces(P, A, N, i, A.cj[kbest], best, dt, alpha, dtK);
+}
+
+// ------------------------------------------------------------------------------------------
+// gather
+// ------------------------------------------------------------------------------------------
+// Entries acting on node n: ent[nptr[n] .. nptr[n + 1]), ent_a the secondary index (slot <
+// nss) or the candidate index (slot >= nss), ent_b = 8 pass + slot, in the order (pass,
+// secondary, slot) of the torch segmented sum; only the selected pairs contribute.
+struct GatherArrays {
+    int nn, npass;
+    const int32_t *nptr, *ent_a, *ent_b;
+};
+
+FEX_HD inline void t25_gather(const GatherArrays& G, const PassArrays* passes, const NodeArrays& N, int nd) {
+    double f[3] = {0., 0., 0.}, st = 0.;
+    for (int e = G.nptr[nd]; e < G.nptr[nd + 1]; e++) {
+        int a = G.ent_a[e], b = G.ent_b[e];
+        const PassArrays& A = passes[b >> 3];
+        int slot = b & 7;
+        int i;
+        double w;
+        if (slot < A.nss) {
+            i = a;
+            if (A.sel[i] < 0) continue;
+            w = A.out[(int64_t)NOUT * i + O_W + slot];
+        } else {
+            i = A.ci[a];
+            if (A.sel[i] != a) continue;
+            w = -A.out[(int64_t)NOUT * i + O_W + 2 + slot - A.nss];
+        }
+        const double* o = A.out + (int64_t)NOUT * i;
+        for (int c = 0; c < 3; c++) f[c] = f[c] + w * o[O_F + c];
+        st = st + fabs(w) * o[O_KN];
+    }
+    for (int c = 0; c < 3; c++) N.f[3 * nd + c] = f[c];
+    N.stifn[nd] = st;
+}
+
+}  // namespace fexc

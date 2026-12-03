@@ -1,0 +1,11 @@
+1575920       COMPLETED   00:21:24 
+edges                                  increments   2240 (contact   314)  torch,fused max 2.20e-09  [v 2.2e-09, efric 7.8e-12, wfric 7.4e-12]  (923 s)
+sheets                                 increments    250 (contact   250)  torch,fused max 2.15e-12  [kold1 2.2e-12, ft1 6.6e-13, stifn 6.5e-13]  (6 s)
+sheets_idel_window                     increments    250 (contact   220)  torch,fused max 3.44e-12  [ft0 3.4e-12, fcont 3.1e-12, fn 7.9e-13]  (3 s)
+sheets_ifric1_filter1_istf2: 1 secondary-node increments with a different (tied) segment
+sheets_ifric1_filter1_istf2            increments    250 (contact   250)  torch,fused max 2.74e-11  [fcont 2.7e-11, ft0 2.1e-11, fn 1.1e-11]  (2 s)
+sheets_ifric4_filter3_istf5_inacti5    increments    250 (contact   250)  torch,fused max 7.74e-12  [fcont 7.7e-12, ft0 2.9e-12, fn 2.5e-12]  (3 s)
+fold                                   increments  16558 (contact   439)  torch,fused max 1.66e-12  [v 1.7e-12, fcont 1.4e-12, pold0 1.1e-12]  (100 s)
+largest torch,fused difference over the cases: 2.20e-09 (tolerance 1e-12)
+
+[exited with code 0]
