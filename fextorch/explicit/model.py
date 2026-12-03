@@ -99,8 +99,9 @@ class CrashModel:
     rot : (nn,) bool array, optional
         Nodes with rotational degrees of freedom (shell nodes). Default: none.
     blocks : list
-        Element blocks (e.g. :class:`fextorch.explicit.shell4.Shell4`), each with the interface of
-        ``notes/crash_solver_design.md``: ``masses``, ``stable_dt``, ``forces``.
+        Element blocks (e.g. :class:`fextorch.explicit.shell4.Shell4`), each with the interface
+        ``setup``, ``masses``, ``stable_dt`` (and optionally ``stable_dt_current``), ``forces``,
+        ``eint`` and ``ehg`` (see :mod:`fextorch.explicit.solver`).
     rigid : list
         Rigid bodies (:mod:`fextorch.explicit.rigid`).
     contacts : list

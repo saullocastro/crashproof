@@ -1,6 +1,6 @@
 r"""
 Foam and honeycomb materials of the solid elements (:mod:`fextorch.explicit.foam`)
-=================================================================================
+==================================================================================
 
 .. currentmodule:: fextorch.explicit.foam
 

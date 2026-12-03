@@ -9,12 +9,11 @@ load). :func:`ploads_from_deck` reads the ``/PLOAD`` cards of a deck.
 
 Solver hook. The load adds its nodal forces to ``solver.fext`` (the external forces of the
 increment), so that :class:`fextorch.explicit.solver.CrashSolver` counts its work in ``ALLWK``
-through its trapezoidal rule on ``fext``. Until the solver has a dedicated hook, put the
-object in ``CrashModel.contacts``: :meth:`Pressure.setup` adds the load of ``t = 0`` to
-``solver.fext`` (the solver calls the contact set-up before it evaluates the initial
-accelerations) and :meth:`Pressure.forces` adds the load of ``t^{n+1}`` at every increment;
-its contact energy is zero. A dedicated hook would call ``add_fext(solver, t)`` right after the
-concentrated loads, at ``t = 0`` in the constructor and at ``t + dt`` in ``step``.
+through its trapezoidal rule on ``fext``. Put the object in ``CrashModel.loads``: the solver
+calls :meth:`Pressure.setup` (which adds the load of ``t = 0`` to ``solver.fext`` before the
+initial accelerations) and :meth:`Pressure.add_fext` with ``t^{n+1}`` at every increment, right
+after the concentrated loads. In ``CrashModel.contacts`` it also works (:meth:`Pressure.forces`),
+with a contact energy of zero.
 """
 import math
 

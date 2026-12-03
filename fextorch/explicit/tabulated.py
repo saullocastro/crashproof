@@ -1,6 +1,6 @@
 r"""
 Tabulated rate-dependent plasticity (:mod:`fextorch.explicit.tabulated`)
-=======================================================================
+========================================================================
 
 .. currentmodule:: fextorch.explicit.tabulated
 

@@ -1,6 +1,6 @@
 r"""
 Geometric imperfections (:mod:`fextorch.explicit.imperfection`)
-==============================================================
+===============================================================
 
 Perturbations of the nodal coordinates of a :class:`~fextorch.explicit.model.CrashModel`
 before the solver is built, for thin-walled structures whose collapse load depends on the

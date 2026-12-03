@@ -1,6 +1,6 @@
 r"""
 Initial state of shells and solids (:mod:`fextorch.explicit.initial_state`)
-==========================================================================
+===========================================================================
 
 Reads the initial-state cards of an OpenRadioss starter deck (``/INISHE``, ``/INISH3``,
 ``/INIBRI``) or of a state file named by ``/INISTA`` (the ``.sta`` file written by the engine

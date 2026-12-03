@@ -4,8 +4,7 @@ Central-difference solver of the general explicit model (:mod:`fextorch.explicit
 
 :class:`CrashSolver` integrates a :class:`fextorch.explicit.model.CrashModel` in time with central
 differences, for translations and, at the nodes that have them, rotations. The element blocks,
-the rigid bodies and the contacts plug in through the interfaces of
-``notes/crash_solver_design.md``:
+the rigid bodies and the contacts plug in through these interfaces:
 
 - ``block.setup(solver)``, ``block.masses() -> (m, Ir)``, ``block.stable_dt() -> (ne,)``,
   ``block.forces(solver, dt)`` (adds to ``solver.fint``, ``solver.mint``), ``block.eint``,

@@ -1,6 +1,6 @@
 r"""
 Added nodal masses and node groups of OpenRadioss decks (:mod:`fextorch.explicit.admas`)
-=======================================================================================
+========================================================================================
 
 :func:`admas_to_added_mass` turns the ``/ADMAS`` blocks of a deck read by
 :func:`fextorch.radioss.read_starter` into the nodal array
@@ -72,7 +72,8 @@ def grnod_indices(deck, gid, _depth=0):
     ``NODE``: node identifiers; a negative identifier removes that node. ``GENE``: ranges
     ``first last``; ``GEN_INCR``: ranges ``first last increment``; ranges keep only the
     identifiers that exist in the deck. ``PART``: the nodes of the shells, 3-node shells and
-    bricks of the listed parts. ``GRNOD``: union of other node groups. ``GRSHEL``,
+    bricks of the listed parts. ``GRNOD``: union of other node groups, minus the groups given
+    with a negative identifier. ``GRSHEL``,
     ``GRSH3N``: the nodes of the elements of shell groups (:func:`shell_group_rows`).
     """
     if not gid:
@@ -100,8 +101,13 @@ def grnod_indices(deck, gid, _depth=0):
         ids = np.unique(np.concatenate(nodes)) if nodes else np.zeros(0, dtype=np.int64)
         return np.unique(deck.node_index(ids))
     if typ == 'GRNOD':
+        # a negative identifier removes the nodes of that group
         sub = [grnod_indices(deck, int(k), _depth + 1) for k in g['ids'] if k > 0]
-        return np.unique(np.concatenate(sub)) if sub else np.zeros(0, dtype=np.int64)
+        out = np.unique(np.concatenate(sub)) if sub else np.zeros(0, dtype=np.int64)
+        rem = [grnod_indices(deck, int(-k), _depth + 1) for k in g['ids'] if k < 0]
+        if rem:
+            out = np.setdiff1d(out, np.concatenate(rem))
+        return out
     if typ in ('GRSHEL', 'GRSH3N'):
         elems = deck.shell if typ == 'GRSHEL' else deck.sh3n
         rows = np.unique(np.concatenate(

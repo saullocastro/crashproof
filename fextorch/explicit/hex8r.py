@@ -1,6 +1,6 @@
 r"""
 Eight-node hexahedron with one-point integration (:mod:`fextorch.explicit.hex8r`)
-================================================================================
+=================================================================================
 
 .. currentmodule:: fextorch.explicit.hex8r
 

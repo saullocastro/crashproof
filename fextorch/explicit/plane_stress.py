@@ -1,6 +1,6 @@
 r"""
 Plane-stress materials of the shell points (:mod:`fextorch.explicit.plane_stress`)
-=================================================================================
+==================================================================================
 
 .. currentmodule:: fextorch.explicit.plane_stress
 

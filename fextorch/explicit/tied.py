@@ -1,6 +1,6 @@
 r"""
 Tied interface of the general explicit solver (:mod:`fextorch.explicit.tied`)
-============================================================================
+=============================================================================
 
 :class:`TiedType2` ties a group of secondary nodes to a main surface in the sense of the
 OpenRadioss keyword ``/INTER/TYPE2`` (tied interface, used for spot welds and for joining

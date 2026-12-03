@@ -1,6 +1,6 @@
 r"""
 Anisotropic sheet plasticity in plane stress (:mod:`fextorch.explicit.anisotropic`)
-==================================================================================
+===================================================================================
 
 .. currentmodule:: fextorch.explicit.anisotropic
 
