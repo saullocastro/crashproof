@@ -83,7 +83,7 @@ def test_pressurised_cylinder_hoop_stress_and_work():
     period = 2 * np.pi * R / math.sqrt(E / (rho * (1 - nu ** 2)))
     Tr = 10 * period
     pr = Pressure(conn, value=p, amplitude=Amplitude('smooth', T=Tr))
-    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b], contacts=[pr], T=Tr + 2 * period)
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b], loads=[pr], T=Tr + 2 * period)
     s = CrashSolver(m)
     ur, sh = [], []
     while s.t < m.T * (1 - 1e-12):
@@ -115,7 +115,7 @@ def test_free_plate_kinetic_energy_sensor_and_idel():
     mass = np.full(4, 0.25)
     p = 2.0
     pr = Pressure([[0, 1, 2, 3]], value=p)
-    m = CrashModel(X0=X, blocks=[FixedStep()], contacts=[pr], added_mass=mass, T=0.1)
+    m = CrashModel(X0=X, blocks=[FixedStep()], loads=[pr], added_mass=mass, T=0.1)
     s = CrashSolver(m)
     s.run()
     # constant acceleration p A / M along +z (the plate stays flat)
@@ -132,7 +132,7 @@ def test_free_plate_kinetic_energy_sensor_and_idel():
         def __call__(self, t):
             return 1. if t >= 0.05 else 0.
     pr2 = Pressure([[0, 1, 2, 3]], value=p, amplitude=Gate())
-    s2 = CrashSolver(CrashModel(X0=X, blocks=[FixedStep()], contacts=[pr2], added_mass=mass, T=0.1))
+    s2 = CrashSolver(CrashModel(X0=X, blocks=[FixedStep()], loads=[pr2], added_mass=mass, T=0.1))
     s2.run()
     assert abs(float(s2.v[0, 2]) - p * 0.05) < 2 * p * DT
 
@@ -140,7 +140,7 @@ def test_free_plate_kinetic_energy_sensor_and_idel():
     class Blk:
         active = torch.tensor([False])
     pr3 = Pressure([[0, 1, 2, 3]], value=p, elements=[(Blk(), np.array([0]), np.array([0]))], idel=1)
-    s3 = CrashSolver(CrashModel(X0=X, blocks=[FixedStep()], contacts=[pr3], added_mass=mass, T=0.01))
+    s3 = CrashSolver(CrashModel(X0=X, blocks=[FixedStep()], loads=[pr3], added_mass=mass, T=0.01))
     s3.run()
     assert float(s3.v.abs().max()) == 0.
 

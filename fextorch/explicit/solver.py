@@ -143,6 +143,12 @@ class CrashSolver:
         # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
         # of the initial velocities (cycle 0, below)
         for ld in model.loads:
+            if hasattr(ld, 'add_fext'):                # follower loads (/PLOAD): own evaluation
+                if hasattr(ld, 'setup'):
+                    ld.setup(self)                     # adds the load of t = 0 to fext
+                else:
+                    ld.add_fext(self, 0.)
+                continue
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
             tgt = self.fext if ld.dof < 3 else self.mext
             tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=dtype,
@@ -270,6 +276,9 @@ class CrashSolver:
         self.fext = torch.zeros_like(self.u)
         self.mext = torch.zeros_like(self.u)
         for ld in self.model.loads:
+            if hasattr(ld, 'add_fext'):                # follower loads (/PLOAD) on the current geometry
+                ld.add_fext(self, self.t + dt)
+                continue
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
             tgt = self.fext if ld.dof < 3 else self.mext
             tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=self.dtype,

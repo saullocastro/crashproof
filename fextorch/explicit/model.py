@@ -119,7 +119,8 @@ class CrashModel:
     prescribed : list of Prescribed
         Boundary conditions.
     loads : list of Load
-        Concentrated forces and moments (OpenRadioss /CLOAD).
+        Concentrated forces and moments (OpenRadioss /CLOAD), and follower loads with an
+        ``add_fext(solver, t)`` method (/PLOAD: :class:`fextorch.explicit.pressure.Pressure`).
     v0, w0 : (nn, 3) float arrays, optional
         Initial translational and angular velocities (global axes).
     added_mass : (nn,) float array, optional
