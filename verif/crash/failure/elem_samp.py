@@ -136,7 +136,7 @@ def main():
         blk._pass_epsd = _accepts(blk.material.update, 'epsd')
         blk._pass_charlen = _accepts(blk.material.update, 'charlen')
         if hasattr(blk, '_plastic_factors'):
-            blk._plastic_factors = plastic_factors_tab.__get__(blk)
+            pass  # ShellQEPH._plastic_factors handles tabulated hardening itself (shell4.py)
     tfail = {}
 
     def watch(blk, pid):

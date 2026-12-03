@@ -1178,6 +1178,13 @@ class ShellQEPH(Shell4):
         # leaves the plastic strain unchanged), else those whose plastic strain grew
         yielded = ly.reshape(ep0.shape) if ly is not None and ly.numel() == ep0.numel() else sv1[..., 0] > ep0
         q = h.rate_factor(sv1[..., 1].reshape(-1)).reshape(ep0.shape)
+        if not (hasattr(h, 'b') and hasattr(h, 'n') and hasattr(h, 'icc')):
+            # any other hardening (e.g. /MAT/PLAS_TAB): slope of the flow curve at the plastic
+            # strain of the start, clamped at 0 (OpenRadioss law 36 ETSE)
+            sy0, H = h.flow(ep0.reshape(-1), q.reshape(-1))
+            sy0, H = sy0.reshape(ep0.shape), torch.clamp(H, min=0.).reshape(ep0.shape)
+            etse = torch.where(yielded, H / (H + E), torch.ones_like(H))
+            return etse.mean(1), etse.min(1).values, sy0.mean(1)
         sy0 = h.flow(ep0.reshape(-1), q.reshape(-1))[0].reshape(ep0.shape)
         smax = h.sig_max * q if h.icc == 1 else torch.full_like(q, h.sig_max)
         if h.n == 1.:
