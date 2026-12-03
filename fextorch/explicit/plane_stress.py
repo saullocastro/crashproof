@@ -246,7 +246,7 @@ class JohnsonCookHardening(object):
                   eps_dot0=eps_dot0 if (eps_dot0 > 0 and c != 0) else 1.,
                   icc=icc if icc else 1, vp=vp if vp else 2)
         if kw['vp'] == 1:
-            kw['fcut'] = 1e4 / time_unit
+            kw['fcut'] = 1e4 * time_unit        # 10 kHz in the deck's frequency unit (time_unit = s per deck time unit)
         else:
             kw['fcut'] = fcut if fcut > 0 else math.inf
         return kw

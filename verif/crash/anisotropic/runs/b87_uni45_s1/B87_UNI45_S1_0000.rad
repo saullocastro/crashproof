@@ -1,0 +1,119 @@
+#RADIOSS STARTER
+/BEGIN
+B87_UNI45_S1
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+B87_UNI45_S1
+/NODE
+         1                   0                   0                   0
+         2                  10                   0                   0
+         3                  10                  10                   0
+         4                   0                  10                   0
+/MAT/BARLAT2000/1
+barlat
+             2.7e-06
+                  70                0.33         1         0                   0                   0
+                0.15               0.142               0.147               0.158         1
+                 0.7                0.45                0.85                1.05
+                   0
+                   8                 0.6                0.25                   0         0
+                 0.4               0.005                0.08                  12                0.14
+/PROP/SH_ORTH/1
+ortho
+         1         4         0         0                                       0
+                   0                   0                   0               1e-20                   0
+         5         0                   1                   0         0         1         1
+                   1                   0                   0                  45         0         0
+/PART/1
+part
+         1         1         0
+/SHELL/1
+         1         1         2         3         4
+/GRNOD/NODE/101
+group
+         1         4
+/BCS/1
+bc
+   100 000         0       101
+/GRNOD/NODE/102
+group
+         1
+/BCS/2
+bc
+   010 000         0       102
+/GRNOD/NODE/103
+group
+         1         2         3         4
+/BCS/3
+bc
+   001 000         0       103
+/FUNCT/9
+v
+                   0                   0
+                 0.1                   2
+                1000                   2
+/GRNOD/NODE/104
+group
+         2         3
+/IMPVEL/1
+iv
+         9         X         0         0       104         0         0
+                   1                   1                   0               1e+30
+/TH/NODE/1
+g0
+DX        DY        DZ        
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/2
+g1
+VX        VY        VZ        
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/3
+g2
+VRX       VRY       VRZ       
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/4
+g3
+REACX     REACY     REACZ     
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/NODE/5
+g4
+REACXX    REACYY    REACZZ    
+         1         0
+         2         0
+         3         0
+         4         0
+/TH/SHEL/6
+g5
+F1        F2        F12       Q1        Q2        M1        M2        M12       
+         1         0
+/TH/SHEL/7
+g6
+E1        E2        E12       SH1       SH2       K1        K2        K12       
+         1         0
+/TH/SHEL/8
+g7
+IEM       
+         1         0
+/TH/SHEL/9
+g8
+IEB       
+         1         0
+/TH/SHEL/10
+g9
+THIC      
+         1         0
+/END

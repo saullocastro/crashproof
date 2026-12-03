@@ -50,8 +50,8 @@ def test_filter_and_defaults_from_radioss():
     kw = TabulatedHardening.radioss_args({1: (X, 300 + X)}, [1, 1], [0., 2.], [1., 2.], vp=0,
                                          time_unit=1e-3)
     h = TabulatedHardening(**kw)
-    assert h.fcut == pytest.approx(1e7) and h.scales == [1., 1., 2.] and h.vp == 2
-    assert h.alpha(1e-9) == pytest.approx(2 * math.pi * 1e7 * 1e-9)
+    assert h.fcut == pytest.approx(10.) and h.scales == [1., 1., 2.] and h.vp == 2   # 10 kHz = 10 per ms
+    assert h.alpha(1e-9) == pytest.approx(2 * math.pi * 10. * 1e-9)
     single = TabulatedHardening(**TabulatedHardening.radioss_args({1: (X, 300 + X)}, [1]))
     assert single.alpha(1.) == 1. and single.nrate == 1
 

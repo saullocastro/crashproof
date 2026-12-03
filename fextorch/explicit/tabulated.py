@@ -181,7 +181,7 @@ class TabulatedHardening(object):
                   log_interp=(fsmooth == 2))
         if n > 1:
             kw['rates'] = list(rates)
-            kw['fcut'] = 1e4 / time_unit if (fcut == 0. or vp == 1) else fcut
+            kw['fcut'] = 1e4 * time_unit if (fcut == 0. or vp == 1) else fcut   # 10 kHz in deck units
         return kw
 
     def _setup(self, dev):
