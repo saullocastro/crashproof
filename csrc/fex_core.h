@@ -68,10 +68,14 @@ enum MatType : int { ISO = 0, J2 = 1, ORTHO = 2, CCF = 3 };
 //   C     6x6 stiffness [stress], row-major, VUMAT order 11, 22, 33, 12, 23, 31, acting on
 //         engineering shear strains (ORTHO)
 //   ccf   ccf3d constants and tables built by ccf3d_init (CCF; only with FEX_HAVE_CCF3D)
+//   del_sdv  zero-based state variable of the point deletion flag (the point is deleted
+//         when it is not positive), -1 for none: the deck's *Depvar, delete= (as in Abaqus,
+//         a VUMAT point is deleted only when the deck names a deletion variable)
 // Unused fields are zero. Filled on the host by make_mats (fex_bind_common.h).
 struct MatSlot {
     int type;
     int gn;                     // 1: Green-Naghdi frame, 0: Jaumann
+    int del_sdv;                // deletion flag state variable (zero-based), -1: no deletion
     double lam, mu, sy;
     double C[36];               // orthotropic, VUMAT order, engineering shear in the strain
 #ifdef FEX_HAVE_CCF3D
@@ -422,8 +426,9 @@ FEX_HD inline void node_force(const Arrays& A, int n, double ampdd) {
 //          W = skew(G_g); T(n+1) is stored in Tj. dR is orthogonal and integrates the
 //          spin of the Jaumann rate.
 //      The material receives em = T^T deps T (Voigt, tensor shear), which is also added to le.
-//   3. material() updates the stress and state of each point. ccf3d sets ipact = 0 at a
-//      point whose deletion flag SDV 31 is 0.
+//   3. material() updates the stress and state of each point. A point is set inactive
+//      (ipact = 0) when its deletion flag sdv[M.del_sdv] is not positive, only if the
+//      material has a deletion variable (M.del_sdv >= 0, *Depvar, delete= in the deck).
 //   4. Deletion. Rule 1 (del_any = 1): the element is deleted when any point is inactive,
 //      as Abaqus/Explicit does for C3D8 with a VUMAT deletion variable (verified on a single
 //      element in bending); del_any = 0 deletes when all points are inactive. Rule 2
@@ -562,7 +567,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
             A.le[48 * e + 6 * g + k] += em[g][k];
         }
         A.ener[8 * e + g] = en;
-        if (M.type == CCF && !(sv[30] > 0.)) A.ipact[8 * e + g] = 0;
+        if (M.del_sdv >= 0 && !(sv[M.del_sdv] > 0.)) A.ipact[8 * e + g] = 0;
     }
     // deletion
     int nact = 0;

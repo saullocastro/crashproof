@@ -161,6 +161,13 @@ class FusedSolver(Solver):
     stream, whose order separates the phases; there is no synchronisation
     between increments.
 
+    **Deletion.** As in the torch solver, a point is deleted only if its
+    material has a deletion state variable (``delete_sdv``, from ``*Depvar,
+    delete=`` of the deck), when that variable is not positive; a ccf3d
+    material without ``delete=`` never deletes points, whatever its state
+    variable 31 (Abaqus behaves so; the kernel used to delete ccf3d points on
+    state variable 31 in all cases).
+
     """
     def __init__(self, model, device='cpu', dtype=torch.float64, block_e=64, block_n=128):
         super().__init__(model, device=device, dtype=dtype)
@@ -212,7 +219,12 @@ class FusedSolver(Solver):
                 types.append(3); lam.append(0.); mu.append(0.); sy.append(0.); ccf[k] = mt.props[:23]
             else:
                 raise NotImplementedError(nm)
-        self.ext.set_mats(types, gn, lam, mu, sy, torch.as_tensor(C), torch.as_tensor(ccf))
+        # point deletion variable of each material: only where the deck names one (*Depvar,
+        # delete=), as the torch Solver and Abaqus; -1 for none
+        dels = [-1 if getattr(mt, 'delete_sdv', None) is None else int(mt.delete_sdv) for mt in model.materials]
+        if any(d >= NS for d in dels):
+            raise NotImplementedError('deletion state variable beyond %d' % NS)
+        self.ext.set_mats(types, gn, lam, mu, sy, torch.as_tensor(C), torch.as_tensor(ccf), dels)
         self.del_any = 1 if model.del_mode == 'any' else 0
         self.detJ0c = self.detJ0.contiguous()
         self.jdel, self.del_inv = float(model.jdel), 1 if model.del_inverted else 0

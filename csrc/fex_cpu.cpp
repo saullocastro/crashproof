@@ -15,8 +15,9 @@ static fex::Mats g_mats;   // material table of the module, set by set_mats
 // set_mats: build the material table (make_mats) and keep it in the module. Call once per
 // model before advance; the arguments are those of make_mats.
 void set_mats(std::vector<int64_t> types, std::vector<int64_t> gn, std::vector<double> lam,
-              std::vector<double> mu, std::vector<double> sy, torch::Tensor C, torch::Tensor ccf) {
-    g_mats = fex::make_mats(types, gn, lam, mu, sy, C, ccf);
+              std::vector<double> mu, std::vector<double> sy, torch::Tensor C, torch::Tensor ccf,
+              std::vector<int64_t> dels) {
+    g_mats = fex::make_mats(types, gn, lam, mu, sy, C, ccf, dels);
 }
 
 // advance: n_inc explicit increments of size dt, in place on the state tensors.

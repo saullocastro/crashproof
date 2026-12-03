@@ -39,8 +39,9 @@ __global__ void k_force(fex::Arrays A, double ampdd) {
 // once per model before advance; the arguments are those of make_mats. The table is
 // global to the module: one model's materials at a time.
 void set_mats(std::vector<int64_t> types, std::vector<int64_t> gn, std::vector<double> lam,
-              std::vector<double> mu, std::vector<double> sy, torch::Tensor C, torch::Tensor ccf) {
-    fex::Mats M = fex::make_mats(types, gn, lam, mu, sy, C, ccf);
+              std::vector<double> mu, std::vector<double> sy, torch::Tensor C, torch::Tensor ccf,
+              std::vector<int64_t> dels) {
+    fex::Mats M = fex::make_mats(types, gn, lam, mu, sy, C, ccf, dels);
     cudaMemcpyToSymbol(c_mats, &M, sizeof(fex::Mats));
 }
 

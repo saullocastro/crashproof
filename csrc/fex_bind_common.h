@@ -25,13 +25,16 @@ namespace fex {
 //          VUMAT order, engineering shear (ORTHO; zeros otherwise)
 //   ccf    float64 tensor (>= n, 23), any device: row k = ccf3d PROPS 1-23 (CCF; zeros
 //          otherwise), turned into CCF3DProps by ccf3d_init
+//   dels   zero-based deletion state variable of each material (< NS), -1 for none
 // Returns:
 //   Mats; slots k >= n are ISO with zero constants (never referenced by emat)
 // Raises:
-//   c10::Error (TORCH_CHECK) when there are more than MAXMAT materials
+//   c10::Error (TORCH_CHECK) when there are more than MAXMAT materials, or a deletion
+//   variable is out of range
 inline Mats make_mats(const std::vector<int64_t>& types, const std::vector<int64_t>& gn,
                       const std::vector<double>& lam, const std::vector<double>& mu,
-                      const std::vector<double>& sy, torch::Tensor C, torch::Tensor ccf) {
+                      const std::vector<double>& sy, torch::Tensor C, torch::Tensor ccf,
+                      const std::vector<int64_t>& dels) {
     Mats M;
     auto Cc = C.to(torch::kCPU).contiguous();
     auto cc = ccf.to(torch::kCPU).contiguous();
@@ -39,10 +42,13 @@ inline Mats make_mats(const std::vector<int64_t>& types, const std::vector<int64
     const double* cp = cc.data_ptr<double>();
     int n = (int)types.size();
     TORCH_CHECK(n <= MAXMAT, "too many materials");
+    TORCH_CHECK((int)dels.size() == n, "one deletion variable per material");
+    for (int k = 0; k < n; k++) TORCH_CHECK(dels[k] >= -1 && dels[k] < NS, "deletion variable out of range");
     for (int k = 0; k < MAXMAT; k++) {
         MatSlot& s = M.m[k];
         s.type = k < n ? (int)types[k] : ISO;
         s.gn = k < n ? (int)gn[k] : 0;
+        s.del_sdv = k < n ? (int)dels[k] : -1;
         s.lam = k < n ? lam[k] : 0.;
         s.mu = k < n ? mu[k] : 0.;
         s.sy = k < n ? sy[k] : 0.;

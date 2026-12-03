@@ -116,6 +116,37 @@ def test_fused_equals_torch(runs, n):
         assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']
 
 
+def test_no_deletion_without_delete_variable():
+    r"""Regression: a ccf3d material without ``*Depvar, delete=`` (``delete_sdv`` None) has no
+    point deletion in either implementation, although its state variable 31 drops to 0 where
+    the fibres fail (here from increment 213 on). The fused kernel used to delete such points
+    (and so the elements, del_mode 'any') whatever the deck said, while the torch Solver and
+    Abaqus keep them: on the notched strip (deck without delete=) the two then followed
+    different post-peak paths (end force 132-140 N fused vs 196 N torch, Abaqus 200 N).
+    After 300 increments: no element deleted, SDV 31 = 0 at some ccf3d points, and the
+    states agree to 1e-12 as in :func:`test_fused_equals_torch`."""
+    from fextorch.fused import FusedSolver
+
+    def mk():
+        m = model()
+        m.materials[0].delete_sdv = None          # as read from '*Depvar' without delete=
+        return m
+    r, f = Solver(mk()), FusedSolver(mk())
+    while r.inc < 300:
+        r.step()
+    f.advance(300)
+    f.sync()
+    assert bool(r.eact.all()) and bool(f.eact.all())
+    assert bool(r.ipact.all()) and bool(f.ipact.all())
+    assert bool((f.groups[0]['sv'][..., 30] <= 0.).any())
+    assert close(r.u, f.u) and close(r.stress, f.stress)
+    for gr, gf in zip(r.groups, f.groups):
+        assert close(gr['sv'], gf['sv'])
+    hr, hf = r.history(), f.history()
+    for k in ENERGIES:
+        assert abs(hr[k] - hf[k]) <= TOL * abs(hr[k]), k
+
+
 def test_deleted_state_frozen(runs):
     r"""After 300 increments (all ccf3d elements deleted) the SDVs of all points and ALLPD
     agree between the two implementations: both freeze the state of a deleted element."""
