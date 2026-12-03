@@ -501,6 +501,16 @@ class Surface:
         nloc = torch.full((len(X0),), -1, dtype=torch.long, device=dev)
         nloc[self.nodes] = torch.arange(len(self.nodes), device=dev)
         self.nloc = nloc
+        # connected pieces of the surface mesh (segments sharing nodes): the self-contact
+        # exclusion stands in for the curvilinear distance, which is infinite between pieces
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        sg = np.asarray(self.segs_np)
+        a = np.concatenate([sg[:, k] for k in range(4)])
+        b = np.concatenate([sg[:, (k + 1) % 4] for k in range(4)])
+        _, lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)),
+                                                 shape=(len(X0), len(X0))), directed=False)
+        self.piece = torch.as_tensor(lab, dtype=torch.long, device=dev)  # by model node
         xs = X0[self.segs]
         # segment edges (4 per segment; the degenerate edge 3-4 of a triangle is dropped)
         ea = self.segs
@@ -576,6 +586,7 @@ class _Pass:
         self.gs, self.gm, self.ks, self.km = gs, gm, ks, km
         self.self_contact = self_contact
         self.excl_dist = excl_dist  # (nsec,) or None: curvilinear-distance exclusion radius
+        self.piece = None           # (nn,) connected-piece label by node: exclusion within a piece
         self.sec_area = sec_area
         nsec = len(sec)
         dt, dev = gs.dtype, gs.device
@@ -765,9 +776,13 @@ class _Interface:
         ip, jm = ip[ok], jm[ok]
         if p.excl_dist is not None and len(ip):
             # self-contact: ignore main entities closer to the secondary one than 2 gaps in the
-            # initial configuration (stand-in for the curvilinear distance)
+            # initial configuration (stand-in for the curvilinear distance), only within one
+            # connected piece of the mesh: separate bodies may start closer than 2 gaps
             d0 = self._dist0(p, ip, jm, solver.X0)
             keep = d0 >= p.excl_dist[ip]
+            if p.piece is not None:
+                ps = p.piece[p.sec[ip] if p.kind == 'ns' else p.sec[ip, 0]]
+                keep = keep | (ps != p.piece[p.main[jm, 0]])
             ip, jm = ip[keep], jm[keep]
         return ip, jm
 
@@ -1586,6 +1601,7 @@ class Type25(_Interface):
             p.gmax_pair = max(p.gmax_pair, float(p.depth.max()) if mm.ns else 0.)
             if self_c:
                 p.excl_dist = 2. * (gs + float(gm.max()))
+                p.piece = ss.piece
             self.passes.append(p)
         if self.iedge:
             s1, s2 = (self.surf1, self.surf1) if self_c else (self.surf1, self.surf2)
@@ -1615,6 +1631,7 @@ class Type25(_Interface):
                     in_sec[ie_s] = True
                     p.sec_in_main, p.main_in_sec = in_main[ie_s], in_sec[ie_m]
                     p.excl_dist = 2. * (ge_s + (float(ge_m.max()) if len(ie_m) else 0.))
+                    p.piece = sa.piece
                 self.passes.append(p)
         self._setup_common(solver)
         self.K7 = None

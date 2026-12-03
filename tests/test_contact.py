@@ -233,6 +233,36 @@ def test_drop_on_plate_rebound(kind):
         assert abs(pmax - pex) < 5e-3 * pex
 
 
+def test_type25_self_contact_separate_bodies_start_close():
+    """Self-contact of one surface made of two separate bodies (a plate and a falling square) that
+    start closer than two gaps: the initial-distance exclusion of self-contact acts only within a
+    connected piece, so the square lands on the plate and rebounds (OpenRadioss tube impactor 2 mm
+    from the tube top, gaps 0.5 + 0.57 mm)"""
+    m, v0, E, t1, t2 = 0.5, 2.0, 1e5, 0.2, 0.1
+    Xp, segp = _plate(0)
+    gap = 0.5 * (t1 + t2)
+    Xs = _square((0., 0.), z=gap + 0.05)               # 0.2 < 2 (t1/2 + t2/2) = 0.3
+    X = np.vstack([Xp, Xs])
+    om = math.sqrt(0.5 * E * t1 / m)
+    dt = 0.01 / om
+    surf = Surface(np.vstack([segp, [[4, 5, 6, 7]]]), thick=[t1, t2], kseg=[E * t1, E * t2])
+    ct = Type25(surf, vis_s=0.)
+    v = np.zeros((8, 3))
+    v[4:, 2] = -v0
+    model = CrashModel(X0=X, blocks=[Masses(np.r_[np.ones(4), m * np.ones(4)], dt / 0.9)],
+                       contacts=[ct], v0=v, prescribed=[Prescribed(np.arange(4), (0, 1, 2))],
+                       T=0.05 / v0 + 2 * math.pi / om)
+    s = CrashSolver(model)
+    ke0 = 4 * 0.5 * m * v0 ** 2
+    zmin = float('inf')
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        zmin = min(zmin, float((s.X0 + s.u)[4:, 2].min()))
+        assert abs(s.E['ALLKE'] + s.E['ALLCT'] - ke0) < 1e-2 * ke0
+    assert zmin > 0.                                   # no pass-through
+    assert float(s.v[4:, 2].mean()) > 0.9 * v0         # rebound
+
+
 @pytest.mark.parametrize('kind', ['type25', 'type7_viscous', 'type7_incremental'])
 def test_block_sliding_with_friction(kind):
     m, mu, g, v0, E, t1 = 1.0, 0.3, 50., 1.0, 1e7, 0.1
