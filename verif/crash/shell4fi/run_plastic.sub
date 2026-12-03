@@ -1,0 +1,16 @@
+#!/bin/bash
+# Shell4FI against OpenRadioss Ishell 12: elastic and J2 Johnson-Cook cases (fi_cases.py), damping
+# off and default. 4 tasks.
+#   qsub -o ~/repos/fextorch/verif/crash/shell4fi/runs/joblogs/ ~/repos/fextorch/verif/crash/shell4fi/run_plastic.sub
+#PBS -N fi_cases
+#PBS -q guest
+#PBS -l nodes=1:ppn=4,mem=8gb,walltime=03:00:00
+#PBS -j oe
+cd $HOME/repos/fextorch/verif/crash/shell4fi
+export OMP_NUM_THREADS=1
+L=runs/joblogs
+$HOME/bin/pyfex run_cases.py both al_membrane al_bend al_bend_dist al_twist > $L/plastic_a.log 2>&1 &
+$HOME/bin/pyfex run_cases.py both al_strip al_plate_impulse > $L/plastic_b.log 2>&1 &
+$HOME/bin/pyfex run_cases.py both al_plate_impulse_dist plate_impulse > $L/plastic_c.log 2>&1 &
+$HOME/bin/pyfex run_cases.py default membrane bend bend_dist bend_warp1 twist free_hourglass free_hourglass_dist spin_xy spin_z plate plate_dist > $L/elastic_default.log 2>&1 &
+wait

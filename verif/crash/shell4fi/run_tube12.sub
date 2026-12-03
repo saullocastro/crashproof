@@ -1,0 +1,14 @@
+#!/bin/bash
+# Rerun of the Ishell 12 tubes with the final Shell4FI (tube_fi.py), then the analysis. 2 tasks.
+#PBS -N fi_tube12
+#PBS -q guest
+#PBS -l nodes=1:ppn=2,mem=6gb,walltime=03:00:00
+#PBS -j oe
+cd $HOME/repos/fextorch/verif/crash/shell4fi
+export OMP_NUM_THREADS=1
+L=runs/joblogs
+for c in tube15 tube10; do
+  $HOME/bin/pyfex tube_fi.py run $c 12 > $L/${c}_12.log 2>&1 &
+done
+wait
+$HOME/bin/pyfex tube_fi.py analyse tube15 tube10 > $L/tube_analyse.log 2>&1

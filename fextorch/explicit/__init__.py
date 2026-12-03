@@ -13,6 +13,7 @@ reference of the fused kernels in ``csrc/``. The coupon solver :mod:`fextorch.so
     fextorch.explicit.solver
     fextorch.explicit.shell4
     fextorch.explicit.shell3
+    fextorch.explicit.shell4fi
     fextorch.explicit.cohesive
     fextorch.explicit.beam
     fextorch.explicit.spring

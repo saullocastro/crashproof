@@ -238,3 +238,6 @@ verif/crash/kinematics/runs/rbe3_bend/RBE3_BEND_0000.out
 verif/crash/kinematics/runs/rbe3_bend/RBE3_BEND_0001.out
 verif/crash/kinematics/runs/pendulum/PENDULUM_0000.out
 verif/crash/kinematics/runs/pendulum/PENDULUM_0001.out
+verif/crash/shell4fi/runs/*
+!verif/crash/shell4fi/runs/joblogs/
+!verif/crash/shell4fi/runs/benchmarks.log
