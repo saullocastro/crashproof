@@ -23,7 +23,7 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 
-__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'ElasticPlaneStress']
+__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress']
 
 
 # ---------------------------------------------------------------------------------------------
@@ -75,6 +75,36 @@ def thickness_rule(N):
     return z, wN, wM
 
 
+def _accepts(fn, name):
+    r"""``True`` if the callable ``fn`` has a parameter ``name``"""
+    try:
+        return name in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def section_points(material, N):
+    r"""Points through the thickness of a shell with ``material``
+
+    Parameters
+    ----------
+    material : object
+        Point material; a layered section (:class:`fextorch.explicit.composite.LayeredSection`)
+        has ``zeta``, ``wN``, ``wM`` and ``N``.
+    N : int
+        Number of points of :func:`thickness_rule`, used when the material has no ``zeta``.
+
+    Returns
+    -------
+    zeta, wN, wM : (N,) ndarrays
+        Positions and weights, the meaning of :func:`thickness_rule`.
+    """
+    if hasattr(material, 'zeta'):
+        return (np.asarray(material.zeta, float), np.asarray(material.wN, float),
+                np.asarray(material.wM, float))
+    return thickness_rule(N)
+
+
 # ---------------------------------------------------------------------------------------------
 class Shell4:
     r"""Block of four-node shells with one-point in-plane integration
@@ -92,10 +122,13 @@ class Shell4:
         ``update(deps, sig_old, sv, dt, epsd)`` returning ``(sig, sv, dener, de33)``, optional
         ``delete_flag(sv)``); the element strain rate of
         :func:`~fextorch.explicit.plane_stress.shell_equivalent_strain_rate` is passed as
-        ``epsd``.
+        ``epsd``, and `\sqrt{A}` as ``charlen`` when ``update`` accepts it. A layered section
+        (:class:`~fextorch.explicit.composite.LayeredSection`) also gives the points through the
+        thickness (``N``, ``zeta``, ``wN``, ``wM``), the ply axes from ``bind(R0)`` and the
+        transverse shear stiffness ``Gts``.
     N : int
         Number of points through the thickness (1 to 10), see :func:`thickness_rule`.
-        Default 5.
+        Default 5. Ignored for a layered section (``material.N``).
     ishell : int
         1 or 4, the OpenRadioss formulation flag of ``/PROP/SHELL`` reproduced: 1 (flat
         kinematics), 4 (with the correction for warped elements). Default 1. ``Ishell = 24``
@@ -220,7 +253,12 @@ class Shell4:
     :func:`thickness_rule` with the increments `\Delta\varepsilon + \zeta_k t \Delta\kappa`; the
     resultants are `N = t \sum w^N_k \sigma_k`, `M = t^2 \sum w^M_k \sigma_k`. The transverse
     shear is elastic, `\tau \mathrel{+}= k G \Delta\gamma` with the shear factor `k` (5/6 by
-    default, Reissner), `Q = t \tau`. With ``ithick`` the thickness is updated as
+    default, Reissner), `Q = t \tau`. A layered section
+    (:class:`~fextorch.explicit.composite.LayeredSection`) gives its own points and weights
+    (one or more per ply) in place of :func:`thickness_rule`, receives the element axes of the
+    initial geometry once (``bind``; the ply angles stay fixed in the corotational frame, the
+    OpenRadioss ``Iorth = 0``) and gives the transverse shear stiffness in element axes,
+    `\tau \mathrel{+}= k\, \boldsymbol{G}_{ts} \Delta\gamma`. With ``ithick`` the thickness is updated as
     `\Delta t = t \sum_k w^N_k \Delta\varepsilon_{33,k}`.
 
     **Internal forces** (element axes, then rotated to global axes):
@@ -323,7 +361,8 @@ class Shell4:
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
         self.material = material
-        self.N = int(N)
+        # a layered section fixes the points through the thickness
+        self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
         if ishell not in (1, 4):
             raise ValueError('ishell must be 1 or 4')
         self.ishell = ishell
@@ -340,10 +379,8 @@ class Shell4:
             raise ValueError(hg_energy)
         self.hg_energy = hg_energy
         self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
-        try:
-            self._pass_epsd = 'epsd' in inspect.signature(material.update).parameters
-        except (TypeError, ValueError):
-            self._pass_epsd = False
+        self._pass_epsd = _accepts(material.update, 'epsd')
+        self._pass_charlen = _accepts(material.update, 'charlen')
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
@@ -353,7 +390,7 @@ class Shell4:
         ne, N = self.ne, self.N
         self.c = torch.as_tensor(self.conn, device=dev)
         self.tri = self.c[:, 2] == self.c[:, 3]
-        z, wN, wM = thickness_rule(N)
+        z, wN, wM = section_points(self.material, N)
         self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
         self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
         self.wM = torch.as_tensor(wM, dtype=dt, device=dev)
@@ -377,9 +414,12 @@ class Shell4:
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.Gam = torch.tensor(self.GAMMA, dtype=dt, device=dev)
         self.X0 = solver.X0
-        _, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
+        R0, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
         self.A0 = A0
         self._xl0, self._yl0 = xl0, yl0
+        if hasattr(self.material, 'bind'):
+            # ply axes fixed in the corotational frame of the initial geometry
+            self.material.bind(R0)
 
     # -----------------------------------------------------------------------------------------
     def local_frame(self, xe):
@@ -648,6 +688,8 @@ class Shell4:
         if self._pass_epsd:
             epsd = shell_equivalent_strain_rate(de, dk, t, dt)
             kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
+        if self._pass_charlen:
+            kw['charlen'] = A.abs().sqrt()[:, None].expand(ne, N).reshape(-1)
         self._sv_old = self.sv
         out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
                                    self.sv.reshape(ne * N, -1), dt, **kw)
@@ -667,8 +709,12 @@ class Shell4:
             failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
             off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
         self.off = off * act
-        G = self.material.E / (2. * (1. + self.material.nu))
-        self.tau = self.tau + self.kshear * G * dg
+        Gts = getattr(self.material, 'Gts', None)
+        if Gts is not None:   # transverse shear stiffness of a layered section, element axes
+            self.tau = self.tau + self.kshear * torch.einsum('eij,ej->ei', Gts, dg)
+        else:
+            G = self.material.E / (2. * (1. + self.material.nu))
+            self.tau = self.tau + self.kshear * G * dg
         Nn = t[:, None] * (self.wN[None, :, None] * sig).sum(1)
         Mn = (t * t)[:, None] * (self.wM[None, :, None] * sig).sum(1)
         Qn = t[:, None] * self.tau
@@ -738,6 +784,7 @@ class ShellQEPH(Shell4):
         stresses follow the plasticity of the points (see Notes).
     N : int
         Number of points through the thickness (1 to 10), see :func:`thickness_rule`. Default 5.
+        Ignored for a layered section (``material.N``).
     dn : float
         Coefficient of the hourglass damping (``dn`` of ``/PROP/SHELL``). Default 0.015, the
         OpenRadioss default of ``Ishell = 24``.

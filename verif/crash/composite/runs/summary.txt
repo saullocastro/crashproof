@@ -5,3 +5,10 @@ shear30 F1=2.78e-07 F2=4.42e-07 F12=1.56e-07 R=2.17e-03 IE=3.02e-07 deletion_our
 shear_lam F1=4.47e-07 F2=3.75e-07 F12=1.89e-07 R=1.91e-03 IE=2.26e-07 deletion_ours_OR=nan/nan
 wpfail45 F1=9.86e-02 F2=4.02e-01 F12=2.46e-01 R=2.12e-03 IE=1.56e-03 deletion_ours_OR=0.8777/0.8818
 tens0 F1=3.19e-07 F2=5.70e-04 F12=2.29e-05 R=2.62e-03 IE=5.19e-07 deletion_ours_OR=0.7441/0.746
+uni30 F1=9.13e-07 F2=2.83e-05 F12=1.93e-05 R=1.22e-03 IE=4.28e-07 deletion_ours_OR=nan/nan
+uni30_n1 F1=1.30e-02 F2=3.22e-01 F12=2.19e-01 R=1.24e-03 IE=3.86e-04 deletion_ours_OR=nan/nan
+uni_lam F1=4.26e-07 F2=4.13e-05 F12=1.86e-05 R=1.26e-03 IE=2.71e-07 deletion_ours_OR=nan/nan
+shear30 F1=2.78e-07 F2=4.42e-07 F12=1.56e-07 R=2.17e-03 IE=3.02e-07 deletion_ours_OR=nan/nan
+shear_lam F1=4.47e-07 F2=3.75e-07 F12=1.89e-07 R=1.91e-03 IE=2.26e-07 deletion_ours_OR=nan/nan
+wpfail45 F1=9.86e-02 F2=4.02e-01 F12=2.46e-01 R=2.12e-03 IE=1.56e-03 deletion_ours_OR=0.8777/0.8818
+tens0 F1=3.19e-07 F2=5.70e-04 F12=2.29e-05 R=2.62e-03 IE=5.19e-07 deletion_ours_OR=0.7441/0.746

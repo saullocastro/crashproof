@@ -14,13 +14,12 @@ Units are those of the model (e.g. kg, mm, ms with forces in kN and stresses in 
 """
 import math
 
-import inspect
 
 import numpy as np
 import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
-from .shell4 import thickness_rule
+from .shell4 import _accepts, section_points
 
 __all__ = ['Shell3', 'ElasticPlaneStress']
 
@@ -43,10 +42,14 @@ class Shell3:
         ``update(deps, sig_old, sv, dt, epsd)`` returning ``(sig, sv, dener, de33)``, optional
         ``delete_flag(sv)``); the element strain rate of
         :func:`~fextorch.explicit.plane_stress.shell_equivalent_strain_rate` is passed as
-        ``epsd``.
+        ``epsd``, and `\sqrt{A}` as ``charlen`` when ``update`` accepts it. A layered section
+        (:class:`~fextorch.explicit.composite.LayeredSection`) also gives the points through the
+        thickness (``N``, ``zeta``, ``wN``, ``wM``), the ply axes from ``bind(R0)`` and the
+        transverse shear stiffness ``Gts``.
     N : int
         Number of points through the thickness (1 to 10), see
-        :func:`fextorch.explicit.shell4.thickness_rule`. Default 5.
+        :func:`fextorch.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered section
+        (``material.N``).
     ish3n : int
         Formulation flag of the OpenRadioss ``/PROP/SHELL`` reproduced: 1 (standard C0
         triangle) or 2 (C0 triangle with the correction for large in-plane rotations, the
@@ -153,7 +156,9 @@ class Shell3:
     **Through the thickness, internal forces, energy.** As in :class:`~.shell4.Shell4`: points
     of :func:`~.shell4.thickness_rule` with the increments `\Delta\varepsilon + \zeta_k t
     \Delta\kappa`, resultants `N = t \sum w^N_k \sigma_k`, `M = t^2 \sum w^M_k \sigma_k`,
-    elastic transverse shear `\tau \mathrel{+}= k G \Delta\gamma`, `Q = t \tau`; nodal forces
+    elastic transverse shear `\tau \mathrel{+}= k G \Delta\gamma` (`k \boldsymbol{G}_{ts}
+    \Delta\gamma` and the points of a layered section, as in :class:`~.shell4.Shell4`),
+    `Q = t \tau`; nodal forces
     and moments `A\, \boldsymbol{B}^T (N, M, Q)`, the transpose of the strain-rate operators
     above (no drilling moment), and the internal energy integrated with the mean of the
     resultants at the start and the end of the increment.
@@ -200,7 +205,8 @@ class Shell3:
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
         self.material = material
-        self.N = int(N)
+        # a layered section fixes the points through the thickness
+        self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
         if ish3n not in (1, 2):
             raise ValueError('ish3n must be 1 or 2 (DKT18/DKT-S3 not implemented)')
         self.ish3n = int(ish3n)
@@ -210,10 +216,8 @@ class Shell3:
             raise ValueError(lumping)
         self.lumping = lumping
         self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
-        try:
-            self._pass_epsd = 'epsd' in inspect.signature(material.update).parameters
-        except (TypeError, ValueError):
-            self._pass_epsd = False
+        self._pass_epsd = _accepts(material.update, 'epsd')
+        self._pass_charlen = _accepts(material.update, 'charlen')
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
@@ -222,7 +226,7 @@ class Shell3:
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
         self.c = torch.as_tensor(self.conn, device=dev)
-        z, wN, wM = thickness_rule(N)
+        z, wN, wM = section_points(self.material, N)
         self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
         self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
         self.wM = torch.as_tensor(wM, dtype=dt, device=dev)
@@ -244,7 +248,11 @@ class Shell3:
         self.edis = torch.zeros(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.X0 = solver.X0
-        self.A0 = self.geometry(solver.X0[self.c])[5]
+        g0 = self.geometry(solver.X0[self.c])
+        self.A0 = g0[5]
+        if hasattr(self.material, 'bind'):
+            # ply axes fixed in the corotational frame of the initial geometry
+            self.material.bind(g0[0])
 
     # -----------------------------------------------------------------------------------------
     @staticmethod
@@ -419,6 +427,8 @@ class Shell3:
         if self._pass_epsd:
             epsd = shell_equivalent_strain_rate(de, dk, t, dt)
             kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
+        if self._pass_charlen:
+            kw['charlen'] = A.abs().sqrt()[:, None].expand(ne, N).reshape(-1)
         out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
                                    self.sv.reshape(ne * N, -1), dt, **kw)
         sig = out[0].reshape(ne, N, 3)
@@ -437,8 +447,12 @@ class Shell3:
             failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
             off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
         self.off = off * act
-        G = self.material.E / (2. * (1. + self.material.nu))
-        self.tau = self.tau + self.kshear * G * dg
+        Gts = getattr(self.material, 'Gts', None)
+        if Gts is not None:   # transverse shear stiffness of a layered section, element axes
+            self.tau = self.tau + self.kshear * torch.einsum('eij,ej->ei', Gts, dg)
+        else:
+            G = self.material.E / (2. * (1. + self.material.nu))
+            self.tau = self.tau + self.kshear * G * dg
         Nn = t[:, None] * (self.wN[None, :, None] * sig).sum(1)
         Mn = (t * t)[:, None] * (self.wM[None, :, None] * sig).sum(1)
         Qn = t[:, None] * self.tau

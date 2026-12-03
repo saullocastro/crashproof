@@ -5,7 +5,7 @@ One square shell (10 x 10 mm, t = 1 mm, Ishell = 1, constant thickness), units k
 uniaxial tension along x and simple shear, for one layer at 30 degrees and the [0/90/45/-45]
 laminate (Tsai-Wu plasticity with work hardening), a 45-degree layer failing by plastic work
 (Ioff = 0, element deletion) and a 0-degree layer with tensile damage along the fibres (Ioff = 2).
-Our side uses :class:`hooked.HookedShell4` (the shell interface of the section). Compared over
+Our side uses :class:`fextorch.explicit.shell4.Shell4` with the section as its material. Compared over
 the OpenRadioss output times: the membrane forces per unit thickness F1, F2, F12, the reaction of
 the moving nodes and the internal energy (``max |ours - OR| / max |OR|``).
 
@@ -146,15 +146,15 @@ def ours(name, dt_target=None):
     from fextorch.explicit.composite import LayeredSection, TsaiWuCompSh
     from fextorch.explicit.model import Amplitude, CrashModel, Prescribed
     from fextorch.explicit.solver import CrashSolver
-    from hooked import HookedShell4
+    from fextorch.explicit.shell4 import Shell4
     from cases import initial_forces
     c = CASES[name]
     f = material_fields(c)
     mat = TsaiWuCompSh.from_radioss(**{k: v for k, v in f.items()})
     sec = LayeredSection.sh_comp(c['angles'], mat, ref=(1., 0., 0.))
     def build(ws=None):
-        return HookedShell4([[0, 1, 2, 3]], 1.0, sec, ishell=1, hg_energy='radioss',
-                            rotation_correction='radioss', wave_speed=ws)
+        return Shell4([[0, 1, 2, 3]], 1.0, sec, ishell=1, hg_energy='radioss',
+                      rotation_correction='radioss', wave_speed=ws)
     blk = build()
     fun = {k[0]: Amplitude('table', t=np.array(k[1]), f=np.array(k[2])) for k in c['funct']}
     pres = [Prescribed(np.array(nodes), tuple(i for i, ch in enumerate(code.replace(' ', '')) if ch == '1'))
