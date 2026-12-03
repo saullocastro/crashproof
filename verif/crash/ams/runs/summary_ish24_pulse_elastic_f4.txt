@@ -2,6 +2,6 @@ clamped plate Ishell 24, pulse, elastic, load -0.05, T = 0.3 ms; dt without AMS 
 ours: 392 increments without AMS, 98 with (CG iterations per increment: mean 4.1, max 5)
 unscaled element step under /DT/AMS, OpenRadioss / ours: 1.0000
 noAMS ours vs OR: IE=4.46e-04 KE=2.14e-06 u=1.68e-06 w=3.98e-06 N=2.08e-06 M=2.06e-06
-AMS ours vs OR-AMS: IE=9.66e-04 KE=7.80e-04 u=4.98e-04 w=6.19e-03 N=8.88e-01 M=1.58e+00
+AMS ours vs OR-AMS: IE=9.66e-04 KE=7.80e-04 u=4.98e-04 w=6.19e-03 N=7.32e-03 M=2.40e-03
 effect of AMS in OpenRadioss (AMS vs noAMS): IE=8.95e-01 uz_centre=1.36e+00
 effect of AMS in ours (AMS vs noAMS): IE=8.95e-01 uz_centre=1.36e+00

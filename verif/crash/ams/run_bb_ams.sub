@@ -1,9 +1,20 @@
 #!/bin/bash
-# AMS boxbeam: our run with AMS only (after code changes)
-#PBS -N ams_bb2
+# AMS verification after framework changes: our boxbeam runs (ams, noams; the OpenRadioss runs in
+# runs/boxbeam/{ams,noams} are reused) and the four clamped-plate cases (OpenRadioss rerun + ours),
+# then the boxbeam comparison. 4 tasks in parallel.
+#   qsub -o ~/repos/fextorch/verif/crash/ams/runs/joblogs/ ~/repos/fextorch/verif/crash/ams/run_bb_ams.sub
+#PBS -N ams_verif
 #PBS -q guest
-#PBS -l nodes=1:ppn=1,mem=4gb,walltime=01:00:00
+#PBS -l nodes=1:ppn=4,mem=8gb,walltime=03:00:00
 #PBS -j oe
 cd $HOME/repos/fextorch/verif/crash/ams
 export OMP_NUM_THREADS=1
-$HOME/bin/pyfex boxbeam.py ours ams > runs/joblogs/bb_ours_ams2.log 2>&1
+L=runs/joblogs
+$HOME/bin/pyfex boxbeam.py ours noams > $L/bb_ours_noams.log 2>&1 &
+( $HOME/bin/pyfex boxbeam.py ours ams > $L/bb_ours_ams.log 2>&1
+  $HOME/bin/pyfex or_ams_compare.py 1 impact elastic 4 > $L/case_1_impact_elastic_4.log 2>&1 ) &
+( $HOME/bin/pyfex or_ams_compare.py 24 impact elastic 4 > $L/case_24_impact_elastic_4.log 2>&1
+  $HOME/bin/pyfex or_ams_compare.py 1 pulse elastic 4 > $L/case_1_pulse_elastic_4.log 2>&1 ) &
+$HOME/bin/pyfex or_ams_compare.py 24 pulse elastic 4 > $L/case_24_pulse_elastic_4.log 2>&1 &
+wait
+$HOME/bin/pyfex boxbeam.py compare > $L/bb_compare.log 2>&1

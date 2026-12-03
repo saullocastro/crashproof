@@ -14,7 +14,11 @@ the rigid bodies and the contacts plug in through the interfaces of
   nodes from the master), ``rigid.update_acceleration(solver)`` (collects the forces of its nodes),
   ``rigid.kinetic_energy()``;
 - ``contact.setup(solver)``, ``contact.forces(solver, dt)`` (adds to ``solver.fcont``,
-  ``solver.mcont``), ``contact.energy``.
+  ``solver.mcont``), ``contact.energy``;
+- ``model.ams`` (selective mass scaling, :class:`fextorch.explicit.ams.AMS`): ``setup(solver)``,
+  ``next_dt(solver)``, ``accelerations(solver, fnet, mnet, dt, acc)`` in place of the
+  lumped-mass division, ``coupling_force()`` (kept in ``solver.fadd``), ``reactions(solver, a,
+  fnet)``, ``kinetic_energy_added(v)``.
 """
 import numpy as np
 import torch
@@ -44,16 +48,35 @@ class CrashSolver:
         and for output only (the elements use the angular velocities).
     fint, mint, fcont, mcont, fext, mext : (nn, 3) tensors
         Internal, contact and external forces and moments at time ``n``.
+    fadd : (nn, 3) tensor
+        Force of the added mass of selective mass scaling on the nodes, `-\Delta M a`
+        (``model.ams.coupling_force()``; zero without it). Not part of the net force of the
+        nodes, whose accelerations come from the scaled mass; the rigid bodies add it to the
+        forces of their nodes.
     rf, rm : (nn, 3) tensors
-        Reactions at the prescribed degrees of freedom.
+        Reactions at the prescribed degrees of freedom (with selective mass scaling
+        `(\hat M a - f)`, ``model.ams.reactions``).
     mass, Ir : (nn,) tensors
         Lumped mass and lumped isotropic rotary inertia (after mass scaling).
     dt : float
         Time increment: ``model.dt_factor`` times the smallest element time step.
     E : dict
         Energies: ALLWK (external work incl. reactions), ALLIE (internal, incl. hourglass),
-        ALLHG (hourglass), ALLKE (kinetic, with the full-step velocity of time ``n``), ALLCT
-        (contact), ALLMS (work of the added mass, not tracked: 0).
+        ALLHG (hourglass), ALLKE (kinetic, with the full-step velocity of time ``n``; with
+        selective mass scaling including the kinetic energy of the added mass,
+        ``model.ams.kinetic_energy_added``), ALLCT (contact).
+
+    Notes
+    -----
+    **Start.** The initial accelerations `a^0`, `\dot\omega^0` come from the loads at
+    ``t = 0`` and, when there are initial velocities, from the internal forces of a cycle 0
+    with a zero increment (``block.forces(solver, 1e-300)``), as the cycle 0 of OpenRadioss:
+    the strain increments vanish and only the viscous forces of the initial velocities remain
+    (QEPH hourglass and membrane damping, the quadratic hourglass viscosity of the
+    Belytschko-Tsay shell, bulk viscosity). Contacts are not evaluated at ``t = 0``. The
+    accelerations use the lumped mass or the scaled mass (``model.ams``); the prescribed dofs
+    start with zero acceleration. The first half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\,
+    a^0`.
     """
 
     def __init__(self, model, device='cpu', dtype=torch.float64):
@@ -70,6 +93,7 @@ class CrashSolver:
         self.u, self.v, self.a, self.w, self.wdot, self.th = z(), z(), z(), z(), z(), z()
         self.fint, self.mint, self.fcont, self.mcont, self.fext, self.mext = z(), z(), z(), z(), z(), z()
         self.rf, self.rm = z(), z()
+        self.fadd = z()
         self.t, self.inc = 0., 0
         self.ke_mask = torch.ones(nn, dtype=torch.bool, device=self.dev)
         # blocks, masses
@@ -115,16 +139,36 @@ class CrashSolver:
             c.setup(self)
         self.E = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0.)
         self._wk = 0.
-        # initial accelerations from the loads at t = 0 (undeformed, stress-free start)
+        # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
+        # of the initial velocities (cycle 0, below)
         for ld in model.loads:
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
             tgt = self.fext if ld.dof < 3 else self.mext
             tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=dtype,
                                                       device=self.dev) * ld.amplitude(0.)
-        msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
-        Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
-        self.a = self.fext / msafe[:, None] * (~self.presc[:, :3])
-        self.wdot = self.mext / Isafe[:, None] * self.rot[:, None] * (~self.presc[:, 3:])
+        # cycle 0 (OpenRadioss, increment 0): the forces of the initial velocities; with zero
+        # increment only their viscous terms are non-zero (hourglass and membrane damping of
+        # QEPH, quadratic hourglass viscosity of Ishell 1/4, bulk viscosity of solids). The
+        # contacts are not called: no contact force at t = 0.
+        for x in (self.fint, self.mint, self.fcont, self.mcont):
+            x.zero_()
+        if bool(self.v.abs().max() > 0) or bool((self.w * self.rot[:, None]).abs().max() > 0):
+            for b in model.blocks:
+                b.forces(self, 1e-300)
+        fnet = self.fext + self.fcont - self.fint
+        mnet = self.mext + self.mcont - self.mint
+        if model.ams is not None:
+            # scaled mass; the prescribed dofs start at rest (zero accelerations)
+            zero = torch.zeros(nn, 6, dtype=dtype, device=self.dev)
+            a, wd = model.ams.accelerations(self, fnet, mnet, self.dt, zero)
+            self.fadd = model.ams.coupling_force()
+        else:
+            msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
+            Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
+            a = fnet / msafe[:, None]
+            wd = mnet / Isafe[:, None] * self.rot[:, None]
+        self.a = a * (~self.presc[:, :3])
+        self.wdot = wd * self.rot[:, None] * (~self.presc[:, 3:])
         self._E_ke()
 
     # ---------------------------------------------------------------------------------------
@@ -162,6 +206,8 @@ class CrashSolver:
         k = self.ke_mask
         ke = 0.5 * (self.mass[k, None] * vbar[k] ** 2).sum() + 0.5 * (self.Ir[k, None] * wbar[k] ** 2).sum()
         ke = float(ke) + sum(r.kinetic_energy() for r in self.model.rigid)
+        if self.model.ams is not None:
+            ke += self.model.ams.kinetic_energy_added(vbar)
         self.E['ALLKE'] = ke
 
     # ---------------------------------------------------------------------------------------
@@ -185,7 +231,9 @@ class CrashSolver:
         `\dot\omega^n = (m_{ext} - m_{int} + m_{cont}) / I_r` (lumped isotropic rotary inertia,
         global axes). Prescribed dofs overwrite their half-step velocities; rigid bodies then set
         the velocities of their nodes from their master. Forces at ``n + 1``: element blocks
-        (internal), contacts, then the rigid bodies collect the forces of their nodes.
+        (internal), contacts; accelerations from the lumped mass or, with selective mass
+        scaling, from ``model.ams.accelerations``; then the rigid bodies collect the forces of
+        their nodes (with ``fadd``) and the prescribed accelerations overwrite theirs.
         The kinetic energy is evaluated with the full-step velocity
         `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\, a^{n+1}`, at the same time as the internal
         energy, which makes the energy balance second-order in the increment.
@@ -231,23 +279,28 @@ class CrashSolver:
             c.forces(self, dt)
         fnet = self.fext + self.fcont - self.fint
         mnet = self.mext + self.mcont - self.mint
-        msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
-        Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
-        if self.model.ams is not None:
+        t1 = self.t + dt
+        acc = self._presc_accel(t1, dt)
+        ams = self.model.ams
+        if ams is not None:
             # selective mass scaling: solve the non-diagonal mass system for the accelerations
-            a, wd = self.model.ams.accelerations(self, fnet, mnet)
+            a, wd = ams.accelerations(self, fnet, mnet, dt, acc)
+            self.fadd = ams.coupling_force()
         else:
+            msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
+            Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
             a = fnet / msafe[:, None]
             wd = mnet / Isafe[:, None] * self.rot[:, None]
         for w in self.model.walls:
             w.update_acceleration(self, a, wd)
         for r in self.model.rigid:
             r.update_acceleration(self, a, wd)
-        t1 = self.t + dt
-        acc = self._presc_accel(t1, dt)
         a = torch.where(self.presc[:, :3], acc[:, :3], a)
         wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
-        self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
+        if ams is not None:
+            self.rf = ams.reactions(self, a, fnet)
+        else:
+            self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
         self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
         for r in self.model.rigid:
             if hasattr(r, 'reactions'):
@@ -276,8 +329,12 @@ class CrashSolver:
         for blocks with a ``stable_dt_current(solver)`` method, else on the initial geometry) and
         the contact time steps (``contact.stable_dt()``, from the last increment), as OpenRadioss
         recomputes it every cycle. With conventional mass scaling to a target
-        (``model.dt_min_target``) the increment stays at :attr:`dt`. Sets and returns :attr:`dt`.
+        (``model.dt_min_target``) the increment stays at :attr:`dt`. With selective mass scaling
+        it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
+        OpenRadioss under ``/DT/AMS``). Sets and returns :attr:`dt`.
         """
+        if self.model.ams is not None:
+            return self.model.ams.next_dt(self)
         if self.model.dt_min_target:
             return self.dt
         d = np.inf

@@ -411,9 +411,11 @@ class RigidBody:
     def _collect(self, solver):
         r"""Sum of the nodal forces of the body (:attr:`F`) and their moment about the centre
         (:attr:`Mc`, slave moments included); returns the offsets ``r`` (n, 3) of the nodes
-        (master first) from the centre"""
+        (master first) from the centre. The nodal forces are ``fext + fcont - fint + fadd``,
+        ``fadd`` the force of the added mass of selective mass scaling
+        (:meth:`fextorch.explicit.ams.AMS.coupling_force`, zero without it)."""
         nd = self.nodes
-        f = (solver.fext + solver.fcont - solver.fint)[nd]
+        f = (solver.fext + solver.fcont - solver.fint + solver.fadd)[nd]
         mo = ((solver.mext + solver.mcont - solver.mint)[nd]) * solver.rot[nd, None]
         x = (solver.X0 + solver.u)[nd]
         r = x - x[0]

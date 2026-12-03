@@ -8,21 +8,27 @@ impactor contact, /IMPVEL impactor, symmetry and clamped boundary conditions, ``
 - ``ams``: as the QA deck (``/AMS``, ``/DT/AMS``), ``/TH`` as in the deck;
 - ``noams``: ``/AMS`` and ``/DT/AMS`` removed.
 
-The model of :mod:`fextorch.explicit.from_radioss` is built from the ``noams`` starter (the builder
-rejects ``/AMS``) with ``/GRNOD/GRSHEL`` replaced by the equivalent ``/GRNOD/NODE`` list, and
-:class:`fextorch.explicit.ams.AMS` (``tsca`` 0.67, ``dtmin`` 1.5e-3, all blocks) is attached for
-the ``ams`` variant. Usage: ``pyfex boxbeam.py prepare|or|ours VARIANT [T]``; ``compare``
-prints global-energy differences against the OpenRadioss T01 histories (``max |ours - OR| /
-max |OR|`` over the run).
+Our model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss` from the starter and engine
+decks of each variant as they are (``strict=False``: ``/MEMORY`` is reported, the ``/RANDOM``
+coordinate noise of the deck is not applied); for ``ams`` the builder maps ``/AMS`` (part group 0: all
+parts) and ``/DT/AMS`` (``Tsca`` 0.67, ``Tmin`` 1.5e-3) to :class:`fextorch.explicit.ams.AMS`
+without the contact time step, and the ``/GRNOD/GRSHEL`` secondary nodes of the self-contact
+directly. ``ALLKE`` includes the kinetic energy of the added mass. Usage:
+``pyfex boxbeam.py prepare|or|ours VARIANT [T]``; ``compare`` prints global-energy differences
+against the OpenRadioss T01 histories (``max |ours - OR| / max |OR|`` over the run).
 
-Results (OpenRadioss latest-20260615, T = 8.0 ms): without AMS internal energy 9.5e-2, external
-work 6.9e-2, kinetic energy 0.16 (end internal energy 2.99e5 / 2.76e5; the base model of this
-contact-heavy deck, not the mass scaling, sets this level; QA tolerance on the internal energy
-21 %); with AMS internal energy 5.0e-2, external work 2.2e-2, kinetic energy 0.15 (end 3.58e5 /
-3.50e5); contact energy off in both (known contact-energy convention item). AMS raises the internal
-energy by ~27 % in both codes. Ours: 5340 increments with AMS (dt = 1.5e-3, 9 CG iterations per
-increment on average, at most 12), 117 s on one core, against ~60,000 increments and 1412 s
-without (whose step is limited by the contact time step).
+Results (OpenRadioss latest-20260615, T = 8.0 ms; ``max |ours - OR| / max |OR|``): without AMS
+internal energy 0.117, external work 0.112, kinetic energy 0.16 (end internal energy 3.07e5 /
+2.76e5; 41,000 increments, 1003 s on one core, the step limited by the contact time step); with
+AMS internal energy 0.077, external work 0.054, kinetic energy 0.19 (end 3.68e5 / 3.50e5; 5340
+increments at dt = 1.5e-3, 9.3 CG iterations per increment on average, at most 13, 209 s).
+Contact energy off in both (known contact-energy convention item). The level is that of the base
+model of this contact-dominated deck (QA tolerance on the internal energy 21 %), not of the mass
+scaling: AMS raises the end internal energy by 20-27 % in both codes. The builder's OpenRadioss
+conventions (``radioss_conventions``) change these numbers by < 1e-3. An earlier version built
+the self-contact secondary nodes from a hand-made ``/GRNOD/NODE`` list that took node
+identifiers for indices (2 of 945 nodes wrong); it gave 0.095 / 0.050 for the internal energy,
+which shows the sensitivity of the crushing to the contact definition.
 """
 import os
 import shutil
@@ -48,7 +54,6 @@ def _cut_block(s, key):
 
 
 def prepare():
-    from fextorch.radioss import read_starter
     st = open(os.path.join(QA, 'BOXBEAM_0000.rad')).read()
     en = open(os.path.join(QA, 'BOXBEAM_0001.rad')).read()
     for var in ('ams', 'noams'):
@@ -61,23 +66,6 @@ def prepare():
         open(os.path.join(p, 'BOXBEAM_0000.rad'), 'w').write(s)
         open(os.path.join(p, 'BOXBEAM_0001.rad'), 'w').write(e)
         shutil.copy(os.path.join(QA, 'qadiags.inc'), p)        # included by the starter
-    # builder input: noams starter with /GRNOD/GRSHEL as a node list
-    p = os.path.join(HERE, 'runs', 'boxbeam', 'noams')
-    d = read_starter(os.path.join(p, 'BOXBEAM_0000.rad'))
-    s = open(os.path.join(p, 'BOXBEAM_0000.rad')).read()
-    s, blk = _cut_block(s, '/GRNOD/GRSHEL/5')
-    gs = int(blk.split('\n')[2].split()[0])
-    sid = set(d.groups['GRSHEL'][gs]['ids'])
-    rows = [k for k, i in enumerate(d.shell['id']) if int(i) in sid]
-    nodes = sorted(set(int(d.node_id[n]) for n in d.shell['nodes'][rows].flatten()))
-    g = '/GRNOD/NODE/5\nauto_surf_1_nodes\n' + ''.join(
-        ''.join('%10d' % n for n in nodes[k:k + 10]) + '\n' for k in range(0, len(nodes), 10))
-    s = s.replace('/END\n', g + '/END\n') if '/END\n' in s else s + g
-    q = os.path.join(HERE, 'runs', 'boxbeam', 'builder')
-    os.makedirs(q, exist_ok=True)
-    open(os.path.join(q, 'BOXBEAM_0000.rad'), 'w').write(s)
-    open(os.path.join(q, 'BOXBEAM_0001.rad'), 'w').write(
-        open(os.path.join(p, 'BOXBEAM_0001.rad')).read())
 
 
 def run_or(var):
@@ -94,13 +82,16 @@ def run_ours(var, T=None, every=50):
     import torch
     from fextorch.explicit.from_radioss import model_from_radioss
     from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.ams import AMS
-    q = os.path.join(HERE, 'runs', 'boxbeam', 'builder', 'BOXBEAM_0000.rad')
+    q = os.path.join(HERE, 'runs', 'boxbeam', var, 'BOXBEAM_0000.rad')
     m = model_from_radioss(q, strict=False)
     if T is not None:
         m.T = float(T)
     if var == 'ams':
-        m.ams = AMS(dtmin=TMIN, tsca=TSCA, contact_dt=False)   # OpenRadioss: no interface step
+        a = m.ams
+        assert a is not None and (a.tsca, a.dtmin, a.contact_dt) == (TSCA, TMIN, False)
+    else:
+        assert m.ams is None
+    print('builder notes:', m.radioss.notes, 'unsupported:', m.radioss.unsupported, flush=True)
     s = CrashSolver(m)
     H = dict(time=[], IE=[], HG=[], KE=[], KEa=[], WK=[], CT=[], it=[], dt=[], fc=[])
     t0 = time.time()
@@ -147,7 +138,7 @@ def compare():
         n = len(tr)
         rel = lambda a, b: float(np.max(np.abs(a - b)) / max(np.max(np.abs(b)), 1e-300))
         r = dict(IE=rel(ip(o['IE'] - o['HG']), d['INTERNAL ENERGY'][:n]),
-                 KE=rel(ip(o['KE'] + o['KEa']), d['KINETIC ENERGY'][:n] + d['ROTATION ENERGY'][:n]),
+                 KE=rel(ip(o['KE']), d['KINETIC ENERGY'][:n] + d['ROTATION ENERGY'][:n]),
                  WK=rel(ip(o['WK']), d['EXTERNAL WORK'][:n]),
                  CT=rel(ip(o['CT']), d['CONTACT ENERGY'][:n]))
         print(var, 'T=%.3f' % tr[-1], ' '.join('%s=%.2e' % kv for kv in r.items()),

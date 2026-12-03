@@ -10,14 +10,28 @@ Checks, each against a closed form or a dense reference:
   the time step of the analysis is dtmin;
 - conjugate gradient: the solution equals a dense solve of the scaled system (tight tolerance),
   the OpenRadioss stopping rule holds at the default tolerance, prescribed dofs are eliminated and
-  the reaction is (M^ a - f) at the prescribed dof;
+  the reaction (AMS.reactions) is (M^ a - f) at the prescribed dof; the net forces are not
+  changed;
 - rigid body coupled to scaled elements: total linear momentum rate equals the sum of the external
-  forces, and the rigid-body update of the solver reproduces the accelerations of the solve;
+  forces, the rigid-body update of the solver reproduces the accelerations of the solve through
+  solver.fadd (the coupling force, summing to zero), and fcont is left alone;
+- solver hooks: the increment comes from AMS.next_dt through CrashSolver.next_dt (no attribute
+  replaced), without the contact time step by default (contact_dt), with it on request; the
+  initial accelerations of a load at t = 0 solve the scaled system; ALLKE includes the kinetic
+  energy of the added mass; for a chain pulled by a prescribed displacement the rate of the linear
+  momentum equals the sum of the forces and the reactions (M^ a - f) at every increment and the
+  energy balance ALLIE + ALLKE - ALLWK = 0 holds to the discretisation error; an explicit
+  increment shorter than solver.dt is passed to the solve;
 - explicit runs: a clamped plate impulse with AMS at a step 5x the stable one stays bounded; its
-  energy (internal + lumped and added kinetic energy) oscillates about a constant level (full-step
-  kinetic energy estimate at omega dt ~ 1.8 after an impulsive start, as without AMS at its own
-  stable step) without growth; the same step without AMS diverges;
-- an unsupported block raises TypeError.
+  energy (internal + kinetic, which includes the added mass) oscillates about a constant level
+  (full-step kinetic energy estimate at omega dt ~ 1.8 after an impulsive start, as without AMS at
+  its own stable step) without growth; the same step without AMS diverges;
+- an unsupported block raises TypeError;
+- cycle 0: the viscous forces of the initial velocities give the initial accelerations, lumped
+  and scaled mass;
+- builder (fextorch.explicit.from_radioss): /AMS + /DT/AMS/2 give model.ams with the fields of the
+  card and the blocks of the part group; /AMS without /DT/AMS gives none (as OpenRadioss, checked
+  on a run); /DT/AMS without /AMS raises; /GRNOD/GRSHEL node groups.
 """
 import os
 import sys
@@ -28,7 +42,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fextorch.explicit.ams import AMS  # noqa: E402
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
+from fextorch.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
 from fextorch.explicit.solver import CrashSolver  # noqa: E402
 
 
@@ -100,7 +114,7 @@ def test_rigid_translation_and_total_mass():
     assert torch.allclose(tm, s.mass.sum().expand(3), rtol=1e-14, atol=0.)
     g = torch.tensor([1., -2., 0.5], dtype=torch.float64)
     f = s.mass[:, None] * g
-    a, _ = ams.accelerations(s, f.clone(), torch.zeros_like(f))
+    a, _ = ams.accelerations(s, f.clone(), torch.zeros_like(f), s.dt)
     assert torch.allclose(a, g.expand_as(a), rtol=0., atol=1e-12)
     # rows of the added mass sum to zero
     one = torch.ones(s.nn, 3, dtype=torch.float64)
@@ -147,20 +161,22 @@ def test_cg_against_dense_and_prescribed():
     Mh = ams.dense(s).numpy()
     f = torch.as_tensor(rng.standard_normal((s.nn, 3)))
     fn = f.clone()
-    a, _ = ams.accelerations(s, fn, torch.zeros_like(f))
+    a, _ = ams.accelerations(s, fn, torch.zeros_like(f), s.dt)
+    assert torch.equal(fn, f)                                 # net forces not changed
     ref = np.zeros((s.nn, 3))
     ref[1:] = np.linalg.solve(Mh[1:, 1:], f.numpy()[1:])
     assert np.abs(a.numpy()[1:] - ref[1:]).max() < 1e-10 * np.abs(ref).max()
     assert ams.converged and 0 < ams.iters <= s.nn
-    # reaction of the solver at the fixed node: mass a - fnet = (M^ a - f) at node 0
+    # reaction at the fixed node: (M^ a - f) at node 0, zero elsewhere
     a0 = a.clone()
     a0[0] = 0.
-    reac = float(s.mass[0]) * 0. - fn[0]
-    assert torch.allclose(reac, torch.as_tensor(Mh[0] @ a0.numpy()) - f[0], atol=1e-12)
+    reac = ams.reactions(s, a0, f)
+    assert torch.allclose(reac[0], torch.as_tensor(Mh[0] @ a0.numpy()) - f[0], atol=1e-12)
+    assert float(reac[1:].abs().max()) == 0.
     # default OpenRadioss rule: ||r||^2 <= 1e-3 ||r0||^2
     model.ams = AMS(dtmin=6. * dt0, tsca=0.9)
     s = CrashSolver(model)
-    s.model.ams.accelerations(s, f.clone(), torch.zeros_like(f))
+    s.model.ams.accelerations(s, f.clone(), torch.zeros_like(f), s.dt)
     am = s.model.ams
     assert am.converged and am.res <= 1e-3 * am.res0 and am.iters < 30
 
@@ -190,8 +206,13 @@ def test_rigid_body_coupling():
     free = torch.ones(s.nn, dtype=torch.bool)
     free[r.nodes] = False
     p_rate = (s.mass[free, None] * s.a[free]).sum(0) + r.M * r.A
-    fsum = (s.fext - s.fint).sum(0)                 # fcont holds only the coupling forces
+    fsum = (s.fext + s.fcont - s.fint).sum(0)
     assert torch.allclose(p_rate, fsum, atol=1e-10 * float(s.fint.abs().max()))
+    # the coupling reaches the body through solver.fadd, not through the contact forces
+    assert float(s.fcont.abs().max()) == 0.
+    assert float(s.fadd[r.nodes].abs().max()) > 0.
+    assert torch.allclose(s.fadd.sum(0), torch.zeros(3, dtype=torch.float64),
+                          atol=1e-12 * float(s.fadd.abs().max()))
 
 
 def test_unsupported_block():
@@ -232,14 +253,16 @@ def test_shell_plate():
     # each element reaches the target: tsca dt_e sqrt(1 + dm/2m) = dtmin
     assert torch.allclose(ams.dt_eff[0], torch.full_like(ams.dt_eff[0], dtmin), rtol=1e-12)
     assert float((s.Ir - s0.Ir).min()) >= 0. and float((s.Ir / s0.Ir).max()) > 10.
-    # energy of the scaled mass: lumped + added kinetic energy (the initial velocity field is
-    # not a rigid motion: its added kinetic energy is part of the initial energy)
-    E0 = s.E['ALLKE'] + ams.kinetic_energy_added(s.v)
+    # ALLKE is the kinetic energy of the scaled mass: lumped + added (the initial velocity field
+    # is not a rigid motion: its added kinetic energy is part of the initial energy)
+    ke_l = 0.5 * float((s.mass[:, None] * s.v ** 2).sum() + (s.Ir[:, None] * s.w ** 2).sum())
+    assert abs(s.E['ALLKE'] - ke_l - ams.kinetic_energy_added(s.v)) < 1e-12 * s.E['ALLKE']
+    assert ams.kinetic_energy_added(s.v) > 0.1 * ke_l
+    E0 = s.E['ALLKE']
     tot = []
     while s.t < m.T * (1 - 1e-12):
         s.step()
-        ke = s.E['ALLKE'] + ams.kinetic_energy_added(s.v + 0.5 * s.dt_prev * s.a)
-        tot.append((s.E['ALLIE'] + ke - s.E['ALLWK']) / E0)
+        tot.append((s.E['ALLIE'] + s.E['ALLKE'] - s.E['ALLWK']) / E0)
     tot = np.array(tot)
     k = len(tot) // 3
     assert np.abs(tot - 1.).max() < 0.3     # impulsive start, full-step estimate at omega dt ~ 1.8
@@ -253,3 +276,184 @@ def test_shell_plate():
         if not float(s1.u.abs().max()) < 1e3:
             break
     assert not float(s1.u.abs().max()) < 1e3
+
+
+class _Contact:
+    """Contact stub: no forces, a fixed contact time step"""
+
+    def __init__(self, dt):
+        self.dt, self.energy = dt, 0.
+
+    def setup(self, s):
+        pass
+
+    def forces(self, s, dt):
+        pass
+
+    def stable_dt(self):
+        return self.dt
+
+
+def test_solver_hooks_time_step():
+    n, k, m = 10, 100., 0.5
+    dte = np.sqrt(2 * m / k)
+    dtmin = 0.9 * 4. * dte
+    model = chain(n, T=1., contacts=[_Contact(0.1 * dte)])
+    model.ams = AMS(dtmin=dtmin, tsca=0.9)
+    s = CrashSolver(model)
+    assert 'next_dt' not in vars(s)                        # solver method not replaced
+    assert abs(s.next_dt() - dtmin) < 1e-14 * dtmin         # contact step ignored (default)
+    s.step()
+    assert abs(s.dt_prev - dtmin) < 1e-14 * dtmin
+    model = chain(n, T=1., contacts=[_Contact(0.1 * dte)])
+    model.ams = AMS(dtmin=dtmin, tsca=0.9, contact_dt=True)
+    s = CrashSolver(model)
+    assert abs(s.next_dt() - 0.9 * 0.1 * dte) < 1e-14 * dte
+
+
+def test_initial_accelerations_and_explicit_dt():
+    from fextorch.explicit.model import Load
+    rng = np.random.default_rng(5)
+    n = 12
+    model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=1.,
+                  prescribed=[Prescribed(np.array([0]), (0, 1, 2))],
+                  loads=[Load(np.array([n]), 0, 3.), Load(np.array([n // 2]), 1, -2.)])
+    dt0 = float(np.sqrt(2 * model.blocks[0].m_node / model.blocks[0].k).min())
+    model.ams = AMS(dtmin=5. * dt0, tsca=0.9, tol=1e-26, res_floor=0.)
+    s = CrashSolver(model)
+    Mh = model.ams.dense(s).numpy()
+    f = s.fext.numpy()
+    ref = np.zeros((s.nn, 3))
+    ref[1:] = np.linalg.solve(Mh[1:, 1:], f[1:])
+    assert np.abs(s.a.numpy() - ref).max() < 1e-10 * np.abs(ref).max()
+    # the lumped division would differ
+    assert np.abs(f[n, 0] / float(s.mass[n]) - ref[n, 0]) > 1e-3 * abs(ref[n, 0])
+    assert torch.allclose(s.fadd, model.ams.coupling_force())
+    # an increment shorter than solver.dt reaches the solve (prescribed accelerations of it)
+    model.prescribed = [Prescribed(np.array([0]), (0,), kind='velocity', value=1.,
+                                   amplitude=Amplitude('table', t=np.array([0., 1.]),
+                                                       f=np.array([0., 1.])))]
+    s = CrashSolver(model)
+    seen = []
+    acc0 = model.ams.accelerations
+
+    def spy(solver, fnet, mnet, dt, acc=None):
+        seen.append((dt, float(acc[0, 0])))
+        return acc0(solver, fnet, mnet, dt, acc)
+    model.ams.accelerations = spy
+    h = 0.3 * s.dt
+    s.step(h)
+    assert seen[-1][0] == h and abs(seen[-1][1] - 1.) < 1e-12      # ramp: acceleration 1
+    assert abs(float(s.a[0, 0]) - 1.) < 1e-12
+
+
+def test_reactions_prescribed_displacement():
+    rng = np.random.default_rng(6)
+    n = 16
+    model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=6.,
+                  prescribed=[Prescribed(np.array([0]), (0, 1, 2)),
+                              Prescribed(np.array([n]), (0,), kind='displacement', value=0.5,
+                                         amplitude=Amplitude('smooth', T=3.))])
+    dt0 = float(np.sqrt(2 * model.blocks[0].m_node / model.blocks[0].k).min())
+    model.ams = AMS(dtmin=4. * dt0, tsca=0.9, tol=1e-24, res_floor=0.)
+    s = CrashSolver(model)
+    bal, mom = [], []
+    while s.t < model.T * (1 - 1e-12):
+        s.step()
+        bal.append(s.E['ALLIE'] + s.E['ALLKE'] - s.E['ALLWK'])
+        # linear momentum 1^T M^ v = 1^T M v: its rate is the sum of the forces and reactions
+        rate = (s.mass[:, None] * s.a).sum(0)
+        f = (s.fext + s.fcont - s.fint + s.rf).sum(0)
+        mom.append(float((rate - f).abs().max() / s.rf.abs().max().clamp(min=1e-300)))
+        assert float(model.ams.dma[n].abs().max()) > 1e-3 * float(s.rf[n].abs().max()) or \
+            float(s.rf[n].abs().max()) == 0.
+    assert max(mom) < 1e-9
+    # energy balance with the added kinetic energy and the reactions of the scaled mass
+    # (second order in the increment: 7e-3 at 34 increments, 5e-4 at 136)
+    assert s.E['ALLWK'] > 0.1
+    assert np.abs(bal).max() < 1e-2 * s.E['ALLWK']
+
+
+def test_from_radioss_ams(tmp_path):
+    import warnings
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from test_from_radioss import write_deck, i10, f20
+    from fextorch.explicit.from_radioss import model_from_radioss
+    from fextorch.explicit.admas import grnod_indices
+    from fextorch.radioss import RadiossWarning, read_starter
+
+    def build(st, **kw):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RadiossWarning)
+            return model_from_radioss(st, **kw)
+    grp = ['/GRPART/PART/3', 'plate only', i10(1),
+           '/GRSHEL/SHEL/4', 'one shell', i10(2), '/GRNOD/GRSHEL/11', 'its nodes', i10(4)]
+    st = write_deck(str(tmp_path), name='AMS', extra_starter=['/AMS', i10(3)] + grp,
+                    extra_engine=['/DT/AMS/2', f20(0.67) + ' ' + f20(1e-3), f20(1e-4),
+                                  i10(50) + i10(0)])
+    m = build(st, strict=False)
+    a = m.ams
+    assert isinstance(a, AMS)
+    assert (a.tsca, a.dtmin, a.tol, a.niter, a.contact_dt) == (0.67, 1e-3, 1e-4, 50, False)
+    assert a.block_ids == [m.blocks.index(m.radioss.parts[1])]
+    # all parts, defaults of the tolerance and iterations
+    st = write_deck(str(tmp_path), name='AMS0', extra_starter=['/AMS', i10(0)],
+                    extra_engine=['/DT/AMS', f20(0.67) + ' ' + f20(1e-3)])
+    m = build(st, strict=False)
+    assert (m.ams.tol, m.ams.niter) == (1e-3, 1000)
+    assert sorted(m.ams.block_ids) == sorted(m.blocks.index(b) for b in m.radioss.parts.values())
+    # /AMS alone: no mass scaling; /DT/AMS alone: reported
+    st = write_deck(str(tmp_path), name='AMSONLY', extra_starter=['/AMS', i10(0)])
+    m = build(st, strict=False)
+    assert m.ams is None and any('/DT/AMS' in x for x in m.radioss.notes)
+    st = write_deck(str(tmp_path), name='DTAMS',
+                    extra_engine=['/DT/AMS', f20(0.67) + ' ' + f20(1e-3)])
+    with pytest.raises(NotImplementedError, match='/AMS'):
+        build(st)
+    # /GRNOD/GRSHEL: the nodes of shell 2 (nodes 2, 3, 6, 5)
+    d = read_starter(os.path.join(str(tmp_path), 'AMS_0000.rad'))
+    assert sorted(d.node_id[grnod_indices(d, 11)].tolist()) == [2, 3, 5, 6]
+
+
+class _Damper:
+    """Pseudo-block: nodal viscous force -c v (no mass, no time-step limit)"""
+
+    def __init__(self, c):
+        self.c = c
+
+    def setup(self, s):
+        self.eint = torch.zeros(1, dtype=s.dtype)
+        self.nn = s.nn
+
+    def masses(self, scale):
+        z = torch.zeros(self.nn, dtype=torch.float64)
+        return z, z.clone()
+
+    def stable_dt(self):
+        return torch.full((1,), np.inf, dtype=torch.float64)
+
+    def forces(self, s, dt):
+        s.fint += self.c * s.v
+
+
+def test_cycle0_initial_velocity_forces():
+    rng = np.random.default_rng(7)
+    n = 8
+    v0 = np.zeros((n + 1, 3))
+    v0[:, 0] = rng.standard_normal(n + 1)
+    for with_ams in (False, True):
+        model = chain(n, T=1., v0=v0, prescribed=[Prescribed(np.array([0]), (0, 1, 2))])
+        model.blocks.append(_Damper(3.))
+        if with_ams:
+            model.ams = AMS(dtmin=4. * float(np.sqrt(2 * 0.5 / 100.)), tsca=0.9, blocks=[0],
+                            tol=1e-26, res_floor=0.)
+        s = CrashSolver(model)
+        f = -3. * torch.as_tensor(v0)
+        if with_ams:
+            Mh = model.ams.dense(s).numpy()
+            ref = np.zeros_like(v0)
+            ref[1:] = np.linalg.solve(Mh[1:, 1:], f.numpy()[1:])
+        else:
+            ref = (f / s.mass[:, None]).numpy()
+            ref[0] = 0.
+        assert np.abs(s.a.numpy() - ref).max() < 1e-10 * np.abs(ref).max()

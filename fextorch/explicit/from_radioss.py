@@ -376,7 +376,7 @@ def _engine_path(starter_path):
 
 
 def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='radioss',
-                       n0_points=None):
+                       n0_points=None, radioss_conventions=True):
     r"""Build a :class:`~fextorch.explicit.model.CrashModel` from an OpenRadioss deck
 
     Parameters
@@ -397,6 +397,13 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         Number of points through the thickness used for ``N = 0`` (global integration).
         Default: 3 for ``/MAT/PLAS_JOHNS`` (what the OpenRadioss starter switches to, warning
         1912) and 5 for ``/MAT/ELAST`` (exact for the elastic resultants).
+    radioss_conventions : bool
+        Use the OpenRadioss algorithmic conventions where the blocks offer them (default True,
+        for one-to-one comparisons): ``return_map='radioss'`` of
+        :class:`~fextorch.explicit.plane_stress.J2JohnsonCookPlaneStress` for ``Iplas = 1`` and
+        ``rotation_correction='radioss'`` of :class:`~fextorch.explicit.shell4.Shell4`
+        (``Ishell`` 1 and 4). False: the converged return map and the ``'full'`` rotation
+        correction.
 
     Returns
     -------
@@ -406,8 +413,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     Raises
     ------
     NotImplementedError
-        For keywords and options that are not reproduced (``strict``), among them ``/AMS`` and
-        ``/DT/AMS`` (selective mass scaling), element formulations without a block
+        For keywords and options that are not reproduced (``strict``), among them element
+        formulations without a block
         (``Ishell`` 2, 3, 12; ``Ish3n`` 30, 31; ``Isolid`` other than 1, 24), material laws other
         than ``ELAST`` and ``PLAS_JOHNS``, failure models, interfaces other than ``TYPE7`` and
         ``TYPE25``, sensors, moving skews, time windows of imposed motions.
@@ -462,6 +469,13 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     estimate of OpenRadioss, replaced by the element time step (warning); ``/DTIX`` caps the
     increment at its ``tMax``; ``/TFILE`` interval kept in ``model.radioss.tfile``; ``/STOP``
     is not applied.
+
+    **Selective mass scaling.** The starter ``/AMS`` (part group ``grpart_ID``, 0 = all parts)
+    with the engine ``/DT/AMS/Iflag`` (``Tsca``, ``Tmin``, tolerance, maximum number of
+    iterations) gives ``model.ams`` (:class:`fextorch.explicit.ams.AMS`) on the blocks of the
+    selected parts, without the contact time step (``contact_dt = False``, as OpenRadioss).
+    ``/AMS`` without ``/DT/AMS`` gives no mass scaling (note); ``/DT/AMS`` without ``/AMS``
+    and a selected part without selective mass scaling are reported (``strict``).
     """
     from fextorch.explicit import shell4 as _sh4
     from fextorch.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
@@ -494,8 +508,6 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     for parts, _ in unknown_blocks(deck, '/SKEW'):
         if parts[1].upper() != 'FIX':
             issue('/SKEW/%s: only /SKEW/FIX is supported' % parts[1])
-    if 'AMS' in deck.controls:
-        raise NotImplementedError('/AMS (selective mass scaling) is not implemented yet')
 
     nn = len(deck.node_id)
     X = deck.xyz.copy()
@@ -510,6 +522,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     # --- engine ---
     T = 1.
     dt_factor, dt_min_target, dt_max = 0.9, 0., None
+    dt_ams = None
     if eng:
         if eng.get('run', {}).get('Tstop') is not None:
             T = float(eng['run']['Tstop'])
@@ -532,7 +545,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     dt_factor = float(vals[0])
                 issue.note('/DT/NODA: nodal time-step estimate replaced by the element time step')
             elif len(kp) >= 2 and kp[1] == 'AMS':
-                raise NotImplementedError('/DT/AMS (selective mass scaling) is not implemented yet')
+                dt_ams = _dt_ams(d)
             elif len(kp) >= 2 and kp[1] == 'INTER':
                 issue.note('%s ignored (contact time step not controlled)' % d['keyword'])
             else:
@@ -542,8 +555,6 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             if kp[0] == 'DTIX':
                 v = o['values']
                 dt_max = float(v[1]) if len(v) > 1 and v[1] else (float(v[0]) if v else None)
-            elif kp[0] == 'AMS':
-                raise NotImplementedError('/AMS (selective mass scaling) is not implemented yet')
             elif kp[0] not in _ENGINE_IGNORED:
                 issue('engine keyword %s not supported' % o['keyword'])
 
@@ -622,8 +633,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             iplas = prop['Iplas'] or defs.get('Iplas', 0) or 2
             if isinstance(mat, tuple):
                 _, E, nu, rho, f = mat
+                rmap = 'radioss' if radioss_conventions and iplas == 1 else 'converged'
                 mat = J2JohnsonCookPlaneStress.from_radioss(E, nu, rho, iplas=1 if iplas == 1 else 0,
-                                                            **f)
+                                                            return_map=rmap, **f)
             ashear = prop['Ashear'] or 5. / 6.
             if prop.get('Idrill', 0) or defs.get('Idrill', 0):
                 issue('/PROP/SHELL/%d: drilling stiffness Idrill' % part['prop_ID'])
@@ -638,7 +650,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     blk = _sh4.Shell4(conn, t, mat, N=N, ishell=ish, hm=prop['Hm'] or 0.01,
                                       hf=prop['Hf'] or 0.01, hr=prop['Hr'] or 0.01,
                                       shear_factor=ashear, ithick=ithick,
-                                      frame='v4' if shfra_v4 else 'bisector', hg_energy=hg_energy)
+                                      frame='v4' if shfra_v4 else 'bisector', hg_energy=hg_energy,
+                                      rotation_correction='radioss' if radioss_conventions
+                                      else 'full')
                 elif ish == 24:
                     Q = getattr(_sh4, 'ShellQEPH', None)
                     if Q is None:
@@ -902,12 +916,82 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
 
     if dt_max is not None:
         blocks.append(_FixedStep(dt_max, dt_factor))
+    ams = _ams_from_deck(deck, dt_ams, info, blocks, issue)
+    if ams is not None and dt_min_target:
+        issue('/DT/AMS together with conventional mass scaling (/DT/.../CST)')
     model = CrashModel(X0=X, rot=rot, blocks=blocks, rigid=rigid, contacts=contacts,
                        walls=[walls[k] for k in sorted(walls)], prescribed=presc, loads=loads,
                        v0=v0, w0=w0, added_mass=added, T=T, dt_factor=dt_factor,
-                       dt_min_target=dt_min_target)
+                       dt_min_target=dt_min_target, ams=ams)
     model.radioss = info
     return model
+
+
+def _dt_ams(d):
+    r"""Fields of an engine ``/DT/AMS/Iflag`` card (free format, values of all its lines)
+
+    ``Tsca Tmin`` (``Iflag`` 0), then the tolerance (``Iflag`` 1, 2) and the maximum number of
+    iterations and the print frequency (``Iflag`` 2), as in the release's configuration file of
+    ``/DT/AMS``. Returns a dict ``tsca, tmin, tol, niter`` (``None`` where the field is absent
+    or 0: the engine defaults apply)."""
+    kp = [p.strip() for p in d['keyword'].strip()[1:].split('/')]
+    iflag = int(kp[2]) if len(kp) > 2 and kp[2].isdigit() else 0
+    v = list(d['values'])
+    get = lambda i: (float(v[i]) if len(v) > i and v[i] else None)
+    out = dict(tsca=get(0), tmin=get(1), tol=None, niter=None)
+    if iflag >= 1:
+        out['tol'] = get(2)
+    if iflag >= 2:
+        n = get(3)
+        out['niter'] = int(n) if n else None
+    return out
+
+
+def _ams_from_deck(deck, dt_ams, info, blocks, issue):
+    r"""Selective mass scaling from the starter ``/AMS`` and the engine ``/DT/AMS``
+
+    The part group ``grpart_ID`` of ``/AMS`` (0: all parts; else a ``/GRPART/PART``) selects
+    the blocks of the parts; ``/DT/AMS`` gives ``Tsca`` (0: the ``/DT`` factor), ``Tmin``, the
+    tolerance (0: 1e-3) and the maximum number of iterations (0: 1000), the defaults printed by
+    the engine of the release latest-20260615. Returns :class:`fextorch.explicit.ams.AMS` or
+    ``None``."""
+    from fextorch.explicit.ams import AMS
+    card = deck.controls.get('AMS')
+    if dt_ams is None:
+        if card is not None:
+            issue.note('/AMS without /DT/AMS in the engine deck: no selective mass scaling')
+        return None
+    if card is None:
+        issue('/DT/AMS without /AMS in the starter deck')
+        return None
+    if not dt_ams['tmin']:
+        raise ValueError('/DT/AMS: Tmin must be positive')
+    gid = int(card.get('grpart_ID') or 0)
+    if gid:
+        g = deck.groups.get('GRPART', {}).get(gid)
+        if g is None:
+            raise KeyError('/AMS: /GRPART/%d not in the deck' % gid)
+        if g['type'].upper() != 'PART':
+            raise NotImplementedError('/AMS: /GRPART/%s/%d' % (g['type'], gid))
+        pids = sorted(set(int(p) for p in g['ids'] if p > 0))
+    else:
+        pids = sorted(info.parts)
+    sel = []
+    for pid in pids:
+        blk = info.parts.get(pid)
+        if blk is None:
+            continue
+        names = [k.__name__ for k in type(blk).__mro__]
+        if not (hasattr(blk, 'ams_element_data') or
+                any(n in names for n in ('Shell4', 'Shell3', 'Hex8R'))):
+            issue('/AMS: part %d (%s) has no selective mass scaling' % (pid, type(blk).__name__))
+            continue
+        sel.append(next(i for i, b in enumerate(blocks) if b is blk))
+    if not sel:
+        issue.note('/AMS: no element part selected')
+        return None
+    return AMS(dtmin=dt_ams['tmin'], tsca=dt_ams['tsca'], tol=dt_ams['tol'] or 1e-3,
+               niter=dt_ams['niter'] or 1000, blocks=sel, contact_dt=False)
 
 
 def _hex_volume(xe):

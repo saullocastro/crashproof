@@ -10,12 +10,21 @@ solved every increment by a Jacobi-preconditioned conjugate-gradient method. All
 element-by-element products and segmented sums over the nodes: no sparse matrix is assembled,
 and the same code runs on the CPU and the GPU.
 
-The model hook (:class:`fextorch.explicit.model.CrashModel` ``ams``) is
+The model hook (:class:`fextorch.explicit.model.CrashModel` ``ams``), called by
+:class:`fextorch.explicit.solver.CrashSolver`, is
 
-- ``setup(solver)``: element data, initial added masses, scaled rotary inertias and the time
-  step ``solver.dt``; it also installs :meth:`AMS.next_dt` as ``solver.next_dt``;
-- ``accelerations(solver, fnet, mnet) -> (a, wd)``: called by
-  :meth:`fextorch.explicit.solver.CrashSolver.step` in place of the lumped-mass division.
+- ``setup(solver)``: element data, initial added masses, scaled rotary inertias and the first
+  increment ``solver.dt``;
+- ``next_dt(solver)``: the increment of the next step (called by
+  :meth:`~fextorch.explicit.solver.CrashSolver.next_dt`);
+- ``accelerations(solver, fnet, mnet, dt, acc) -> (a, wd)``: in place of the lumped-mass
+  division, at ``t = 0`` and in every increment;
+- ``coupling_force()``: the force of the added mass on the nodes, `-\Delta\mathbf M \mathbf a`,
+  which the solver keeps in ``solver.fadd`` and the rigid bodies add to the forces of their
+  nodes;
+- ``reactions(solver, a, fnet)``: the reactions at the prescribed translations,
+  `(\hat{\mathbf M}\mathbf a - \mathbf f)_i`;
+- ``kinetic_energy_added(v)``: the kinetic energy of the added mass, part of ``ALLKE``.
 """
 import math
 
@@ -63,8 +72,9 @@ class AMS:
         at the target time step (OpenRadioss nodal treatment of the rotations). Default True.
     contact_dt : bool, optional
         Limit the increment by the contact time steps (``contact.stable_dt()``), as the solver
-        does without mass scaling. Default True. False: element time steps only, which is what
-        OpenRadioss does under ``/DT/AMS`` unless an interface time-step option is given.
+        does without mass scaling. Default False: element time steps only, which is what
+        OpenRadioss does under ``/DT/AMS`` (its interface time step is not computed unless an
+        interface time-step option is given).
 
     Attributes
     ----------
@@ -124,19 +134,30 @@ class AMS:
     criterion of ``tol`` or after ``niter`` iterations (both as in OpenRadioss).
 
     **Constraints.** Prescribed translational dofs (``solver.presc``) are eliminated: their
-    accelerations (from the prescribed motion) enter the right-hand side through the coupling
-    terms, and the reaction the solver reports is the one of the scaled mass,
-    `(\hat{\mathbf M}\mathbf a - \mathbf f)_i`. Rigid bodies whose nodes belong to scaled
-    elements enter the system with their six accelerations
+    accelerations (argument ``acc``) enter the right-hand side through the coupling terms, and
+    the reaction is the one of the scaled mass, `(\hat{\mathbf M}\mathbf a - \mathbf f)_i`
+    (:meth:`reactions`). Rigid bodies whose nodes belong to scaled elements enter the system
+    with their six accelerations
     (`\mathbf a_i = \mathbf A + \dot{\boldsymbol\omega} \times \mathbf r_i +
     \boldsymbol\omega \times (\boldsymbol\omega \times \mathbf r_i)`), with the body mass and
     inertia tensor and the gyroscopic term of :mod:`fextorch.explicit.rigid`; prescribed
     master dofs are eliminated. OpenRadioss also projects the rigid bodies inside its
-    conjugate gradient, but only with the master translation. After the solve the coupling
-    forces `-\Delta\mathbf M \mathbf a` of the body nodes are added to ``solver.fcont`` there,
-    so that the rigid-body update of the solver, which sums the nodal forces, reproduces the
-    accelerations of the solve. Rigid walls act on the velocities as without mass scaling (with
-    the lumped mass of the impacted nodes); OpenRadioss projects them inside its iterations.
+    conjugate gradient, but only with the master translation. After the solve the force of the
+    added mass on the nodes, `-\Delta\mathbf M \mathbf a` (:meth:`coupling_force`), is kept
+    by the solver in ``solver.fadd``; the rigid-body update adds it to the forces of its nodes
+    and so reproduces the accelerations of the solve (exactly at convergence). Its sum over all
+    nodes is zero (the rows of `\Delta\mathbf M` sum to zero), so the linear momentum balance
+    is that of the external, contact and internal forces.
+
+    **Rigid walls** (:mod:`fextorch.explicit.rwall`) are not in the system: they act on the
+    half-step velocities after the update, with the lumped mass of the impacted nodes, as
+    without mass scaling. The impulse of a wall then stops the impacted nodes but not the part
+    of their added mass coupled to their neighbours; that part is passed on through the next
+    solve. OpenRadioss projects the wall conditions inside its conjugate-gradient iterations
+    instead. Doing the same here needs the wall contacts at the acceleration stage (the wall
+    acts on the velocities of the next half step) and constraints along the wall normal rather
+    than along the global axes; it is not done. Differences are expected only for walls
+    hitting scaled elements.
 
     **Rotations.** The rotational dofs of shells are not in the system (diagonal rotary
     inertia, as in OpenRadioss). Their inertia is raised so that they are stable at the target
@@ -151,12 +172,19 @@ class AMS:
     **Time step.** The element time step of a scaled element is
     `f\,\Delta t_e \sqrt{1 + \Delta m_e/(2 m_e)}` (`= \Delta t_{min}` once scaled), of an
     unscaled one `f\,\Delta t_e`, of the other blocks ``model.dt_factor`` `\Delta t_e`; the
-    increment is the smallest of these and (``contact_dt``) of the contact time steps.
+    increment is the smallest of these and, only with ``contact_dt``, of the contact time
+    steps.
 
     **Kinetic energy.** The kinetic energy of the scaled mass is
     `\tfrac12 \mathbf v^T \hat{\mathbf M} \mathbf v`; :meth:`kinetic_energy_added` returns the
-    part `\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v` that the lumped kinetic energy of the
-    solver does not contain.
+    part `\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v` beyond the lumped mass, which the
+    solver adds to ``ALLKE`` (with the full-step velocity), as OpenRadioss includes it in its
+    kinetic energy. It is not zero for an initial velocity field that is not a rigid motion.
+
+    **Output order in OpenRadioss.** Under ``/AMS`` the OpenRadioss engine writes the elements
+    of a ``/TH/SHEL`` group in its internal order, which differs from the order of the
+    identifiers (the time-history file and the ``th_to_csv`` column titles carry the
+    identifiers): element histories must be matched by identifier, not by position.
 
     References
     ----------
@@ -173,7 +201,7 @@ class AMS:
     """
 
     def __init__(self, dtmin, tsca=None, tol=1e-3, niter=1000, res_floor=1e-10, blocks=None,
-                 elements=None, update=True, rotary=True, contact_dt=True):
+                 elements=None, update=True, rotary=True, contact_dt=False):
         self.dtmin = float(dtmin)
         self.tsca = None if tsca is None else float(tsca)
         self.tol = float(tol)
@@ -242,9 +270,9 @@ class AMS:
         Parameters
         ----------
         solver : CrashSolver
-            After the block setup and the lumped masses; sets ``solver.dt`` to the increment of
-            :meth:`next_dt` (without the contact time steps, not yet known) and installs
-            :meth:`next_dt` as ``solver.next_dt``.
+            After the block setup and the lumped masses; sets ``solver.dt`` and
+            ``solver.dt_prev`` to the increment of :meth:`next_dt` (without the contact time
+            steps, not yet known).
         """
         model = solver.model
         self.dev, self.dtype, self.nn = solver.dev, solver.dtype, solver.nn
@@ -291,9 +319,9 @@ class AMS:
         self._rigid_nodes = torch.as_tensor(rigid_nodes, device=self.dev)
         self._bodies = None
         self._update(solver, initial=True)
+        self.dma = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
         solver.dt = self.next_dt(solver, contacts=False)
         solver.dt_prev = solver.dt
-        solver.next_dt = lambda: self.next_dt(solver)
 
     # ---------------------------------------------------------------------------------------
     def _update(self, solver, initial=False):
@@ -386,10 +414,25 @@ class AMS:
 
     # ---------------------------------------------------------------------------------------
     def next_dt(self, solver, contacts=True):
-        r"""Increment of the next step: the smallest effective element time step (see Notes)
-        of the scaled blocks, ``model.dt_factor`` times that of the other blocks, and (with
-        ``contact_dt``) ``model.dt_factor`` times the contact time steps; sets and returns
-        ``solver.dt``"""
+        r"""Increment of the next step
+
+        The smallest effective element time step (see Notes) of the scaled blocks,
+        ``model.dt_factor`` times that of the other blocks and, with ``contact_dt`` and
+        ``contacts``, ``model.dt_factor`` times the contact time steps. Called by
+        :meth:`fextorch.explicit.solver.CrashSolver.next_dt`; sets ``solver.dt_elem`` and
+        ``solver.dt`` and returns the increment.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+        contacts : bool, optional
+            Include the contact time steps when ``contact_dt`` is set (default True; False at
+            set-up, before the first contact search).
+
+        Returns
+        -------
+        float
+        """
         model = solver.model
         d = min([float(e.min()) for e in self.dt_eff if e.numel()] + [math.inf])
         for b in self.others:
@@ -448,19 +491,28 @@ class AMS:
         return out
 
     # ---------------------------------------------------------------------------------------
-    def accelerations(self, solver, fnet, mnet):
-        r"""Accelerations of the scaled mass for the net forces at ``n + 1``
+    def accelerations(self, solver, fnet, mnet, dt, acc=None):
+        r"""Accelerations of the scaled mass for the net forces at the end of the increment
+
+        Updates the added masses (current element time steps), solves
+        `\hat{\mathbf M}\mathbf a = \mathbf f` (see Notes of :class:`AMS`) and keeps
+        `\Delta\mathbf M \mathbf a` for :meth:`coupling_force` and :meth:`reactions`.
 
         Parameters
         ----------
         solver : CrashSolver
             Current state (positions at ``n + 1``, half-step velocities, ``presc``, ``mass``,
-            ``Ir``), the rigid bodies of the model.
+            ``Ir``), the rigid bodies of the model. Not changed, except ``solver.Ir`` (rotary
+            inertias raised by the update of the added masses).
         fnet, mnet : (nn, 3) tensors
-            Net forces ``fext + fcont - fint`` and moments. ``fnet`` is changed in place at the
-            prescribed dofs of scaled nodes (minus the coupling force of the added mass) so that
-            the reaction computed by the solver, ``mass a - fnet``, is the one of the scaled
-            mass.
+            Net forces ``fext + fcont - fint`` and moments (not changed).
+        dt : float
+            Increment that ends at the time of the accelerations, in the time unit of the
+            model.
+        acc : (nn, 6) tensor, optional
+            Accelerations of the prescribed dofs at that time (only the prescribed entries are
+            read). Default ``None``: ``solver._presc_accel(solver.t + dt, dt)``. The solver
+            passes zeros at ``t = 0``.
 
         Returns
         -------
@@ -474,6 +526,9 @@ class AMS:
             self._setup_bodies(solver)
         self._update(solver)
         dev, dt_ = self.dev, self.dtype
+        if acc is None:
+            acc = solver._presc_accel(solver.t + dt, dt) if bool(solver.presc.any()) else \
+                torch.zeros(self.nn, 6, dtype=dt_, device=dev)
         msafe = torch.where(solver.mass > 0, solver.mass, torch.ones_like(solver.mass))
         Isafe = torch.where(solver.Ir > 0, solver.Ir, torch.ones_like(solver.Ir))
         wd = mnet / Isafe[:, None] * solver.rot[:, None]
@@ -482,10 +537,8 @@ class AMS:
         # free nodal unknowns: system nodes, not prescribed, not in a coupled rigid body
         free = insys[:, None] & ~solver.presc[:, :3] & ~self._bnodes[:, None]
         # known accelerations: prescribed dofs and the centripetal part of the body nodes
-        dt = solver.dt
-        acc = solver._presc_accel(solver.t + dt, dt)[:, :3] if bool(solver.presc.any()) else \
-            torch.zeros_like(fnet)
-        a_known = torch.where(solver.presc[:, :3] & insys[:, None], acc, torch.zeros_like(acc))
+        a_known = torch.where(solver.presc[:, :3] & insys[:, None], acc[:, :3],
+                              torch.zeros_like(fnet))
         nb = self._nb
         if nb:
             M, Ig, w, masters, r_, bpresc, _ = self._body_state(solver)
@@ -495,8 +548,7 @@ class AMS:
             # body accelerations prescribed through the master
             qk = torch.zeros(nb, 6, dtype=dt_, device=dev)
             if bool(bpresc.any()):
-                acc6 = solver._presc_accel(solver.t + dt, dt)[masters]
-                qk = torch.where(bpresc, acc6, qk)
+                qk = torch.where(bpresc, acc[masters], qk)
             a_known[self._bidx] = a_known[self._bidx] + self._expand(qk, r_)
             # body force and moment about the master, gyroscopic term
             Fb = self._reduce(fnet, r_)
@@ -591,13 +643,39 @@ class AMS:
         a = torch.where(solver.presc[:, :3] & insys[:, None], a_known, a)
         if nb:
             a[self._bidx] = self._expand(q * bfree + qk, r_) + _cross(wn, _cross(wn, r_))
-        a_full = torch.where(insys[:, None], a, torch.zeros_like(a))
-        dma = self.dm_matvec(a_full)
-        # coupling forces of the added mass: on the rigid-body nodes (summed by the rigid-body
-        # update of the solver) and at the prescribed dofs (reactions)
-        if nb:
-            solver.fcont[self._bidx] -= dma[self._bidx]
-        pm = solver.presc[:, :3] & insys[:, None]
-        fnet.sub_(torch.where(pm, dma, torch.zeros_like(dma)))
+        # added-mass force of these accelerations (coupling_force, reactions)
+        self.dma = self.dm_matvec(torch.where(insys[:, None], a, torch.zeros_like(a)))
         self.q = q * bfree + qk if nb else None
         return a, wd
+
+    def coupling_force(self):
+        r"""Force of the added mass on the nodes, `-\Delta\mathbf M \mathbf a` (nn, 3)
+
+        With the accelerations of the last :meth:`accelerations`. The solver keeps it in
+        ``solver.fadd``; a rigid body adds it to the forces of its nodes, so that its update
+        reproduces the accelerations of the solve. Zero at nodes outside the scaled elements;
+        its sum over the nodes is zero.
+        """
+        return -self.dma
+
+    def reactions(self, solver, a, fnet):
+        r"""Reactions at the prescribed translations, `(\hat{\mathbf M}\mathbf a - \mathbf f)_i`
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            ``presc``, ``mass``.
+        a : (nn, 3) tensor
+            Accelerations with the prescribed values at the prescribed dofs.
+        fnet : (nn, 3) tensor
+            Net forces ``fext + fcont - fint``.
+
+        Returns
+        -------
+        (nn, 3) tensor
+            `M_i a_i + (\Delta\mathbf M \mathbf a)_i - f_i` at the prescribed translational
+            dofs, zero elsewhere (`\Delta\mathbf M \mathbf a` from the last
+            :meth:`accelerations`).
+        """
+        r = solver.mass[:, None] * a + self.dma - fnet
+        return torch.where(solver.presc[:, :3], r, torch.zeros_like(r))

@@ -106,8 +106,9 @@ class CrashModel:
     contacts : list
         Contact interfaces (:mod:`fextorch.explicit.contact`).
     ams : object, optional
-        Selective mass scaling (:mod:`fextorch.explicit.ams`): ``setup(solver)`` and
-        ``accelerations(solver, fnet, mnet) -> (a, wd)`` replace the lumped-mass division.
+        Selective mass scaling (:class:`fextorch.explicit.ams.AMS`): its ``accelerations``
+        replace the lumped-mass division and its ``next_dt`` gives the increment (interface in
+        :mod:`fextorch.explicit.ams`).
     walls : list
         Rigid walls (:mod:`fextorch.explicit.rwall`): kinematic conditions on the half-step
         velocities, applied after the prescribed motions and before the rigid bodies.

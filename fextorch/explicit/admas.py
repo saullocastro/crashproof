@@ -64,14 +64,16 @@ def grnod_indices(deck, gid, _depth=0):
     KeyError
         If the group is not in the deck.
     NotImplementedError
-        For group types other than ``NODE``, ``GENE``, ``GEN_INCR``, ``PART`` and ``GRNOD``.
+        For group types other than ``NODE``, ``GENE``, ``GEN_INCR``, ``PART``, ``GRNOD``,
+        ``GRSHEL`` and ``GRSH3N``.
 
     Notes
     -----
     ``NODE``: node identifiers; a negative identifier removes that node. ``GENE``: ranges
     ``first last``; ``GEN_INCR``: ranges ``first last increment``; ranges keep only the
     identifiers that exist in the deck. ``PART``: the nodes of the shells, 3-node shells and
-    bricks of the listed parts. ``GRNOD``: union of other node groups.
+    bricks of the listed parts. ``GRNOD``: union of other node groups. ``GRSHEL``,
+    ``GRSH3N``: the nodes of the elements of shell groups (:func:`shell_group_rows`).
     """
     if not gid:
         return np.zeros(0, dtype=np.int64)
@@ -100,7 +102,55 @@ def grnod_indices(deck, gid, _depth=0):
     if typ == 'GRNOD':
         sub = [grnod_indices(deck, int(k), _depth + 1) for k in g['ids'] if k > 0]
         return np.unique(np.concatenate(sub)) if sub else np.zeros(0, dtype=np.int64)
+    if typ in ('GRSHEL', 'GRSH3N'):
+        elems = deck.shell if typ == 'GRSHEL' else deck.sh3n
+        rows = np.unique(np.concatenate(
+            [shell_group_rows(deck, typ, int(k)) for k in g['ids'] if k > 0] + [np.zeros(0, int)]))
+        if not len(rows):
+            return np.zeros(0, dtype=np.int64)
+        return np.unique(deck.node_index(np.unique(elems['nodes'][rows].ravel())))
     raise NotImplementedError('/GRNOD/%s' % g['type'])
+
+
+def shell_group_rows(deck, kind, gid, _depth=0):
+    r"""Rows (into ``deck.shell`` or ``deck.sh3n``) of the elements of a shell group
+
+    Parameters
+    ----------
+    deck : fextorch.radioss.RadiossDeck
+    kind : str
+        ``'GRSHEL'`` (4-node shells) or ``'GRSH3N'`` (3-node shells).
+    gid : int
+        Group identifier.
+
+    Returns
+    -------
+    (n,) int64 numpy array
+        Sorted unique rows.
+
+    Raises
+    ------
+    NotImplementedError
+        For group types other than ``SHEL``/``SH3N`` (element identifiers, a negative one
+        removes that element), ``PART`` and nested groups of the same kind.
+    """
+    if _depth > 20:
+        raise RecursionError('/%s nesting too deep' % kind)
+    elems = deck.shell if kind == 'GRSHEL' else deck.sh3n
+    g = deck.groups.get(kind, {})[gid]
+    typ = g['type'].upper()
+    ids = np.asarray(g['ids'], dtype=np.int64)
+    if not elems:
+        return np.zeros(0, dtype=np.int64)
+    if typ in ('SHEL', 'SHELL', 'SH3N'):
+        keep = set(ids[ids > 0].tolist()) - set((-ids[ids < 0]).tolist())
+        return np.flatnonzero(np.isin(elems['id'], sorted(keep)))
+    if typ == 'PART':
+        return np.flatnonzero(np.isin(elems['part'], ids[ids > 0]))
+    if typ == kind:
+        sub = [shell_group_rows(deck, kind, int(k), _depth + 1) for k in ids if k > 0]
+        return np.unique(np.concatenate(sub)) if sub else np.zeros(0, dtype=np.int64)
+    raise NotImplementedError('/%s/%s' % (kind, g['type']))
 
 
 def _part_weights(deck, pid, iflag, part_nodal_mass):

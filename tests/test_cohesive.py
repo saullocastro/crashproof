@@ -168,12 +168,12 @@ def test_rigid_rotation_is_objective(h):
     Q = _rot(0.7, -1.1, 2.3)
     x2 = (X + u) @ Q.T + [3., -1., 2.]
     b2, f2 = _forces(X, x2 - X, mat)
-    assert torch.allclose(b1.delta, b2.delta, atol=1e-14)
+    assert torch.allclose(b1.delta, b2.delta, atol=1e-13)          # round-off of coordinates ~3
     assert torch.allclose(b1.trac, b2.trac, atol=1e-13)
     assert np.allclose(f1 @ Q.T, f2, atol=1e-13)
     # rigid rotation of the undeformed element: no separation, no force
     b3, f3 = _forces(X, X @ Q.T - X, mat)
-    assert float(b3.delta.abs().max()) < 1e-14 and np.abs(f3).max() < 1e-14
+    assert float(b3.delta.abs().max()) < 1e-13 and np.abs(f3).max() < 1e-13
 
 
 @pytest.mark.parametrize('q,h', [(SQ, 0.), (SQ * [1, 5, 1], 0.), (SQ, 0.5), (SQ * [1, 5, 1], 3.),

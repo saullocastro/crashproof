@@ -306,7 +306,7 @@ def ours(case, prop=None, callback=None):
                    dt_factor=c.get('dtf', 0.9))
     s = CrashSolver(m)
     qeph = isinstance(blk, ShellQEPH)
-    initial_forces(s, blk)       # the cycle 0 of OpenRadioss, for both shells
+    # the cycle 0 of OpenRadioss (forces of the initial velocities) is done by CrashSolver itself
     H = dict(time=[s.t], IE=[0.], IEOR=[0.], HG=[0.], KE=[s.E['ALLKE']], WK=[0.], u=[s.u.clone()],
              w=[s.w.clone()], rf=[s.rf.clone()], N=[blk.Nres / blk.thk[:, None]], M=[blk.Mres / blk.thk[:, None] ** 2])
     while s.t < m.T * (1 - 1e-12):
