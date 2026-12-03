@@ -1,0 +1,7 @@
+tube b=40 t=1 L=120 h=1.25: 12288 elements; buckling multipliers of the reference shortening (v*1 ms = 5 mm): [0.05844 0.05997 0.0722  0.0771 ] (80.7 s)
+  first-mode critical shortening 0.2922 mm, elastic critical stress 0.5114 GPa (plate k=4: 0.4745 GPa)
+  perfect      max|imperfection| 0.000 mm: first peak 55.93 kN at 1.381 mm (max 55.93 kN), 4323 increments, 1268 s
+  mode1 0.1t   max|imperfection| 0.100 mm: first peak 52.53 kN at 0.759 mm (max 52.53 kN), 4354 increments, 1300 s
+  mode1 0.5t   max|imperfection| 0.500 mm: first peak 48.44 kN at 0.380 mm (max 48.44 kN), 4392 increments, 1316 s
+  dimple 0.5t  max|imperfection| 0.500 mm: first peak 51.14 kN at 0.588 mm (max 51.14 kN), 4667 increments, 1403 s
+  squash load 4 b t a = 40 kN
