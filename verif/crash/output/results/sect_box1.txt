@@ -1,0 +1,10 @@
+box1_42: 1102 increments, 5.4 s; sign +1; max|ours - OR| / max|OR| per variable
+SECT 1 (section_0, Iframe 0): FNX 6.79e-05 FTY 4.68e-05 FTZ 4.83e-05 M1 4.25e-05 M2 3.96e-05 M3 8.69e-05
+SECT 2 (section_1, Iframe 1): FNX 6.79e-05 FTY 4.68e-05 FTZ 4.83e-05 M1 4.23e-05 M2 3.92e-05 M3 8.69e-05
+SECT 3 (section_2, Iframe 2): FNX 6.79e-05 M1 6.58e-05 M2 6.54e-05
+SECT 4 (section_3, Iframe 3): FNX 6.79e-05 M1 6.53e-05 M2 6.50e-05
+SECT 5 (section_10, Iframe 10): FNX 6.79e-05 FTY 4.68e-05 FTZ 4.83e-05 M1 8.68e-05 M2 4.21e-05 M3 3.95e-05
+SECT 6 (section_11, Iframe 11): FNX 6.79e-05 FTY 4.68e-05 FTZ 4.83e-05 M1 8.68e-05 M2 4.19e-05 M3 3.93e-05
+SECT 7 (section_12, Iframe 12): FNX 6.79e-05 M2 6.56e-05 M3 6.56e-05
+SECT 8 (section_13, Iframe 13): FNX 6.79e-05 M2 6.54e-05 M3 6.50e-05
+largest over the significant columns: 8.69e-05
