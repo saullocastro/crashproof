@@ -17,7 +17,10 @@ directly. ``ALLKE`` includes the kinetic energy of the added mass. Usage:
 ``pyfex boxbeam.py prepare|or|ours VARIANT [T]``; ``compare`` prints global-energy differences
 against the OpenRadioss T01 histories (``max |ours - OR| / max |OR|`` over the run).
 
-Results (OpenRadioss latest-20260615, T = 8.0 ms; ``max |ours - OR| / max |OR|``): without AMS
+Results (OpenRadioss latest-20260615, T = 8.0 ms; ``max |ours - OR| / max |OR|``): since the
+TYPE7 blended four-triangle projection (as OpenRadioss) the run without AMS agrees to 5e-4 in
+internal energy and external work and 1.4e-2 in kinetic energy (runs boxbeam_bisect/v1_blend of
+the project). Before it: without AMS
 internal energy 0.117, external work 0.112, kinetic energy 0.16 (end internal energy 3.07e5 /
 2.76e5; 41,000 increments, 1003 s on one core, the step limited by the contact time step); with
 AMS internal energy 0.077, external work 0.054, kinetic energy 0.19 (end 3.68e5 / 3.50e5; 5340
