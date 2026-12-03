@@ -18,7 +18,8 @@ of eroded elements at the end, torch/fused.
 
 ``--variants`` adds option variants not in the cases (converged return, iplas 0, rate terms
 vp 1/2/3, erosion, Ishell 4 with rotation_correction 'full', hg_energy 'trapezoid', frame
-'v4', N = 1, 3).
+'v4', N = 1, 3) and the drilling penalty (``drilling = 1``, also on the free hourglass elements
+with initial angular velocities about the normal, ``*_wz``; ``drl``: drilling moments).
 """
 import argparse
 import os
@@ -112,9 +113,10 @@ def run_pair(c, n, device='cpu', opts=None):
         qe = isinstance(blk, ShellQEPH)
         fl = dict(res=1e-6 * E, sig=1e-6 * E,
                   hg=1e-6 * E * (1. if qe else float((blk.thk * blk.A0.abs().sqrt()).max())))
+        fl['drl'] = 1e-6 * E * float((blk.thk ** 3).max())
         st = dict(sig=blk.sig, sv=blk.sv, thk=blk.thk, off=blk.off, tau=blk.tau,
                   hg=blk.hgs if isinstance(blk, ShellQEPH) else blk.hgf,
-                  act=blk.active.double())
+                  act=blk.active.double(), drl=blk.mdr)
         out.append((H, st, k, int((~blk.active).sum())))
     (H0, S0, k0, ne0), (H1, S1, k1, ne1) = out
     d = {kk: rel(H1[kk], H0[kk], fl.get(kk, 0.)) for kk in H0}
@@ -146,7 +148,33 @@ def _variants():
     V['al_plate_impulse+v4normal'] = ('al_plate_impulse_dist', dict(frame='v4', rotation_correction='normal'))
     V['bend_warp4+full'] = ('bend_warp4', dict(rotation_correction='full'))
     V['bend_warp4+none'] = ('bend_warp4', dict(rotation_correction='none'))
+    # drilling penalty (Shell4.drilling; drill-excited cases are DRILL_CASES)
+    V['qal_plate_impulse+drill'] = ('qal_plate_impulse_dist', dict(drilling=1.))
+    V['al_plate_impulse+drill'] = ('al_plate_impulse_dist', dict(drilling=1.))
+    V['bend_warp4+drill'] = ('bend_warp4', dict(drilling=1.))
+    for base in ('qal_plate_impulse', 'al_plate_impulse'):
+        V[base + '+erosion+drill'] = (base, dict(mat=jc(iplas=1, eps_max=0.004), drilling=1.))
+    for nm in DRILL_CASES:
+        V[nm + '+drill'] = (nm, dict(drilling=1.))
     return V
+
+
+def _drill_cases():
+    r"""Cases with nodal rotations about the normal that differ from the element rotation:
+    the free hourglass elements (flat, distorted, warped; QEPH and Shell4) with initial angular
+    velocities about the normal added"""
+    D = {}
+    G = np.array([1., -1., 1., -1.])
+    for nm in ('q_free_hourglass', 'q_free_hourglass_dist', 'q_free_hourglass_warp', 'free_hourglass_dist'):
+        c = CASES[nm]
+        w0 = np.array(c['w0'], float).copy()
+        w0[:, 2] = 0.004 * np.array([1., 0.5, -0.7, 0.2]) + 0.002 * G
+        D[nm + '_wz'] = dict(c, w0=w0)
+    return D
+
+
+DRILL_CASES = _drill_cases()
+ALL = dict(CASES, **DRILL_CASES)    # the shell cases and the drill-excited ones
 
 
 def main(argv=None):
@@ -158,11 +186,11 @@ def main(argv=None):
     ap.add_argument('--threads', type=int, default=1)
     a = ap.parse_args(argv)
     torch.set_num_threads(a.threads)
-    todo = [(nm, CASES[nm], None) for nm in (a.names or list(CASES)) if nm in CASES]
+    todo = [(nm, ALL[nm], None) for nm in (a.names or list(CASES)) if nm in ALL]
     if a.variants:
         V = _variants()
-        todo += [(nm, CASES[b], o) for nm, (b, o) in V.items() if not a.names or nm in a.names]
-    keys = ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act')
+        todo += [(nm, ALL[b], o) for nm, (b, o) in V.items() if not a.names or nm in a.names]
+    keys = ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'drl')
     print('%-34s %5s ' % ('case', 'inc') + ' '.join('%8s' % k for k in keys) + '   t_torch t_fused  deleted')
     worst = 0.
     for nm, c, o in todo:

@@ -155,6 +155,11 @@ class Shell4:
         Wave speed `c` of the element time step. Default `\sqrt{E/\rho}`, the value OpenRadioss
         uses for its 4-node shells with ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` (element time step
         printed by its starter); `\sqrt{E/(\rho(1-\nu^2))}` is the plane-stress value.
+    drilling : float
+        Factor `s` of the drilling penalty of Abaqus/Explicit (its drill stiffness scale factor
+        of ``*SECTION CONTROLS``): 0 (default) no stiffness about the normal, as OpenRadioss
+        ``Idrill = 0``; 1 the default drill stiffness of Abaqus/Explicit S4R and S4RS. See Notes
+        (drilling).
 
     Attributes
     ----------
@@ -180,6 +185,10 @@ class Shell4:
     edis : (ne,) tensor
         Cumulative energy dissipated by the material (sum of ``dener`` times the volume of the
         points).
+    mdr : (ne, 4) tensor
+        Drilling moments of the nodes about the element normal (``drilling > 0``).
+    edrill : (ne,) tensor
+        Cumulative energy of the drilling moments (included in ``eint``, not in ``ehg``).
 
     Notes
     -----
@@ -328,7 +337,46 @@ class Shell4:
     OpenRadioss for ``/MAT/PLAS_JOHNS`` (``P_thick_fail`` not applied: one failed point
     suffices), read from its source.
 
-    Limits: no drilling stiffness (``Idrill = 0``), no offset, no membrane damping ``dm``, small
+    **Drilling** (``drilling = s > 0``; the drill constraint of Abaqus/Explicit S4R and S4RS).
+    Abaqus documents a penalty that "acts to keep the element nodal rotations in the direction
+    of the shell normal consistent with the average in-plane rotation of the element", with a
+    stiffness proportional to the transverse shear stiffness and a scale factor (Abaqus Analysis
+    User's Guide: Section controls, "Selecting a scale factor for the drill stiffness in
+    Abaqus/Explicit"; Shell section behavior, "Drill stiffness and transverse shear"; Using a
+    shell section integrated during the analysis: "the average of the direct components of the
+    transverse shear stiffness multiplied by a scaling factor"; Abaqus Keywords Guide, *SECTION
+    CONTROLS, eighth entry of the data line). The coefficient is not documented; it was
+    identified on Abaqus/Explicit 2023 single elements (S4R and S4RS, identical; a rotation about
+    the normal at one node or at all nodes, the element rotated rigidly with the nodal drilling
+    rotations held: six geometries with `A/t^2` from 25 to 400, `\nu` = 0 and 0.3, a distorted
+    quadrilateral; ``verif/crash/shell4/drill_element.py``): the moment at node `I` is
+    `k(\theta_I - \omega)` with no coupling between the nodes, `\omega` the in-plane rotation of
+    the element, and, to 1e-6 on all six,
+
+    .. math::
+        k = s\, K_{ts}\, \frac{t^2 A}{2 (A + 10\, t^2)}, \qquad K_{ts} = \kappa G t
+
+    (`\kappa` the shear factor, without the thin-shell factor `f_p` of the transverse shear;
+    for a layered section `G` is the mean of the direct transverse shear moduli). Here in rate
+    form, in element axes: with the spin `\dot\omega = \tfrac12 (\boldsymbol b_x \cdot
+    \boldsymbol v_y - \boldsymbol b_y \cdot \boldsymbol v_x)` (the mean of the skew part of the
+    velocity gradient of the bilinear field) and the nodal rotation rates `\omega_{zI}` about
+    the normal, `m_I \mathrel{+}= k(\omega_{zI} - \dot\omega)\Delta t`; the nodal moments
+    `m_I` about the normal and the forces `f_{xI} = \tfrac12 (\sum m) b_{yI}`, `f_{yI} =
+    -\tfrac12 (\sum m) b_{xI}` are the gradient of the power `\sum_I m_I (\omega_{zI} -
+    \dot\omega)`. A rigid motion gives no drilling rate (also for a warped element: `\boldsymbol
+    b \cdot \boldsymbol\Gamma = 0`), a linear velocity field with nodal rotation rates equal to
+    its spin none (patch test); energy by the trapezoidal rule in ``edrill`` and ``eint``
+    (Abaqus books it in ALLAE). The penalty is elastic and does not enter the time step: with
+    the rotary inertias of these blocks the drilling mode is at least three times slower than
+    the stable increment for `s = 1` (`s` above about 9 can make it unstable, as a factor of 100
+    does in Abaqus/Explicit). Effect (``verif/crash/shell4/drill_bench.py``): with the weak
+    hourglass control of :class:`Shell4` (as with S4R) it removes the in-plane mechanisms
+    (MacNeal-Harder cantilever, in-plane shear, regular mesh: tip deflection 1.335 without,
+    0.0652 with, exact 0.1081; twisted beam 0.106 / 5.21e-3, exact 5.424e-3); with
+    :class:`ShellQEPH` it stiffens the in-plane bending (0.0977 without, 0.0402 with).
+
+    Limits: no offset, no membrane damping ``dm``, small
     strain options of OpenRadioss (``Ismstr = 1, 3``) not reproduced (``Ismstr = 4``).
 
     References
@@ -356,7 +404,7 @@ class Shell4:
 
     def __init__(self, conn, t, material, N=5, ishell=1, hm=0.01, hf=0.01, hr=0.01,
                  shear_factor=5. / 6., ithick=False, frame='bisector', rotation_correction='full',
-                 hg_energy='trapezoid', wave_speed=None):
+                 hg_energy='trapezoid', wave_speed=None, drilling=0.):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -381,6 +429,9 @@ class Shell4:
         self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
         self._pass_epsd = _accepts(material.update, 'epsd')
         self._pass_charlen = _accepts(material.update, 'charlen')
+        self.drilling = float(drilling)
+        if self.drilling < 0.:
+            raise ValueError('drilling must be >= 0')
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
@@ -413,6 +464,8 @@ class Shell4:
         self.edis = torch.zeros(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.Gam = torch.tensor(self.GAMMA, dtype=dt, device=dev)
+        self.mdr = torch.zeros(ne, 4, dtype=dt, device=dev)
+        self.edrill = torch.zeros(ne, dtype=dt, device=dev)
         self.X0 = solver.X0
         R0, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
         self.A0 = A0
@@ -633,17 +686,66 @@ class Shell4:
         mx, my = mx + hrx, my + hry
         self.ehg = self.ehg + e_hg
         self.eint = self.eint + e_hg
+        mz = torch.zeros_like(mx)
+        if self.drilling > 0.:
+            dfx, dfy, mz = self._drilling(vx, vy, wl[..., 2], bx, by, A, dt)
+            fx, fy = fx + dfx, fy + dfy
         if self.ishell == 4:
             # transpose of the warping correction: power of fx, fy on gzx * zr, gzy * zr
             sx = (fx * zr).sum(1, keepdim=True)
             sy = (fy * zr).sum(1, keepdim=True)
             fz = fz + sx * bx + sy * by
         fl = torch.stack((fx, fy, fz), 2) * act[:, None, None]
-        ml = torch.stack((mx, my, torch.zeros_like(mx)), 2) * act[:, None, None]
+        ml = torch.stack((mx, my, mz), 2) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', R, fl)
         mg = torch.einsum('eji,eaj->eai', R, ml)
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+
+    def drilling_stiffness(self, A):
+        r"""Drilling penalty `k` of each node (moment per radian about the element normal) for
+        the areas ``A`` (ne,); see the Notes (drilling)"""
+        t = self.thk
+        Gts = getattr(self.material, 'Gts', None)
+        if Gts is not None:      # layered section: mean of the direct transverse shear moduli
+            Gm = 0.5 * (Gts[:, 0, 0] + Gts[:, 1, 1])
+        else:
+            Gm = self.material.E / (2. * (1. + self.material.nu))
+        Kts = self.kshear * Gm * t                           # transverse shear stiffness
+        A = A.abs()
+        return self.drilling * Kts * t * t * A / (2. * (A + 10. * t * t))
+
+    def _drilling(self, vx, vy, wz, bx, by, A, dt):
+        r"""Drilling moments (elastic, incremental) and their in-plane nodal forces, element
+        axes; updates ``mdr``, ``edrill`` and ``eint``. See the Notes (drilling).
+
+        Parameters
+        ----------
+        vx, vy, wz : (ne, 4) tensors
+            In-plane velocities and angular velocities about the normal, element axes.
+        bx, by : (ne, 4) tensors
+            Shape function derivatives at the centre.
+        A : (ne,) tensor
+            Area.
+        dt : float
+            Increment.
+
+        Returns
+        -------
+        fx, fy, mz : (ne, 4) tensors
+        """
+        act = self.active.to(self.dtype)
+        spin = 0.5 * ((bx * vy).sum(1) - (by * vx).sum(1))          # in-plane rotation rate
+        dd = (wz - spin[:, None]) * dt * act[:, None]
+        k = self.drilling_stiffness(A)
+        old = self.mdr
+        self.mdr = (self.mdr + k[:, None] * dd) * act[:, None]
+        de = (0.5 * (old + self.mdr) * dd).sum(1) * self.off
+        self.edrill = self.edrill + de
+        self.eint = self.eint + de
+        m = self.mdr * self.off[:, None]
+        S = m.sum(1, keepdim=True)
+        return 0.5 * S * by, -0.5 * S * bx, m
 
     def _resultants(self, de, dk, dg, A, dt):
         r"""Erosion factor, material update at the points through the thickness and resultants
@@ -805,7 +907,10 @@ class ShellQEPH(Shell4):
     wave_speed : float, optional
         Wave speed `c` of the time step, default `\sqrt{E/\rho}`.
     idrill : int
-        Drilling stiffness (``Idrill``); only 0 is implemented (see Notes, Limits).
+        ``Idrill`` of OpenRadioss; only 0 is implemented (see Notes, Limits).
+    drilling : float
+        Factor of the drilling penalty of Abaqus/Explicit (see :class:`Shell4`), default 0;
+        not the ``Idrill = 1`` formulation of OpenRadioss.
 
     Attributes
     ----------
@@ -951,17 +1056,27 @@ class ShellQEPH(Shell4):
     |\boldsymbol x_1\times\boldsymbol x_3|)/A` (positions relative to the centre); on the
     current geometry at every increment (:meth:`stable_dt_current`).
 
-    Erosion and the points through the thickness as in :class:`Shell4`. Limits: no offset;
-    no drilling stiffness. The ``Idrill = 1`` option of OpenRadioss for this element (drilling
-    rotations in the membrane interpolation, as in the element of Zhu and Zacharia (1996), with
-    a patch-test correction and drilling terms in the hourglass stresses and the projection)
-    is not described in the Radioss Theory Manual, which only cites that paper; it is left out
-    rather than taken from the AGPL source. Its effect, measured with OpenRadioss alone
+    Erosion and the points through the thickness as in :class:`Shell4`. Limits: no offset.
+    The ``Idrill = 1`` option of OpenRadioss for this element is not reproduced: the Radioss
+    Theory Manual only cites Zhu and Zacharia (1996) (drilling rotations interpolated with the
+    Allman functions in a Hughes-Brezzi formulation, one-point quadrature), whose text could
+    not be obtained (closed access), and the AGPL source is not translated. On single elements
+    it couples the drilling rotations to the membrane hourglass mode (no coupling to the
+    constant strains, a weak penalty on the mean rotation) and it does not change the time step
+    (``verif/crash/shell4/drill_element.py``, ``drill_bench.py``; Tom's tube: same starter and
+    engine time step with ``Idrill`` 0 and 1). Its effect, measured with OpenRadioss alone
     (``verif/crash/shell4/drill.py``, ``Idrill`` 1 against 0): square tube in axial
     compression, internal energy 1.7e-3, force history 5.9e-3, mean force +0.19 %, peak force
     +0.06 %; plastic plate impulse 3 %, distorted plastic cantilever element 6 %, elastic
     distorted plate 5 %; in-plane rotation, membrane and twist: internal energy below 1e-5;
-    free hourglass oscillations of a single element 70-80 %.
+    free hourglass oscillations of a single element 70-80 %. It is more accurate than this
+    block without it on in-plane benchmarks (``drill_bench.py``: MacNeal-Harder parallelogram
+    mesh, in-plane shear 0.0601 against 0.0073, exact 0.1081; Cook's membrane 2 x 2: 19.37
+    against 14.51, reference 25.17; Raasch hook 5 x 36: 5.05 against 6.36, reference 5.02).
+    The drilling penalty of Abaqus/Explicit (``drilling``, see :class:`Shell4`) is available
+    here too but is not that option: it stiffens the in-plane bending of this element
+    (MacNeal-Harder, regular mesh: 0.0402 against 0.0977 without) and changes the tube far more
+    than ``Idrill = 1`` does (mean force +13 %, internal energy +10 %).
 
     References
     ----------
@@ -984,10 +1099,10 @@ class ShellQEPH(Shell4):
     """
 
     def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
-                 ithick=False, projection=True, wave_speed=None, idrill=0):
+                 ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.):
         super().__init__(conn, t, material, N=N, ishell=1, hm=0., hf=0., hr=0.,
                          shear_factor=shear_factor, ithick=ithick, frame='bisector',
-                         rotation_correction='none', wave_speed=wave_speed)
+                         rotation_correction='none', wave_speed=wave_speed, drilling=drilling)
         self.dn = float(dn)
         self.dm = float(dm)
         self.dt_damping = max(self.dn, self.dm)
@@ -1244,6 +1359,11 @@ class ShellQEPH(Shell4):
         fl = torch.einsum('ekin,ek->ein', B, F)
         if proj:
             fl = self._project(W, fl, warped)
+        if self.drilling > 0.:
+            # the velocities of the increment, not rotated back (exact spin of a linear field)
+            dfx, dfy, mz = self._drilling(vx, vy, wl[..., 2], bx, by, A, dt)
+            fl = fl + torch.stack((dfx, dfy, torch.zeros_like(dfx), torch.zeros_like(dfx),
+                                   torch.zeros_like(dfx), mz), 2) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', R, fl[..., 0:3])
         mg = torch.einsum('eji,eaj->eai', R, fl[..., 3:6])
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))

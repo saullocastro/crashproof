@@ -593,3 +593,113 @@ def test_radioss_return_map_first_yield():
     assert sb > 1.05 * sy and dep < res['converged', 0.][2]
     for k, tol in ((0, 1e-6), (1, 1e-6), (2, 1e-5)):
         assert abs(res['radioss', 0.05][k] - res['converged', 0.05][k]) < tol * abs(res['converged', 0.05][k])
+
+
+# ---------------------------------------------------------------------------------------------
+# drilling penalty (drilling = 1: the drill stiffness of Abaqus/Explicit S4R and S4RS)
+def _kdrill(X, t):
+    A = 0.5 * np.linalg.norm(np.cross(X[2] - X[0], X[3] - X[1]))
+    G = E / (2. * (1. + NU))
+    return 5. / 6. * G * t ** 3 * A / (2. * (A + 10. * t * t))
+
+
+@pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
+@pytest.mark.parametrize('X', [SQ, DIST])
+@pytest.mark.parametrize('t', [1., 2.])
+def test_drilling_penalty_law(cls, X, t):
+    """A rotation rate about the normal at one node, all other velocities zero: moment k w dt
+    at that node only, k = kappa G t^3 A / (2 (A + 10 t^2)) (the law identified on Abaqus/Explicit
+    S4R and S4RS single elements to 1e-6, verif/crash/shell4/drill_element.py); the in-plane
+    forces balance the moment (no net force, no net moment about the normal)."""
+    b = _block([[0, 1, 2, 3]], X, cls=cls, drilling=1., t=t)
+    w = np.zeros((4, 3))
+    w[0, 2] = 0.3
+    dt = 1e-3
+    f, mm = _forces(b, X, 0 * X, 0 * X, w, dt)
+    k = _kdrill(X, t)
+    assert np.allclose(b.mdr[0].numpy(), [k * 0.3 * dt, 0., 0., 0.], rtol=1e-12, atol=1e-18)
+    assert np.allclose(mm[:, 2], b.mdr[0].numpy(), rtol=1e-12, atol=1e-18)
+    assert np.abs(mm[:, :2]).max() < 1e-12 * k * 0.3 * dt
+    assert np.abs(f.sum(0)).max() < 1e-12 * np.abs(f).max()
+    xc = X - X.mean(0)
+    torque = (xc[:, 0] * f[:, 1] - xc[:, 1] * f[:, 0]).sum() + mm[:, 2].sum()
+    assert abs(torque) < 1e-12 * k * 0.3 * dt
+    assert abs(float(b.edrill[0]) - 0.5 * k * (0.3 * dt) ** 2) < 1e-12 * k * (0.3 * dt) ** 2
+
+
+@pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
+@pytest.mark.parametrize('X', [DIST, WARP])
+def test_drilling_rigid_motion_is_free(cls, X):
+    """Rigid translations and rotations about any axis (in-plane rotation with the same nodal
+    rotation about the normal, flat and warped) give no drilling moment and no drilling energy
+    (1e-13 of the moment of a 1 rad/ms mismatch)."""
+    Q = rotation(0.3, -0.5, 0.8)
+    Xr = X @ Q.T
+    rng = np.random.default_rng(5)
+    for _ in range(3):
+        V, Om = rng.normal(size=3), rng.normal(size=3)
+        v = V + np.cross(Om, Xr - Xr.mean(0))
+        w = np.tile(Om, (4, 1))
+        b = _block([[0, 1, 2, 3]], Xr, cls=cls, drilling=1.)
+        _forces(b, Xr, 0 * Xr, v, w, 1e-6)
+        k = _kdrill(X, 1.)
+        assert float(b.mdr.abs().max()) < 1e-13 * k * 1e-6
+        assert abs(float(b.edrill.sum())) < 1e-13 * k * 1e-12
+
+
+@pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
+def test_drilling_membrane_patch(cls):
+    """Membrane patch test with the drilling penalty: a linear velocity field on the distorted
+    4 x 4 mesh (rotated in space) with the nodal rotation rate about the normal equal to the spin
+    of the field leaves no drilling moment, and the internal forces and moments cancel at the
+    interior nodes (1e-10). QEPH uses the velocities of the increment for the spin (not those
+    rotated back by half the rotation of the element, which differ by second-order terms)."""
+    X, conn, edge = _patch_mesh()
+    Q = rotation(0.4, 0.2, -0.3)
+    Xr = X @ Q.T
+    kw = dict(rotation_correction='none') if cls is Shell4 else dict(dm=0.)
+    b = _block(conn, Xr, cls=cls, drilling=1., **kw)
+    G = np.array([[1e-3, 4e-4, 0.], [-2e-4, -5e-4, 0.], [0., 0., 0.]])
+    v = (X @ G.T) @ Q.T
+    spin = 0.5 * (G[1, 0] - G[0, 1])
+    w = np.tile(Q @ np.array([0., 0., spin]), (len(X), 1))
+    dt = 1e-9      # small: QEPH rotates the velocities back by half the increment rotation
+    f, mm = _forces(b, Xr, 0 * Xr, v, w, dt)
+    assert float(b.mdr.abs().max()) < 1e-13 * _kdrill(SQ, 1.) * 1e-3 * dt
+    inner = [k for k in range(len(X)) if k not in set(edge)]
+    assert np.abs(f[inner]).max() < 1e-10 * np.abs(f).max()
+    assert np.abs(mm[inner]).max() < 1e-10 * np.abs(f).max() * 5.
+
+
+@pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
+def test_drilling_energy_balance_free_element(cls):
+    """Free distorted element with initial velocities in all hourglass modes and rotation rates
+    about the normal at the nodes: with the drilling penalty the drilling moments exchange
+    energy with the motion (drilling energy above 0.1 % of the kinetic energy), the run stays
+    stable at the time step without drilling (dt not changed by the penalty), and the drilling
+    term adds less than 1e-4 of the initial kinetic energy to the error of the energy balance
+    ALLKE + ALLIE - ALLWK = ALLKE(0) (QEPH with dn = dm = 0; the balance error of the block
+    itself, 5e-2 for QEPH and 5e-4 for Shell4 in this violent free oscillation, is unchanged)."""
+    G = np.array([1., -1., 1., -1.])
+    v0 = np.zeros((4, 3))
+    v0[:, 0], v0[:, 1], v0[:, 2] = 0.05 * G, -0.03 * G, 0.05 * G
+    w0 = np.zeros((4, 3))
+    w0[:, 0], w0[:, 1] = 0.004 * G, -0.003 * G
+    w0[:, 2] = 0.004 * np.array([1., 0.5, -0.7, 0.2]) + 0.002 * G
+    kw = dict(dn=0., dm=0.) if cls is ShellQEPH else dict(hg_energy='trapezoid')
+    res = {}
+    for drl in (0., 1.):
+        blk = cls([[0, 1, 2, 3]], 1.0, mat(), drilling=drl, **kw)
+        m = CrashModel(X0=DIST.astype(float), rot=np.ones(4, bool), blocks=[blk], v0=v0, w0=w0, T=0.2,
+                       dt_factor=0.5)
+        s = CrashSolver(m)
+        ke0 = s.E['ALLKE']
+        emax, err = 0., 0.
+        while s.t < m.T * (1 - 1e-12):
+            s.step()
+            emax = max(emax, float(blk.edrill.sum()))
+            err = max(err, abs(s.E['ALLKE'] + s.E['ALLIE'] - s.E['ALLWK'] - ke0))
+        res[drl] = (emax, err / ke0, float(blk.stable_dt().min()), s.E['ALLKE'])
+    assert res[0.][0] == 0. and res[1.][0] > 1e-3 * res[1.][3]
+    assert abs(res[1.][1] - res[0.][1]) < 1e-4
+    assert res[0.][2] == res[1.][2]

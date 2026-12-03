@@ -36,6 +36,8 @@
 //   hg         (ne, 12)   QEPH hourglass stresses hgs, or (ne, 3) Shell4 elastic hourglass
 //                         forces hgf                        in/out
 //   eint, ehg, edis, estab (ne,)  cumulative energies       in/out (estab QEPH only)
+//   mdr        (ne, 4)    drilling moments                  in/out
+//   edrill     (ne,)      drilling energy                   in/out
 //   fe         (ne, 4, 6) element nodal forces and moments, global axes   out
 //   dte        (ne,)      element time step on the geometry of the call (inf if deleted)  out
 //   nlist (nb,), nptr (nb + 1,), nadj (4 ne,): the nb nodes of the block, CSR lists of the
@@ -84,10 +86,11 @@ struct PSMat {
 //   kshear   transverse shear factor (0 for QEPH with N = 1)
 //   dn, dm   QEPH hourglass and membrane damping
 //   wave     wave speed of the time step; dtdamp = max(dn, dm) (QEPH)
+//   drill    factor of the drilling penalty (Shell4.drilling; 0: none)
 //   zeta, wN, wM   points and weights through the thickness (thickness_rule)
 struct ShellParams {
     int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
-    double hm, hf, hr, kshear, dn, dm, wave, dtdamp;
+    double hm, hf, hr, kshear, dn, dm, wave, dtdamp, drill;
     double zeta[MAXN], wN[MAXN], wM[MAXN];
     PSMat m;
 };
@@ -102,6 +105,7 @@ struct ShellArrays {
     double *thk, *sig, *sv, *off;
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
+    double *mdr, *edrill;
 };
 
 FEX_HD inline double sq(double x) { return x * x; }
@@ -810,6 +814,39 @@ FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, in
     F[4] = 0.25 * (nc5 + vc5); F[5] = 0.25 * (nc6 + vc6);
 }
 
+// drill_term: drilling penalty of element e (Shell4.drilling_stiffness and Shell4._drilling),
+// called after the resultants (current thickness, active flag): updates mdr, edrill, eint and
+// returns the in-plane nodal forces fx, fy and the moments mz about the normal (element axes).
+FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e, bool act, const double* vx,
+                              const double* vy, const double* wz, const double* bx, const double* by,
+                              double A, double dt, double* fx, double* fy, double* mz) {
+    const PSMat& M = P.m;
+    double t = S.thk[e];
+    double Gm = M.E / (2. * (1. + M.nu));
+    double Kts = P.kshear * Gm * t;
+    double Aa = fabs(A);
+    double k = P.drill * Kts * t * t * Aa / (2. * (Aa + 10. * t * t));
+    double fa = act ? 1. : 0.;
+    double sb = 0., sa = 0.;
+    for (int a = 0; a < 4; a++) { sb += bx[a] * vy[a]; sa += by[a] * vx[a]; }
+    double spin = 0.5 * (sb - sa);
+    double* m = S.mdr + 4 * e;
+    double off = S.off[e];
+    double de = 0., Ssum = 0.;
+    for (int a = 0; a < 4; a++) {
+        double dd = (wz[a] - spin) * dt * fa;
+        double old = m[a];
+        m[a] = (m[a] + k * dd) * fa;
+        de += 0.5 * (old + m[a]) * dd;
+        mz[a] = m[a] * off;
+        Ssum += mz[a];
+    }
+    de = de * off;
+    S.edrill[e] = S.edrill[e] + de;
+    S.eint[e] = S.eint[e] + de;
+    for (int a = 0; a < 4; a++) { fx[a] = 0.5 * Ssum * by[a]; fy[a] = -0.5 * Ssum * bx[a]; }
+}
+
 // qeph_element: one increment of element e (ShellQEPH.forces): state update, nodal forces and
 // moments in fe, time step of the current geometry in dte.
 FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
@@ -862,6 +899,16 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     double fl[4][6];
     qeph_forces_t(b, F, fl);
     if (proj) qeph_project(Q, fl);
+    if (P.drill > 0.) {
+        double dvx[4], dvy[4], dwz[4], dfx[4], dfy[4], dmz[4];
+        for (int a = 0; a < 4; a++) { dvx[a] = vl[a][0]; dvy[a] = vl[a][1]; dwz[a] = wl[a][2]; }
+        drill_term(P, S, e, act, dvx, dvy, dwz, g.bx, g.by, g.A, dt, dfx, dfy, dmz);
+        for (int a = 0; a < 4; a++) {
+            fl[a][0] = fl[a][0] + dfx[a] * fa;
+            fl[a][1] = fl[a][1] + dfy[a] * fa;
+            fl[a][5] = fl[a][5] + dmz[a] * fa;
+        }
+    }
     double f3[4][3], m3[4][3];
     for (int a = 0; a < 4; a++)
         for (int i = 0; i < 3; i++) { f3[a][i] = fl[a][i]; m3[a][i] = fl[a][3 + i]; }
@@ -1030,6 +1077,13 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
         S.ehg[e] = S.ehg[e] + eh;
         S.eint[e] = S.eint[e] + eh;
     }
+    double mz[4] = {0., 0., 0., 0.};
+    if (P.drill > 0.) {
+        double wz[4], dfx[4], dfy[4];
+        for (int a = 0; a < 4; a++) wz[a] = wl[a][2];
+        drill_term(P, S, e, act, vx, vy, wz, bx, by, A, dt, dfx, dfy, mz);
+        for (int a = 0; a < 4; a++) { fx[a] = fx[a] + dfx[a]; fy[a] = fy[a] + dfy[a]; }
+    }
     if (P.ishell == 4) {
         double sx = 0., sy = 0.;
         for (int a = 0; a < 4; a++) { sx += fx[a] * zr[a]; sy += fy[a] * zr[a]; }
@@ -1038,7 +1092,7 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     double fl[4][3], ml[4][3];
     for (int a = 0; a < 4; a++) {
         fl[a][0] = fx[a] * fa; fl[a][1] = fy[a] * fa; fl[a][2] = fz[a] * fa;
-        ml[a][0] = mx[a] * fa; ml[a][1] = my[a] * fa; ml[a][2] = 0.;
+        ml[a][0] = mx[a] * fa; ml[a][1] = my[a] * fa; ml[a][2] = mz[a] * fa;
     }
     store_forces(S, e, R, fl, ml);
     S.dte[e] = act ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;

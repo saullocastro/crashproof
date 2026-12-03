@@ -1,0 +1,21 @@
+#!/bin/bash
+# Drilling study: Abaqus/Explicit jobs of drill_bench.py / drill_element.py, 1 core (5 tokens)
+#   qsub -v RUNDIR=<dir>,JOBS="<job> <job> ..." -o <dir>/ ~/repos/fextorch/verif/crash/shell4/run_drill_abq.sub
+#PBS -N drill_abq
+#PBS -q guest
+#PBS -l nodes=1:ppn=1,mem=4gb,walltime=04:00:00
+#PBS -j oe
+D=${RUNDIR:-$HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/drill/abaqus}
+module load abaqus/2023hf7 > /dev/null 2>&1
+for C in $JOBS; do
+  cd $D/$C || continue
+  [ -f ${C}_hist.csv ] && continue
+  rm -f $C.odb $C.lck $C.sta $C.msg $C.dat
+  T0=$(date +%s)
+  abaqus job=$C input=$C.inp cpus=1 double=both interactive ask_delete=OFF > abaqus_stdout.log 2>&1
+  EX=$?
+  T1=$(date +%s)
+  [ -f $C.odb ] && abaqus python $D/extract.py $C.odb > extract.log 2>&1
+  { echo "case: $C"; echo "wall_s: $((T1-T0))"; echo "exit_status: $EX"; } > run_record.txt
+  rm -f $C.com $C.prt $C.sim $C.mdl $C.stt $C.res $C.abq $C.pac $C.sel $C.023 $C.odb 2>/dev/null
+done

@@ -26,7 +26,7 @@ def _i10(i):
 
 def write_deck(path, name, X, conn, mat, prop, bcs=(), impvel=(), cload=(), inivel=(), funct=(),
                th_nodes=None, th_shells=None, T=1.0, dt_his=1e-3, extra_engine='',
-               units=('kg', 'mm', 'ms')):
+               units=('kg', 'mm', 'ms'), extra_starter=''):
     r"""Write ``NAME_0000.rad`` and ``NAME_0001.rad`` into ``path``
 
     Parameters
@@ -47,6 +47,8 @@ def write_deck(path, name, X, conn, mat, prop, bcs=(), impvel=(), cload=(), iniv
     th_nodes, th_shells : node and element indices (0-based) saved in the time history
     T, dt_his : end time and time-history interval (ms)
     units : mass, length and time units of the deck (input and working), default kg, mm, ms
+    extra_starter : str
+        Cards added at the end of the starter deck (before ``/END``), e.g. ``/DAMP``.
     """
     os.makedirs(path, exist_ok=True)
     L = []
@@ -108,6 +110,7 @@ def write_deck(path, name, X, conn, mat, prop, bcs=(), impvel=(), cload=(), iniv
         a('/TH/%s/%d\n%s\n' % (kind, k + 1, 'g%d' % k) + ''.join('%-10s' % v for v in vars_) + '\n')
         for i in ids:
             a(_i10(int(i) + 1) + _i10(0) + '\n')
+    a(extra_starter)
     a('/END\n')
     with open(os.path.join(path, name + '_0000.rad'), 'w') as f:
         f.write(''.join(L))

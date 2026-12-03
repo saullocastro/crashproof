@@ -74,3 +74,14 @@ def test_fuse_model_and_unsupported():
     assert fused_shell.fuse_model(m2) == 0 and type(m2.blocks[0]) is ShellQEPH
     with pytest.raises(NotImplementedError):
         fused_shell.fuse_model(m2, strict=True)
+
+
+@pytest.mark.parametrize('name', ['q_free_hourglass_warp_wz+drill', 'free_hourglass_dist_wz+drill',
+                                  'qal_plate_impulse+drill', 'bend_warp4+drill', 'al_plate_impulse+erosion+drill'])
+def test_drilling(name):
+    # the drilling penalty (Shell4.drilling) in the compiled blocks: QEPH (warped, projection)
+    # and Shell4 with rotation rates about the normal, Ishell 4, erosion
+    base, opts = check_cases._variants()[name]
+    d, k, _ = check_cases.run_pair(check_cases.ALL[base], 150, opts=opts)
+    for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'drl'):
+        assert d[key] < TOL, (name, key, d[key])

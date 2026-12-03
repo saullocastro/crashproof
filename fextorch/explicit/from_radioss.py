@@ -1037,7 +1037,7 @@ def _layered_section(prop, pname, part_mat, mat_of, plane, issue):
 
 
 def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='radioss',
-                       n0_points=None, radioss_conventions=True):
+                       n0_points=None, radioss_conventions=True, drilling=None):
     r"""Build a :class:`~fextorch.explicit.model.CrashModel` from an OpenRadioss deck
 
     Parameters
@@ -1065,6 +1065,13 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         ``rotation_correction='radioss'`` of :class:`~fextorch.explicit.shell4.Shell4`
         (``Ishell`` 1 and 4). False: the converged return map and the ``'full'`` rotation
         correction.
+    drilling : float, optional
+        ``Idrill = 1`` of ``/PROP/SHELL`` (or ``/DEF_SHELL``): ``None`` (default) leaves it as
+        not reproduced (an issue: an error with ``strict``, a note otherwise); a factor ``s``
+        gives the 4-node shells of those parts the drilling penalty of Abaqus/Explicit with that
+        factor (``drilling`` of :class:`~fextorch.explicit.shell4.Shell4`, 1 = the Abaqus
+        default), which is not the OpenRadioss formulation (noted in ``model.radioss.notes``).
+        OpenRadioss itself ignores ``Idrill`` for ``Ishell`` 1 and 4 (starter warning 854).
 
     Returns
     -------
@@ -1480,8 +1487,24 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 raise ValueError('/PART/%d: shell thickness 0' % pid)
             ithick = (prop['Ithick'] or defs.get('Ithick', 0)) == 1
             ashear = prop['Ashear'] or 5. / 6.
-            if prop.get('Idrill', 0) or defs.get('Idrill', 0):
-                issue('%s: drilling stiffness Idrill' % pname)
+            idrill = (prop.get('Idrill', 0) or defs.get('Idrill', 0)) == 1
+
+            def drill_of(qeph):
+                r"""Drilling factor of the block for Idrill (see the ``drilling`` parameter)"""
+                if not idrill:
+                    return 0.
+                if not qeph:
+                    issue.note('%s: Idrill = 1 ignored for Ishell 1 and 4, as OpenRadioss does '
+                               '(starter warning 854)' % pname)
+                    return 0.
+                if drilling is None:
+                    issue('%s: drilling stiffness Idrill = 1 (the formulation of OpenRadioss, after '
+                          'Zhu and Zacharia 1996, is not reproduced; model_from_radioss(drilling=1.) '
+                          'gives the Abaqus/Explicit drilling penalty instead)' % pname)
+                    return 0.
+                issue.note('%s: Idrill = 1 modelled by the drilling penalty of Abaqus/Explicit '
+                           '(factor %g), not the OpenRadioss formulation' % (pname, drilling))
+                return float(drilling)
             if orth and not prop.get('Dm', 0):
                 issue.note('%s: Dm = 0 selects a default membrane damping of OpenRadioss for '
                            'orthotropic laws, not modelled (set Dm to 1e-20 in the deck to '
@@ -1506,13 +1529,13 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                                       shear_factor=ashear, ithick=ithick,
                                       frame='v4' if shfra_v4 else 'bisector', hg_energy=hg_energy,
                                       rotation_correction='radioss' if radioss_conventions
-                                      else 'full')
+                                      else 'full', drilling=drill_of(False))
                 elif ish == 24:
                     Q = getattr(_sh4, 'ShellQEPH', None)
                     if Q is None:
                         raise NotImplementedError('Ishell = 24 (QEPH): block not available yet')
                     blk = Q(conn, t, mat, N=N, dn=prop['Dn'] or 0.015, shear_factor=ashear,
-                            ithick=ithick)
+                            ithick=ithick, drilling=drill_of(True))
                 else:
                     raise NotImplementedError('%s: Ishell = %d' % (pname, ish))
                 segs = conn
@@ -1524,6 +1547,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     raise NotImplementedError('/SH3N: 3-node shell block not available yet')
                 if ish3n not in (1, 2):
                     raise NotImplementedError('%s: Ish3n = %d' % (pname, ish3n))
+                if idrill:
+                    issue('%s: drilling stiffness Idrill = 1 on /SH3N' % pname)
                 blk = Shell3(conn, t, mat, N=N, ish3n=ish3n, shear_factor=ashear, ithick=ithick)
                 segs = conn[:, [0, 1, 2, 2]]
             if c_wave is not None:

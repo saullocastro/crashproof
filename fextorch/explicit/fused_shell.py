@@ -130,11 +130,12 @@ class _FusedShellMixin:
         i32 = lambda a: torch.as_tensor(np.ascontiguousarray(a), dtype=torch.int32, device=dev)
         self.fe = torch.zeros(ne, 4, 6, **f64)
         self.dte = torch.full((ne,), math.inf, **f64)
-        for name in ('thk', 'sig', 'sv', 'off', 'tau', 'Nres', 'Mres', 'Qres', 'eint', 'ehg', 'edis'):
+        for name in ('thk', 'sig', 'sv', 'off', 'tau', 'Nres', 'Mres', 'Qres', 'eint', 'ehg', 'edis', 'mdr',
+                     'edrill'):
             setattr(self, name, getattr(self, name).contiguous())
         self._T = [i32(self.conn), i32(nodes), i32(nptr), i32(order), self.thk, self.sig, self.sv, self.off,
                    self.active, self.tau, self.Nres, self.Mres, self.Qres, hg.contiguous(), self.eint, self.ehg,
-                   self.edis, self._estab, self.fe, self.dte]
+                   self.edis, self._estab, self.fe, self.dte, self.mdr, self.edrill]
         self._blk = _ext(dev).ShellBlock(self._T, self._params())
         self._u_ref, self._u_ver = None, -1
 
@@ -157,6 +158,7 @@ class _FusedShellMixin:
             p += [0.] * 13
         pad = lambda t: list(t.cpu().numpy()) + [0.] * (MAXN - self.N)
         p += pad(self.zeta) + pad(self.wN) + pad(self.wM)
+        p += [self.drilling]
         return [float(x) for x in p]
 
     def forces(self, s, dt):
