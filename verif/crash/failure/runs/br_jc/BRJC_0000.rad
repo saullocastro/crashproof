@@ -1,0 +1,143 @@
+#RADIOSS STARTER
+/BEGIN
+BRJC
+      2025         0
+                  Mg                  mm                   s
+                  Mg                  mm                   s
+/TITLE
+BRJC
+/MAT/PLAS_JOHNS/1
+steel
+            7.85e-09
+              210000                 0.3         0         0                   0
+                 300                 500                 0.3                   0                   0
+                   0                   0         0         0                   0                   0
+                   0                   0                   0                   0                   0
+/FAIL/JOHNSON/1
+                0.02                 0.4                -1.5                   0                   0
+                   0         1         1                   0                   0                   0
+         1
+/NODE
+         1                   0                   0                   0
+         2                  10                   0                   0
+         3                  10                  10                   0
+         4                   0                  10                   0
+         5                   0                   0                  10
+         6                  10                   0                  10
+         7                  10                  10                  10
+         8                   0                  10                  10
+/PART/1
+p1
+         1         1         0
+/BRICK/1
+         1         1         2         3         4         5         6         7         8
+/PROP/SOLID/1
+brick
+         1         4         0         0         0         0         0         0                   0
+               1e-30               1e-30                   0                   0                   0
+                   0                   0                   0                   0                   0
+         0         0         0
+/GRNOD/NODE/1
+g1
+         1         4         5         8
+/BCS/1
+bc1
+   100 000         0         1
+/GRNOD/NODE/2
+g2
+         1         2         5         6
+/BCS/2
+bc2
+   010 000         0         2
+/GRNOD/NODE/3
+g3
+         1         2         3         4
+/BCS/3
+bc3
+   001 000         0         3
+/FUNCT/10
+v0
+                   0                2000
+                   1                2000
+/GRNOD/NODE/100
+g100
+         2         3         6         7
+/IMPVEL/20
+iv0
+        10         X         0         0       100         0         0
+                   1                   1                   0                   0
+/FUNCT/11
+v1
+                   0                -500
+                   1                -500
+/GRNOD/NODE/101
+g101
+         3         4         7         8
+/IMPVEL/21
+iv1
+        11         Y         0         0       101         0         0
+                   1                   1                   0                   0
+/FUNCT/12
+v2
+                   0                -500
+                   1                -500
+/GRNOD/NODE/102
+g102
+         5         6         7         8
+/IMPVEL/22
+iv2
+        12         Z         0         0       102         0         0
+                   1                   1                   0                   0
+/TH/NODE/1
+DX
+DX        
+         7         0
+/TH/NODE/2
+DY
+DY        
+         7         0
+/TH/NODE/3
+DZ
+DZ        
+         7         0
+/TH/BRIC/10
+SX
+SX        
+         1          
+/TH/BRIC/11
+SY
+SY        
+         1          
+/TH/BRIC/12
+SZ
+SZ        
+         1          
+/TH/BRIC/13
+SXY
+SXY       
+         1          
+/TH/BRIC/14
+SYZ
+SYZ       
+         1          
+/TH/BRIC/15
+SXZ
+SXZ       
+         1          
+/TH/BRIC/16
+PLAS
+PLAS      
+         1          
+/TH/BRIC/17
+DENS
+DENS      
+         1          
+/TH/BRIC/18
+VOL
+VOL       
+         1          
+/TH/BRIC/19
+OFF
+OFF       
+         1          
+/END

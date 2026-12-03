@@ -1,0 +1,866 @@
+r"""
+Failure criteria attached to a material (:mod:`fextorch.explicit.failure`)
+==========================================================================
+
+.. currentmodule:: fextorch.explicit.failure
+
+Damage accumulation and point failure in the manner of the OpenRadioss ``/FAIL`` options, which
+are attached to a material, and erosion of elements by their time step.
+
+* :class:`FailureMaterial`: wraps a point material of :mod:`fextorch.explicit.plane_stress`,
+  :mod:`fextorch.explicit.tabulated` or :mod:`fextorch.explicit.solid_materials` and one or
+  more criteria; it has the interface of the wrapped material and is passed to the element
+  block in its place. It accumulates the damage of every point, zeroes the stress of failed
+  points and decides the deletion of the element (the ``P_thickfail`` rule of the shells).
+* Criteria: :class:`JohnsonCookFailure` (``/FAIL/JOHNSON``), :class:`TabulatedFailure`
+  (``/FAIL/TAB1``, to which OpenRadioss converts ``/FAIL/TAB``), :class:`BiquadFailure`
+  (``/FAIL/BIQUAD``), :class:`CockcroftLathamFailure` (``/FAIL/COCKCROFT``) and
+  :class:`FLDFailure` (``/FAIL/FLD``).
+* :class:`TimeStepErosion`: deletes the elements of any block whose time step falls below a
+  limit (OpenRadioss ``/DT/SHELL/DEL``, ``/DT/BRICK/DEL``).
+
+Criterion interface (used by :class:`FailureMaterial`; ``n`` points):
+
+``nsv``, ``sv0()``
+    Number of state variables of the criterion and their initial values (list).
+``pthk``
+    Element deletion parameter of the criterion, as the OpenRadioss ``FAIL%PTHK``: `> 0`, the
+    failed fraction of the thickness; `< 0`, minus the failed fraction of the points; 0, the
+    value of the property (``FailureMaterial.p_thick_fail``).
+``evaluate(ctx, v, live) -> (v_new, failed, scale)``
+    ``ctx``: :class:`PointState` of the increment; ``v`` (n, nsv): state variables; ``live``
+    (n,) bool: points not yet failed by this criterion. Returns the new state variables, the
+    points that fail in this increment (n,) bool, and a stress scale factor (n,) for criteria
+    with softening, else ``None``.
+"""
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+from .tabulated import interp_linear, _as_curve
+
+__all__ = ['PointState', 'FailureMaterial', 'JohnsonCookFailure', 'TabulatedFailure',
+           'BiquadFailure', 'CockcroftLathamFailure', 'FLDFailure', 'TimeStepErosion',
+           'triaxiality']
+
+
+def _vm_plane(s):
+    return torch.sqrt(torch.clamp(s[:, 0] ** 2 + s[:, 1] ** 2 - s[:, 0] * s[:, 1]
+                                  + 3. * s[:, 2] ** 2, min=0.))
+
+
+def _vm_solid(s):
+    p = s[:, :3].mean(1)
+    d = s[:, :3] - p[:, None]
+    return torch.sqrt(1.5 * ((d ** 2).sum(1) + 2. * (s[:, 3:] ** 2).sum(1)))
+
+
+def triaxiality(sig):
+    r"""Stress triaxiality `\eta = \sigma_m / \bar\sigma` (n,) of plane (n, 3) or 3D (n, 6) stresses
+
+    Notes
+    -----
+    `\sigma_m` is the mean stress, positive in tension (`(\sigma_{11} + \sigma_{22})/3` in plane
+    stress), `\bar\sigma` the von Mises stress, bounded below by `10^{-20}` (OpenRadioss
+    convention).
+    """
+    if sig.shape[1] == 3:
+        return (sig[:, 0] + sig[:, 1]) / 3. / torch.clamp(_vm_plane(sig), min=1e-20)
+    return sig[:, :3].mean(1) / torch.clamp(_vm_solid(sig), min=1e-20)
+
+
+@dataclass
+class PointState:
+    r"""State of the points in one increment, passed to the criteria
+
+    Attributes
+    ----------
+    plane : bool
+        Plane stress (stresses 11, 22, 12) or 3D (11, 22, 33, 12, 23, 13).
+    sig : (n, 3) or (n, 6) tensor
+        Stress at the end of the increment, before failure, MPa.
+    triax : (n,) tensor
+        Stress triaxiality of ``sig``.
+    dpla, ep : (n,) tensors
+        Plastic strain increment and plastic strain at the end of the increment.
+    rate : (n,) tensor
+        Strain rate of the point used by the material, 1/s.
+    eps, deps : (n, 3) or (n, 6) tensors
+        Total strain (sum of the increments) at the end of the increment and its increment,
+        engineering shear.
+    lc : (n,) tensor
+        Characteristic length of the element at the first increment, mm.
+    mid : (n,) bool tensor
+        Points on the mid-surface of a shell.
+    dt : float
+        Time increment, s.
+    """
+    plane: bool
+    sig: torch.Tensor
+    triax: torch.Tensor
+    dpla: torch.Tensor
+    ep: torch.Tensor
+    rate: torch.Tensor
+    eps: torch.Tensor
+    deps: torch.Tensor
+    lc: torch.Tensor
+    mid: torch.Tensor
+    dt: float
+
+
+# ---------------------------------------------------------------------------------------------
+class JohnsonCookFailure(object):
+    r"""Johnson-Cook damage (``/FAIL/JOHNSON``), temperature term off
+
+    Parameters
+    ----------
+    d1, d2, d3, d4 : float
+        Damage parameters.
+    eps_dot0 : float, optional
+        Reference strain rate, 1/s. Default 0 (OpenRadioss: `10^{-20}`).
+    ifail_sh : {1, 2}, optional
+        Shells: 1, element deleted when one point fails; 2, when all points have failed.
+        Default 1.
+    ifail_so : {1, 2, 3}, optional
+        Solids: 1, element deleted when a point fails; 2, deviatoric stress of a failed point
+        set to zero (pressure kept); 3, only a compressive pressure kept. Default 1.
+    epsf_min : float, optional
+        Lower bound of the failure strain. Default 0.
+    d5 : float, optional
+        Temperature parameter; must be 0 (no temperature in the solver).
+
+    Notes
+    -----
+    Failure strain (Johnson and Cook, 1985, Eq. 2, without the temperature factor)
+
+    .. math::
+
+        \varepsilon_f = \max\left\{\left[D_1 + D_2 \exp(D_3\eta)\right]\left[1 + D_4
+        \ln\max\left(1, \frac{\dot\varepsilon}{\dot\varepsilon_0}\right)\right],
+        \ \varepsilon_{f,min}\right\}, \qquad D \leftarrow D + \frac{\Delta\bar
+        \varepsilon_p}{\varepsilon_f}
+
+    with the triaxiality `\eta` of the stress at the end of the increment and the strain rate
+    of the point; damage accumulates only when `\Delta\bar\varepsilon_p > 0` and
+    `\varepsilon_f > 0`; the point fails at `D \ge 1`. OpenRadioss conventions (``fail_johnson_c``,
+    ``fail_johnson``, ``hm_read_fail_johnson``, read for them): `\eta` positive in tension,
+    no factor on the stresses before failure, ``Ifail_sh = 1`` / 2 give a thickness fraction
+    `10^{-6}` / 1 for the element rule.
+
+    References
+    ----------
+    G. R. Johnson and W. H. Cook, Fracture characteristics of three metals subjected to various
+    strains, strain rates, temperatures and pressures, Engineering Fracture Mechanics 21 (1985)
+    31-48. https://doi.org/10.1016/0013-7944(85)90052-9
+    """
+    nsv = 1
+
+    def __init__(self, d1, d2=0., d3=0., d4=0., eps_dot0=0., ifail_sh=1, ifail_so=1, epsf_min=0.,
+                 d5=0.):
+        if d5:
+            raise NotImplementedError('/FAIL/JOHNSON: temperature term D5')
+        if ifail_sh not in (0, 1, 2) or ifail_so not in (0, 1, 2, 3):
+            raise ValueError('ifail_sh must be 1 or 2, ifail_so 1, 2 or 3')
+        self.d = (float(d1), float(d2), float(d3), float(d4))
+        self.eps_dot0 = float(eps_dot0) if eps_dot0 else 1e-20
+        self.ifail_sh = int(ifail_sh) or 1
+        self.ifail_so = int(ifail_so) or 1
+        self.epsf_min = float(epsf_min)
+        self.pthk = 1e-6 if self.ifail_sh == 1 else 1.
+
+    def sv0(self):
+        return [0.]
+
+    def failure_strain(self, triax, rate):
+        r"""Failure strain `\varepsilon_f` (n,) at triaxiality and strain rate (n,)"""
+        d1, d2, d3, d4 = self.d
+        ef = d1 + d2 * torch.exp(d3 * triax)
+        if d4 != 0.:
+            ef = ef * (1. + d4 * torch.log(torch.clamp(rate / self.eps_dot0, min=1.)))
+        return torch.clamp(ef, min=self.epsf_min)
+
+    def evaluate(self, ctx, v, live):
+        D = v[:, 0]
+        ef = self.failure_strain(ctx.triax, ctx.rate)
+        acc = live & (ctx.dpla > 0) & (ef > 0)
+        D = torch.where(acc, D + ctx.dpla / torch.where(ef > 0, ef, torch.ones_like(ef)), D)
+        failed = live & (D >= 1.)
+        return torch.clamp(D, max=1.)[:, None], failed, None
+
+
+# ---------------------------------------------------------------------------------------------
+class TabulatedFailure(object):
+    r"""Tabulated failure strain with damage accumulation (``/FAIL/TAB1``)
+
+    Parameters
+    ----------
+    curves : list of (x, y)
+        Failure strain (y) against triaxiality (x), one curve per strain rate.
+    rates : sequence of float, optional
+        Strain rates of the curves (needed with several curves), increasing, 1/s.
+    yscale : float, optional
+        Scale factor of the failure strains (``Xscale1``). Default 1.
+    rate_scale : float, optional
+        Strain-rate unit of the table (``Xscale2``): the table is read at `\dot\varepsilon /`
+        ``rate_scale``. Default 1.
+    dcrit : float, optional
+        Critical damage at which a point fails. Default 1.
+    dd : float, optional
+        Parameter ``D`` of the keyword (threshold of the fading variable). Default 0.999.
+    dn : float, optional
+        Damage exponent ``n``. Default 1.
+    ifail_sh : {1, 2}, optional
+        Shells: 1, element deleted when one point fails; 2, when the failed fraction of the
+        thickness reaches ``p_thick`` (or all of it). Default 1.
+    ifail_so : {1, 2}, optional
+        Solids, as in :class:`JohnsonCookFailure`. Default 1.
+    p_thick : float, optional
+        ``P_thickfail`` of the keyword (``ifail_sh = 2``). Default 0 (all the thickness).
+    size_fn : (x, y), optional
+        Element-size factor of the failure strain against `l_e / l_{ref}`.
+    size_scale, el_ref : float, optional
+        ``Fscale_el`` and ``EI_ref``. Defaults 1, 1 mm.
+    shear_limit, biax_limit : float, optional
+        Triaxiality range in which the size factor applies (``Shear_limit``, ``Biax_limit``).
+        Defaults -1, 1 (everywhere).
+    ecrit : float, optional
+        Instability strain ``Inst_start`` (start of the fading). Default 0 (``dd``).
+    fade_exp : float, optional
+        Fading exponent ``Fad_exp``; 0 (default): no softening.
+
+    Notes
+    -----
+    Failure strain `\varepsilon_f(\eta, \dot\varepsilon)`: each curve is piecewise linear in
+    `\eta` and extrapolated linearly; between curves the value is interpolated linearly in the
+    strain rate and extrapolated linearly outside the rates (the multilinear table
+    interpolation of OpenRadioss). With a size function `g`, `\varepsilon_f \leftarrow
+    \varepsilon_f\, s_{el}\, g(l_e/l_{ref})` with `l_e` the element length of the first
+    increment (only for `\eta_{shear} < \eta < \eta_{biax}` when these limits differ from
+    -1, 1). Damage with the exponent `n` of the keyword:
+
+    .. math::
+
+        D \leftarrow D + n D^{1 - 1/n}\,\frac{\Delta\bar\varepsilon_p}{\varepsilon_f}
+        \quad (n D^{1-1/n} = 1 \text{ at } D = 0),
+
+    accumulated while `D < D_{crit}`; the point fails at `D \ge D_{crit}`. Fading (``fade_exp
+    != 0``): an instability variable `F \leftarrow F + n D^{1-1/n} \Delta\bar\varepsilon_p /
+    \varepsilon_{crit}` grows while `\eta \ge 0`; once `F \ge 1`, `G \leftarrow G + n D^{1-1/n}
+    \Delta\bar\varepsilon_p / (\varepsilon_f - \varepsilon_{crit})`, and for `G > D` the
+    stresses are multiplied by `1 - ((G - D)/(1 - D))^{m}` (``D`` = ``dd``, `m` = ``fade_exp``).
+    These conventions (defaults, the order of the factors, the fading variables, the element
+    length taken at the first increment) follow the OpenRadioss ``fail_tab_c`` and
+    ``hm_read_fail_tab1``, read for them. Not implemented: the instability table
+    ``table2_ID``, the damage function ``fct_IDd``, temperature, ``P_thinfail``.
+    """
+    def __init__(self, curves, rates=None, yscale=1., rate_scale=1., dcrit=1., dd=0.999, dn=1.,
+                 ifail_sh=1, ifail_so=1, p_thick=0., size_fn=None, size_scale=1., el_ref=1.,
+                 shear_limit=-1., biax_limit=1., ecrit=0., fade_exp=0.):
+        self.curves = [_as_curve(c) for c in curves]
+        if len(self.curves) > 1:
+            if rates is None or len(rates) != len(self.curves):
+                raise ValueError('one strain rate per curve needed')
+            self.rates = [float(r) for r in rates]
+        else:
+            self.rates = [0.]
+        self.yscale = float(yscale) or 1.
+        self.rate_scale = float(rate_scale) or 1.
+        self.dcrit = float(dcrit) or 1.
+        self.dd = 0.999 if float(dd) == 1. else float(dd)
+        self.dn = float(dn) or 1.
+        self.ifail_sh, self.ifail_so = int(ifail_sh) or 1, int(ifail_so) or 1
+        if self.ifail_sh not in (1, 2):
+            raise NotImplementedError('/FAIL/TAB1: Ifail_sh %d' % self.ifail_sh)
+        pt = float(p_thick)
+        pt = 1. - 1e-6 if pt in (0., 1.) else min(max(pt, -1.), 1.)
+        self.pthk = pt if (pt > 0 and self.ifail_sh > 1) else (1e-6 if self.ifail_sh == 1 else 1. - 1e-6)
+        self.size_fn = None if size_fn is None else _as_curve(size_fn)
+        self.size_scale, self.el_ref = float(size_scale) or 1., float(el_ref) or 1.
+        self.shear_limit = float(shear_limit) or -1.
+        self.biax_limit = float(biax_limit) or 1.
+        self.ecrit = float(ecrit) if ecrit else self.dd
+        self.fade_exp = float(fade_exp)
+        if self.fade_exp < 0:
+            raise NotImplementedError('/FAIL/TAB1: fading exponent as a function')
+        self.nsv = 3 if self.fade_exp else 1
+
+    def sv0(self):
+        return [0.] * self.nsv
+
+    def failure_strain(self, triax, rate, lc=None):
+        r"""Failure strain (n,) at triaxiality, strain rate and element length (n,)"""
+        dev = triax.device
+        vals = [interp_linear(triax, x.to(dev), y.to(dev))[0] for x, y in self.curves]
+        if len(vals) == 1:
+            ef = vals[0]
+        else:
+            r = torch.tensor(self.rates, dtype=triax.dtype, device=dev)
+            q = rate / self.rate_scale
+            j = torch.clamp(torch.searchsorted(r, q.contiguous(), right=True) - 1, 0, len(vals) - 2)
+            V = torch.stack(vals, 1)
+            y1, y2 = V.gather(1, j[:, None])[:, 0], V.gather(1, j[:, None] + 1)[:, 0]
+            ef = y1 + (q - r[j]) / (r[j + 1] - r[j]) * (y2 - y1)
+        ef = ef * self.yscale
+        if self.size_fn is not None and lc is not None:
+            g = self.size_scale * interp_linear(lc / self.el_ref, self.size_fn[0].to(dev),
+                                                self.size_fn[1].to(dev))[0]
+            if self.shear_limit == -1. and self.biax_limit == 1.:
+                ef = ef * g
+            else:
+                band = (triax > self.shear_limit) & (triax < self.biax_limit)
+                ef = torch.where(band, ef * g, ef)
+        return ef
+
+    def evaluate(self, ctx, v, live):
+        D = v[:, 0]
+        ef = self.failure_strain(ctx.triax, ctx.rate, ctx.lc)
+        n = self.dn
+        dp = torch.where(D > 0, n * torch.clamp(D, min=1e-300) ** (1. - 1. / n), torch.ones_like(D))
+        acc = live & (D < self.dcrit)
+        inc = dp * ctx.dpla / torch.where(ef > 0, ef, torch.ones_like(ef))
+        Dn = torch.where(acc & (ef > 0), D + inc, D)
+        out = [Dn]
+        scale = None
+        if self.nsv == 3:
+            F, G = v[:, 1], v[:, 2]
+            soft = acc & (Dn <= self.dcrit)
+            F = torch.where(soft & (ctx.triax >= 0), F + dp * ctx.dpla / self.ecrit, F)
+            grow = soft & (F >= 1.)
+            G = torch.where(grow, G + dp * ctx.dpla / (ef - self.ecrit), G)
+            out += [F, G]
+            scale = torch.where(G > self.dd, torch.clamp(
+                1. - (torch.clamp(G - self.dd, min=0.) / (1. - self.dd)) ** self.fade_exp, min=0.),
+                torch.ones_like(G))
+        failed = live & (Dn >= self.dcrit)
+        return torch.stack(out, 1), failed, scale
+
+
+# ---------------------------------------------------------------------------------------------
+# triaxialities and squares used by OpenRadioss for the two parabolas (``biquad_coefficients``)
+_BQ_ETA = (-0.33333333, 0.0, 0.33333333, 0.57735, 0.66666667)
+_BQ_ETA2 = (0.111111, 0.0, 0.111111, 0.333333, 0.444444)
+_BQ_MAT = {1: (3.5, 1.6, 0.6, 1.5, 0.6), 2: (4.3, 1.4, 0.6, 1.6, 0.5), 3: (5.2, 3.1, 0.8, 3.5, 0.12),
+           4: (5.0, 1.0, 0.4, 0.8, 0.3), 5: (7.8, 3.5, 0.6, 2.8, 0.17), 6: (3.6, 0.6, 0.5, 0.6, 0.1),
+           7: (10.0, 2.7, 0.6, 0.7, 0.11)}
+
+
+class BiquadFailure(object):
+    r"""Failure strain of two parabolas in the triaxiality (``/FAIL/BIQUAD``)
+
+    Parameters
+    ----------
+    c1, c2, c3, c4, c5 : float
+        Failure strains in uniaxial compression (`\eta = -1/3`), shear (0), uniaxial tension
+        (1/3), plane strain (`1/\sqrt3`) and equibiaxial tension (2/3).
+    mflag : int, optional
+        Material class giving ``c1``, ``c2``, ``c4``, ``c5`` as multiples of ``c3`` (1 mild
+        steel, 2 DP600, 3 boron steel, 4 AA5182, 5 AA6082-T6, 6 PA6GF30, 7 PP T40, 99 the
+        factors ``r1, r2, r4, r5``); 0 (default): the values given (all four zero: mild steel).
+    sflag : {1, 2}, optional
+        1: second parabola through `c_3, c_4, c_5`; 2 (default): two parabolas with their
+        vertex at the plane-strain point `(1/\sqrt3, c_4^*)`.
+    p_thick : float, optional
+        ``P_thickfail``; 0 (default): `10^{-6}` (one failed point deletes the element).
+    reg_fn : (x, y), optional
+        Factor of the failure strain against `l_e/l_{ref}` (``fct_IDel``).
+    el_ref : float, optional
+        Reference length ``EI_ref``, mm. Default 1.
+    r : sequence of 4 floats, optional
+        Factors for ``mflag = 99``.
+    icoup : {0, 1}, optional
+        1: stress softening from ``dcrit``. Default 0 (1 when ``dcrit`` is given).
+    dcrit, exp : float, optional
+        Damage at the start of the softening and its exponent. Defaults 0 (none), 1.
+
+    Notes
+    -----
+    `\varepsilon_f(\eta) = a_0 + a_1\eta + a_2\eta^2` through `(-1/3, c_1), (0, c_2), (1/3,
+    c_3)` for `\eta \le 1/3`; for `\eta > 1/3` the parabola `b_0 + b_1\eta + b_2\eta^2` through
+    `(1/3, c_3), (1/\sqrt3, c_4), (2/3, c_5)` (``sflag = 1``) or (``sflag = 2``) parabolas with
+    their vertex at `(1/\sqrt3, s)`, `s` the value of the second parabola there, passing
+    through the first parabola at `\eta = 1/3` (for `\eta \le 1/\sqrt3`) and through the second
+    at `\eta = 2/3` (beyond). The coefficients are solved, as in OpenRadioss, with the rounded
+    abscissae of its ``biquad_coefficients``. Damage `D \leftarrow D + \Delta\bar\varepsilon_p
+    / \max(\varepsilon_f, 10^{-6})` (only when `\Delta\bar\varepsilon_p \ne 0`), point failure at
+    `D \ge 1`; with ``icoup = 1`` the stresses are multiplied by `1 - ((D - D_c)/(1 - D_c))^{e}`
+    for `D \ge D_c`. Conventions from ``fail_biquad_c`` and ``hm_read_fail_biquad``, read for
+    them. Not implemented: ``sflag = 3`` (instability), ``Ireg = 2``, ``icoup = 2``.
+    """
+    nsv = 1
+
+    def __init__(self, c1=0., c2=0., c3=0., c4=0., c5=0., mflag=0, sflag=2, p_thick=0.,
+                 reg_fn=None, el_ref=1., r=None, icoup=0, dcrit=0., exp=1.):
+        mflag, sflag = int(mflag), int(sflag) or 2
+        if sflag not in (1, 2):
+            raise NotImplementedError('/FAIL/BIQUAD: S_Flag %d' % sflag)
+        if c3 == 0.:
+            c3 = _BQ_MAT.get(mflag, _BQ_MAT[1])[4]
+        if mflag:
+            f = r if mflag == 99 else _BQ_MAT.get(mflag, _BQ_MAT[1])[:4]
+            c1, c2, c4, c5 = (k * c3 for k in f)
+        elif c1 == 0. and c2 == 0. and c4 == 0. and c5 == 0.:
+            c1, c2, c4, c5 = (k * c3 for k in _BQ_MAT[1][:4])
+        self.c = (float(c1), float(c2), float(c3), float(c4), float(c5))
+        e, e2 = _BQ_ETA, _BQ_ETA2
+        A = np.array([[e[0], e2[0]], [e[2], e2[2]]])
+        self.x1 = np.r_[c2, np.linalg.solve(A, [c1 - c2, c3 - c2])]          # a0, a1, a2
+        A = np.array([[1., e[2], e2[2]], [1., e[3], e2[3]], [1., e[4], e2[4]]])
+        self.x2 = np.linalg.solve(A, [c3, c4, c5])                           # b0, b1, b2
+        self.sflag = sflag
+        pt = min(max(float(p_thick), -1.), 1.)
+        self.pthk = pt if pt != 0. else 1e-6
+        self.reg_fn = None if reg_fn is None else _as_curve(reg_fn)
+        self.el_ref = float(el_ref) or 1.
+        self.dcrit = min(max(float(dcrit), 0.), 1.)
+        self.exp = abs(float(exp)) or 1.
+        self.icoup = int(icoup) or (1 if self.dcrit != 0. else 0)
+        if self.icoup not in (0, 1):
+            raise NotImplementedError('/FAIL/BIQUAD: ICOUP %d' % self.icoup)
+
+    def sv0(self):
+        return [0.]
+
+    def failure_strain(self, triax, lc=None):
+        r"""Failure strain (n,) at the triaxiality (n,) and element length (n,)"""
+        a0, a1, a2 = (float(x) for x in self.x1)
+        b0, b1, b2 = (float(x) for x in self.x2)
+        t = triax
+        e1 = a0 + a1 * t + a2 * t * t
+        if self.sflag == 1:
+            e2 = b0 + b1 * t + b2 * t * t
+        else:
+            s1x = 1. / math.sqrt(3.)
+            s1y = b0 + b1 * s1x + b2 * s1x ** 2
+            p1x, p2x = 1. / 3., 2. / 3.
+            p1y = a0 + a1 * p1x + a2 * p1x ** 2
+            p2y = b0 + b1 * p2x + b2 * p2x ** 2
+            ka = (p1y - s1y) / (p1x - s1x) ** 2
+            kb = (p2y - s1y) / (p2x - s1x) ** 2
+            e2 = torch.where(t <= s1x, s1y + ka * (t - s1x) ** 2, s1y + kb * (t - s1x) ** 2)
+        ef = torch.where(t <= 1. / 3., e1, e2)
+        if self.reg_fn is not None and lc is not None:
+            ef = ef * interp_linear(lc / self.el_ref, self.reg_fn[0].to(t.device),
+                                    self.reg_fn[1].to(t.device))[0]
+        return ef
+
+    def evaluate(self, ctx, v, live):
+        D = v[:, 0]
+        ef = self.failure_strain(ctx.triax, ctx.lc)
+        acc = live & (ctx.dpla != 0)
+        D = torch.where(acc, torch.clamp(D + ctx.dpla / torch.clamp(ef, min=1e-6), max=1.), D)
+        failed = live & (D >= 1.)
+        scale = None
+        if self.icoup == 1:
+            if self.dcrit < 1.:
+                s = 1. - (torch.clamp(D - self.dcrit, min=0.) / max(1. - self.dcrit, 1e-20)) ** self.exp
+            else:
+                s = torch.zeros_like(D)
+            scale = torch.where(D >= self.dcrit, s, torch.ones_like(D))
+        return D[:, None], failed, scale
+
+
+# ---------------------------------------------------------------------------------------------
+class CockcroftLathamFailure(object):
+    r"""Cockcroft-Latham plastic work criterion (``/FAIL/COCKCROFT``)
+
+    Parameters
+    ----------
+    c0 : float
+        Critical value `|C_0|`, MPa. `C_0 > 0`: the strain measure is the equivalent plastic
+        strain; `C_0 < 0`: the von Mises equivalent of the total deviatoric strain.
+    alpha : float, optional
+        Coefficient of the exponential moving average of the largest principal stress
+        (``ALPHA``; 0 meaning 1, no filtering). Default 1.
+
+    Notes
+    -----
+    The Cockcroft-Latham criterion (integral of the largest principal stress over the
+    equivalent strain):
+
+    .. math::
+
+        W = \int \max(\sigma_1, 0)\, d\bar\varepsilon, \qquad D = \frac{W}{|C_0|},
+
+    with `\sigma_1 \leftarrow \alpha\sigma_1 + (1-\alpha)\sigma_1^{old}` the filtered largest
+    principal stress, and the point fails at `D \ge 1`. With `C_0 < 0`, `\bar\varepsilon =
+    \sqrt{\tfrac23 \boldsymbol e:\boldsymbol e}` of the deviator of the total strain (in plane
+    stress with `\varepsilon_{33}` taken as 0) and only its increases count. The point fails
+    by the property's ``P_thickfail`` rule (``pthk = 0``). Conventions from ``fail_cockroft_c``
+    and ``hm_read_fail_cockcroft``, read for them.
+    """
+    nsv = 3
+    pthk = 0.
+
+    def __init__(self, c0, alpha=1.):
+        self.c0 = float(c0)
+        self.alpha = float(alpha) or 1.
+
+    def sv0(self):
+        return [0., 0., 0.]
+
+    def evaluate(self, ctx, v, live):
+        E0, W, S1o = v[:, 0], v[:, 1], v[:, 2]
+        if self.c0 < 0:
+            e = ctx.eps
+            if ctx.plane:
+                h = (e[:, 0] + e[:, 1]) / 3.
+                e2 = (e[:, 0] - h) ** 2 + (e[:, 1] - h) ** 2 + h ** 2 + 2. * (0.5 * e[:, 2]) ** 2
+            else:
+                h = e[:, :3].mean(1)
+                e2 = ((e[:, :3] - h[:, None]) ** 2).sum(1) + 0.5 * (e[:, 3:] ** 2).sum(1)
+            eeq = math.sqrt(2. / 3.) * torch.sqrt(e2)
+            de = torch.clamp(eeq - E0, min=0.)
+            En = eeq
+        else:
+            de = ctx.dpla
+            En = E0 + ctx.dpla
+        s = ctx.sig
+        if ctx.plane:
+            s1 = 0.5 * (s[:, 0] + s[:, 1]) + torch.sqrt((0.5 * (s[:, 0] - s[:, 1])) ** 2 + s[:, 2] ** 2)
+        else:
+            T = torch.stack([torch.stack([s[:, 0], s[:, 3], s[:, 5]], 1),
+                             torch.stack([s[:, 3], s[:, 1], s[:, 4]], 1),
+                             torch.stack([s[:, 5], s[:, 4], s[:, 2]], 1)], 1)
+            s1 = torch.linalg.eigvalsh(T)[:, -1]
+        s1 = self.alpha * s1 + (1. - self.alpha) * S1o
+        Wn = W + torch.clamp(s1, min=0.) * de
+        out = torch.stack([torch.where(live, En, E0), torch.where(live, Wn, W),
+                           torch.where(live, s1, S1o)], 1)
+        D = out[:, 1] / max(abs(self.c0), 1e-20)
+        return out, live & (D >= 1.), None
+
+
+# ---------------------------------------------------------------------------------------------
+class FLDFailure(object):
+    r"""Forming limit diagram (``/FAIL/FLD``), shells
+
+    Parameters
+    ----------
+    curve : (x, y)
+        Forming limit curve: major strain (y) against minor strain (x), true strains.
+    ifail_sh : {1, 2, 3}, optional
+        1, element deleted when one point fails; 2, when all have failed; 3, only the
+        mid-surface point is checked (membrane criterion). Default 1.
+    istrain : {0, 1}, optional
+        0: curve in true strains; 1: abscissae given as engineering strains, converted by
+        `\ln(1 + x)` (the ordinates are used as given, as in OpenRadioss). Default 0.
+
+    Notes
+    -----
+    With the principal values `\varepsilon_{maj} \ge \varepsilon_{min}` of the in-plane total
+    strain of the point (sum of the logarithmic increments), the point fails when
+    `\varepsilon_{maj} \ge \mathrm{FLC}(\varepsilon_{min})` (curve piecewise linear,
+    extrapolated linearly). Conventions from ``fail_fld_c`` and ``hm_read_fail_fld``, read for
+    them. Not implemented: ``Istrain = 2`` (incremental strain ratio) and the marginal zones
+    (output only in OpenRadioss).
+    """
+    nsv = 1
+
+    def __init__(self, curve, ifail_sh=1, istrain=0):
+        x, y = _as_curve(curve)
+        if int(istrain) == 1:
+            x = torch.log1p(x)
+        elif int(istrain) != 0:
+            raise NotImplementedError('/FAIL/FLD: Istrain 2')
+        self.x, self.y = x, y
+        self.ifail_sh = int(ifail_sh) or 1
+        if self.ifail_sh not in (1, 2, 3):
+            raise NotImplementedError('/FAIL/FLD: Ifail_sh %d' % self.ifail_sh)
+        self.pthk = 1. if self.ifail_sh == 2 else 1e-6
+
+    def sv0(self):
+        return [0.]
+
+    def evaluate(self, ctx, v, live):
+        if not ctx.plane:
+            raise NotImplementedError('/FAIL/FLD is a shell criterion')
+        e = ctx.eps
+        s1, s2 = 0.5 * (e[:, 0] + e[:, 1]), 0.5 * (e[:, 0] - e[:, 1])
+        q = torch.sqrt(s2 ** 2 + (0.5 * e[:, 2]) ** 2)
+        emaj, emin = s1 + q, s1 - q
+        em = interp_linear(emin, self.x.to(e.device), self.y.to(e.device))[0]
+        dam = torch.where(live, emaj / em, v[:, 0])
+        chk = live if self.ifail_sh < 3 else live & ctx.mid
+        return dam[:, None], chk & (emaj >= em), None
+
+
+# ---------------------------------------------------------------------------------------------
+class FailureMaterial(object):
+    r"""A point material with failure criteria attached (OpenRadioss ``/FAIL`` on a ``/MAT``)
+
+    Parameters
+    ----------
+    material : object
+        Point material of :mod:`fextorch.explicit.plane_stress`, :mod:`.tabulated` (plane
+        stress) or :mod:`fextorch.explicit.solid_materials` (3D). Its state variable 0 must be
+        the equivalent plastic strain and, when it has more than one, variable 1 the strain rate
+        of its rate term.
+    criteria : list
+        Failure criteria (classes of this module).
+    npts : int, optional
+        Points per element, in the order of the block (shells: ``N`` through the thickness,
+        element ``e`` owning rows ``e npts`` to ``e npts + npts - 1``). Default 1.
+    weights : sequence of float, optional
+        Thickness fractions of the points (shells), summing to 1. Default: the membrane weights
+        ``wN`` of :func:`fextorch.explicit.shell4.thickness_rule` for plane stress, equal
+        weights otherwise.
+    p_thick_fail : float, optional
+        ``P_thickfail`` of the property (``/PROP/SHELL``); 0 (default) means `1 - 10^{-6}`.
+    charlen_current : bool, optional
+        Pass the criteria the element length of the current increment instead of that of the
+        first increment (OpenRadioss stores the starter value). Default False.
+
+    Attributes
+    ----------
+    nsv : int
+        State variables per point: those of the material, the total strain (3 or 6), the
+        element length of the first increment, the stress before softening (3 or 6, when a
+        criterion softens), then per criterion a failure flag and its variables.
+
+    Notes
+    -----
+    In each increment the material is updated with the strain increment and the stored stress
+    of the start of the increment (the stress before softening, when a criterion softens);
+    then every criterion evaluates the points it has not yet failed with the new stress, the
+    plastic strain increment, the strain rate and the total strain (:class:`PointState`).
+    The stress of a point failed by any criterion is zero from then on (shells; for solids per
+    ``ifail_so``: zero, deviator zero or only compressive pressure), and its dissipated energy
+    density is not counted. A softening scale (product over the criteria) multiplies the
+    returned stress, while the unscaled stress is stored for the next increment, as the
+    OpenRadioss damage scale acts on the forces only.
+
+    Element deletion (:meth:`delete_flag`, the same decision at all the points of an element),
+    as the OpenRadioss rule for a shell of one layer (``fail_setoff_c``, read for it): for
+    each criterion, with its ``pthk`` bounded by the property's ``P_thickfail`` `p` (`\min(
+    p_c, |p|)` within `[10^{-6}, 1 - 10^{-6}]` for `p_c > 0`; `\max(p_c, -|p|)` within
+    `[-1 + 10^{-6}, -10^{-6}]` for `p_c < 0`; `p` for `p_c = 0`), the element is deleted when
+    the thickness fraction of its points failed by that criterion reaches `p_c > 0`, or their
+    fraction of the points reaches `|p_c|` (`p_c < 0`); also when the wrapped material flags a
+    point (its own failure strain). Solids: an element is deleted when a point fails with
+    ``ifail_so = 1``. The block removes the element (progressively for the shells,
+    :class:`~fextorch.explicit.shell4.Shell4`).
+    """
+    def __init__(self, material, criteria, npts=1, weights=None, p_thick_fail=0.,
+                 charlen_current=False):
+        self.material = material
+        self.charlen_current = bool(charlen_current)
+        self.criteria = list(criteria)
+        self.npts = int(npts)
+        self.k0 = int(getattr(material, 'nsv', 0))
+        if self.k0 < 1:
+            raise ValueError('the material needs the plastic strain as state variable 0')
+        self.plane = not hasattr(material, 'K') or hasattr(material, 'A11')
+        self.ns = 3 if self.plane else 6
+        if weights is None:
+            if self.plane and self.npts > 1:
+                from .shell4 import thickness_rule
+                weights = thickness_rule(self.npts)[1]
+            else:
+                weights = np.full(self.npts, 1. / self.npts)
+        self.w = np.asarray(weights, float) / float(np.sum(weights))
+        pg = float(p_thick_fail) if p_thick_fail else 1. - 1e-6
+        self.p_thick_fail = min(max(pg, -1.), 1.)
+        self.softening = any(getattr(c, 'fade_exp', 0.) or getattr(c, 'icoup', 0) == 1
+                             for c in self.criteria)
+        off = self.k0
+        self.i_eps = off
+        off += self.ns
+        self.i_lc = off
+        off += 1
+        self.i_sig = off
+        if self.softening:
+            off += self.ns
+        self.i_crit = []
+        for c in self.criteria:
+            self.i_crit.append(off)
+            off += 1 + c.nsv
+        self.nsv = off
+
+    def __getattr__(self, name):
+        # elastic constants, density, wave modulus etc. of the wrapped material
+        if name in ('material',):
+            raise AttributeError(name)
+        return getattr(self.material, name)
+
+    @staticmethod
+    def _pthk_eff(pc, pg):
+        if pc > 0:
+            return max(min(min(pc, abs(pg)), 1. - 1e-6), 1e-6)
+        if pc < 0:
+            return min(max(max(pc, -abs(pg)), -1. + 1e-6), -1e-6)
+        return pg
+
+    def sv0(self, n=None):
+        r"""Initial state variables (nsv,) or (n, nsv)"""
+        m = self.material.sv0(None)
+        vals = [float(x) for x in torch.as_tensor(m).reshape(-1)] + [0.] * self.ns + [0.]
+        if self.softening:
+            vals += [0.] * self.ns
+        for c in self.criteria:
+            vals += [0.] + [float(x) for x in c.sv0()]
+        v = torch.tensor(vals, dtype=torch.float64)
+        return v if n is None else v.expand(n, len(vals)).clone()
+
+    def _mid(self, n, dev):
+        k = torch.arange(n, device=dev) % self.npts
+        if self.npts % 2 == 1:
+            return k == self.npts // 2
+        return torch.zeros(n, dtype=torch.bool, device=dev)
+
+    def point_failed(self, sv):
+        r"""Points (n,) bool failed by any criterion"""
+        f = torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
+        for i in self.i_crit:
+            f = f | (sv[:, i] > 0.5)
+        return f
+
+    def damage(self, sv):
+        r"""Damage variable (first state variable) of each criterion, list of (n,) tensors"""
+        return [sv[:, i + 1] for i in self.i_crit]
+
+    def update(self, deps, sig_old, sv, dt, epsd=None, charlen=None):
+        r"""Stress update of the wrapped material followed by the failure criteria
+
+        Parameters
+        ----------
+        deps : (n, 3) or (n, 6) tensor
+            Strain increment (engineering shear).
+        sig_old : (n, 3) or (n, 6) tensor
+            Stress at the start of the increment, MPa (as returned by the previous call).
+        sv : (n, nsv) tensor
+            State variables.
+        dt : float
+            Time increment, s.
+        epsd : (n,) tensor, optional
+            Element strain rate, passed to a plane-stress material that takes it.
+        charlen : (n,) tensor, optional
+            Characteristic length of the element, mm (stored at the first increment).
+
+        Returns
+        -------
+        The outputs of the wrapped material's ``update`` (3 for solids, 4 for plane stress)
+        with the stress after failure and softening and the new state variables.
+        """
+        k0, ns = self.k0, self.ns
+        failed_old = self.point_failed(sv)
+        so = sv[:, self.i_sig:self.i_sig + ns] if self.softening else sig_old
+        so = torch.where(failed_old[:, None], self._failed_stress(so, failed_old), so)
+        kw = {}
+        if self.plane and epsd is not None:
+            kw['epsd'] = epsd
+        out = list(self.material.update(deps, so, sv[:, :k0], dt, **kw))
+        sig, svm = out[0], out[1]
+        ep0 = sv[:, 0]
+        dpla = torch.clamp(svm[:, 0] - ep0, min=0.)
+        sv1 = sv.clone()
+        sv1[:, :k0] = svm
+        eps = sv[:, self.i_eps:self.i_eps + ns] + deps
+        sv1[:, self.i_eps:self.i_eps + ns] = eps
+        lc = sv[:, self.i_lc]
+        if charlen is not None:
+            lc = charlen if self.charlen_current else torch.where(lc > 0, lc, charlen)
+            sv1[:, self.i_lc] = lc
+        rate = svm[:, 1] if k0 > 1 else torch.zeros_like(ep0)
+        ctx = PointState(plane=self.plane, sig=sig, triax=triaxiality(sig), dpla=dpla, ep=svm[:, 0],
+                         rate=rate, eps=eps, deps=deps, lc=lc, mid=self._mid(sv.shape[0], sv.device),
+                         dt=float(dt))
+        scale = None
+        for c, i in zip(self.criteria, self.i_crit):
+            live = (sv[:, i] < 0.5) & ~failed_old
+            v, f, s = c.evaluate(ctx, sv[:, i + 1:i + 1 + c.nsv], live)
+            sv1[:, i + 1:i + 1 + c.nsv] = v
+            sv1[:, i] = torch.where(f, torch.ones_like(sv1[:, i]), sv[:, i])
+            if s is not None:
+                scale = s if scale is None else scale * s
+        failed = self.point_failed(sv1)
+        if self.softening:
+            sv1[:, self.i_sig:self.i_sig + ns] = torch.where(failed[:, None], torch.zeros_like(sig), sig)
+        sig_out = torch.where(failed[:, None], self._failed_stress(sig, failed), sig)
+        if scale is not None:
+            sig_out = sig_out * scale[:, None]
+        out[0], out[1] = sig_out, sv1
+        out[2] = torch.where(failed_old, torch.zeros_like(out[2]), out[2])
+        return tuple(out)
+
+    def _failed_stress(self, sig, failed):
+        r"""Stress of failed points: zero (shells, ``ifail_so = 1``), the pressure only
+        (``ifail_so = 2``) or a compressive pressure only (``ifail_so = 3``)"""
+        mode = 1 if self.plane else max(getattr(c, 'ifail_so', 1) for c in self.criteria)
+        if mode == 1:
+            return torch.zeros_like(sig)
+        p = sig[:, :3].mean(1)
+        if mode == 3:
+            p = torch.clamp(p, max=0.)
+        hyd = torch.zeros_like(sig)
+        hyd[:, :3] = p[:, None]
+        return hyd
+
+    def element_failed(self, sv):
+        r"""Elements (ne,) bool to be deleted, from the state variables (ne npts, nsv)"""
+        npts = self.npts
+        ne = sv.shape[0] // npts
+        w = torch.as_tensor(self.w, dtype=sv.dtype, device=sv.device)
+        fe = torch.zeros(ne, dtype=torch.bool, device=sv.device)
+        if hasattr(self.material, 'delete_flag'):
+            fe = fe | self.material.delete_flag(sv[:, :self.k0]).reshape(ne, npts).any(1)
+        for c, i in zip(self.criteria, self.i_crit):
+            pf = (sv[:, i] > 0.5).reshape(ne, npts)
+            if not self.plane:
+                if getattr(c, 'ifail_so', 1) == 1:
+                    fe = fe | pf.any(1)
+                continue
+            p = self._pthk_eff(c.pthk, self.p_thick_fail)
+            if p > 0:
+                fe = fe | ((pf.to(sv.dtype) * w).sum(1) >= p)
+            else:
+                fe = fe | (pf.to(sv.dtype).mean(1) >= abs(p))
+        return fe
+
+    def delete_flag(self, sv):
+        r"""Element deletion decision at every point (n,) bool"""
+        fe = self.element_failed(sv)
+        return fe[:, None].expand(fe.shape[0], self.npts).reshape(-1)
+
+
+# ---------------------------------------------------------------------------------------------
+class TimeStepErosion(object):
+    r"""Delete the elements whose time step falls below a limit (``/DT/SHELL/DEL`` etc.)
+
+    Parameters
+    ----------
+    tmin : float
+        Smallest scaled element time step, s.
+    fscale : float, optional
+        Scale factor of the element time steps compared with ``tmin``. Default 0.9 (the
+        OpenRadioss default of the time-step scale factor).
+    blocks : list, optional
+        Blocks to check; default all the blocks of the model that have ``active`` and
+        ``stable_dt_current``.
+
+    Notes
+    -----
+    Called with the solver after each increment (``solver.run(every=1, callback=erosion)``),
+    it sets ``active`` (and ``off``, when the block has it) to zero for the active elements
+    with `f\,\Delta t_e < t_{min}`, `\Delta t_e` the element time step on the current geometry;
+    the deletion is immediate, as the OpenRadioss ``/DT/SHELL/DEL`` (``cdt3``, read for the
+    convention), and the next time step of the solver ignores the deleted elements.
+    ``self.deleted`` counts the deleted elements per block.
+    """
+    def __init__(self, tmin, fscale=0.9, blocks=None):
+        self.tmin, self.fscale, self.blocks = float(tmin), float(fscale), blocks
+        self.deleted = {}
+
+    def __call__(self, solver):
+        blocks = self.blocks if self.blocks is not None else solver.model.blocks
+        for b in blocks:
+            if not (hasattr(b, 'active') and hasattr(b, 'stable_dt_current')):
+                continue
+            dte = b.stable_dt_current(solver)
+            kill = b.active & (self.fscale * dte < self.tmin)
+            if bool(kill.any()):
+                b.active = b.active & ~kill
+                if hasattr(b, 'off'):
+                    b.off = torch.where(kill, torch.zeros_like(b.off), b.off)
+                self.deleted[id(b)] = self.deleted.get(id(b), 0) + int(kill.sum())

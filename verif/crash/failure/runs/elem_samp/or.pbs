@@ -1,0 +1,12 @@
+#!/bin/bash
+#PBS -N elem_samp_or
+#PBS -l nodes=1:ppn=1
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o /home/saullogiovanip/repos/fextorch/verif/crash/failure/runs/elem_samp/or.log
+cd /home/saullogiovanip/repos/fextorch/verif/crash/failure/runs/elem_samp
+export OMP_NUM_THREADS=1
+W=~/opt/OpenRadioss_20260615/wrap
+$W/starter_linux64_gf -i 1ELEM_SAMP_0000.rad -np 1 > starter.log 2>&1
+$W/engine_linux64_gf -i 1ELEM_SAMP_0001.rad -nt 1 > engine.log 2>&1
+$W/th_to_csv_linux64_gf 1ELEM_SAMPT01 > th.log 2>&1
