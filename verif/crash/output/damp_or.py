@@ -37,21 +37,9 @@ from fextorch.explicit.damping import damping_from_radioss  # noqa: E402
 from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
 from fextorch.explicit.solver import CrashSolver  # noqa: E402
 
-_next_dt = CrashSolver.next_dt
+# CrashSolver.next_dt applies the limit_dt of the damping objects itself (solver hook)
 
 
-def next_dt_with_limits(self):
-    r"""``CrashSolver.next_dt`` with the ``limit_dt`` hook of the damping objects (the change
-    proposed for the solver; ``run_rad.run`` steps with ``solver.step()``)"""
-    dt = _next_dt(self)
-    for w in self.model.walls:
-        if hasattr(w, 'limit_dt'):
-            dt = w.limit_dt(self, dt)
-    self.dt = dt
-    return dt
-
-
-CrashSolver.next_dt = next_dt_with_limits
 
 RUNS = os.path.expanduser('~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/output')
 CASES = {'none': (0., 0.), 'alpha': (14., 0.), 'beta': (0., 2e-4), 'both': (14., 2e-4)}

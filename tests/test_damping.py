@@ -64,7 +64,9 @@ def test_mass_damping_decay():
 
 
 def test_stiffness_damping_decay():
-    err, ebal, d, s, zeta = run_damped(alpha=0., beta=0.9 * DT * 0.9)
+    # beta well below the (damping-shortened) increment, so that the OpenRadioss cap
+    # beta* = min(beta, dt) does not bind and the analytic decay with beta applies
+    err, ebal, d, s, zeta = run_damped(alpha=0., beta=0.3 * DT * 0.9)
     assert err < 2e-2
     assert ebal < 2e-2
     assert d.work < 0.

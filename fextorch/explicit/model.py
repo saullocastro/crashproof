@@ -105,6 +105,10 @@ class CrashModel:
         Rigid bodies (:mod:`fextorch.explicit.rigid`).
     contacts : list
         Contact interfaces (:mod:`fextorch.explicit.contact`).
+    monitors : list
+        Objects with ``after_step(solver)`` called at the end of every increment (sensors, stop
+        criteria, output: :mod:`fextorch.explicit.sensors`); a monitor with ``stop`` true ends
+        :meth:`~fextorch.explicit.solver.CrashSolver.run`.
     ams : object, optional
         Selective mass scaling (:class:`fextorch.explicit.ams.AMS`): its ``accelerations``
         replace the lumped-mass division and its ``next_dt`` gives the increment (interface in
@@ -134,6 +138,7 @@ class CrashModel:
     contacts: list = field(default_factory=list)
     walls: list = field(default_factory=list)
     ams: object = None
+    monitors: list = field(default_factory=list)
     prescribed: list = field(default_factory=list)
     loads: list = field(default_factory=list)
     v0: np.ndarray = None

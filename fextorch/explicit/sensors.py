@@ -499,9 +499,10 @@ class Controls:
 
     Notes
     -----
-    Increment: ``solver.next_dt()``, then reduced by ``limit_dt(solver, dt)`` of the objects of
-    ``model.walls`` that have one (mass damping, :mod:`fextorch.explicit.damping`), then
-    ``solver.step(dt)``. The items are called once at the start (``after_step`` at the initial
+    Increment: ``solver.next_dt()`` (which applies ``limit_dt(solver, dt)`` of the objects of
+    ``model.walls`` that have one: mass damping, :mod:`fextorch.explicit.damping`), then
+    ``solver.step(dt)``. Items may instead be put in ``model.monitors``, which the solver calls
+    after every increment. The items are called once at the start (``after_step`` at the initial
     state), so that sensors on time 0 are set before the first increment.
     """
 
@@ -512,14 +513,9 @@ class Controls:
         self._started = False
 
     def next_dt(self):
-        r"""Increment of the next step with the limits of the damping objects"""
-        s = self.s
-        dt = s.next_dt()
-        for w in s.model.walls:
-            if hasattr(w, 'limit_dt'):
-                dt = w.limit_dt(s, dt)
-        s.dt = dt
-        return dt
+        r"""Increment of the next step (``solver.next_dt()`` applies the ``limit_dt`` of the
+        damping objects itself)"""
+        return self.s.next_dt()
 
     def _call(self):
         for x in self.items:

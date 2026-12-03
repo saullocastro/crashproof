@@ -95,6 +95,7 @@ class CrashSolver:
         self.rf, self.rm = z(), z()
         self.fadd = z()
         self.t, self.inc = 0., 0
+        self.stop = False                       # set by monitors (sensors.py) to end run()
         self.ke_mask = torch.ones(nn, dtype=torch.bool, device=self.dev)
         # blocks, masses
         m = torch.zeros(nn, dtype=dtype, device=self.dev)
@@ -321,6 +322,9 @@ class CrashSolver:
         self.dt_prev = dt
         self.t = t1
         self.inc += 1
+        for x in self.model.monitors:              # sensors, stop criteria, output (sensors.py)
+            x.after_step(self)
+            self.stop |= bool(getattr(x, 'stop', False))
 
     def next_dt(self):
         r"""Time increment of the next step
@@ -331,8 +335,18 @@ class CrashSolver:
         recomputes it every cycle. With conventional mass scaling to a target
         (``model.dt_min_target``) the increment stays at :attr:`dt`. With selective mass scaling
         it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
-        OpenRadioss under ``/DT/AMS``). Sets and returns :attr:`dt`.
+        OpenRadioss under ``/DT/AMS``). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
+        method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last.
+        Sets and returns :attr:`dt`.
         """
+        dt = self._next_dt_raw()
+        for w in self.model.walls:
+            if hasattr(w, 'limit_dt'):
+                dt = w.limit_dt(self, dt)
+        self.dt = dt
+        return dt
+
+    def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
         if self.model.dt_min_target:
@@ -350,7 +364,7 @@ class CrashSolver:
     def run(self, T=None, every=None, callback=None):
         r"""Step to ``T`` (default ``model.T``), calling ``callback(self)`` every ``every`` increments"""
         T = self.model.T if T is None else T
-        while self.t < T * (1 - 1e-12):
+        while self.t < T * (1 - 1e-12) and not self.stop:
             self.step()
             if callback is not None and every and self.inc % every == 0:
                 callback(self)
