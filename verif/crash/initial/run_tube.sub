@@ -1,0 +1,15 @@
+#!/bin/bash
+# Square-tube crush with and without buckling-mode imperfections (verif/crash/initial).
+#   qsub -o ~/repos/fextorch/verif/crash/initial/runs/ ~/repos/fextorch/verif/crash/initial/run_tube.sub
+# structfea: a build of ~/repos/structfea in ~/opt/structfea_build (PYTHONPATH)
+#PBS -N tube_imperf
+#PBS -q guest
+#PBS -l nodes=1:ppn=2,mem=4gb,walltime=01:30:00
+#PBS -j oe
+cd $HOME/repos/fextorch
+export OMP_NUM_THREADS=1
+export PYTHONPATH=$HOME/opt/structfea_build
+L=verif/crash/initial/runs
+$HOME/bin/pyfex verif/crash/initial/tube_imperfection.py 2.5 > $L/tube_h2.5.log 2>&1 &
+$HOME/bin/pyfex verif/crash/initial/tube_imperfection.py 1.25 > $L/tube_h1.25.log 2>&1 &
+wait

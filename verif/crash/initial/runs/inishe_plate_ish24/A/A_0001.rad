@@ -1,0 +1,10 @@
+#RADIOSS ENGINE
+/RUN/A/1
+                   1
+/TFILE/4
+                0.01
+/PRINT/-1000
+/VERS/2024
+/STATE/DT/ALL
+0.999 10.
+/STATE/SHELL/STRES/FULL
