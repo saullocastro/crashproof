@@ -1,7 +1,9 @@
 r"""Run an OpenRadioss deck with :class:`fextorch.explicit.solver.CrashSolver` and write its time
 histories in the column layout of OpenRadioss ``th_to_csv``.
 
-The model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss`. The CSV has the
+The model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss` and the solver
+by :func:`~fextorch.explicit.from_radioss.solver_from_radioss` (initial state of the deck
+applied). The CSV has the
 columns that ``th_to_csv`` writes for the ``T01`` file of the same deck (latest-20260615): the
 time, the 22 global variables, then the ``/TH`` groups ordered by type (``PART``, ``INTER``,
 ``RWALL``, ``SECTIO``, ``ACCEL``, ``BRIC``, ``NODE``, ``SHEL``, ``SH3N``, ``RBODY``; the order of
@@ -12,7 +14,8 @@ sections, accelerometers, part eroded mass, ...).
 
 Variables (OpenRadioss names, values of fextorch; impulses are time integrals of forces):
 
-- global: INTERNAL ENERGY (``ALLIE - ALLHG``: OpenRadioss excludes the hourglass energy),
+- global: INTERNAL ENERGY (``ALLIE - ALLHG``: OpenRadioss excludes the hourglass energy,
+  except the stabilisation energy of thick shells, which stays in both columns as there),
   KINETIC ENERGY (translational) and ROTATION ENERGY (nodal rotations and rigid-body
   rotation), X/Y/Z-MOMENTUM, MASS (incl. rigid-body card masses and added masses), TIME STEP
   (last increment), EXTERNAL WORK (``ALLWK``, incl. the rigid-wall work), CONTACT ENERGY
@@ -20,8 +23,9 @@ Variables (OpenRadioss names, values of fextorch; impulses are time integrals of
   PLASTIC WORK (energy dissipated by the materials), ADDED MASS and PERCENTAGE ADDED MASS
   (conventional mass scaling), the others 0;
 - ``/TH/PART``: IE (without hourglass), KE (translational), XMOM, YMOM, ZMOM, MASS, HE, ERODED
-  (nan), HEAT (0), from the part's own block masses;
-- ``/TH/NODE``: DX DY DZ, VX VY VZ, AX AY AZ, VRX VRY VRZ, ARX ARY ARZ, X Y Z (``DEF`` = D, V
+  (nan), HEAT (0), from the part's own block masses without the mass added by conventional
+  mass scaling (as OpenRadioss);
+- ``/TH/NODE`` (nodes of a group sorted by identifier, as OpenRadioss): DX DY DZ, VX VY VZ, AX AY AZ, VRX VRY VRZ, ARX ARY ARZ, X Y Z (``DEF`` = D, V
   in this order, checked on runs); a group with REAC, REACX..., DR... is supported when it
   holds only one such triple; REACX... and REACXX... are the impulses (time integrals) of the reactions
   plus the applied loads of the node, as OpenRadioss writes them; at rigid-body slaves without rotational dofs VR, AR,
@@ -47,12 +51,14 @@ Usage::
 
 Default output: ``NAMET01_fextorch.csv`` next to the starter deck. ``--compare`` prints, per
 column of the OpenRadioss CSV, ``max |ours - OR| / max |OR|`` over the OpenRadioss rows (ours
-interpolated linearly in time).
+interpolated linearly in time; columns matched by title and object identifier, see
+:func:`compare`).
 """
 import argparse
 import csv
 import math
 import os
+import re
 import sys
 import time
 import warnings
@@ -62,8 +68,8 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
-from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from fextorch.explicit.from_radioss import model_from_radioss, solver_from_radioss  # noqa: E402
+from fextorch.explicit.solver import CrashSolver  # noqa: E402,F401  (used by older scripts)
 
 GLOBAL = ['INTERNAL ENERGY', 'KINETIC ENERGY', 'X-MOMENTUM', 'Y-MOMENTUM', 'Z-MOMENTUM', 'MASS',
           'TIME STEP', 'ROTATION ENERGY', 'EXTERNAL WORK', 'SPRING ENERGY', 'CONTACT ENERGY',
@@ -87,6 +93,15 @@ FORCE6 = ['FNX', 'FNY', 'FNZ', 'FTX', 'FTY', 'FTZ']
 NAN_DEF = {'SHEL': 11, 'SH3N': 11, 'SECTIO': 9, 'ACCEL': 3, 'BRIC': 11}
 # element variable names that give several columns (found on runs)
 NAN_MULTI = {('SHEL', 'PLAS'): 2, ('SH3N', 'PLAS'): 2}
+
+
+def _hg_reported(b):
+    r"""Hourglass energy of a block that OpenRadioss reports as HOURGLASS ENERGY (outside the
+    internal energy): that of the shells and solids, not the stabilisation energy of the thick
+    shells (:class:`~fextorch.explicit.tshell.TShell8`), which it counts in INTERNAL ENERGY"""
+    if type(b).__name__ == 'TShell8' or not hasattr(b, 'ehg'):
+        return 0.
+    return float(b.ehg.sum())
 
 
 def _hdr(title, oid, name, k):
@@ -155,13 +170,10 @@ class THWriter:
             if model.added_mass is not None:
                 m0 += torch.as_tensor(model.added_mass, dtype=s.dtype, device=s.dev)
             self.m_unscaled = float(m0.sum())
-        # part masses (with the mass scaling of the solver)
-        target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
-        self.part_mass = {}
-        for pid, b in info.parts.items():
-            d = b.stable_dt()
-            sc = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
-            self.part_mass[pid] = b.masses(sc)[0]
+        # part masses: the element masses without the mass added by mass scaling (what
+        # OpenRadioss writes for /TH/PART MASS, KE and momenta; checked on a /DT/NODA/CST deck)
+        self.part_mass = {pid: b.masses(torch.ones_like(b.stable_dt()))[0]
+                          for pid, b in info.parts.items()}
         groups = []
         for g in info.th:
             typ = g['keyword'].split('/')[2].upper() if g['keyword'].count('/') >= 2 else ''
@@ -218,7 +230,8 @@ class THWriter:
             return
         if typ == 'NODE':
             nv = _expand_node(vars_)
-            for nid, skew, name in self._ids(g, per_line=True):
+            # OpenRadioss writes the nodes of a group sorted by identifier, not in deck order
+            for nid, skew, name in sorted(self._ids(g, per_line=True), key=lambda x: x[0]):
                 k0 = len(self.header)
                 if nv is None:
                     n = None
@@ -312,8 +325,8 @@ class THWriter:
         b = self.info.parts[pid]
         m = self.part_mass[pid]
         v = self._vfull()
-        ie = float(b.eint.sum()) - float(getattr(b, 'ehg', torch.zeros(1)).sum())
-        he = float(getattr(b, 'ehg', torch.zeros(1)).sum())
+        he = _hg_reported(b)
+        ie = float(b.eint.sum()) - he
         mom = (m[:, None] * v).sum(0)
         val = dict(IE=ie, KE=0.5 * float((m[:, None] * v * v).sum()), XMOM=float(mom[0]),
                    YMOM=float(mom[1]), ZMOM=float(mom[2]), MASS=float(m.sum()), HE=he,
@@ -388,8 +401,9 @@ class THWriter:
         pw = sum(float(b.edis.sum()) for b in m.blocks if hasattr(b, 'edis'))
         added = float(s.mass.sum()) - self.m_unscaled if self.m_unscaled is not None else 0.
         tot = float(s.mass.sum())
-        return [E['ALLIE'] - E['ALLHG'], ket, mom[0], mom[1], mom[2], mass,
-                s.dt_prev if s.inc else s.dt, ker, E['ALLWK'], 0., ect, E['ALLHG'], eel, efr, eda,
+        hg = sum(_hg_reported(b) for b in m.blocks)
+        return [E['ALLIE'] - hg, ket, mom[0], mom[1], mom[2], mass,
+                s.dt_prev if s.inc else s.dt, ker, E['ALLWK'], 0., ect, hg, eel, efr, eda,
                 pw, added, 100. * added / tot if tot else 0., 0., 0., 0., 0.]
 
     # ------------------------------------------------------------------------------------------
@@ -420,7 +434,7 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
         model = model_from_radioss(starter, engine, strict=strict)
     info = model.radioss
     t0 = time.time()
-    s = CrashSolver(model, device=device)
+    s = solver_from_radioss(model, device=device)     # with the initial state of the deck
     w = THWriter(model, s, velocity)
     s.th_writer = w
     dth = info.tfile
@@ -474,30 +488,86 @@ def read_csv(fn):
     return head, data
 
 
+def column_keys(head):
+    r"""Keys that identify the columns of a ``th_to_csv`` header independently of their position
+
+    ``th_to_csv`` titles the columns of an object of a ``/TH`` group as ``"<group title> <id>
+    <name> var <k>"`` with ``k`` the position of the column in the file. Under ``/AMS`` OpenRadioss
+    writes the elements of a ``/TH/SHEL`` group in its internal order, not in the order of the
+    deck, so the position does not identify a column. The key of a column is its title without
+    the ``var <k>`` suffix (blanks normalised) and the number of earlier columns with the same
+    title: the ``m``-th variable of an object. Global and part columns carry the variable name
+    and are unique.
+
+    Parameters
+    ----------
+    head : list of str
+        Column titles.
+
+    Returns
+    -------
+    list of tuple (str, int)
+    """
+    seen = {}
+    out = []
+    for h in head:
+        t = ' '.join(re.sub(r'\s+var\s+\d+\s*$', '', h).split())
+        m = seen.get(t, 0)
+        seen[t] = m + 1
+        out.append((t, m))
+    return out
+
+
 def compare(or_csv, fx_csv, tmin=0., quiet=False):
     r"""Per column ``max |FX - OR| / max |OR|`` (ours interpolated at the OpenRadioss times)
+
+    Columns are matched by title and object identifier (:func:`column_keys`), never by position:
+    OpenRadioss may write the objects of a group in another order (``/TH/SHEL`` under ``/AMS``).
+
+    Parameters
+    ----------
+    or_csv, fx_csv : str or tuple (list of str, ndarray)
+        OpenRadioss and fextorch histories: a CSV file name or ``(header, data)``.
+    tmin : float
+        Only OpenRadioss rows with ``t >= tmin`` are compared.
+    quiet : bool
+        Do not print the table.
 
     Returns
     -------
     list of (column index, header, rel. difference, max |OR|)
+        The column index is that of the fextorch history (``fx_csv``); columns that are ``nan``
+        throughout in ours are left out.
+
+    Raises
+    ------
+    ValueError
+        If a column title of one history has no match in the other (the message lists them).
     """
     ho, do = read_csv(or_csv) if isinstance(or_csv, str) else or_csv
     hf, df = read_csv(fx_csv) if isinstance(fx_csv, str) else fx_csv
-    if len(ho) != len(hf):
-        raise ValueError('different numbers of columns: %d (OpenRadioss) and %d' % (len(ho), len(hf)))
-    bad = [i for i in range(len(ho)) if ho[i].strip() != hf[i].strip()]
-    if bad and not quiet:
-        print('warning: %d column titles differ, first: %r / %r' % (len(bad), ho[bad[0]], hf[bad[0]]))
+    ko, kf = column_keys(ho), column_keys(hf)
+    pos = {k: j for j, k in enumerate(kf)}
+    if len(pos) != len(kf) or len(set(ko)) != len(ko):
+        raise ValueError('duplicate column keys')
+    miss_f = [ho[j] for j, k in enumerate(ko) if k not in pos]
+    so = set(ko)
+    miss_o = [hf[j] for j, k in enumerate(kf) if k not in so]
+    if miss_f or miss_o:
+        raise ValueError('unmatched column titles: %d OpenRadioss columns not in ours (first %r), '
+                         '%d of ours not in OpenRadioss (first %r)'
+                         % (len(miss_f), miss_f[:3], len(miss_o), miss_o[:3]))
     t = do[:, 0]
     sel = t >= tmin
     out = []
-    for j in range(1, len(ho)):
-        y = np.interp(t, df[:, 0], df[:, j])
+    for jo in range(1, len(ho)):
+        j = pos[ko[jo]]
         if np.all(np.isnan(df[:, j])):
             continue
-        sc = np.nanmax(np.abs(do[sel, j])) if sel.any() else 0.
-        d = np.nanmax(np.abs(y[sel] - do[sel, j])) if sel.any() else 0.
-        out.append((j, ho[j], d / sc if sc > 0 else d, sc))
+        y = np.interp(t, df[:, 0], df[:, j])
+        sc = np.nanmax(np.abs(do[sel, jo])) if sel.any() else 0.
+        d = np.nanmax(np.abs(y[sel] - do[sel, jo])) if sel.any() else 0.
+        out.append((j, ho[jo], d / sc if sc > 0 else d, sc))
     if not quiet:
         for j, h, r, sc in out:
             print('%4d %-60s %10.3e  (max |OR| %.4e)' % (j, h.strip()[:60], r, sc))

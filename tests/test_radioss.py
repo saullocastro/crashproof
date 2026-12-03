@@ -313,3 +313,32 @@ def test_openradioss_qa_decks():
     assert files
     for f in files:
         _read(f)
+
+
+def test_layered_and_thick_shell_properties(tmp_path):
+    from fextorch.radioss import read_starter
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RadiossWarning)
+        d = read_starter(os.path.join(DATA, 'SANDWTHICK2_0000.rad'))
+        t = read_starter(os.path.join(DATA, 'AL_MEMBRANE_0000.rad'))
+    p = d.props[1]
+    assert p['type'] == 'SH_SANDW' and p['N'] == 4 and p['Thick'] == 2. and p['Vx'] == 1.
+    assert [ly['phi'] for ly in p['layers']] == [0., 90., 45., -45.]
+    assert all(ly['thick'] == 0.25 and ly['mat_ID'] == 1 for ly in p['layers'])
+    m = d.mats[1]
+    assert m['law'] == 'COMPSH' and (m['E11'], m['E22'], m['NU12'], m['G12']) == (40., 10., 0.3, 4.)
+    assert (m['sig_1yt'], m['sig_12yt'], m['b'], m['n'], m['Wpref']) == (0.5, 0.06, 0.3, 0.5, 1e-3)
+    q = t.props[1]
+    assert q['type'] == 'TSHELL' and (q['Isolid'], q['Ismstr'], q['Inpts']) == (15, 4, 5)
+    # /PROP/TYPE10 (SH_COMP) with its angles on two lines
+    txt = open(os.path.join(DATA, 'SANDWTHICK2_0000.rad')).read()
+    i, j = txt.index('/PROP/SH_SANDW/1'), txt.index('/PART/1')
+    f = lambda x: '%20s' % x
+    comp = ('/PROP/TYPE10/1\ncomp\n' + '%10d%10d' % (1, 4) + '\n' + f(0) * 5 + '\n'
+            + '%10d%10d' % (6, 0) + f(1.0) + '\n' + f(1.) + f(0.) + f(0.) + '\n'
+            + ''.join(f(a) for a in (0, 90, 45, -45, 0)) + '\n' + f(90) + '\n')
+    (tmp_path / 'C_0000.rad').write_text(txt[:i] + comp + txt[j:])
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RadiossWarning)
+        c = read_starter(str(tmp_path / 'C_0000.rad'))
+    assert c.props[1]['type'] == 'SH_COMP' and c.props[1]['Phi'] == [0, 90, 45, -45, 0, 90]

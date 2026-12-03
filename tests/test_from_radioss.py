@@ -4,11 +4,12 @@ time-history runner ``verif/crash/run_rad.py``
 - a deck written here with most supported keywords: the objects built (blocks, BCs with a skew,
   imposed motions and loads with their functions and scale factors, initial velocities, rigid
   body with its slave BC dropped, added mass, rigid wall, interfaces, engine options) and the
-  column layout of the time history;
+  column layout of the time history; its run stays bounded and closes the energy balance;
 - the clamped-plate deck of ``verif/crash/shell4/runs/plate`` run through the builder and the
   runner against its OpenRadioss time history (latest-20260615): energies and displacement of
   the centre to 2e-5;
-- unsupported keywords raise (or warn with ``strict=False``) (``/AMS``: tests/test_ams.py);
+- unsupported keywords and degenerate 4-node shells raise (or warn with ``strict=False``)
+  (``/AMS``: tests/test_ams.py);
 - ``Idel``: contact switched off for the segments and nodes of eroded elements.
 """
 import os
@@ -39,11 +40,20 @@ def i10(i):
     return '%10d' % i
 
 
-def write_deck(path, name='FEAT', extra_starter=(), extra_engine=(), shells=True):
+def write_deck(path, name='FEAT', extra_starter=(), extra_engine=(), shells=True, zpad=1.5,
+               vpad=-10., stfac=0.1):
     r"""A deck with 2 x 1 shells (part 1), a free node as rigid-body master, a TYPE7 and a
-    TYPE25, a rigid wall, loads, functions, a skew, added mass and time histories"""
+    TYPE25, a rigid wall, loads, functions, a skew, added mass and time histories
+
+    The pad (part 2, one quadrilateral at ``z = zpad``, initial velocity ``vpad`` along z) is
+    within the TYPE7 gap of the plate from the start and bounces off it; ``stfac`` is the
+    stiffness factor of both interfaces. With ``stfac`` 0.1 the contact is stable at the step
+    forced by ``/DT/NODA/CST`` (fextorch adds the mass per element, without the interface
+    stiffness that the nodal time step of OpenRadioss includes).
+    """
     X = {1: (0, 0, 0), 2: (10, 0, 0), 3: (20, 0, 0), 4: (0, 10, 0), 5: (10, 10, 0),
-         6: (20, 10, 0), 7: (5, 5, 1.0), 8: (15, 5, 1.0), 9: (30, 5, 0), 10: (10, 8, 1.0)}
+         6: (20, 10, 0), 7: (5, 5, zpad), 8: (15, 5, zpad), 9: (30, 5, 0), 10: (10, 8, zpad),
+         11: (5, 8, zpad)}
     L = ['#RADIOSS STARTER', '/BEGIN', name, '      2026         0',
          '                  kg                  mm                  ms',
          '                  kg                  mm                  ms', '/TITLE', name, '/NODE']
@@ -62,7 +72,7 @@ def write_deck(path, name='FEAT', extra_starter=(), extra_engine=(), shells=True
               '/SHELL/1', i10(1) + i10(1) + i10(2) + i10(5) + i10(4),
               i10(2) + i10(2) + i10(3) + i10(6) + i10(5),
               '/PART/2', 'pads', i10(2) + i10(2) + i10(0),
-              '/SHELL/2', i10(3) + i10(7) + i10(8) + i10(10) + i10(10)]
+              '/SHELL/2', i10(3) + i10(7) + i10(8) + i10(10) + i10(11)]
     L += ['/GRNOD/NODE/1', 'clamped', i10(1) + i10(4),
           '/SKEW/FIX/5', 'swap x y', f20(0.) * 3, f20(1.) + f20(0.) + f20(0.),
           f20(0.) + f20(0.) + f20(1.),
@@ -84,16 +94,17 @@ def write_deck(path, name='FEAT', extra_starter=(), extra_engine=(), shells=True
           '/GRNOD/NODE/6', 'wall nodes', i10(2) + i10(5),
           '/RWALL/PLANE/1', 'floor', ' ' * 10 + i10(0) + i10(6) + i10(0),
           f20(0.) * 4 + i10(0), f20(0.) + f20(0.) + f20(-5.), f20(0.) + f20(0.) + f20(1.),
-          '/GRNOD/NODE/7', 'pad nodes', i10(7) + i10(8) + i10(10),
+          '/GRNOD/NODE/7', 'pad nodes', i10(7) + i10(8) + i10(10) + i10(11),
+          '/INIVEL/TRA/2', 'pads', f20(0.) + f20(0.) + f20(vpad) + i10(7) + i10(0), f20(0.) + i10(0),
           '/SURF/PART/8', 'plate', i10(1),
           '/SURF/PART/9', 'pads', i10(2),
           '/INTER/TYPE7/1', 'pads on plate', i10(7) + i10(8) + i10(0) * 3 + ' ' * 10 + i10(0) * 4,
           f20(0.) * 3 + ' ' * 20 + i10(0) * 2, f20(0.) * 4 + i10(0) * 2,
-          f20(0.) + f20(0.1) + f20(0.) * 3, ' ' * 7 + '000' + ' ' * 20 + i10(0) + f20(0.) * 3,
+          f20(stfac) + f20(0.1) + f20(0.) * 3, ' ' * 7 + '000' + ' ' * 20 + i10(0) + f20(0.) * 3,
           i10(0) * 2 + f20(0.) + i10(0) * 3 + f20(0.) + i10(0),
           '/INTER/TYPE25/2', 'self', i10(8) + i10(9) + i10(0) * 4 + ' ' * 10 + i10(1) + i10(1)
           + i10(0), i10(0) + ' ' * 10 + f20(0.) * 4, f20(0.) * 2 + i10(0) * 2 + f20(0.) * 2,
-          f20(0.) + f20(0.2) + f20(0.) * 3,
+          f20(stfac) + f20(0.2) + f20(0.) * 3,
           ' ' * 7 + '000' + ' ' * 10 + i10(0) * 2 + f20(0.) + i10(0) + ' ' * 10 + f20(0.),
           i10(0) * 2 + f20(0.) + ' ' * 10 + i10(0) + f20(0.) + ' ' * 10 + i10(0),
           '/TH/PART/1', 'parts', 'DEF       ', i10(1) + i10(2),
@@ -133,8 +144,9 @@ def test_deck_objects(tmp_path):
     assert np.allclose(b1.t0, 1.5) and b1.hm == 0.01 and b1.hg_energy == 'radioss'
     # N = 0 with an elastic material: 5 points; Ishell 0: 1; Ithick 0: constant; hm given
     assert b2.N == 5 and b2.ishell == 1 and not b2.ithick and b2.hm == 0.02
+    assert list(b1.elem_id) == [1, 2] and b1.elem_kind == 'SHELL' and list(b2.elem_id) == [3]
     assert any('N = 0' in n for n in info.notes)
-    assert m.rot[[0, 1, 2, 3, 4, 5, 6, 7, 9]].all() and not m.rot[8]
+    assert m.rot[[0, 1, 2, 3, 4, 5, 6, 7, 9, 10]].all() and not m.rot[8]
     # boundary conditions: clamp, skew (local y = global x), slave BC dropped (node 3 is a slave)
     pres = {(tuple(p.nodes), p.dofs, p.kind) for p in m.prescribed}
     assert ((0, 3), (0, 1, 2, 3, 4, 5), 'fixed') in pres
@@ -156,7 +168,7 @@ def test_deck_objects(tmp_path):
     assert len(m.walls) == 1 and m.walls[0] is info.walls[1]
     assert isinstance(info.interfaces[1], Type7) and isinstance(info.interfaces[2], Type25)
     ct7 = info.interfaces[1]
-    assert ct7.fric == 0.1 and list(ct7.secondary_np) == [6, 7, 9] and ct7.sec_surf is not None
+    assert ct7.fric == 0.1 and list(ct7.secondary_np) == [6, 7, 9, 10] and ct7.sec_surf is not None
     ct25 = info.interfaces[2]
     assert ct25.idel == 1 and ct25.iedge == 1 and ct25.fric == 0.2
     assert ct25.surf1.ns == 2 and ct25.surf2.ns == 1 and np.allclose(ct25.surf1.thick_np, 1.5)
@@ -199,14 +211,49 @@ def test_th_layout_and_run(tmp_path):
     rows = np.array(rows)
     assert rows.shape[1] == len(hdr) and rows.shape[0] >= 5     # t = 0, 0.01, ..., 0.05
     assert np.all(np.isnan(rows[:, 71:82]))                      # shells: not written
-    # the feature deck is not a stable model (the pads' contact at the step forced by
-    # /DT/NODA/CST diverges after t = 0.01: rotation energy 6.6e290 at t = 0.05 before the cycle-0
-    # forces, overflow with them): check the globals while the run is meaningful
-    assert np.isfinite(rows[:2, :23]).all()
+    written = ~np.all(np.isnan(rows), 0)
+    assert np.isfinite(rows[:, written]).all()
+    # energy balance: IE + KE + rotation + contact (elastic, friction, damping) + hourglass
+    # - external work stays at the initial kinetic energy (1.8 % at most on this run)
+    E = rows[:, [1, 2, 8, 11, 12, 15]].sum(1) - rows[:, 9]
+    assert np.abs(E - E[0]).max() < 0.03 * E[0]
+    # the pad hits the plate and bounces: contact energy, z-momentum of the pad reversed
+    assert rows[:, 11].max() > 0.2 * E[0] and rows[0, 36] < 0 < rows[-1, 36]
+    # part masses without the mass added by /DT/NODA/CST (as OpenRadioss)
+    assert np.isclose(rows[0, 28], 2 * 10 * 10 * 1.5 * 7.85e-6)
     # mass and added mass of the mass scaling
     assert rows[0, 17] > 0 and np.isclose(rows[0, 18], 100 * rows[0, 17] / float(s.mass.sum()))
     head, data = run_rad.read_csv(str(tmp_path / 'out.csv'))
     assert head == [x.strip() for x in hdr] and np.allclose(np.nan_to_num(data), np.nan_to_num(rows))
+
+
+def test_th_node_order(tmp_path):
+    # OpenRadioss writes the nodes of a /TH/NODE group sorted by identifier
+    st = write_deck(str(tmp_path), extra_starter=['/TH/NODE/7', 'unsorted', 'D         ',
+                                                  i10(9) + i10(0), i10(2) + i10(0)])
+    m = build(st)
+    h = run_rad.THWriter(m, CrashSolver(m)).header
+    ids = [int(x.split()[1]) for x in h if x.startswith('unsorted')]
+    assert ids == [2, 2, 2, 9, 9, 9]
+
+
+INISHE_B = os.path.join(ROOT, 'verif', 'crash', 'initial', 'runs', 'inishe_plate_ish1', 'B')
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(INISHE_B, 'BT01.csv')),
+                    reason='OpenRadioss run of the /INISHE plate not available')
+def test_inishe_through_builder():
+    # deck B of verif/crash/initial/inishe_plate.py: /INISHE/STRS_F cards of a bent plate
+    st = os.path.join(INISHE_B, 'B_0000.rad')
+    m = build(st)
+    assert m.radioss.initial_state is not None and len(m.radioss.initial_state.thick) == 8
+    hdr, rows, s = run_rad.run(st, verbose=False, model=m, t_end=0.2)
+    ho, do = run_rad.read_csv(os.path.join(INISHE_B, 'BT01.csv'))
+    # initial internal energy of the pre-stress (OpenRadioss 6.86763) and its history to t = 0.2
+    assert np.isclose(rows[0][1], do[0, 1], rtol=1e-5)
+    res = {h.strip(): d for _, h, d, _ in run_rad.compare((ho, do[do[:, 0] <= 0.2]),
+                                                          (hdr, np.array(rows)), quiet=True)}
+    assert res['INTERNAL ENERGY'] < 1e-5 and res['KINETIC ENERGY'] < 1e-4
 
 
 @pytest.mark.skipif(not os.path.exists(os.path.join(PLATE, 'PLATET01.csv')),
@@ -227,6 +274,13 @@ def test_unsupported(tmp_path):
         build(st)
     m = build(st, strict=False)
     assert any('/SPRING' in u for u in m.radioss.unsupported)
+    # a triangle written as a /SHELL (n3 = n4): not a valid Shell4 element
+    st = write_deck(str(tmp_path), name='DEG')
+    txt = open(st).read()
+    open(st, 'w').write(txt.replace(i10(3) + i10(7) + i10(8) + i10(10) + i10(11),
+                                    i10(3) + i10(7) + i10(8) + i10(10) + i10(10)))
+    with pytest.raises(NotImplementedError, match='degenerate'):
+        build(st)
 
 
 class _Stub:
@@ -279,3 +333,79 @@ def test_idel(idel):
     blk.active[2] = False             # the pad is eroded too
     s.step()
     assert (float(s.fcont.abs().sum()) == 0.) == bool(idel)
+
+
+# ---------------------------------------------------------------------------------------------
+# layered shells, thick shells, tabulated plasticity and failure (decks run with OpenRadioss
+# latest-20260615; histories thinned to every tenth row in tests/data/radioss)
+DATA = os.path.join(ROOT, 'tests', 'data', 'radioss')
+FAIL_RUNS = os.path.join(ROOT, 'verif', 'crash', 'failure', 'runs')
+COMP_RUNS = os.path.join(ROOT, 'verif', 'crash', 'composite', 'runs')
+
+
+def _against(st, csv_path, **kw):
+    hdr, rows, s = run_rad.run(st, verbose=False, **kw)
+    res = run_rad.compare(run_rad.read_csv(csv_path), (hdr, np.array(rows)), quiet=True)
+    return {h.strip(): d for _, h, d, _ in res}, s
+
+
+def test_sh_sandw_thickness_and_tshell(tmp_path):
+    from fextorch.explicit.composite import LayeredSection, TsaiWuCompSh
+    from fextorch.explicit.tshell import TShell8
+    # /PROP/SH_SANDW, four /MAT/COMPSH layers of 0.25 with Thick 2: OpenRadioss scales the layers
+    m = build(os.path.join(DATA, 'SANDWTHICK2_0000.rad'))
+    b = m.blocks[0]
+    assert isinstance(b.material, LayeredSection) and b.material.N == 4
+    assert isinstance(b.material.plies[0].material, TsaiWuCompSh) and np.allclose(b.t0, 2.)
+    res, _ = _against(os.path.join(DATA, 'SANDWTHICK2_0000.rad'), os.path.join(DATA, 'SANDWTHICK2T01.csv'),
+                      model=m)
+    assert res['INTERNAL ENERGY'] < 1e-5 and res['EXTERNAL WORK'] < 1e-5
+    # /PROP/TSHELL (Isolid 15, Inpts 5) with /MAT/PLAS_JOHNS: aluminium membrane
+    m = build(os.path.join(DATA, 'AL_MEMBRANE_0000.rad'))
+    assert isinstance(m.blocks[0], TShell8) and m.blocks[0].N == 5
+    res, _ = _against(os.path.join(DATA, 'AL_MEMBRANE_0000.rad'), os.path.join(DATA, 'AL_MEMBRANET01.csv'),
+                      model=m)
+    assert res['INTERNAL ENERGY'] < 2e-4 and res['EXTERNAL WORK'] < 2e-4
+    # Isolid 14 and /PENTA6 raise; layered property with a non-law-25 layer raises
+    txt = open(os.path.join(DATA, 'AL_MEMBRANE_0000.rad')).read()
+    lines = txt.split('\n')
+    k = lines.index('/PROP/TSHELL/1') + 2
+    lines[k] = '%10d' % 14 + lines[k][10:]
+    p = tmp_path / 'T14_0000.rad'
+    p.write_text('\n'.join(lines))
+    with pytest.raises(NotImplementedError, match='Isolid = 14'):
+        build(str(p))
+    p = tmp_path / 'P6_0000.rad'
+    p.write_text(txt.replace('/END', '/PENTA6/1\n' + i10(99) + i10(1) * 6 + '\n/END'))
+    with pytest.raises(NotImplementedError, match='PENTA6'):
+        build(str(p))
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(COMP_RUNS, 'shear_lam', 'SHEAR_LAMT01.csv')),
+                    reason='LAW25 runs not available')
+def test_sh_comp_law25():
+    st = os.path.join(COMP_RUNS, 'shear_lam', 'SHEAR_LAM_0000.rad')
+    res, s = _against(st, os.path.join(COMP_RUNS, 'shear_lam', 'SHEAR_LAMT01.csv'))
+    assert res['INTERNAL ENERGY'] < 1e-5 and res['EXTERNAL WORK'] < 1e-5
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFTT01.csv')),
+                    reason='failure runs not available')
+def test_fail_and_plas_tab():
+    from fextorch.explicit.failure import FailureMaterial, CockcroftLathamFailure, TabulatedFailure
+    from fextorch.explicit.tabulated import TabulatedJ2PlaneStress
+    st = os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFT_0000.rad')
+    m = build(st)
+    b = m.blocks[0]
+    assert isinstance(b.material, FailureMaterial) and b._pass_charlen
+    assert isinstance(b.material.criteria[0], CockcroftLathamFailure)
+    res, s = _against(st, os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFTT01.csv'), model=m)
+    assert res['INTERNAL ENERGY'] < 1e-3 and not bool(b.active.all())    # failed and deleted
+    # /MAT/PLAS_TAB with the old /FAIL/TAB, converted as the starter does
+    d = os.path.join(FAIL_RUNS, 'elem_samp')
+    m = build(os.path.join(d, '1ELEM_SAMP_0000.rad'), strict=False)
+    mat = m.blocks[0].material
+    assert isinstance(mat.material, TabulatedJ2PlaneStress)
+    c = mat.criteria[0]
+    assert isinstance(c, TabulatedFailure) and c.rates == [1e-5, 0.5] and c.ifail_sh == 2
+    assert c.dcrit == 1.1 and np.isclose(c.pthk, 1 - 1e-6) and c.size_fn is not None

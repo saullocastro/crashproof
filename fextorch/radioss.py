@@ -14,11 +14,13 @@ dictionary.
 
 Starter keywords read: ``/BEGIN``, ``/TITLE``, ``/END``, ``/NODE``, ``/SHELL``,
 ``/SH3N``, ``/BRICK``, ``/PART``, ``/PROP/SHELL`` (``/PROP/TYPE1``),
-``/PROP/SOLID`` (``/PROP/TYPE14``), ``/MAT/ELAST`` (``/MAT/LAW1``),
-``/MAT/PLAS_JOHNS`` (``/MAT/LAW2``, both ``Iflag`` forms), ``/MAT/PLAS_TAB``
-(``/MAT/LAW36``), ``/RBODY``, ``/BCS``, ``/INIVEL`` (``TRA``, ``ROT``, ``T``,
-``GRID``), ``/IMPDISP``, ``/IMPVEL``, ``/FUNCT``, the groups ``/GRNOD``,
-``/GRSHEL``, ``/GRSH3N``, ``/GRBRIC``, ``/GRPART`` and the other ``/GR...``
+``/PROP/SOLID`` (``/PROP/TYPE14``), ``/PROP/SH_COMP`` (``/PROP/TYPE10``),
+``/PROP/SH_SANDW`` (``/PROP/TYPE11``), ``/PROP/TSHELL`` (``/PROP/TYPE20``),
+``/MAT/ELAST`` (``/MAT/LAW1``), ``/MAT/PLAS_JOHNS`` (``/MAT/LAW2``, both ``Iflag``
+forms), ``/MAT/PLAS_TAB`` (``/MAT/LAW36``), ``/MAT/COMPSH`` (``/MAT/LAW25``,
+``Iflag = 0``; of ``Iflag = 1`` only the first three cards), ``/RBODY``,
+``/BCS``, ``/INIVEL`` (``TRA``, ``ROT``, ``T``, ``GRID``), ``/IMPDISP``,
+``/IMPVEL``, ``/FUNCT``, the groups ``/GRNOD``, ``/GRSHEL``, ``/GRSH3N``, ``/GRBRIC``, ``/GRPART`` and the other ``/GR...``
 groups given as lists or ranges, ``/SURF`` (lists and ``SEG``),
 ``/INTER/TYPE7``, ``/INTER/TYPE25``, ``/AMS``, ``/ANALY``, ``/DEF_SHELL``,
 ``/DEF_SOLID`` and ``/TH/...`` (title, variable names and the remaining lines
@@ -200,6 +202,32 @@ _PROP_SOLID = [
     L('%10d%10d%10d', 'Ndir sphpart_ID Icontrol')]
 # third card of /PROP/SOLID before input version 2023
 _PROP_SOLID_3_OLD = L('%20lg%10d%10d', 'dtmin Istrain Imod')
+# /PROP/SH_COMP (TYPE10) and /PROP/SH_SANDW (TYPE11): the three cards of /PROP/SHELL (without
+# Ipinch), the reference vector card, then the angles (SH_COMP, 5 per line) or one card per
+# layer (SH_SANDW; Ipply was blank before 2026, Ipos of SH_COMP before 2024)
+_PROP_COMP = [
+    L('%10d%10d%10d%10d                    %20lg',
+      'Ishell Ismstr Ish3n Idrill P_thickfail'),
+    _PROP_SHELL[1], _PROP_SHELL[2],
+    L('%20lg%20lg%20lg%10d%10d%10d%10d', 'Vx Vy Vz skew_ID Iorth Ipos Ip')]
+_SANDW_LAYER = L('%20lg%20lg%20lg%10d%10d%20lg', 'phi thick Z mat_ID Ipply F_weight')
+# /PROP/TSHELL (TYPE20), format of 2025 (the fourth card is new; earlier decks end before it)
+_PROP_TSHELL = [
+    L('%10d%10d%20s%10d%10d%10d%10s%20lg', 'Isolid Ismstr _ Icstr Inpts Iint _ dn'),
+    L('%20lg%20lg%20lg', 'qa qb h'),
+    L('%20lg%20lg%20lg%20lg%20lg', 'dtmin vdef_min vdef_max ASP_max COL_min'),
+    L('%20s%10d', '_ Icontrol')]
+# /MAT/COMPSH (LAW25), Iflag = 0 (Tsai-Wu); the cards after the first three of the CRASURV
+# form (Iflag = 1) are not read
+_COMPSH = [L('%20lg%20lg%20lg%10d          %20lg', 'E11 E22 NU12 Iflag E33'),
+           L('%20lg%20lg%20lg%20lg%20lg', 'G12 G23 G31 EPS_f1 EPS_f2'),
+           L('%20lg%20lg%20lg%20lg%20lg', 'EPS_t1 EPS_m1 EPS_t2 EPS_m2 dmax'),
+           L('%20lg%20lg%10d          %20lg', 'Wpmax Wpref Ioff ratio'),
+           L('%20lg%20lg%20lg', 'b n fmax'),
+           L('%20lg%20lg%20lg%20lg%20lg', 'sig_1yt sig_2yt sig_1yc sig_2yc alpha'),
+           L('%20lg%20lg%20lg%20lg%10d', 'sig_12yc sig_12yt c_12 Eps_rate_0 ICC'),
+           L('%20lg%20lg%20lg', 'GAMAi GAMAm DAMm'),
+           L('%10d%20lg', 'Fsmooth Fcut')]
 _RHO = L('%20lg%20lg', 'rho_I rho_0')
 _ELAST = L('%20lg%20lg', 'E nu')
 _JC = [L('%20lg%20lg%10d%10d%20lg', 'E nu Iflag VP Pmin'),
@@ -275,8 +303,9 @@ _DEF_SOLID = L('%10d%10d%10d%10d%10d%10d%10d%10d%10d',
 _SEG = L('%10d%10d%10d%10d%10d', 'id n1 n2 n3 n4')
 del L
 
-_MAT_ALIAS = {'LAW1': 'ELAST', 'LAW2': 'PLAS_JOHNS', 'LAW36': 'PLAS_TAB'}
-_PROP_ALIAS = {'TYPE1': 'SHELL', 'TYPE14': 'SOLID'}
+_MAT_ALIAS = {'LAW1': 'ELAST', 'LAW2': 'PLAS_JOHNS', 'LAW36': 'PLAS_TAB', 'LAW25': 'COMPSH'}
+_PROP_ALIAS = {'TYPE1': 'SHELL', 'TYPE14': 'SOLID', 'TYPE10': 'SH_COMP', 'TYPE11': 'SH_SANDW',
+               'TYPE20': 'TSHELL'}
 
 
 # ----------------------------------------------------------------------------
@@ -571,23 +600,44 @@ class _Reader:
             lays = list(_PROP_SOLID)
             if 0 < self.deck.version < 2023:
                 lays[2:] = [_PROP_SOLID_3_OLD]
+        elif typ in ('SH_COMP', 'SH_SANDW'):
+            lays = _PROP_COMP
+        elif typ == 'TSHELL':
+            lays = _PROP_TSHELL
         else:
             return False
         p = {'type': typ, 'title': (_get(data, 0) or '').strip(),
              'unit_ID': _id(parts, 3)}
         for k, lay in enumerate(lays):
             p.update(_card(_get(data, 1 + k), lay))
+        if typ == 'SH_COMP':
+            p.pop('Iorth')
+            vals = []
+            for line in data[1 + len(lays):]:
+                vals += _reals20(line) if line.strip() else [0.] * 5
+            if len(vals) < p['N']:
+                raise RadiossReadError('/PROP/SH_COMP/%d: %d angles for N = %d'
+                                       % (_id(parts, 2), len(vals), p['N']))
+            p['Phi'] = [float(v) for v in vals[:p['N']]]
+        elif typ == 'SH_SANDW':
+            p['layers'] = [_card(_get(data, 1 + len(lays) + k), _SANDW_LAYER)
+                           for k in range(p['N'])]
         self._store(self.deck.props, _id(parts, 2), p, '/PROP')
 
     def MAT(self, parts, data):
         law = _MAT_ALIAS.get(parts[1], parts[1])
-        if law not in ('ELAST', 'PLAS_JOHNS', 'PLAS_TAB'):
+        if law not in ('ELAST', 'PLAS_JOHNS', 'PLAS_TAB', 'COMPSH'):
             return False
         m = {'law': law, 'title': (_get(data, 0) or '').strip(),
              'unit_ID': _id(parts, 3)}
         m.update(_card(_get(data, 1), _RHO))
         if law == 'ELAST':
             m.update(_card(_get(data, 2), _ELAST))
+        elif law == 'COMPSH':
+            m.update(_card(_get(data, 2), _COMPSH[0]))
+            ncard = len(_COMPSH) if m['Iflag'] == 0 else 3
+            for k in range(1, ncard):
+                m.update(_card(_get(data, 2 + k), _COMPSH[k]))
         elif law == 'PLAS_JOHNS':
             m.update(_card(_get(data, 2), _JC[0]))
             m.update(_card(_get(data, 3), _JC[2 if m['Iflag'] == 1 else 1]))

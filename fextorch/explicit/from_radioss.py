@@ -42,6 +42,10 @@ _TIME_UNITS = {'s': 1., 'ms': 1e-3, 'mus': 1e-6, 'us': 1e-6, 'ns': 1e-9, 'min': 
 _HARMLESS = {'RANDOM', 'SPMD', 'IOFLAG', 'SECT', 'ACCEL', 'SHFRA', 'PARITH', 'CAA', 'SUBSET',
              'MADYMO', 'STOP', 'TITLE', 'UNIT', 'KEY', 'ADMAS', 'RWALL', 'CLOAD', 'GRAV', 'SKEW',
              'END'}
+# /FAIL options mapped to fextorch.explicit.failure
+_FAIL_KINDS = {'JOHNSON', 'TAB1', 'TAB', 'BIQUAD', 'COCKCROFT', 'FLD'}
+# initial-state keywords (fextorch.explicit.initial_state)
+_INITIAL_STATE = {'INISHE', 'INISH3', 'INIBRI', 'INISTA'}
 # engine keywords without effect on the solution
 _ENGINE_IGNORED = {'ANIM', 'PRINT', 'MON', 'PARITH', 'VERS', 'RFILE', 'H3D', 'OUTP', 'STATE',
                    'TFILE', 'RUN', 'STOP', 'RBODY', 'ANIM_VERS', 'MSTOP', 'TITLE', 'DTIX', 'DT',
@@ -72,6 +76,11 @@ class RadiossInfo:
         Keywords and options not reproduced (warnings given with ``strict=False``).
     notes : list of str
         Approximations made by the builder (e.g. ``N = 0`` replaced by points).
+    initial_state : fextorch.explicit.initial_state.InitialState or None
+        The ``/INISHE``, ``/INISH3``, ``/INIBRI`` (``/INISTA``) state of the deck; its
+        thicknesses and coordinates are applied by the builder, its stresses, plastic strains
+        and energies by :func:`fextorch.explicit.initial_state.apply_to_solver` (see
+        :func:`solver_from_radioss`).
     """
     deck: object = None
     engine: dict = field(default_factory=dict)
@@ -84,6 +93,7 @@ class RadiossInfo:
     th: list = field(default_factory=list)
     unsupported: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    initial_state: object = None
 
 
 # ------------------------------------------------------------------------------------------------
@@ -375,6 +385,233 @@ def _engine_path(starter_path):
     return None
 
 
+_FAIL_CARDS = {
+    'JOHNSON': [_layout('%20lg%20lg%20lg%20lg%20lg', 'D1 D2 D3 D4 D5'),
+                _layout('%20lg%10d%10d%20lg%20lg%10s%10d',
+                        'eps_dot0 Ifail_sh Ifail_so epsf_min Dadv _ Ixfem'),
+                _layout('%10d', 'FAILIP')],
+    'TAB1': [_layout('%10d%10d%20s%20lg%20lg%10s%10d',
+                     'Ifail_sh Ifail_so _ P_thickfail P_thinfail _ Ixfem'),
+             _layout('%20lg%20lg%20lg%20lg%10d', 'Dcrit D n Dadv fct_IDd'),
+             _layout('%10d%20lg%20lg%10d%20lg%20lg',
+                     'table1_ID Xscale1 Xscale2 table2_ID Xscale3 Xscale4'),
+             _layout('%10d%20lg%20lg%20lg%20lg%10d',
+                     'fct_IDel Fscale_el EI_ref Inst_start Fad_exp Ch_i_f'),
+             _layout('%10d%20lg%30s%20lg%20lg', 'fct_IDt FscaleT _ Shear_limit Biax_limit')],
+    # /FAIL/TAB (before 2019): card 1, card 2, N_rate curve cards, size card, temperature card
+    'TAB': [_layout('%10d%10d%10d%10s%20lg%30s%10d',
+                    'Ifail_sh Ifail_so N_rate _ P_thickfail _ Ixfem'),
+            _layout('%20lg%20lg%20lg%20lg', 'Dcrit D n Dadv'),
+            _layout('%10d%20lg%20lg', 'fct_ID Fscale eps_dot'),
+            _layout('%10d%20lg%20lg', 'fct_IDel Fscale_el EI_ref'),
+            _layout('%10d%20lg', 'fct_IDt FscaleT')],
+    'BIQUAD': [_layout('%20lg%20lg%20lg%20lg%20lg', 'c1 c2 c3 c4 c5'),
+               _layout('%20lg%10d%10d%20lg%10s%10d%20lg',
+                       'P_thickfail M_Flag S_Flag Inst_start _ fct_IDel EI_ref'),
+               _layout('%20lg%20lg%20lg%20lg', 'r1 r2 r4 r5'),
+               _layout('%10s%10d%20lg%20lg', '_ ICOUP DCRIT EXP')],
+    'COCKCROFT': [_layout('%20lg%20lg%10d', 'C0 alpha FAILIP')],
+    'FLD': [_layout('%10d%10d%10d%10d%20lg%20lg%10d%10d',
+                    'fct_ID Ifail_sh I_marg fct_IDadv Rani Dadv Istrain Ixfem')]}
+
+
+def _table_curves(deck, tid, functions):
+    r"""Curves ``[(x, y)]`` and abscissae of a ``/TABLE/1`` of order 1 or 2 (or a ``/FUNCT``)
+
+    Order 1: one curve (pairs ``x y``); order 2: one ``/FUNCT`` per value of the second
+    variable, scaled by its ``Fscale``. Returns ``(curves, values)``, ``values`` ``None`` for
+    one curve.
+    """
+    if tid in functions:
+        return [functions[tid]], None
+    from fextorch.radioss import _reals20
+    for parts, lines in unknown_blocks(deck, '/TABLE/1'):
+        if len(parts) > 2 and parts[2].isdigit() and int(parts[2]) == tid:
+            order = int(lines[1].split()[0])
+            if order == 1:
+                v = []
+                for ln in lines[2:]:
+                    v += _reals20(ln)
+                xy = np.array(v, float).reshape(-1, 2)
+                return [(xy[:, 0], xy[:, 1])], None
+            if order == 2:
+                lay = _layout('%10d%10s%20lg%40s%20lg', 'fct_ID _ A _ Fscale')
+                curves, vals = [], []
+                for ln in lines[2:]:
+                    c = _card(ln, lay)
+                    x, y = functions[c['fct_ID']]
+                    curves.append((x, (c['Fscale'] or 1.) * np.asarray(y)))
+                    vals.append(c['A'])
+                return curves, vals
+            raise NotImplementedError('/TABLE/1/%d: order %d' % (tid, order))
+    raise NotImplementedError('table or function %d not found' % tid)
+
+
+def _failure_criterion(kind, lines, deck, functions, issue, mid):
+    r"""Failure criterion of :mod:`fextorch.explicit.failure` from a ``/FAIL/<kind>/<mat_ID>``
+
+    Card layouts of the OpenRadioss ``hm_cfg_files`` (latest version of each keyword). The old
+    ``/FAIL/TAB`` is converted to ``/FAIL/TAB1`` as the starter of release latest-20260615
+    does (its listing for the QA test ``RUPTURE/FAIL_TAB/ELEM_SAMP``): the ``N_rate`` curves
+    become a table of the failure strain against the triaxiality per strain rate, ``Ifail_sh``
+    3 deletes the shell when all its points have failed (``P_thickfail`` 0.999999), ``D`` 1
+    becomes 0.999.
+    """
+    from fextorch.explicit import failure as fl
+    lay = _FAIL_CARDS[kind]
+    c = {}
+    name = '/FAIL/%s/%d' % (kind, mid)
+
+    def need_zero(*keys):
+        for k in keys:
+            if c.get(k):
+                issue('%s: %s = %s not supported' % (name, k, c[k]))
+
+    if kind == 'JOHNSON':
+        for k in range(3):
+            c.update(_card(lines[k] if k < len(lines) else None, lay[k]))
+        need_zero('Dadv', 'Ixfem')
+        return fl.JohnsonCookFailure(c['D1'], c['D2'], c['D3'], c['D4'], eps_dot0=c['eps_dot0'],
+                                     ifail_sh=c['Ifail_sh'], ifail_so=c['Ifail_so'],
+                                     epsf_min=c['epsf_min'], d5=c['D5'])
+    if kind == 'TAB1':
+        for k in range(5):
+            c.update(_card(lines[k] if k < len(lines) else None, lay[k]))
+        need_zero('P_thinfail', 'Ixfem', 'Dadv', 'fct_IDd', 'table2_ID', 'fct_IDt', 'Ch_i_f')
+        curves, rates = _table_curves(deck, c['table1_ID'], functions)
+        size = functions[c['fct_IDel']] if c['fct_IDel'] else None
+        return fl.TabulatedFailure(curves, rates=rates, yscale=c['Xscale1'], rate_scale=c['Xscale2'],
+                                   dcrit=c['Dcrit'], dd=c['D'] or 1., dn=c['n'], ifail_sh=c['Ifail_sh'],
+                                   ifail_so=c['Ifail_so'], p_thick=c['P_thickfail'], size_fn=size,
+                                   size_scale=c['Fscale_el'], el_ref=c['EI_ref'],
+                                   shear_limit=c['Shear_limit'], biax_limit=c['Biax_limit'],
+                                   ecrit=c['Inst_start'], fade_exp=c['Fad_exp'])
+    if kind == 'TAB':
+        c.update(_card(lines[0], lay[0]))
+        c.update(_card(lines[1] if len(lines) > 1 else None, lay[1]))
+        nr = max(1, c['N_rate'])
+        rows = [_card(lines[2 + k], lay[2]) for k in range(nr)]
+        c.update(_card(lines[2 + nr] if len(lines) > 2 + nr else None, lay[3]))
+        c.update(_card(lines[3 + nr] if len(lines) > 3 + nr else None, lay[4]))
+        need_zero('Ixfem', 'Dadv')
+        if c['fct_IDt']:
+            issue.note('%s: temperature function %d not used (no temperature)'
+                       % (name, c['fct_IDt']))
+        curves = [(functions[r['fct_ID']][0], (r['Fscale'] or 1.) * np.asarray(
+            functions[r['fct_ID']][1])) for r in rows]
+        rates = [r['eps_dot'] for r in rows] if nr > 1 else None
+        ish = c['Ifail_sh'] or 1
+        if ish == 3:
+            ish, pt = 2, 1. - 1e-6
+        else:
+            pt = c['P_thickfail']
+        size = functions[c['fct_IDel']] if c['fct_IDel'] else None
+        issue.note('%s converted to /FAIL/TAB1 (as the OpenRadioss starter)' % name)
+        return fl.TabulatedFailure(curves, rates=rates, dcrit=c['Dcrit'], dd=c['D'] or 1., dn=c['n'],
+                                   ifail_sh=ish, ifail_so=c['Ifail_so'], p_thick=pt,
+                                   size_fn=size, size_scale=c['Fscale_el'], el_ref=c['EI_ref'])
+    if kind == 'BIQUAD':
+        c.update(_card(lines[0], lay[0]))
+        c.update(_card(lines[1] if len(lines) > 1 else None, lay[1]))
+        k = 2
+        r = None
+        if c['M_Flag'] == 99:
+            c.update(_card(lines[2], lay[2]))
+            r = (c['r1'], c['r2'], c['r4'], c['r5'])
+            k = 3
+        c.update(_card(lines[k] if len(lines) > k else None, lay[3]))
+        need_zero('Inst_start')
+        reg = functions[c['fct_IDel']] if c['fct_IDel'] else None
+        return fl.BiquadFailure(c['c1'], c['c2'], c['c3'], c['c4'], c['c5'], mflag=c['M_Flag'],
+                                sflag=c['S_Flag'], p_thick=c['P_thickfail'], reg_fn=reg,
+                                el_ref=c['EI_ref'] or 1., r=r, icoup=c['ICOUP'],
+                                dcrit=c['DCRIT'], exp=c['EXP'] or 1.)
+    if kind == 'COCKCROFT':
+        c.update(_card(lines[0], lay[0]))
+        return fl.CockcroftLathamFailure(c['C0'], alpha=c['alpha'] or 1.)
+    if kind == 'FLD':
+        c.update(_card(lines[0], lay[0]))
+        if c['I_marg'] in (2, 3):
+            issue('%s: I_marg = %d' % (name, c['I_marg']))
+        need_zero('fct_IDadv', 'Rani', 'Dadv', 'Ixfem')
+        return fl.FLDFailure(functions[c['fct_ID']], ifail_sh=c['Ifail_sh'],
+                             istrain=c['Istrain'])
+    raise NotImplementedError(name)
+
+
+def _layered_section(prop, pname, part_mat, mat_of, plane, issue):
+    r"""Layered section of a ``/PROP/SH_COMP`` or ``/PROP/SH_SANDW``
+
+    Parameters
+    ----------
+    prop : dict
+        The property as read by :func:`fextorch.radioss.read_starter`.
+    pname : str
+        ``'/PROP/<type>/<id>'`` for the messages.
+    part_mat : int
+        Material of the ``/PART`` (the material of all layers of ``SH_COMP``).
+    mat_of : callable
+        ``mat_of(mat_ID, 'shell') -> (material or Johnson-Cook fields, law)``.
+    plane : callable
+        Turns the Johnson-Cook fields into the plane-stress material of the property.
+    issue : _Issues
+
+    Returns
+    -------
+    section : :class:`fextorch.explicit.composite.LayeredSection`
+    tsum : float
+        Sum of the layer thicknesses (``SH_SANDW``; 0 for ``SH_COMP``).
+
+    Notes
+    -----
+    ``SH_COMP``: ``N`` layers of equal thickness with the angles ``Phi_i`` from the bottom and
+    the part material, one point each (:meth:`~.composite.LayeredSection.sh_comp`).
+    ``SH_SANDW``: one layer per card (angle, thickness, material ``mat_ID``, ``Ipply`` points;
+    ``mat_ID = 0``: the part material), :meth:`~.composite.LayeredSection.sh_sandw`, the layer
+    thicknesses taken as fractions of the shell thickness. The layer materials must be
+    ``/MAT/COMPSH`` (as OpenRadioss requires; its starter rejects other laws). Angles from
+    the projection of ``(Vx, Vy, Vz)`` on the element (``Ip = 0``; a zero vector is the global
+    X axis). Not supported (raise): ``Ip`` other than 0, ``Iskew``, ``Ipos`` (layer offsets
+    ``Z``), ``Iorth = 1``, layer weights ``F_weight`` other than 0 or 1.
+    """
+    from fextorch.explicit.composite import LayeredSection
+    ptyp = prop['type']
+    for k in ('Ip', 'skew_ID', 'Ipos'):
+        if prop.get(k):
+            issue('%s: %s = %d not supported' % (pname, k, prop[k]))
+    if prop.get('Iorth'):
+        issue('%s: Iorth = %d (axes following the isoparametric directions)'
+              % (pname, prop['Iorth']))
+    if int(prop['N']) < 1:
+        raise ValueError('%s: N = %d layers' % (pname, prop['N']))
+    ref = (prop['Vx'], prop['Vy'], prop['Vz'])
+    ptf = prop.get('P_thickfail', 0.)
+    def ply_material(mid):
+        mat, law = mat_of(mid, 'shell')
+        if law != 'COMPSH':
+            # OpenRadioss starter error 334: the layers of a composite property need law 25
+            raise NotImplementedError('%s: layer material %d is /MAT/%s (only /MAT/COMPSH)'
+                                      % (pname, mid, law))
+        return plane(mat)
+
+    if ptyp == 'SH_COMP':
+        return (LayeredSection.sh_comp(prop['Phi'], ply_material(part_mat), ref=ref,
+                                       p_thick_fail=ptf), 0.)
+    cache = {}
+    layers = []
+    for k, ly in enumerate(prop['layers']):
+        mid = ly['mat_ID'] or part_mat
+        if mid not in cache:
+            cache[mid] = ply_material(mid)
+        if ly['F_weight'] not in (0., 1.):
+            issue('%s: layer %d F_weight = %g' % (pname, k + 1, ly['F_weight']))
+        if not ly['thick'] > 0:
+            raise ValueError('%s: layer %d thickness %g' % (pname, k + 1, ly['thick']))
+        layers.append((ly['phi'], ly['thick'], cache[mid], ly['Ipply']))
+    return (LayeredSection.sh_sandw(layers, ref=ref, p_thick_fail=ptf),
+            float(sum(ly['thick'] for ly in prop['layers'])))
+
+
 def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='radioss',
                        n0_points=None, radioss_conventions=True):
     r"""Build a :class:`~fextorch.explicit.model.CrashModel` from an OpenRadioss deck
@@ -415,18 +652,28 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     NotImplementedError
         For keywords and options that are not reproduced (``strict``), among them element
         formulations without a block
-        (``Ishell`` 2, 3, 12; ``Ish3n`` 30, 31; ``Isolid`` other than 1, 24), material laws other
-        than ``ELAST`` and ``PLAS_JOHNS``, failure models, interfaces other than ``TYPE7`` and
-        ``TYPE25``, sensors, moving skews, time windows of imposed motions.
+        (``Ishell`` 2, 3, 12; ``Ish3n`` 30, 31; ``Isolid`` other than 1, 24, and 15 for thick
+        shells; ``/PENTA6``), degenerate ``/SHELL`` elements (a repeated node), material laws
+        other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB`` and ``COMPSH``, ``/FAIL`` options
+        other than ``JOHNSON``, ``TAB1``, ``TAB``, ``BIQUAD``, ``COCKCROFT``, ``FLD``,
+        interfaces other than ``TYPE7`` and ``TYPE25``, sensors, moving skews, time windows of
+        imposed motions.
 
     Notes
     -----
     **Mesh and parts.** ``/NODE``; one element block per ``/PART``: ``/SHELL`` with
-    ``/PROP/SHELL`` (``TYPE1``) ``Ishell`` 1, 4 (:class:`~fextorch.explicit.shell4.Shell4`; a
-    shell with ``n3 = n4`` is a triangle) and 24 (:class:`~fextorch.explicit.shell4.ShellQEPH`),
-    ``/SH3N`` with ``Ish3n`` 1, 2 (:class:`fextorch.explicit.shell3.Shell3`), ``/BRICK`` with
-    ``/PROP/SOLID`` ``Isolid`` 1, 24 (:meth:`fextorch.explicit.hex8r.Hex8R.radioss`); a missing
-    element module raises :class:`NotImplementedError`. Flags left 0 take the value of
+    ``/PROP/SHELL`` (``TYPE1``), ``/PROP/SH_COMP`` (``TYPE10``) or ``/PROP/SH_SANDW``
+    (``TYPE11``; layered sections of ``/MAT/COMPSH`` plies, :func:`_layered_section`) ``Ishell``
+    1, 4 (:class:`~fextorch.explicit.shell4.Shell4`; a ``/SHELL`` with a repeated node is
+    refused: the 4-node blocks are not valid for it) and 24
+    (:class:`~fextorch.explicit.shell4.ShellQEPH`), ``/SH3N`` with ``Ish3n`` 1, 2
+    (:class:`fextorch.explicit.shell3.Shell3`), ``/BRICK`` with ``/PROP/SOLID`` ``Isolid`` 1,
+    24 (:meth:`fextorch.explicit.hex8r.Hex8R.radioss`) or with ``/PROP/TSHELL`` (``TYPE20``)
+    ``Isolid`` 15, also for 0 unless ``/DEF_SOLID`` sets another value
+    (:meth:`fextorch.explicit.tshell.TShell8.radioss`, the Johnson-Cook material with the
+    linearised return mapping); a missing element module raises
+    :class:`NotImplementedError`. Each block carries ``part_id``, ``elem_id`` (the element
+    identifiers in its row order) and ``elem_kind`` (``'SHELL'``, ``'SH3N'``, ``'BRICK'``). Flags left 0 take the value of
     ``/DEF_SHELL`` or ``/DEF_SOLID``, else the default of the OpenRadioss release
     latest-20260615 as printed by its starter (checked with input versions 2019 and 2026):
     ``Ishell`` 1, ``Ish3n`` 2, ``Ithick`` constant thickness, ``Iplas`` radial return
@@ -439,7 +686,21 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     Materials: ``/MAT/ELAST`` (``LAW1``) and ``/MAT/PLAS_JOHNS`` (``LAW2``, both ``Iflag``
     forms, rate term, ``EPS_p_max`` erosion) through
     :mod:`fextorch.explicit.plane_stress` (shells) and :mod:`fextorch.explicit.solid_materials`
-    (bricks); the temperature term is not reproduced (``m != 0`` raises).
+    (bricks); the temperature term is not reproduced (``m != 0`` raises). ``/MAT/PLAS_TAB``
+    (``LAW36``) through :meth:`fextorch.explicit.tabulated.TabulatedJ2PlaneStress.from_radioss`
+    and :meth:`~fextorch.explicit.tabulated.TabulatedJ2Solid.from_radioss`; ``/MAT/COMPSH``
+    (``LAW25``, ``Iflag = 0``) through
+    :meth:`fextorch.explicit.composite.TsaiWuCompSh.from_radioss`, on layered properties only.
+    ``/FAIL/<kind>/<mat_ID>`` wraps the material of the parts that use ``mat_ID`` in
+    :class:`fextorch.explicit.failure.FailureMaterial` (points of the block, ``P_thickfail`` of
+    the property) with the criteria of :func:`_failure_criterion`; ``/FAIL/TAB1`` reads its
+    ``/TABLE/1`` (order 1 or 2) or ``/FUNCT``.
+
+    **Initial state.** ``/INISHE``, ``/INISH3``, ``/INIBRI`` and ``/INISTA`` are read by
+    :func:`fextorch.explicit.initial_state.read_initial_state` and kept in
+    ``model.radioss.initial_state``; the thicknesses and coordinates are applied here (before
+    the contact thicknesses), the stresses, plastic strains and energies by
+    :func:`solver_from_radioss`.
 
     **Kinematics and loads.** ``/BCS`` (fixed dofs, skews that are signed permutations of the
     global axes; conditions on rigid-body slaves are dropped, as OpenRadioss does), ``/INIVEL``
@@ -497,10 +758,17 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     for u in deck.unknown:
         parts = [p.strip() for p in u['keyword'].strip()[1:].split('/')]
         name = parts[0].upper()
+        if name == 'FAIL' and len(parts) > 1 and parts[1].upper() in _FAIL_KINDS:
+            continue            # mapped with the material that carries it
+        if name == 'TABLE':
+            continue            # read where a /FAIL/TAB1 uses it
         if name in ('MAT', 'PROP', 'INTER', 'FAIL', 'INIVEL', 'IMPDISP', 'IMPVEL', 'FUNCT'):
             unknown_names.add('/' + '/'.join(parts[:2]))
-        elif name not in _HARMLESS and not name.startswith('GR') and name != 'SURF':
+        elif (name not in _HARMLESS and name not in _INITIAL_STATE and not name.startswith('GR')
+              and name != 'SURF'):
             unknown_names.add('/' + name)
+    if '/PENTA6' in unknown_names:
+        raise NotImplementedError('/PENTA6: 6-node solids and thick shells not supported')
     for kw in sorted(unknown_names):
         if kw.startswith(('/MAT', '/PROP')):
             continue            # checked when a part uses it
@@ -577,6 +845,22 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 from fextorch.explicit.hex8r import ElasticSolid
                 return ElasticSolid(m['E'], m['nu'], rho), law
             return ElasticPlaneStress(m['E'], m['nu'], rho), law
+        if law == 'COMPSH':
+            if kind != 'shell':
+                raise NotImplementedError('/MAT/COMPSH/%d: only on shells' % mid)
+            if m['Iflag'] != 0:
+                raise NotImplementedError('/MAT/COMPSH/%d: Iflag = %d (CRASURV form)'
+                                          % (mid, m['Iflag']))
+            for k in ('GAMAi', 'GAMAm', 'DAMm'):
+                if m.get(k):
+                    issue('/MAT/COMPSH/%d: %s' % (mid, k))
+            from fextorch.explicit.composite import TsaiWuCompSh
+            f = {k: v for k, v in m.items() if k not in ('law', 'title', 'unit_ID', 'rho_I',
+                                                         'rho_0', 'Iflag', 'E33', 'GAMAi',
+                                                         'GAMAm', 'DAMm', 'Fsmooth')}
+            if not m.get('Fsmooth'):
+                f['Fcut'] = 0.
+            return TsaiWuCompSh.from_radioss(rho, **f), law
         if law == 'PLAS_JOHNS':
             if m.get('m'):
                 issue('/MAT/PLAS_JOHNS/%d: temperature term (m != 0)' % mid)
@@ -590,7 +874,38 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             if m.get('Iflag', 0) == 1:
                 f['a'] = m.get('sig_y', 0.)
             return ('pj', m['E'], m['nu'], rho, f), law
+        if law == 'PLAS_TAB':
+            if m.get('Chard') or m.get('fct_IDp') or m.get('fct_IDE'):
+                raise NotImplementedError('/MAT/PLAS_TAB/%d: Chard, Fct_IDp, Fct_IDE' % mid)
+            f = dict(functions=functions, fct_ids=[int(i) for i in m['fct_ID']],
+                     scales=list(m['Fscale_i']), rates=list(m['eps_dot_i']),
+                     eps_max=m.get('eps_p_max', 0.), fsmooth=m.get('Fsmooth', 0),
+                     fcut=m.get('Fcut', 0.), vp=m.get('VP', 0), time_unit=time_unit)
+            if kind == 'solid':
+                if m.get('eps_t') or m.get('eps_m') or m.get('eps_f'):
+                    raise NotImplementedError('/MAT/PLAS_TAB/%d: tension failure strains on '
+                                              'solids' % mid)
+            else:
+                f.update(eps_t=m.get('eps_t', 0.), eps_m=m.get('eps_m', 0.),
+                         eps_f=m.get('eps_f', 0.))
+            return ('tab', m['E'], m['nu'], rho, f), law
         raise NotImplementedError('/MAT/%s/%d: material law not supported' % (law, mid))
+
+    functions = {fid: (f['x'], f['y']) for fid, f in deck.functs.items()}
+    fail_blocks = {}
+    for parts, lines in unknown_blocks(deck, '/FAIL'):
+        if len(parts) > 2 and parts[1].upper() in _FAIL_KINDS:
+            fail_blocks.setdefault(int(parts[2]), []).append((parts[1].upper(), lines))
+
+    def _with_failure(mat, mid, npts, ptf, what):
+        crits = [_failure_criterion(kind, lines, deck, functions, issue, mid)
+                 for kind, lines in fail_blocks.get(mid, [])]
+        if not crits:
+            return mat
+        if what == 'layered':
+            raise NotImplementedError('/FAIL on /MAT/%d in a layered shell section' % mid)
+        from fextorch.explicit.failure import FailureMaterial
+        return FailureMaterial(mat, crits, npts=npts, p_thick_fail=ptf)
 
     # --- element blocks, one per part ---
     blocks = []
@@ -617,34 +932,74 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         if prop is None:
             raise NotImplementedError('/PART/%d: property %d not supported' % (pid, part['prop_ID']))
         if kind in ('shell', 'sh3n'):
-            if prop['type'] != 'SHELL':
-                raise NotImplementedError('/PART/%d: shells with /PROP/%s' % (pid, prop['type']))
-            mat, law = _mat(part['mat_ID'], 'shell')
-            t = np.where(el['thick'][sel] > 0, el['thick'][sel],
-                         part.get('Thick') or prop['Thick'])
+            ptyp = prop['type']
+            pname = '/PROP/%s/%d' % (ptyp, part['prop_ID'])
+            if ptyp not in ('SHELL', 'SH_COMP', 'SH_SANDW'):
+                raise NotImplementedError('/PART/%d: shells with /PROP/%s' % (pid, ptyp))
+            iplas = prop['Iplas'] or defs.get('Iplas', 0) or 2
+
+            def _plane(mat):
+                if isinstance(mat, tuple):        # /MAT/PLAS_JOHNS, /MAT/PLAS_TAB
+                    k, E, nu, rho, f = mat
+                    rmap = 'radioss' if radioss_conventions and iplas == 1 else 'converged'
+                    if k == 'tab':
+                        from fextorch.explicit.tabulated import TabulatedJ2PlaneStress
+                        return TabulatedJ2PlaneStress.from_radioss(
+                            E, nu, rho, iplas=1 if iplas == 1 else 0, return_map=rmap, **f)
+                    mat = J2JohnsonCookPlaneStress.from_radioss(
+                        E, nu, rho, iplas=1 if iplas == 1 else 0, return_map=rmap, **f)
+                return mat
+
+            tprop = part.get('Thick') or prop['Thick']
+            if ptyp == 'SHELL':
+                mat, law = _mat(part['mat_ID'], 'shell')
+                if law == 'COMPSH':
+                    raise NotImplementedError('/PART/%d: /MAT/COMPSH needs an orthotropic '
+                                              'property (/PROP/SH_COMP, /PROP/SH_SANDW)' % pid)
+                N = int(prop['N'])
+                if N == 0:
+                    N = n0_points or (3 if law == 'PLAS_JOHNS' else 5)
+                    issue.note('/PROP/SHELL/%d: N = 0 (global integration) replaced by %d points'
+                               % (part['prop_ID'], N))
+                mat = _with_failure(_plane(mat), part['mat_ID'], N,
+                                    prop.get('P_thickfail', 0.), 'shell')
+                orth = False
+            else:
+                mat, tsum = _layered_section(prop, pname, part['mat_ID'], _mat, _plane, issue)
+                for mid in {part['mat_ID']} | {ly['mat_ID'] for ly in prop.get('layers', [])}:
+                    _with_failure(None, mid, 0, 0., 'layered')
+                law, N = 'layered', mat.N
+                orth = any(type(p.material).__name__ == 'TsaiWuCompSh' for p in mat.plies)
+                if ptyp == 'SH_SANDW' and abs(tprop - tsum) > 1e-6 * tsum:
+                    # OpenRadioss uses the layer thicknesses as fractions of Thick (rerun of
+                    # a laminate with Thick twice their sum: the response of the doubled
+                    # thickness); a zero Thick is a starter error there (495)
+                    issue.note('%s: Thick %g, sum of the layer thicknesses %g: the layers are '
+                               'scaled to Thick (as OpenRadioss)' % (pname, tprop, tsum))
+            t = np.where(el['thick'][sel] > 0, el['thick'][sel], tprop)
             if not np.all(t > 0):
                 raise ValueError('/PART/%d: shell thickness 0' % pid)
-            N = int(prop['N'])
-            if N == 0:
-                N = n0_points or (3 if law == 'PLAS_JOHNS' else 5)
-                issue.note('/PROP/SHELL/%d: N = 0 (global integration) replaced by %d points'
-                           % (part['prop_ID'], N))
             ithick = (prop['Ithick'] or defs.get('Ithick', 0)) == 1
-            iplas = prop['Iplas'] or defs.get('Iplas', 0) or 2
-            if isinstance(mat, tuple):
-                _, E, nu, rho, f = mat
-                rmap = 'radioss' if radioss_conventions and iplas == 1 else 'converged'
-                mat = J2JohnsonCookPlaneStress.from_radioss(E, nu, rho, iplas=1 if iplas == 1 else 0,
-                                                            return_map=rmap, **f)
             ashear = prop['Ashear'] or 5. / 6.
             if prop.get('Idrill', 0) or defs.get('Idrill', 0):
-                issue('/PROP/SHELL/%d: drilling stiffness Idrill' % part['prop_ID'])
-            if prop.get('Dm', 0):
-                issue('/PROP/SHELL/%d: membrane damping dm' % part['prop_ID'])
+                issue('%s: drilling stiffness Idrill' % pname)
+            if orth and not prop.get('Dm', 0):
+                issue.note('%s: Dm = 0 selects a default membrane damping of OpenRadioss for '
+                           'orthotropic laws, not modelled (set Dm to 1e-20 in the deck to '
+                           'switch it off there)' % pname)
+            if prop.get('Dm', 0) > 1e-12:
+                issue('%s: membrane damping dm' % pname)
             ism = prop.get('Ismstr', 0) or defs.get('Ismstr', 0)
             if ism in (1, 3, 11):
-                issue('/PROP/SHELL/%d: small-strain formulation Ismstr = %d' % (part['prop_ID'], ism))
+                issue('%s: small-strain formulation Ismstr = %d' % (pname, ism))
             if kind == 'shell':
+                # a /SHELL with a repeated node (triangle written as a quadrilateral, n3 = n4) is
+                # not a valid element of the 4-node blocks: the free element gains energy at its
+                # own stable time step and its current time step is meaningless
+                ndeg = int(sum(len(set(c)) < 4 for c in conn.tolist()))
+                if ndeg:
+                    issue('/PART/%d: %d degenerate /SHELL elements (repeated node); write them as '
+                          '/SH3N' % (pid, ndeg))
                 ish = prop['Ishell'] or defs.get('Ishell', 0) or 1
                 if ish in (1, 4):
                     blk = _sh4.Shell4(conn, t, mat, N=N, ishell=ish, hm=prop['Hm'] or 0.01,
@@ -660,7 +1015,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     blk = Q(conn, t, mat, N=N, dn=prop['Dn'] or 0.015, shear_factor=ashear,
                             ithick=ithick)
                 else:
-                    raise NotImplementedError('/PROP/SHELL/%d: Ishell = %d' % (part['prop_ID'], ish))
+                    raise NotImplementedError('%s: Ishell = %d' % (pname, ish))
                 segs = conn
             else:
                 ish3n = prop['Ish3n'] or defs.get('Ish3n', 0) or 2
@@ -669,31 +1024,63 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 except ImportError:
                     raise NotImplementedError('/SH3N: 3-node shell block not available yet')
                 if ish3n not in (1, 2):
-                    raise NotImplementedError('/PROP/SHELL/%d: Ish3n = %d' % (part['prop_ID'], ish3n))
+                    raise NotImplementedError('%s: Ish3n = %d' % (pname, ish3n))
                 blk = Shell3(conn, t, mat, N=N, ish3n=ish3n, shear_factor=ashear, ithick=ithick)
                 segs = conn[:, [0, 1, 2, 2]]
             rot[np.unique(conn)] = True
             ctx['shell_segs'][pid] = (segs, t.astype(float), mat.E * t, blk, np.arange(len(sel)))
             ctx['shell_eid'][pid] = el['id'][sel]
         else:
-            if prop['type'] != 'SOLID':
+            if prop['type'] not in ('SOLID', 'TSHELL'):
                 raise NotImplementedError('/PART/%d: bricks with /PROP/%s' % (pid, prop['type']))
-            try:
-                from fextorch.explicit.hex8r import Hex8R
-            except ImportError:
-                raise NotImplementedError('/BRICK: brick block not available yet')
+            tshell = prop['type'] == 'TSHELL'
             mat, law = _mat(part['mat_ID'], 'solid')
             if isinstance(mat, tuple):
-                from fextorch.explicit.solid_materials import J2JohnsonCookSolid
-                _, E, nu, rho, f = mat
-                mat = J2JohnsonCookSolid.from_radioss(E, nu, rho, **f)
-            isolid = prop['Isolid'] or defsol.get('Isolid', 0) or 1
-            if isolid not in (1, 24):
-                raise NotImplementedError('/PROP/SOLID/%d: Isolid = %d' % (part['prop_ID'], isolid))
-            blk = Hex8R.radioss(conn, mat, isolid=isolid, h=prop['h'] or 0.1, dn=prop['dn'] or 0.1,
-                                icpre=prop['Icpre'] or defsol.get('Icpre', 0), qa=prop['qa'] or 1.1,
-                                qb=prop['qb'] or 0.05,
-                                iframe=prop['Iframe'] or defsol.get('Iframe', 0) or 1)
+                k, E, nu, rho, f = mat
+                if k == 'tab':
+                    # the return mapping of the verification of law 36 against OpenRadioss
+                    from fextorch.explicit.tabulated import TabulatedJ2Solid
+                    mat = TabulatedJ2Solid.from_radioss(E, nu, rho, return_mapping='linearised',
+                                                        **f)
+                else:
+                    from fextorch.explicit.solid_materials import J2JohnsonCookSolid
+                    if tshell:     # the return mapping of TShell8's verification
+                        f['return_mapping'] = 'linearised'
+                    mat = J2JohnsonCookSolid.from_radioss(E, nu, rho, **f)
+            if tshell:
+                npts = int(prop['Inpts']) or 2
+                npts = 2 if law == 'ELAST' and npts != 1 else npts
+            else:
+                npts = 1
+            mat = _with_failure(mat, part['mat_ID'], npts, 0., 'solid')
+            if tshell:
+                # /PROP/TSHELL: Isolid 0 -> 15 (HSEPH) unless /DEF_SOLID sets it
+                isolid = prop['Isolid'] or defsol.get('Isolid', 0) or 15
+                if isolid != 15:
+                    raise NotImplementedError('/PROP/TSHELL/%d: Isolid = %d (only 15)'
+                                              % (part['prop_ID'], isolid))
+                for k in ('Icstr', 'Iint'):
+                    if prop.get(k):
+                        issue('/PROP/TSHELL/%d: %s = %d' % (part['prop_ID'], k, prop[k]))
+                if prop.get('Ismstr') in (1, 3, 11):
+                    issue('/PROP/TSHELL/%d: small-strain formulation Ismstr = %d'
+                          % (part['prop_ID'], prop['Ismstr']))
+                from fextorch.explicit.tshell import TShell8
+                blk = TShell8.radioss(conn, mat, inpts=npts, dn=prop['dn'], qa=prop['qa'],
+                                      qb=prop['qb'], elastic=law == 'ELAST')
+            else:
+                try:
+                    from fextorch.explicit.hex8r import Hex8R
+                except ImportError:
+                    raise NotImplementedError('/BRICK: brick block not available yet')
+                isolid = prop['Isolid'] or defsol.get('Isolid', 0) or 1
+                if isolid not in (1, 24):
+                    raise NotImplementedError('/PROP/SOLID/%d: Isolid = %d' % (part['prop_ID'], isolid))
+                blk = Hex8R.radioss(conn, mat, isolid=isolid, h=prop['h'] or 0.1,
+                                    dn=prop['dn'] or 0.1,
+                                    icpre=prop['Icpre'] or defsol.get('Icpre', 0),
+                                    qa=prop['qa'] or 1.1, qb=prop['qb'] or 0.05,
+                                    iframe=prop['Iframe'] or defsol.get('Iframe', 0) or 1)
             faces = conn[:, _HEX_FACES].reshape(-1, 4)
             key = np.sort(faces, 1)
             _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
@@ -706,9 +1093,37 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             vol = _hex_volume(xe)
             K = mat.E / (3. * (1. - 2. * mat.nu))
             ctx['brick_faces'][pid] = (fx, np.zeros(len(fx)), K * area ** 2 / vol[eidx], blk, eidx)
+        if hasattr(blk, '_pass_epsd'):          # from the final material (failure wrapper)
+            from fextorch.explicit.shell4 import _accepts
+            blk._pass_epsd = _accepts(blk.material.update, 'epsd')
+            blk._pass_charlen = _accepts(blk.material.update, 'charlen')
         blk.part_id = pid
+        blk.elem_id = el['id'][sel]
+        blk.elem_kind = {'shell': 'SHELL', 'sh3n': 'SH3N', 'brick': 'BRICK'}[kind]
         info.parts[pid] = blk
         blocks.append(blk)
+
+    # --- initial state: thicknesses and coordinates (before the contact thicknesses) ---
+    if any(u['keyword'].strip().upper().split('/')[1:2][0] in _INITIAL_STATE
+           for u in deck.unknown):
+        from types import SimpleNamespace
+        from fextorch.explicit.initial_state import apply_to_model, read_initial_state
+        state = read_initial_state(deck)
+        holder = SimpleNamespace(blocks=blocks, radioss=info, X0=X)
+        nth = apply_to_model(holder, state)
+        X = np.asarray(holder.X0, float)
+        info.initial_state = state
+        for k in ('shell_segs', 'brick_faces'):
+            for pid, (sg, t, kk, blk, e) in list(ctx[k].items()):
+                if k == 'shell_segs':
+                    tn = np.asarray(blk.t0, float)[e]
+                    ctx[k][pid] = (sg, tn, kk * tn / t, blk, e)
+        if state.notes:
+            for n in state.notes:
+                issue.note('initial state: %s' % n)
+        issue.note('initial state: %d thicknesses%s applied to the model; stresses, plastic '
+                   'strains and energies are applied to the solver by apply_to_solver'
+                   % (nth, ', %d nodal coordinates' % len(state.nodes) if state.nodes else ''))
 
     # --- rigid bodies ---
     rigid = []
@@ -925,6 +1340,32 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                        dt_min_target=dt_min_target, ams=ams)
     model.radioss = info
     return model
+
+
+def solver_from_radioss(model, **kw):
+    r"""Solver of a model built from a deck, with the initial state of the deck applied
+
+    Parameters
+    ----------
+    model : CrashModel
+        Built by :func:`model_from_radioss`.
+    **kw
+        Passed to :class:`~fextorch.explicit.solver.CrashSolver` (``device``, ...).
+
+    Returns
+    -------
+    CrashSolver
+        With the stresses, plastic strains and energies of ``model.radioss.initial_state``
+        applied (:func:`fextorch.explicit.initial_state.apply_to_solver`, which also recomputes
+        the initial accelerations); without an initial state, the plain solver.
+    """
+    from fextorch.explicit.solver import CrashSolver
+    s = CrashSolver(model, **kw)
+    st = getattr(getattr(model, 'radioss', None), 'initial_state', None)
+    if st is not None:
+        from fextorch.explicit.initial_state import apply_to_solver
+        apply_to_solver(s, st)
+    return s
 
 
 def _dt_ams(d):

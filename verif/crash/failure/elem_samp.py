@@ -6,11 +6,11 @@ OpenRadioss starter of latest-20260615 to ``/FAIL/TAB1``: table of failure strai
 triaxiality at 1e-5 and 0.5 /ms, scales 0.5 and 1, Dcrit 1.1, n 1, element-size function
 1, ``P_thickfail`` 0.999999, values read from the starter listing ``1ELEM_SAMP_0000.out``).
 
-``fextorch.explicit.from_radioss`` does not read ``/MAT/PLAS_TAB`` or ``/FAIL``: the model is
-built from a copy of the deck with the material replaced by a placeholder ``/MAT/PLAS_JOHNS``
-and without the failure card, and the block material is then replaced by
+The model is built from the deck by :func:`fextorch.explicit.from_radioss.model_from_radioss`,
+which maps ``/MAT/PLAS_TAB`` and the ``/FAIL/TAB`` card to
 :class:`~fextorch.explicit.failure.FailureMaterial` around
-:class:`~fextorch.explicit.tabulated.TabulatedJ2PlaneStress` (the mapping the builder needs).
+:class:`~fextorch.explicit.tabulated.TabulatedJ2PlaneStress` (the same material as
+:func:`material`, which is kept for ``--ifail-sh 1``).
 The time histories are written in the ``th_to_csv`` layout by ``verif/crash/run_rad.py`` and
 compared with the OpenRadioss run in ``runs/elem_samp`` (see ``runs/elem_samp/or.pbs``).
 
@@ -125,18 +125,16 @@ def main():
     ap.add_argument('--t-end', type=float, default=None)
     a = ap.parse_args()
     src = os.path.join(RUN, NAME + '_0000.rad')
-    twin = os.path.join(RUN, 'twin', NAME + '_0000.rad')
-    os.makedirs(os.path.dirname(twin), exist_ok=True)
-    twin_deck(src, twin)
     eng = os.path.join(RUN, NAME + '_0001.rad')
-    model = model_from_radioss(twin, eng, strict=False)
-    F = functions(open(src).read())
-    for blk in model.radioss.parts.values():
-        blk.material = material(F, a.ifail_sh)
-        blk._pass_epsd = _accepts(blk.material.update, 'epsd')
-        blk._pass_charlen = _accepts(blk.material.update, 'charlen')
-        if hasattr(blk, '_plastic_factors'):
-            pass  # ShellQEPH._plastic_factors handles tabulated hardening itself (shell4.py)
+    # the builder maps /MAT/PLAS_TAB and /FAIL/TAB (converted to TAB1 as the starter does:
+    # Ifail_sh 3 -> all points, the material of :func:`material` with ifail_sh 2)
+    model = model_from_radioss(src, eng, strict=False)
+    if a.ifail_sh != 2:
+        F = functions(open(src).read())
+        for blk in model.radioss.parts.values():
+            blk.material = material(F, a.ifail_sh)
+            blk._pass_epsd = _accepts(blk.material.update, 'epsd')
+            blk._pass_charlen = _accepts(blk.material.update, 'charlen')
     tfail = {}
 
     def watch(blk, pid):
@@ -151,7 +149,7 @@ def main():
     for pid, blk in model.radioss.parts.items():
         watch(blk, pid)
     out = os.path.join(RUN, 'fextorch_T01.csv')
-    head, rows, s = run_rad.run(twin, eng, out=out, model=model, t_end=a.t_end)
+    head, rows, s = run_rad.run(src, eng, out=out, model=model, t_end=a.t_end)
     for (pid, e), t in sorted(tfail.items(), key=lambda x: x[1]):
         print('part %d element %d: first failed point (element factor < 1) at t = %.4f' % (pid, e, t))
     orc = os.path.join(RUN, NAME + 'T01.csv')
