@@ -1,0 +1,244 @@
+Elements of the general solver
+==============================
+
+Every element type is an *element block*: one object that holds the
+connectivity, the section data, the material and the state of a group of
+elements, and that implements the interface the solver calls
+(:doc:`explicit_overview`): ``setup(solver)``, ``masses()`` for the lumped
+mass and rotary inertia, ``stable_dt()`` (and, for the shells,
+``stable_dt_current(solver)`` on the current geometry), ``forces(solver,
+dt)``, which updates the state from the half-step velocities and adds the
+nodal forces and moments, and the cumulative energies ``eint`` (internal,
+including hourglass) and ``ehg`` (hourglass) per element. Eroded elements
+are flagged in ``active``; they give no force and their state is frozen.
+
+The formulations are written out, with their sources, in the Notes of each
+class; this chapter places them side by side.
+
+
+Shells with one in-plane point
+------------------------------
+
+The workhorse of crash analysis is the four-node shell with one integration
+point in its plane and ``N`` points through the thickness. Its kinematics
+are corotational: at every increment an element frame is built on the
+current nodes, the velocities and angular velocities are expressed in it and
+the stresses are stored in it, so that rigid rotations produce no strain.
+Membrane strain rates, curvature rates and transverse shear rates come from
+the shape-function derivatives at the centre (Belytschko, Lin and Tsay,
+1984), and the material is integrated at the points through the thickness
+in plane stress (:doc:`explicit_materials`). One point in the plane leaves
+the hourglass modes of the bilinear quadrilateral without stiffness, and the
+blocks differ in how they control them:
+
+* :class:`~fextorch.explicit.shell4.Shell4`, the OpenRadioss ``Ishell`` 1
+  and 4: hourglass forces from the hourglass velocities in the manner of
+  Belytschko and Tsay (1983), a viscous-elastic perturbation; ``Ishell 4``
+  adds the warping correction of the mode shapes. Cheap and robust; the
+  result depends on the hourglass coefficients, and the hourglass energy has
+  to be checked.
+* :class:`~fextorch.explicit.shell4.ShellQEPH`, ``Ishell 24`` (QEPH): the
+  physical stabilisation of Zeng and Combescure (1998) with the
+  assumed-strain projection of Belytschko and Leviathan (1994): the
+  hourglass forces follow from the elastic (and elasto-plastic, scaled at
+  yield) response of the mode, so the element bends and warps correctly
+  with one point and the coefficients are not tuning parameters. The
+  default for crash and crush of thin walls; it is the element of the
+  crash-tube studies that motivated this solver.
+
+The increment of a rigid rotation computed on the end configuration carries
+a spurious strain of the order of the square of the rotation increment; the
+``rotation_correction`` option of :class:`~fextorch.explicit.shell4.Shell4`
+removes it exactly (``'full'``, the incremental Almansi strain) or as
+OpenRadioss does (``'radioss'``), see :ref:`explicit-conventions`.
+
+:class:`~fextorch.explicit.shell3.Shell3` is the three-node C0 triangle of
+``/SH3N`` (``Ish3n`` 1, and 2 with the large-rotation correction): constant
+membrane strain and curvature, the transverse shear of the linked
+interpolation of Tessler and Hughes (1985). Use it only where triangles
+cannot be avoided (mesh transitions, triggers): its constant-curvature
+bending is stiff. Its time step is limited by the element's own highest
+frequency for slender triangles.
+
+
+Fully integrated shell
+----------------------
+
+:class:`~fextorch.explicit.shell4fi.Shell4FI` is the OpenRadioss
+``Ishell 12`` (QBAT) as the Radioss Theory Manual describes it: a
+degenerated shell with two by two Gauss points, the assumed transverse
+shear strains of Dvorkin and Bathe (1984), a constant in-plane shear strain
+(against the parasitic shear of in-plane bending) and corotational axes at
+the Gauss points. It has no hourglass modes. It evaluates the material at
+four points per layer instead of one and needs no hourglass check, so it suits
+buckling-sensitive walls whose collapse load would otherwise depend on the
+hourglass control, and coarse meshes in bending.
+
+
+Solid-shell
+-----------
+
+:class:`~fextorch.explicit.tshell.TShell8` is an eight-node thick shell with
+translational degrees of freedom only, the counterpart of ``/PROP/TSHELL``
+with ``Isolid 15`` (HSEPH): one point in the plane and ``N`` Gauss points
+through the thickness on the element axis, the assumed strain field of
+Belytschko and Bindeman (1993) against shear and thickness (Poisson)
+locking, physical stabilisation of the modes that the points do not see,
+and a three-dimensional material at the points. The thickness direction is
+that of the connectivity, from the face of nodes 1-4 to that of nodes 5-8.
+Use it for thick walls (3D-printed walls, sandwich skins meshed with
+solids) or where contact on both faces and through-thickness stresses are
+needed; in the thin limit it does not lock (checked from `L/t = 10` to
+1000) and in the thick limit it is the one-point hexahedron. Its
+stabilisation is not scaled as in OpenRadioss, whose factors exist only in
+its source (:ref:`explicit-not-supported`).
+
+
+One-point hexahedron
+--------------------
+
+:class:`~fextorch.explicit.hex8r.Hex8R` is the eight-node hexahedron with
+the uniform strain of Flanagan and Belytschko (1981): the mean gradient
+vectors integrated exactly, one stress point, the orthogonal hourglass
+vectors of the same paper, and three hourglass controls: viscous
+(OpenRadioss ``Isolid 1``), stiffness, and the physical stabilisation of
+Belytschko and Bindeman (1993) as described for the HEPH element
+(``Isolid 24``). The stress update is corotational (Green-Naghdi rotation of
+the centre deformation gradient) or Jaumann (Hughes-Winget increment), the
+bulk viscosity has the OpenRadioss or the Abaqus form. It is the solid of
+foam and honeycomb cores, impactors and fillers; with the Jaumann update and
+the Abaqus bulk viscosity it is the Abaqus C3D8R. The node numbering is
+that of C3D8R and ``/BRICK``. For bending-dominated solids prefer the
+physical stabilisation, or the fully integrated C3D8 of the coupon solver.
+:class:`~fextorch.explicit.foam.Hex8RAxes` is the same block handing its
+element frames to an orthotropic material.
+
+
+Cohesive elements
+-----------------
+
+:class:`~fextorch.explicit.cohesive.Cohesive8` is an eight-node cohesive
+element of zero or finite thickness with two by two points and the bilinear
+mixed-mode traction-separation law
+:class:`~fextorch.explicit.cohesive.BilinearTractionSeparation`: quadratic
+nominal-stress initiation, linear softening and the mixed-mode fracture
+energy of Benzeggagh and Kenane (1996) or the power law, with the final
+separation made energy-consistent for mixed mode. It corresponds to the
+OpenRadioss cohesive brick (``/PROP/CONNECT`` with ``/MAT/LAW117``) and to
+the Abaqus COH3D8 with QUADS initiation and BK energy evolution. Use it for
+adhesive joints and delamination between layered shells or solid layers;
+its time step comes from a Gershgorin bound of the element stiffness, so
+very stiff penalties shorten the increment.
+
+
+Beams, springs and joints
+-------------------------
+
+* :class:`~fextorch.explicit.beam.Beam`: two-node resultant beam
+  (``/PROP/BEAM`` type 3), corotational in the manner of Belytschko, Schwer
+  and Klein (1977), Timoshenko shear, elastic or Johnson-Cook plasticity in
+  the force and moment resultants (global plasticity). For frames,
+  stiffeners and reduced models.
+* :class:`~fextorch.explicit.spring.Spring4` (``/PROP/SPRING``, axial) and
+  :class:`~fextorch.explicit.spring.Spring13` (``/PROP/SPR_BEAM``, six
+  uncoupled laws in a corotational frame), each degree of freedom with a
+  :class:`~fextorch.explicit.spring.SpringLaw`: linear, or a curve with the
+  OpenRadioss hardening flags, rate factors and failure. For connectors,
+  bolts and lumped devices.
+* :class:`~fextorch.explicit.joints.KJoint2` (``/PROP/KJOINT2``): penalty
+  joints between two nodes, usually of two rigid bodies: spherical,
+  revolute, cylindrical, planar, translational, Oldham, fixed and free
+  (the universal joint is not implemented).
+
+All three are element blocks, so the rigid bodies that own their nodes
+collect their forces like any other element force.
+
+
+Choosing an element
+-------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 35 35
+
+    * - Situation
+      - Element
+      - Remarks
+    * - thin metal walls in crush (tubes, crash boxes)
+      - :class:`~fextorch.explicit.shell4.ShellQEPH`, ``N = 5``
+      - one-to-one with OpenRadioss ``Ishell 24``; check ``ALLHG``
+    * - decks written for ``Ishell`` 1 or 4
+      - :class:`~fextorch.explicit.shell4.Shell4`
+      - same hourglass control as the deck
+    * - buckling-sensitive walls, coarse meshes in bending
+      - :class:`~fextorch.explicit.shell4fi.Shell4FI`
+      - no hourglass modes, four points per layer
+    * - mesh transitions, triggers
+      - :class:`~fextorch.explicit.shell3.Shell3`
+      - stiff in bending; keep few
+    * - laminated walls
+      - any shell above with a
+        :class:`~fextorch.explicit.composite.LayeredSection`
+      - ply angles, ply materials, see :doc:`explicit_materials`
+    * - thick walls, through-thickness stress
+      - :class:`~fextorch.explicit.tshell.TShell8`
+      - translations only; ``N`` points through the thickness
+    * - cores, fillers, impactors
+      - :class:`~fextorch.explicit.hex8r.Hex8R`
+      - physical stabilisation for bending
+    * - adhesive joints, delamination
+      - :class:`~fextorch.explicit.cohesive.Cohesive8`
+      - fracture energies in force per length
+    * - connectors, frames, mechanisms
+      - :class:`~fextorch.explicit.beam.Beam`,
+        :class:`~fextorch.explicit.spring.Spring13`,
+        :class:`~fextorch.explicit.joints.KJoint2`
+      - rigid bodies collect their forces
+
+The element time steps follow those of the corresponding OpenRadioss
+elements, checked against its runs for the shells and the hexahedron, so a
+deck read from OpenRadioss runs with nearly the same increment.
+
+
+References
+----------
+
+- Belytschko, T., Lin, J. I. and Tsay, C.-S. (1984). Explicit algorithms
+  for the nonlinear dynamics of shells. Computer Methods in Applied
+  Mechanics and Engineering, 42(2), 225-251.
+  https://doi.org/10.1016/0045-7825(84)90026-4
+- Belytschko, T. and Tsay, C.-S. (1983). A stabilization procedure for the
+  quadrilateral plate element with one-point quadrature. International
+  Journal for Numerical Methods in Engineering, 19(3), 405-419.
+  https://doi.org/10.1002/nme.1620190308
+- Zeng, Q. and Combescure, A. (1998). A new one-point quadrature, general
+  non-linear quadrilateral shell element with physical stabilization.
+  International Journal for Numerical Methods in Engineering, 42(7),
+  1307-1338.
+- Belytschko, T. and Leviathan, I. (1994). Physical stabilization of the
+  4-node shell element with one point quadrature. Computer Methods in
+  Applied Mechanics and Engineering, 113(3-4), 321-350.
+  https://doi.org/10.1016/0045-7825(94)90052-3
+- Tessler, A. and Hughes, T. J. R. (1985). A three-node Mindlin plate
+  element with improved transverse shear. Computer Methods in Applied
+  Mechanics and Engineering, 50(1), 71-101.
+  https://doi.org/10.1016/0045-7825(85)90114-8
+- Dvorkin, E. N. and Bathe, K.-J. (1984). A continuum mechanics based
+  four-node shell element for general non-linear analysis. Engineering
+  Computations, 1(1), 77-88. https://doi.org/10.1108/eb023562
+- Flanagan, D. P. and Belytschko, T. (1981). A uniform strain hexahedron and
+  quadrilateral with orthogonal hourglass control. International Journal
+  for Numerical Methods in Engineering, 17(5), 679-706.
+  https://doi.org/10.1002/nme.1620170504
+- Belytschko, T. and Bindeman, L. P. (1993). Assumed strain stabilization of
+  the eight node hexahedral element. Computer Methods in Applied Mechanics
+  and Engineering, 105(2), 225-260.
+  https://doi.org/10.1016/0045-7825(93)90124-G
+- Benzeggagh, M. L. and Kenane, M. (1996). Measurement of mixed-mode
+  delamination fracture toughness of unidirectional glass/epoxy composites
+  with mixed-mode bending apparatus. Composites Science and Technology,
+  56(4), 439-449. https://doi.org/10.1016/0266-3538(96)00005-x
+- Belytschko, T., Schwer, L. and Klein, M. J. (1977). Large displacement,
+  transient analysis of space frames. International Journal for Numerical
+  Methods in Engineering, 11(1), 65-84.
+  https://doi.org/10.1002/nme.1620110108

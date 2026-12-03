@@ -43,9 +43,13 @@ The coupons of :doc:`verification`, the whole step including damage:
       - 2.49 ms
       - 32
 
-The run of UNC became non-finite at 87 % of its step (:doc:`verification`)
-and continued to the end with non-finite values, so its time is not that of
-a valid analysis. The solver ran with a smaller increment than its UNC run
+The run of UNC in this table became non-finite at 87 % of its step and
+continued to the end with non-finite values, so its time is not that of a
+valid analysis. The runs repeated with the deletion of inverted elements
+(:doc:`verification`) took 856 s (OHC) and 919 s (NC) on a full A100 80GB,
+the same as before: the check costs nothing measurable. The valid UNC run
+took 1594 s on a MIG slice (one seventh) of an A100, 14.5 times faster than
+Abaqus/Explicit on 8 threads. The solver ran with a smaller increment than its UNC run
 on the two other coupons, hence their larger number of increments; Abaqus
 chooses its own increment, so the ratio compares the analyses, not the
 cost of one increment.

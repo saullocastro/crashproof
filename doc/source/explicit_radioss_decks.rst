@@ -1,0 +1,192 @@
+Reading OpenRadioss decks
+=========================
+
+The general solver was written to run the models of OpenRadioss, an open
+source explicit code widely used for crash, and to compare its results with
+that code time history by time history. A model is therefore usually built
+from an OpenRadioss deck: a starter deck ``NAME_0000.rad`` (mesh, parts,
+properties, materials, constraints, interfaces) and an engine deck
+``NAME_0001.rad`` (end time, time-step control, output).
+
+
+Two layers: reader and builder
+------------------------------
+
+:func:`fextorch.radioss.read_starter` reads a starter deck in block format
+into a :class:`~fextorch.radioss.RadiossDeck`: numpy arrays for nodes and
+elements, dictionaries for the other keywords, with the card fields stored
+under the names of the Reference Guide, in the units of the deck. The field
+layouts are those of the keyword configuration files of the OpenRadioss
+release used for the verification (``latest-20260615``). Keywords that the
+reader does not parse are kept as text and reported with one
+:class:`~fextorch.radioss.RadiossWarning` per keyword name, so nothing is
+dropped silently; modules that need such a keyword parse its text block
+themselves. :func:`fextorch.radioss.read_engine` reads an engine deck. The
+reader parses all 81 starter decks of the public OpenRadioss QA tests.
+
+:func:`~fextorch.explicit.from_radioss.model_from_radioss` turns the deck
+into a :class:`~fextorch.explicit.model.CrashModel`: one element block per
+``/PART``, the materials, failure models, rigid bodies, boundary conditions,
+initial velocities, imposed motions with their functions, loads, gravity,
+added masses, rigid walls, contact interfaces, initial state, mass scaling
+and the engine settings. Its Notes are the authoritative list of what is
+mapped and how. The model keeps what it needs to write OpenRadioss-like time
+histories in ``model.radioss``
+(:class:`~fextorch.explicit.from_radioss.RadiossInfo`): the deck, the block
+of each part, the rigid bodies, walls and interfaces by identifier, the
+``/TH`` requests and the notes on approximations made.
+:func:`~fextorch.explicit.from_radioss.solver_from_radioss` builds the
+solver and applies the initial state of the deck.
+
+A typical run::
+
+    from fextorch.explicit.from_radioss import model_from_radioss, solver_from_radioss
+
+    model = model_from_radioss('BOX_0000.rad')          # engine deck BOX_0001.rad found next to it
+    solver = solver_from_radioss(model, device='cuda')
+    solver.run()
+    print(solver.E)
+
+Several modules also read their own keywords from a deck, for models built
+partly by hand: :func:`~fextorch.explicit.rwall.rwalls_from_deck`,
+:func:`~fextorch.explicit.rwall_shapes.rwalls_shapes_from_deck`,
+:func:`~fextorch.explicit.spring.springs_from_deck`,
+:func:`~fextorch.explicit.pressure.ploads_from_deck`,
+:func:`~fextorch.explicit.damping.damping_from_radioss`,
+:func:`~fextorch.explicit.sections.sections_from_radioss`,
+:func:`~fextorch.explicit.contact_extra.read_type11_card`,
+:func:`~fextorch.explicit.contact_extra.read_type24_card`,
+:func:`~fextorch.explicit.admas.admas_to_added_mass` and
+:func:`~fextorch.explicit.initial_state.read_initial_state`.
+
+
+Strict mode and defaults
+------------------------
+
+By default (``strict=True``) any keyword or option that would change the
+mechanics and is not reproduced raises :class:`NotImplementedError`: an
+element formulation without a block, a material law or failure model not
+listed, a sensor on a load, a moving skew, a time window of an imposed
+motion. With ``strict=False`` they are reported as warnings and listed in
+``model.radioss.unsupported``; the run is then a different model, and the
+list says how.
+
+Flags left at 0 in a deck take the value of ``/DEF_SHELL`` or
+``/DEF_SOLID``, else the default that the OpenRadioss starter of the
+verification release prints for them (e.g. ``Ishell 1``, ``Ish3n 2``,
+constant thickness, radial return for ``Iplas``, the default hourglass
+coefficients). Shells with ``N = 0`` (resultant, "global" plasticity) are
+integrated with points through the thickness instead, 3 for
+``/MAT/PLAS_JOHNS`` (what the OpenRadioss starter itself switches to) and 5
+for elastic parts; the model notes record it.
+
+
+.. _explicit-conventions:
+
+Conventions reproduced as options
+---------------------------------
+
+Some results of OpenRadioss depend on algorithmic choices that the
+documentation does not describe and that were identified by comparing runs
+and, where needed, by reading its source. They are reproduced so that a
+comparison can be one to one, and most are options, so that the solver's
+own, cleaner variant stays available. ``radioss_conventions=True`` (the
+default of the builder) selects them where a block offers them.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Where
+      - OpenRadioss convention
+      - Option, own variant
+    * - plane-stress return of ``Iplas 1``
+      - two Newton updates with the slope of the start of the increment
+      - ``return_map='radioss'``; ``'converged'`` iterates to convergence
+    * - ``Ishell`` 1 and 4 strain increment
+      - a second-order correction of the in-plane velocity differences
+        (``Ishell 1``) or of the normal strains (``Ishell 4``)
+      - ``rotation_correction='radioss'``; ``'full'`` is the exact
+        incremental Almansi strain
+    * - QEPH hourglass
+      - elasto-plastic scaling evaluated at the trial yield state
+      - part of :class:`~fextorch.explicit.shell4.ShellQEPH`
+    * - shell hourglass energy
+      - its time integration as OpenRadioss books it
+      - ``hg_energy='radioss'`` of the builder; ``'trapezoid'``
+    * - TYPE7 projection
+      - penetration, normal and weights blended over the four centre
+        sub-triangles of a segment; a node within the gap of several
+        segments receives the force of each
+      - ``projection='radioss'`` (default); ``'closest'``
+    * - TYPE7 and TYPE25 penalty
+      - half the pair stiffness, `k = K/2`; the default contact damping
+        of each interface
+      - built in
+    * - TYPE25 penetration jump
+      - stiffness blended after a penetration larger than the closing
+        displacement
+      - ``penetration_jump``
+    * - start of the run
+      - a cycle 0 with a zero increment gives the viscous forces of the
+        initial velocities
+      - built in
+    * - rigid-wall output
+      - impulses that lag one increment
+      - in the time-history writer
+    * - conventional mass scaling
+      - added per node from a nodal time step
+      - added per element (same increment)
+    * - strain-rate filter
+      - 10 kHz cut-off by default, in deck time units
+      - built in
+
+The energies follow the OpenRadioss bookkeeping in the time-history writer
+(:doc:`explicit_overview`).
+
+
+.. _explicit-not-supported:
+
+What is not reproduced, and why
+-------------------------------
+
+OpenRadioss is distributed under the GNU Affero General Public License. The
+solver is implemented from the published papers, the Theory Manual and the
+Reference Guide; the source code was read only to confirm conventions and
+was never copied or translated. Where a formulation exists only in that
+source, it is left out, and its effect is measured with OpenRadioss alone:
+
+* **Drilling stiffness of the shells** (``Idrill = 1``). The Theory Manual
+  cites only Zhu and Zacharia (1996); the formulation of OpenRadioss exists
+  only in its source. Measured by running OpenRadioss with ``Idrill`` 1 and
+  0 on the same decks: on a crushed QEPH tube the internal energy changes by
+  1.7e-3 of its maximum and the force history by 5.9e-3, the mean force by
+  +0.19 % and the peak force by +0.06 %; on a plastic plate by 3.1e-2, on a
+  distorted element in bending by 6e-2, and a free hourglass element by
+  67-80 %. For crush results the effect is small; decks with ``Idrill = 1``
+  are compared with OpenRadioss reruns with ``Idrill = 0``.
+* **Stabilisation factors of the HSEPH solid-shell** (``Isolid 15``).
+  OpenRadioss scales the stabilisation of this element with factors found
+  only in its source. The solid-shell of this solver is verified against
+  theory, the one-point hexahedron and the Abaqus continuum shell instead;
+  on clamped plates it differs from OpenRadioss by about 21 %
+  (:doc:`explicit_verification`).
+
+Further limits, of scope rather than of licence: element formulations
+without a block (``Ishell`` 2 and 3, ``Ish3n`` 30 and 31, fully integrated
+and other solids, pentahedra and tetrahedra), the temperature terms of the
+material laws, laws and failure models not listed in
+:doc:`explicit_materials`, the universal joint, the penalty and rupture
+formulations of TYPE2, the OpenRadioss hierarchy of kinematic constraints,
+``/STOP`` (its criteria are available as
+:class:`~fextorch.explicit.sensors.StopCriteria`), and everything outside
+structural crash: ALE, SPH, airbags and fluids.
+
+
+References
+----------
+
+- Zhu, Y. and Zacharia, T. (1996). A new one-point quadrature,
+  quadrilateral shell element with drilling degrees of freedom. Computer
+  Methods in Applied Mechanics and Engineering, 136(1-2), 165-203.
+  https://doi.org/10.1016/0045-7825(96)01059-6

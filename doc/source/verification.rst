@@ -131,130 +131,177 @@ for `d_2`, with more matrix damage in the solver (133 elements against 107
 at the end). The matrix damage `d_2` was found earlier to depend on the
 number of increments, which differs between the two runs.
 
+The same strip run with the fused increment on the CPU and the GPU
+reproduces the torch run through the peak (`F_{max}` +0.53 %, secant
+stiffness -0.01 % against Abaqus). A first set of fused runs left the torch
+path after the peak (end force 132-140 N), on the CPU and the GPU, with or
+without fused multiply-add, so the difference was not rounding. Running the
+fused state through the torch increment one step at a time located it at
+the first element deleted by the fused increment alone: that increment
+deleted ``ccf3d`` points whenever their deletion variable reached 0, also
+when the deck names no deletion variable, as here (``*Depvar`` without
+``delete=``); the torch increment and Abaqus delete only through the
+variable named in the deck. With the fused increment corrected:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Quantity
+      - Abaqus/Explicit
+      - torch increment
+      - fused increment
+    * - elements deleted
+      - 0
+      - 0
+      - 0
+    * - mean force for `u > 0.11` mm
+      - 189.3 N
+      - 189.6 N
+      - 189.0 N
+    * - ``ALLPD`` (mJ)
+      - 14.62
+      - 16.05
+      - 16.04
+    * - force at the last increment
+      - 199.7 N
+      - 195.8 N
+      - 186.3 N
+
+The last-increment forces differ by the post-peak ringing, which spans
+164-215 N; the mean force after the peak agrees within 0.2 %. The torch and
+C++ ports of ``ccf3d`` agree to round-off through the damage. The coupon
+decks below name their deletion variable (``delete=31``), so their results
+were not affected.
+
 
 Full coupons
 ------------
 
 Three compression coupons of the reference set, unnotched (UNC), open-hole
 (OHC) and notched (NC), 44,160 to 47,200 elements, with the fused CUDA
-solver on one A100 80GB and the element mass-scaling factors of Abaqus. The
+solver on one A100 80GB, the element mass-scaling factors of Abaqus and the
+deletion of elements with an inverted point (:doc:`element_deletion`). The
 force histories were compared as functions of the grip shortening, with the
 history of the solver interpolated on the time grid of Abaqus. Quantities:
 `F_1`, `u_1`, force and shortening at the first load drop of 5 %; `F_{max}`
-the peak force; the plateau force after the peak; `K` the
-secant stiffness of the initial branch; `\Delta F_{rms}` the root mean square of the difference of
-the force histories, relative to the peak force; the Jaccard index of the
-elements with damage above 0.5 at the end.
+the peak force; the plateau force after the peak; `K` the secant stiffness
+of the initial branch; `\Delta F_{rms}` the root mean square of the
+difference of the force histories, relative to the peak force; the Jaccard
+index of the elements with damage above 0.5 at the end.
 
-.. list-table:: Open-hole and notched coupons against Abaqus/Explicit
+.. list-table:: Coupons against Abaqus/Explicit (difference of the solver)
     :header-rows: 1
 
     * - Quantity
       - OHC Abaqus
-      - OHC solver
       - OHC diff.
       - NC Abaqus
-      - NC solver
       - NC diff.
+      - UNC Abaqus
+      - UNC diff.
     * - `F_1` (N)
       - 691.46
-      - 689.03
       - -0.35 %
       - 877.09
-      - 809.68
       - -7.7 %
+      - 2999.9
+      - +0.98 %
     * - `u_1` (mm)
-      - 0.09729
       - 0.09729
       - 0.0 %
       - 0.2064
-      - 0.1025
       - -50 %
+      - 0.1364
+      - +1.8 %
     * - `F_{max}` (N)
       - 885.48
-      - 881.03
       - -0.50 %
       - 877.09
-      - 879.70
       - +0.30 %
+      - 2999.9
+      - +0.98 %
     * - plateau (N)
       - 861.07
-      - 856.44
       - -0.54 %
       - 739.39
-      - 752.06
       - +1.71 %
+      - 1047.1
+      - +4.6 %
     * - `K` (N/mm)
       - 7723.4
-      - 7722.8
       - -0.01 %
       - 9237.3
-      - 9236.5
       - -0.01 %
+      - 22,447.5
+      - -0.03 %
     * - `\Delta F_{rms}` / `F_{max}`
-      -
       -
       - 1.2 %
       -
+      - 1.7 %
       -
-      - 3.1 %
+      - 3.0 %
     * - Jaccard `d_1`, `d_2`, `d_6`
-      -
       -
       - 0.93, 0.96, 0.99
       -
+      - 0.86, 0.86, 0.92
       -
-      - 0.83, 0.82, 0.88
+      - 0.62, 0.64, 0.62
     * - ``ALLWK`` (mJ)
       - 783.70
-      - 781.83
       - -0.24 %
       - 731.09
-      - 721.74
-      - -1.3 %
+      - -0.72 %
+      - 1053.9
+      - +2.5 %
     * - ``ALLPD`` (mJ)
       - 631.40
-      - 648.61
       - +2.7 %
       - 616.03
-      - 5340.8
-      - see below
-    * - increments, `\Delta t`
+      - +9.0 %
+      - 858.16
+      - +13 %
+    * - increments of the solver
       -
-      - 367,053, 2.27e-8 s
+      - 367,053
       -
+      - 366,433
       -
-      - 366,433, 2.27e-8 s
-      -
+      - 203,662
     * - mass change
       -
       - +304.0 %
       -
-      -
       - +349.6 %
       -
+      - +319.1 %
 
 On the open-hole coupon the solver reproduces Abaqus/Explicit through the
 whole analysis: peak and plateau within 0.6 %, the damage maps nearly
-identical. On the notched coupon the peak, plateau and stiffness agree within
-2 %; the 7.7 % in `F_1` is not a difference of the response but of the
-criterion, which picks an earlier, small load drop in the solver's history
-(`u_1` halves).
+identical. No element inverted, so the deletion of inverted elements never
+acted and the run is identical to the one made before that rule existed.
 
-The ``ALLPD`` of the notched coupon exceeds its ``ALLWK``, which violates
-the energy balance :eq:`en-balance`: this energy result is not valid. It is
-the same symptom as that of the inverted nylon points of
-:doc:`element_deletion`, and the coupon runs were made before the deletion
-of inverted elements was added; the notched coupon has to be run again with
-it before its energies are used. Its forces and damage maps agree with
-Abaqus as shown.
+On the notched coupon the peak, plateau and stiffness agree within 2 %. The
+7.7 % in `F_1` is a difference of the criterion, not of the response: at a
+shortening of 0.10-0.12 mm both curves have a local load drop at the notch,
+from 797 to 797 N in Abaqus and from 803 to 764 N (-4.9 %) in the solver,
+which only the solver's history pushes past the 5 % threshold. A first run
+of this coupon, made before inverted elements were deleted, had nylon points
+that inverted without the state becoming non-finite: its ``ALLPD`` of
+5,341 mJ exceeded its ``ALLWK``, against the energy balance
+:eq:`en-balance`. With the rule, ``ALLPD`` is 671 mJ against Abaqus 616 mJ,
+the force histories agree better (`\Delta F_{rms}` 1.7 % instead of
+3.1 %), and the energies are valid.
 
-The unnotched coupon was run before the same rule, and its state became
-non-finite at `t = 7.25 \times 10^{-3}` s of 8.33e-3 s, after about twenty
-nylon points inverted, see :doc:`element_deletion`. Up to the peak it agrees
-with Abaqus: `F_{max}` +0.17 %, shortening at the peak +0.45 %, `F_1` +0.98 %.
-After the peak, the two analyses follow different paths of a chaotic snap
-(at a shortening of 0.25 mm, 1163 N against 344 N), and the plateau differs
-by +4.6 %; its damage maps at the end are not comparable.
+On the unnotched coupon, without the rule, about twenty nylon points
+inverted in the crush zone and the state became non-finite at
+`t = 7.25 \times 10^{-3}` s of 8.33e-3 s. With the rule, 16 nylon elements
+are deleted and the analysis runs to the end. Up to the peak it agrees with
+Abaqus (`F_{max}` +1.0 %, `K` -0.03 %), and the force at the end is within
+0.4 %; after the peak the two analyses follow different paths of a snap
+that is sensitive to small differences, as explicit post-peak paths are,
+so the plateau (+4.6 %), the dissipated energy and the damage maps differ
+more.
 
 All quantities are in the units of the decks (N, mm, mJ = N mm).

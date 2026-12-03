@@ -1,0 +1,295 @@
+Verification of the general solver
+==================================
+
+Every block, material, constraint and contact was verified when it was
+added, in three ways: against closed-form or classical solutions where they
+exist, against OpenRadioss on decks run by both codes, and against
+Abaqus/Explicit for the elements that Abaqus has. The scripts are in
+``verif/crash/`` (one folder per feature, ``run_rad.py`` for decks and
+``from_radioss_verif.py`` to rerun all of them) and the unit tests in
+``tests/``; the run outputs are kept outside the repository.
+
+
+How the comparisons are made
+----------------------------
+
+**OpenRadioss.** The reference is the OpenRadioss release
+``latest-20260615``, run on one thread by the verification scripts, on our
+own decks and on decks of the public QA tests. The QA tests themselves check
+only one line of global energies at the last cycle, with tolerances of
+6.6e-4 and, for contact tests, 10-21 %; the comparisons here use the whole
+time histories (``/TH``) instead: energies, rigid-body and interface forces,
+section forces, nodal displacements and element stresses. Unless stated
+otherwise a number is the largest difference over the time history divided
+by the largest absolute value of the OpenRadioss history, taken over the
+quantities compared (quantities that stay at round-off level in both codes
+are left out); a range covers several cases. Decks that use a
+convention of :ref:`explicit-conventions` are run with it.
+
+**Abaqus/Explicit.** Single elements and small models with the same mesh,
+material and loading, compared on the time histories of forces,
+displacements and energies.
+
+**Closed form.** Patch tests, rigid-body motions, energy and momentum
+conservation, analytic solutions and the classical benchmarks.
+
+
+Shell elements
+--------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 48 30
+
+    * - Element
+      - Case
+      - Agreement
+    * - :class:`~fextorch.explicit.shell4.Shell4` (``Ishell`` 1, 4)
+      - single elements: membrane, bending, twist, hourglass modes, rigid
+        rotation
+      - 1e-7 to 4e-6 (OpenRadioss)
+    * -
+      - clamped plates
+      - 5e-7 (OpenRadioss)
+    * -
+      - plastic plate (J2 Johnson-Cook), with the OpenRadioss conventions
+      - 1e-4 (OpenRadioss)
+    * - :class:`~fextorch.explicit.shell4.ShellQEPH` (``Ishell 24``)
+      - single elements, elastic; plastic
+      - 2e-7 to 7e-6; 2e-6 to 2e-4 (OpenRadioss)
+    * -
+      - plastic plate, with the OpenRadioss conventions
+      - 2.4e-5 (OpenRadioss; 1.1e-2 with the solver's own variants)
+    * -
+      - square tube, 42.43 mm, 384 shells, 10 mm of crush without contact
+      - internal energy 2.0e-5, external work 1.6e-5; peak force 89,260.5
+        against 89,258.3 N, mean force 44,244.0 against 44,243.6 N
+        (OpenRadioss); the same tube with ``Ishell 1``: 3.6e-6
+    * - :class:`~fextorch.explicit.shell3.Shell3` (``Ish3n`` 1, 2)
+      - small models
+      - 1e-7 to 7e-6 (OpenRadioss)
+    * -
+      - QA deck ``COQUES3N/ct3a`` (40 triangles, Johnson-Cook)
+      - 4e-6 (OpenRadioss)
+    * - :class:`~fextorch.explicit.shell4fi.Shell4FI` (``Ishell 12``)
+      - six rigid modes, no hourglass modes, patch tests
+      - exact (tests)
+    * -
+      - MacNeal-Harder benchmarks
+      - 0.90 to 1.00 of the reference solutions
+    * -
+      - single elements, elastic; J2 Johnson-Cook
+      - 3e-7 to 9e-7; 5e-7 to 4e-3 (OpenRadioss)
+    * -
+      - tubes, peak force
+      - 3e-5 to 3e-4 (OpenRadioss)
+    * - layered sections in all shells
+      - laminates against classical lamination theory, distorted meshes;
+        QEPH laminate in bending
+      - 1e-10; 1e-5
+    * -
+      - ``/MAT/COMPSH`` plies through the 4-node shell
+      - 2e-7 to 9e-7 (OpenRadioss)
+
+
+Solid, cohesive and line elements
+---------------------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 48 30
+
+    * - Element
+      - Case
+      - Agreement
+    * - :class:`~fextorch.explicit.hex8r.Hex8R`
+      - QA cantilever ``SOLIDES/.../flexion/H101`` (``Isolid 1``, 110
+        hexahedra)
+      - 3e-4 (OpenRadioss; internal energy 4.3e-5)
+    * -
+      - the same with ``Isolid 24`` (HEPH)
+      - 0.1-0.3 % (OpenRadioss)
+    * -
+      - single element, Jaumann update
+      - 2e-4 (Abaqus C3D8R)
+    * -
+      - cantilever
+      - 1e-3 (Abaqus C3D8R, enhanced hourglass control)
+    * - :class:`~fextorch.explicit.tshell.TShell8`
+      - thin limit (`L/t` 10 to 1000), thick limit
+      - no locking; equal to :class:`~fextorch.explicit.hex8r.Hex8R`
+    * -
+      - cantilevers; twisted strip
+      - 3e-4 to 6e-3; 1e-2 (Abaqus SC8R)
+    * -
+      - membrane, bending, twist, plastic single elements
+      - 3e-7 to 1e-3 (OpenRadioss)
+    * -
+      - clamped plates
+      - 0.21 (OpenRadioss; stabilisation factors not reproduced, see
+        :ref:`explicit-not-supported`)
+    * - :class:`~fextorch.explicit.cohesive.Cohesive8`
+      - single elements in all modes
+      - 1e-13 (closed form); 2-3e-7 (OpenRadioss ``LAW117``); 5-7e-8
+        (Abaqus COH3D8)
+    * -
+      - double cantilever beam
+      - mean force -0.14 % against linear elastic fracture mechanics
+    * - :class:`~fextorch.explicit.beam.Beam`
+      - beam cases, elastic and plastic
+      - 4e-7 to 5e-6 (OpenRadioss)
+    * - :class:`~fextorch.explicit.spring.Spring4`,
+        :class:`~fextorch.explicit.spring.Spring13`
+      - spring cases, damped and hardening laws
+      - 1e-7 to 2.4e-5 (OpenRadioss)
+
+
+Materials
+---------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Material
+      - Case
+      - Agreement
+    * - J2 Johnson-Cook, shells and solids
+      - single elements, ``Iplas`` 0 and 1, rate term
+      - about 1e-4 (OpenRadioss); internal energy 2.5e-5 to 2.3e-4 through
+        the deck builder
+    * - ``/MAT/PLAS_TAB`` with ``/FAIL``
+      - single elements to failure
+      - 5e-5 to 1.1e-3 with failure at the same cycle (OpenRadioss); with a
+        size-dependent ``TAB1`` failure 24 cycles early
+    * -
+      - QA deck ``RUPTURE/FAIL_TAB/ELEM_SAMP``
+      - failure times within 0.6 µs (OpenRadioss)
+    * - Hill 1948
+      - single shells
+      - 1e-4 to 1e-3 (OpenRadioss)
+    * - Yld2000-2d
+      - coefficient fit; single shells
+      - 1e-7 (OpenRadioss starter); +1.1 to +1.8 % (OpenRadioss, whose
+        return uses three cutting-plane iterations)
+    * - ``/MAT/COMPSH`` (Tsai-Wu)
+      - single elements
+      - 1e-7 to 1e-6 (OpenRadioss)
+    * - ``/MAT/LAW70`` foam
+      - single bricks; crushed blocks
+      - 2e-6 to 6e-3 (OpenRadioss); within 2-4 %
+    * - ``/MAT/LAW28`` honeycomb
+      - single bricks
+      - 9e-4 to 2.5e-3 (OpenRadioss, same erosion step)
+
+
+Constraints, walls, loads and contact
+-------------------------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Feature
+      - Case
+      - Agreement
+    * - :class:`~fextorch.explicit.rigid.RigidBody`
+      - free flight; spin about the intermediate axis (ODE solutions and
+        OpenRadioss)
+      - 2.3e-4; 3.8e-4 (OpenRadioss)
+    * -
+      - QA deck ``KIN_CONSTRAINTS/RBODY/ROTA`` (imposed rotation)
+      - 1.8e-2: the slave stays at radius 1.000 in this solver, at 0.980
+        after 10 s in OpenRadioss, whose update is not exactly rigid
+    * - RBE2, RBE3, joints
+      - bending and translation through RBE2 and RBE3; a pendulum on a joint
+      - displacements, rotations and reactions 2e-6 to 1.3e-4, internal
+        energy up to 3.8e-3; pendulum angle 1.6e-6 (OpenRadioss)
+    * - TYPE2 tied interface
+      - ties and spot welds
+      - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
+    * - planar rigid wall
+      - wall deck
+      - 7 digits (OpenRadioss)
+    * - cylindrical, spherical, finite planar walls
+      -
+      - about 1e-7 (OpenRadioss)
+    * - follower pressure ``/PLOAD``
+      - inflated cylinder; plates
+      - 2-3 % (closed form); 4e-7 to 1e-4 (OpenRadioss)
+    * - TYPE7
+      - QA deck ``INTERF/INT_7/friction`` (3 shells, friction 0.2)
+      - kinetic energy 3.2e-2, external work 9.6e-3 (OpenRadioss)
+    * -
+      - QA deck ``AMS/boxbeam`` without ``/AMS`` (897 shells, two TYPE7)
+      - internal energy at 0.1, 0.2, 0.3, 0.4 ms: 1.151e4 against 1.153e4,
+        2.397e4 against 2.398e4, 2.882e4 against 2.881e4, 3.189e4 against
+        3.187e4 (OpenRadioss)
+    * - TYPE11, TYPE24
+      - edge-to-edge and general contact cases
+      - 4e-4 to 3e-3 (OpenRadioss); TYPE24 books the friction as
+        dissipation where OpenRadioss reports the friction work
+    * - selective mass scaling
+      - clamped QEPH plate under ``/AMS``; shell resultants
+      - about 1e-3; 7e-3 and 2e-3 (OpenRadioss)
+
+The boxbeam deck shows why the conventions matter: with the closest-point
+projection of the contact, the internal energy at 0.3 ms was 3.625e4
+against 2.881e4. The flat impactor of the deck pushes the top edge nodes
+sideways in OpenRadioss, by about 1e-3 of the normal force, through the
+blended projection of its TYPE7; the walls then fold outward in OpenRadioss
+and inward in a closest-point contact, a different crush mode. With the
+blended projection both codes fold the same way.
+
+
+Whole decks, output and control
+-------------------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Deck or feature
+      - Case
+      - Agreement
+    * - QA deck ``CRASH/crashsection/box1_42``
+      - 140 shells, Johnson-Cook with rate, rigid impactor, rigid wall,
+        added mass; through the deck builder
+      - 1e-5 to 1e-4 (OpenRadioss); its section force 8.7e-5
+    * - QA deck ``onefile_rad`` (CRA2AV4)
+      - 768 shells, TYPE7, rigid body, four rigid walls, 20 ms in 22,672
+        increments (OpenRadioss: 22,695)
+      - internal energy 8.6e-4, kinetic energy 7.7e-5 (OpenRadioss)
+    * - ``/DAMP``
+      - damped plate, with the shortened increment
+      - 7e-5 (OpenRadioss)
+    * - initial state
+      - continuation of a pre-stressed plate (``/INISHE``, ``Ishell 1``)
+      - internal energy 2e-7, kinetic energy 4e-6, plastic work 7e-3
+        (OpenRadioss)
+    * - imperfections
+      - buckling of a simply supported plate
+      - -0.2 % against the classical solution
+    * - restart
+      - run interrupted and continued
+      - bit for bit
+    * - energy balance
+      - spring-mass system; impulse of a step in a prescribed velocity
+      - energy balance second order in the increment; the work of the
+        impulse included (tests)
+
+
+A full-scale crash model
+------------------------
+
+The model that motivated the solver, a crash tube of 30,744 QEPH shells
+with automatic TYPE25 self-contact (friction 0.25) and three rigid bodies,
+1.41 mm elements, was run for the first 2 ms (15,131 increments) before the
+OpenRadioss conventions, the cycle-0 forces and the selective mass scaling
+were added, and without the drilling stiffness of the deck
+(:ref:`explicit-not-supported`). It ran stably; against OpenRadioss the
+internal energy differed by 4.9e-2, the kinetic energy by 4.8e-3, the
+plastic work by 7.2e-2 and the contact energy by 0.11, and its increment
+fell to about half that of OpenRadioss. This is a first run, not yet a
+verification: the comparison of the tube with the reference database of
+the crash study, with the current code, is the next step.

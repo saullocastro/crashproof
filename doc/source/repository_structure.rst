@@ -19,10 +19,24 @@ Overall layout
     │   ├── solver.py            #   Model and the torch reference Solver
     │   ├── fused.py             #   FusedSolver: build and call of the compiled increment
     │   ├── batch.py             #   concatenation of several models into one
-    │   └── materials/
-    │       ├── basic.py         #   isotropic, orthotropic, J2 perfectly plastic
-    │       ├── ccf3d.py         #   ccf3d material point (torch port of the Fortran)
-    │       └── ccf3d_mat.py     #   ccf3d as a solver material (VUMAT conventions)
+    │   ├── radioss.py           #   reader of OpenRadioss starter and engine decks
+    │   ├── materials/
+    │   │   ├── basic.py         #   isotropic, orthotropic, J2 perfectly plastic
+    │   │   ├── ccf3d.py         #   ccf3d material point (torch port of the Fortran)
+    │   │   └── ccf3d_mat.py     #   ccf3d as a solver material (VUMAT conventions)
+    │   └── explicit/            #   general explicit solver (shells, contact, crash)
+    │       ├── model.py         #     CrashModel, prescribed motions, loads
+    │       ├── solver.py        #     CrashSolver: the increment and its hooks
+    │       ├── shell4.py ...    #     element blocks (shell4, shell3, shell4fi, tshell,
+    │       │                    #     hex8r, cohesive, beam, spring, joints)
+    │       ├── plane_stress.py  #     point materials (also solid_materials, tabulated,
+    │       │                    #     failure, anisotropic, composite, foam)
+    │       ├── rigid.py ...     #     constraints, walls, contact (rbe, tied, rwall,
+    │       │                    #     rwall_shapes, contact, contact_extra, pressure)
+    │       ├── ams.py           #     selective mass scaling
+    │       ├── sensors.py ...   #     control and output (sections, damping, restart,
+    │       │                    #     vtk_out, initial_state, imperfection)
+    │       └── from_radioss.py  #     CrashModel from an OpenRadioss deck
     ├── csrc/                    # compiled increment (C++ for host and device)
     │   ├── fex_core.h           #   element, node predictor and node force routines
     │   ├── ccf3d.cuh            #   ccf3d material point (C++ port of the Fortran)
@@ -32,6 +46,7 @@ Overall layout
     │   └── test/                #   host and nvcc builds of ccf3d.cuh for the tests
     ├── tests/                   # pytest unit tests, data in tests/data
     ├── verif/                   # verification and benchmark scripts, job scripts
+    │   └── crash/               #   verification of the general explicit solver
     └── doc/                     # Sphinx documentation
 
 Key components
@@ -66,6 +81,10 @@ Key components
   times the solvers (``bench_coupon.py``, ``bench_fused.py``) and submits
   the GPU jobs (``*.slurm``). Their results are written outside the
   repository, see :doc:`verification`.
+
+* **General explicit solver** - :mod:`fextorch.radioss` and the modules of
+  ``fextorch/explicit/``, see :doc:`explicit_overview`; their verification
+  scripts are in ``verif/crash/``, see :doc:`explicit_verification`.
 
 Where to start
 --------------

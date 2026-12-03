@@ -5,7 +5,13 @@ reproduce Abaqus/Explicit analyses of 3D-printed continuous-fibre composite coup
 VUMAT (progressive compressive failure). It reads the Abaqus deck of a coupon and runs the same model;
 on one A100 GPU a coupon takes minutes instead of hours.
 
-The package name is provisional. Units are those of the decks: mm, N, s, tonne/mm^3, MPa.
+A second, general explicit solver (`fextorch.explicit`) covers thin-walled structures under impact
+and crush: shells, solids, beams, springs and cohesive elements, rigid bodies and constraints, penalty
+contact and selective mass scaling. It reads OpenRadioss decks and reproduces OpenRadioss time
+histories one to one.
+
+The package name is provisional. Units are those of the decks: mm, N, s, tonne/mm^3, MPa for the
+coupons; the units of the OpenRadioss deck for the general solver.
 
 ## Features
 
@@ -31,6 +37,34 @@ The package name is provisional. Units are those of the decks: mm, N, s, tonne/m
   `fextorch/fused.py`. Several coupons can be run as one system of disjoint meshes
   (`fextorch/batch.py`).
 
+### General explicit solver (`fextorch/explicit/`, `fextorch/radioss.py`)
+
+- Central differences for translations and rotations (6-dof nodes), increment recomputed every cycle
+  from the element and contact time steps; every feature enters through a hook of the increment
+  (element blocks, kinematic constraints, walls, contacts, loads, monitors, mass scaling); energies
+  ALLWK, ALLIE, ALLHG, ALLKE, ALLCT with a second-order energy balance.
+- Shells: Belytschko-Lin-Tsay 4-node shell with the OpenRadioss `Ishell` 1/4 hourglass control, QEPH
+  (`Ishell 24`, physical stabilisation of Zeng and Combescure), fully integrated QBAT (`Ishell 12`),
+  C0 triangle (`Ish3n` 1/2); N points through the thickness, thickness change, erosion; layered
+  composite sections.
+- Solid-shell (`Isolid 15`, assumed strain), one-point hexahedron with viscous, stiffness or physical
+  (HEPH) hourglass control, 8-node cohesive element (bilinear mixed-mode law), corotational resultant
+  beam, axial and beam-type springs, penalty joints.
+- Materials: J2 Johnson-Cook (shells and solids, rate term), tabulated J2 (`PLAS_TAB`), failure
+  criteria (Johnson-Cook, tabulated, biquadratic, Cockcroft-Latham, FLD) and erosion by time step,
+  Hill 1948, Barlat 1989 and Yld2000-2d, orthotropic and Tsai-Wu plies, ccf3d in plane stress,
+  tabulated foam and honeycomb.
+- Rigid bodies (energy-momentum rotation update), RBE2/RBE3, tied interfaces (TYPE2), planar,
+  cylindrical, spherical and finite rigid walls, penalty contact TYPE7, TYPE11, TYPE24, TYPE25
+  (self-contact, edge-to-edge, friction) with a deterministic sort-based search, follower pressure.
+- Conventional mass scaling and selective mass scaling (`/AMS`, matrix-free preconditioned CG).
+- Initial stresses, strains and thicknesses (`/INISHE`, `/INIBRI`, `/INISTA`), geometric
+  imperfections from linear buckling modes (with structfea), measured fields and triggers.
+- Section forces, sensors and stop criteria (incl. stop at arrest), Rayleigh damping and relaxation,
+  bit-for-bit restart, VTK output.
+- OpenRadioss starter and engine deck reader and model builder (`model_from_radioss`), with the
+  OpenRadioss algorithmic conventions available as options for one-to-one comparisons.
+
 ## Verification summary
 
 | Check | Result |
@@ -42,20 +76,40 @@ The package name is provisional. Units are those of the decks: mm, N, s, tonne/m
 | Single element, ccf3d simple shear to `d6 = 0.999`, vs Abaqus/Explicit | end force within 2e-5 |
 | Single element, nylon J2 simple shear, vs Abaqus/Explicit | shear force within 2e-4 |
 | Block of 256 elements (nylon J2 and orthotropic) vs Abaqus/Explicit | force within 0.14 % through yield |
-| Notched strip, 4608 elements, vs Abaqus/Explicit | peak force 383.0 vs 381.0 N (+0.53 %) |
+| Notched strip, 4608 elements, vs Abaqus/Explicit | peak force 383.0 vs 381.0 N (+0.53 %); post-peak mean force 189.0 (fused), 189.6 (torch) vs 189.3 N |
 
-Full coupons with the Abaqus mass-scaling factors, fused CUDA solver on one A100 80GB against
-Abaqus/Explicit on 8 threads:
+Full coupons with the Abaqus mass-scaling factors and the deletion of inverted elements, fused CUDA
+solver on an A100 80GB (f_UNC on a MIG slice of one seventh) against Abaqus/Explicit on 8 threads:
 
-| Coupon | Abaqus/Explicit | fextorch (A100) | Peak force | Plateau | Stiffness |
-|---|---|---|---|---|---|
-| f_UNC | 23,174 s | 483 s | +0.17 % | +4.6 % | |
-| f_OHC | 20,406 s | 851 s | -0.50 % | -0.54 % | -0.01 % |
-| f_NC | 29,429 s | 912 s | +0.30 % | +1.71 % | -0.01 % |
+| Coupon | Abaqus/Explicit | fextorch (A100) | Peak force | Plateau | Stiffness | ALLPD |
+|---|---|---|---|---|---|---|
+| f_UNC | 23,174 s | 1594 s (MIG slice) | +0.98 % | +4.6 % | -0.03 % | +13 % |
+| f_OHC | 20,406 s | 856 s | -0.50 % | -0.54 % | -0.01 % | +2.7 % |
+| f_NC | 29,429 s | 919 s | +0.30 % | +1.71 % | -0.01 % | +9.0 % |
 
-f_UNC follows a different path from Abaqus after the peak. Speed on p_OHC_U (45,780
-elements, before damage): 0.96 ms per increment; in batches of 16 coupons, 0.74 ms per increment per
-coupon.
+f_UNC follows a different path from Abaqus after the peak (end force within 0.4 %). Speed on p_OHC_U
+(45,780 elements, before damage): 0.96 ms per increment; in batches of 16 coupons, 0.74 ms per
+increment per coupon.
+
+General explicit solver, time histories against OpenRadioss latest-20260615 reruns (largest
+difference over the history relative to the largest OpenRadioss value) and Abaqus/Explicit:
+
+| Check | Result |
+|---|---|
+| 4-node shells `Ishell` 1/4, 24, 12; triangles; single elements and plates | 1e-7 to 2e-4 (QBAT plastic up to 4e-3) |
+| QEPH square tube, 384 shells, 10 mm crush | internal energy 2.0e-5; peak force 89,260.5 vs 89,258.3 N |
+| One-point hexahedron, QA cantilever H101; Abaqus C3D8R single element | 3e-4; 2e-4 |
+| Solid-shell vs Abaqus SC8R; cohesive vs Abaqus COH3D8 and OpenRadioss LAW117 | 3e-4 to 1e-2; 5e-8 to 3e-7 |
+| Beams, springs, ties | 4e-7 to 5e-6, 1e-7 to 2.4e-5, 1e-6 to 5e-5 |
+| Materials: Johnson-Cook, PLAS_TAB + FAIL, Hill, Tsai-Wu plies, foam | 1e-7 to 6e-3; Yld2000-2d +1.1 to +1.8 % |
+| Rigid bodies, rigid walls, RBE2/RBE3 | 2e-4 to 4e-4, 1e-7, 1e-4 (energy up to 4e-3) |
+| QA decks box1_42 (140 shells, rigid impactor, wall), CRA2AV4 (768 shells, TYPE7, walls) | 1e-5 to 1e-4; internal energy 8.6e-4 |
+| QA deck AMS/boxbeam without AMS (897 shells, TYPE7) | internal energy within 0.2 % up to 0.4 ms |
+| Restart | bit for bit |
+
+Not reproduced: the shell drilling stiffness (`Idrill = 1`) and the HSEPH stabilisation factors, whose
+formulations exist only in the OpenRadioss (AGPL) source; their effect is measured with OpenRadioss
+(crushed tube: mean force +0.19 % with `Idrill = 1`).
 
 ## Installation
 
@@ -90,9 +144,12 @@ Abaqus mass-scaling factors, batches).
   `ccf3d_mat.py`).
 - `csrc/`: the fused increment (`fex_core.h`), its CPU and CUDA bindings, the C++ ccf3d
   (`ccf3d.cuh`) and its standalone tests (`test/`).
+- `fextorch/radioss.py`, `fextorch/explicit/`: OpenRadioss deck reader and the general explicit
+  solver (model, solver, element blocks, materials, constraints, contact, mass scaling, controls,
+  output, deck builder).
 - `tests/`: pytest tests (CPU).
-- `verif/`: verification and benchmark scripts against Abaqus (results are kept outside the
-  repository).
+- `verif/`: verification and benchmark scripts against Abaqus, and in `verif/crash/` against
+  OpenRadioss (results are kept outside the repository).
 - `doc/`: Sphinx documentation.
 
 ## Documentation

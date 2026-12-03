@@ -26,6 +26,16 @@ With it you can:
 * compare the reaction forces, energies and damage fields with the
   Abaqus/Explicit reference, see :doc:`verification`.
 
+The package also holds a general explicit solver for thin-walled structures
+under impact and crush, ``fextorch.explicit``: one-point, fully
+integrated and triangular shells, solid-shells, hexahedra, cohesive
+elements, beams and springs; plasticity with failure, anisotropic, layered
+composite and foam materials; rigid bodies, kinematic constraints, rigid
+walls and penalty contact; conventional and selective mass scaling; and the
+controls and output of a crash analysis. It reads OpenRadioss decks and is
+verified against OpenRadioss and Abaqus/Explicit, see
+:doc:`explicit_overview`.
+
 
 User guide
 ----------
@@ -73,6 +83,23 @@ Verification
 
     verification.rst
     performance.rst
+
+
+General explicit solver
+-----------------------
+
+.. toctree::
+    :maxdepth: 1
+
+    explicit_overview.rst
+    explicit_elements.rst
+    explicit_materials.rst
+    explicit_constraints_contact.rst
+    explicit_mass_scaling.rst
+    explicit_initial_state.rst
+    explicit_output_control.rst
+    explicit_radioss_decks.rst
+    explicit_verification.rst
 
 
 Worked examples
