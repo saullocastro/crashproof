@@ -1,0 +1,222 @@
+"""Cylindrical, spherical and parallelogram rigid walls (:mod:`fextorch.explicit.rwall_shapes`).
+
+Point masses without elements (a block that only gives the increment):
+
+- a mass thrown at a fixed sliding sphere along a line through its centre stops at the surface
+  (normal impulse m v, energy taken 1/2 m v^2); thrown off-centre it keeps the tangential part of
+  its velocity at the contact point;
+- a bead released near the top of a fixed frictionless horizontal cylinder under gravity slides
+  on it and leaves it at cos(theta) = 2/3 (from rest at the top; the classical result), with the
+  energy balance of the kinematic wall;
+- friction on the cylinder: a mass pressed on it by a radial force slides with the deceleration
+  mu F / m and sticks; tied: the node stops;
+- a moving sphere of mass M hitting a free mass: perfectly plastic impact M V / (M + m);
+- parallelogram: a mass over the parallelogram is stopped, a mass beside it passes; the normal
+  is (M1 - M) x (M2 - M);
+- secondary selection by search distance; reading the cards of a deck.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from fextorch.explicit.model import CrashModel, Load  # noqa: E402
+from fextorch.explicit.rwall_shapes import (RigidWallCylinder, RigidWallParallelogram,  # noqa: E402
+                                            RigidWallSphere, rwalls_shapes_from_deck)
+from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from fextorch.radioss import read_starter  # noqa: E402
+
+DT = 1e-4
+
+
+class FixedStep:
+    """No element; gives the increment DT"""
+
+    def __init__(self, dt=DT):
+        self.dt = dt
+
+    def setup(self, s):
+        self.nn, self.dev, self.dtype = s.nn, s.dev, s.dtype
+        self.eint = torch.zeros(1, dtype=s.dtype)
+
+    def masses(self, scale):
+        z = torch.zeros(self.nn, dtype=self.dtype)
+        return z, z.clone()
+
+    def stable_dt(self):
+        return torch.full((1,), self.dt / 0.9, dtype=self.dtype)
+
+    def forces(self, s, dt):
+        pass
+
+
+def model(X0, v0, mass, walls, T, loads=(), dt=DT):
+    return CrashModel(X0=np.asarray(X0, float), blocks=[FixedStep(dt)], walls=list(walls),
+                      v0=np.asarray(v0, float), added_mass=np.asarray(mass, float),
+                      loads=list(loads), T=T)
+
+
+def solve(*a, **k):
+    s = CrashSolver(model(*a, **k))
+    s.run()
+    return s
+
+
+def test_sphere_head_on_and_oblique():
+    R = 0.5
+    w = RigidWallSphere(diameter=2 * R, M=(0., 0., 0.), nodes=[0, 1])
+    # node 0 along the x axis towards the centre; node 1 offset by h: contact normal at angle asin(h/R)
+    h = 0.3
+    X0 = [[1.0, 0., 0.], [1.0, h, 0.]]
+    v0 = [[-2., 0., 0.], [-2., 0., 0.]]
+    s = solve(X0, v0, [1., 1.], [w], 0.5)
+    v = s.v.numpy()
+    x = (s.X0 + s.u).numpy()
+    assert np.allclose(v[0], 0., atol=1e-12)
+    assert abs(np.linalg.norm(x[0]) - R) < 2. * DT * 2.
+    # oblique: the normal at the contact point n = (sqrt(R^2 - h^2), h, 0)/R; the velocity left is
+    # the tangential part of (-2, 0, 0); the node then slides around the sphere (speed kept)
+    n = np.array([math.sqrt(R * R - h * h), h, 0.]) / R
+    vt = np.array([-2., 0., 0.]) - (-2. * n[0]) * n
+    # the speed is conserved while sliding on a frictionless sphere (kinematic wall: to O(dt))
+    assert abs(np.linalg.norm(v[1]) - np.linalg.norm(vt)) / np.linalg.norm(vt) < 0.02
+    # energy: the wall takes the normal kinetic energy
+    e_n = 0.5 * 4. + 0.5 * (2. * n[0]) ** 2
+    assert abs(-w.work - e_n) / e_n < 0.02
+    # impulse of the head-on node: m v along x
+    assert abs(w.imp_n[0].item() - (-2. - 2. * n[0] ** 2)) < 0.05
+
+
+def test_bead_leaves_cylinder_at_two_thirds():
+    """Frictionless bead on top of a horizontal cylinder (axis y), gravity -z, released at a small angle"""
+    R, g, m = 1.0, 9.81, 1.0
+    w = RigidWallCylinder(M1=(0., 1., 0.), diameter=2 * R, M=(0., 0., 0.), nodes=[0])
+    eps = 0.1
+    X0 = [[R * math.sin(eps), 0., R * math.cos(eps)]]
+    v0 = [[0., 0., 0.]]
+    dt = 2e-4
+    mdl = model(X0, v0, [m], [w], 2.0, loads=[Load([0], 2, -m * g)], dt=dt)
+    s = CrashSolver(mdl)
+    left = None
+    while s.t < mdl.T * (1 - 1e-12):
+        s.step()
+        x = (s.X0 + s.u)[0].numpy()
+        r = math.hypot(x[0], x[2])
+        if left is None and r > R * (1 + 1e-6) and w.ncontact == 0:
+            left = x[2] / r
+        if left is not None:
+            break
+    assert left is not None
+    # from rest at the angle eps: cos(theta) = 2/3 cos(eps)
+    assert abs(left - 2. / 3. * math.cos(eps)) < 0.01
+    # energy: no work of a frictionless fixed wall on a sliding node except the impact of
+    # the curvature corrections (second order); the drop R (1 - cos) feeds the kinetic energy
+    ke = s.E['ALLKE']
+    drop = m * g * R * (math.cos(eps) - left)
+    assert abs(ke - drop) / drop < 0.02
+
+
+def test_cylinder_friction_deceleration_and_tied():
+    """Mass on the cylinder surface at the top, pressed by F towards the axis, sliding along the axis"""
+    R, m, F, mu, V = 0.5, 2., 10., 0.3, 1.0
+    w = RigidWallCylinder(M1=(0., 1., 0.), diameter=2 * R, nodes=[0], slide=2, fric=mu)
+    X0 = [[0., 0., R]]
+    T = 0.5
+    s = CrashSolver(model(X0, [[0., V, 0.]], [m], [w], T, loads=[Load([0], 2, -F)]))
+    hist = []
+    while s.t < T * (1 - 1e-12):
+        s.step()
+        hist.append((s.t, float(s.v[0, 1])))
+    t, vy = np.array(hist).T
+    dec = mu * F / m
+    tstop = V / dec
+    i = np.searchsorted(t, 0.5 * tstop)
+    assert abs(vy[i] - (V - dec * t[i])) < 1e-2
+    assert np.all(np.abs(vy[t > tstop + 0.01]) < 1e-9)
+    # the node stays on the surface
+    x = (s.X0 + s.u)[0].numpy()
+    assert abs(math.hypot(x[0], x[2]) - R) < 1e-6
+    # tied: stops at once
+    w2 = RigidWallCylinder(M1=(0., 1., 0.), diameter=2 * R, nodes=[0], slide=1)
+    s2 = solve(X0, [[0.3, V, -1.]], [m], [w2], 0.01)
+    assert np.allclose(s2.v.numpy(), 0., atol=1e-12)
+
+
+def test_moving_sphere_plastic_impact():
+    M, m, V = 10., 1., 3.
+    # node 0 = wall node (centre), node 1 = free mass on the x axis
+    w = RigidWallSphere(diameter=1.0, node=0, mass=M, v0=(V, 0., 0.), nodes=[1])
+    X0 = [[0., 0., 0.], [1.0, 0., 0.]]
+    s = solve(X0, [[0., 0., 0.]] * 2, [0., m], [w], 0.5)
+    vw = float(s.v[0, 0])
+    assert abs(vw - M * V / (M + m)) / V < 1e-3
+    assert float(s.v[1, 0]) >= vw - 1e-12
+
+
+def test_parallelogram_inside_outside():
+    # square 0 <= x, y <= 1 at z = 0, normal +z
+    w = RigidWallParallelogram(M1=(1., 0., 0.), M2=(0., 1., 0.), M=(0., 0., 0.), nodes=[0, 1])
+    X0 = [[0.5, 0.5, 0.2], [1.5, 0.5, 0.2]]
+    v0 = [[0., 0., -1.], [0., 0., -1.]]
+    s = solve(X0, v0, [1., 1.], [w], 0.5)
+    v = s.v.numpy()
+    assert np.allclose(v[0], 0., atol=1e-12)
+    assert np.allclose(v[1], [0., 0., -1.])
+    # reversed corner order flips the normal (-z): a node coming from below is stopped
+    w2 = RigidWallParallelogram(M1=(0., 1., 0.), M2=(1., 0., 0.), M=(0., 0., 0.), nodes=[0])
+    s2 = solve([[0.5, 0.5, -0.2]], [[0., 0., 1.]], [1.], [w2], 0.5)
+    assert np.allclose(s2.v.numpy()[0], 0., atol=1e-12)
+    assert -2e-4 < float(s2.u[0, 2]) - 0.2 <= 0.
+
+
+def test_parallelogram_node_passing_the_border_is_released():
+    """A node sliding on the wall beyond its border falls off (the d0 > -tol test)"""
+    w = RigidWallParallelogram(M1=(1., 0., 0.), M2=(0., 1., 0.), nodes=[0])
+    m, g = 1., 9.81
+    s = solve([[0.9, 0.5, 0.]], [[1., 0., 0.]], [m], [w], 0.5, loads=[Load([0], 2, -m * g)])
+    x = (s.X0 + s.u)[0].numpy()
+    assert x[0] > 1.3 and x[2] < -0.1
+
+
+def test_search_distance_selection():
+    X0 = np.array([[0., 0., 0.6], [0., 0., 0.75], [0., 0., 0.4], [0., 5., 0.55]])
+    w = RigidWallCylinder(M1=(0., 1., 0.), diameter=1.0, d_search=0.2, exclude=[3])
+    s = CrashSolver(model(X0, np.zeros_like(X0), np.ones(4), [w], 1e-3))
+    assert w.slaves.tolist() == [0]
+    w = RigidWallSphere(diameter=1.0, d_search=0.3)
+    s = CrashSolver(model(X0, np.zeros_like(X0), np.ones(4), [w], 1e-3))
+    assert w.slaves.tolist() == [0, 1]
+
+
+def _f(*v):
+    return ''.join('%20s' % repr(float(x)) for x in v)
+
+
+DECK = '\n'.join([
+    '#RADIOSS STARTER', '/BEGIN', 'walls', '      2026         0',
+    '%20s%20s%20s' % ('kg', 'm', 's'), '%20s%20s%20s' % ('kg', 'm', 's'),
+    '/NODE'] + ['%10d' % (i + 1) + _f(0., 0., i + 1.) for i in range(3)] + [
+    '/GRNOD/NODE/1', 'g', '%10d%10d' % (1, 2),
+    '/RWALL/CYL/1', 'cyl', '%10d%10d%10d%10d%10d' % (0, 2, 1, 0, 0), _f(0.1, 0.2, 1.0),
+    _f(0., 0., 0.), _f(0., 1., 0.),
+    '/RWALL/SPHER/2', 'sph', '%10d%10d%10d%10d' % (3, 0, 1, 0), _f(0.) + '%20s' % '' + _f(0.5),
+    _f(10., 0., 0., -1.),
+    '/RWALL/PARAL/3', 'par', '%10d%10d%10d' % (0, 1, 1), _f(0.), _f(0., 0., 0.), _f(1., 0., 0.),
+    _f(0., 1., 0.), '/END', ''])
+
+
+def test_deck_reading(tmp_path):
+    p = tmp_path / 'W_0000.rad'
+    p.write_text(DECK)
+    deck = read_starter(str(p))
+    w = rwalls_shapes_from_deck(deck)
+    assert isinstance(w[1], RigidWallCylinder) and w[1].slide == 2 and w[1].fric == 0.2
+    assert w[1].diameter == 1.0 and w[1].d_search == 0.1 and np.allclose(w[1].M1, [0, 1, 0])
+    assert isinstance(w[2], RigidWallSphere) and w[2].node == 2 and w[2].mass == 10.
+    assert w[2].diameter == 0.5 and np.allclose(w[2].v0, [0, 0, -1])
+    assert isinstance(w[3], RigidWallParallelogram) and w[3].slide == 1
+    assert np.allclose(w[3].M2, [0, 1, 0]) and w[3].nodes.tolist() == [0, 1]

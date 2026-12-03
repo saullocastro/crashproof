@@ -1,0 +1,138 @@
+#RADIOSS STARTER
+/BEGIN
+RWSHAPES
+      2026         0
+                  kg                   m                   s
+                  kg                   m                   s
+/TITLE
+cylindrical, spherical and parallelogram rigid walls on free nodal masses
+/NODE
+         1                 0.1                 0.0                0.55
+         2                 0.0                 1.0                0.55
+         3                 0.0                 2.0                0.51
+         4                 0.1                10.0                 0.6
+         5                20.5                 0.5                0.01
+        10                 5.0                 5.0               -10.0
+        11                 5.0                 5.0                -9.4
+        20                30.0                 0.0                 0.0
+        21                30.5                 0.0                 0.6
+/GRNOD/NODE/1
+w1
+         1
+/GRNOD/NODE/2
+w2
+         2
+/GRNOD/NODE/3
+w3
+         3
+/GRNOD/NODE/4
+w4
+         4
+/GRNOD/NODE/6
+w6
+         5
+/GRNOD/NODE/7
+w7
+        21
+/GRNOD/NODE/20
+admas 2kg
+        11        21
+/GRNOD/NODE/30
+inivel A
+         1         2
+/GRNOD/NODE/31
+inivel B
+         3         5
+/GRNOD/NODE/33
+cload
+         3         4         5
+/ADMAS/5/1
+per node
+                 1.0         1
+                 1.0         2
+                 1.0         3
+                 1.0         4
+                 1.0         5
+/ADMAS/0/2
+per node of group
+                 2.0        20
+/INIVEL/TRA/1
+v0
+                 1.0                 0.0                -2.0        30         0
+                 0.0
+/INIVEL/TRA/2
+v0
+                 1.0                 0.5                -2.0        31         0
+                 0.0
+/INIVEL/TRA/3
+v0
+                 0.0                 0.0                -2.0        32         0
+                 0.0
+/GRNOD/NODE/32
+inivel C
+         4
+/FUNCT/1
+constant
+                 0.0                 1.0
+                10.0                 1.0
+/CLOAD/1
+press
+         1         Z         0         0        33         0                 1.0                -5.0
+/RWALL/CYL/1
+cyl slide
+         0         0         1
+                 0.0                                     1.0
+                 0.0                 0.0                 0.0
+                 0.0                 1.0                 0.0
+/RWALL/CYL/2
+cyl tied
+         0         1         2
+                 0.0                                     1.0
+                 0.0                 0.0                 0.0
+                 0.0                 1.0                 0.0
+/RWALL/CYL/3
+cyl fric
+         0         2         3
+                 0.0                 0.3                 1.0                             0
+                 0.0                 0.0                 0.0
+                 0.0                 1.0                 0.0
+/RWALL/SPHER/4
+sph slide
+         0         0         4
+                 0.0                                     1.0
+                 0.0                10.0                 0.0
+/RWALL/SPHER/5
+sph moving
+        10         0         0
+                 0.2                                     1.0
+                10.0                 0.0                 0.0                 3.0
+/RWALL/PARAL/6
+paral fric filt
+         0         2         6
+                 0.0                 0.3                 0.0                 0.5         1
+                20.0                 0.0                 0.0
+                21.0                 0.0                 0.0
+                20.0                 1.0                 0.0
+/RWALL/CYL/7
+cyl moving
+        20         0         7
+                 0.0                                     1.0
+                10.0                 0.0                 0.0                 3.0
+                31.0                 0.0                 0.0
+/TH/NODE/1
+nodes
+DEF
+         1         0
+         2         0
+         3         0
+         4         0
+         5         0
+        10         0
+        11         0
+        20         0
+        21         0
+/TH/RWALL/2
+walls
+DEF
+         1         2         3         4         5         6         7
+/END
