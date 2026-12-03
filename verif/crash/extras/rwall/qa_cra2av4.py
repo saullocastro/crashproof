@@ -5,10 +5,10 @@ The OpenRadioss QA deck ``miniqa/onefile_rad/data/CRA2AV4_0000.rad`` (768 Belyts
 cylindrical and planar walls with friction; 20 ms) is prepared in RUNDIR by :func:`prepare`
 (the include of the QA diagnostics is removed and the engine part of the one-file deck is
 written to ``CRA2AV4_0001.rad``), run with OpenRadioss, and rerun with fextorch through
-``verif/crash/run_rad.py``. The builder maps only ``/RWALL/PLANE``; here
-:func:`fextorch.explicit.rwall.rwalls_from_deck` is wrapped so that the other wall types come
-from :func:`fextorch.explicit.rwall_shapes.rwalls_shapes_from_deck` (the mapping the builder
-needs).
+``verif/crash/run_rad.py``; the builder maps all four wall types
+(:func:`fextorch.explicit.rwall.rwalls_from_deck`). The moving parallelogram wall acts on node
+851, the master of the /RBODY: its impulse goes to the whole body
+(:func:`fextorch.explicit.rigid.node_masses`, :class:`fextorch.explicit.rigid.RigidPredictor`).
 
 Usage::
 
@@ -27,8 +27,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash'))
-import fextorch.explicit.rwall as rwall  # noqa: E402
-from fextorch.explicit.rwall_shapes import rwalls_shapes_from_deck  # noqa: E402
 import run_rad  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
@@ -64,19 +62,6 @@ def prepare(rundir):
                                stdout=log, stderr=subprocess.STDOUT, check=True)
 
 
-def all_walls(deck, _planes=rwall.rwalls_from_deck):
-    r"""``/RWALL/PLANE`` from the original reader plus the shaped walls"""
-    keep = deck.unknown
-    deck.unknown = [u for u in keep if not (u['keyword'].strip().upper().startswith('/RWALL/') and
-                                            u['keyword'].strip().upper().split('/')[2] != 'PLANE')]
-    try:
-        out = _planes(deck)
-    finally:
-        deck.unknown = keep
-    out.update(rwalls_shapes_from_deck(deck))
-    return out
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('rundir', nargs='?',
@@ -85,13 +70,13 @@ def main(argv=None):
     a = ap.parse_args(argv)
     os.makedirs(a.rundir, exist_ok=True)
     prepare(a.rundir)
-    rwall.rwalls_from_deck = all_walls
     st = os.path.join(a.rundir, NAME + '_0000.rad')
     fx = os.path.join(a.rundir, NAME + '_fextorch.csv')
     h, rows, s = run_rad.run(st, os.path.join(a.rundir, NAME + '_0001.rad'), out=fx, strict=False,
                              t_end=a.t_end, progress=2000)
     run_rad.compare(os.path.join(a.rundir, NAME + 'T01.csv'), fx)
-    print('walls:', {w.rwall_id: (type(w).__name__, len(w.slaves)) for w in s.model.walls})
+    print('walls:', {w.rwall_id: (type(w).__name__, len(w.slaves)) for w in s.model.walls
+                     if hasattr(w, 'rwall_id')})
 
 
 if __name__ == '__main__':

@@ -39,15 +39,17 @@ _TIME_UNITS = {'s': 1., 'ms': 1e-3, 'mus': 1e-6, 'us': 1e-6, 'ns': 1e-9, 'min': 
 
 # keywords kept as text by the reader that do not change the mechanics of the model (output,
 # parallel and numerical controls) or that are read here
-_HARMLESS = {'RANDOM', 'SPMD', 'IOFLAG', 'SECT', 'ACCEL', 'SHFRA', 'PARITH', 'CAA', 'SUBSET',
+_HARMLESS = {'RANDOM', 'SPMD', 'MEMORY', 'IOFLAG', 'SECT', 'ACCEL', 'SHFRA', 'PARITH', 'CAA', 'SUBSET',
              'MADYMO', 'STOP', 'TITLE', 'UNIT', 'KEY', 'ADMAS', 'RWALL', 'CLOAD', 'GRAV', 'SKEW',
              'END'}
+# keywords kept as text by the reader and mapped by model_from_radioss
+_MAPPED = {'LINE', 'PLOAD', 'BEAM', 'SPRING', 'TRUSS'}
 # /FAIL options mapped to fextorch.explicit.failure
 _FAIL_KINDS = {'JOHNSON', 'TAB1', 'TAB', 'BIQUAD', 'COCKCROFT', 'FLD'}
 # initial-state keywords (fextorch.explicit.initial_state)
 _INITIAL_STATE = {'INISHE', 'INISH3', 'INIBRI', 'INISTA'}
 # engine keywords without effect on the solution
-_ENGINE_IGNORED = {'ANIM', 'PRINT', 'MON', 'PARITH', 'VERS', 'RFILE', 'H3D', 'OUTP', 'STATE',
+_ENGINE_IGNORED = {'ANIM', 'PRINT', 'PROC', 'MON', 'PARITH', 'VERS', 'RFILE', 'H3D', 'OUTP', 'STATE',
                    'TFILE', 'RUN', 'STOP', 'RBODY', 'ANIM_VERS', 'MSTOP', 'TITLE', 'DTIX', 'DT',
                    'CHKPT'}
 
@@ -217,8 +219,8 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
 
     Notes
     -----
-    Types: ``PART`` (shell and 3-node shell elements of the parts, external faces of their
-    bricks), ``SEG`` (segments given by nodes, matched to the shell elements or brick faces
+    Types: ``PART`` and ``PART/EXT`` (shell and 3-node shell elements of the parts, external
+    faces of their bricks), ``SEG`` (segments given by nodes, matched to the shell elements or brick faces
     with the same nodes for their thickness and stiffness), ``SURF`` (union of surfaces, a
     negative identifier is not supported), ``GRSHEL`` and ``GRSH3N`` (the elements of shell
     groups of type ``SHEL``/``SH3N`` given by element identifiers).
@@ -228,7 +230,7 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
     s = deck.surfaces[sid]
     typ = s['type'].upper()
     out = []
-    if typ == 'PART':
+    if typ in ('PART', 'PART/EXT'):
         for p in s['ids']:
             p = int(p)
             if p <= 0:
@@ -306,6 +308,361 @@ def _merge_elements(elements):
         by[k][1].append(np.atleast_1d(e))
         by[k][2].append(np.atleast_1d(s))
     return [(b, np.concatenate(e), np.concatenate(s)) for b, e, s in by.values()]
+
+
+def _surface_segs(deck, sid, ctx):
+    r"""``(segs, elements)`` of a ``/SURF`` for :func:`fextorch.explicit.pressure.ploads_from_deck`"""
+    segs, _, _, el = surface_from_deck(deck, sid, ctx)
+    return segs, _merge_elements(el)
+
+
+def _grnod_surf_to_nodes(deck, ctx):
+    r"""Replace the ``/GRNOD/SURF`` groups of ``deck`` by the node lists of their surfaces
+
+    The nodes of the segments of the listed ``/SURF`` (:func:`surface_from_deck`); a negative
+    surface identifier removes the nodes of that surface. The group becomes a ``NODE`` group
+    (node identifiers) with the original list kept in ``surf_ids``, so that
+    :func:`fextorch.explicit.admas.grnod_indices` reads it everywhere.
+    """
+    for g in deck.groups.get('GRNOD', {}).values():
+        if g['type'].upper() != 'SURF':
+            continue
+        add, rem = [], []
+        for k in np.asarray(g['ids'], dtype=np.int64):
+            if k == 0:
+                continue
+            segs = surface_from_deck(deck, int(abs(k)), ctx)[0]
+            (add if k > 0 else rem).append(np.unique(segs))
+        idx = np.unique(np.concatenate(add)) if add else np.zeros(0, np.int64)
+        if rem:
+            idx = np.setdiff1d(idx, np.concatenate(rem))
+        g['surf_ids'] = g['ids']
+        g['type'] = 'NODE'
+        g['ids'] = np.asarray(deck.node_id, dtype=np.int64)[idx]
+
+
+def _node_shell_surface(nodes, ctx, name):
+    r"""Surface of the shell segments that hold ``nodes`` (all of them), or ``None``
+
+    Gives the nodes of a TYPE7 secondary group or of the ``grnd_IDs`` of a TYPE24 their gap (half
+    the shell thickness), stiffness and area.
+    """
+    from fextorch.explicit.contact import Surface
+    sset = set(np.asarray(nodes).tolist())
+    segs, th, ks, el = [], [], [], []
+    n0 = 0
+    for pid, (sg, t, k, blk, e) in ctx['shell_segs'].items():
+        sel = np.array([any(int(n) in sset for n in row) for row in sg], bool)
+        if sel.any():
+            segs.append(sg[sel])
+            th.append(t[sel])
+            ks.append(k[sel])
+            el.append((blk, e[sel], n0 + np.arange(sel.sum())))
+            n0 += int(sel.sum())
+    if not segs:
+        return None
+    segs = np.concatenate(segs)
+    if not set(np.unique(segs).tolist()) >= sset:
+        return None
+    return Surface(segs, thick=np.concatenate(th), kseg=np.concatenate(ks), name=name,
+                   elements=el)
+
+
+def _rows10(lines, n):
+    r"""Integer rows of ``n`` 10-character fields (element cards)"""
+    out = []
+    for ln in lines:
+        if not ln.strip():
+            continue
+        out.append([int(ln[k:k + 10]) if ln[k:k + 10].strip() else 0 for k in range(0, 10 * n, 10)])
+    return np.array(out, dtype=np.int64).reshape(-1, n)
+
+
+def _one_d_blocks(deck, X, ctx, blocks, info, issue):
+    r"""Blocks of the 1-D elements and their contact-line data
+
+    ``/BEAM`` with ``/PROP/BEAM`` (``TYPE3``) and ``/MAT/LAW1`` or ``/MAT/PLAS_JOHNS`` (without
+    the rate term) -> :class:`fextorch.explicit.beam.Beam`; ``/SPRING`` ->
+    :func:`fextorch.explicit.spring.springs_from_deck`; ``/TRUSS`` (``/PROP/TRUSS``): no truss
+    block (reported), only its lines for ``/LINE``. Fills ``ctx['line1d']`` ``{part: (conn
+    (ne, 2), A (ne,), E (ne,), kind, block or None, size or None)}`` and returns the nodes that
+    need rotations.
+    """
+    from fextorch.explicit.beam import Beam, beam_y_axis
+    elems = {}
+    for parts, lines in unknown_blocks(deck, '/BEAM') + unknown_blocks(deck, '/TRUSS') + \
+            unknown_blocks(deck, '/SPRING'):
+        kind = parts[0].upper()
+        pid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        ncol = {'BEAM': 4, 'TRUSS': 3, 'SPRING': 4}[kind]
+        rows = _rows10(lines, ncol)
+        if len(rows):
+            elems.setdefault((kind, pid), []).append(rows)
+    if not elems:
+        return np.zeros(0, np.int64)
+    props = {}
+    for parts, lines in unknown_blocks(deck, '/PROP'):
+        if len(parts) >= 3 and parts[2].isdigit():
+            props[int(parts[2])] = (parts[1].upper(), lines)
+    for kind, pid in elems:
+        if pid not in deck.parts:
+            raise ValueError('/%s/%d: part not defined' % (kind, pid))
+    rot = []
+    if any(k == 'SPRING' for k, _ in elems):
+        from fextorch.explicit.spring import springs_from_deck
+        sblocks, srot = springs_from_deck(deck)
+        blocks.extend(sblocks)
+        rot.append(srot)
+        for k in sblocks:
+            k.elem_kind = 'SPRING'
+    for (kind, pid), rows in sorted(elems.items()):
+        rows = np.concatenate(rows)
+        part = deck.parts[pid]
+        conn = deck.node_index(rows[:, 1:3])
+        ptyp, pl = props.get(part['prop_ID'], ('', []))
+        pl = list(pl) + [''] * 6
+        if kind == 'SPRING':
+            if ptyp not in ('SPRING', 'TYPE4'):
+                ctx['line1d'][pid] = (conn, None, None, 'spring', None, None)
+                continue
+            K = float(pl[2][0:20] or 0.) if pl[2][0:20].strip() else 0.
+            ctx['line1d'][pid] = (conn, np.zeros(len(conn)), np.full(len(conn), K), 'spring',
+                                  None, 0.)
+            continue
+        mid = part['mat_ID']
+        mat = deck.mats.get(mid)
+        if mat is None:
+            raise NotImplementedError('/PART/%d: material %d of the %s elements not supported'
+                                      % (pid, mid, kind))
+        E, nu, rho = mat['E'], mat['nu'], mat['rho_I']
+        if kind == 'TRUSS':
+            if ptyp not in ('TRUSS', 'TYPE2'):
+                raise NotImplementedError('/PART/%d: trusses with /PROP/%s' % (pid, ptyp))
+            A = float(pl[1][0:20]) if pl[1][0:20].strip() else 0.
+            issue('/TRUSS/%d: truss elements not supported (no block; lines only)' % pid)
+            ctx['line1d'][pid] = (conn, np.full(len(conn), A), np.full(len(conn), E), 'truss',
+                                  None, None)
+            continue
+        if ptyp not in ('BEAM', 'TYPE3'):
+            raise NotImplementedError('/PART/%d: beams with /PROP/%s' % (pid, ptyp))
+        f = lambda ln, k, w=20: float(ln[k * w:(k + 1) * w]) if ln[k * w:(k + 1) * w].strip() else 0.
+        ismstr = int(pl[1][10:20]) if pl[1][10:20].strip() else 0
+        dm, df = f(pl[2], 0), f(pl[2], 1)
+        A, Iyy, Izz, Ixx = (f(pl[3], k) for k in range(4))
+        ishear = int(pl[4][10:20]) if pl[4][10:20].strip() else 0
+        if ismstr not in (0, 4):
+            issue('/PROP/BEAM/%d: Ismstr = %d' % (part['prop_ID'], ismstr))
+        kw = dict(dm=dm, df=df, ishear=ishear)
+        if mat['law'] == 'PLAS_JOHNS':
+            if mat.get('Iflag'):
+                raise NotImplementedError('/MAT/PLAS_JOHNS/%d: Iflag 1 on beams' % mid)
+            if mat.get('c'):
+                issue('/MAT/PLAS_JOHNS/%d: strain-rate term on beams' % mid)
+            kw.update(yield_a=mat['a'], hard_b=mat['b'], hard_n=mat['n'] or 1.,
+                      eps_max=mat['eps_p_max'] or math.inf, sig_max=mat['sig_max0'] or math.inf)
+        elif mat['law'] != 'ELAST':
+            raise NotImplementedError('/MAT/%s/%d on beams' % (mat['law'], mid))
+        x3 = np.full((len(rows), 3), np.nan)
+        has3 = rows[:, 3] > 0
+        if has3.any():
+            x3[has3] = X[deck.node_index(rows[has3, 3])]
+        blk = Beam(conn, A, Iyy, Izz, Ixx, E, nu, rho,
+                   yaxis=beam_y_axis(X[conn[:, 0]], X[conn[:, 1]], x3), **kw)
+        blk.part_id = pid
+        blk.elem_id = rows[:, 0]
+        blk.elem_kind = 'BEAM'
+        blocks.append(blk)
+        info.parts[pid] = blk
+        rot.append(conn.reshape(-1))
+        ctx['line1d'][pid] = (conn, np.full(len(conn), A), np.full(len(conn), E), 'beam', blk,
+                              None)
+    return np.unique(np.concatenate(rot)) if rot else np.zeros(0, np.int64)
+
+
+def _lines_from_deck(deck, lid, ctx):
+    r"""Contact lines of a ``/LINE`` (:class:`fextorch.explicit.contact_extra.Lines`)
+
+    ``PART``: the beams and trusses of the parts (section size ``sqrt(A)``, stiffness
+    ``E sqrt(A)``, :meth:`~fextorch.explicit.contact_extra.Lines.from_beams`) and the springs
+    of ``/PROP/SPRING`` (kind ``'spring'``, size 0, the spring stiffness ``K``); ``SURF``: all
+    the edges of the shell segments of the surfaces, ``EDGE``: their free edges
+    (:meth:`~fextorch.explicit.contact_extra.Lines.from_shell_edges`, thickness and ``E t`` of
+    the segments). Other types and edges of solid faces raise :class:`NotImplementedError`.
+    """
+    from fextorch.explicit.contact_extra import Lines, read_line_block
+    blk = None
+    for u in deck.unknown:
+        kp = [p.strip() for p in u['keyword'].strip()[1:].split('/')]
+        if kp[0].upper() == 'LINE' and kp[-1].isdigit() and int(kp[-1]) == lid:
+            blk = read_line_block(u['keyword'], u['lines'])
+            break
+    if blk is None:
+        raise NotImplementedError('/LINE/%d not found' % lid)
+    typ = blk['type']
+    ids = np.asarray(deck.node_id, dtype=np.int64)
+    name = blk['title'] or 'line %d' % lid
+    if typ in ('SURF', 'EDGE'):
+        segs, th = [], []
+        for sid in blk['ids']:
+            if sid <= 0:
+                raise NotImplementedError('/LINE/%s/%d: negative surface identifier' % (typ, lid))
+            sg, t, k, _ = surface_from_deck(deck, int(sid), ctx)
+            if np.any(t <= 0):
+                raise NotImplementedError('/LINE/%s/%d: edges of solid faces' % (typ, lid))
+            segs.append(sg)
+            th.append(np.c_[t, k / t])
+        segs, th = np.concatenate(segs), np.concatenate(th)
+        return Lines.from_shell_edges(segs, th[:, 0], th[:, 1], free_only=typ == 'EDGE',
+                                      name=name, node_ids=ids)
+    if typ == 'PART':
+        edges, size, kl, kind, elements = [], [], [], [], []
+        n0 = 0
+        for p in blk['ids']:
+            if int(p) not in ctx['line1d']:
+                raise NotImplementedError('/LINE/PART/%d: part %d has no beams, trusses or springs'
+                                          % (lid, p))
+            conn, A, E, kd, b, sz = ctx['line1d'][int(p)]
+            if A is None:
+                raise NotImplementedError('/LINE/PART/%d: springs of part %d (only /PROP/SPRING)'
+                                          % (lid, p))
+            edges.append(conn)
+            size.append(np.sqrt(A) if sz is None else np.full(len(conn), sz))
+            kl.append(Lines.beam_stiffness(E, A) if kd != 'spring' else E)
+            kind += [kd] * len(conn)
+            if b is not None:
+                elements.append((b, np.arange(len(conn)), n0 + np.arange(len(conn))))
+            n0 += len(conn)
+        return Lines(np.concatenate(edges), size=np.concatenate(size), kline=np.concatenate(kl),
+                     kind=kind, name=name, elements=elements, node_ids=ids)
+    raise NotImplementedError('/LINE/%s/%d' % (typ, lid))
+
+
+# anisotropic plane-stress laws (fextorch.explicit.anisotropic): card layouts of the
+# hm_cfg_files (formats 2021-2025) and of the decks of verif/crash/anisotropic
+_ANISO = {'HILL': 'law32', 'LAW32': 'law32', 'HILL_TAB': 'law43', 'LAW43': 'law43',
+          'BARLAT3': 'law57', 'LAW57': 'law57', 'BARLAT2000': 'law87', 'LAW87': 'law87'}
+
+
+def _aniso_material(name, mid, lines, functions, time_unit):
+    r"""Constructor ``f(ref, phi)`` of the material of an anisotropic ``/MAT`` block
+
+    ``/MAT/HILL`` (``LAW32``) -> :meth:`~fextorch.explicit.anisotropic.AnisotropicPlaneStress.law32`,
+    ``/MAT/HILL_TAB`` (``LAW43``) -> ``law43``, ``/MAT/BARLAT3`` (``LAW57``) -> ``law57``,
+    ``/MAT/BARLAT2000`` (``LAW87``, ``Iflag`` 0 or 1) -> ``law87``; ``ref``, ``phi`` the
+    orthotropy axes of ``/PROP/SH_ORTH``.
+    """
+    from fextorch.explicit.anisotropic import AnisotropicPlaneStress as AP
+    law = _ANISO[name]
+    L = list(lines) + [''] * 12
+    c = lambda i, fmt, names: _card(L[i], _layout(fmt, names))
+    rho = c(1, '%20lg', 'rho')['rho']
+    if law == 'law32':
+        f = c(2, '%20lg%20lg', 'E nu')
+        f.update(c(3, '%20lg' * 5, 'A eps0 n eps_max sig_max'))
+        f.update(c(4, '%20lg%20lg', 'eps_dot0 m'))
+        f.update(c(5, '%20lg%20lg%20lg%20s%10d', 'r00 r45 r90 _ iyield0'))
+        f.pop('_', None)
+        return lambda ref, phi: AP.law32(rho, ref=ref, phi=phi, **f)
+
+    def curves(start, fmt):
+        ids, sc, rt = [], [], []
+        for ln in L[start:]:
+            if not ln.strip():
+                continue
+            r = _card(ln, _layout(fmt, 'fid _ scale rate'))
+            if not r['fid']:
+                continue
+            ids.append(r['fid'])
+            sc.append(r['scale'])
+            rt.append(r['rate'])
+        return ids, sc, rt
+    if law in ('law43', 'law57'):
+        f = c(2, '%20lg%20lg', 'E nu')
+        f.update(c(3, '%10d%10s%20lg%20lg', 'fct_ide _ e_inf ce'))
+        if law == 'law43':
+            f.update(c(4, '%20lg%20lg%20lg%20lg%10d', 'r00 r45 r90 chard iyield0'))
+            f.update(c(5, '%20lg%20lg%20lg%20lg%10d', 'eps_max eps_t eps_m fcut fsmooth'))
+        else:
+            f.update(c(4, '%20lg' * 5, 'r00 r45 r90 chard m'))
+            f.update(c(5, '%20lg%20lg%20lg%20lg%10d%10d', 'eps_max eps_t eps_m fcut fsmooth vp'))
+        f.pop('_', None)
+        ids, sc, rt = curves(6, '%10d%10s%20lg%20lg')
+        if not ids:
+            raise NotImplementedError('/MAT/%s/%d: no yield curve' % (name, mid))
+        fn = getattr(AP, law)
+        return lambda ref, phi: fn(rho, functions=functions, fct_ids=ids, scales=sc, rates=rt,
+                                   time_unit=time_unit, ref=ref, phi=phi, **f)
+    # law87
+    f = c(2, '%20lg%20lg%10d%10d%20lg%20lg', 'E nu iflag vflag c p')
+    ifit = c(3, '%80s%10d', '_ Ifit')['Ifit']
+    v = [c(k, '%20lg' * 4, 'a b c d') for k in (3, 4)]
+    vals = [v[0][k] for k in 'abcd'] + [v[1][k] for k in 'abcd']
+    chard = c(5, '%20lg%10d', 'chard ikin')
+    if chard['chard'] or chard['ikin']:
+        raise NotImplementedError('/MAT/BARLAT2000/%d: kinematic hardening' % mid)
+    if f['iflag'] not in (0, 1):
+        raise NotImplementedError('/MAT/BARLAT2000/%d: Iflag = %d' % (mid, f['iflag']))
+    kw = dict(fit=vals) if ifit == 1 else dict(alpha=vals)
+    if f['iflag'] == 0:
+        g = c(6, '%20lg%40s%20lg%10d%10d', 'a _ fcut fsmooth nrate')
+        ids, sc, rt = curves(7, '%10d%10s%20lg%20lg')
+        if not ids:
+            raise NotImplementedError('/MAT/BARLAT2000/%d: no yield curve' % mid)
+        kw.update(functions=functions, fct_ids=ids, scales=sc, rates=rt)
+    else:
+        g = c(6, '%20lg%20lg%20lg%20lg%10d', 'a alpha n fcut fsmooth')
+        h = c(7, '%20lg' * 5, 'A eps0 Q beta K0')
+        kw['swift_voce'] = dict(alpha=g['alpha'], A=h['A'], eps0=h['eps0'], n=g['n'],
+                                K0=h['K0'], Q=h['Q'], beta=h['beta'])
+    E, nu = f['E'], f['nu']
+    return lambda ref, phi: AP.law87(rho, E, nu, a=g['a'], iflag=f['iflag'], vflag=f['vflag'],
+                                     c=f['c'], p=f['p'], fcut=g['fcut'], fsmooth=g['fsmooth'],
+                                     time_unit=time_unit, ref=ref, phi=phi, **kw)
+
+
+def _foam_material(name, mid, lines, functions):
+    r"""Constructor ``f(axes, small_strain)`` of the material of ``/MAT/LAW70`` or ``/MAT/LAW28``
+
+    ``/MAT/LAW70`` (``/MAT/FOAM_TAB``): :meth:`fextorch.explicit.foam.TabulatedFoam.from_radioss`
+    (cards ``rho``; ``E0 nu Emax eps_max Itens``, ``Itens`` absent in the old layout;
+    ``Fcut Fsmooth N_load N_unload Iflag Shape Hys`` (``Fsmooth`` ignored: the filter acts with
+    ``Fcut``); a line ``fct_ID rate scale`` per loading then unloading function). ``/MAT/LAW28``
+    (``/MAT/HONEYCOMB``): :meth:`fextorch.explicit.foam.Honeycomb.from_radioss` (cards ``rho``;
+    ``E11 E22 E33``; ``G12 G23 G31``; ``f11 f22 f33 Iflag1 Fs11 Fs22 Fs33``; ``eps_max`` 11-33;
+    ``f12 f23 f31 Iflag2 Fs12 Fs23 Fs31``; ``eps_max`` 12-31; function 0: none).
+    """
+    from fextorch.explicit.foam import Honeycomb, TabulatedFoam
+    L = list(lines) + [''] * 10
+    c = lambda i, fmt, names: _card(L[i], _layout(fmt, names))
+    rho = c(1, '%20lg', 'rho')['rho']
+    fn = lambda i: (np.asarray(functions[int(i)][0], float), np.asarray(functions[int(i)][1], float))
+    if name in ('LAW70', 'FOAM_TAB'):
+        a = c(2, '%20lg%20lg%20lg%20lg%10d', 'E0 nu Emax eps_max Itens')
+        b = c(3, '%20lg%10d%10d%10d%10d%20lg%20lg', 'Fcut Fsmooth nl nu_ iflag shape hys')
+        rows = [c(4 + k, '%10d%20lg%20lg', 'f rate scale') for k in range(b['nl'] + b['nu_'])]
+        cur = [(fn(r['f']), r['rate'], r['scale'] if r['scale'] else 1.) for r in rows]
+        load, unl = cur[:b['nl']], cur[b['nl']:]
+        return lambda axes=None, small=False: TabulatedFoam.from_radioss(
+            rho, a['E0'], a['nu'], a['Emax'], a['eps_max'], b['Fcut'], load, unl,
+            iflag=b['iflag'], shape=b['shape'], hys=b['hys'], itens=a['Itens'])
+    E = c(2, '%20lg' * 3, 'a b c')
+    G = c(3, '%20lg' * 3, 'a b c')
+    r1 = c(4, '%10d%10d%10d%10d%20lg%20lg%20lg', 'f1 f2 f3 flag s1 s2 s3')
+    e1 = c(5, '%20lg' * 3, 'a b c')
+    r2 = c(6, '%10d%10d%10d%10d%20lg%20lg%20lg', 'f1 f2 f3 flag s1 s2 s3')
+    e2 = c(7, '%20lg' * 3, 'a b c')
+    funcs = [None if not r[k] else fn(r[k]) for r in (r1, r2) for k in ('f1', 'f2', 'f3')]
+    scale = [r[k] for r in (r1, r2) for k in ('s1', 's2', 's3')]
+    epsm = [e[k] for e in (e1, e2) for k in 'abc']
+
+    def make(axes=None, small=False):
+        m = Honeycomb.from_radioss(rho, tuple(E[k] for k in 'abc'), tuple(G[k] for k in 'abc'),
+                                   funcs, r1['flag'], r2['flag'], scale, epsm, axes=axes,
+                                   small_strain=small)
+        if small:
+            m.strain = 'small'
+        return m
+    return make
 
 
 class _FixedStep:
@@ -758,6 +1115,14 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     and :meth:`~fextorch.explicit.tabulated.TabulatedJ2Solid.from_radioss`; ``/MAT/COMPSH``
     (``LAW25``, ``Iflag = 0``) through
     :meth:`fextorch.explicit.composite.TsaiWuCompSh.from_radioss`, on layered properties only.
+    Anisotropic shells: ``/MAT/HILL`` (``LAW32``), ``/MAT/HILL_TAB`` (``LAW43``),
+    ``/MAT/BARLAT3`` (``LAW57``), ``/MAT/BARLAT2000`` (``LAW87``, ``Iflag`` 0, 1) with
+    ``/PROP/SH_ORTH`` (``TYPE9``, ``Ip = 0``: reference vector and ``Phi``) ->
+    :class:`fextorch.explicit.anisotropic.AnisotropicPlaneStress` (:func:`_aniso_material`).
+    Foams and honeycombs on bricks: ``/MAT/LAW70`` (``/PROP/SOLID``, blank ``qa``, ``qb`` = 0)
+    and ``/MAT/LAW28`` (``/PROP/TYPE6``: ``Ip`` 0-3, 11-13, ``Phi``, ``V``, skew) ->
+    :mod:`fextorch.explicit.foam` (:func:`_foam_material`) in
+    :class:`~fextorch.explicit.foam.Hex8RAxes` blocks (corotational frame, ``Iframe`` 2).
     ``/FAIL/<kind>/<mat_ID>`` wraps the material of the parts that use ``mat_ID`` in
     :class:`fextorch.explicit.failure.FailureMaterial` (points of the block, ``P_thickfail`` of
     the property) with the criteria of :func:`_failure_criterion`; ``/FAIL/TAB1`` reads its
@@ -776,7 +1141,16 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     time), ``/CLOAD``, ``/GRAV`` (nodal ``m g``; a rigid body's weight at its centre), ``/ADMAS``
     (:func:`~fextorch.explicit.admas.admas_to_added_mass`), ``/RBODY``
     (:class:`~fextorch.explicit.rigid.RigidBody` with the card mass and inertia, ``Ispher``,
-    ``ICoG``, skew), ``/RWALL/PLANE`` (:func:`~fextorch.explicit.rwall.rwalls_from_deck`).
+    ``ICoG``, skew), ``/RWALL/PLANE``, ``CYL``, ``SPHER``, ``PARAL``
+    (:func:`~fextorch.explicit.rwall.rwalls_from_deck`; a wall acting on a rigid-body master
+    moves the whole body, with :class:`~fextorch.explicit.rigid.RigidPredictor` first in
+    ``model.walls``), ``/PLOAD`` follower pressures in ``model.loads``
+    (:func:`~fextorch.explicit.pressure.ploads_from_deck`). Node groups: ``/GRNOD/SURF`` become
+    the nodes of their surfaces (:func:`_grnod_surf_to_nodes`). ``/BEAM`` (``/PROP/BEAM``,
+    ``LAW1``/``PLAS_JOHNS``) -> :class:`~fextorch.explicit.beam.Beam`, ``/SPRING`` ->
+    :func:`~fextorch.explicit.spring.springs_from_deck`; ``/TRUSS`` has no block (reported) and
+    only gives contact lines (:func:`_one_d_blocks`). ``//SUBMODEL`` markers are ignored (no
+    offsets or transforms applied).
     Functions are extended linearly beyond their abscissae (:func:`function_amplitude`).
 
     **Contact.** ``/INTER/TYPE7`` (secondary nodes ``/GRNOD``, main ``/SURF``) and
@@ -786,7 +1160,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     with the shell thickness and the segment stiffness ``E t`` (shells) or ``B S^2 / V``
     (brick faces); ``Idel`` switches off the segments of eroded elements. The secondary
     surface of a TYPE7 (gap, ``Istf`` 2-5) is made of the shell segments of the secondary nodes
-    when all of them are on shells.
+    when all of them are on shells. ``/INTER/TYPE11`` on ``/LINE`` sets (:func:`_lines_from_deck`:
+    ``PART`` beams, trusses, springs; ``SURF``, ``EDGE`` shell edges) through
+    :meth:`fextorch.explicit.contact_extra.Type11.from_card`; ``/INTER/TYPE24`` (surfaces as
+    TYPE25, ``grnd_IDs`` as secondary nodes with the gap of their shells) through
+    :meth:`~fextorch.explicit.contact_extra.Type24.from_card`.
 
     **Engine.** ``/RUN`` end time; ``/DT`` ``Tscale`` (safety factor; ``Tmin``, a stop
     criterion of OpenRadioss, is ignored); ``/DT/NODA/CST``, ``/DT/SHELL/CST``,
@@ -812,6 +1190,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     from fextorch.explicit.rigid import RigidBody
     from fextorch.explicit.rwall import rwalls_from_deck
     from fextorch.explicit.contact import Surface, Type7, Type25
+    from fextorch.explicit.contact_extra import Type11, Type24, read_type11_card, read_type24_card
+    from fextorch.explicit.pressure import ploads_from_deck
 
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RadiossWarning)
@@ -831,6 +1211,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             continue            # mapped with the material that carries it
         if name == 'TABLE':
             continue            # read where a /FAIL/TAB1 uses it
+        if name == 'INTER' and len(parts) > 1 and parts[1].upper() in ('TYPE11', 'TYPE24'):
+            continue            # mapped with the interfaces
+        if name in _MAPPED:
+            continue            # /LINE, /PLOAD, /BEAM, /SPRING: mapped below
         if name in ('MAT', 'PROP', 'INTER', 'FAIL', 'INIVEL', 'IMPDISP', 'IMPVEL', 'FUNCT'):
             unknown_names.add('/' + '/'.join(parts[:2]))
         elif (name not in _HARMLESS and name not in _INITIAL_STATE and not name.startswith('GR')
@@ -900,12 +1284,32 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
 
     # --- materials ---
     mat_unknown = {}
+    mat_lines = {}
     for u in deck.unknown:
         parts = [p.strip() for p in u['keyword'].strip()[1:].split('/')]
         if parts[0].upper() == 'MAT' and len(parts) > 2 and parts[2].isdigit():
             mat_unknown[int(parts[2])] = parts[1]
+            mat_lines[int(parts[2])] = (u['lines'], parts[3] if len(parts) > 3 else '')
 
     def _mat(mid, kind):
+        if mid not in deck.mats and mat_unknown.get(mid, '').upper() in ('LAW70', 'FOAM_TAB',
+                                                                       'LAW28', 'HONEYCOMB'):
+            name = mat_unknown[mid].upper()
+            if kind != 'solid':
+                raise NotImplementedError('/MAT/%s/%d: only on bricks' % (name, mid))
+            lines, unit = mat_lines[mid]
+            if unit not in ('', '0'):
+                raise NotImplementedError('/MAT/%s/%d with unit_ID' % (name, mid))
+            law = 'LAW70' if name in ('LAW70', 'FOAM_TAB') else 'LAW28'
+            return ('foam', _foam_material(law, mid, lines, functions)), law
+        if mid not in deck.mats and mat_unknown.get(mid, '').upper() in _ANISO:
+            name = mat_unknown[mid].upper()
+            if kind != 'shell':
+                raise NotImplementedError('/MAT/%s/%d: only on shells' % (name, mid))
+            lines, unit = mat_lines[mid]
+            if unit not in ('', '0'):
+                raise NotImplementedError('/MAT/%s/%d with unit_ID' % (name, mid))
+            return ('aniso', _aniso_material(name, mid, lines, functions, time_unit)), name
         if mid not in deck.mats:
             raise NotImplementedError('/MAT/%s/%d: material law not supported'
                                       % (mat_unknown.get(mid, '?'), mid))
@@ -1006,11 +1410,25 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         if kind in ('shell', 'sh3n'):
             ptyp = prop['type']
             pname = '/PROP/%s/%d' % (ptyp, part['prop_ID'])
-            if ptyp not in ('SHELL', 'SH_COMP', 'SH_SANDW'):
+            if ptyp not in ('SHELL', 'SH_ORTH', 'SH_COMP', 'SH_SANDW'):
                 raise NotImplementedError('/PART/%d: shells with /PROP/%s' % (pid, ptyp))
+            if ptyp == 'SH_ORTH':
+                if prop.get('Ip'):
+                    raise NotImplementedError('%s: Ip = %d (only 0: reference vector projected '
+                                              'on the shell)' % (pname, prop['Ip']))
+                if prop.get('skew_ID'):
+                    raise NotImplementedError('%s: skew_ID' % pname)
+                ortho = ((prop['Vx'], prop['Vy'], prop['Vz']), prop['Phi'])
+            else:
+                ortho = ((1., 0., 0.), 0.)
             iplas = prop['Iplas'] or defs.get('Iplas', 0) or 2
 
             def _plane(mat):
+                if isinstance(mat, tuple) and mat[0] == 'aniso':     # /MAT/HILL, BARLAT ...
+                    ref, phi = ortho
+                    if not any(ref):
+                        ref = (1., 0., 0.)
+                    return mat[1](ref, phi)
                 if isinstance(mat, tuple):        # /MAT/PLAS_JOHNS, /MAT/PLAS_TAB
                     k, E, nu, rho, f = mat
                     rmap = 'radioss' if radioss_conventions and iplas == 1 else 'converged'
@@ -1023,8 +1441,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 return mat
 
             tprop = part.get('Thick') or prop['Thick']
-            if ptyp == 'SHELL':
+            if ptyp in ('SHELL', 'SH_ORTH'):
                 mat, law = _mat(part['mat_ID'], 'shell')
+                if law in _ANISO and ptyp != 'SH_ORTH':
+                    raise NotImplementedError('/PART/%d: /MAT/%s needs /PROP/SH_ORTH (orthotropy '
+                                              'axes)' % (pid, law))
                 if law == 'COMPSH':
                     raise NotImplementedError('/PART/%d: /MAT/COMPSH needs an orthotropic '
                                               'property (/PROP/SH_COMP, /PROP/SH_SANDW)' % pid)
@@ -1111,10 +1532,45 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             ctx['shell_segs'][pid] = (segs, t.astype(float), mat.E * t, blk, np.arange(len(sel)))
             ctx['shell_eid'][pid] = el['id'][sel]
         else:
-            if prop['type'] not in ('SOLID', 'TSHELL'):
+            if prop['type'] not in ('SOLID', 'TSHELL', 'SOL_ORTH'):
                 raise NotImplementedError('/PART/%d: bricks with /PROP/%s' % (pid, prop['type']))
             tshell = prop['type'] == 'TSHELL'
             mat, law = _mat(part['mat_ID'], 'solid')
+            pname = '/PROP/%s/%d' % (prop['type'], part['prop_ID'])
+            foam_block = None
+            if law == 'LAW28' and prop['type'] != 'SOL_ORTH':
+                raise NotImplementedError('/PART/%d: /MAT/LAW28 needs /PROP/TYPE6 (material axes)'
+                                          % pid)
+            if prop['type'] == 'SOL_ORTH' and law != 'LAW28':
+                raise NotImplementedError('/PART/%d: /PROP/TYPE6 with /MAT/%s (only LAW28)'
+                                          % (pid, law))
+            if isinstance(mat, tuple) and mat[0] == 'foam':
+                from fextorch.explicit.foam import Hex8RAxes, material_axes
+                small = (prop.get('Ismstr') or defsol.get('Ismstr', 0)) == 1
+                if law == 'LAW28':
+                    ip = int(prop.get('Ip') or 0)
+                    if prop.get('Iorth'):
+                        raise NotImplementedError('%s: Iorth = 1' % pname)
+                    if ip not in (0, 1, 2, 3, 11, 12, 13):
+                        raise NotImplementedError('%s: Ip = %d' % (pname, ip))
+                    sk = None
+                    if prop.get('skew_ID'):
+                        if prop['skew_ID'] not in skews:
+                            raise NotImplementedError('%s: skew %d is not a /SKEW/FIX'
+                                                      % (pname, prop['skew_ID']))
+                        sk = skews[prop['skew_ID']]
+                    axes = material_axes(ip, prop.get('phi', 0.),
+                                         (prop.get('Vx', 0.), prop.get('Vy', 0.), prop.get('Vz', 0.)),
+                                         sk)
+                    if small:
+                        issue.note('%s: Ismstr = 1 (small strain) for /MAT/LAW28: not verified'
+                                   % pname)
+                    mat = mat[1](axes, small)
+                else:
+                    if small:
+                        issue('%s: Ismstr = 1 with /MAT/LAW70' % pname)
+                    mat = mat[1]()
+                foam_block = Hex8RAxes
             if isinstance(mat, tuple):
                 k, E, nu, rho, f = mat
                 if k == 'tab':
@@ -1156,11 +1612,19 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 isolid = prop['Isolid'] or defsol.get('Isolid', 0) or 1
                 if isolid not in (1, 24):
                     raise NotImplementedError('/PROP/SOLID/%d: Isolid = %d' % (part['prop_ID'], isolid))
-                blk = Hex8R.radioss(conn, mat, isolid=isolid, h=prop['h'] or 0.1,
-                                    dn=prop['dn'] or 0.1,
-                                    icpre=prop['Icpre'] or defsol.get('Icpre', 0),
-                                    qa=prop['qa'] or 1.1, qb=prop['qb'] or 0.05,
-                                    iframe=prop['Iframe'] or defsol.get('Iframe', 0) or 1)
+                if foam_block is not None:
+                    # /MAT/LAW70, LAW28: blank qa, qb are 0 (no bulk viscosity, as the starter
+                    # sets for these laws); corotational frame (material axes fixed in it)
+                    blk = foam_block.radioss(conn, mat, isolid=isolid, h=prop['h'] or 0.1,
+                                             dn=prop['dn'] or 0.1,
+                                             icpre=prop['Icpre'] or defsol.get('Icpre', 0),
+                                             qa=prop['qa'], qb=prop['qb'], iframe=2)
+                else:
+                    blk = Hex8R.radioss(conn, mat, isolid=isolid, h=prop['h'] or 0.1,
+                                        dn=prop['dn'] or 0.1,
+                                        icpre=prop['Icpre'] or defsol.get('Icpre', 0),
+                                        qa=prop['qa'] or 1.1, qb=prop['qb'] or 0.05,
+                                        iframe=prop['Iframe'] or defsol.get('Iframe', 0) or 1)
             faces = conn[:, _HEX_FACES].reshape(-1, 4)
             key = np.sort(faces, 1)
             _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
@@ -1171,7 +1635,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             area = 0.5 * np.linalg.norm(np.cross(xf[:, 2] - xf[:, 0], xf[:, 3] - xf[:, 1]), axis=1)
             xe = X[conn]
             vol = _hex_volume(xe)
-            K = mat.E / (3. * (1. - 2. * mat.nu))
+            Em = getattr(mat, 'E', None)
+            if Em is None or np.ndim(Em):                  # foam (E0), honeycomb (E per axis)
+                Em = float(np.max(np.atleast_1d(getattr(mat, 'Emax', None) or Em
+                                                or getattr(mat, 'E0', 0.))))
+            K = Em / (3. * (1. - 2. * getattr(mat, 'nu', 0.)))
             ctx['brick_faces'][pid] = (fx, np.zeros(len(fx)), K * area ** 2 / vol[eidx], blk, eidx)
         if hasattr(blk, '_pass_epsd'):          # from the final material (failure wrapper)
             from fextorch.explicit.shell4 import _accepts
@@ -1204,6 +1672,15 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         issue.note('initial state: %d thicknesses%s applied to the model; stresses, plastic '
                    'strains and energies are applied to the solver by apply_to_solver'
                    % (nth, ', %d nodal coordinates' % len(state.nodes) if state.nodes else ''))
+
+    # --- /GRNOD/SURF groups: nodes of the surfaces (needs the segments of the parts) ---
+    _grnod_surf_to_nodes(deck, ctx)
+
+    # --- 1-D elements: /BEAM (block), /SPRING (blocks), /TRUSS (contact lines only) ---
+    ctx['line1d'] = {}
+    rot_1d = _one_d_blocks(deck, X, ctx, blocks, info, issue)
+    if len(rot_1d):
+        rot[rot_1d] = True
 
     # --- rigid bodies ---
     rigid = []
@@ -1347,7 +1824,12 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             part_mass[pid] = m
     added = admas_to_added_mass(deck, part_mass) if unknown_blocks(deck, '/ADMAS') else None
 
-    # --- rigid walls ---
+    # --- pressure loads (follower) ---
+    for plid, pl in sorted(ploads_from_deck(deck, lambda sid: _surface_segs(deck, sid, ctx)).items()):
+        pl.pload_id = plid
+        loads.append(pl)
+
+    # --- rigid walls (PLANE, CYL, SPHER, PARAL) ---
     walls = rwalls_from_deck(deck) if unknown_blocks(deck, '/RWALL') else {}
     for wid, w in walls.items():
         w.rwall_id = wid
@@ -1355,6 +1837,16 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
 
     # --- interfaces ---
     contacts = []
+    for parts, lines in unknown_blocks(deck, '/INTER/TYPE11') + unknown_blocks(deck, '/INTER/TYPE24'):
+        if len(parts) > 3 and parts[3] not in ('', '0'):
+            raise NotImplementedError('/INTER/%s with unit_ID' % parts[1])
+        iid = int(parts[2])
+        if iid in deck.interfaces:
+            raise ValueError('/INTER/%d defined twice' % iid)
+        card = read_type11_card(lines, deck.version or 2026) if parts[1].upper() == 'TYPE11' \
+            else read_type24_card(lines)
+        deck.interfaces[iid] = card
+    line_sets = {}
     for iid in sorted(deck.interfaces):
         c = deck.interfaces[iid]
         name = c.get('title') or 'inter %d' % iid
@@ -1371,23 +1863,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             sec = grnod_indices(deck, c['grnd_ID'])
             main = surf(c['surf_ID'], 'surface')
             # secondary surface: the shell segments of the secondary nodes
-            sset = set(sec.tolist())
-            segs, th, ks, el = [], [], [], []
-            n0 = 0
-            for pid, (sg, t, k, blk, e) in ctx['shell_segs'].items():
-                sel = np.array([any(int(n) in sset for n in row) for row in sg], bool)
-                if sel.any():
-                    segs.append(sg[sel])
-                    th.append(t[sel])
-                    ks.append(k[sel])
-                    el.append((blk, e[sel], n0 + np.arange(sel.sum())))
-                    n0 += int(sel.sum())
-            ssurf = None
-            if segs:
-                segs = np.concatenate(segs)
-                if set(np.unique(segs).tolist()) >= sset:
-                    ssurf = Surface(segs, thick=np.concatenate(th), kseg=np.concatenate(ks),
-                                    name='secondary %d' % iid, elements=el)
+            ssurf = _node_shell_surface(sec, ctx, 'secondary %d' % iid)
             if ssurf is None:
                 issue.note('/INTER/TYPE7/%d: secondary nodes not all on shells: no secondary gap '
                            'or stiffness' % iid)
@@ -1395,6 +1871,26 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 if c.get(k):
                     issue('/INTER/TYPE7/%d: %s = %d' % (iid, k, c[k]))
             ct = Type7.from_card(c, sec, main, secondary_surface=ssurf)
+        elif c['type'] == 'TYPE11':
+            ls, lm = int(c['line_IDs']), int(c['line_IDm'])
+            for lid in (ls, lm):
+                if lid and lid not in line_sets:
+                    line_sets[lid] = _lines_from_deck(deck, lid, ctx)
+            if not ls:
+                raise NotImplementedError('/INTER/TYPE11/%d: no secondary line' % iid)
+            ct = Type11.from_card(c, line_sets[ls], line_sets[lm] if lm and lm != ls else None)
+        elif c['type'] == 'TYPE24':
+            s1 = surf(c['surf_ID1'], 'surface')
+            s2 = surf(c['surf_ID2'], 'surface')
+            nodes, nsurf = None, None
+            if c.get('grnd_IDs'):
+                nodes = grnod_indices(deck, c['grnd_IDs'])
+                # gap, stiffness and area of the nodes from their shells (zero gap otherwise)
+                nsurf = _node_shell_surface(nodes, ctx, 'nodes %d' % iid)
+                if nsurf is None:
+                    issue.note('/INTER/TYPE24/%d: grnd_IDs nodes not all on shells: zero gap'
+                               % iid)
+            ct = Type24.from_card(c, s1, s2, nodes=nodes, node_surface=nsurf)
         else:
             s1 = surf(c['surf_ID1'], 'surface')
             s2 = surf(c['surf_ID2'], 'surface')
@@ -1415,6 +1911,12 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     if ams is not None and dt_min_target:
         issue('/DT/AMS together with conventional mass scaling (/DT/.../CST)')
     wall_list = [walls[k] for k in sorted(walls)]
+    masters_set = {r.master for r in rigid}
+    if any(getattr(w, 'd_search', 0.) or masters_set & set(np.asarray(w.nodes).tolist())
+           for w in wall_list):
+        # first-increment master velocities before the walls (a wall on a rigid-body master)
+        from fextorch.explicit.rigid import RigidPredictor
+        wall_list.insert(0, RigidPredictor(rigid))
     if dt_min_target and noda_cst and contacts:
         # /DT/NODA/CST: the interface stiffness enters the nodal time step (mass per node)
         info.noda_mass = NodalContactMassScaling(contacts, dt_min_target, dt_factor)

@@ -19,7 +19,7 @@ Variables (OpenRadioss names, values of fextorch; impulses are time integrals of
   KINETIC ENERGY (translational) and ROTATION ENERGY (nodal rotations and rigid-body
   rotation), X/Y/Z-MOMENTUM, MASS (incl. rigid-body card masses and added masses), TIME STEP
   (last increment), EXTERNAL WORK (``ALLWK``, incl. the rigid-wall work), CONTACT ENERGY
-  (elastic + friction), HOURGLASS ENERGY, ELASTIC, FRICTIONAL and DAMPING CONTACT ENERGY,
+  (elastic + friction), HOURGLASS ENERGY, ELASTIC, FRICTIONAL (friction work ``wfric``) and DAMPING CONTACT ENERGY,
   PLASTIC WORK (energy dissipated by the materials), ADDED MASS and PERCENTAGE ADDED MASS
   (conventional mass scaling), the others 0;
 - ``/TH/PART``: IE (without hourglass), KE (translational), XMOM, YMOM, ZMOM, MASS, HE, ERODED
@@ -35,9 +35,10 @@ Variables (OpenRadioss names, values of fextorch; impulses are time integrals of
 - ``/TH/RWALL``: FNX FNY FNZ, FTX FTY FTZ (normal and tangential impulses on the wall) =
   ``DEF``; OpenRadioss writes at time ``t^n`` the impulse including the wall action that starts
   the next increment, so these columns are taken one increment later;
-- ``/TH/INTER``: FNX FNY FNZ, FTX FTY FTZ impulses = ``DEF``; sign: TYPE7 main side (the
-  negative of the secondary side), TYPE25 normal on the secondary side and tangential on the
-  main side (signs found on the reruns of ``verif/crash/contact``).
+- ``/TH/INTER``: FNX FNY FNZ, FTX FTY FTZ impulses = ``DEF`` (``FN``, ``FT`` for the three
+  components); sign: TYPE7, TYPE11 and TYPE24 main side (the negative of the secondary side),
+  TYPE25 normal on the secondary side and tangential on the main side (signs found on the
+  reruns of ``verif/crash/contact`` and ``verif/crash/extras/contact``).
 
 Rows: time 0, then the first increment at or after every multiple of the ``/TFILE`` interval
 (the rule of OpenRadioss). Velocities: half-step ``v^{n-1/2}`` (``--velocity half``, default;
@@ -267,7 +268,10 @@ class THWriter:
             return
         if typ in ('RWALL', 'INTER'):
             if vars_ != ['DEF']:
-                fv = [v for v in FORCE6 if v in vars_]
+                # FN, FT stand for their three components
+                vx = sum([[v + c for c in 'XYZ'] if v in ('FN', 'FT') else [v] for v in vars_], [])
+                fv = [v for v in FORCE6 if v in vx]
+                vars_ = vx
                 if len(fv) != len(vars_):
                     self.skipped.append('/TH/%s/%d variables %s' % (typ, g['id'], vars_))
                     warnings.warn('/TH/%s/%d: variables %s not written' % (typ, g['id'], vars_))
@@ -373,7 +377,8 @@ class THWriter:
 
     def _inter(self, c, iid, fv):
         h = c.history()
-        sn, st = (-1., -1.) if self.info.inter_type[iid] == 'TYPE7' else (1., -1.)
+        # signs found on the OpenRadioss reruns (verif/crash/contact, verif/crash/extras/contact)
+        sn, st = (1., -1.) if self.info.inter_type[iid] == 'TYPE25' else (-1., -1.)
         x = [sn * h['imp_n' + a] for a in 'xyz'] + [st * h['imp_t' + a] for a in 'xyz']
         return [float(x[FORCE6.index(k)]) for k in fv]
 
@@ -394,9 +399,14 @@ class THWriter:
             ker += rb.ke - kt
             mom = mom + rb.M * V.detach().cpu().numpy()
             mass += rb.M
-        ect = sum(c.energy - c.edamp for c in m.contacts)
-        eel = sum(c.eelastic for c in m.contacts)
-        efr = sum(c.efric for c in m.contacts)
+        # OpenRadioss conventions (radioss_energies): friction work as frictional energy, edge-to-
+        # edge pairs of TYPE25/24 at half; CONTACT ENERGY = elastic + frictional
+        ect = eel = efr = 0.
+        for c in m.contacts:
+            el, fr = c.radioss_energies() if hasattr(c, 'radioss_energies') else (c.eelastic, c.efric)
+            ect += c.energy - c.edamp + (el - c.eelastic) + (fr - getattr(c, 'wfric', c.efric))
+            eel += el
+            efr += fr
         eda = sum(c.edamp for c in m.contacts)
         pw = sum(float(b.edis.sum()) for b in m.blocks if hasattr(b, 'edis'))
         added = float(s.mass.sum()) - self.m_unscaled if self.m_unscaled is not None else 0.

@@ -617,6 +617,10 @@ class _Interface:
         self.name = name
         self.energy = 0.       # cumulative contact energy (work of the contact forces, sign reversed)
         self.efric = 0.        # cumulative friction dissipation
+        self.wfric = 0.        # cumulative friction work -sum(F_t . v_t) dt (OpenRadioss friction energy)
+        self.wfric_ee = 0.     # edge-to-edge parts of wfric, edamp and eelastic (TYPE25, TYPE24)
+        self.edamp_ee = 0.
+        self.eelastic_ee = 0.
         self.edamp = 0.        # cumulative damping dissipation
         self.eelastic = 0.     # elastic energy stored at the last increment
         self.dt_contact = float('inf')
@@ -913,16 +917,32 @@ class _Interface:
 
         ``fn`` and ``ft`` (3 components each): resultant normal and tangential forces on the
         secondary side; ``imp_n``, ``imp_t``: their time integrals (OpenRadioss writes the
-        interface forces of /TH/INTER as such impulses); ``energy``, ``efric``, ``edamp``,
-        ``eelastic``; ``npairs``: number of active contact pairs.
+        interface forces of /TH/INTER as such impulses); ``energy``, ``efric``, ``wfric``,
+        ``edamp``, ``eelastic``; ``npairs``: number of active contact pairs.
         """
-        h = dict(energy=self.energy, efric=self.efric, edamp=self.edamp, eelastic=self.eelastic,
+        h = dict(energy=self.energy, efric=self.efric, wfric=self.wfric, edamp=self.edamp,
+                 eelastic=self.eelastic,
                  npairs=self.npairs, dt_contact=self.dt_contact)
         for k, v in (('fn', self.fn_sum), ('ft', self.ft_sum), ('imp_n', self.impulse_n),
                      ('imp_t', self.impulse_t)):
             for i, c in enumerate('xyz'):
                 h[k + c] = float(v[i])
         return h
+
+    def radioss_energies(self):
+        r"""Elastic and frictional contact energies as OpenRadioss reports them, ``(elastic,
+        frictional)`` (floats)
+
+        OpenRadioss books the friction work ``wfric`` (tangential force times the relative
+        velocity) as frictional energy, not the dissipation ``efric``; for the edge-to-edge pairs
+        of TYPE25/TYPE24 it books half of the elastic energy and, as frictional energy, half of
+        the friction work plus half of the normal damping work (read in its TYPE25 edge force
+        routine and checked on ``verif/crash/contact`` int25_edge). Node-to-surface damping is
+        not in either value.
+        """
+        el = self.eelastic - 0.5 * self.eelastic_ee
+        fr = self.wfric - 0.5 * self.wfric_ee + 0.5 * self.edamp_ee
+        return el, fr
 
     def stable_dt(self):
         r"""Contact time-step estimate of the last increment (before the safety factor)
@@ -980,6 +1000,7 @@ class _Interface:
         self.npairs = 0
         self.dt_contact = float('inf')
         self.eelastic = 0.
+        self.eelastic_ee = 0.
         if not (self.tstart <= t <= self.tstop):
             for p in self.passes:
                 p.ft.zero_()
@@ -1096,6 +1117,10 @@ class Type7(_Interface):
         :class:`fextorch.explicit.solver.CrashSolver` sums into ``ALLCT``.
     efric, edamp : float
         Cumulative friction and damping dissipation (included in ``energy``).
+    wfric : float
+        Cumulative friction work `-\sum \mathbf F_t \cdot \mathbf v_t \Delta t` (the frictional
+        contact energy of OpenRadioss, which books the total work of the friction forces; equal
+        to ``efric`` for the viscous formulation).
     eelastic : float
         Elastic energy of the normal penalty at the last increment.
 
@@ -1351,6 +1376,7 @@ class Type7(_Interface):
             else:
                 Ft, diss = self._friction_incremental(p, isec, n, vrel, Fn, K, mu, alpha, dt)
                 self.efric += float(diss.sum())
+            self.wfric -= float((Ft * vt).sum()) * dt
         else:
             Ft = torch.zeros_like(vt)
         F = Fn[:, None] * n + Ft
@@ -1720,16 +1746,26 @@ class Type25(_Interface):
         mh = ms * mm / (ms + mm).clamp_min(_TINY)
         c = self.vis_s * torch.sqrt(2. * k * mh)
         Fn = k * pen - c * vn
-        self.eelastic += float((0.5 * k * pen ** 2).sum())
-        self.edamp += float((c * vn * vn).sum()) * dt
+        eel = float((0.5 * k * pen ** 2).sum())
+        eda = float((c * vn * vn).sum()) * dt
+        self.eelastic += eel
+        self.edamp += eda
+        wfr = 0.
         if self.fric > 0 or self.ifric != 0:
             vt = vrel - vn[:, None] * n
             area = p.sec_area[isec] if p.sec_area is not None else torch.zeros_like(pen)
             mu = self._mu(Fn.abs(), vt.norm(dim=-1), area)
             Ft, diss = self._friction_incremental(p, isec, n, vrel, Fn, K, mu, self._alpha(dt), dt)
             self.efric += float(diss.sum())
+            wfr = -float((Ft * vrel).sum()) * dt
+            self.wfric += wfr
         else:
             Ft = torch.zeros_like(vrel)
+        if p.kind == 'ee':
+            # edge-to-edge share, for the OpenRadioss output conventions (radioss_energies)
+            self.eelastic_ee += eel
+            self.edamp_ee += eda
+            self.wfric_ee += wfr
         F = Fn[:, None] * n + Ft
         self._finish(p, g, None, F, Fn[:, None] * n, Ft, dt, solver)
         self.npairs += len(isec)

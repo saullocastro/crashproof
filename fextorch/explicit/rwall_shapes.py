@@ -18,6 +18,7 @@ import numpy as np
 import torch
 
 from fextorch.explicit.admas import grnod_indices, unknown_blocks
+from fextorch.explicit.rigid import node_masses
 from fextorch.explicit.rwall import RigidWallPlane, _RW1, _RW2, _RW3_FIXED, _RW3_MOVING, _RW4
 from fextorch.radioss import _card, _layout
 
@@ -122,7 +123,7 @@ class _ShapedWall(RigidWallPlane):
         rn = (r * n).sum(-1)
         con = self._in_contact(xr, xp, r, n, rn, dt, solver)
         self._vnw_old = float(vw @ self.n)
-        m = solver.mass[idx]
+        m = node_masses(solver, idx)         # body mass at rigid-body masters
         vnew = v - rn[:, None] * n
         Pn = (m * rn)[:, None] * n
         if self.slide == 1:

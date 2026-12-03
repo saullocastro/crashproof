@@ -271,11 +271,12 @@ def test_plate_against_openradioss():
 
 
 def test_unsupported(tmp_path):
-    st = write_deck(str(tmp_path), extra_starter=['/SPRING/3', i10(1) + i10(1) + i10(2)])
-    with pytest.raises(NotImplementedError, match='/SPRING'):
+    st = write_deck(str(tmp_path), extra_starter=['/QUAD/3', i10(1) + i10(1) + i10(2) + i10(5)
+                                                  + i10(4)])
+    with pytest.raises(NotImplementedError, match='/QUAD'):
         build(st)
     m = build(st, strict=False)
-    assert any('/SPRING' in u for u in m.radioss.unsupported)
+    assert any('/QUAD' in u for u in m.radioss.unsupported)
     # a triangle written as a /SHELL (n3 = n4): not a valid Shell4 element
     st = write_deck(str(tmp_path), name='DEG')
     txt = open(st).read()

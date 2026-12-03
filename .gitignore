@@ -381,3 +381,7 @@ verif/crash/anisotropic/runs/h43_shear_s1/H43_SHEAR_S1_0000_0001.rst
 verif/crash/anisotropic/runs/h43_shear_s1/H43_SHEAR_S1_0001.out
 verif/crash/anisotropic/runs/h43_shear_s1/H43_SHEAR_S1T01
 verif/crash/anisotropic/runs/h43_shear_s1/H43_SHEAR_S1_0001_0001.rst
+verif/crash/shell3/runs/sliver_*/
+verif/crash/shell3/runs/slmesh_*/
+verif/crash/shell4/runs/*_drill1/
+*.o10[0-9]*

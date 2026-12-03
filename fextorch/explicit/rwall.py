@@ -20,6 +20,7 @@ import numpy as np
 import torch
 
 from fextorch.explicit.admas import grnod_indices, unknown_blocks
+from fextorch.explicit.rigid import node_masses
 from fextorch.radioss import _card, _layout
 
 _RW1 = _layout('%10d%10d%10d%10d%10d', 'node_ID Slide grnd_ID1 grnd_ID2 Iform')
@@ -246,7 +247,7 @@ class RigidWallPlane:
         rn = r @ n
         d = (x - xw) @ n + rn * dt
         con = (d <= 0.) & (rn <= 0.)
-        m = solver.mass[idx]
+        m = node_masses(solver, idx)         # body mass at rigid-body masters
         vnew = v - rn[:, None] * n
         Pn = (m * rn)[:, None] * n
         if self.slide == 1:
@@ -325,8 +326,8 @@ class RigidWallPlane:
                     ncontact=self.ncontact, work=self.work)
 
 
-def rwalls_from_deck(deck):
-    r"""Rigid walls ``/RWALL/PLANE`` of a deck
+def rwalls_from_deck(deck, shapes=True):
+    r"""Rigid walls of a deck: ``/RWALL/PLANE`` and, with ``shapes``, ``CYL``, ``SPHER``, ``PARAL``
 
     Parameters
     ----------
@@ -354,6 +355,8 @@ def rwalls_from_deck(deck):
     """
     out = {}
     for parts, lines in unknown_blocks(deck, '/RWALL'):
+        if shapes and len(parts) >= 3 and parts[1].upper() in ('CYL', 'SPHER', 'PARAL'):
+            continue
         if len(parts) < 3 or parts[1].upper() != 'PLANE':
             raise NotImplementedError('/%s' % '/'.join(parts))
         if len(parts) > 3 and parts[3] not in ('', '0'):
@@ -379,4 +382,7 @@ def rwalls_from_deck(deck):
         else:
             kw.update(M=(c['XM'], c['YM'], c['ZM']))
         out[wid] = RigidWallPlane(**kw)
+    if shapes:
+        from fextorch.explicit.rwall_shapes import rwalls_shapes_from_deck
+        out.update(rwalls_shapes_from_deck(deck))
     return out

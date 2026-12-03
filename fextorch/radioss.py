@@ -14,8 +14,9 @@ dictionary.
 
 Starter keywords read: ``/BEGIN``, ``/TITLE``, ``/END``, ``/NODE``, ``/SHELL``,
 ``/SH3N``, ``/BRICK``, ``/PART``, ``/PROP/SHELL`` (``/PROP/TYPE1``),
-``/PROP/SOLID`` (``/PROP/TYPE14``), ``/PROP/SH_COMP`` (``/PROP/TYPE10``),
-``/PROP/SH_SANDW`` (``/PROP/TYPE11``), ``/PROP/TSHELL`` (``/PROP/TYPE20``),
+``/PROP/SOLID`` (``/PROP/TYPE14``), ``/PROP/SOL_ORTH`` (``/PROP/TYPE6``),
+``/PROP/SH_COMP`` (``/PROP/TYPE10``), ``/PROP/SH_SANDW`` (``/PROP/TYPE11``),
+``/PROP/SH_ORTH`` (``/PROP/TYPE9``), ``/PROP/TSHELL`` (``/PROP/TYPE20``),
 ``/MAT/ELAST`` (``/MAT/LAW1``), ``/MAT/PLAS_JOHNS`` (``/MAT/LAW2``, both ``Iflag``
 forms), ``/MAT/PLAS_TAB`` (``/MAT/LAW36``), ``/MAT/COMPSH`` (``/MAT/LAW25``,
 ``Iflag = 0``; of ``Iflag = 1`` only the first three cards), ``/RBODY``,
@@ -194,6 +195,12 @@ _PROP_SHELL = [
     # Istrain (columns 11-20) is read although it was removed in 2025
     L('%10d%10d%20lg%20lg          %10d%10d%10d',
       'N Istrain Thick Ashear Ithick Iplas Ipos')]
+# /PROP/SH_ORTH (TYPE9): the cards of /PROP/SHELL (the third with skew_ID in the blank field)
+# and the orthotropy card
+_PROP_SH_ORTH = [_PROP_SHELL[0], _PROP_SHELL[1],
+                 L('%10d%10d%20lg%20lg%10d%10d%10d',
+                   'N Istrain Thick Ashear skew_ID Ithick Iplas'),
+                 L('%20lg%20lg%20lg%20lg%10d%10d', 'Vx Vy Vz Phi Ipos Ip')]
 _PROP_SOLID = [
     L('%10d%10d%10d%10d%10d%10d%10d%10d%20lg',
       'Isolid Ismstr Iale Icpre Itetra10 Inpts Itetra4 Iframe dn'),
@@ -304,7 +311,8 @@ _SEG = L('%10d%10d%10d%10d%10d', 'id n1 n2 n3 n4')
 del L
 
 _MAT_ALIAS = {'LAW1': 'ELAST', 'LAW2': 'PLAS_JOHNS', 'LAW36': 'PLAS_TAB', 'LAW25': 'COMPSH'}
-_PROP_ALIAS = {'TYPE1': 'SHELL', 'TYPE14': 'SOLID', 'TYPE10': 'SH_COMP', 'TYPE11': 'SH_SANDW',
+_PROP_ALIAS = {'TYPE1': 'SHELL', 'TYPE9': 'SH_ORTH', 'TYPE6': 'SOL_ORTH', 'TYPE14': 'SOLID', 'TYPE10': 'SH_COMP',
+               'TYPE11': 'SH_SANDW',
                'TYPE20': 'TSHELL'}
 
 
@@ -509,12 +517,18 @@ def _blocks(lines):
 
     Comment lines (``#``, ``$``, and the ``Copyright>`` licence lines
     that the OpenRadioss repository adds to its deck files) are removed; blank lines are kept because
-    they are cards. Reading stops at ``/END``.
+    they are cards. Lines starting with ``//`` (submodel markers such as ``//SUBMODEL`` and
+    ``//ENDSUB``) end the current block and are dropped (the submodel offsets and transforms
+    are not applied). Reading stops at ``/END``.
     """
     blocks = []
     cur = None
     for text, fname, ln in lines:
         if (text[:1] and text[:1] in '#$') or text.startswith('Copyright>'):
+            continue
+        if text[:2] == '//':
+            # submodel markers (//SUBMODEL, //ENDSUB): end the current block, no data
+            cur = None
             continue
         if text[:1] == '/' and len(text) > 1 and text[1].isalpha():
             if text.strip().upper() == '/END':
@@ -596,6 +610,12 @@ class _Reader:
         typ = _PROP_ALIAS.get(parts[1], parts[1])
         if typ == 'SHELL':
             lays = _PROP_SHELL
+        elif typ == 'SH_ORTH':
+            lays = _PROP_SH_ORTH
+        elif typ == 'SOL_ORTH':
+            lays = [_PROP_SOLID[0], _PROP_SOLID[1],
+                    _layout('%20lg%20lg%20lg%10d%10d%10d', 'Vx Vy Vz skew_ID Ip Iorth'),
+                    _layout('%20lg%20lg%20lg%20lg', 'phi Px Py Pz')]
         elif typ == 'SOLID':
             lays = list(_PROP_SOLID)
             if 0 < self.deck.version < 2023:

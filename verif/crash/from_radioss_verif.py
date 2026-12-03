@@ -9,10 +9,15 @@ Cases (deck and OpenRadioss ``T01.csv`` produced beforehand; this script does no
 - ``contact/<case>``: the decks of ``verif/crash/contact`` (runs in ``RUNS/contact``);
 - ``rigid/<case>``: the free-flight decks of ``verif/crash/rigid`` (written by its
   ``write_free_deck`` and run in ``RUNS/from_radioss/<case>``);
-- ``materials/<case>``: decks of ``verif/crash/materials`` (``RUNS/from_radioss/mat_<case>``);
+- ``materials/<case>``: decks of ``verif/crash/materials`` (``RUNS/from_radioss/mat_<case>``),
+  and the rate cases in kg, mm, ms (``*_ms``);
+- ``extras/<case>``: the TYPE11 and TYPE24 decks of ``verif/crash/extras/contact``
+  (``RUNS/extras/contact``);
 - ``qa/box1_42``, ``qa/rota``, ``qa/int7_friction``: OpenRadioss QA decks
   ``CRASH/crashsection/box1_42``, ``KIN_CONSTRAINTS/RBODY/ROTA`` and ``INTERF/INT_7/friction``
-  (unchanged; reruns in ``~/repos/ext/openradioss_qa/runs`` and ``RUNS/contact/int7_friction_orig2``).
+  (unchanged; reruns in ``~/repos/ext/openradioss_qa/runs`` and ``RUNS/contact/int7_friction_orig2``);
+  ``qa/boxbeam_sub``: ``SUBMODEL/update_v_100/PLOAD`` (``RUNS/extras/boxbeam_sub``, ``/RANDOM``
+  removed, ``/TFILE`` 0.01).
 
 Measure: ``max |ours - OR| / max |OR|`` over the OpenRadioss rows, per column, ours
 interpolated in time; per group of columns the largest value over the columns whose
@@ -77,6 +82,19 @@ def cases():
         n = c.upper().replace('_', '')[:16]
         out.append(('materials/' + c, os.path.join(RUNS, 'from_radioss', 'mat_' + c, n + '_0000.rad'),
                     os.path.join(RUNS, 'from_radioss', 'mat_' + c, n + 'T01.csv')))
+    # the same Johnson-Cook rate law in kg, mm, ms (10 kHz default filter in deck units)
+    for c, n in (('sh_rate_vp1_ms', 'SHRATEVP1MS'), ('sh_rate_vp2_ms', 'SHRATEVP2MS'),
+                 ('sh_ratestep_vp1_ms', 'SHRATESTEP1'), ('sh_ratestep_vp2_ms', 'SHRATESTEP2')):
+        out.append(('materials/' + c, os.path.join(RUNS, 'from_radioss', 'mat_' + c, n + '_0000.rad'),
+                    os.path.join(RUNS, 'from_radioss', 'mat_' + c, n + 'T01.csv')))
+    # extra keywords: /INTER/TYPE11 (/LINE/EDGE), TYPE24 (grnd_IDs), QA BOXBEAM_SUB (/PLOAD,
+    # /GRNOD/SURF, TYPE11, /RANDOM removed, /TFILE 0.01)
+    for c in ('int11_edge', 'int24_block'):
+        n = c.upper().replace('_', '')
+        out.append(('extras/' + c, os.path.join(RUNS, 'extras', 'contact', c, n + '_0000.rad'),
+                    os.path.join(RUNS, 'extras', 'contact', c, n + 'T01.csv')))
+    out.append(('qa/boxbeam_sub', os.path.join(RUNS, 'extras', 'boxbeam_sub', 'BOXBEAM_SUB_0000.rad'),
+                os.path.join(RUNS, 'extras', 'boxbeam_sub', 'BOXBEAM_SUBT01.csv')))
     out.append(('qa/box1_42', os.path.join(QA, 'CRASH_crashsection_box1_42', 'BOX1BL_0000.rad'),
                 os.path.join(QA, 'CRASH_crashsection_box1_42', 'BOX1BLT01.csv')))
     out.append(('qa/rota', os.path.join(QA, 'KIN_CONSTRAINTS_RBODY_ROTA', 'BLOCK_0000.rad'),

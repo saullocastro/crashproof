@@ -363,13 +363,7 @@ class RigidBody:
         self._dt = dt
         m, R, Jp = self.master, self.R, self.Jp
         if solver.inc == 0:
-            # first increment: the solver's initial acceleration of the master uses the nodal
-            # mass and load of the master only; redo the half step v^{1/2} = v^0 + dt/2 A^0 of
-            # the free translations with the forces (loads at t = 0) of the whole body
-            self._collect(solver)
-            A0 = self.F / self.M
-            free = ~solver.presc[m, :3]
-            solver.v[m] = torch.where(free, self._v0 + dtavg * A0, solver.v[m])
+            self.predict_master(solver, dtavg)     # no-op if a hook did it before the walls
         self.pi = self.pi + dtavg * self.Mc
         self.V = solver.v[m].clone()
         pr = solver.presc[m, 3:]
@@ -407,6 +401,33 @@ class RigidBody:
             solver.v[self.s] = self.V + ds / dt
             solver.w[self.s] = w * solver.rot[self.s, None]
         self.R = Rn
+
+    def predict_master(self, solver, dtavg):
+        r"""First increment: half-step velocity of the master from the loads of the whole body
+
+        The solver's initial acceleration of the master uses the nodal mass and load of the
+        master only; this redoes the half step ``v^{1/2} = v^0 + dt/2 A^0`` of the free
+        translations of the master with ``A^0 = F^0 / M``, the forces at ``t = 0`` (loads and
+        cycle-0 forces) of the whole body. Called by :meth:`update_velocity` in the first
+        increment, or earlier, before the rigid walls, by :class:`RigidPredictor`, so that a
+        wall acting on the master corrects this velocity instead of being overwritten by it.
+        Does nothing after the first increment or when already done.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            ``v`` of the master is changed (free translations).
+        dtavg : float
+            Half the first increment, in s.
+        """
+        if solver.inc != 0 or getattr(self, '_predicted', None) is solver:
+            return
+        self._predicted = solver
+        m = self.master
+        self._collect(solver)
+        A0 = self.F / self.M
+        free = ~solver.presc[m, :3]
+        solver.v[m] = torch.where(free, self._v0 + dtavg * A0, solver.v[m])
 
     def _collect(self, solver):
         r"""Sum of the nodal forces of the body (:attr:`F`) and their moment about the centre
@@ -517,3 +538,70 @@ class RigidBody:
         return dict(t=solver.t, X=c(solver.X0[m] + solver.u[m]), V=c(self.V), A=c(self.A),
                     W=c(self.w), WD=c(self.wdot), F=c(self.F), M=c(self.Mc), RF=c(self.rf),
                     RM=c(self.rm), KE=self.ke, R=c(self.R))
+
+
+class RigidPredictor:
+    r"""Hook of ``model.walls``, placed first: the first-increment master velocities of the
+    rigid bodies (:meth:`RigidBody.predict_master`) before the rigid walls act
+
+    OpenRadioss collects the forces of a rigid body on its master (whose nodal mass is the body
+    mass) before the rigid walls, which then correct the master's acceleration like that of any
+    node, and only afterwards sets the slave velocities from the master (Radioss Theory
+    Manual, kinematic conditions; order of the engine confirmed by reading its source). In
+    :class:`~fextorch.explicit.solver.CrashSolver` the walls act on the half-step velocities
+    before :meth:`RigidBody.update_velocity`, which reads the master velocity, so a wall
+    correction of a master is kept, except in the first increment, where the master velocity
+    is recomputed from the loads of the whole body; this hook does that recomputation before
+    the walls. Interface of the wall hooks: ``setup``, ``update_velocity``,
+    ``update_acceleration``, ``work`` (0).
+
+    Parameters
+    ----------
+    rigid : sequence of RigidBody
+    """
+    work = 0.
+
+    def __init__(self, rigid):
+        self.rigid = [r for r in rigid if hasattr(r, 'predict_master')]
+
+    def setup(self, solver):
+        r"""Nothing to set up"""
+
+    def update_velocity(self, solver, dtavg, dt=None):
+        r"""First increment: :meth:`RigidBody.predict_master` of every body"""
+        if solver.inc == 0:
+            for r in self.rigid:
+                r.predict_master(solver, dtavg)
+
+    def update_acceleration(self, solver, a, wd):
+        r"""Nothing to do"""
+
+
+def node_masses(solver, idx):
+    r"""Masses of nodes for kinematic conditions, with the body mass at rigid-body masters
+
+    Parameters
+    ----------
+    solver : CrashSolver
+    idx : (n,) int64 tensor
+        Node indices.
+
+    Returns
+    -------
+    (n,) tensor
+        ``solver.mass[idx]``, with the total mass ``M`` of the body at the master node of each
+        :class:`RigidBody` of ``solver.model.rigid``: a rigid wall acting on a master changes
+        the velocity of the whole body, so its impulse (and the mass a moving wall takes along)
+        is that of the body (in OpenRadioss the nodal mass of the master is the body mass).
+    """
+    m = solver.mass[idx]
+    bodies = [r for r in getattr(solver.model, 'rigid', ()) if hasattr(r, 'M') and
+              hasattr(r, 'master')]
+    if not bodies or not len(idx):
+        return m
+    m = m.clone()
+    for r in bodies:
+        hit = idx == r.master
+        if bool(hit.any()):
+            m = torch.where(hit, torch.as_tensor(r.M, dtype=m.dtype, device=m.device), m)
+    return m

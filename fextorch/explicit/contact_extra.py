@@ -439,7 +439,7 @@ class Type11(_Interface):
 
     Attributes
     ----------
-    energy, efric, edamp, eelastic : float
+    energy, efric, wfric, edamp, eelastic : float
         As :class:`fextorch.explicit.contact.Type7`.
     gap_min : float
         Minimum gap in use (after :meth:`setup`).
@@ -752,6 +752,7 @@ class Type11(_Interface):
                 Ft = ft * beta[:, None]
                 self.efric += float(((ft - Ft) * Ft).sum(-1).div(kt.clamp_min(_TINY)).sum())
             Ft = Ft * live[:, None]
+            self.wfric -= float((Ft * vt).sum()) * dt
         else:
             Ft = torch.zeros_like(vt)
         order = torch.argsort(key)
@@ -853,8 +854,9 @@ class Type24(Type25):
     a shell plate agrees within 0.15 % (displacements, velocities, impulses). For two crossing
     free shell edges with ``Iedge`` 1, the OpenRadioss release used finds no contact, whereas
     this class applies the edge-to-edge rule of TYPE25: the edge-to-edge contact is not verified.
-    ``efric`` is the dissipation of the Coulomb return (as TYPE25), not the friction work that
-    OpenRadioss books as friction energy.
+    ``efric`` is the dissipation of the Coulomb return (as TYPE25); ``wfric`` is the friction
+    work ``-sum F_t . v_t dt`` that OpenRadioss books as frictional contact energy (the
+    tangential force times the relative velocity, read in its TYPE24/TYPE25 force routines).
 
     **Not supported** (``NotImplementedError``): ``Inacti`` -1, -2 (press fit), ``Ipen0`` 1,
     ``Ipen_max``, ``Ipstif``, Nitsche ``Istf`` 12-14, heat transfer, ``IBC``, sensors,
