@@ -529,6 +529,7 @@ class Shell4FI:
         tG2 = torch.einsum('epaj,epj->epa', Qg[:, :, :2], g['G2'][:, :4])
         gam = (tG1 * gxi[..., None] + tG2 * get[..., None]) / dn[..., None]   # (ne, 4, 2)
         dg = dt * gam
+        self._xe_cur = xe                          # for the time-step length of size-regularised failure
         Nn, Mn, Qn = self._resultants(de, dk, dg, j, A, dt)
         on = self.off * self.active
         jw = j * on[:, None]
@@ -655,7 +656,11 @@ class Shell4FI:
                                                 t[:, None].expand(ne, 4).reshape(-1), dt)
             kw['epsd'] = epsd.reshape(ne, 4)[:, :, None].expand(ne, 4, N).reshape(-1)
         if self._pass_charlen:
-            kw['charlen'] = A.abs().sqrt()[:, None, None].expand(ne, 4, N).reshape(-1)
+            if getattr(self.material, 'charlen_source', 'area') == 'timestep':
+                lc = self.char_length(self._xe_cur)    # L_c of the time step (OpenRadioss ALDT)
+            else:
+                lc = A.abs().sqrt()
+            kw['charlen'] = lc[:, None, None].expand(ne, 4, N).reshape(-1)
         self._sv_old = self.sv
         out = self.material.update(deps.reshape(npt, 3), self.sig.reshape(npt, 3),
                                    self.sv.reshape(npt, -1), dt, **kw)

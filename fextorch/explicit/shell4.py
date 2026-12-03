@@ -618,6 +618,7 @@ class Shell4:
             c2 = 0.25 * dt * (vz13 + vz24) ** 2 / sgn(A * bxd)
             de = de + dt * torch.stack((c1 * bxd, c2 * bys, c1 * (by[:, 1] - by[:, 0])
                                         + c2 * (bx[:, 0] + bx[:, 1])), 1)
+        self._xe_cur = xe                          # for the time-step length of size-regularised failure
         de, dk, dg, Nn, Mn, Qn = self._resultants(de, dk, dg, A, dt)
         act = self.active
         # nodal forces and moments, element axes
@@ -689,7 +690,11 @@ class Shell4:
             epsd = shell_equivalent_strain_rate(de, dk, t, dt)
             kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
         if self._pass_charlen:
-            kw['charlen'] = A.abs().sqrt()[:, None].expand(ne, N).reshape(-1)
+            if getattr(self.material, 'charlen_source', 'area') == 'timestep':
+                lc = self.char_length(self._xe_cur)    # L_c of the time step (OpenRadioss ALDT)
+            else:
+                lc = A.abs().sqrt()
+            kw['charlen'] = lc[:, None].expand(ne, N).reshape(-1)
         self._sv_old = self.sv
         out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
                                    self.sv.reshape(ne * N, -1), dt, **kw)
@@ -1227,6 +1232,7 @@ class ShellQEPH(Shell4):
         B = self._bmatrix(g)
         r = torch.einsum('ekin,ein->ek', B, x)
         de, dk, dg = r[:, 0:3] * dt, r[:, 3:6] * dt, r[:, 6:8] * dt
+        self._xe_cur = xe                          # for the time-step length of size-regularised failure
         de, dk, dg, Nn, Mn, Qn = self._resultants(de, dk, dg, A, dt)
         act = self.active
         F = torch.zeros(ne, 14, dtype=self.dtype, device=self.dev)
