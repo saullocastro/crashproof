@@ -10,7 +10,16 @@ peeq, s11, s22, s12, le11: element means; CF stress/strain in the material frame
 axes) plus the D106 fields: r1p, r1m, r2p, r2m (SDV 1-4, max over points), d1p, d1m, d2p, d2m
 (SDV 9-12, max over points), theta (fibre angle per element, deg, NaN for nylon), status (element
 active), and the run record.
-With several decks they are concatenated into one system (batch); energies are then per batch.
+With several decks they are concatenated into one system (batch). Options:
+each deck of a batch keeps its own materials (--own-materials, default on: 2 of the 8 slots of the
+fused table per coupon, so at most 4 coupons per batch with different material constants);
+with --fused the energies of _fd.csv are per coupon (sums of the per-element and per-node
+accumulators over the coupon's range), otherwise per batch; event frames: besides the
+n_frames uniform frames, up to --extra-frames frames per coupon are written at history times
+where the force dropped by >= --event-df of the coupon's running maximum force, or the number of
+deleted elements grew by >= --event-ddel of its fibre elements, since its last frame (at least
+--min-gap of the step time apart), so that frames are denser around failure; the frame times
+can therefore differ between the coupons of a batch.
 """
 import argparse
 import json
@@ -94,6 +103,11 @@ def main():
     ap.add_argument('--block-e', type=int, default=64)
     ap.add_argument('--ckpt', action='store_true', help='fused: checkpoint the state at every frame (last two kept)')
     ap.add_argument('--stop-nan', action='store_true', help='stop at the first non-finite displacement')
+    ap.add_argument('--own-materials', type=int, default=1, help='batch: each deck keeps its own materials (1)')
+    ap.add_argument('--extra-frames', type=int, default=0, help='max event-triggered frames per coupon')
+    ap.add_argument('--event-df', type=float, default=0.03, help='event: (F(last frame) - F) / max F so far')
+    ap.add_argument('--event-ddel', type=float, default=0.002, help='event: new deleted elements / CF elements')
+    ap.add_argument('--min-gap', type=float, default=1.0 / 400, help='event: min frame spacing / step time')
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     os.makedirs(a.out_dir, exist_ok=True)
@@ -106,7 +120,7 @@ def main():
         m.del_mode = a.del_mode
         models.append(m)
         names.append(os.path.splitext(os.path.basename(dk))[0])
-    M = models[0] if len(models) == 1 else concat_models(models)
+    M = models[0] if len(models) == 1 else concat_models(models, own_materials=bool(a.own_materials))
     ranges = [(0, len(models[0].conn))] if len(models) == 1 else list(zip(M.offsets[:-1], M.offsets[1:]))
     t0 = time.time()
     s = FusedSolver(M, device=a.device, block_e=a.block_e) if a.fused else Solver(M, device=a.device)
@@ -135,20 +149,58 @@ def main():
             for k in range(len(models))]
     hist = [[] for _ in models]
     frames = [[] for _ in models]
-    ftimes = []
+    ftimes = [[] for _ in models]
+    nranges = ([(0, len(models[0].nodes))] if len(models) == 1
+               else list(zip(M.node_offsets[:-1], M.node_offsets[1:])))
+    ncf = [max(1, int(iscf[a0:b0].sum())) for a0, b0 in ranges]
+    ev = dict(F_last=[0.0] * len(models), del_last=[0] * len(models), t_last=[0.0] * len(models),
+              Fmax=[0.0] * len(models), n_extra=[0] * len(models), ndel=[0] * len(models))
+
+    def per_model_energies():
+        # per coupon sums of the fused accumulators (ALLIE, ALLVD per element, ALLWK per node,
+        # ALLKE from the nodal masses, ALLPD from the dissipated energy densities)
+        pd_e = (s.enerf * s.detJ0).sum(1)
+        ke_n = 0.5 * (s.mass[:, None] * s.v * s.v).sum(1)
+        out = []
+        for (a0, b0), (n0, n1) in zip(ranges, nranges):
+            ie, vd = float(s.eie[a0:b0].sum()), float(s.evd[a0:b0].sum())
+            wk, ke, pd = float(s.wkn[n0:n1].sum()), float(ke_n[n0:n1].sum()), float(pd_e[a0:b0].sum())
+            out.append((wk, ie - pd, pd, vd, ke, ie))
+        return out
 
     def rec_hist():
         h = s.history()
+        en = per_model_energies() if a.fused else None
         for k, g in enumerate(gtop):
-            hist[k].append([s.t, -h['U_' + g][0], -h['RF_' + g][0], h['ALLWK'], h['ALLSE'], h['ALLPD'],
-                            h['ALLVD'], h['ALLKE'], h['ALLIE']])
+            e = en[k] if en is not None else (h['ALLWK'], h['ALLSE'], h['ALLPD'], h['ALLVD'], h['ALLKE'], h['ALLIE'])
+            hist[k].append([s.t, -h['U_' + g][0], -h['RF_' + g][0]] + list(e))
+        if a.extra_frames > 0:
+            dl = [(b0 - a0) - int(s.eact[a0:b0].sum()) for a0, b0 in ranges]
+            for k in range(len(models)):
+                ev['ndel'][k] = dl[k]
+                ev['Fmax'][k] = max(ev['Fmax'][k], abs(hist[k][-1][2]))
 
-    def rec_frame():
+    def rec_frame(which=None):
         if a.fused:
             s.sync()
-        ftimes.append(s.t)
-        for k, f in enumerate(element_fields(s, ranges)):
-            frames[k].append(f)
+        which = range(len(models)) if which is None else which
+        fl = element_fields(s, ranges)
+        for k in which:
+            ftimes[k].append(s.t)
+            frames[k].append(fl[k])
+            ev['F_last'][k], ev['t_last'][k] = hist[k][-1][2], s.t
+            ev['del_last'][k] = ev['ndel'][k]
+
+    def events():
+        out = []
+        for k in range(len(models)):
+            if ev['n_extra'][k] >= a.extra_frames or s.t - ev['t_last'][k] < a.min_gap * M.T * (1 - 1e-9):
+                continue
+            dF = ev['F_last'][k] - hist[k][-1][2]          # force drop since the last frame
+            if dF >= a.event_df * max(ev['Fmax'][k], 1e-12) or \
+                    ev['ndel'][k] - ev['del_last'][k] >= a.event_ddel * ncf[k]:
+                out.append(k)
+        return out
 
     rec_hist()
     rec_frame()
@@ -190,6 +242,12 @@ def main():
         if s.t >= nh * th * (1 - 1e-9):
             rec_hist()
             nh += 1
+            if a.extra_frames > 0 and not s.t >= nf * tf * (1 - 1e-9):
+                evk = events()
+                if evk:
+                    rec_frame(evk)
+                    for k in evk:
+                        ev['n_extra'][k] += 1
             if nh % 100 == 0:
                 print('t %.4e (%.1f %%) inc %d wall %.0f s F %s' % (s.t, 100 * s.t / M.T, s.inc, time.time() - tw,
                       ' '.join('%.1f' % hh[-1][2] for hh in hist)), flush=True)
@@ -210,12 +268,14 @@ def main():
         xyz = mk.nodes[mk.conn].mean(1)
         fr = frames[k]
         np.savez_compressed(os.path.join(a.out_dir, nm + '_fields.npz'), xyz=xyz, iscf=iscf[a0:b0].astype(np.int8),
-                            time=np.array(ftimes), conn=mk.conn.astype(np.int32), node_xyz=mk.nodes.astype(np.float32),
+                            time=np.array(ftimes[k]), conn=mk.conn.astype(np.int32), node_xyz=mk.nodes.astype(np.float32),
                             theta=np.where(iscf[a0:b0], np.degrees(np.arctan2(mk.orient[:, 1, 0], mk.orient[:, 0, 0])), np.nan).astype(np.float32),
                             **{key: np.array([f[key] for f in fr]) for key in fr[0]})
         json.dump(dict(deck=os.path.abspath(a.decks[k]), device=a.device, batch=len(models), ne=int(s.ne), inc=s.inc,
                        dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode, fused=a.fused, nan_stop=nan_stop,
                        mass_change_pct=100 * (s.mass_total / s.mass_unscaled_total - 1),
+                       n_frames=len(ftimes[k]), n_extra_frames=ev['n_extra'][k], energies='per coupon' if a.fused else 'per batch',
+                       own_materials=bool(a.own_materials), argv=sys.argv[1:],
                        ms_npz=a.ms_npz[k] if a.ms_npz else None,
                        gpu=torch.cuda.get_device_name() if a.device.startswith('cuda') else None),
                   open(os.path.join(a.out_dir, nm + '_run.json'), 'w'), indent=1)

@@ -14,7 +14,7 @@ import numpy as np
 from .solver import Model
 
 
-def concat_models(models):
+def concat_models(models, own_materials=False):
     r"""One model of the disjoint meshes of several models
 
     Parameters
@@ -39,6 +39,12 @@ def concat_models(models):
         If the step or amplitude times differ, or a material name of a model
         is not among those of the first model.
 
+    With ``own_materials=True`` every model keeps its own material objects
+    (the material list of the batch is the concatenation of the models'
+    lists, renamed ``'<k>:<name>'``), so the models may have different
+    material constants; the fused solver then needs 2 slots per coupon
+    (MAXMAT of csrc/fex_core.h).
+
     Notes
     -----
     The mass-scaling factors of each model are computed on its own (with
@@ -52,13 +58,21 @@ def concat_models(models):
     """
     m0 = models[0]
     names = [mt.name for mt in m0.materials]
+    mats, moff = (list(m0.materials) if not own_materials else []), 0
     nodes, conn, emat, orient, presc, pval, ms = [], [], [], [], [], [], []
     groups = {}
     off = 0
     for k, m in enumerate(models):
         if abs(m.T - m0.T) > 1e-15 or (m.T_amp or m.T) != (m0.T_amp or m0.T):
             raise ValueError('models in a batch need the same step and amplitude times')
-        mapk = np.array([names.index(mt.name) for mt in m.materials])
+        if own_materials:
+            for mt in m.materials:
+                mt.name = '%d:%s' % (k, mt.name)
+            mats += list(m.materials)
+            mapk = moff + np.arange(len(m.materials))
+            moff += len(m.materials)
+        else:
+            mapk = np.array([names.index(mt.name) for mt in m.materials])
         nodes.append(m.nodes)
         conn.append(m.conn + off)
         emat.append(mapk[m.emat])
@@ -69,7 +83,7 @@ def concat_models(models):
         for g, v in m.groups.items():
             groups['%d:%s' % (k, g)] = np.asarray(v) + off
         off += len(m.nodes)
-    b = Model(np.concatenate(nodes), np.concatenate(conn), m0.materials, np.concatenate(emat),
+    b = Model(np.concatenate(nodes), np.concatenate(conn), mats, np.concatenate(emat),
               np.concatenate(orient))
     b.presc = np.concatenate(presc)
     b.presc_val = np.concatenate(pval)
@@ -79,4 +93,5 @@ def concat_models(models):
     b.ms_factor_override = np.concatenate(ms)
     b.n_models = len(models)
     b.offsets = np.cumsum([0] + [len(m.conn) for m in models])
+    b.node_offsets = np.cumsum([0] + [len(m.nodes) for m in models])
     return b

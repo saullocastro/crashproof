@@ -41,6 +41,7 @@ from .materials.basic import ElasticIso, J2PerfectPlastic, ElasticOrtho
 
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'csrc')
 _EXT = {}
+MAXMAT = 8     # material slots of the extension (csrc/fex_core.h MAXMAT)
 NS = 31       # state variables per point in the packed array (largest over the materials, ccf3d)
 
 
@@ -108,7 +109,7 @@ class FusedSolver(Solver):
     Parameters
     ----------
     model : :class:`fextorch.solver.Model`
-        The model. At most 4 materials, each one of
+        The model. At most 8 materials (MAXMAT of csrc/fex_core.h), each one of
         :class:`fextorch.materials.basic.ElasticIso`,
         :class:`fextorch.materials.basic.J2PerfectPlastic`,
         :class:`fextorch.materials.basic.ElasticOrtho` or
@@ -202,10 +203,10 @@ class FusedSolver(Solver):
         self.rf = z(nn, 3)
         self.v, self.a, self.u, self.fint = self.v.contiguous(), self.a.contiguous(), self.u.contiguous(), self.fint.contiguous()
         self.du = z(nn, 3)
-        # material table: type codes 0 iso elastic, 1 J2, 2 orthotropic, 3 ccf3d; at most 4 materials
+        # material table: type codes 0 iso elastic, 1 J2, 2 orthotropic, 3 ccf3d; at most MAXMAT materials
         types, gn, lam, mu, sy = [], [], [], [], []
-        C = np.zeros((4, 36))
-        ccf = np.zeros((4, 23))
+        C = np.zeros((MAXMAT, 36))
+        ccf = np.zeros((MAXMAT, 23))
         for k, mt in enumerate(model.materials):
             nm = type(mt).__name__
             gn.append(1 if mt.frame == 'gn' else 0)

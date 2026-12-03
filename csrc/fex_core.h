@@ -50,7 +50,7 @@
 namespace fex {
 
 constexpr int NS = 31;          // state variables per point (max over materials)
-constexpr int MAXMAT = 4;       // material slots in Mats
+constexpr int MAXMAT = 8;       // material slots in Mats (8: batches of 4 coupons with own materials)
 
 // Material type of a slot (MatSlot::type), the same codes as fextorch/fused.py:
 //   ISO    isotropic linear elastic, hypoelastic increment (lam, mu)
@@ -85,7 +85,7 @@ struct MatSlot {
 
 // Material table: MAXMAT slots, indexed by the element material index emat. Passed by
 // reference on the host (fex_cpu.cpp) and held in __constant__ memory on the device
-// (fex_cuda.cu; 26,016 bytes with FEX_HAVE_CCF3D, of the 64 kB available).
+// (fex_cuda.cu; 26,016 bytes for 4 slots with FEX_HAVE_CCF3D, ~52 kB for 8, of the 64 kB available).
 struct Mats {
     MatSlot m[MAXMAT];
 };
