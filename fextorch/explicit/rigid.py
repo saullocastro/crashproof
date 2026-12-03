@@ -308,7 +308,8 @@ class RigidBody:
             lmax = float(lam.max())
             lam = torch.where(lam < 1e-3 * lmax, lam + 0.1 * lmax, lam)
         if float(lam.min()) <= 0.:
-            raise ValueError(f'{self.name}: singular inertia {lam.tolist()}')
+            hint = ' (no slave nodes: empty node group?)' if len(self.slaves) == 0 else ''
+            raise ValueError(f'{self.name}: singular inertia {lam.tolist()}{hint}')
         self.M, self.Jp, self.R, self.I0 = M, lam, Q, I
         # the master is the centre
         if self.icog in (1, 2):
