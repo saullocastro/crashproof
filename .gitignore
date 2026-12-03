@@ -230,3 +230,11 @@ verif/crash/failure/runs/biquad/BIQUAD_0001.out
 verif/crash/failure/runs/biquad/BIQUADT01
 verif/crash/failure/runs/biquad/BIQUAD_0001_0001.rst
 verif/crash/failure/runs/biquad/BIQUADT01.csv
+verif/crash/kinematics/runs/rbe2_bend/RBE2_BEND_0000.out
+verif/crash/kinematics/runs/rbe2_bend/RBE2_BEND_0001.out
+verif/crash/kinematics/runs/rbe2_trans/RBE2_TRANS_0000.out
+verif/crash/kinematics/runs/rbe2_trans/RBE2_TRANS_0001.out
+verif/crash/kinematics/runs/rbe3_bend/RBE3_BEND_0000.out
+verif/crash/kinematics/runs/rbe3_bend/RBE3_BEND_0001.out
+verif/crash/kinematics/runs/pendulum/PENDULUM_0000.out
+verif/crash/kinematics/runs/pendulum/PENDULUM_0001.out

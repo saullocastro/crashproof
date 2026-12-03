@@ -1,0 +1,5 @@
+case,E_or_balance,IE,KE,WK,angle,reac,u,w
+rbe2_bend,nan,9.578e-05,6.022e-07,5.165e-07,nan,1.254e-04,3.102e-05,1.954e-05
+rbe2_trans,nan,3.559e-04,5.409e-07,4.695e-07,nan,3.887e-05,1.782e-05,1.953e-06
+rbe3_bend,nan,3.762e-03,1.030e-06,1.927e-06,nan,9.540e-05,3.865e-05,1.625e-06
+pendulum,1.219e-07,8.221e-04,1.518e-06,1.424e-06,1.617e-06,nan,nan,nan

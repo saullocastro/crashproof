@@ -1,0 +1,98 @@
+#RADIOSS STARTER
+/BEGIN
+RBE3_BEND
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+RBE3_BEND
+/IOFLAG
+         5         0         0         0         0
+/NODE
+         1                   0                   0                   0
+         2                   5                   0                   0
+         3                  10                   0                   0
+         4                  15                   0                   0
+         5                  20                   0                   0
+         6                   0                   5                   0
+         7                   5                   5                   0
+         8                  10                   5                   0
+         9                  15                   5                   0
+        10                  20                   5                   0
+        11                   0                  10                   0
+        12                   5                  10                   0
+        13                  10                  10                   0
+        14                  15                  10                   0
+        15                  20                  10                   0
+        16                  25                   5                   2
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/SHELL/1
+shell
+         1         4         0         0         0                             0
+                   0                   0                   0                   0                   0
+         3                             1                   0                   2         2         0
+/PART/1
+plate
+         1         1         0
+/SHELL/1
+         1         1         2         7         6
+         2         2         3         8         7
+         3         3         4         9         8
+         4         4         5        10         9
+         5         6         7        12        11
+         6         7         8        13        12
+         7         8         9        14        13
+         8         9        10        15        14
+/GRNOD/NODE/1
+g1
+         1         6        11
+/BCS/1
+clamp
+   111 111         0         1
+/FUNCT/1
+ramp
+                   0                   0
+                0.05                   1
+                  10                   1
+/GRNOD/NODE/10
+g10
+        16
+/CLOAD/1
+load
+         1         Z         0         0        10         0                   1                0.01
+/GRNOD/NODE/11
+g11
+        16
+/CLOAD/2
+load
+         1         Y         0         0        11         0                   1               0.005
+/GRNOD/NODE/2
+g2
+         4         5         9        10        14        15
+/RBE3/1
+rbe3
+        16   111 111         1         2         2
+                   1   111 000         0         2
+/TH/NODE/2
+nodes
+DX        DY        DZ        VRX       VRY       VRZ       REACX     REACY     REACZ     
+         1         0
+         2         0
+         3         0
+         4         0
+         5         0
+         6         0
+         7         0
+         8         0
+         9         0
+        10         0
+        11         0
+        12         0
+        13         0
+        14         0
+        15         0
+        16         0
+/END

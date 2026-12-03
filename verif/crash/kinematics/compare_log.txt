@@ -1,0 +1,4 @@
+rbe2_bend KE=6.02e-07 WK=5.17e-07 IE=9.58e-05 u=3.10e-05 w=1.95e-05 reac=1.25e-04
+rbe2_trans KE=5.41e-07 WK=4.70e-07 IE=3.56e-04 u=1.78e-05 w=1.95e-06 reac=3.89e-05
+rbe3_bend KE=1.03e-06 WK=1.93e-06 IE=3.76e-03 u=3.87e-05 w=1.62e-06 reac=9.54e-05
+pendulum KE=1.52e-06 WK=1.42e-06 IE=8.22e-04 angle=1.62e-06 E_or_balance=1.22e-07
