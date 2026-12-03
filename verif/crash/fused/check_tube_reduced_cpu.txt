@@ -1,0 +1,16 @@
+device cpu 
+blocks 3 (fused 3), elements 120, nodes 249, increments 1000, t = 0.203448
+u 3.60e-15  v 7.48e-14  w 4.69e-13  fint 1.25e-13  mint 2.21e-13  fcont 0.00e+00
+  ALLIE 3.07e-15 (max 64.75)
+  ALLHG 2.60e-16 (max 27.31)
+  ALLKE 0.00e+00 (max 4.664e+06)
+  ALLWK 0.00e+00 (max 3.752)
+  ALLCT 0.00e+00 (max 1e-300)
+  dt 7.32e-15
+  sig 4.63e-14
+  sv 5.40e-15
+  thk 2.28e-15
+  hgs 3.09e-14
+  eint 1.80e-14
+largest plastic strain 0.002061
+deleted elements: torch 5, fused 5

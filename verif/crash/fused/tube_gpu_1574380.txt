@@ -1,0 +1,66 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+== build Thu Dec  3 04:25:41 CET 2026
+built in 1286 s
+== shell cases, fused vs torch on CUDA Thu Dec  3 04:50:33 CET 2026
+case                                 inc        u        w       rf      res        E       dt      sig       sv      thk       hg      off      act   t_torch t_fused  deleted
+q_plate_impulse                      392  2.3e-15  3.8e-15  3.2e-15  3.3e-15  0.0e+00  0.0e+00  2.2e-15  0.0e+00  0.0e+00  4.0e-15  0.0e+00  0.0e+00     7.00s   0.44s  0/0
+q_bend_warp1                         131  6.2e-17  5.4e-15  5.4e-15  2.3e-16  0.0e+00  0.0e+00  2.3e-16  0.0e+00  0.0e+00  1.2e-16  0.0e+00  0.0e+00     6.78s   0.15s  0/0
+q_free_hourglass_warp                235  5.4e-15  2.4e-15  0.0e+00  2.2e-15  0.0e+00  0.0e+00  3.1e-15  0.0e+00  0.0e+00  1.5e-14  0.0e+00  0.0e+00     1.85s   0.22s  0/0
+qal_strip                            400  2.0e-16  8.0e-15  4.0e-14  7.3e-16  6.2e-17  0.0e+00  7.8e-16  3.0e-16  1.5e-16  2.7e-15  0.0e+00  0.0e+00     5.47s   0.46s  0/0
+qal_plate_impulse_dist               158  8.6e-16  3.6e-15  1.7e-15  2.4e-15  1.0e-19  0.0e+00  4.8e-15  2.7e-16  1.5e-16  7.1e-15  0.0e+00  0.0e+00     1.67s   0.17s  0/0
+al_plate_impulse_dist                140  4.5e-16  2.9e-15  3.6e-15  1.9e-15  1.3e-18  0.0e+00  1.8e-15  1.3e-16  1.5e-16  2.2e-15  0.0e+00  0.0e+00     0.90s   0.15s  0/0
+plate_impulse                        345  4.7e-15  1.1e-14  3.8e-14  1.3e-14  0.0e+00  0.0e+00  6.2e-15  0.0e+00  0.0e+00  2.4e-16  0.0e+00  0.0e+00     1.69s   0.38s  0/0
+bend_warp4                           115  3.7e-16  3.2e-15  5.8e-15  3.6e-16  0.0e+00  0.0e+00  4.2e-16  0.0e+00  0.0e+00  4.0e-18  0.0e+00  0.0e+00     0.55s   0.13s  0/0
+qal_tube                             400  1.8e-15  3.5e-13  1.3e-15  2.7e-15  2.0e-17  0.0e+00  3.3e-15  1.2e-17  3.0e-16  1.1e-14  0.0e+00  0.0e+00     4.44s   0.52s  0/0
+al_tube                              400  1.9e-15  3.1e-13  2.6e-15  6.8e-15  6.2e-17  0.0e+00  4.7e-15  3.8e-17  4.4e-16  1.1e-14  0.0e+00  0.0e+00     2.72s   0.51s  0/0
+largest relative difference: 3.53e-13
+== tube: time per increment Thu Dec  3 04:55:22 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+torch: 34976 elements, 1000 increments, 236.975 ms per increment (setup 67.1 s), t = 0.20743, dt = 0.0002027, ALLIE 7973.01 ALLKE 4.67308e+06 ALLCT 3868.13
+fused: 34976 elements, 1000 increments, 199.177 ms per increment (setup 3.1 s), t = 0.20743, dt = 0.0002027, ALLIE 7973.01 ALLKE 4.67308e+06 ALLCT 3868.14
+== tube: fused vs torch, 1000 increments Thu Dec  3 05:07:22 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+blocks 3 (fused 3), elements 34976, nodes 34999, increments 1000, t = 0.203372
+u 2.19e-06  v 5.06e-04  w 1.80e-02  fint 2.11e-04  mint 1.47e-03  fcont 1.38e-07
+  ALLIE 1.51e-07 (max 7164)
+  ALLHG 2.35e-04 (max 0.001088)
+  ALLKE 4.89e-12 (max 4.685e+06)
+  ALLWK 2.01e+00 (max 7.158e-25)
+  ALLCT 2.87e-07 (max 3784)
+  dt 1.40e-07
+  sig 1.22e-03
+  sv 2.49e-03
+  thk 1.38e-06
+  hgs 6.07e-03
+  eint 2.68e-04
+largest plastic strain 0.008439
+deleted elements: torch 0, fused 0
+== tube: profiles Thu Dec  3 05:19:10 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+fused profile, 300 increments, 197.461 ms per increment (synchronised)
+  contact forces (Type25)               189.587 ms   96.0 %
+  rigid update_velocity                   2.835 ms    1.4 %
+  rigid update_acceleration               2.171 ms    1.1 %
+  block forces (FusedShellQEPH)           0.840 ms    0.4 %
+  kinetic energy (all)                    0.306 ms    0.2 %
+  rigid reactions                         0.191 ms    0.1 %
+  next_dt (all)                           0.130 ms    0.1 %
+  block stable_dt_current                 0.018 ms    0.0 %
+  rigid kinetic_energy                    0.017 ms    0.0 %
+  rest of step (python, node update)      1.400 ms    0.7 %
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+torch profile, 100 increments, 229.394 ms per increment (synchronised)
+  contact forces (Type25)               190.683 ms   83.1 %
+  block forces (ShellQEPH)               27.600 ms   12.0 %
+  next_dt (all)                           4.088 ms    1.8 %
+  block stable_dt_current                 3.953 ms    1.7 %
+  rigid update_velocity                   2.879 ms    1.3 %
+  rigid update_acceleration               2.190 ms    1.0 %
+  kinetic energy (all)                    0.307 ms    0.1 %
+  rigid reactions                         0.197 ms    0.1 %
+  rigid kinetic_energy                    0.016 ms    0.0 %
+  rest of step (python, node update)      1.450 ms    0.6 %
+== done Thu Dec  3 05:29:07 CET 2026
+
+[exited with code 0]

@@ -1,0 +1,1091 @@
+// =======================================================================================
+// fex_shell.h: internal forces of the four-node shell blocks of the general explicit solver,
+// one element per thread, written once for the host (OpenMP) and the device (CUDA).
+//
+// Contents: the plane-stress materials of the points through the thickness (elastic and J2
+// with Johnson-Cook hardening: PSMat, ps_update), the element geometry (shell_geometry), the
+// erosion / material / resultant stage shared by both elements (resultants), the element
+// routines qeph_element (ShellQEPH, OpenRadioss Ishell 24) and bt_element (Shell4, Ishell 1
+// and 4), the time steps (qeph_dt, bt_dt) and the deterministic node gather (gather_node).
+//
+// Each routine is a line-by-line port of the vectorised torch reference, which holds the
+// theory and the references in its docstrings:
+//   fextorch/explicit/shell4.py        Shell4.forces, Shell4._resultants, Shell4._hourglass,
+//                                      ShellQEPH.forces, _bmatrix, _rigid_basis, _project,
+//                                      _hourglass_qeph, _plastic_factors, char_length
+//   fextorch/explicit/plane_stress.py  ElasticPlaneStress.update,
+//                                      J2JohnsonCookPlaneStress.update (iplas 0 and 1,
+//                                      return_map 'converged' and 'radioss'),
+//                                      JohnsonCookHardening.flow / rate_factor,
+//                                      shell_equivalent_strain_rate
+// The order of the floating-point operations follows the torch expressions, so that the CPU
+// build equals the reference to round-off (reductions inside torch may still sum in another
+// order). Wrapped by fextorch/explicit/fused_shell.py; bindings fex_shell_cpu.cpp and
+// fex_shell_cuda.cu. All arithmetic in fp64.
+//
+// Flat array conventions (row-major, C-contiguous; ne elements, nn nodes, N points):
+//   X0, u, v, w, fint, mint (nn, 3)   solver node arrays (global axes)
+//   conn       (ne, 4)    int32 node indices
+//   thk        (ne,)      thickness                         in/out
+//   sig        (ne, N, 3) stresses 11, 22, 12, element axes in/out
+//   sv         (ne, N, nsv) material state                  in/out
+//   off        (ne,)      erosion factor                    in/out
+//   active     (ne,)      bool, element not deleted         in/out
+//   tau        (ne, 2)    transverse shear stresses         in/out
+//   Nres, Mres (ne, 3), Qres (ne, 2)   resultants           in/out
+//   hg         (ne, 12)   QEPH hourglass stresses hgs, or (ne, 3) Shell4 elastic hourglass
+//                         forces hgf                        in/out
+//   eint, ehg, edis, estab (ne,)  cumulative energies       in/out (estab QEPH only)
+//   fe         (ne, 4, 6) element nodal forces and moments, global axes   out
+//   dte        (ne,)      element time step on the geometry of the call (inf if deleted)  out
+//   nlist (nb,), nptr (nb + 1,), nadj (4 ne,): the nb nodes of the block, CSR lists of the
+//                         rows 4 e + a of fe that act on each, in increasing order
+// =======================================================================================
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+#ifdef __CUDACC__
+#define FEX_HD __host__ __device__
+#else
+#define FEX_HD
+#endif
+
+namespace fexs {
+
+constexpr int MAXN = 10;        // points through the thickness (thickness_rule: 1..10)
+constexpr int MAXSV = 3;        // state variables per point (J2 Johnson-Cook: 3)
+
+// Plane-stress material of the points.
+//   type     0 ElasticPlaneStress, 1 J2JohnsonCookPlaneStress
+//   E, nu, rho, G, A11   elastic constants, G = E / (2 (1 + nu)), A11 = E / (1 - nu^2)
+//   a, b, n, eps_max, sig_max, c, eps_dot0, icc, vp   JohnsonCookHardening
+//   iplas    0 radial return, 1 plane-stress return
+//   rmap     iplas 1: 0 'converged' (Newton + bisection), 1 'radioss' (two Newton updates)
+//   tol, maxit   tolerance and iteration limit of 'converged'
+struct PSMat {
+    int type;
+    double E, nu, rho, G, A11;
+    double a, b, n, eps_max, sig_max, c, eps_dot0;
+    int icc, vp, iplas, rmap, maxit;
+    double tol;
+};
+
+// Block settings (constant over a run).
+//   kind     0 Shell4 (Belytschko-Tsay, Ishell 1/4), 1 ShellQEPH (Ishell 24)
+//   ne, N, nsv  elements, points through the thickness, state variables per point
+//   ishell   1 or 4 (Shell4)
+//   frame    0 'bisector', 1 'v4' (Shell4.local_frame)
+//   rotcorr  0 'none', 1 'full', 2 'normal', 3 'radioss' (Shell4)
+//   hgE      0 'trapezoid', 1 'radioss' (Shell4 hourglass energy)
+//   ithick   1: thickness update
+//   proj     1: Belytschko-Leviathan projection of warped QEPH elements
+//   hm, hf, hr   Shell4 hourglass coefficients
+//   kshear   transverse shear factor (0 for QEPH with N = 1)
+//   dn, dm   QEPH hourglass and membrane damping
+//   wave     wave speed of the time step; dtdamp = max(dn, dm) (QEPH)
+//   zeta, wN, wM   points and weights through the thickness (thickness_rule)
+struct ShellParams {
+    int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
+    double hm, hf, hr, kshear, dn, dm, wave, dtdamp;
+    double zeta[MAXN], wN[MAXN], wM[MAXN];
+    PSMat m;
+};
+
+// Pointers into the tensors of one block (shapes in the file header); passed by value.
+struct ShellArrays {
+    const double *X0, *u, *v, *w;
+    double *fint, *mint;
+    const int32_t* conn;
+    const int32_t *nlist, *nptr, *nadj;
+    int nb;
+    double *thk, *sig, *sv, *off;
+    bool* active;
+    double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
+};
+
+FEX_HD inline double sq(double x) { return x * x; }
+// torch.maximum / torch.minimum without the NaN propagation (not reached in valid states)
+FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
+FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
+
+// =======================================================================================
+// Materials
+// =======================================================================================
+
+// jc_pow_n: ep^n of the flow stress (ep itself for n = 1, negative ep clamped to 0 otherwise).
+FEX_HD inline double jc_pow_n(const PSMat& M, double ep) {
+    return M.n == 1. ? ep : pow(ep > 0. ? ep : 0., M.n);
+}
+
+// jc_flow_s: Johnson-Cook flow stress min((a + b pn) q, sig_max) from pn = jc_pow_n(ep)
+// (JohnsonCookHardening.flow; sig_max multiplied by q for icc = 1).
+FEX_HD inline double jc_flow_s(const PSMat& M, double pn, double q) {
+    double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
+    double s = (M.a + M.b * pn) * q;
+    return s >= smax ? smax : s;
+}
+
+// jc_flow: flow stress s and hardening slope H at plastic strain ep and rate factor q
+// (JohnsonCookHardening.flow: H = n b q max(ep, 1e-12)^(n-1), 0 on the cap).
+FEX_HD inline void jc_flow(const PSMat& M, double ep, double q, double& s, double& H) {
+    s = jc_flow_s(M, jc_pow_n(M, ep), q);
+    double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
+    if (s >= smax) {
+        H = 0.;
+    } else if (M.n == 1.) {
+        H = M.b * q;
+    } else {
+        double epc = ep < 1e-12 ? 1e-12 : ep;
+        H = M.n * M.b * q * pow(epc, M.n - 1.);
+    }
+}
+
+// jc_rate_factor: q = 1 + c ln(max(rate, eps_dot0) / eps_dot0), 1 when c = 0.
+FEX_HD inline double jc_rate_factor(const PSMat& M, double rate) {
+    if (M.c == 0.) return 1.;
+    double r = rate < M.eps_dot0 ? M.eps_dot0 : rate;
+    return 1. + M.c * log(r / M.eps_dot0);
+}
+
+// ps_update: stress update of one point (the update method of the material).
+//
+// Parameters:
+//   d      (3,) strain increment 11, 22, 12 (engineering shear)
+//   so     (3,) stress at the start
+//   sv     (nsv,) state at the start
+//   dt     increment; epsd element strain rate (vp 2); alpha strain-rate filter coefficient
+//   s      out (3,) stress at the end
+//   sv1    out (nsv,) state at the end (may not alias sv)
+//   dener  out dissipated energy density; de33 out thickness strain increment
+//   yld    out trial stress above the flow stress (last_yield)
+//   qo, sy0o, pw1o  out (J2) rate factor, flow stress at the start and (ep + 1e-7)^(n-1)
+//          (NaN when not evaluated), reused by the QEPH plastic factors
+// Notes:
+//   The powers ep^n of the flow stress at an unchanged plastic strain are evaluated once;
+//   the values are those of evaluating JohnsonCookHardening.flow each time.
+FEX_HD inline void ps_update(const PSMat& M, const double* d, const double* so, const double* sv,
+                             double dt, double epsd, double alpha, double* s, double* sv1,
+                             double& dener, double& de33, bool& yld, double& qo, double& sy0o,
+                             double& pw1o) {
+    const double E = M.E, nu = M.nu, G = M.G, A11 = M.A11;
+    double st[3];
+    st[0] = so[0] + A11 * (d[0] + nu * d[1]);
+    st[1] = so[1] + A11 * (d[1] + nu * d[0]);
+    st[2] = so[2] + G * d[2];
+    if (M.type == 0) {
+        de33 = -nu / (1. - nu) * (d[0] + d[1]);
+        s[0] = st[0]; s[1] = st[1]; s[2] = st[2];
+        dener = 0.;
+        yld = false;
+        qo = 1.; sy0o = 0.; pw1o = NAN;
+        return;
+    }
+    double ep = sv[0];
+    // strain rate of the rate term (_rate)
+    double rate;
+    if (M.vp == 1) {
+        rate = sv[1];
+    } else {
+        double e;
+        if (M.vp == 2) {
+            e = epsd;
+        } else {
+            double dav = (d[0] + d[1]) / 3.;
+            double e1 = d[0] - dav, e2 = d[1] - dav, e3 = -dav, e4 = 0.5 * d[2];
+            e = sqrt((2. / 3.) * (e1 * e1 + e2 * e2 + e3 * e3 + 2. * (e4 * e4))) / dt;
+        }
+        rate = alpha * e + (1. - alpha) * sv[1];
+    }
+    double q = jc_rate_factor(M, rate);
+    double S1t = st[0] + st[1], S2t = st[0] - st[1], tt = st[2];
+    double A = 0.25 * (S1t * S1t), B = 0.75 * (S2t * S2t) + 3. * (tt * tt);
+    double sbt = sqrt(A + B);
+    double pn0 = jc_pow_n(M, ep);
+    double sy0 = jc_flow_s(M, pn0, q);
+    yld = (sbt > sy0) && (ep < M.eps_max);
+    double pw1 = NAN;
+    double dep, ezz, syn;
+    if (M.iplas == 0) {
+        double r = yld ? sy0 / (sbt < 1e-300 ? 1e-300 : sbt) : 1.;
+        s[0] = st[0] * r; s[1] = st[1] * r; s[2] = st[2] * r;
+        dep = yld ? (sbt - sy0) / E : 0.;
+        ezz = dep * 0.5 * (s[0] + s[1]) / sy0;
+        syn = sy0;
+    } else if (M.rmap == 1) {
+        // OpenRadioss Iplas 1: two Newton updates with the hardening slope of the start
+        double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
+        double Hs;
+        if (M.n != 1.) {
+            pw1 = pow(ep + 1e-7, M.n - 1.);
+            Hs = M.n * M.b * q * pw1;
+        } else {
+            Hs = M.b * q;
+        }
+        if (sy0 >= smax) Hs = 0.;
+        double c1 = 1. / (1. - nu), c2 = 3. / (1. + nu);
+        dep = yld ? (sbt - sy0) / (3. * G + Hs) : 0.;
+        double Y;
+        for (int it = 0; it < 2; it++) {
+            Y = jc_flow_s(M, dep == 0. ? pn0 : jc_pow_n(M, ep + dep), q);
+            double r = 0.5 * E * dep / Y;
+            double p = 1. / (1. + c1 * r), ss = 1. / (1. + c2 * r);
+            double f = A * p * p + B * ss * ss - Y * Y;
+            double df = -(A * c1 * (p * p * p) + B * c2 * (ss * ss * ss)) * (E - 2. * r * Hs) / Y - 2. * Hs * Y;
+            if (dep > 0.) {
+                double dn = dep - f / df;
+                dep = dn < 0. ? 0. : dn;
+            } else {
+                dep = 0.;
+            }
+        }
+        Y = jc_flow_s(M, dep == 0. ? pn0 : jc_pow_n(M, ep + dep), q);
+        double x = dep / Y;
+        double p = 1. / (1. + 0.5 * E * c1 * x), ss = 1. / (1. + 0.5 * E * c2 * x);
+        double S1 = (st[0] + st[1]) * p, S2 = (st[0] - st[1]) * ss;
+        if (yld) {
+            s[0] = 0.5 * (S1 + S2); s[1] = 0.5 * (S1 - S2); s[2] = st[2] * ss;
+        } else {
+            s[0] = st[0]; s[1] = st[1]; s[2] = st[2];
+        }
+        ezz = yld ? 0.5 * x * S1 : 0.;
+        syn = yld ? Y : sy0;
+    } else {
+        // converged plane-stress return: Newton safeguarded by bisection on x = dep / sigma_bar
+        double al = E / (2. * (1. - nu)), be = 3. * G;
+        double smax0 = M.icc == 1 ? M.sig_max * q : M.sig_max;
+        double H0 = sy0 >= smax0 ? 0. : (M.n == 1. ? M.b * q
+                                         : M.n * M.b * q * pow(ep < 1e-12 ? 1e-12 : ep, M.n - 1.));
+        double lo = 0., hi = yld ? (sbt / sy0 - 1.) / al : 0.;
+        double x0 = (sbt - sy0) / (be + H0) / sy0;
+        double x = x0 > 0.5 * hi ? 0.5 * hi : x0;
+        if (!yld) x = 0.;
+        bool act = yld;
+        for (int it = 0; it < M.maxit; it++) {
+            double p = 1. / (1. + al * x), ss = 1. / (1. + be * x);
+            double sb = sqrt(A * p * p + B * ss * ss);
+            double dsb = -(A * al * (p * p * p) + B * be * (ss * ss * ss)) / (sb < 1e-300 ? 1e-300 : sb);
+            double sy, Hs;
+            jc_flow(M, ep + x * sb, q, sy, Hs);
+            double res = sb - sy;
+            act = act && (fabs(res) > M.tol * sy);
+            if (!act) break;
+            if (res > 0.) lo = x;
+            if (res < 0.) hi = x;
+            double dres = dsb - Hs * (sb + x * dsb);
+            double xn = x - res / dres;
+            if (!((xn > lo) && (xn < hi))) xn = 0.5 * (lo + hi);
+            x = xn;
+        }
+        double p = 1. / (1. + al * x), ss = 1. / (1. + be * x);
+        double S1 = S1t * p, S2 = S2t * ss;
+        s[0] = 0.5 * (S1 + S2); s[1] = 0.5 * (S1 - S2); s[2] = tt * ss;
+        double sb = sqrt(A * p * p + B * ss * ss);
+        dep = yld ? x * sb : 0.;
+        ezz = 0.5 * x * S1;
+        syn = yld ? sb : sy0;
+    }
+    de33 = (-nu * (d[0] + d[1]) - (1. - 2. * nu) * ezz) / (1. - nu);
+    double ds0 = s[0] - so[0], ds1 = s[1] - so[1], ds2 = s[2] - so[2];
+    double dp0 = d[0] - (ds0 - nu * ds1) / E;
+    double dp1 = d[1] - (ds1 - nu * ds0) / E;
+    double dp2 = d[2] - ds2 / G;
+    dener = 0.5 * ((so[0] + s[0]) * dp0 + (so[1] + s[1]) * dp1 + (so[2] + s[2]) * dp2);
+    sv1[0] = ep + dep;
+    sv1[1] = M.vp == 1 ? alpha * dep / dt + (1. - alpha) * sv[1] : rate;
+    sv1[2] = syn;
+    qo = q;
+    sy0o = sy0;
+    pw1o = pw1;
+}
+
+// =======================================================================================
+// Geometry
+// =======================================================================================
+
+FEX_HD inline void cross3(const double* a, const double* b, double* c) {
+    c[0] = a[1] * b[2] - a[2] * b[1];
+    c[1] = a[2] * b[0] - a[0] * b[2];
+    c[2] = a[0] * b[1] - a[1] * b[0];
+}
+FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+
+// shell_geometry: element axes, local nodal coordinates, shape function derivatives at the
+// centre and projected area (Shell4.local_frame + Shell4.geometry).
+//
+// Parameters:
+//   xe     (4, 3) nodal positions
+//   frame  0 'bisector', 1 'v4'
+//   R      out (3, 3) rows e1, e2, n (local = R global)
+//   bx, by out (4,) derivatives of the bilinear shape functions at the centre
+//   xl, yl, zl  out (4,) local coordinates relative to the nodal centroid
+// Returns:
+//   area A = (x31 y42 - x42 y31) / 2
+FEX_HD inline double shell_geometry(const double xe[4][3], int frame, double R[3][3], double* bx,
+                                    double* by, double* xl, double* yl, double* zl) {
+    double g1[3], g2[3], n3[3], n[3], e1[3], e2[3], t[3];
+    for (int i = 0; i < 3; i++) {
+        g1[i] = xe[1][i] + xe[2][i] - xe[0][i] - xe[3][i];
+        g2[i] = xe[2][i] + xe[3][i] - xe[0][i] - xe[1][i];
+    }
+    cross3(g1, g2, n3);
+    double nn = norm3(n3);
+    nn = nn < 1e-300 ? 1e-300 : nn;
+    for (int i = 0; i < 3; i++) n[i] = n3[i] / nn;
+    if (frame == 0) {
+        double l2 = norm3(g2);
+        double r = norm3(g1) / (l2 < 1e-300 ? 1e-300 : l2);
+        cross3(g2, n, t);
+        for (int i = 0; i < 3; i++) e1[i] = g1[i] + r * t[i];
+    } else {
+        double gg = g2[0] * g2[0] + g2[1] * g2[1] + g2[2] * g2[2];
+        cross3(g2, n3, t);
+        for (int i = 0; i < 3; i++) e1[i] = gg * g1[i] + t[i];
+    }
+    double ne1 = norm3(e1);
+    ne1 = ne1 < 1e-300 ? 1e-300 : ne1;
+    for (int i = 0; i < 3; i++) e1[i] = e1[i] / ne1;
+    cross3(n, e1, e2);
+    for (int i = 0; i < 3; i++) { R[0][i] = e1[i]; R[1][i] = e2[i]; R[2][i] = n[i]; }
+    double xm[3];
+    for (int i = 0; i < 3; i++) xm[i] = (xe[0][i] + xe[1][i] + xe[2][i] + xe[3][i]) / 4.;
+    for (int a = 0; a < 4; a++) {
+        double dx0 = xe[a][0] - xm[0], dx1 = xe[a][1] - xm[1], dx2 = xe[a][2] - xm[2];
+        xl[a] = R[0][0] * dx0 + R[0][1] * dx1 + R[0][2] * dx2;
+        yl[a] = R[1][0] * dx0 + R[1][1] * dx1 + R[1][2] * dx2;
+        zl[a] = R[2][0] * dx0 + R[2][1] * dx1 + R[2][2] * dx2;
+    }
+    double x31 = xl[2] - xl[0], x42 = xl[3] - xl[1];
+    double y31 = yl[2] - yl[0], y42 = yl[3] - yl[1];
+    double A = 0.5 * (x31 * y42 - x42 * y31);
+    double i2A = 0.5 / A;
+    bx[0] = -y42 * i2A; bx[1] = y31 * i2A; bx[2] = y42 * i2A; bx[3] = -y31 * i2A;
+    by[0] = x42 * i2A; by[1] = -x31 * i2A; by[2] = -x42 * i2A; by[3] = x31 * i2A;
+    return A;
+}
+
+// load_element: nodal positions X0 + u, velocities and angular velocities of element e.
+FEX_HD inline void load_element(const ShellArrays& S, int e, double xe[4][3], double ve[4][3], double we[4][3]) {
+    for (int a = 0; a < 4; a++) {
+        int nd = S.conn[4 * e + a];
+        for (int i = 0; i < 3; i++) {
+            xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
+            ve[a][i] = S.v[3 * nd + i];
+            we[a][i] = S.w[3 * nd + i];
+        }
+    }
+}
+
+// to_local: (4, 3) global vectors to element axes, l = R g.
+FEX_HD inline void to_local(const double R[3][3], const double g[4][3], double l[4][3]) {
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) l[a][i] = R[i][0] * g[a][0] + R[i][1] * g[a][1] + R[i][2] * g[a][2];
+}
+
+// store_forces: element forces fl and moments ml (element axes) to global axes, into fe.
+FEX_HD inline void store_forces(const ShellArrays& S, int e, const double R[3][3], const double fl[4][3],
+                                const double ml[4][3]) {
+    double* f = S.fe + 24 * e;
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) {
+            f[6 * a + i] = R[0][i] * fl[a][0] + R[1][i] * fl[a][1] + R[2][i] * fl[a][2];
+            f[6 * a + 3 + i] = R[0][i] * ml[a][0] + R[1][i] * ml[a][1] + R[2][i] * ml[a][2];
+        }
+}
+
+// =======================================================================================
+// Resultants (Shell4._resultants and ShellQEPH._plastic_factors)
+// =======================================================================================
+
+// Output of the plastic factors of the QEPH hourglass control: mean and smallest E_t/E over
+// the points and the mean flow stress at the start (valid when has = true).
+struct PlasticFactors {
+    bool has;
+    double fac1, fac2, sigy;
+};
+
+// resultants: erosion factor, material update at the N points, thickness, dissipated energy,
+// transverse shear, resultants (scaled by the erosion factor) and their internal energy.
+//
+// Parameters:
+//   de, dk, dg  in/out (3), (3), (2) increments of the membrane strains, curvatures and
+//               transverse shear; zeroed for deleted elements
+//   A           area; dt increment; alpha strain-rate filter coefficient
+//   Nn, Mn, Qn  out resultants at the end of the increment
+//   pf          out plastic factors (computed when qeph and the material is J2)
+//   qeph        1: add the QEPH membrane damping and compute pf
+// Returns:
+//   the element activity after the erosion update
+FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e, double* de, double* dk,
+                              double* dg, double A, double dt, double alpha, double* Nn, double* Mn,
+                              double* Qn, PlasticFactors& pf, int qeph) {
+    const PSMat& M = P.m;
+    const int N = P.N, nsv = P.nsv;
+    double off_old = S.off[e];
+    double off = off_old < 0.1 ? 0. : (off_old < 1. ? 0.8 * off_old : off_old);
+    bool act = S.active[e] && (off > 0.);
+    S.active[e] = act;
+    double fa = act ? 1. : 0.;
+    for (int i = 0; i < 3; i++) { de[i] *= fa; dk[i] *= fa; }
+    dg[0] *= fa; dg[1] *= fa;
+    double t = S.thk[e];
+    double epsd = 0.;
+    if (M.type == 1 && M.vp == 2) {
+        double em = (4. / 3.) * (de[0] * de[0] + de[1] * de[1] + de[0] * de[1] + 0.25 * (de[2] * de[2]));
+        double ek = (dk[0] * dk[0] + dk[1] * dk[1] + dk[0] * dk[1] + 0.25 * (dk[2] * dk[2])) * (t * t) / 9.;
+        epsd = sqrt(em + ek) / dt;
+    }
+    double sN[3] = {0., 0., 0.}, sM[3] = {0., 0., 0.};
+    double s33 = 0., sden = 0.;
+    bool failed = false;
+    double ps1 = 0., ps2 = 1e300, psy = 0.;
+    for (int k = 0; k < N; k++) {
+        double zt = P.zeta[k] * t;
+        double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
+        double* sg = S.sig + 3 * (N * e + k);
+        double* sv = S.sv + nsv * (N * e + k);
+        double so[3] = {sg[0], sg[1], sg[2]}, svo[MAXSV], sv1[MAXSV];
+        for (int j = 0; j < nsv; j++) { svo[j] = sv[j]; sv1[j] = sv[j]; }
+        double sn[3], dener, de33, qp, sy0p, pw1;
+        bool yld;
+        ps_update(M, d, so, svo, dt, epsd, alpha, sn, sv1, dener, de33, yld, qp, sy0p, pw1);
+        for (int i = 0; i < 3; i++) sg[i] = sn[i];
+        for (int j = 0; j < nsv; j++) sv[j] = sv1[j];
+        s33 += P.wN[k] * de33;
+        sden += P.wN[k] * dener;
+        for (int i = 0; i < 3; i++) { sN[i] += P.wN[k] * sn[i]; sM[i] += P.wM[k] * sn[i]; }
+        if (M.type == 1) {
+            if (sv1[0] >= M.eps_max) failed = true;
+            if (qeph) {
+                // _plastic_factors: E_t/E at the yielding points with the slope at the start
+                // (the rate factor of the new rate; the flow stress and the power of the
+                // material update reused when they are the same)
+                double q = jc_rate_factor(M, sv1[1]);
+                double sy0 = q == qp ? sy0p : jc_flow_s(M, jc_pow_n(M, svo[0]), q);
+                double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
+                double H;
+                if (M.n == 1.) {
+                    H = M.b * q;
+                } else {
+                    double pw = pw1 == pw1 ? pw1 : pow(svo[0] + 1e-7, M.n - 1.);
+                    H = M.n * M.b * q * pw;
+                }
+                if (sy0 >= smax) H = 0.;
+                double etse = yld ? H / (H + M.E) : 1.;
+                ps1 += etse;
+                ps2 = etse < ps2 ? etse : ps2;
+                psy += sy0;
+            }
+        }
+    }
+    if (P.ithick) S.thk[e] = t + t * s33 * fa;
+    S.edis[e] = S.edis[e] + t * A * sden * fa;
+    if (failed && off == 1. && act) off = 0.8;
+    off = off * fa;
+    S.off[e] = off;
+    double* tau = S.tau + 2 * e;
+    tau[0] = tau[0] + P.kshear * M.G * dg[0];
+    tau[1] = tau[1] + P.kshear * M.G * dg[1];
+    for (int i = 0; i < 3; i++) { Nn[i] = t * sN[i]; Mn[i] = (t * t) * sM[i]; }
+    Qn[0] = t * tau[0]; Qn[1] = t * tau[1];
+    if (qeph && P.dm != 0.) {
+        double eta = sqrt(2.) * P.dm * M.rho * P.wave * sqrt(fabs(A)) / dt;
+        double te = t * eta;
+        Nn[0] = Nn[0] + te * (de[0] + 0.5 * de[1]);
+        Nn[1] = Nn[1] + te * (de[1] + 0.5 * de[0]);
+        Nn[2] = Nn[2] + te * (de[2] / 3.);
+    }
+    for (int i = 0; i < 3; i++) { Nn[i] *= off; Mn[i] *= off; }
+    Qn[0] *= off; Qn[1] *= off;
+    double* Nr = S.Nres + 3 * e; double* Mr = S.Mres + 3 * e; double* Qr = S.Qres + 2 * e;
+    double eN = 0.5 * (Nr[0] + Nn[0]) * de[0] + 0.5 * (Nr[1] + Nn[1]) * de[1] + 0.5 * (Nr[2] + Nn[2]) * de[2];
+    double eM = 0.5 * (Mr[0] + Mn[0]) * dk[0] + 0.5 * (Mr[1] + Mn[1]) * dk[1] + 0.5 * (Mr[2] + Mn[2]) * dk[2];
+    double eQ = 0.5 * (Qr[0] + Qn[0]) * dg[0] + 0.5 * (Qr[1] + Qn[1]) * dg[1];
+    S.eint[e] = S.eint[e] + A * eN + A * eM + A * eQ;
+    for (int i = 0; i < 3; i++) { Nr[i] = Nn[i]; Mr[i] = Mn[i]; }
+    Qr[0] = Qn[0]; Qr[1] = Qn[1];
+    pf.has = qeph && M.type == 1;
+    pf.fac1 = ps1 / N;
+    pf.fac2 = ps2;
+    pf.sigy = psy / N;
+    return act;
+}
+
+// =======================================================================================
+// QEPH (ShellQEPH, OpenRadioss Ishell 24)
+// =======================================================================================
+
+// Local geometry of the QEPH element (ShellQEPH._geom).
+struct QGeom {
+    double R[3][3], bx[4], by[4], xl[4], yl[4], A;
+    double X13, X24, Y13, Y24, MX13, MY13, MX23, MY23, MX34, MY34, L13, L24, Z1;
+    bool flat;
+};
+
+FEX_HD inline void qeph_geom(const double xe[4][3], int N, QGeom& g) {
+    double zl[4];
+    g.A = shell_geometry(xe, 0, g.R, g.bx, g.by, g.xl, g.yl, zl);
+    const double* xl = g.xl; const double* yl = g.yl;
+    g.X13 = 0.5 * (xl[0] - xl[2]); g.X24 = 0.5 * (xl[1] - xl[3]);
+    g.Y13 = 0.5 * (yl[0] - yl[2]); g.Y24 = 0.5 * (yl[1] - yl[3]);
+    g.MX13 = 0.5 * (xl[0] + xl[2]); g.MY13 = 0.5 * (yl[0] + yl[2]);
+    g.MX23 = 0.5 * (xl[1] + xl[2]); g.MY23 = 0.5 * (yl[1] + yl[2]);
+    g.MX34 = 0.5 * (xl[2] + xl[3]); g.MY34 = 0.5 * (yl[2] + yl[3]);
+    double Z1 = zl[0];
+    g.L13 = g.X13 * g.X13 + g.Y13 * g.Y13;
+    g.L24 = g.X24 * g.X24 + g.Y24 * g.Y24;
+    g.flat = (Z1 * Z1 < 0.5 * (g.L13 + g.L24) * 1e-8) || N == 1;
+    g.Z1 = g.flat ? 0. : Z1;
+}
+
+// qeph_charlen: characteristic length of the QEPH time step (ShellQEPH.char_length).
+FEX_HD inline double qeph_charlen(const QGeom& g) {
+    const double* xl = g.xl; const double* yl = g.yl;
+    double rx = (xl[1] + xl[2]) - (xl[0] + xl[3]);
+    double ry = (yl[1] + yl[2]) - (yl[0] + yl[3]);
+    double sx = (xl[2] + xl[3]) - (xl[0] + xl[1]);
+    double sy = (yl[2] + yl[3]) - (yl[0] + yl[1]);
+    double c1 = sqrt(rx * rx + ry * ry), c2 = sqrt(sx * sx + sy * sy);
+    double f1 = 0.25 * (dmax(c1, c2) / dmin(c1, c2) - 1.);
+    f1 = 1. + (f1 > 0.5 ? 0.5 : f1);
+    double f2 = 4. * g.A / (c1 * c2) - 0.7071;
+    f2 = 3.413 * (f2 < 0. ? 0. : f2);
+    f2 = 0.78 + 0.22 * (f2 * f2 * f2);
+    double cr1 = xl[1] * yl[3] - yl[1] * xl[3];
+    double cr2 = xl[0] * yl[2] - yl[0] * xl[2];
+    double hs = dmax(fabs(cr1), fabs(cr2)) / g.A;
+    double ll = dmax(g.L13, g.L24);
+    double s = sqrt(2. * f1 * f2 * (1.25 + hs) * ll);
+    s = s < 1e-10 ? 1e-10 : s;
+    return g.A / s;
+}
+
+FEX_HD inline double qeph_dt_of(const ShellParams& P, const QGeom& g) {
+    double mu = P.dtdamp;
+    return qeph_charlen(g) * (sqrt(1. + mu * mu) - mu) / P.wave;
+}
+
+// Coefficients of the operator B (ShellQEPH._bmatrix) at the four nodes: the 14 rates are
+// r = B x with x (4, 6) the local nodal velocities and angular velocities; nonzero entries
+//   r0: bx.vx   r1: by.vy   r2: by.vx + bx.vy
+//   r3: bx.wy + cwx.vx      r4: -by.wx + cwy.vy        r5: by.wy - bx.wx + cwx.vy + cwy.vx
+//   r6: bx.vz + c64.wy + c63.wx     r7: by.vz + c73.wx + c74.wy
+//   r8: gam.vx + zbx.vz     r9: gam.vy + zby.vz        r10: gam.wy     r11: -gam.wx
+//   r12: g4.vz + c123.wx + c124.wy  r13: g4.vz + c133.wx + c134.wy
+struct QB {
+    double bx[4], by[4], cwx[4], cwy[4], c63[4], c64[4], c73[4], c74[4], gam[4], zbx[4], zby[4],
+        g4[4], c123[4], c124[4], c133[4], c134[4];
+};
+
+FEX_HD inline void qeph_bmat(const QGeom& g, QB& b) {
+    const double Gm[4] = {1., -1., 1., -1.};
+    const double d13[4] = {1., 0., -1., 0.}, d24[4] = {0., 1., 0., -1.};
+    double cw = 4. * g.Z1 / (g.A * g.A);
+    double Ai = 1. / g.A;
+    for (int i = 0; i < 4; i++) {
+        b.bx[i] = g.bx[i]; b.by[i] = g.by[i];
+        double wx = g.X13 * d13[i] - g.X24 * d24[i];
+        double wy = g.Y13 * d13[i] - g.Y24 * d24[i];
+        b.cwx[i] = cw * wx; b.cwy[i] = cw * wy;
+        double ee = (g.Y24 * d13[i] + g.Y13 * d24[i]) * Ai;
+        double ff = (g.X13 * d24[i] + g.X24 * d13[i]) * Ai;
+        b.c64[i] = 0.25 + g.MX13 * ee;
+        b.c63[i] = -g.MY13 * ee;
+        b.c73[i] = -0.25 + g.MY13 * ff;
+        b.c74[i] = -g.MX13 * ff;
+        b.gam[i] = 0.25 * Gm[i] - g.MX13 * g.bx[i] - g.MY13 * g.by[i];
+        b.zbx[i] = g.Z1 * g.bx[i]; b.zby[i] = g.Z1 * g.by[i];
+        b.g4[i] = 4. * Gm[i];
+        double dp = d13[i] + d24[i], dm = d13[i] - d24[i];
+        b.c123[i] = -4. * (g.MY13 - g.MY23 * dp);
+        b.c124[i] = -4. * (g.MX23 * dp - g.MX13);
+        b.c133[i] = -4. * (g.MY13 - g.MY34 * dm);
+        b.c134[i] = -4. * (g.MX34 * dm - g.MX13);
+    }
+}
+
+// qeph_rates: r (14,) = B x, x (4, 6).
+FEX_HD inline void qeph_rates(const QB& b, const double x[4][6], double* r) {
+    for (int k = 0; k < 14; k++) r[k] = 0.;
+    for (int i = 0; i < 4; i++) {
+        const double vx = x[i][0], vy = x[i][1], vz = x[i][2], wx = x[i][3], wy = x[i][4];
+        r[0] += b.bx[i] * vx;
+        r[1] += b.by[i] * vy;
+        r[2] += b.by[i] * vx + b.bx[i] * vy;
+        r[3] += b.cwx[i] * vx + b.bx[i] * wy;
+        r[4] += b.cwy[i] * vy - b.by[i] * wx;
+        r[5] += b.cwy[i] * vx + b.cwx[i] * vy - b.bx[i] * wx + b.by[i] * wy;
+        r[6] += b.bx[i] * vz + b.c63[i] * wx + b.c64[i] * wy;
+        r[7] += b.by[i] * vz + b.c73[i] * wx + b.c74[i] * wy;
+        r[8] += b.gam[i] * vx + b.zbx[i] * vz;
+        r[9] += b.gam[i] * vy + b.zby[i] * vz;
+        r[10] += b.gam[i] * wy;
+        r[11] += -b.gam[i] * wx;
+        r[12] += b.g4[i] * vz + b.c123[i] * wx + b.c124[i] * wy;
+        r[13] += b.g4[i] * vz + b.c133[i] * wx + b.c134[i] * wy;
+    }
+}
+
+// qeph_forces_t: fl (4, 6) = B^T F, F (14,).
+FEX_HD inline void qeph_forces_t(const QB& b, const double* F, double fl[4][6]) {
+    for (int i = 0; i < 4; i++) {
+        fl[i][0] = b.bx[i] * F[0] + b.by[i] * F[2] + b.cwx[i] * F[3] + b.cwy[i] * F[5] + b.gam[i] * F[8];
+        fl[i][1] = b.by[i] * F[1] + b.bx[i] * F[2] + b.cwy[i] * F[4] + b.cwx[i] * F[5] + b.gam[i] * F[9];
+        fl[i][2] = b.bx[i] * F[6] + b.by[i] * F[7] + b.zbx[i] * F[8] + b.zby[i] * F[9] + b.g4[i] * (F[12] + F[13]);
+        fl[i][3] = -b.by[i] * F[4] - b.bx[i] * F[5] + b.c63[i] * F[6] + b.c73[i] * F[7] - b.gam[i] * F[11]
+                   + b.c123[i] * F[12] + b.c133[i] * F[13];
+        fl[i][4] = b.bx[i] * F[3] + b.by[i] * F[5] + b.c64[i] * F[6] + b.c74[i] * F[7] + b.gam[i] * F[10]
+                   + b.c124[i] * F[12] + b.c134[i] * F[13];
+        fl[i][5] = 0.;
+    }
+}
+
+// Projection of Belytschko and Leviathan (1994b) of a warped element (ShellQEPH._rigid_basis,
+// ShellQEPH._project): the least-squares components of x (4, 6) on the 7 columns of W, the
+// three rigid rotations about the centre (translations e_k x p_J, rotations e_k at the nodes
+// p_J) and the four drilling rotations about the nodal normals nI_J, are removed. The normal
+// equations G a = W^T x have the blocks G_rr = sum_J (|p_J|^2 I - p_J p_J^T) + 4 I,
+// G_rd = (nI_1 .. nI_4), G_dd = diag(|nI_J|^2); they are solved through the Schur complement
+// S = G_rr - sum_J nI_J nI_J^T / |nI_J|^2 (3 x 3, inverted once per element and used for
+// the velocities and for the forces): S a_r = r_r - sum_J nI_J r_J / |nI_J|^2,
+// a_J = (r_J - nI_J . a_r) / |nI_J|^2. The result equals the 7 x 7 solve of the torch block
+// up to round-off.
+struct QProj {
+    double p[4][3], nI[4][3], dd[4], Si[3][3];
+};
+
+FEX_HD inline void qeph_proj_setup(const QGeom& g, QProj& Q) {
+    const double Gm[4] = {1., -1., 1., -1.};
+    for (int J = 0; J < 4; J++) { Q.p[J][0] = g.xl[J]; Q.p[J][1] = g.yl[J]; Q.p[J][2] = g.Z1 * Gm[J]; }
+    for (int J = 0; J < 4; J++) {
+        int nx = (J + 1) % 4, pv = (J + 3) % 4;
+        double a[3], b[3];
+        for (int i = 0; i < 3; i++) { a[i] = Q.p[nx][i] - Q.p[J][i]; b[i] = Q.p[pv][i] - Q.p[J][i]; }
+        cross3(a, b, Q.nI[J]);
+        double nn = norm3(Q.nI[J]);
+        for (int i = 0; i < 3; i++) Q.nI[J][i] = Q.nI[J][i] / nn;
+        Q.dd[J] = Q.nI[J][0] * Q.nI[J][0] + Q.nI[J][1] * Q.nI[J][1] + Q.nI[J][2] * Q.nI[J][2];
+    }
+    double S[3][3];
+    for (int k = 0; k < 3; k++)
+        for (int l = 0; l < 3; l++) {
+            double v = k == l ? 4. : 0.;
+            for (int J = 0; J < 4; J++) {
+                double pp = Q.p[J][0] * Q.p[J][0] + Q.p[J][1] * Q.p[J][1] + Q.p[J][2] * Q.p[J][2];
+                v += (k == l ? pp : 0.) - Q.p[J][k] * Q.p[J][l] - Q.nI[J][k] * Q.nI[J][l] / Q.dd[J];
+            }
+            S[k][l] = v;
+        }
+    double c00 = S[1][1] * S[2][2] - S[1][2] * S[2][1], c01 = S[0][2] * S[2][1] - S[0][1] * S[2][2];
+    double c02 = S[0][1] * S[1][2] - S[0][2] * S[1][1], c10 = S[1][2] * S[2][0] - S[1][0] * S[2][2];
+    double c11 = S[0][0] * S[2][2] - S[0][2] * S[2][0], c12 = S[0][2] * S[1][0] - S[0][0] * S[1][2];
+    double c20 = S[1][0] * S[2][1] - S[1][1] * S[2][0], c21 = S[0][1] * S[2][0] - S[0][0] * S[2][1];
+    double c22 = S[0][0] * S[1][1] - S[0][1] * S[1][0];
+    double det = S[0][0] * c00 + S[0][1] * c10 + S[0][2] * c20;
+    Q.Si[0][0] = c00 / det; Q.Si[0][1] = c01 / det; Q.Si[0][2] = c02 / det;
+    Q.Si[1][0] = c10 / det; Q.Si[1][1] = c11 / det; Q.Si[1][2] = c12 / det;
+    Q.Si[2][0] = c20 / det; Q.Si[2][1] = c21 / det; Q.Si[2][2] = c22 / det;
+}
+
+FEX_HD inline void qeph_project(const QProj& Q, double x[4][6]) {
+    double rr[3] = {0., 0., 0.}, rd[4];
+    for (int J = 0; J < 4; J++) {
+        double pv[3];
+        cross3(Q.p[J], x[J], pv);
+        for (int k = 0; k < 3; k++) rr[k] += pv[k] + x[J][3 + k];
+        rd[J] = Q.nI[J][0] * x[J][3] + Q.nI[J][1] * x[J][4] + Q.nI[J][2] * x[J][5];
+    }
+    double bb[3];
+    for (int k = 0; k < 3; k++) {
+        double v = rr[k];
+        for (int J = 0; J < 4; J++) v -= Q.nI[J][k] * rd[J] / Q.dd[J];
+        bb[k] = v;
+    }
+    double ar[3];
+    for (int k = 0; k < 3; k++) ar[k] = Q.Si[k][0] * bb[0] + Q.Si[k][1] * bb[1] + Q.Si[k][2] * bb[2];
+    for (int J = 0; J < 4; J++) {
+        double ad = (rd[J] - (Q.nI[J][0] * ar[0] + Q.nI[J][1] * ar[1] + Q.nI[J][2] * ar[2])) / Q.dd[J];
+        double t[3];
+        cross3(ar, Q.p[J], t);
+        for (int k = 0; k < 3; k++) {
+            x[J][k] = x[J][k] - t[k];
+            x[J][3 + k] = x[J][3 + k] - (ar[k] + ad * Q.nI[J][k]);
+        }
+    }
+}
+
+// qeph_hourglass: hourglass stresses and the generalised hourglass forces F (6,) conjugate to
+// the hourglass rates q (6,) (ShellQEPH._hourglass_qeph); energies estab, ehg, eint.
+FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, int e, const QGeom& g,
+                                  const double* q, double dt, const double* Nn, const double* Mn,
+                                  const PlasticFactors& pf, double* F) {
+    const PSMat& M = P.m;
+    const double E = M.E, nu = M.nu, rho = M.rho;
+    const double A11 = E / (1. - nu * nu), A12 = nu * A11, G = E / (2. * (1. + nu));
+    const double A = g.A, t = S.thk[e], off = S.off[e], k = P.kshear;
+    double dq[6];
+    for (int i = 0; i < 6; i++) dq[i] = q[i] * dt;
+    double f4 = 4. / A;
+    double hx[2] = {g.MY34 * f4, g.MY23 * f4}, hy[2] = {g.MX34 * f4, g.MX23 * f4};
+    double he[2] = {hx[0], hy[0]}, hk[2] = {hx[1], hy[1]};
+    double A3 = A / 3.;
+    double* Sg = S.hg + 12 * e;
+    double Sv[12];
+    for (int i = 0; i < 12; i++) Sv[i] = Sg[i];
+    double t3 = P.N > 1 ? t * t * t / 12. : 0.;
+#define FEXS_DOT(a, b0, b1) ((a)[0] * (b0) + (a)[1] * (b1))
+    double o1 = off * A3 * FEXS_DOT(hx, Sv[0], Sv[1]), o2 = off * A3 * FEXS_DOT(hy, Sv[2], Sv[3]);
+    double of1 = off * A3 * FEXS_DOT(hx, Sv[4], Sv[5]), of2 = -off * A3 * FEXS_DOT(hy, Sv[6], Sv[7]);
+    double oc5 = off * t * A3 * FEXS_DOT(he, Sv[8], Sv[9]), oc6 = off * t * A3 * FEXS_DOT(hk, Sv[10], Sv[11]);
+    double e_old = 0.5 * (t * (o1 * dq[0] + o2 * dq[1]) + 0.25 * (oc5 * dq[4] + oc6 * dq[5])
+                          + t3 * (of1 * dq[2] - of2 * dq[3]));
+    double esx = o1 * dq[0] + o2 * dq[1];
+    double emx = of1 * dq[2] - of2 * dq[3];
+    double D[12];
+    for (int i = 0; i < 2; i++) {
+        D[0 + i] = A11 * hx[i] * dq[0] - A12 * hy[i] * dq[1];
+        D[2 + i] = A11 * hy[i] * dq[1] - A12 * hx[i] * dq[0];
+        D[4 + i] = A11 * hx[i] * dq[2] - A12 * hy[i] * dq[3];
+        D[6 + i] = A11 * hy[i] * dq[3] - A12 * hx[i] * dq[2];
+    }
+    double c2 = G * k / 64.;
+    for (int i = 0; i < 2; i++) { D[8 + i] = c2 * he[i] * dq[4]; D[10 + i] = c2 * hk[i] * dq[5]; }
+    for (int i = 0; i < 12; i++) Sv[i] = Sv[i] + D[i];
+    if (pf.has) {
+        double fac1 = pf.fac1, fac2 = pf.fac2, sigy = pf.sigy;
+        bool elastic = fabs(dmin(fac1, fac2) - 1.) < 1e-18;
+        double sn0 = Nn[0] / t, sn1 = Nn[1] / t, sn2 = Nn[2] / t;
+        double tt = t * t;
+        double sm0 = Mn[0] / tt, sm1 = Mn[1] / tt, sm2 = Mn[2] / tt;
+        double sxy0 = sn0 * sn0 + sn1 * sn1 - sn0 * sn1 + 3. * sn2 * sn2;
+        double mxy0 = sm0 * sm0 + sm1 * sm1 - sm0 * sm1 + 3. * sm2 * sm2;
+        double cn = 0.85, cm = 0.85 * t / 16.;
+        double nx = cn * Sv[0], ny = cn * Sv[2], nxk = cn * Sv[1], nyk = cn * Sv[3];
+        double mx = cm * Sv[4], my = cm * Sv[6], mxk = cm * Sv[5], myk = cm * Sv[7];
+        sxy0 = sxy0 + nx * nx + ny * ny - nx * ny + nxk * nxk + nyk * nyk - nxk * nyk
+               + fabs(nx * (2. * nxk - nyk) + ny * (2. * nyk - nxk));
+        mxy0 = mxy0 + mx * mx + my * my - mx * my + mxk * mxk + myk * myk - mxk * myk
+               + fabs(mx * (2. * mxk - myk) + my * (2. * myk - mxk));
+        double svm = sxy0 + 25. * mxy0;
+        if (!elastic) sxy0 = 0.;
+        double sy2 = sigy * sigy;
+        double red = (!elastic || svm > sy2) ? 1. : 0.;
+        double eh1 = sxy0 / (sy2 < 1e-18 ? 1e-18 : sy2);
+        eh1 = eh1 > 1. ? 1. : eh1;
+        eh1 = dmax(0.999 * eh1, 1. - fac1);
+        double eh2 = 1. - fac2;
+        eh2 = eh2 < 0.999 ? 0.999 : eh2;
+        eh1 = (esx < 0. ? 0. : eh1) * red;
+        eh2 = (emx < 0. ? 0. : eh2) * red;
+        for (int i = 0; i < 4; i++) Sv[i] = Sv[i] - eh1 * D[i];
+        for (int i = 4; i < 8; i++) Sv[i] = Sv[i] - eh2 * D[i];
+    }
+    for (int i = 0; i < 12; i++) Sg[i] = Sv[i];
+    double n1 = off * A3 * FEXS_DOT(hx, Sv[0], Sv[1]), n2 = off * A3 * FEXS_DOT(hy, Sv[2], Sv[3]);
+    double nf1 = off * A3 * FEXS_DOT(hx, Sv[4], Sv[5]), nf2 = -off * A3 * FEXS_DOT(hy, Sv[6], Sv[7]);
+    double nc5 = off * t * A3 * FEXS_DOT(he, Sv[8], Sv[9]), nc6 = off * t * A3 * FEXS_DOT(hk, Sv[10], Sv[11]);
+    // hourglass damping
+    double hvl = P.dn * sqrt(rho * A) * off;
+    double base = hvl * A / 3.;
+    double sa11 = sqrt(A11), sa12 = sqrt(A12);
+    double hxx = FEXS_DOT(hx, hx[0], hx[1]), hyy = FEXS_DOT(hy, hy[0], hy[1]), hxy = FEXS_DOT(hx, hy[0], hy[1]);
+    double v1 = base * (sa11 * hxx * q[0] - sa12 * hxy * q[1]);
+    double v2 = base * (sa11 * hyy * q[1] - sa12 * hxy * q[0]);
+    double fb = P.N > 1 ? sqrt(12.) : 0.;
+    double vf1 = fb * base * (sa11 * hxx * q[2] - sa12 * hxy * q[3]);
+    double vf2 = -fb * base * (sa11 * hyy * q[3] - sa12 * hxy * q[2]);
+    double c2v = hvl * sqrt(G * k / 12.);
+    double vc5 = A / 16. * FEXS_DOT(he, he[0], he[1]) * c2v * q[4] * t;
+    double vc6 = A / 16. * FEXS_DOT(hk, hk[0], hk[1]) * c2v * q[5] * t;
+#undef FEXS_DOT
+    double e_new = 0.5 * (t * (n1 * dq[0] + n2 * dq[1]) + 0.25 * (nc5 * dq[4] + nc6 * dq[5])
+                          + t3 * (nf1 * dq[2] - nf2 * dq[3]));
+    double e_vis = t * (v1 * dq[0] + v2 * dq[1]) + t3 * (vf1 * dq[2] - vf2 * dq[3])
+                   + 0.25 * (vc5 * dq[4] + vc6 * dq[5]);
+    S.estab[e] = S.estab[e] + e_old + e_new;
+    S.ehg[e] = S.ehg[e] + e_vis;
+    S.eint[e] = S.eint[e] + e_old + e_new + e_vis;
+    F[0] = t * (n1 + v1); F[1] = t * (n2 + v2);
+    F[2] = t3 * (nf1 + vf1); F[3] = -t3 * (nf2 + vf2);
+    F[4] = 0.25 * (nc5 + vc5); F[5] = 0.25 * (nc6 + vc6);
+}
+
+// qeph_element: one increment of element e (ShellQEPH.forces): state update, nodal forces and
+// moments in fe, time step of the current geometry in dte.
+FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
+    double xe[4][3], ve[4][3], we[4][3];
+    load_element(S, e, xe, ve, we);
+    QGeom g;
+    qeph_geom(xe, P.N, g);
+    double vl[4][3], wl[4][3];
+    to_local(g.R, ve, vl);
+    to_local(g.R, we, wl);
+    // velocities rotated back by half the rotation of the element in the increment
+    double sbz = 0., sbyz = 0.;
+    for (int a = 0; a < 4; a++) { sbz += g.bx[a] * vl[a][2]; sbyz += g.by[a] * vl[a][2]; }
+    double thy = 0.5 * dt * sbz, thx = 0.5 * dt * sbyz;
+    double V13[3], V24[3];
+    for (int i = 0; i < 3; i++) { V13[i] = vl[0][i] - vl[2][i]; V24[i] = vl[1][i] - vl[3][i]; }
+    double den1 = g.X13 - g.X24, den2 = g.Y13 + g.Y24;
+    double rz1 = fabs(den1) >= 1e-10 ? 0.25 * dt * (V13[1] - V24[1]) / den1 : 0.;
+    double rz2 = fabs(den2) >= 1e-10 ? 0.25 * dt * (V13[0] + V24[0]) / den2 : 0.;
+    double x[4][6];
+    for (int a = 0; a < 4; a++) {
+        x[a][0] = vl[a][0] - thy * vl[a][2] - rz1 * vl[a][1];
+        x[a][1] = vl[a][1] - thx * vl[a][2] - rz2 * vl[a][0];
+        x[a][2] = vl[a][2];
+        x[a][3] = wl[a][0]; x[a][4] = wl[a][1]; x[a][5] = wl[a][2];
+    }
+    bool proj = P.proj && !g.flat;
+    QProj Q;
+    if (proj) {
+        qeph_proj_setup(g, Q);
+        qeph_project(Q, x);
+    }
+    QB b;
+    qeph_bmat(g, b);
+    double r[14];
+    qeph_rates(b, x, r);
+    double de[3] = {r[0] * dt, r[1] * dt, r[2] * dt}, dk[3] = {r[3] * dt, r[4] * dt, r[5] * dt};
+    double dg[2] = {r[6] * dt, r[7] * dt};
+    double Nn[3], Mn[3], Qn[2];
+    PlasticFactors pf;
+    bool act = resultants(P, S, e, de, dk, dg, g.A, dt, alpha, Nn, Mn, Qn, pf, 1);
+    double fa = act ? 1. : 0.;
+    double F[14];
+    for (int i = 0; i < 3; i++) { F[i] = g.A * Nn[i]; F[3 + i] = g.A * Mn[i]; }
+    F[6] = g.A * Qn[0]; F[7] = g.A * Qn[1];
+    double q[6];
+    for (int i = 0; i < 6; i++) q[i] = r[8 + i] * fa;
+    qeph_hourglass(P, S, e, g, q, dt, Nn, Mn, pf, F + 8);
+    for (int i = 0; i < 14; i++) F[i] = F[i] * fa;
+    double fl[4][6];
+    qeph_forces_t(b, F, fl);
+    if (proj) qeph_project(Q, fl);
+    double f3[4][3], m3[4][3];
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) { f3[a][i] = fl[a][i]; m3[a][i] = fl[a][3 + i]; }
+    store_forces(S, e, g.R, f3, m3);
+    S.dte[e] = act ? qeph_dt_of(P, g) : INFINITY;
+}
+
+// qeph_dt: time step of element e on the current geometry (ShellQEPH.stable_dt_current).
+FEX_HD inline void qeph_dt(const ShellParams& P, const ShellArrays& S, int e) {
+    double xe[4][3];
+    for (int a = 0; a < 4; a++) {
+        int nd = S.conn[4 * e + a];
+        for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
+    }
+    QGeom g;
+    qeph_geom(xe, P.N, g);
+    S.dte[e] = S.active[e] ? qeph_dt_of(P, g) : INFINITY;
+}
+
+// =======================================================================================
+// Shell4 (Belytschko-Tsay with the OpenRadioss Ishell 1/4 hourglass control)
+// =======================================================================================
+
+// bt_charlen: characteristic length (Shell4.char_length).
+FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const double* yl, double A) {
+    double l2[6];
+    const int ii[6] = {0, 1, 2, 3, 0, 1}, jj[6] = {1, 2, 3, 0, 2, 3};
+    for (int k = 0; k < 6; k++) {
+        double dx = xl[ii[k]] - xl[jj[k]], dy = yl[ii[k]] - yl[jj[k]];
+        l2[k] = dx * dx + dy * dy;
+    }
+    double d13 = l2[4], d24 = l2[5];
+    double lmin2 = INFINITY;
+    for (int k = 0; k < 6; k++) {
+        double v = l2[k] > 0. ? l2[k] : INFINITY;
+        lmin2 = v < lmin2 ? v : lmin2;
+    }
+    double L1 = A * A / dmax(d13, d24);
+    double Lc2 = dmax(L1, lmin2);
+    double hmax = dmax(P.hm, P.hf);
+    if (hmax > 0.) Lc2 = dmin(Lc2, 0.5 * (lmin2 + Lc2) / hmax);
+    return sqrt(Lc2);
+}
+
+// bt_element: one increment of element e (Shell4.forces).
+FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
+    const double Gm[4] = {1., -1., 1., -1.};
+    double xe[4][3], ve[4][3], we[4][3];
+    load_element(S, e, xe, ve, we);
+    double R[3][3], bx[4], by[4], xl[4], yl[4], zl[4];
+    double A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
+    double vl[4][3], wl[4][3];
+    to_local(R, ve, vl);
+    to_local(R, we, wl);
+    double vx[4], vy[4], vz[4], wx[4], wy[4];
+    for (int a = 0; a < 4; a++) {
+        vx[a] = vl[a][0]; vy[a] = vl[a][1]; vz[a] = vl[a][2];
+        wx[a] = wl[a][0]; wy[a] = wl[a][1];
+    }
+    double gzx = 0., gzy = 0.;
+    for (int a = 0; a < 4; a++) { gzx += bx[a] * vz[a]; gzy += by[a] * vz[a]; }
+    double zr[4] = {0., 0., 0., 0.};
+    if (P.ishell == 4) {
+        double zm = (zl[0] + zl[1] + zl[2] + zl[3]) / 4.;
+        for (int a = 0; a < 4; a++) {
+            zr[a] = zl[a] - zm;
+            vx[a] = vx[a] + gzx * zr[a];
+            vy[a] = vy[a] + gzy * zr[a];
+        }
+    }
+    double exx = 0., eyy = 0., exy = 0., kxx = 0., kyy = 0., kxy = 0., mwx = 0., mwy = 0.;
+    double hxx = 0., hxy = 0., hyx = 0., hyy = 0.;
+    for (int a = 0; a < 4; a++) {
+        exx += bx[a] * vx[a];
+        eyy += by[a] * vy[a];
+        exy += by[a] * vx[a] + bx[a] * vy[a];
+        kxx += bx[a] * wy[a];
+        kyy += by[a] * wx[a];
+        kxy += by[a] * wy[a] - bx[a] * wx[a];
+        mwx += wx[a]; mwy += wy[a];
+        hxy += by[a] * vx[a];
+        hyx += bx[a] * vy[a];
+    }
+    kyy = -kyy;
+    hxx = exx; hyy = eyy;
+    double gxz = gzx + mwy / 4., gyz = gzy - mwx / 4.;
+    double de[3] = {exx * dt, eyy * dt, exy * dt}, dk[3] = {kxx * dt, kyy * dt, kxy * dt};
+    double dg[2] = {gxz * dt, gyz * dt};
+    if (P.rotcorr == 1) {
+        hxx *= dt; hxy *= dt; hyx *= dt; hyy *= dt;
+        double hzx = gzx * dt, hzy = gzy * dt;
+        de[0] = de[0] - 0.5 * (hxx * hxx + hyx * hyx + hzx * hzx);
+        de[1] = de[1] - 0.5 * (hxy * hxy + hyy * hyy + hzy * hzy);
+        de[2] = de[2] - (hxx * hxy + hyx * hyy + hzx * hzy);
+    } else if (P.rotcorr == 2 || (P.rotcorr == 3 && P.ishell == 4)) {
+        double ax = gzx * dt, ay = gzy * dt;
+        de[0] = de[0] - 0.5 * ax * ax;
+        de[1] = de[1] - 0.5 * ay * ay;
+    } else if (P.rotcorr == 3) {
+        double vz13 = vz[0] - vz[2], vz24 = vz[1] - vz[3];
+        double bxd = bx[1] - bx[0], bys = by[0] + by[1];
+        double s1 = A * bys, s2 = A * bxd;
+        s1 = s1 >= 0. ? (s1 < 1e-20 ? 1e-20 : s1) : (s1 > -1e-20 ? -1e-20 : s1);
+        s2 = s2 >= 0. ? (s2 < 1e-20 ? 1e-20 : s2) : (s2 > -1e-20 ? -1e-20 : s2);
+        double c1 = 0.25 * dt * sq(vz13 - vz24) / s1;
+        double c2 = 0.25 * dt * sq(vz13 + vz24) / s2;
+        de[0] = de[0] + dt * (c1 * bxd);
+        de[1] = de[1] + dt * (c2 * bys);
+        de[2] = de[2] + dt * (c1 * (by[1] - by[0]) + c2 * (bx[0] + bx[1]));
+    }
+    double Nn[3], Mn[3], Qn[2];
+    PlasticFactors pf;
+    bool act = resultants(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0);
+    double fa = act ? 1. : 0.;
+    double fx[4], fy[4], fz[4], mx[4], my[4];
+    for (int a = 0; a < 4; a++) {
+        fx[a] = A * (Nn[0] * bx[a] + Nn[2] * by[a]);
+        fy[a] = A * (Nn[2] * bx[a] + Nn[1] * by[a]);
+        fz[a] = A * (Qn[0] * bx[a] + Qn[1] * by[a]);
+        mx[a] = -A * (Mn[1] * by[a] + Mn[2] * bx[a]) - 0.25 * (A * Qn[1]);
+        my[a] = A * (Mn[0] * bx[a] + Mn[2] * by[a]) + 0.25 * (A * Qn[0]);
+    }
+    // hourglass (Shell4._hourglass)
+    {
+        const PSMat& M = P.m;
+        bool tri = S.conn[4 * e + 2] == S.conn[4 * e + 3];
+        double sgx = 0., sgy = 0.;
+        for (int a = 0; a < 4; a++) { sgx += Gm[a] * xl[a]; sgy += Gm[a] * yl[a]; }
+        double on = ((act && !tri) ? 1. : 0.) * S.off[e];
+        double gam[4];
+        double qx = 0., qy = 0., qz = 0., rx = 0., ry = 0.;
+        for (int a = 0; a < 4; a++) {
+            gam[a] = (Gm[a] - sgx * bx[a] - sgy * by[a]) * on;
+            qx += gam[a] * vx[a]; qy += gam[a] * vy[a]; qz += gam[a] * vz[a];
+            rx += Gm[a] * wx[a]; ry += Gm[a] * wy[a];
+        }
+        rx *= on; ry *= on;
+        double t = S.thk[e], rho = M.rho, E = M.E, nu = M.nu;
+        double G = E / (2. * (1. + nu));
+        double d2 = sq(xl[2] - xl[0]) + sq(yl[2] - yl[0]) + sq(xl[3] - xl[1]) + sq(yl[3] - yl[1]);
+        double km = P.hm * E * t / 8.;
+        double kf = P.hf * P.kshear * G * (t * t * t) / (3. * d2);
+        double* hgf = S.hg + 3 * e;
+        double hold[3] = {hgf[0], hgf[1], hgf[2]};
+        hgf[0] = hgf[0] + km * qx * dt * on;
+        hgf[1] = hgf[1] + km * qy * dt * on;
+        hgf[2] = hgf[2] + kf * qz * dt * on;
+        double hel[3];
+        for (int i = 0; i < 3; i++) hel[i] = P.hgE == 0 ? 0.5 * (hold[i] + hgf[i]) : hgf[i];
+        double cm = 12.5 * rho * P.hm * t * sqrt(fabs(A));
+        double cf = 12.5 * rho * P.hf * t * t * sqrt(P.kshear / (3. * (1. + nu)));
+        double cr = 25. * sqrt(3.) / 48. * rho * P.hr * t * t * A;
+        double Fx = hgf[0] + cm * fabs(qx) * qx;
+        double Fy = hgf[1] + cm * fabs(qy) * qy;
+        double Fz = hgf[2] + cf * fabs(qz) * qz;
+        double Rx = cr * fabs(rx) * rx, Ry = cr * fabs(ry) * ry;
+        double eh = dt * ((hel[0] + Fx - hgf[0]) * qx + (hel[1] + Fy - hgf[1]) * qy
+                          + (hel[2] + Fz - hgf[2]) * qz + Rx * rx + Ry * ry);
+        for (int a = 0; a < 4; a++) {
+            fx[a] = fx[a] + Fx * gam[a];
+            fy[a] = fy[a] + Fy * gam[a];
+            fz[a] = fz[a] + Fz * gam[a];
+            mx[a] = mx[a] + Rx * Gm[a];
+            my[a] = my[a] + Ry * Gm[a];
+        }
+        S.ehg[e] = S.ehg[e] + eh;
+        S.eint[e] = S.eint[e] + eh;
+    }
+    if (P.ishell == 4) {
+        double sx = 0., sy = 0.;
+        for (int a = 0; a < 4; a++) { sx += fx[a] * zr[a]; sy += fy[a] * zr[a]; }
+        for (int a = 0; a < 4; a++) fz[a] = fz[a] + sx * bx[a] + sy * by[a];
+    }
+    double fl[4][3], ml[4][3];
+    for (int a = 0; a < 4; a++) {
+        fl[a][0] = fx[a] * fa; fl[a][1] = fy[a] * fa; fl[a][2] = fz[a] * fa;
+        ml[a][0] = mx[a] * fa; ml[a][1] = my[a] * fa; ml[a][2] = 0.;
+    }
+    store_forces(S, e, R, fl, ml);
+    S.dte[e] = act ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+}
+
+// bt_dt: time step of element e on the current geometry (Shell4.stable_dt_current).
+FEX_HD inline void bt_dt(const ShellParams& P, const ShellArrays& S, int e) {
+    double xe[4][3];
+    for (int a = 0; a < 4; a++) {
+        int nd = S.conn[4 * e + a];
+        for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
+    }
+    double R[3][3], bx[4], by[4], xl[4], yl[4], zl[4];
+    double A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
+    S.dte[e] = S.active[e] ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+}
+
+// =======================================================================================
+// Node gather
+// =======================================================================================
+
+// gather_node: add the element forces and moments acting on block node j (fint[n], mint[n],
+// n = nlist[j]) in the fixed order of nadj (that of index_add_ over the flattened
+// connectivity), so the sums do not depend on the thread schedule.
+FEX_HD inline void gather_node(const ShellArrays& S, int j) {
+    int n = S.nlist[j];
+    for (int i = 0; i < 3; i++) {
+        double f = S.fint[3 * n + i], m = S.mint[3 * n + i];
+        for (int k = S.nptr[j]; k < S.nptr[j + 1]; k++) {
+            const double* r = S.fe + 6 * S.nadj[k];
+            f = f + r[i];
+            m = m + r[3 + i];
+        }
+        S.fint[3 * n + i] = f;
+        S.mint[3 * n + i] = m;
+    }
+}
+
+// shell_element: dispatch on the block kind.
+FEX_HD inline void shell_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
+    if (P.kind == 1) qeph_element(P, S, e, dt, alpha);
+    else bt_element(P, S, e, dt, alpha);
+}
+
+FEX_HD inline void shell_dt(const ShellParams& P, const ShellArrays& S, int e) {
+    if (P.kind == 1) qeph_dt(P, S, e);
+    else bt_dt(P, S, e);
+}
+
+}  // namespace fexs

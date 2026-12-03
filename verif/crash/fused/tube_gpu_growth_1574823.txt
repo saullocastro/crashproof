@@ -1,0 +1,109 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+== fused,fused Thu Dec  3 06:35:18 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+pair fused,fused: run 1 against run 0
+  increment     1: u 8.99e-12  w 0.00e+00  sig 9.30e-03
+  increment     2: u 1.07e-11  w 2.07e-16  sig 9.80e-03
+  increment     5: u 4.28e-12  w 4.04e-16  sig 1.20e-02
+  increment    10: u 2.14e-12  w 2.30e-15  sig 1.04e-02
+  increment    20: u 1.07e-12  w 2.58e-15  sig 1.06e-02
+  increment    50: u 4.28e-13  w 2.89e-15  sig 1.48e-02
+  increment   100: u 2.14e-13  w 2.78e-15  sig 1.53e-02
+  increment   200: u 1.07e-13  w 2.57e-15  sig 1.61e-02
+  increment   500: u 4.28e-14  w 2.33e-15  sig 1.79e-02
+  increment  1000: u 1.95e-06  w 1.04e-02  sig 6.43e-04
+blocks 3 (fused 3), elements 34976, nodes 34999, increments 1000, t = 0.203372
+u 1.95e-06  v 6.09e-04  w 1.04e-02  fint 2.82e-04  mint 1.42e-03  fcont 6.74e-08
+  ALLIE 1.21e-07 (max 7164)
+  ALLHG 2.88e-04 (max 0.001088)
+  ALLKE 1.26e-11 (max 4.685e+06)
+  ALLWK 5.85e-01 (max 8.653e-25)
+  ALLCT 2.30e-07 (max 3784)
+  dt 3.36e-07
+  sig 6.43e-04
+  sv 2.57e-03
+  thk 1.52e-06
+  hgs 5.02e-03
+  eint 2.69e-04
+largest plastic strain 0.008439
+deleted elements: torch 0, fused 0
+== torch,torch Thu Dec  3 06:47:20 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+pair torch,torch: run 1 against run 0
+  increment     1: u 8.99e-12  w 0.00e+00  sig 9.30e-03
+  increment     2: u 1.07e-11  w 2.07e-16  sig 9.80e-03
+  increment     5: u 4.28e-12  w 4.04e-16  sig 1.20e-02
+  increment    10: u 2.14e-12  w 5.05e-15  sig 1.04e-02
+  increment    20: u 1.07e-12  w 2.58e-15  sig 1.06e-02
+  increment    50: u 4.28e-13  w 2.62e-15  sig 1.48e-02
+  increment   100: u 2.14e-13  w 3.89e-15  sig 1.52e-02
+  increment   200: u 1.07e-13  w 3.14e-15  sig 1.60e-02
+  increment   500: u 4.28e-14  w 2.74e-15  sig 1.77e-02
+  increment  1000: u 1.79e-06  w 1.68e-02  sig 4.70e-04
+blocks 3 (fused 0), elements 34976, nodes 34999, increments 1000, t = 0.203372
+u 1.79e-06  v 1.06e-03  w 1.68e-02  fint 2.54e-04  mint 2.58e-03  fcont 1.68e-07
+  ALLIE 1.47e-07 (max 7164)
+  ALLHG 3.12e-04 (max 0.001088)
+  ALLKE 5.91e-11 (max 4.685e+06)
+  ALLWK 7.37e-01 (max 7.028e-25)
+  ALLCT 3.48e-07 (max 3784)
+  dt 4.33e-07
+  sig 4.70e-04
+  sv 1.54e-03
+  thk 2.09e-06
+  hgs 4.54e-03
+  eint 3.46e-04
+largest plastic strain 0.008439
+deleted elements: torch 0, fused 0
+== torch,fused Thu Dec  3 07:00:01 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+pair torch,fused: run 1 against run 0
+  increment     1: u 8.99e-12  w 0.00e+00  sig 9.30e-03
+  increment     2: u 1.07e-11  w 4.14e-16  sig 9.80e-03
+  increment     5: u 4.28e-12  w 9.08e-16  sig 1.20e-02
+  increment    10: u 2.14e-12  w 6.89e-15  sig 1.04e-02
+  increment    20: u 1.07e-12  w 2.58e-15  sig 1.06e-02
+  increment    50: u 4.28e-13  w 2.36e-15  sig 1.48e-02
+  increment   100: u 2.14e-13  w 2.78e-15  sig 1.53e-02
+  increment   200: u 1.07e-13  w 2.68e-15  sig 1.62e-02
+  increment   500: u 4.28e-14  w 1.93e-14  sig 1.81e-02
+  increment  1000: u 7.33e-07  w 1.04e-02  sig 5.73e-04
+blocks 3 (fused 3), elements 34976, nodes 34999, increments 1000, t = 0.203372
+u 7.33e-07  v 6.41e-04  w 1.04e-02  fint 1.57e-04  mint 1.24e-03  fcont 7.75e-08
+  ALLIE 1.31e-07 (max 7164)
+  ALLHG 2.99e-04 (max 0.001088)
+  ALLKE 4.85e-12 (max 4.685e+06)
+  ALLWK 9.59e-01 (max 1.008e-24)
+  ALLCT 2.47e-07 (max 3784)
+  dt 1.46e-07
+  sig 5.73e-04
+  sv 2.30e-03
+  thk 1.02e-06
+  hgs 6.54e-03
+  eint 1.83e-04
+largest plastic strain 0.008439
+deleted elements: torch 0, fused 0
+== fused profile with contact breakdown Thu Dec  3 07:11:42 CET 2026
+device cuda NVIDIA A100 80GB PCIe MIG 1g.10gb
+fused profile, 200 increments, 197.560 ms per increment (synchronised)
+  contact Type25: passes ['ns', 'ee'], candidate pairs [728083, 1], rebuild_every 20, nodes 34996
+  contact forces (Type25)               189.739 ms   96.0 %
+    contact _narrow                     166.777 ms   84.4 %
+    contact _rebuild                     13.313 ms    6.7 %
+    contact _pass_forces                  8.120 ms    4.1 %
+  rigid update_velocity                   2.808 ms    1.4 %
+  rigid update_acceleration               2.162 ms    1.1 %
+    contact _update_deleted               1.142 ms    0.6 %
+  block forces (FusedShellQEPH)           0.843 ms    0.4 %
+  kinetic energy (all)                    0.304 ms    0.2 %
+  rigid reactions                         0.190 ms    0.1 %
+  next_dt (all)                           0.128 ms    0.1 %
+    contact _assemble                     0.113 ms    0.1 %
+    contact _need_rebuild                 0.111 ms    0.1 %
+  block stable_dt_current                 0.018 ms    0.0 %
+  rigid kinetic_energy                    0.016 ms    0.0 %
+  rest of step (python, node update)      1.386 ms    0.7 %
+== done Thu Dec  3 07:16:18 CET 2026
+
+[exited with code 0]
