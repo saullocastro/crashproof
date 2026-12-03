@@ -26,10 +26,10 @@ one curve, three rate curves (linear and logarithmic interpolation, the default 
 2 kHz filter, VP 1), the tension failure strains, and the brick. Failure cycle equal or one
 cycle earlier for /FAIL/JOHNSON (uniaxial, equibiaxial, rate term, Ifail_sh 2, brick),
 /FAIL/TAB1 (one curve; two rates), /FAIL/BIQUAD (M_Flag 1; S_Flag 1), /FAIL/COCKCROFT
-(C0 > 0 and < 0) and /FAIL/FLD. Open: /FAIL/TAB1 with an element-size function fails 24
-cycles (2 % in plastic strain) earlier than OpenRadioss; without the function the cycles
-agree, so the element length used by OpenRadioss is not the 10 mm side (its value would be
-about 8.9 mm; the starter stores ALDT, which is 10 mm by its formula: not resolved).
+(C0 > 0 and < 0), /FAIL/FLD and /FAIL/TAB1 with an element-size function. The element length
+of the size function is the characteristic length of the time step of the element (OpenRadioss
+``ALDT``), for the QEPH shell 8.945 mm on the 10 mm square (``ShellQEPH.char_length``), not the
+side: with 10 mm the failure came 24 cycles early.
 """
 import argparse
 import csv
@@ -51,6 +51,14 @@ from fextorch.explicit import failure as fl  # noqa: E402
 
 f20, i10 = sp.f20, sp.i10
 L, THK = sp.L, sp.THK
+
+
+def _aldt_qeph():
+    r"""Time-step length of the QEPH shell on the L x L square (element length of /FAIL)"""
+    from fextorch.explicit.shell4 import ShellQEPH
+    X = torch.tensor([[[0., 0, 0], [L, 0, 0], [L, L, 0], [0, L, 0]]], dtype=torch.float64)
+    b = ShellQEPH([[0, 1, 2, 3]], THK, J2JohnsonCookPlaneStress.from_radioss(E, NU, RHO, a=1.))
+    return float(b.char_length(X)[0])
 E, NU, RHO = sp.E, sp.NU, sp.RHO
 TEND = 2.0e-3
 V = 2000.0
@@ -225,6 +233,7 @@ def compare(path, name, kind, mat, fd):
     deps = np.log(lens[1:] / lens[:-1])
     dt = np.diff(t)
     m = material(kind, mat, fd)
+    LC_SHELL = _aldt_qeph()
     npt = 5 if kind == 'shell' else 1
     n = len(dt)
     torch.set_default_dtype(torch.float64)
@@ -236,7 +245,7 @@ def compare(path, name, kind, mat, fd):
     for k in range(n):
         if kind == 'shell':
             de = torch.tensor([[deps[k, 0], deps[k, 1], 0.]]).expand(npt, 3)
-            kw = {'charlen': torch.full((npt,), L)} if fd is not None else {}
+            kw = {'charlen': torch.full((npt,), LC_SHELL)} if fd is not None else {}
             sig, sv, _, de33 = m.update(de, sig, sv, float(dt[k]), **kw)
             TH[k + 1] = TH[k] * math.exp(de33[0].item())
         else:

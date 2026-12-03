@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.from_radioss import function_amplitude, model_from_radioss
+from fextorch.explicit.from_radioss import function_amplitude, model_from_radioss, solver_from_radioss
 from fextorch.explicit.model import CrashModel
 from fextorch.explicit.solver import CrashSolver
 from fextorch.radioss import RadiossWarning
@@ -47,9 +47,8 @@ def write_deck(path, name='FEAT', extra_starter=(), extra_engine=(), shells=True
 
     The pad (part 2, one quadrilateral at ``z = zpad``, initial velocity ``vpad`` along z) is
     within the TYPE7 gap of the plate from the start and bounces off it; ``stfac`` is the
-    stiffness factor of both interfaces. With ``stfac`` 0.1 the contact is stable at the step
-    forced by ``/DT/NODA/CST`` (fextorch adds the mass per element, without the interface
-    stiffness that the nodal time step of OpenRadioss includes).
+    stiffness factor of both interfaces, which with ``/DT/NODA/CST`` enter the nodal time step
+    (mass added per node, :class:`~fextorch.explicit.from_radioss.NodalContactMassScaling`).
     """
     X = {1: (0, 0, 0), 2: (10, 0, 0), 3: (20, 0, 0), 4: (0, 10, 0), 5: (10, 10, 0),
          6: (20, 10, 0), 7: (5, 5, zpad), 8: (15, 5, zpad), 9: (30, 5, 0), 10: (10, 8, zpad),
@@ -165,7 +164,7 @@ def test_deck_objects(tmp_path):
     rb = info.rbodies[1]
     assert rb.master == 8 and list(rb.slaves) == [2, 5] and rb.mass_card == 2.
     # wall, interfaces
-    assert len(m.walls) == 1 and m.walls[0] is info.walls[1]
+    assert len(m.walls) == 2 and m.walls[1] is info.walls[1] and m.walls[0] is info.noda_mass
     assert isinstance(info.interfaces[1], Type7) and isinstance(info.interfaces[2], Type25)
     ct7 = info.interfaces[1]
     assert ct7.fric == 0.1 and list(ct7.secondary_np) == [6, 7, 9, 10] and ct7.sec_surf is not None
@@ -197,6 +196,9 @@ def test_skew_bc(tmp_path):
 def test_th_layout_and_run(tmp_path):
     st = write_deck(str(tmp_path))
     m = build(st)
+    # without the mass added per node for the contacts (/DT/NODA/CST), which raises the kinetic
+    # energy of the moving pad (as in OpenRadioss): the energy balance below is that of the run
+    m.walls.remove(m.radioss.noda_mass)
     s = CrashSolver(m)
     w = run_rad.THWriter(m, s)
     h = w.header
@@ -409,3 +411,42 @@ def test_fail_and_plas_tab():
     c = mat.criteria[0]
     assert isinstance(c, TabulatedFailure) and c.rates == [1e-5, 0.5] and c.ifail_sh == 2
     assert c.dcrit == 1.1 and np.isclose(c.pthk, 1 - 1e-6) and c.size_fn is not None
+
+
+def test_plas_tab_wave_speed_and_failure_cycle():
+    r"""/MAT/PLAS_TAB shells take the wave speed `\sqrt{E/((1-\nu^2)\rho)}` (OpenRadioss law
+    36): the first increment is that of OpenRadioss (1.462739e-6 s) and the tension failure
+    strains of the single QEPH element act at its cycle (first point failed at 1225)."""
+    import math
+    d = os.path.join(FAIL_RUNS, 'tab_tension')
+    m = build(os.path.join(d, 'TABTENSION_0000.rad'))
+    b = m.blocks[0]
+    assert abs(b.wave_speed - math.sqrt(210000. / (0.91 * 7.85e-9))) < 1e-9 * b.wave_speed
+    s = solver_from_radioss(m)
+    s.step()
+    assert abs(s.dt_prev / 1.462739e-6 - 1.) < 1e-6
+    while not bool((b.off < 1).any()) and s.inc < 1300:
+        s.step()
+    assert s.inc == 1225
+
+
+def test_noda_cst_contact_mass(tmp_path):
+    r"""/DT/NODA/CST with contacts: the hook adds mass only at nodes of the interfaces, while the
+    pad is in contact. On this deck OpenRadioss (``runs/fextorch_verif/from_radioss/feat3``)
+    reports an added mass of 0.0402 at the start (elements) and 0.0617 after the impact, i.e.
+    0.0215 for the interfaces; fextorch 0.0426 (per element) and 0.0160."""
+    st = write_deck(str(tmp_path))
+    m = build(st)
+    hook = m.radioss.noda_mass
+    s = solver_from_radioss(m)
+    m0 = s.mass.clone()
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+    added = hook.added
+    assert 0.012 < float(added.sum()) < 0.025
+    assert torch.allclose(s.mass, m0 + added)
+    inter = set()
+    for c in m.contacts:
+        for p in c.passes:
+            inter |= set(p.sec.reshape(-1).tolist()) | set(p.main.reshape(-1).tolist())
+    assert set(torch.nonzero(added).reshape(-1).tolist()) <= inter

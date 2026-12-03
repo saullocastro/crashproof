@@ -81,6 +81,9 @@ class RadiossInfo:
         thicknesses and coordinates are applied by the builder, its stresses, plastic strains
         and energies by :func:`fextorch.explicit.initial_state.apply_to_solver` (see
         :func:`solver_from_radioss`).
+    noda_mass : NodalContactMassScaling or None
+        With ``/DT/NODA/CST`` and contacts: the hook adding mass per node for the interface
+        stiffness (first of ``model.walls``; its ``added`` is the mass added so far).
     """
     deck: object = None
     engine: dict = field(default_factory=dict)
@@ -94,6 +97,7 @@ class RadiossInfo:
     unsupported: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     initial_state: object = None
+    noda_mass: object = None
 
 
 # ------------------------------------------------------------------------------------------------
@@ -323,6 +327,69 @@ class _FixedStep:
 
     def forces(self, solver, dt):
         pass
+
+
+class NodalContactMassScaling:
+    r"""Mass added per node for the interface stiffness under ``/DT/NODA/CST``
+
+    A hook of ``model.walls`` (``setup``, ``update_velocity``, ``update_acceleration``,
+    ``work``), placed before the rigid walls. At every increment, after the contact forces,
+    the mass of node `i` is raised to
+
+    .. math::
+        m_i \leftarrow \max\Big(m_i,\ \tfrac12 \big(k^e_i + k^c_i\big)
+        \big(\Delta t_{min} / f\big)^2\Big),
+
+    the mass for which the nodal time step `f \sqrt{2 m_i / k_i}` of OpenRadioss equals the
+    target `\Delta t_{min}` (``Tmin`` of ``/DT/NODA/CST``, `f` = ``Tscale``), with `k^c_i`
+    the interface stiffness of the node
+    (:meth:`fextorch.explicit.contact._Interface.nodal_stiffness`, summed over the
+    interfaces) and `k^e_i = \sum_e 2 m_{e,i} / \Delta t_e^2` the element stiffness implied by
+    the element time steps (`m_{e,i}` the mass element `e` gives node `i`; for a node of one
+    element type this makes the nodal time step that of its elements). The element part is
+    already covered by the per-element mass scaling of the solver (``model.dt_min_target``),
+    so mass is added only where the contacts need it. The accelerations of the increment are
+    divided accordingly (`a \leftarrow a\, m_{old}/m_{new}`); the added mass stays (it is
+    part of the kinetic energy and the reactions from then on), as in OpenRadioss, which adds
+    the interface stiffness to the nodal stiffness of its nodal time step (read in its TYPE7 and
+    TYPE25 assembly routines). Without contact pairs nothing is added. ``added`` (nn,) is the
+    cumulative mass added by this hook.
+    """
+    work = 0.
+
+    def __init__(self, contacts, dt_min, factor):
+        self.contacts = list(contacts)
+        self.tau = float(dt_min) / float(factor)
+
+    def setup(self, solver):
+        ke = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
+        for b in solver.model.blocks:
+            d = b.stable_dt()
+            if not len(d) or not hasattr(b, 'conn'):
+                continue
+            mb, _ = b.masses(2. / torch.clamp(d, min=1e-300) ** 2)
+            ke += mb
+        self.ke = ke
+        self.added = torch.zeros_like(ke)
+
+    def update_velocity(self, solver, dtavg, dt):
+        pass
+
+    def update_acceleration(self, solver, a, wd):
+        kc = None
+        for c in self.contacts:
+            k = c.nodal_stiffness()
+            kc = k if kc is None else kc + k
+        if kc is None or not bool((kc > 0).any()):
+            return
+        m = solver.mass
+        mreq = 0.5 * (self.ke + kc) * self.tau ** 2
+        new = torch.where((kc > 0) & (mreq > m), mreq, m)
+        if bool((new > m).any()):
+            ratio = torch.where(new > 0, m / new, torch.ones_like(m))
+            a.mul_(ratio[:, None])
+            self.added += new - m
+            solver.mass = new
 
 
 class _Gravity:
@@ -726,7 +793,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     ``/DT/BRICK/CST`` ``Tscale Tmin`` as conventional per-element mass scaling to the time step
     ``Tmin`` (``model.dt_min_target``; OpenRadioss adds the mass per node from a nodal time
     step, we add it per element from the element time step: the same increment, a different
-    distribution of the added mass); ``/DT/NODA`` without ``CST`` is the nodal time-step
+    distribution of the added mass); with ``/DT/NODA/CST`` the interface stiffness enters the
+    nodal time step as in OpenRadioss: :class:`NodalContactMassScaling` adds the mass the
+    contacts need per node at every increment; ``/DT/NODA`` without ``CST`` is the nodal time-step
     estimate of OpenRadioss, replaced by the element time step (warning); ``/DTIX`` caps the
     increment at its ``tMax``; ``/TFILE`` interval kept in ``model.radioss.tfile``; ``/STOP``
     is not applied.
@@ -790,6 +859,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     # --- engine ---
     T = 1.
     dt_factor, dt_min_target, dt_max = 0.9, 0., None
+    noda_cst = False
     dt_ams = None
     if eng:
         if eng.get('run', {}).get('Tstop') is not None:
@@ -806,8 +876,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     dt_factor = float(vals[0])
                 dt_min_target = max(dt_min_target, float(vals[1]) if len(vals) > 1 else 0.)
                 if kp[1] == 'NODA':
-                    issue.note('/DT/NODA/CST: mass added per element from the element time step '
-                               '(OpenRadioss adds it per node from the nodal time step)')
+                    noda_cst = True
+                    issue.note('/DT/NODA/CST: mass added per element from the element time step, '
+                               'and per node for the interface stiffness (OpenRadioss adds it per '
+                               'node from the nodal time step)')
             elif kp[:2] == ['DT', 'NODA'] and len(kp) == 2:
                 if vals and vals[0]:
                     dt_factor = float(vals[0])
@@ -961,10 +1033,16 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     N = n0_points or (3 if law == 'PLAS_JOHNS' else 5)
                     issue.note('/PROP/SHELL/%d: N = 0 (global integration) replaced by %d points'
                                % (part['prop_ID'], N))
+                # wave speed of the time step: OpenRadioss law 36 (PLAS_TAB) shells use the
+                # plane-stress modulus E/(1 - nu^2) (its dt on single elements: 1/sqrt(1 - nu^2)
+                # below that of E), laws 1 and 2 use E (default of the blocks)
+                c_wave = (math.sqrt(mat[1] / ((1. - mat[2] ** 2) * mat[3]))
+                          if law == 'PLAS_TAB' else None)
                 mat = _with_failure(_plane(mat), part['mat_ID'], N,
                                     prop.get('P_thickfail', 0.), 'shell')
                 orth = False
             else:
+                c_wave = None
                 mat, tsum = _layered_section(prop, pname, part['mat_ID'], _mat, _plane, issue)
                 for mid in {part['mat_ID']} | {ly['mat_ID'] for ly in prop.get('layers', [])}:
                     _with_failure(None, mid, 0, 0., 'layered')
@@ -1027,6 +1105,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     raise NotImplementedError('%s: Ish3n = %d' % (pname, ish3n))
                 blk = Shell3(conn, t, mat, N=N, ish3n=ish3n, shear_factor=ashear, ithick=ithick)
                 segs = conn[:, [0, 1, 2, 2]]
+            if c_wave is not None:
+                blk.wave_speed = c_wave
             rot[np.unique(conn)] = True
             ctx['shell_segs'][pid] = (segs, t.astype(float), mat.E * t, blk, np.arange(len(sel)))
             ctx['shell_eid'][pid] = el['id'][sel]
@@ -1334,8 +1414,13 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     ams = _ams_from_deck(deck, dt_ams, info, blocks, issue)
     if ams is not None and dt_min_target:
         issue('/DT/AMS together with conventional mass scaling (/DT/.../CST)')
+    wall_list = [walls[k] for k in sorted(walls)]
+    if dt_min_target and noda_cst and contacts:
+        # /DT/NODA/CST: the interface stiffness enters the nodal time step (mass per node)
+        info.noda_mass = NodalContactMassScaling(contacts, dt_min_target, dt_factor)
+        wall_list.insert(0, info.noda_mass)
     model = CrashModel(X0=X, rot=rot, blocks=blocks, rigid=rigid, contacts=contacts,
-                       walls=[walls[k] for k in sorted(walls)], prescribed=presc, loads=loads,
+                       walls=wall_list, prescribed=presc, loads=loads,
                        v0=v0, w0=w0, added_mass=added, T=T, dt_factor=dt_factor,
                        dt_min_target=dt_min_target, ams=ams)
     model.radioss = info

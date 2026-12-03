@@ -375,3 +375,69 @@ def test_j2_johnson_cook_points_and_progressive_erosion():
         s.step()
     s.step()
     assert float(s.fint.abs().max()) == 0. and float(s.mint.abs().max()) == 0.
+
+
+def _sliver_strip(h, nx=6, ny=3, dx=10., skew=0.3):
+    """Strip of triangles of base ``dx`` and height ``h`` (alternating diagonals, rows offset)"""
+    X = np.array([[i * dx + skew * dx * (j % 2), j * h, 0.] for j in range(ny + 1)
+                  for i in range(nx + 1)])
+    nid = lambda i, j: j * (nx + 1) + i   # noqa: E731
+    conn = []
+    for j in range(ny):
+        for i in range(nx):
+            a, b, c, d = nid(i, j), nid(i + 1, j), nid(i + 1, j + 1), nid(i, j + 1)
+            conn += [[a, b, c], [a, c, d]] if (i + j) % 2 == 0 else [[a, b, d], [b, c, d]]
+    return X, np.array(conn)
+
+
+def test_frequency_ratio_is_the_element_eigenvalue_and_dt_of_usual_shapes_is_openradioss():
+    r"""``frequency_ratio`` equals `\omega_e L_c / 2c` of the linearised element (the forces of
+    small velocities, its lumped masses) on a slender triangle; the time step of the usual shapes
+    (equilateral, right, obtuse) is the OpenRadioss one `L_c / c`, that of a slender one is
+    reduced by `r_{eq} / r_e`."""
+    X = np.array([[0, 0, 0], [10, 0, 0], [3, 1, 0.]])
+    b = _block([[0, 1, 2]], X, t=0.7)
+    m, Ir = b.masses(torch.ones(1, dtype=torch.float64))
+    K = np.zeros((18, 18))
+    eps = 1e-9
+    for j in range(18):
+        v, w = np.zeros((3, 3)), np.zeros((3, 3))
+        (v if j < 9 else w).ravel()[j % 9] = eps
+        bb = _block([[0, 1, 2]], X, t=0.7)
+        f, mm = _forces(bb, X, v, v, w, 1.0)
+        K[:, j] = np.r_[f.ravel(), mm.ravel()] / eps
+    Md = np.r_[np.repeat(m.numpy(), 3), np.repeat(Ir.numpy(), 3)]
+    lam = np.linalg.eigvalsh(0.5 * (K + K.T) / np.sqrt(np.outer(Md, Md)))
+    c = math.sqrt(E / RHO)
+    Lc = float(b.char_length()[0])
+    r = math.sqrt(lam[-1]) * Lc / (2 * c)
+    assert abs(float(b.frequency_ratio()[0]) - r) < 1e-6 * r
+    req = b.reference_ratio()
+    assert abs(req - 1.2677) < 1e-3
+    assert abs(float(b.stable_dt()[0]) - Lc / c * req / r) < 1e-12
+    for Y in ([[0, 0, 0], [10, 0, 0], [5, 5 * math.sqrt(3), 0]], [[0, 0, 0], [10, 0, 0], [0, 10, 0]],
+              [[0, 0, 0], [10, 0, 0], [0, 5, 0]], [[0, 0, 0], [10, 0, 0], [5, 2.8868, 0]], TRI):
+        bb = _block([[0, 1, 2]], np.array(Y, float))
+        assert abs(float(bb.stable_dt()[0]) * c / float(bb.char_length()[0]) - 1.) < 1e-12
+
+
+@pytest.mark.parametrize('h', [2., 0.5])
+def test_slender_triangles_stable_at_default_factor(h):
+    r"""A free strip of triangles of aspect ratio 5 and 20 with random initial velocities and
+    rotations, default factor 0.9: the energy stays bounded (within the oscillation of the
+    energy measure of the central differences near the stability limit, ~10-30 % here as for
+    the strip of aspect ratio 2 whose time step is unchanged; with `L_c / c` alone, as in
+    OpenRadioss, both diverge within 1000 increments, and so does OpenRadioss on the same deck)."""
+    X, conn = _sliver_strip(h)
+    nn = len(X)
+    rng = np.random.default_rng(1)
+    blk = Shell3(conn, 1.0, mat())
+    m = CrashModel(X0=X, rot=np.ones(nn, bool), blocks=[blk], v0=rng.normal(size=(nn, 3)) * 1e-3,
+                   w0=rng.normal(size=(nn, 3)) * 1e-4, T=1.0)
+    s = CrashSolver(m)
+    E0 = s.E['ALLKE']
+    Et = []
+    for _ in range(2000):
+        s.step()
+        Et.append(s.E['ALLKE'] + s.E['ALLIE'])
+    assert np.all(np.isfinite(Et)) and max(Et) < 1.5 * E0

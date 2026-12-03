@@ -42,7 +42,9 @@ class Shell3:
         ``update(deps, sig_old, sv, dt, epsd)`` returning ``(sig, sv, dener, de33)``, optional
         ``delete_flag(sv)``); the element strain rate of
         :func:`~fextorch.explicit.plane_stress.shell_equivalent_strain_rate` is passed as
-        ``epsd``, and `\sqrt{A}` as ``charlen`` when ``update`` accepts it. A layered section
+        ``epsd``, and `\sqrt{A}` as ``charlen`` when ``update`` accepts it (the time-step length
+        `L_c` of :meth:`char_length` when the material has ``charlen_source = 'timestep'``, as
+        :class:`~fextorch.explicit.failure.FailureMaterial`). A layered section
         (:class:`~fextorch.explicit.composite.LayeredSection`) also gives the points through the
         thickness (``N``, ``zeta``, ``wN``, ``wM``), the ply axes from ``bind(R0)`` and the
         transverse shear stiffness ``Gts``.
@@ -169,9 +171,25 @@ class Shell3:
     `\rho t A_0 (2 A_0 / 9 + t^2 / 12)`, distributed in the same proportions, isotropic
     (the value OpenRadioss takes for compatibility with its four-node shells).
 
-    **Time step** (:meth:`stable_dt`): `\Delta t_e = L_c / c` with the smallest height of the
-    triangle `L_c = 2 A / \max(l_{12}, l_{23}, l_{31})` (Radioss Theory Manual, Stability Time
-    Step) and the wave speed `c` of the material (``wave_speed``).
+    **Time step** (:meth:`stable_dt`): `\Delta t_e = (L_c / c) \min(1, r_{eq}/r_e)` with the
+    smallest height of the triangle `L_c = 2 A / \max(l_{12}, l_{23}, l_{31})` (Radioss Theory
+    Manual, Stability Time Step; the length of the OpenRadioss C0 triangle, ``Ish3n`` 1 and 2)
+    and the wave speed `c` of the material (``wave_speed``). `L_c / c` alone is not stable for
+    slender triangles: with the mass given to the nodes in proportion to the angles, the
+    nodes at the acute corners get little mass and rotary inertia, and the transverse shear
+    couples their rotations with a stiffness that grows with the aspect ratio. The highest
+    natural frequency of a free mesh of triangles of aspect ratio 5, 10, 20 is `2.5, 4.1, 7.4`
+    times `c / L_c` (`2` is the stability limit of the central differences; OpenRadioss
+    diverges on such meshes at its default factor 0.9 as this block did, ``tests/test_shell3.py``).
+    The factor uses `r_e = \omega_e L_c / (2c)`, `\omega_e` the highest natural frequency of
+    the element alone (:meth:`frequency_ratio`; by the element eigenvalue theorem the highest
+    frequency of the mesh does not exceed the largest `\omega_e`), and its value `r_{eq} = 1.27`
+    for the equilateral triangle (`\nu = 0.3`): every element gets at most the time step that
+    `L_c / c` gives an equilateral triangle of the same highest frequency. For the usual shapes
+    (`r_e` 1.08 to 1.27: right, obtuse, equilateral) the time step is that of OpenRadioss; for
+    slender ones it is reduced (by 0.48 for the triangles of aspect ratio 10 above), and the
+    mesh is stable at the factor 0.9 (highest frequency of the strips above 0.77 to 0.80 times
+    `2 / \min \Delta t_e` with `r_{eq}` = 1, so at most 1.02 with 1.27).
 
     **Erosion.** As :class:`~.shell4.Shell4` (OpenRadioss drives the points of its 3- and
     4-node shells through the same material routine): element factor 0.8 at the first failed
@@ -363,16 +381,98 @@ class Shell3:
 
     def char_length(self, xe=None):
         r"""Characteristic length `L_c = 2A / l_{max}` of each element (initial geometry by
-        default)"""
+        default): the smallest height, the length of the OpenRadioss C0 triangle"""
         if xe is None:
             xe = self.X0[self.c]
         A = self.geometry(xe)[5]
         lmax = torch.stack([(xe[:, j] - xe[:, i]).norm(dim=1) for i, j, _ in _EDGES], 1).max(1).values
         return 2. * A / lmax
 
+    def frequency_ratio(self, xe=None):
+        r"""Highest natural frequency of each free element relative to `2 c / L_c`
+
+        Parameters
+        ----------
+        xe : (ne, 3, 3) tensor, optional
+            Nodal positions; default the initial geometry.
+
+        Returns
+        -------
+        (ne,) tensor
+            `r_e = \omega_e L_c / (2 c)`, with `\omega_e` the highest natural frequency of the
+            element alone (its stiffness at zero stress, its own lumped masses and rotary
+            inertias of :meth:`masses`), for an isotropic material of Poisson ratio
+            ``material.nu`` (0.3 when absent) and wave speed `c = \sqrt{E/\rho}`; independent
+            of `E`, `\rho` and the size. The time step `L_c / c` is stable for the element alone
+            when `r_e \le 1`.
+
+        Notes
+        -----
+        In element axes, with the operators of the Notes of :class:`Shell3`, the stiffness is
+        `K = A [B_m^T t D B_m + B_b^T (t^3/12) D B_b + B_s^T k G t B_s]`, `D` the plane-stress
+        elasticity matrix, on the dofs `(u, v)` (membrane) and `(w, \omega_x, \omega_y)`
+        (bending and transverse shear; the drilling rotation has no stiffness), and the mass is
+        diagonal. `\omega_e^2` is the largest eigenvalue of `M^{-1/2} K M^{-1/2}` (the two
+        blocks separately).
+        """
+        if xe is None:
+            xe = self.X0[self.c]
+        nu = float(getattr(self.material, 'nu', 0.3))
+        E, rho = 1., 1.
+        R, bx, by, xl, yl, A = self.geometry(xe)
+        cxx, cxy, cyx, cyy = self.shear_operator(bx, by, xl, yl)
+        t = torch.as_tensor(self.t0, dtype=xe.dtype, device=xe.device)
+        ne = xe.shape[0]
+        D = E / (1. - nu * nu) * torch.tensor([[1., nu, 0.], [nu, 1., 0.], [0., 0., 0.5 * (1. - nu)]],
+                                             dtype=xe.dtype, device=xe.device)
+        G = E / (2. * (1. + nu))
+        z = torch.zeros_like(bx)
+        # membrane, dofs (u1, u2, u3, v1, v2, v3)
+        Bm = torch.stack((torch.cat((bx, z), 1), torch.cat((z, by), 1), torch.cat((by, bx), 1)), 1)
+        Km = (A * t)[:, None, None] * Bm.transpose(1, 2) @ D @ Bm
+        # bending and shear, dofs (w1..w3, wx1..wx3, wy1..wy3)
+        Bb = torch.stack((torch.cat((z, z, bx), 1), torch.cat((z, -by, z), 1),
+                          torch.cat((z, -bx, by), 1)), 1)
+        Bs = torch.stack((torch.cat((bx, cxx, cxy), 1), torch.cat((by, cyx, cyy), 1)), 1)
+        Kb = (A * t ** 3 / 12.)[:, None, None] * Bb.transpose(1, 2) @ D @ Bb \
+            + (A * self.kshear * G * t)[:, None, None] * Bs.transpose(1, 2) @ Bs
+        p = self._node_fractions(xe)
+        me = rho * t * A
+        m = me[:, None] * p
+        Ir = (me * (2. * A / 9. + t * t / 12.))[:, None] * p
+        im = 1. / m.sqrt()
+        sm = torch.cat((im, im), 1)
+        sb = torch.cat((im, 1. / Ir.sqrt(), 1. / Ir.sqrt()), 1)
+        lm = torch.linalg.eigvalsh(sm[:, :, None] * Km * sm[:, None, :])[:, -1]
+        lb = torch.linalg.eigvalsh(sb[:, :, None] * Kb * sb[:, None, :])[:, -1]
+        w = torch.maximum(lm, lb).clamp_min(0.).sqrt()
+        L = self.char_length(xe)
+        return w * L / (2. * math.sqrt(E / rho))
+
+    def reference_ratio(self):
+        r"""Frequency ratio :meth:`frequency_ratio` of the equilateral triangle (same Poisson ratio,
+        thickness to side 1/10)"""
+        h = 0.5 * math.sqrt(3.)
+        xe = torch.tensor([[[0., 0., 0.], [1., 0., 0.], [0.5, h, 0.]]], dtype=self.dtype, device=self.dev)
+        t0 = self.t0
+        try:
+            self.t0 = np.array([0.1])
+            return float(self.frequency_ratio(xe)[0])
+        finally:
+            self.t0 = t0
+
     def stable_dt(self):
-        r"""Element time steps `L_c / c` on the initial geometry (before the safety factor)"""
-        return self.char_length() / self.wave_speed
+        r"""Element time steps on the initial geometry (before the safety factor)
+
+        `\Delta t_e = (L_c / c) \min(1, r_{eq} / r_e)`: the time step of the OpenRadioss C0
+        triangle `L_c / c` (smallest height `L_c` of :meth:`char_length`, wave speed `c`), reduced
+        for the elements whose highest natural frequency relative to `2 c / L_c`
+        (:meth:`frequency_ratio`, `r_e`) exceeds that of the equilateral triangle
+        (:meth:`reference_ratio`, `r_{eq}` = 1.27 for `\nu = 0.3`); see the Notes of
+        :class:`Shell3`.
+        """
+        f = (self.reference_ratio() / self.frequency_ratio()).clamp(max=1.)
+        return self.char_length() / self.wave_speed * f
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
@@ -428,7 +528,13 @@ class Shell3:
             epsd = shell_equivalent_strain_rate(de, dk, t, dt)
             kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
         if self._pass_charlen:
-            kw['charlen'] = A.abs().sqrt()[:, None].expand(ne, N).reshape(-1)
+            if getattr(self.material, 'charlen_source', 'area') == 'timestep':
+                lmax = torch.stack([(xe[:, j] - xe[:, i]).norm(dim=1) for i, j, _ in _EDGES],
+                                   1).max(1).values
+                lc = 2. * A.abs() / lmax          # L_c of the time step (OpenRadioss ALDT)
+            else:
+                lc = A.abs().sqrt()
+            kw['charlen'] = lc[:, None].expand(ne, N).reshape(-1)
         out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
                                    self.sv.reshape(ne * N, -1), dt, **kw)
         sig = out[0].reshape(ne, N, 3)

@@ -322,12 +322,12 @@ class _State:
         self.dev, self.dtype, self.t, self.dt = torch.device('cpu'), DT, 0., 1e-3
 
 
-def _pair_forces(kind, X, v, fric=0.3):
+def _pair_forces(kind, X, v, fric=0.3, projection='closest'):
     m = np.ones(len(X))
     seg = Surface(np.array([[0, 1, 2, 3]]), thick=0.2, kseg=1e3)
     sec = Surface(np.array([[4, 5, 6, 6]]), thick=0.2, kseg=1e3)
     if kind == 'type7':
-        ct = Type7([4, 5, 6], seg, fric=fric, iform=2, gap_min=0.2)
+        ct = Type7([4, 5, 6], seg, fric=fric, iform=2, gap_min=0.2, projection=projection)
     else:
         ct = Type25(seg, sec, fric=fric)
     s0 = _State(X, 0 * v, m)          # set up without penetration history
@@ -366,6 +366,13 @@ def test_rigid_motion_invariance_and_balance(kind):
     X2 = X @ R.T + np.array([3., -2., 1.])
     F2, _ = _pair_forces(kind, X2, v @ R.T)
     assert np.allclose(F2, F @ R.T, atol=1e-10 * np.abs(F).max())
+    if kind == 'type7':
+        # OpenRadioss projection: force balance and invariance, but no moment balance (the
+        # blended normal is not along the node-to-point direction)
+        F, _ = _pair_forces(kind, X, v, fric=0., projection='radioss')
+        assert np.allclose(F.sum(0), 0., atol=1e-10 * np.abs(F).max())
+        F2, _ = _pair_forces(kind, X2, v @ R.T, fric=0., projection='radioss')
+        assert np.allclose(F2, F @ R.T, atol=1e-10 * np.abs(F).max())
 
 
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
@@ -460,3 +467,87 @@ def test_edge_to_edge_crossing_plates():
     assert abs(vz - v0) < 3e-3 * v0                            # rebound
     tc = on[-1] - on[0] + dt
     assert abs(tc - math.pi / om) < 2 * dt
+
+
+def _node_on_segment(z, kind='type7', vis_s=0., projection='closest', xy=(0.3, 0.6)):
+    """One node at (0.3, 0.6, z) over the unit segment (thickness 0.2, gap 0.2), forces once"""
+    X = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [xy[0], xy[1], z]])
+    seg = Surface(np.array([[0, 1, 2, 3]]), thick=0.2, kseg=1e3)
+    if kind == 'type7':
+        ct = Type7([4], seg, gap_min=0.2, vis_s=vis_s, projection=projection)
+    else:
+        ct = Type25(seg, Surface(np.array([[4, 4, 4, 4]]), thick=0.2, kseg=1e3), vis_s=vis_s)
+    s0 = _State(X, 0 * X, np.ones(5))
+    s0.X0 = torch.as_tensor(X, dtype=DT) + torch.tensor([0., 0., 5.], dtype=DT) * \
+        (torch.arange(5) == 4)[:, None]
+    ct.setup(s0)
+    s = _State(X, np.c_[np.zeros((5, 2)), np.r_[0, 0, 0, 0, -0.1]], np.ones(5))
+    s.X0 = s0.X0
+    s.u = torch.as_tensor(X, dtype=DT) - s0.X0
+    ct.forces(s, 1e-3)
+    return ct, s.fcont.numpy()
+
+
+def test_type7_nodal_stiffness_tangent_and_distribution():
+    r"""``nodal_stiffness``: the secondary node gets the tangent normal stiffness of the pair
+    (the slope of its normal force against the penetration, without damping), the main nodes
+    the same times the absolute closest-point weights (those of the force distribution); with
+    damping ``VIS_S`` the damping coefficient over the increment is added."""
+    z, dz = 0.12, 1e-7
+    ct, F = _node_on_segment(z)
+    _, F2 = _node_on_segment(z - dz)
+    k = ct.nodal_stiffness().numpy()
+    kt = (F2[4, 2] - F[4, 2]) / dz
+    assert abs(k[4] / kt - 1.) < 1e-5
+    h = np.abs(F[:4, 2]) / abs(F[4, 2])
+    assert abs(h.sum() - 1.) < 1e-12
+    assert np.allclose(k[:4], k[4] * h, rtol=1e-12)
+    ctv, Fv = _node_on_segment(z, vis_s=0.05)
+    c = (Fv[4, 2] - F[4, 2]) / 0.1           # damping force c * (-vn), vn = -0.1
+    assert abs(ctv.nodal_stiffness()[4].item() - (k[4] + c / 1e-3)) < 1e-9 * k[4]
+
+
+def test_type7_radioss_projection_lateral_force_near_diagonal():
+    r"""OpenRadioss projection on a flat segment: at the distance `\delta` from the diagonal
+    y = x, `d` above the plane, within `\sqrt{g^2 - d^2}` of it, the force gets the lateral
+    component F_x = -F_y of the blend; on the diagonal and away from the diagonals and the
+    centre it is normal. OpenRadioss probe (gap 1, d = 0.91, 100 x 100 segment, node at
+    (19.25, 19.05), i.e. 0.2/sqrt(2) from the diagonal, far from the centre and the edges):
+    F_x/F_z = 483.5/9467.7; the same with the lengths of the probe scaled by the gap 0.2 here."""
+    d, dl, x0 = 0.91 * 0.2, 0.2 / math.sqrt(2.) * 0.2, 0.3
+    _, F = _node_on_segment(d, projection='radioss',
+                            xy=(x0 + dl / math.sqrt(2.), x0 - dl / math.sqrt(2.)))
+    fx, fy, fz = F[4]
+    assert abs(fx + fy) < 1e-12 * abs(fz)
+    assert abs(abs(fx / fz) / (483.5 / 9467.7) - 1.) < 1e-3
+    _, F0 = _node_on_segment(d, projection='radioss', xy=(x0, x0))
+    assert abs(F0[4, 0]) < 1e-12 * abs(F0[4, 2])
+    _, F1 = _node_on_segment(d, projection='radioss', xy=(0.5, 0.15))
+    assert abs(F1[4, 0]) < 1e-12 * abs(F1[4, 2]) and abs(F1[4, 1]) < 1e-12 * abs(F1[4, 2])
+
+
+def test_type7_radioss_projection_sums_segments():
+    r"""Without friction every segment within the gap acts: a node above the edge shared by two
+    flat segments gets twice the force of a node above the interior of one (OpenRadioss probes:
+    -18299 on a shared edge of four 50 x 50 segments against about half on one segment)."""
+    X = np.array([[0., 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0], [1, 1, 0], [2, 1, 0], [0, 0, 0.]])
+    segs = np.array([[0, 1, 4, 3], [1, 2, 5, 4]])
+
+    def force(xy, projection):
+        X[6] = (xy[0], xy[1], 0.15)
+        ct = Type7([6], Surface(segs, thick=0.2, kseg=1e3), gap_min=0.2, vis_s=0.,
+                   projection=projection)
+        s0 = _State(X, 0 * X, np.ones(7))
+        s0.X0 = torch.as_tensor(X, dtype=DT) + torch.tensor([0., 0., 5.], dtype=DT) * \
+            (torch.arange(7) == 6)[:, None]
+        ct.setup(s0)
+        s = _State(X, 0 * X, np.ones(7))
+        s.X0 = s0.X0
+        s.u = torch.as_tensor(X, dtype=DT) - s0.X0
+        ct.forces(s, 1e-3)
+        return s.fcont.numpy()[6], ct.npairs
+    f_in, n_in = force((0.5, 0.15), 'radioss')
+    f_edge, n_edge = force((1.0, 0.5), 'radioss')
+    f_closest, n_closest = force((1.0, 0.5), 'closest')
+    assert n_in == 1 and n_edge == 2 and n_closest == 1
+    assert abs(f_edge[2] / f_in[2] - 2.) < 1e-12 and abs(f_closest[2] / f_in[2] - 1.) < 1e-12

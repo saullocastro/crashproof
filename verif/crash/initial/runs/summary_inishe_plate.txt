@@ -1,4 +1,4 @@
-Ishell 1, run B (/INISHE pasted): initial IE OpenRadioss 6.86763, fextorch 6.86763
+Ishell 1, run B (/INISHE pasted)
     initial INTERNAL ENERGY column: OpenRadioss 6.86763, fextorch 6.86763
     INTERNAL ENERGY                                      1.979e-07  (max |OR| 6.868)
     KINETIC ENERGY                                       3.905e-06  (max |OR| 0.2627)
@@ -46,7 +46,7 @@ Ishell 1, run B (/INISHE pasted): initial IE OpenRadioss 6.86763, fextorch 6.867
     g2                                       15          7.264e-06  (max |OR| 0.2546)
     g2                                       15          1.471e-05  (max |OR| 0.3281)
     g2                                       15          7.694e-06  (max |OR| 0.02033)
-Ishell 1, run C (.sta file read by fextorch): initial IE OpenRadioss 6.86763, fextorch 6.86763
+Ishell 1, run C (.sta file read by fextorch)
     initial INTERNAL ENERGY column: OpenRadioss 6.86763, fextorch 6.86763
     INTERNAL ENERGY                                      1.979e-07  (max |OR| 6.868)
     KINETIC ENERGY                                       3.905e-06  (max |OR| 0.2627)
@@ -94,7 +94,7 @@ Ishell 1, run C (.sta file read by fextorch): initial IE OpenRadioss 6.86763, fe
     g2                                       15          7.265e-06  (max |OR| 0.2546)
     g2                                       15          1.471e-05  (max |OR| 0.3281)
     g2                                       15          7.694e-06  (max |OR| 0.02033)
-Ishell 24, run B (/INISHE pasted): initial IE OpenRadioss 6.92658, fextorch 6.92658
+Ishell 24, run B (/INISHE pasted)
     note: stresses of [4] points in the plane averaged to one point; the linear part (hourglass stresses) starts from zero
     initial INTERNAL ENERGY column: OpenRadioss 6.92658, fextorch 6.92658
     INTERNAL ENERGY                                      1.818e-03  (max |OR| 6.927)
@@ -142,7 +142,7 @@ Ishell 24, run B (/INISHE pasted): initial IE OpenRadioss 6.92658, fextorch 6.92
     g2                                       15          4.883e-02  (max |OR| 0.1757)
     g2                                       15          4.249e-02  (max |OR| 0.3578)
     g2                                       15          5.366e-02  (max |OR| 0.01254)
-Ishell 24, run C (.sta file read by fextorch): initial IE OpenRadioss 6.92658, fextorch 6.92658
+Ishell 24, run C (.sta file read by fextorch)
     note: stresses of [4] points in the plane averaged to one point; the linear part (hourglass stresses) starts from zero
     initial INTERNAL ENERGY column: OpenRadioss 6.92658, fextorch 6.92658
     INTERNAL ENERGY                                      1.818e-03  (max |OR| 6.927)

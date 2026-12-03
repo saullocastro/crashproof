@@ -47,7 +47,7 @@ import torch
 
 from .plane_stress import _sv0
 
-__all__ = ['Ply', 'LayeredSection', 'OrthotropicPlaneStress', 'TsaiWuCompSh', 'CCF3DPlaneStress',
+__all__ = ['Ply', 'LayeredSection', 'ply_a11', 'OrthotropicPlaneStress', 'TsaiWuCompSh', 'CCF3DPlaneStress',
            'rotate_strain', 'rotate_stress', 'reduced_stiffness', 'transformed_stiffness']
 
 
@@ -191,6 +191,20 @@ class Ply(object):
         self.t, self.angle, self.material, self.npt = float(t), float(angle), material, int(npt)
 
 
+def ply_a11(m):
+    r"""Plane-stress modulus `A_{11}` of a ply material for the wave speed of a layered shell
+
+    ``m.wave_modulus`` when given (the plane-stress materials of
+    :mod:`fextorch.explicit.plane_stress`: `E/(1 - \nu^2)`, ``PM(24)`` of OpenRadioss laws 1
+    and 2; the orthotropic plies: `\max(E_1, E_2)/(1 - \nu_{12}\nu_{21})`, ``PM(24)`` of law
+    25; OpenRadioss starter source), else `E/(1 - \nu^2)` of ``m.E``, ``m.nu``.
+    """
+    if hasattr(m, 'wave_modulus'):
+        return float(m.wave_modulus)
+    nu = float(getattr(m, 'nu', 0.))
+    return float(m.E) / (1. - nu * nu)
+
+
 class LayeredSection(object):
     r"""Layered shell section: plies mapped onto the points through the thickness
 
@@ -227,10 +241,13 @@ class LayeredSection(object):
     nsv : int
         State variables per point (the largest of the ply materials; unused columns zero).
     E, nu, rho : float
-        Modulus and Poisson's ratio of the stable time step and hourglass control of the shell
-        (those of the ply material with the largest ``E``; for the orthotropic plies the
-        plane-stress modulus `\max(E_1, E_2)/(1 - \nu_{12}\nu_{21})` and `\sqrt{\nu_{12}
-        \nu_{21}}`, the values OpenRadioss uses for law 25), and the thickness-weighted density.
+        Modulus of the stable time step, the hourglass control and the contact stiffness of
+        the shell: the thickness-weighted mean `\sum_k h_k A_{11,k}` of the plane-stress moduli
+        of the plies (:func:`ply_a11`), so that the wave speed `\sqrt{E/\rho}` of the shells is
+        that of the OpenRadioss layered shells (``/PROP/SH_SANDW`` and the ply stacks: the
+        global material of the section, thickness-weighted `A_{11}` and density, read from its
+        starter source); Poisson's ratio of the ply material with the largest ``E`` (for the
+        orthotropic plies `\sqrt{\nu_{12}\nu_{21}}`); the thickness-weighted density.
     wave_modulus : float
         Largest wave modulus of the plies, MPa.
     psi : (ne,) tensor or None
@@ -328,7 +345,9 @@ class LayeredSection(object):
         self.nsv = max(int(getattr(m, 'nsv', 0)) for m, _ in self._groups)
         Em = [(float(getattr(m, 'E', getattr(m, 'wave_modulus', 0.))), m) for m, _ in self._groups]
         E, mmax = max(Em, key=lambda x: x[0])
-        self.E, self.nu = E, float(getattr(mmax, 'nu', 0.3))
+        # thickness-weighted A11 of the plies (OpenRadioss global material of layered shells)
+        self.E = float(sum(w * ply_a11(plies[k].material) for w, k in zip(self.wN, self.ply_of_point)))
+        self.nu = float(getattr(mmax, 'nu', 0.3))
         self.wave_modulus = max(float(getattr(m, 'wave_modulus', getattr(m, 'E', 0.)))
                                 for m, _ in self._groups)
         self.rho = float(sum(w * plies[k].material.rho for w, k in zip(self.wN, self.ply_of_point)))

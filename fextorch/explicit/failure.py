@@ -614,6 +614,12 @@ class FailureMaterial(object):
 
     Attributes
     ----------
+    charlen_source : str
+        ``'timestep'``: the element length the criteria expect from a shell block is the
+        characteristic length of its time step (``ALDT`` of OpenRadioss, which its ``/FAIL``
+        element-size functions use: for the QEPH shell 8.945 mm on a 10 mm square, the length
+        with which the single-element ``/FAIL/TAB1`` with a size function fails at the
+        OpenRadioss cycle, ``verif/crash/failure``), not `\sqrt{A}`.
     nsv : int
         State variables per point: those of the material, the total strain (3 or 6), the
         element length of the first increment, the stress before softening (3 or 6, when a
@@ -646,6 +652,7 @@ class FailureMaterial(object):
                  charlen_current=False):
         self.material = material
         self.charlen_current = bool(charlen_current)
+        self.charlen_source = 'timestep'
         self.criteria = list(criteria)
         self.npts = int(npts)
         self.k0 = int(getattr(material, 'nsv', 0))

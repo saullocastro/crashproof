@@ -156,6 +156,83 @@ def closest_point_segment(p, xs, tri, sub=False):
     return h, xk[ar, k]
 
 
+def blended_projection(p, xs, tri, gap):
+    r"""Penetration, normal and weights of points on 4-node segments, blended over the four
+    sub-triangles (the projection of the OpenRadioss TYPE7)
+
+    Parameters
+    ----------
+    p : (m, 3) tensor
+        Points (secondary nodes).
+    xs : (m, 4, 3) tensor
+        Coordinates of the segment nodes.
+    tri : (m,) bool tensor
+        True for triangular segments.
+    gap : (m,) tensor
+        Gap of each pair.
+
+    Returns
+    -------
+    pen : (m,) tensor
+        Penetration `p = \max_k p_k`, `p_k = \max(0, g - d_k)` (0: no contact).
+    n : (m, 3) tensor
+        Unit normal `\propto \sum_k p_k \boldsymbol{r}_k / d_k`.
+    hv : (m, 4) tensor
+        Weights of the main nodes for the relative velocity, `\propto \sum_k p_k
+        \boldsymbol{h}_k` (sum 1).
+    hf : (m, 4) tensor
+        Weights for the distribution of the force: ``hv`` without its alternating component.
+
+    Notes
+    -----
+    A quadrilateral is split into the four triangles `T_k` of :func:`closest_point_segment`
+    (edge `k` and the centre `\boldsymbol{x}_0`). For each, `\boldsymbol{c}_k` is the closest
+    point, `\boldsymbol{r}_k = \boldsymbol{x}_s - \boldsymbol{c}_k`, `d_k = |\boldsymbol{r}_k|`
+    and `\boldsymbol{h}_k` the weights of `\boldsymbol{c}_k` on the four nodes (the centre
+    shared equally). All the triangles within the gap take part: near a diagonal of a flat
+    quadrilateral two of them are within the gap at different distances, and the normal tilts
+    towards the diagonal (a lateral force ~ `\delta/(2d)` of the normal force at the distance
+    `\delta` from it and `d` above the plane). The force weights remove the alternating
+    pattern `(+, -, +, -)`: `h_0 = -(h_1 - h_2 + h_3 - h_4)/4`, clipped to `[\max(-h_1,
+    -h_3), \min(h_2, h_4)]`, added to `h_1, h_3` and subtracted from `h_2, h_4` (the point of
+    application is unchanged on a parallelogram). A triangular segment uses its closest point.
+    This is the convention of the OpenRadioss TYPE7 (its distance and force routines, read for
+    it, and probes of single nodes near the diagonals, edges and centre of a flat segment and on
+    four segments, whose interface forces it reproduces to 4-5 digits), a property of the
+    discretisation (a frictionless flat face pushes sideways near its diagonals), reproduced
+    for parity.
+    """
+    m = p.shape[0]
+    Wq = torch.as_tensor(_WQ, dtype=p.dtype, device=p.device)
+    Wt = torch.as_tensor(_WT, dtype=p.dtype, device=p.device)
+    W = torch.where(tri[:, None, None, None], Wt, Wq)                 # (m, 4, 3, 4)
+    V = torch.einsum('mkvn,mnd->mkvd', W, xs)
+    pp = p[:, None, :].expand(m, 4, 3).reshape(-1, 3)
+    B = closest_point_triangle(pp, V[:, :, 0].reshape(-1, 3), V[:, :, 1].reshape(-1, 3),
+                               V[:, :, 2].reshape(-1, 3)).reshape(m, 4, 3)
+    xk = torch.einsum('mkv,mkvd->mkd', B, V)
+    r = p[:, None, :] - xk                                             # (m, 4, 3)
+    d = r.norm(dim=-1)
+    pk = (gap[:, None] - d).clamp_min(0.)
+    # a triangle: its four sub-triangles are the same, keep one
+    pk = torch.where(tri[:, None], pk * torch.tensor([1., 0., 0., 0.], dtype=p.dtype,
+                                                     device=p.device), pk)
+    pen = pk.max(1).values
+    nsum = (pk[..., None] * r / d.clamp_min(_TINY)[..., None]).sum(1)
+    nseg = segment_normal(xs)
+    nn = nsum.norm(dim=-1, keepdim=True)
+    n = torch.where(nn > _TINY, nsum / nn.clamp_min(_TINY), nseg)
+    hk = torch.einsum('mkv,mkvn->mkn', B, W)                           # (m, 4, 4)
+    ps = pk.sum(1, keepdim=True)
+    hv = torch.where(ps > 0, (pk[..., None] * hk).sum(1) / ps.clamp_min(_TINY), hk[:, 0])
+    h1, h2, h3, h4 = hv.unbind(1)
+    h0 = -0.25 * (h1 - h2 + h3 - h4)
+    h0 = torch.minimum(torch.maximum(h0, torch.maximum(-h1, -h3)), torch.minimum(h2, h4))
+    h0 = torch.where(tri, torch.zeros_like(h0), h0)
+    hf = torch.stack((h1 + h0, h2 - h0, h3 + h0, h4 - h0), 1)
+    return pen, n, hv, hf
+
+
 def segment_normal(xs):
     r"""Unit normal of 4-node segments, ``(x3 - x1) x (x4 - x2)`` normalised
 
@@ -707,6 +784,7 @@ class _Interface:
 
         Returns a dict with ``isec, jm, d, n, ws, wm, sec_nodes, main_nodes, gap, valid, p``.
         """
+        blend = None
         if p.kind == 'ns':
             seg = p.main[jm]
             tri = seg[:, 2] == seg[:, 3]
@@ -715,6 +793,8 @@ class _Interface:
             h, xc, k, B = closest_point_segment(xp, xs, tri, sub=True)
             r = xp - xc
             d = r.norm(dim=-1)
+            if getattr(self, '_blend', False):
+                blend = blended_projection(xp, xs, tri, self._pair_gap(p, ip, jm))
             nseg = segment_normal(xs)
             nA = nseg
             sef = getattr(p, 'seg_edge_free', None)
@@ -759,9 +839,14 @@ class _Interface:
         gap = self._pair_gap(p, ip, jm)
         nrm = torch.where((d > 1e-12 * gap.clamp_min(_TINY))[:, None],
                           r / d.clamp_min(_TINY)[:, None], nseg)
+        wmf = wm
+        if blend is not None:
+            # effective distance g - p, blended normal, velocity and force weights
+            pen_b, nrm, wm, wmf = blend
+            d = gap - pen_b
         g = dict(isec=ip, jm=jm, d=d, n=nrm, nseg=nseg, sdist=(r * nseg).sum(-1), ws=ws, wm=wm,
                  sec_nodes=sec_nodes, main_nodes=main_nodes, gap=gap, r=r, xc=xc, nA=nA,
-                 border=border)
+                 border=border, wm_force=wmf)
         valid = (d < gap) & ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
         if p.kind == 'ee':
             valid = valid & inner
@@ -784,7 +869,7 @@ class _Interface:
 
     def _pair_contribs(self, g, F):
         r"""Nodal contributions ``(index, force)`` of the pair forces ``F`` on the secondary side"""
-        sn, mn, ws, wm = g['sec_nodes'], g['main_nodes'], g['ws'], g['wm']
+        sn, mn, ws, wm = g['sec_nodes'], g['main_nodes'], g['ws'], g.get('wm_force', g['wm'])
         idx = torch.cat([sn, mn], 1).reshape(-1)
         w = torch.cat([ws, -wm], 1)
         val = (w[:, :, None] * F[:, None, :]).reshape(-1, 3)
@@ -850,6 +935,33 @@ class _Interface:
         """
         return self.dt_contact
 
+    def nodal_stiffness(self):
+        r"""Interface stiffness of each node at the last increment, (nn,) tensor
+
+        The stiffness `k_n` of every active pair is added in full to its secondary node and,
+        weighted by the absolute values of the weights of the closest point, to the main nodes
+        (for an edge-to-edge pair, with the weights of the two edges on both sides): the
+        contribution of the interface to the nodal stiffness of the nodal time step
+        `\Delta t_i = \sqrt{2 m_i / k_i}` of OpenRadioss (``/DT/NODA``, ``/DT/NODA/CST``).
+        `k_n = k_t + c / \Delta t`: the tangent normal stiffness `k_t` and the damping
+        coefficient `c` of the pair (:class:`Type7`: `k_t = k_0 g^2/(g - p)^2`; :class:`Type25`:
+        the penalty stiffness), and for :class:`Type7` with ``Iform = 1`` at least the friction
+        viscosity `\mathrm{VIS\_F} \sqrt{2 k m_s} / \Delta t`. These definitions and the
+        distribution to the nodes were read from the OpenRadioss interface force and assembly
+        routines of TYPE7 and TYPE25. Zero before the first increment.
+        """
+        st = getattr(self, 'stifn', None)
+        if st is None:
+            return torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        return st
+
+    def _add_stiffness(self, g, kn):
+        r"""Add the pair stiffnesses ``kn`` to :attr:`stifn` (secondary in full times
+        ``|ws|``, main times ``|wm|``)"""
+        idx = torch.cat([g['sec_nodes'], g['main_nodes']], 1).reshape(-1)
+        w = torch.cat([g['ws'], g.get('wm_force', g['wm'])], 1).abs()
+        self.stifn.index_add_(0, idx, (w * kn[:, None]).reshape(-1))
+
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont``
 
@@ -862,6 +974,7 @@ class _Interface:
         """
         t = solver.t + dt
         self.inc += 1
+        self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         self.fn_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
         self.ft_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
         self.npairs = 0
@@ -968,6 +1081,12 @@ class Type7(_Interface):
         (default); 1 or 2 (the sign is ignored) the segments of eroded elements and the
         secondary nodes without an alive segment are switched off, using the ``elements`` of
         the :class:`Surface` objects (see :meth:`_Interface._update_deleted`).
+    projection : {'radioss', 'closest'}
+        Penetration, normal and weights of a node on a quadrilateral without friction:
+        ``'radioss'`` (default) blended over the four sub-triangles within the gap
+        (:func:`blended_projection`), every segment within the gap acting on the node (except
+        with ``Inacti`` 5, 6), as OpenRadioss; ``'closest'``: the closest point of the closest
+        segment only (see Notes). With friction always ``'closest'``.
 
     Attributes
     ----------
@@ -982,7 +1101,20 @@ class Type7(_Interface):
 
     Notes
     -----
-    **Search.** Every secondary node is in contact with at most one main segment: the closest one
+    **Projection of OpenRadioss** (``projection = 'radioss'``): the penetration is the largest
+    of the four sub-triangles of the segment, the normal the penetration-weighted mean of their
+    node-to-closest-point directions and the main weights the penetration-weighted mean of
+    theirs (:func:`blended_projection`). Near a diagonal of a flat quadrilateral the normal
+    tilts (on the AMS boxbeam deck, a node on the diagonal of the flat impactor that drifts off
+    it gets FNX = -FNY ~ 1e-3 of the normal force, which selects the outward fold of
+    OpenRadioss). A node within the gap of several segments receives the force of each (twice
+    the stiffness on a mesh line, four times at a shared node; with ``Inacti`` 5, 6, whose state
+    is per node, the closest segment only). Both were identified on frictionless probes; with
+    friction (state per node here, per pair in OpenRadioss) the closest-point projection is
+    kept: the blended one moved the QA deck INTERF/INT_7/friction away from OpenRadioss (kinetic
+    energy 3.2e-2 -> 9.7e-2, external work 9.6e-3 -> 1.7e-2 relative difference).
+
+    **Search** (``projection = 'closest'``). Every secondary node is in contact with at most one main segment: the closest one
     (first index on ties) among the segments not connected to it, if its distance ``d`` to the
     segment is below the gap ``g``. The closest point is found on the four triangles of
     each quadrilateral (:func:`closest_point_segment`); the gap acts on both sides of the segment
@@ -1027,7 +1159,10 @@ class Type7(_Interface):
                  stmin=0., stmax=0., igap=1000, gap_min=0., fscale_gap=1., gap_max=0.,
                  percent_mesh_size=0., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., iform=1,
                  inacti=1000, vis_s=None, vis_f=None, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE7', idel=0):
+                 margin=None, name='TYPE7', idel=0, projection='radioss'):
+        if projection not in ('radioss', 'closest'):
+            raise ValueError("projection must be 'radioss' or 'closest'")
+        self.projection = projection
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.secondary_np = np.asarray(secondary, dtype=np.int64).reshape(-1)
@@ -1046,6 +1181,11 @@ class Type7(_Interface):
         if self.inacti == 3:
             raise NotImplementedError('Inacti = 3 (node relocation)')
         self.vis_f = 1. if vis_f is None else float(vis_f)
+
+    @property
+    def _blend(self):
+        r"""OpenRadioss projection in use (``projection = 'radioss'`` and no friction)"""
+        return self.projection == 'radioss' and self.fric == 0 and self.ifric == 0
 
     @classmethod
     def from_card(cls, card, secondary, main, secondary_surface=None, **kw):
@@ -1159,7 +1299,11 @@ class Type7(_Interface):
             pen = pen - p0n
             gap = gap - p0n
             valid = valid & (pen > 0)
-        sel = _scatter_first_min(ip, d, len(p.sec), valid)
+        if self._blend and self.inacti not in (5, 6):
+            # every segment within the gap acts on the node (OpenRadioss)
+            sel = torch.nonzero(valid).reshape(-1)
+        else:
+            sel = _scatter_first_min(ip, d, len(p.sec), valid)
         if self.inacti in (5, 6):
             # the initial penetration of nodes out of contact is forgotten
             newp0 = torch.zeros_like(p.p0)
@@ -1221,6 +1365,11 @@ class Type7(_Interface):
             dtc = torch.minimum(dtc, torch.where(app, 0.5 * (gap - pen) / (-vn).clamp_min(_TINY),
                                                  torch.full_like(dtc, float('inf'))))
         self.dt_contact = min(self.dt_contact, float(dtc.min()))
+        # nodal stiffness (nodal time step): tangent stiffness + damping / dt
+        kn = kt + c / dt
+        if (self.fric > 0 or self.ifric != 0) and self.iform == 1:
+            kn = torch.maximum(kn, self.vis_f * torch.sqrt(vis2) / dt)
+        self._add_stiffness(g, kn)
         return self._pair_contribs(g, F)
 
 
@@ -1586,4 +1735,5 @@ class Type25(_Interface):
         self.npairs += len(isec)
         dtc = 2. * torch.sqrt(mh / k.clamp_min(_TINY))
         self.dt_contact = min(self.dt_contact, float(dtc.min()))
+        self._add_stiffness(g, k + c / dt)
         return self._pair_contribs(g, F)

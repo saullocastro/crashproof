@@ -247,3 +247,20 @@ def test_qeph_run_ends_on_clt_resultants_and_energy():
     assert float((b.Mres - Mexp).abs().max()) < 5e-4 * float(Mexp.abs().max())
     U = 0.5 * float(b.A0.abs().sum()) * float(np.concatenate((eps, kap)) @ NM)
     assert abs(float(b.eint.sum()) - U) < 1e-3 * U
+
+
+def test_layered_section_wave_speed_is_openradioss_global_material():
+    r"""Soft-core sandwich (skins 0/90 of 0.15, E1 = 40, E2 = 10, core 2 x 0.35 of E = 3):
+    ``E`` is the thickness-weighted plane-stress modulus `\sum h_k A_{11,k}` and the wave speed
+    `\sqrt{E/\rho}` that of OpenRadioss's layered shell, 0.9 L / dt of its run of this section
+    (``/PROP/SH_SANDW`` + ``/MAT/COMPSH``, one 10 x 10 element: dt = 2.552569e-3), not that of
+    the stiffest ply (1.67 times larger)."""
+    skin = OrthotropicPlaneStress(40., 10., 0.3, 4., 1.6e-6)
+    core = OrthotropicPlaneStress(3., 3., 0.35, 1.1, 1e-6)
+    sec = LayeredSection([Ply(0.15, 0., skin), Ply(0.35, 0., core), Ply(0.35, 0., core),
+                          Ply(0.15, 90., skin)])
+    a11 = 0.3 * 40. / (1. - 0.3 * 0.075) + 0.7 * 3. / (1. - 0.35 ** 2)
+    assert abs(sec.E - a11) < 1e-12 * a11
+    assert abs(sec.rho - 1.18e-6) < 1e-18
+    c_or = 0.9 * 10. / 2.552569e-3
+    assert abs(math.sqrt(sec.E / sec.rho) / c_or - 1.) < 1e-6

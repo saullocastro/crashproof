@@ -13,9 +13,11 @@ r"""/INISHE and OpenRadioss state files on a small plate: fextorch against OpenR
    files of a previous run, not the ``.sta`` file: the starter stops with error 557 on a
    ``.sta`` file, so it is not used here.)
 3. fextorch: the model of deck B (resp. C) from
-   :func:`fextorch.explicit.from_radioss.model_from_radioss`, the initial state of
-   :mod:`fextorch.explicit.initial_state` applied, run with ``verif/crash/run_rad.py``; every
-   column of the OpenRadioss time history compared.
+   :func:`fextorch.explicit.from_radioss.model_from_radioss` (which applies the ``/INISHE``
+   thicknesses and coordinates of deck B; for C the state file is applied to the model here and
+   kept in ``model.radioss.initial_state``), run with ``verif/crash/run_rad.py``, whose solver
+   :func:`~fextorch.explicit.from_radioss.solver_from_radioss` applies the stresses, plastic
+   strains and energies; every column of the OpenRadioss time history compared.
 
 Usage: ``~/bin/pyfex verif/crash/initial/inishe_plate.py [ishell ...]`` (default 1 24); results in
 ``verif/crash/initial/runs/inishe_plate_ish<k>/`` and a summary ``summary_inishe_plate.txt``.
@@ -98,21 +100,14 @@ def case(ishell, root):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             model = model_from_radioss(os.path.join(d, name + '_0000.rad'), strict=False)
-        state = ist.read_initial_state(model.radioss.deck) if name == 'B' else ist.read_state_file(sta)
-        ist.apply_to_model(model, state)
-        orig = run_rad.CrashSolver
-
-        def factory(m, device='cpu', _orig=orig, _state=state):
-            s = _orig(m, device=device)
-            info = ist.apply_to_solver(s, _state)
-            res[name + '_E0'] = info['E0']
-            return s
-        run_rad.CrashSolver = factory
-        try:
-            fx = os.path.join(d, name + 'T01_fextorch.csv')
-            run_rad.run(os.path.join(d, name + '_0000.rad'), out=fx, model=model, verbose=False)
-        finally:
-            run_rad.CrashSolver = orig
+        if name == 'B':                   # /INISHE of the deck: applied by the builder and the solver
+            state = model.radioss.initial_state
+        else:                             # .sta file: applied to the model here, to the solver by
+            state = ist.read_state_file(sta)          # solver_from_radioss (run_rad.run)
+            ist.apply_to_model(model, state)
+            model.radioss.initial_state = state
+        fx = os.path.join(d, name + 'T01_fextorch.csv')
+        run_rad.run(os.path.join(d, name + '_0000.rad'), out=fx, model=model, verbose=False)
         res[name] = run_rad.compare(orcsv, fx, quiet=True)
         res[name + '_notes'] = state.notes
         ho, do = run_rad.read_csv(orcsv)
@@ -130,9 +125,8 @@ def main(argv):
         r = case(ish, root)
         for name in ('B', 'C'):
             cmp = r[name]
-            lines.append('Ishell %d, run %s (%s): initial IE OpenRadioss %.6g, fextorch %.6g'
-                         % (ish, name, '/INISHE pasted' if name == 'B' else '.sta file read by fextorch', r[name + '_IE0_OR'],
-                            r[name + '_E0']))
+            lines.append('Ishell %d, run %s (%s)'
+                         % (ish, name, '/INISHE pasted' if name == 'B' else '.sta file read by fextorch'))
             for n in r[name + '_notes']:
                 lines.append('    note: ' + n)
             lines.append('    initial INTERNAL ENERGY column: OpenRadioss %.6g, fextorch %.6g'
