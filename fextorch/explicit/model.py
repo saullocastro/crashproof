@@ -132,6 +132,11 @@ class CrashModel:
         Safety factor on the smallest element time step (0.9, the OpenRadioss default).
     dt_min_target : float, optional
         Target time step of conventional per-element mass scaling (0 = none).
+    dt_nodal : str, optional
+        ``'interface'``: the increment is also limited by the nodal time step of OpenRadioss
+        with contact interfaces (:mod:`fextorch.explicit.nodal_dt`; element and interface
+        stiffness at the nodes, rigid bodies at their main nodes). Default ``None``: element
+        (and contact pair) time steps only.
     """
     X0: np.ndarray
     rot: np.ndarray = None
@@ -149,6 +154,7 @@ class CrashModel:
     T: float = 1.
     dt_factor: float = 0.9
     dt_min_target: float = 0.
+    dt_nodal: str = None
     node_groups: dict = field(default_factory=dict)
 
     @property

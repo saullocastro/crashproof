@@ -49,6 +49,7 @@ Usage::
 
     ~/bin/pyfex verif/crash/run_rad.py NAME_0000.rad [NAME_0001.rad] [-o OUT.csv]
         [--device cpu|cuda] [--velocity half|full] [--compare NAMET01.csv] [--no-strict]
+        [--fused none|shells|full] [--dt radioss|element] [--converged] [--drilling zhu|off|S]
 
 Default output: ``NAMET01_fextorch.csv`` next to the starter deck. ``--compare`` prints, per
 column of the OpenRadioss CSV, ``max |ours - OR| / max |OR|`` over the OpenRadioss rows (ours
@@ -595,14 +596,37 @@ def main(argv=None):
     ap.add_argument('--no-strict', action='store_true')
     ap.add_argument('--t-end', type=float, default=None, help='stop at this time (deck units)')
     ap.add_argument('--progress', type=int, default=0, help='print every N increments')
+    ap.add_argument('--fused', default='none', choices=('none', 'shells', 'full'),
+                    help='compiled shell blocks (shells) and also TYPE25 contacts (full)')
+    ap.add_argument('--dt', default='radioss', choices=('radioss', 'element'),
+                    help='element: without the nodal time step of OpenRadioss with contact interfaces')
+    ap.add_argument('--converged', action='store_true',
+                    help='radioss_conventions=False (converged return map of Iplas 1, ...)')
+    ap.add_argument('--drilling', default=None,
+                    help="drilling of model_from_radioss for Idrill 1 on QEPH ('zhu', 'off' or a factor)")
     a = ap.parse_args(argv)
+    model = None
+    if a.fused != 'none' or a.dt != 'radioss' or a.converged or a.drilling is not None:
+        drill = a.drilling
+        if drill not in (None, 'zhu', 'off'):
+            drill = float(drill)
+        model = model_from_radioss(a.starter, a.engine, strict=not a.no_strict,
+                                   radioss_conventions=not a.converged, drilling=drill)
+        if a.dt == 'element':
+            model.dt_nodal = None
+        if a.fused != 'none':
+            from fextorch.explicit.fused_shell import fuse_model
+            print('fused shell blocks:', fuse_model(model))
+        if a.fused == 'full':
+            from fextorch.explicit.fused_contact import fuse_contacts
+            print('fused contacts:', fuse_contacts(model))
     out = a.out
     if out is None:
         base = os.fspath(a.starter)
         base = base[:-len('_0000.rad')] if base.endswith('_0000.rad') else os.path.splitext(base)[0]
         out = base + 'T01_fextorch.csv'
     run(a.starter, a.engine, out, device=a.device, velocity=a.velocity, strict=not a.no_strict,
-        t_end=a.t_end, progress=a.progress)
+        t_end=a.t_end, progress=a.progress, model=model)
     print('written', out)
     if a.compare:
         compare(a.compare, out)

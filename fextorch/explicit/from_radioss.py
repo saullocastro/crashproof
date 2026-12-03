@@ -39,6 +39,9 @@ _TIME_UNITS = {'s': 1., 'ms': 1e-3, 'mus': 1e-6, 'us': 1e-6, 'ns': 1e-9, 'min': 
 
 # keywords kept as text by the reader that do not change the mechanics of the model (output,
 # parallel and numerical controls) or that are read here
+# interfaces with which OpenRadioss computes the nodal time step under the default control
+_NODAL_DT_INTER = {'TYPE7', 'TYPE10', 'TYPE11', 'TYPE19', 'TYPE21', 'TYPE24', 'TYPE25'}
+
 _HARMLESS = {'RANDOM', 'SPMD', 'MEMORY', 'IOFLAG', 'SECT', 'ACCEL', 'SHFRA', 'PARITH', 'CAA', 'SUBSET',
              'MADYMO', 'STOP', 'TITLE', 'UNIT', 'KEY', 'ADMAS', 'RWALL', 'CLOAD', 'GRAV', 'SKEW',
              'END'}
@@ -1185,7 +1188,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     distribution of the added mass); with ``/DT/NODA/CST`` the interface stiffness enters the
     nodal time step as in OpenRadioss: :class:`NodalContactMassScaling` adds the mass the
     contacts need per node at every increment; ``/DT/NODA`` without ``CST`` is the nodal time-step
-    estimate of OpenRadioss, replaced by the element time step (warning); ``/DTIX`` caps the
+    estimate of OpenRadioss, replaced by the element time step (warning). Without these options
+    and with a stiffness-based interface (TYPE7, 10, 11, 19, 21, 24, 25) the increment is the
+    smaller of the element and the nodal time step, as OpenRadioss (``model.dt_nodal =
+    'interface'``, :mod:`fextorch.explicit.nodal_dt`); ``/DTIX`` caps the
     increment at its ``tMax``; ``/TFILE`` interval kept in ``model.radioss.tfile``; ``/STOP``
     is not applied.
 
@@ -1254,7 +1260,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     # --- engine ---
     T = 1.
     dt_factor, dt_min_target, dt_max = 0.9, 0., None
-    noda_cst = False
+    noda_cst = noda = False
     dt_ams = None
     if eng:
         if eng.get('run', {}).get('Tstop') is not None:
@@ -1278,6 +1284,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             elif kp[:2] == ['DT', 'NODA'] and len(kp) == 2:
                 if vals and vals[0]:
                     dt_factor = float(vals[0])
+                noda = True
                 issue.note('/DT/NODA: nodal time-step estimate replaced by the element time step')
             elif len(kp) >= 2 and kp[1] == 'AMS':
                 dt_ams = _dt_ams(d)
@@ -1954,10 +1961,16 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         # /DT/NODA/CST: the interface stiffness enters the nodal time step (mass per node)
         info.noda_mass = NodalContactMassScaling(contacts, dt_min_target, dt_factor)
         wall_list.insert(0, info.noda_mass)
+    # default time-step control with a stiffness-based interface: element and nodal time steps
+    # (Radioss Theory Manual, Time Step Control, interface time step cases)
+    dt_nodal = None
+    if (not dt_min_target and ams is None and not noda
+            and any(str(t).upper() in _NODAL_DT_INTER for t in info.inter_type.values())):
+        dt_nodal = 'interface'
     model = CrashModel(X0=X, rot=rot, blocks=blocks, rigid=rigid, contacts=contacts,
                        walls=wall_list, prescribed=presc, loads=loads,
                        v0=v0, w0=w0, added_mass=added, T=T, dt_factor=dt_factor,
-                       dt_min_target=dt_min_target, ams=ams)
+                       dt_min_target=dt_min_target, ams=ams, dt_nodal=dt_nodal)
     model.radioss = info
     return model
 

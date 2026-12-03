@@ -58,7 +58,13 @@ class CrashSolver:
     mass, Ir : (nn,) tensors
         Lumped mass and lumped isotropic rotary inertia (after mass scaling).
     dt : float
-        Time increment: ``model.dt_factor`` times the smallest element time step.
+        Time increment: ``model.dt_factor`` times the smallest element time step (and, with
+        ``model.dt_nodal``, nodal time step).
+    nodal_dt : NodalTimeStep or None
+        The nodal time step of OpenRadioss with contact interfaces
+        (:class:`fextorch.explicit.nodal_dt.NodalTimeStep`), when ``model.dt_nodal`` is set
+        (not with selective or conventional mass scaling); ``nodal_dt.dt_node`` and
+        ``nodal_dt.node`` give the smallest nodal time step of the last increment and its node.
     E : dict
         Energies: ALLWK (external work incl. reactions), ALLIE (internal, incl. hourglass),
         ALLHG (hourglass), ALLKE (kinetic, with the full-step velocity of time ``n``; with
@@ -137,6 +143,14 @@ class CrashSolver:
             r.setup(self)
         for c in model.contacts:
             c.setup(self)
+        # nodal time step with contact interfaces (model.dt_nodal, OpenRadioss default control)
+        self.nodal_dt = None
+        if getattr(model, 'dt_nodal', None) and model.ams is None and not model.dt_min_target:
+            from fextorch.explicit.nodal_dt import NodalTimeStep
+            self.nodal_dt = NodalTimeStep(self)
+            dte = [b.stable_dt() for i, b in enumerate(model.blocks) if i in self.nodal_dt.blocks]
+            self.dt = model.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
+            self.dt_prev = self.dt
         self.E = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0.)
         self._wk = 0.
         # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
@@ -340,7 +354,9 @@ class CrashSolver:
         ``model.dt_factor`` times the smallest of the element time steps (on the current geometry
         for blocks with a ``stable_dt_current(solver)`` method, else on the initial geometry) and
         the contact time steps (``contact.stable_dt()``, from the last increment), as OpenRadioss
-        recomputes it every cycle. With conventional mass scaling to a target
+        recomputes it every cycle; with ``model.dt_nodal`` also the nodal time step of
+        OpenRadioss with contact interfaces (:class:`fextorch.explicit.nodal_dt.NodalTimeStep`,
+        element and interface stiffness of the last increment; :attr:`nodal_dt`). With conventional mass scaling to a target
         (``model.dt_min_target``) the increment stays at :attr:`dt`. With selective mass scaling
         it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
         OpenRadioss under ``/DT/AMS``). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
@@ -360,9 +376,20 @@ class CrashSolver:
         if self.model.dt_min_target:
             return self.dt
         d = np.inf
-        for b, d0 in zip(self.model.blocks, self._dt_block0):
-            d = min(d, float(b.stable_dt_current(self).min()) if hasattr(b, 'stable_dt_current') else d0)
+        nod = self.nodal_dt
+        dte = []
+        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+            if hasattr(b, 'stable_dt_current'):
+                x = b.stable_dt_current(self)
+                d = min(d, float(x.min()))
+            else:
+                x = None
+                d = min(d, d0)
+            if nod is not None and i in nod.blocks:
+                dte.append(b.stable_dt() if x is None else x)
         self.dt_elem = d
+        if nod is not None:
+            d = min(d, nod(self, dte))
         for c in self.model.contacts:
             if hasattr(c, 'stable_dt'):
                 d = min(d, float(c.stable_dt()))
