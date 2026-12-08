@@ -35,6 +35,7 @@ The extension is compiled on first use with ``torch.utils.cpp_extension.load`` a
 import math
 import os
 import shutil
+import weakref
 
 import numpy as np
 import torch
@@ -175,16 +176,35 @@ class _FusedShellMixin:
         u = s.u.contiguous()
         self._blk.forces(s.X0.contiguous(), u, s.v.contiguous(), s.w.contiguous(), s.fint, s.mint,
                          float(dt), float(alpha))
-        self._u_ref, self._u_ver = s.u, s.u._version
+        self._u_ref, self._u_ver = weakref.ref(s.u), s.u._version
+
+    def _alpha_t(self, dt):
+        r"""Strain-rate filter coefficient of the material for a device increment ``dt`` (as
+        ``material.h.alpha``, on the device)"""
+        m = self.material
+        if isinstance(m, J2JohnsonCookPlaneStress):
+            h = m.h
+            if not (h.c == 0. or math.isinf(h.fcut)):
+                return torch.clamp(2. * math.pi * h.fcut * dt, max=1.)
+        return torch.ones_like(dt)
+
+    def forces_dev(self, s, dt):
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
+        solver; no synchronisation)"""
+        dtv = torch.stack([dt, self._alpha_t(dt)])
+        u = s.u.contiguous()
+        self._blk.forces_dev(s.X0.contiguous(), u, s.v.contiguous(), s.w.contiguous(), s.fint, s.mint, dtv)
+        self._u_ref, self._u_ver = weakref.ref(s.u), s.u._version
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry (before the safety factor); `+\infty` for
         deleted elements. Reuses the values of the last :meth:`forces` call when ``solver.u`` is
         the same tensor, unchanged since."""
         u = solver.u
-        if not (u is self._u_ref and u._version == self._u_ver):
+        ref = self._u_ref() if self._u_ref is not None else None
+        if not (u is ref and u._version == self._u_ver):
             self._blk.dt(solver.X0.contiguous(), u.contiguous())
-            self._u_ref, self._u_ver = u, u._version
+            self._u_ref, self._u_ver = weakref.ref(u), u._version
         return self.dte
 
 

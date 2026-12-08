@@ -153,8 +153,7 @@ class NodalTimeStep:
                 k = k + c.nodal_stiffness().to(dt_)
         return k
 
-    def __call__(self, solver, dte):
-        r"""Smallest nodal time step (before the safety factor); sets :attr:`dt_node`, :attr:`node`"""
+    def _candidates(self, solver, dte):
         k = self.stiffness(solver, dte)
         m = solver.mass
         ok = self.check & (k > 0)
@@ -167,7 +166,16 @@ class NodalTimeStep:
             drb = torch.where(K > 0, torch.sqrt(2. * self.rb_mass / torch.where(K > 0, K, torch.ones_like(K))),
                               torch.full_like(K, math.inf))
             cand.append(drb)
-        allc = torch.cat(cand)
+        return torch.cat(cand)
+
+    def min_t(self, solver, dte):
+        r"""Smallest nodal time step as a device scalar (no synchronisation; :attr:`dt_node` and
+        :attr:`node` are not updated): the device-time mode of the solver"""
+        return self._candidates(solver, dte).min()
+
+    def __call__(self, solver, dte):
+        r"""Smallest nodal time step (before the safety factor); sets :attr:`dt_node`, :attr:`node`"""
+        allc = self._candidates(solver, dte)
         j = int(torch.argmin(allc))
         self.dt_node = float(allc[j])
         if not math.isfinite(self.dt_node):

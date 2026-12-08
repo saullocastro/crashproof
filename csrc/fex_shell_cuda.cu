@@ -15,6 +15,10 @@ __global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, dou
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) fexs::shell_element(P, S, e, dt, alpha);
 }
+__global__ void k_shell_dev(fexs::ShellParams P, fexs::ShellArrays S, const double* dtv) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexs::shell_element(P, S, e, dtv[0], dtv[1]);
+}
 __global__ void k_gather(fexs::ShellArrays S) {
     int j = blockIdx.x * blockDim.x + threadIdx.x;
     if (j < S.nb) fexs::gather_node(S, j);
@@ -36,6 +40,17 @@ struct ShellBlock : fexs::ShellBlockBase {
         if (gn > 0) k_gather<<<gn, block_n, 0, stream>>>(S);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
+    // forces with dtv = [dt, alpha] in device memory (device-time mode, CUDA graphs)
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor w, torch::Tensor fint,
+                    torch::Tensor mint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_shell: dtv");
+        fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
+        k_shell_dev<<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
+        if (gn > 0) k_gather<<<gn, block_n, 0, stream>>>(S);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
     void dt(torch::Tensor X0, torch::Tensor u) {
         fexs::ShellArrays S = with_nodes(X0, u, u, u, X0, X0);
         auto stream = c10::cuda::getCurrentCUDAStream();
@@ -49,6 +64,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<ShellBlock>(m, "ShellBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &ShellBlock::forces)
+        .def("forces_dev", &ShellBlock::forces_dev)
         .def("dt", &ShellBlock::dt)
         .def_readwrite("block_e", &ShellBlock::block_e)
         .def_readwrite("block_n", &ShellBlock::block_n);

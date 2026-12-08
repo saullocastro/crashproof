@@ -13,6 +13,7 @@
 //   forces(X0, u, v, mass, f, stifn, dt, alpha, dtK)
 //                                              narrow phase and pair forces of every pass,
 //                                              then the gather into f (nn, 3), stifn (nn,)
+//   forces_dev(X0, u, v, mass, f, stifn, dtv)  the same with dtv = [dt, alpha, dtK] in a tensor
 // Each secondary entity writes only its own history and output rows and each node sums in a
 // fixed order, so the result does not depend on the thread count.
 // =======================================================================================
@@ -48,6 +49,12 @@ struct Type25Kernels : fexc::T25Base {
 #pragma omp parallel for schedule(static)
         for (int n = 0; n < G.nn; n++) fexc::t25_gather(G, ps, N, n);
     }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
+                    torch::Tensor stifn, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 3 && dtv.is_contiguous(), "fex_contact: dtv");
+        const double* d = dtv.data_ptr<double>();
+        forces(X0, u, v, mass, f, stifn, d[0], d[1], d[2]);
+    }
 };
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
@@ -57,5 +64,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
         .def("broad", &Type25Kernels::broad)
-        .def("forces", &Type25Kernels::forces);
+        .def("forces", &Type25Kernels::forces)
+        .def("forces_dev", &Type25Kernels::forces_dev);
 }

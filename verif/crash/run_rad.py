@@ -158,7 +158,8 @@ class THWriter:
         self.getters = []           # (ncol, function() -> list of floats, lagged)
         self.skipped = []
         # rigid-body nodes, impulses
-        self.rb_imp = {rid: [np.zeros(3), np.zeros(3)] for rid in info.rbodies}
+        self.rb_imp = {rid: [torch.zeros(3, dtype=s.dtype, device=s.dev), torch.zeros(3, dtype=s.dtype, device=s.dev)]
+                       for rid in info.rbodies}
         self.slave_rb = {int(n): rb for rb in info.rbodies.values() for n in rb.slaves}
         self.masters = {rb.master for rb in info.rbodies.values()}
         self.imp_rf = torch.zeros_like(s.u)
@@ -422,10 +423,10 @@ class THWriter:
         r"""Update the impulses of the reactions and rigid bodies (call after every increment)"""
         self.imp_rf += dt * (self.s.rf + self.s.fext)
         self.imp_rm += dt * (self.s.rm + self.s.mext)
-        for rid, (F, M) in self.rb_imp.items():
+        for rid, (F, M) in self.rb_imp.items():       # on the device: no synchronisation
             rb = self.info.rbodies[rid]
-            F += dt * rb.F.detach().cpu().numpy()
-            M += dt * rb.Mc.detach().cpu().numpy()
+            F += dt * rb.F.detach()
+            M += dt * rb.Mc.detach()
 
     def row(self):
         r"""Values of the current state: (row, lagged column positions)"""
@@ -458,6 +459,32 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
     if t_end is not None:
         model.T = min(model.T, t_end)
     tw = time.time()
+    if getattr(s, 'device_time', False):
+        # device-time mode: the time is read once per output row (and by the solver's own
+        # checks); the impulses accumulate on the device every increment
+        state = dict(pending=pending)
+
+        def each(s_):
+            w.after_step(s_.__dict__['_dtp'])
+            for pos, n, fn in state['pending']:
+                rows[-1][pos:pos + n] = fn()
+            state['pending'] = []
+            if progress and s_.inc % progress == 0:
+                print('inc %d t %.5g dt %.4g  %.2f ms/inc  KE %.6g IE %.6g'
+                      % (s_.inc, s_.t, s_.dt_prev, 1e3 * (time.time() - tw) / s_.inc, s_.E['ALLKE'],
+                         s_.E['ALLIE']), flush=True)
+        while s.t < model.T * (1 - 1e-12):
+            n0 = s.inc
+            s.run(T=min(nxt, model.T), every=1, callback=each)
+            if s.inc == n0:                      # t just below the output time (run's tolerance)
+                s.step()
+                each(s)
+            if s.t >= nxt:
+                r, state['pending'] = w.row()
+                rows.append(r)
+                while nxt <= s.t:
+                    nxt += dth
+        pending = state['pending']
     while s.t < model.T * (1 - 1e-12):
         s.step()
         if progress and s.inc % progress == 0:
@@ -597,7 +624,7 @@ def main(argv=None):
     ap.add_argument('--t-end', type=float, default=None, help='stop at this time (deck units)')
     ap.add_argument('--progress', type=int, default=0, help='print every N increments')
     ap.add_argument('--fused', default='none', choices=('none', 'shells', 'full'),
-                    help='compiled shell blocks (shells) and also TYPE25 contacts (full)')
+                    help='compiled shell blocks (shells) and also TYPE25 contacts and rigid bodies (full)')
     ap.add_argument('--dt', default='radioss', choices=('radioss', 'element'),
                     help='element: without the nodal time step of OpenRadioss with contact interfaces')
     ap.add_argument('--converged', action='store_true',
@@ -619,7 +646,9 @@ def main(argv=None):
             print('fused shell blocks:', fuse_model(model))
         if a.fused == 'full':
             from fextorch.explicit.fused_contact import fuse_contacts
+            from fextorch.explicit.fused_rigid import fuse_rigid
             print('fused contacts:', fuse_contacts(model))
+            print('fused rigid bodies:', fuse_rigid(model))
     out = a.out
     if out is None:
         base = os.fspath(a.starter)

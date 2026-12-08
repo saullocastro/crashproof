@@ -24,6 +24,11 @@ shell blocks and compiled TYPE25 contacts, :func:`fextorch.explicit.fused_contac
 ``time``     time per increment of the runs of ``--which`` (``both``: torch and fused, ``all``:
              torch, fused and full; ``--n`` increments after ``--warm``
              warm-up increments), no synchronisation inside the step.
+``save``     run ``--n`` increments of the ``--kind`` run and write u, v, w, sig at the checkpoints,
+             the energies and the time increments of every increment to ``--out`` (npz): the
+             reference of a code version; ``ref`` runs the same and compares with ``--ref``.
+``syncs``    host synchronisations of ``--n`` increments of the ``--kind`` run after ``--warm``
+             (CUDA, ``torch.cuda.set_sync_debug_mode``), counted by source line.
 ``profile``  per-component time of the ``--kind`` run (``--fused``: fused): each block's
              ``forces``, each contact's ``forces``, the rigid bodies, the walls, ``next_dt``,
              the kinetic energy and the rest of ``CrashSolver.step``; the device is
@@ -49,12 +54,16 @@ from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
 from fextorch.explicit.solver import CrashSolver  # noqa: E402
 from fextorch.explicit.fused_shell import fuse_model  # noqa: E402
 from fextorch.explicit.fused_contact import fuse_contacts  # noqa: E402
+from fextorch.explicit.fused_rigid import fuse_rigid  # noqa: E402
 
 DATA = os.path.join(ROOT, 'tests', 'data', 'radioss')
 
 
 V0 = 0.
 EPS_MAX = 0.
+FUSE_RIGID = True       # 'full' runs: compiled rigid bodies too (--no-fuse-rigid: as before)
+DEVICE_TIME = None      # CrashSolver(device_time=...)
+GRAPH = None            # CrashSolver(cuda_graph=...)
 CHECK = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000)
 
 
@@ -81,8 +90,11 @@ def make(starter, engine, fused, device):
     nf = fuse_model(m) if fused else 0
     if fused == 'full':
         nf += fuse_contacts(m)
+        if FUSE_RIGID:
+            fuse_rigid(m)
     t0 = time.time()
-    s = CrashSolver(m, device=device)
+    s = CrashSolver(m, device=device, device_time=DEVICE_TIME,
+                    cuda_graph=GRAPH if (DEVICE_TIME is not False and device == 'cuda') else False)
     return m, s, nf, time.time() - t0
 
 
@@ -156,10 +168,87 @@ def timing(a):
             s.step()
         sync(a.device)
         dt = time.time() - t0
+        g = s.__dict__.get('_graph')
+        print('  device_time %s, cuda_graph %s%s' % (getattr(s, 'device_time', None), getattr(s, 'cuda_graph', None),
+              ', captures %d replays %d' % (g.captures, g.replays) if g is not None else ''))
         print('%s: %d elements, %d increments, %.3f ms per increment (setup %.1f s), t = %.5g, dt = %.4g, '
               'ALLIE %.6g ALLKE %.6g ALLCT %.6g'
               % ({False: 'torch', True: 'fused', 'full': 'full'}[fused], sum(b.ne for b in m.blocks), a.n, 1e3 * dt / a.n, tset,
                  s.t, s.dt, s.E['ALLIE'], s.E['ALLKE'], s.E['ALLCT']), flush=True)
+
+
+def _record(a):
+    kind = {'torch': False, 'fused': True, 'full': 'full'}[a.kind or 'full']
+    m, s, nf, _ = make(a.starter, a.engine, kind, a.device)
+    E, DT, R = [], [], {}
+    for k in range(a.n):
+        s.step()
+        if k + 1 in CHECK:
+            R['u%d' % (k + 1)] = s.u.double().cpu().numpy()
+            R['v%d' % (k + 1)] = s.v.double().cpu().numpy()
+            R['w%d' % (k + 1)] = s.w.double().cpu().numpy()
+            R['sig%d' % (k + 1)] = torch.cat([b.sig.reshape(-1) for b in m.blocks]).double().cpu().numpy()
+        E.append([s.E[k] for k in ('ALLIE', 'ALLHG', 'ALLKE', 'ALLWK', 'ALLCT')])
+        DT.append(s.dt)
+    R['E'], R['DT'] = np.array(E), np.array(DT)
+    R['rigid'] = np.array([np.concatenate([np.asarray(r.R.cpu()).ravel(), np.asarray(r.w.cpu()).ravel(),
+                                           [r.kinetic_energy()]]) for r in m.rigid])
+    return R
+
+
+def save(a):
+    R = _record(a)
+    np.savez_compressed(a.out, **R)
+    print('saved', a.out, 'increments', a.n, 't', R['DT'].sum())
+
+
+def ref(a):
+    R = _record(a)
+    Q = np.load(a.ref)
+    r = lambda x, y: float(np.abs(x - y).max() / max(np.abs(y).max(), 1e-300))
+    print('run against reference %s' % a.ref)
+    for k in CHECK:
+        if 'u%d' % k in R and 'u%d' % k in Q:
+            print('  increment %5d: u %.2e  v %.2e  w %.2e  sig %.2e' % (
+                k, r(R['u%d' % k], Q['u%d' % k]), r(R['v%d' % k], Q['v%d' % k]), r(R['w%d' % k], Q['w%d' % k]),
+                r(R['sig%d' % k], Q['sig%d' % k])))
+    n = min(len(R['E']), len(Q['E']))
+    for j, nm in enumerate(('ALLIE', 'ALLHG', 'ALLKE', 'ALLWK', 'ALLCT')):
+        sc = max(np.abs(Q['E'][:n, j]).max(), 1e-300)
+        print('  %s %.2e (max %.4g)' % (nm, np.abs(R['E'][:n, j] - Q['E'][:n, j]).max() / sc, sc))
+    print('  dt %.2e' % (np.abs(R['DT'][:n] - Q['DT'][:n]).max() / Q['DT'][:n].max()))
+    print('  rigid (R, w, ke) %.2e' % r(R['rigid'], Q['rigid']))
+
+
+def syncs(a):
+    import traceback
+    kind = {'torch': False, 'fused': True, 'full': 'full'}[a.kind or 'full']
+    m, s, nf, _ = make(a.starter, a.engine, kind, a.device)
+    for _ in range(a.warm):
+        s.step()
+    sync(a.device)
+    cnt = defaultdict(int)
+    old = warnings.showwarning
+
+    def show(message, category, filename, lineno, file=None, line=None):
+        if 'synchroniz' not in str(message):
+            return old(message, category, filename, lineno, file, line)
+        st = [f for f in traceback.extract_stack()[:-1] if 'fextorch' in f.filename and 'check_tube' not in f.filename]
+        key = ' <- '.join('%s:%d %s' % (os.path.basename(f.filename), f.lineno, f.name) for f in st[::-1][:3])
+        cnt[key] += 1
+    warnings.showwarning = show
+    with warnings.catch_warnings():
+        warnings.simplefilter('always')
+        warnings.showwarning = show
+        torch.cuda.set_sync_debug_mode('warn')
+        for _ in range(a.n):
+            s.step()
+        torch.cuda.set_sync_debug_mode(0)
+    warnings.showwarning = old
+    tot = sum(cnt.values())
+    print('%d synchronisations in %d increments (%.1f per increment)' % (tot, a.n, tot / a.n))
+    for k in sorted(cnt, key=lambda k: -cnt[k]):
+        print('  %7.2f /inc  %s' % (cnt[k] / a.n, k))
 
 
 def profile(a):
@@ -190,6 +279,18 @@ def profile(a):
                    '_kernels', '_reduce', '_assemble_fused'):
             if hasattr(c, nm):
                 wrap(c, nm, '  contact %s' % nm)
+    for b in m.blocks:
+        if hasattr(b, 'forces_dev'):
+            wrap(b, 'forces_dev', 'block forces (%s)' % type(b).__name__)
+    for c in m.contacts:
+        if hasattr(c, 'post_dev'):
+            wrap(c, 'pre_dev', 'contact pre_dev (rebuild test)')
+            wrap(c, 'post_dev', 'contact forces (%s)' % type(c).__name__)
+            wrap(c, 'rebuild_dev', '  contact rebuild_dev')
+    if getattr(s, 'device_time', False):
+        wrap(s, '_next_dt_dev', 'next_dt (all)')
+        wrap(s, '_check_point', 'device-time check point')
+        wrap(s, '_flags_wait', 'rebuild flags wait')
     for r in m.rigid:
         wrap(r, 'update_velocity', 'rigid update_velocity')
         wrap(r, 'update_acceleration', 'rigid update_acceleration')
@@ -231,7 +332,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('starter', nargs='?', default=os.path.join(DATA, 'tube_reduced_0000.rad'))
     ap.add_argument('engine', nargs='?', default=os.path.join(DATA, 'tube_reduced_0001.rad'))
-    ap.add_argument('--mode', default='compare', choices=('compare', 'time', 'profile'))
+    ap.add_argument('--mode', default='compare', choices=('compare', 'time', 'profile', 'save', 'ref', 'syncs'))
+    ap.add_argument('--out', default='tube_ref.npz', help='save: output file')
+    ap.add_argument('--ref', default='tube_ref.npz', help='ref: reference file')
     ap.add_argument('--n', type=int, default=300)
     ap.add_argument('--warm', type=int, default=20)
     ap.add_argument('--device', default='cpu')
@@ -242,12 +345,18 @@ def main(argv=None):
     ap.add_argument('--threads', type=int, default=1)
     ap.add_argument('--v0', type=float, default=0., help='random initial velocities of the shell nodes')
     ap.add_argument('--eps-max', type=float, default=0., help='failure plastic strain of all shells')
+    ap.add_argument('--no-fuse-rigid', action='store_true', help="'full' runs keep the torch rigid bodies")
+    ap.add_argument('--device-time', default='auto', choices=('auto', 'on', 'off'))
+    ap.add_argument('--graph', default='auto', choices=('auto', 'on', 'off'), help='CUDA graphs of the increment')
     a = ap.parse_args(argv)
-    global V0, EPS_MAX
+    global V0, EPS_MAX, FUSE_RIGID, DEVICE_TIME, GRAPH
     V0, EPS_MAX = a.v0, a.eps_max
+    FUSE_RIGID = not a.no_fuse_rigid
+    DEVICE_TIME = {'auto': None, 'on': True, 'off': False}[a.device_time]
+    GRAPH = {'auto': None, 'on': True, 'off': False}[a.graph]
     torch.set_num_threads(a.threads)
     print('device', a.device, torch.cuda.get_device_name() if a.device == 'cuda' else '', flush=True)
-    dict(compare=compare, time=timing, profile=profile)[a.mode](a)
+    dict(compare=compare, time=timing, profile=profile, save=save, ref=ref, syncs=syncs)[a.mode](a)
 
 
 if __name__ == '__main__':

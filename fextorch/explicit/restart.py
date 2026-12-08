@@ -190,6 +190,9 @@ def load_restart(solver, path, extra=None, strict=True):
             if strict:
                 raise ValueError('restart entry %s: %s' % (_fmt(key), e)) from e
             missing.append(_fmt(key))
+    g = solver.__dict__.get('_graph')
+    if g is not None:
+        g.reset()                               # CUDA graphs of the old tensors
     return {'t': d['t'], 'inc': d['inc'], 'meta': d['meta'], 'missing': missing}
 
 

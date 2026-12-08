@@ -305,7 +305,16 @@ class FusedType25(Type25):
         for p in self.passes:
             self._broad_fused(p, x, X0, u)
         self._build_gather()
-        self.u_build = solver.u.clone()
+        ub = self.__dict__.get('u_build')
+        if isinstance(ub, torch.Tensor) and ub.shape == solver.u.shape and ub.device == solver.u.device:
+            ub.copy_(solver.u)                  # in place: fixed address for CUDA graphs
+        else:
+            self.u_build = solver.u.clone()
+        mt = self.__dict__.get('_margin_t')
+        if isinstance(mt, torch.Tensor):
+            mt.fill_(self.margin)
+        else:
+            self._margin_t = torch.tensor(self.margin, dtype=self.dtype, device=self.dev)
         self.inc_build = self.inc
 
     def _broad_fused(self, p, x, X0, u):
@@ -313,7 +322,7 @@ class FusedType25(Type25):
         nsec, nm = len(p.sec), len(p.main)
         if nsec == 0 or nm == 0:
             cnt = torch.zeros(nsec, dtype=torch.int32, device=dev)
-            cj = torch.zeros(0, dtype=torch.int32, device=dev)
+            cj = self._buf(p, 'cj', 0)
             self._set_cand(p, cnt, cj)
             return
         xm = x[p.main]
@@ -350,22 +359,42 @@ class FusedType25(Type25):
         cnt = torch.zeros(nsec, dtype=torch.int32, device=dev)
         none = torch.zeros(0, dtype=torch.int32, device=dev)
         self._kz.broad(p._kidx, 0, X0, u, skeys, sidx, lidx, cnt, none, none, lo_l, h, dims, self.margin, SLACK)
-        cptr = torch.zeros(nsec + 1, dtype=torch.int32, device=dev)
+        cptr = self._buf(p, 'cptr', nsec + 1)
+        cptr[0] = 0
         cptr[1:] = torch.cumsum(cnt, 0)
         total = int(cptr[-1])
-        cj = torch.zeros(total, dtype=torch.int32, device=dev)
+        cj = self._buf(p, 'cj', total)
+        cj.zero_()
         if total:
             self._kz.broad(p._kidx, 1, X0, u, skeys, sidx, lidx, none, cptr, cj, lo_l, h, dims, self.margin,
                            SLACK)
         self._set_cand(p, cnt, cj, cptr)
 
+    def _buf(self, p, name, n):
+        r"""View ``[:n]`` of a persistent int32 buffer of pass ``p`` (grown by half when too small;
+        a reallocation increments :attr:`buf_gen`, which invalidates CUDA graphs of the solver)"""
+        bufs = p.__dict__.setdefault('_bufs', {})
+        b = bufs.get(name)
+        if b is None or b.numel() < max(n, 1):
+            cap = max(n, 1) if b is None else max(n, int(1.5 * b.numel()) + 1)
+            if name in ('cj', 'ci'):
+                cap = max(cap, 1024)
+            b = torch.zeros(cap, dtype=torch.int32, device=self.dev)
+            bufs[name] = b
+            self.buf_gen = getattr(self, 'buf_gen', 0) + 1
+        return b[:n]
+
     def _set_cand(self, p, cnt, cj, cptr=None):
         nsec = len(p.sec)
         if cptr is None:
-            cptr = torch.zeros(nsec + 1, dtype=torch.int32, device=self.dev)
-        ci = torch.repeat_interleave(torch.arange(nsec, dtype=torch.int32, device=self.dev), cnt.long(),
-                                     output_size=len(cj)).to(torch.int32).contiguous()
-        self._kz.set_candidates(p._kidx, cptr.contiguous(), cj.contiguous(), ci)
+            cptr = self._buf(p, 'cptr', nsec + 1)
+            cptr.zero_()
+        ci = self._buf(p, 'ci', len(cj))
+        ci.copy_(torch.repeat_interleave(torch.arange(nsec, dtype=torch.int32, device=self.dev), cnt.long(),
+                                         output_size=len(cj)))
+        # the whole buffers, never empty: the kernel pointers stay the same from one rebuild to
+        # the next (also when the count goes from zero to non-zero) unless a buffer is reallocated
+        self._kz.set_candidates(p._kidx, cptr.contiguous(), p._bufs['cj'], p._bufs['ci'])
         p._cand32 = (cptr, cj, ci)
         p.cand = (ci.long(), cj.long())
 
@@ -400,11 +429,16 @@ class FusedType25(Type25):
         node = torch.cat(nodes)
         comp = node * (8 * tot) + torch.cat(keys)
         order = torch.sort(comp, stable=True)[1]
-        nptr = torch.zeros(self.nn + 1, dtype=torch.int32, device=dev)
+        g = self.__dict__.setdefault('_gbufs', type('GatherBuffers', (), {})())
+        nptr = self._buf(g, 'nptr', self.nn + 1)
+        nptr[0] = 0
         nptr[1:] = torch.cumsum(torch.bincount(node, minlength=self.nn), 0)
-        self._gather = (nptr, torch.cat(ea)[order].to(torch.int32).contiguous(),
-                        torch.cat(eb)[order].to(torch.int32).contiguous())
-        self._kz.set_gather(*self._gather)
+        ea_ = self._buf(g, 'ea', len(order))
+        eb_ = self._buf(g, 'eb', len(order))
+        ea_.copy_(torch.cat(ea)[order])
+        eb_.copy_(torch.cat(eb)[order])
+        self._gather = (nptr, ea_, eb_)
+        self._kz.set_gather(nptr, g._bufs['ea'], g._bufs['eb'])     # whole buffers (see _set_cand)
 
     # --- increment ---
     def _zero_increment(self):
@@ -487,6 +521,76 @@ class FusedType25(Type25):
     def stable_dt(self):
         r"""Contact time-step estimate of the last increment (float; one synchronisation)"""
         return self.dt_contact
+
+    def stable_dt_t(self):
+        r"""Contact time-step estimate of the last increment (device scalar)"""
+        return self._dv('dt_contact')
+
+    def energy_t(self):
+        r"""Contact energy (device scalar)"""
+        return self._dv('energy')
+
+    def _alpha_t(self, dt):
+        r"""Friction filter coefficient (as :meth:`Type25._alpha`) for a device increment"""
+        if self.ifiltr == 0:
+            return torch.ones_like(dt)
+        if self.ifiltr == 1:
+            a = torch.full_like(dt, float(self.xfreq))
+        elif self.ifiltr == 2:
+            a = 2. * math.pi * dt / self.xfreq
+        else:
+            a = 2. * math.pi * self.xfreq * dt
+        return torch.clamp(torch.clamp(a, min=0.), max=1.)
+
+    def forces_dev(self, solver, dt):
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
+        solver, which requires the interface to be active over the whole run):
+        :meth:`pre_dev`, the rebuild when :meth:`need_rebuild_dev`, :meth:`post_dev`. The
+        rebuild test is the one host synchronisation; a rebuild adds a few."""
+        self.pre_dev(solver)
+        if self.need_rebuild_dev():
+            self.rebuild_dev(solver, dt)
+        self.post_dev(solver, dt)
+
+    def pre_dev(self, solver):
+        r"""First part of :meth:`forces_dev`: count the increment and evaluate the
+        displacement test of the rebuild on the device (``_rb_flag``, no synchronisation)"""
+        self.inc += 1
+        if len(self.nodes) and '_margin_t' in self.__dict__:
+            du = (solver.u[self.nodes] - self.u_build[self.nodes]).norm(dim=-1).max()
+            self._rb_flag = 2. * du > self._margin_t
+        else:
+            self._rb_flag = torch.zeros((), dtype=torch.bool, device=self.dev)
+
+    def need_rebuild_dev(self, flag=None):
+        r"""Rebuild test of :meth:`Type25._need_rebuild` (the schedule, then the displacement
+        flag of :meth:`pre_dev`, read from ``flag`` (a host bool) when given, else from the
+        device: one synchronisation)"""
+        if self.inc - self.inc_build >= self.rebuild_every:
+            return True
+        return bool(self._rb_flag) if flag is None else bool(flag)
+
+    def rebuild_dev(self, solver, dt):
+        r"""Candidate rebuild of the device-time mode (``dt`` a device scalar)"""
+        self._rebuild(solver, float(dt))
+
+    def post_dev(self, solver, dt):
+        r"""Second part of :meth:`forces_dev`: deletion switches, compiled kernels, sums
+        (no synchronisation)"""
+        self.fn_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
+        self.ft_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
+        self._zero_increment()
+        if self.idel:
+            self._update_deleted()
+        f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
+        self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
+        dtv = torch.stack([dt, self._alpha_t(dt), solver.__dict__['_dt']])
+        self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
+                            solver.mass.contiguous(), f, self.stifn, dtv)
+        self._reduce(dt)
+        self._assemble_fused(solver, f)
+        self.impulse_n = self.impulse_n + dt * self.fn_sum
+        self.impulse_t = self.impulse_t + dt * self.ft_sum
 
 
 def fuse_contacts(model, strict=False):

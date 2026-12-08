@@ -22,6 +22,10 @@ __global__ void k_secondary(fexc::T25Params P, fexc::PassArrays A, fexc::NodeArr
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < A.nsec) fexc::t25_secondary(P, A, N, i, dt, alpha, dtK);
 }
+__global__ void k_secondary_dev(fexc::T25Params P, fexc::PassArrays A, fexc::NodeArrays N, const double* dtv) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < A.nsec) fexc::t25_secondary(P, A, N, i, dtv[0], dtv[1], dtv[2]);
+}
 __global__ void k_gather(fexc::GatherArrays G, fexc::PassSet S, fexc::NodeArrays N) {
     int n = blockIdx.x * blockDim.x + threadIdx.x;
     if (n < G.nn) fexc::t25_gather(G, S.p, N, n);
@@ -57,6 +61,22 @@ struct Type25Kernels : fexc::T25Base {
         if (G.nn > 0) k_gather<<<(G.nn + block_n - 1) / block_n, block_n, 0, stream>>>(G, S, N);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
+    // forces with dtv = [dt, alpha, dtK] in device memory (device-time mode, CUDA graphs)
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
+                    torch::Tensor stifn, torch::Tensor dtv) {
+        check_ready();
+        TORCH_CHECK(dtv.numel() >= 3 && dtv.is_contiguous() && dtv.is_cuda(), "fex_contact: dtv");
+        fexc::NodeArrays N = nodes(X0, u, v, mass, f, stifn);
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        const double* d = dtv.data_ptr<double>();
+        for (int p = 0; p < npass; p++) {
+            const fexc::PassArrays& A = S.p[p];
+            if (A.nsec == 0) continue;
+            k_secondary_dev<<<(A.nsec + block_s - 1) / block_s, block_s, 0, stream>>>(P, A, N, d);
+        }
+        if (G.nn > 0) k_gather<<<(G.nn + block_n - 1) / block_n, block_n, 0, stream>>>(G, S, N);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
 };
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
@@ -67,6 +87,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_gather", &Type25Kernels::set_gather)
         .def("broad", &Type25Kernels::broad)
         .def("forces", &Type25Kernels::forces)
+        .def("forces_dev", &Type25Kernels::forces_dev)
         .def_readwrite("block_s", &Type25Kernels::block_s)
         .def_readwrite("block_n", &Type25Kernels::block_n);
 }
