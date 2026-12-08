@@ -43,6 +43,25 @@
 #define FEX_HD
 #endif
 
+// Storage and arithmetic types. The fp64 build uses double throughout. fextorch/fused.py
+// (_variant_sources) generates the reduced-precision builds from these files: every
+// `double` becomes `float` and every floating literal gets an f suffix, except on lines
+// marked FEX_KEEP (and between FEX_KEEP_BEGIN / FEX_KEEP_END); FEX_REDUCED is defined, and
+//   FEX_NODE_T  nodal state (X0, u, du, v, a, rf, fint, mass, pval, wk) and the arithmetic
+//               of the two node routines
+//   FEX_ACC_T   element state carried from increment to increment (stress, le, sdv, Tj)
+//               and the energy accumulators eie, evd
+// are set to float (precision 'fp32') or double (precision 'mixed': element arithmetic
+// in fp32, accumulated state in fp64). The FEX_REDUCED branches below take the element
+// coordinates relative to its first node, and do the ccf3d state accumulations (total
+// strain, work) in FEX_ACC_T; they are not compiled in the fp64 build.
+#ifndef FEX_NODE_T
+#define FEX_NODE_T double   // FEX_KEEP
+#endif
+#ifndef FEX_ACC_T
+#define FEX_ACC_T double    // FEX_KEEP
+#endif
+
 #ifdef FEX_HAVE_CCF3D
 #include "ccf3d.cuh"
 #endif
@@ -133,13 +152,13 @@ struct Mats {
 //   del_inv   1: the inversion rule is active
 struct Arrays {
     // nodes
-    const double* X0; double* u; double* du; double* v; double* a; double* rf; double* fint;
-    const double* mass; const double* pval; const uint8_t* presc; double* wk;
+    const FEX_NODE_T* X0; FEX_NODE_T* u; FEX_NODE_T* du; FEX_NODE_T* v; FEX_NODE_T* a; FEX_NODE_T* rf;
+    FEX_NODE_T* fint; const FEX_NODE_T* mass; const FEX_NODE_T* pval; const uint8_t* presc; FEX_NODE_T* wk;
     const int32_t* node_ptr; const int32_t* node_adj;
     // elements
     const int32_t* conn; const double* Q; const int32_t* emat; const double* rho_s; const double* cd;
-    double* stress; double* le; double* sdv; double* Tj; double* ener;
-    uint8_t* ipact; uint8_t* eact; double* fe; double* eie; double* evd;
+    FEX_ACC_T* stress; FEX_ACC_T* le; FEX_ACC_T* sdv; FEX_ACC_T* Tj; double* ener;
+    uint8_t* ipact; uint8_t* eact; double* fe; FEX_ACC_T* eie; FEX_ACC_T* evd;
     int ne, nn;
     double b1, b2;
     int del_any;
@@ -277,7 +296,7 @@ FEX_HD inline double gradients(const double* x, int g, double* dNdx) {
 //   sy times that. ORTHO: s1 = s0 + C de_eng (engineering shear 2 de_12, ...). CCF: the
 //   components are reordered to the ccf3d order 11, 22, 33, 12, 13, 23 with engineering
 //   shear, ccf3d_vumat is called and the stress is mapped back. An unknown type keeps s0.
-FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0, double* sv, double dt,
+FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0, FEX_ACC_T* sv, double dt,
                             double charlen, double* s1, double& ener) {
     if (M.type == ISO || M.type == J2) {
         double tr = de[0] + de[1] + de[2];
@@ -352,10 +371,10 @@ FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0
 //     prescribed dof  v(n+1/2) = (amp pval - u(n)) / dt, so that u(n+1) = amp pval
 //     u(n+1) = u(n) + dt v(n+1/2).
 //   In the first increment v(1/2) = v(0) + dt a(0) / 2.
-FEX_HD inline void node_predict(const Arrays& A, int n, double dt, double dtavg, double amp) {
+FEX_HD inline void node_predict(const Arrays& A, int n, FEX_NODE_T dt, FEX_NODE_T dtavg, FEX_NODE_T amp) {
     for (int i = 0; i < 3; i++) {
         int d = 3 * n + i;
-        double v = A.presc[d] ? (amp * A.pval[d] - A.u[d]) / dt : A.v[d] + dtavg * A.a[d];
+        FEX_NODE_T v = A.presc[d] ? (amp * A.pval[d] - A.u[d]) / dt : A.v[d] + dtavg * A.a[d];
         A.v[d] = v;
         A.du[d] = dt * v;
         A.u[d] += A.du[d];
@@ -379,14 +398,14 @@ FEX_HD inline void node_predict(const Arrays& A, int n, double dt, double dtavg,
 //     prescribed dof  a(n+1) = abar = ampdd pval,  rf = fint + m abar
 //   and the external work grows by the trapezoidal rule (rf(n) + rf(n+1)) / 2 . du; only
 //   prescribed dofs contribute, as there are no applied loads.
-FEX_HD inline void node_force(const Arrays& A, int n, double ampdd) {
-    double wk = 0.;
+FEX_HD inline void node_force(const Arrays& A, int n, FEX_NODE_T ampdd) {
+    FEX_NODE_T wk = 0.;
     for (int i = 0; i < 3; i++) {
         int d = 3 * n + i;
-        double f = 0.;
+        FEX_NODE_T f = 0.;
         for (int k = A.node_ptr[n]; k < A.node_ptr[n + 1]; k++) f += A.fe[A.node_adj[k] + i];
         A.fint[d] = f;
-        double acc, rf;
+        FEX_NODE_T acc, rf;
         if (A.presc[d]) {
             acc = ampdd * A.pval[d];
             rf = f + A.mass[n] * acc;
@@ -477,6 +496,21 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     const MatSlot& M = MS.m[A.emat[e]];
     // reference, current (n+1) and midpoint coordinates, displacement increments (8 x 3)
     double X[24], x[24], xm[24], dd[24];
+#ifdef FEX_REDUCED
+    // coordinates relative to the first node of the element, differences taken in FEX_NODE_T:
+    // the element arithmetic then resolves the element size, not the coupon size (all
+    // quantities below are invariant under a translation)
+    const int n0 = A.conn[8 * e];
+    for (int a = 0; a < 8; a++) {
+        int n = A.conn[8 * e + a];
+        for (int i = 0; i < 3; i++) {
+            X[3 * a + i] = A.X0[3 * n + i] - A.X0[3 * n0 + i];
+            dd[3 * a + i] = A.du[3 * n + i];
+            x[3 * a + i] = (A.X0[3 * n + i] - A.X0[3 * n0 + i]) + (A.u[3 * n + i] - A.u[3 * n0 + i]);
+            xm[3 * a + i] = x[3 * a + i] - 0.5 * dd[3 * a + i];
+        }
+    }
+#else
     for (int a = 0; a < 8; a++) {
         int n = A.conn[8 * e + a];
         for (int i = 0; i < 3; i++) {
@@ -486,6 +520,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
             xm[3 * a + i] = x[3 * a + i] - 0.5 * dd[3 * a + i];
         }
     }
+#endif
     // dNe, detE: current configuration (forces, frame); dNm, detM: midpoint (strain)
     double dNe[8 * 24], detE[8], dNm[24], detM[8];
     double VE = 0., VM = 0., trbar = 0.;
@@ -514,7 +549,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     double Lc = cbrt(fabs(VE));   // characteristic length of the material
     const double* Qe = A.Q + 9 * e;
     double T[8][9], em[8][6], sold[8][6];
-    double* st = A.stress + 48 * e;
+    FEX_ACC_T* st = A.stress + 48 * e;
     for (int g = 0; g < 8; g++) {
         // strain increment with the mean-dilatation trace correction
         double eps[9];
@@ -544,8 +579,14 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
             }
             inv3(Am, Ai);
             matmul3(Ai, Bm, dR);
-            double* Tj = A.Tj + 72 * e + 9 * g;
+            FEX_ACC_T* Tj = A.Tj + 72 * e + 9 * g;
+#ifdef FEX_REDUCED
+            double Tn[9];
+            for (int k = 0; k < 9; k++) Tn[k] = Tj[k];
+            matmul3(dR, Tn, Tg);
+#else
             matmul3(dR, Tj, Tg);
+#endif
             for (int k = 0; k < 9; k++) Tj[k] = Tg[k];
         }
         // em = T^T eps T
@@ -560,7 +601,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
         em[g][3] = m[1]; em[g][4] = m[5]; em[g][5] = m[2];
         double s1[6], en;
         for (int k = 0; k < 6; k++) sold[g][k] = st[6 * g + k];
-        double* sv = A.sdv + (size_t)NS * (8 * e + g);
+        FEX_ACC_T* sv = A.sdv + (size_t)NS * (8 * e + g);
         material(M, em[g], sold[g], sv, dt, Lc, s1, en);
         for (int k = 0; k < 6; k++) {
             st[6 * g + k] = s1[k];
@@ -605,7 +646,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     double f[24];
     for (int k = 0; k < 24; k++) f[k] = 0.;
     for (int g = 0; g < 8; g++) {
-        const double* s = st + 6 * g;
+        const FEX_ACC_T* s = st + 6 * g;
         double sm[9] = {s[0], s[3], s[5], s[3], s[1], s[4], s[5], s[4], s[2]};
         const double* Tg = T[g];
         double tmp[9], sg[9];
@@ -637,6 +678,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
 // Notes:
 //   With s = t/T in [0, 1]: a = s^3 (10 - 15 s + 6 s^2), a fifth-degree polynomial with zero
 //   first and second derivatives at both ends; a = 0 before and 1 after the ramp.
+// FEX_KEEP_BEGIN (host side, fp64 in every build)
 FEX_HD inline void smooth_step(double t, double T, double& amp, double& ampdd) {
     double s = t / T;
     if (s <= 0.) { amp = 0.; ampdd = 0.; return; }
@@ -644,5 +686,6 @@ FEX_HD inline void smooth_step(double t, double T, double& amp, double& ampdd) {
     amp = s * s * s * (10. - 15. * s + 6. * s * s);
     ampdd = (60. * s - 180. * s * s + 120. * s * s * s) / (T * T);
 }
+// FEX_KEEP_END
 
 }  // namespace fex

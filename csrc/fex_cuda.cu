@@ -18,7 +18,7 @@ __constant__ fex::Mats c_mats;   // material table, set by set_mats (cudaMemcpyT
 
 // k_predict: node_predict, one thread per node n = blockIdx.x * blockDim.x + threadIdx.x.
 // Arguments as node_predict.
-__global__ void k_predict(fex::Arrays A, double dt, double dtavg, double amp) {
+__global__ void k_predict(fex::Arrays A, FEX_NODE_T dt, FEX_NODE_T dtavg, FEX_NODE_T amp) {
     int n = blockIdx.x * blockDim.x + threadIdx.x;
     if (n < A.nn) fex::node_predict(A, n, dt, dtavg, amp);
 }
@@ -30,7 +30,7 @@ __global__ void k_element(fex::Arrays A, double dt) {
 }
 // k_force: node_force, one thread per node n (deterministic gather, no atomics).
 // Arguments as node_force.
-__global__ void k_force(fex::Arrays A, double ampdd) {
+__global__ void k_force(fex::Arrays A, FEX_NODE_T ampdd) {
     int n = blockIdx.x * blockDim.x + threadIdx.x;
     if (n < A.nn) fex::node_force(A, n, ampdd);
 }

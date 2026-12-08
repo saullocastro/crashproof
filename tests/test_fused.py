@@ -155,3 +155,38 @@ def test_deleted_state_frozen(runs):
         assert close(svr, svf)
     hr, hf = o['hist']
     assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']
+
+
+@pytest.mark.parametrize('precision', ['fp32', 'mixed'])
+def test_reduced_precision(precision):
+    r"""Opt-in reduced-precision builds (``precision='fp32'``, ``'mixed'``) on the block of
+    :func:`model`: after 300 increments (all ccf3d elements deleted) the same deletion flags
+    as the fp64 build, displacements within 1e-4 and stresses within 1e-3 of their maximum,
+    and the reaction and the energies ALLIE, ALLWK, ALLPD within 1e-3 relative along the
+    history. The fp64 attributes are refreshed from the reduced copies by sync()."""
+    from fextorch.fused import FusedSolver
+    f64, fr = FusedSolver(model()), FusedSolver(model(), precision=precision)
+    assert fr.u.dtype == torch.float64 and fr._tensors()[1].dtype == (torch.float32 if precision == 'fp32'
+                                                                    else torch.float64)
+    assert fr._tensors()[25].dtype == torch.float32
+    for _ in range(15):
+        f64.advance(20)
+        fr.advance(20)
+        h64, hr = f64.history(), fr.history()
+        assert abs(h64['RF_TOP'][0] - hr['RF_TOP'][0]) <= 1e-3 * max(abs(h64['RF_TOP'][0]), 1e-3)
+        for k in ('ALLIE', 'ALLWK', 'ALLPD'):
+            assert abs(h64[k] - hr[k]) <= 1e-3 * max(abs(h64[k]), 1e-6), k
+    assert torch.equal(f64.eact, fr.eact)
+    assert float((f64.u - fr.u).abs().max()) <= 1e-4 * float(f64.u.abs().max())
+    assert float((f64.stress - fr.stress).abs().max()) <= 1e-3 * float(f64.stress.abs().max())
+
+
+def test_reduced_sources():
+    r"""The generated fp32 sources: no ``double`` outside the FEX_KEEP lines, f-suffixed
+    literals, and literals below the fp32 range clamped."""
+    from fextorch.fused import _to_float_src
+    src = 'double a = 0.5 * b + 1e-300 - 2.;\ndouble t; // FEX_KEEP\nint k = 3; x1e5 = 1.0e6;'
+    out = _to_float_src(src).split('\n')
+    assert out[0] == 'float a = 0.5f * b + 1e-37f - 2.f;'
+    assert out[1] == 'double t; // FEX_KEEP'
+    assert out[2] == 'int k = 3; x1e5 = 1.0e6f;'

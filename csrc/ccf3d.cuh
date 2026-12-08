@@ -61,6 +61,10 @@
 #define FEX_HD
 #endif
 
+#ifndef FEX_ACC_T
+#define FEX_ACC_T double    // FEX_KEEP (state variable storage, see fex_core.h)
+#endif
+
 #define CCF3D_NGRID 182   // plane-search grid k = -1..180 (index k + 1)
 
 // Constants of one ccf3d material, built from PROPS by ccf3d_init.
@@ -497,6 +501,28 @@ FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
 //   flag SDV 31 = 0 once the fibre failure status SDV 24 >= 0.5 (else 1), as the Fortran
 //   VUMAT. The Fortran enerInternNew and enerInelasNew are not formed; the solver takes the
 //   dissipated energy density from SDV 19.
+#ifdef FEX_REDUCED
+// Reduced-precision builds (see fex_core.h): ccf3d_core works on a copy of the state in the
+// arithmetic type; the total strain (SDV 25-30) and the work (SDV 18, 19) are accumulated in
+// FEX_ACC_T from the increments, as their increments are far below the resolution of fp32.
+FEX_HD inline void ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
+                               FEX_ACC_T sv[31], double dt, double charlen, double s1[6])
+{
+    double svl[31], e0[6];
+    for (int i = 0; i < 31; ++i) svl[i] = sv[i];
+    for (int i = 0; i < 6; ++i) e0[i] = svl[24 + i];
+    ccf3d_core(p, e0, de, s0, svl, dt, charlen, s1);
+    FEX_ACC_T w = sv[17];
+    for (int i = 0; i < 6; ++i) w = w + 0.5*(s0[i] + s1[i])*de[i];
+    double ue = 0.0;
+    for (int i = 0; i < 6; ++i) ue = ue + 0.5*s1[i]*(e0[i] + de[i]);
+    for (int i = 0; i < 24; ++i) sv[i] = svl[i];
+    sv[17] = w;
+    sv[18] = w - ue;
+    for (int i = 0; i < 6; ++i) sv[24 + i] = sv[24 + i] + de[i];
+    sv[30] = (svl[23] >= 0.5) ? 0.0 : 1.0;
+}
+#else
 FEX_HD inline void ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
                                double sv[31], double dt, double charlen, double s1[6])
 {
@@ -506,5 +532,6 @@ FEX_HD inline void ccf3d_vumat(const CCF3DProps& p, const double de[6], const do
     for (int i = 0; i < 6; ++i) sv[24 + i] = e0[i] + de[i];
     sv[30] = (sv[23] >= 0.5) ? 0.0 : 1.0;
 }
+#endif
 
 #endif

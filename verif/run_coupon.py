@@ -101,6 +101,8 @@ def main():
     ap.add_argument('--max-time', type=float, default=None, help='stop at this step time (testing)')
     ap.add_argument('--fused', action='store_true', help='fused compiled increment (csrc), many increments per call')
     ap.add_argument('--block-e', type=int, default=64)
+    ap.add_argument('--precision', default='fp64', choices=['fp64', 'fp32', 'mixed'],
+                    help='fused: arithmetic of the extension (fextorch.fused; fp64 is the verified one)')
     ap.add_argument('--ckpt', action='store_true', help='fused: checkpoint the state at every frame (last two kept)')
     ap.add_argument('--stop-nan', action='store_true', help='stop at the first non-finite displacement')
     ap.add_argument('--own-materials', type=int, default=1, help='batch: each deck keeps its own materials (1)')
@@ -123,7 +125,8 @@ def main():
     M = models[0] if len(models) == 1 else concat_models(models, own_materials=bool(a.own_materials))
     ranges = [(0, len(models[0].conn))] if len(models) == 1 else list(zip(M.offsets[:-1], M.offsets[1:]))
     t0 = time.time()
-    s = FusedSolver(M, device=a.device, block_e=a.block_e) if a.fused else Solver(M, device=a.device)
+    s = (FusedSolver(M, device=a.device, block_e=a.block_e, precision=a.precision) if a.fused
+         else Solver(M, device=a.device))
     iscf = np.zeros(s.ne, dtype=bool)
     for g in s.groups:
         if type(g['mat']).__name__ == 'CCF3D':
@@ -231,7 +234,7 @@ def main():
     nan_stop = False
     while s.t < T * (1 - 1e-12):
         run_until(min(nh * th, nf * tf, T))
-        if a.stop_nan and not bool(torch.isfinite(s.u).all()):
+        if a.stop_nan and not bool(torch.isfinite(s._tensors()[1] if a.fused else s.u).all()):
             bad = (~torch.isfinite(s.stress)).flatten(1).any(1).nonzero().flatten().cpu().numpy()
             print('NON-FINITE at t %.6e inc %d: %d elements with non-finite stress, first %s'
                   % (s.t, s.inc, len(bad), bad[:20]), flush=True)
@@ -259,6 +262,7 @@ def main():
     if a.device.startswith('cuda'):
         torch.cuda.synchronize()
     wall = time.time() - tw
+    peak_mb = torch.cuda.max_memory_allocated() / 2**20 if a.device.startswith('cuda') else None
     for k, nm in enumerate(names):
         H = np.array(hist[k])
         np.savetxt(os.path.join(a.out_dir, nm + '_fd.csv'), H, delimiter=',', comments='', fmt='%.8g',
@@ -273,11 +277,13 @@ def main():
                             **{key: np.array([f[key] for f in fr]) for key in fr[0]})
         json.dump(dict(deck=os.path.abspath(a.decks[k]), device=a.device, batch=len(models), ne=int(s.ne), inc=s.inc,
                        dt=s.dt, wall_s=wall, setup_s=setup, ms_per_inc=1e3 * wall / max(1, s.inc), del_mode=a.del_mode, fused=a.fused, nan_stop=nan_stop,
+                       precision=a.precision if a.fused else 'fp64',
                        mass_change_pct=100 * (s.mass_total / s.mass_unscaled_total - 1),
                        n_frames=len(ftimes[k]), n_extra_frames=ev['n_extra'][k], energies='per coupon' if a.fused else 'per batch',
                        own_materials=bool(a.own_materials), argv=sys.argv[1:],
                        ms_npz=a.ms_npz[k] if a.ms_npz else None,
-                       gpu=torch.cuda.get_device_name() if a.device.startswith('cuda') else None),
+                       gpu=torch.cuda.get_device_name() if a.device.startswith('cuda') else None,
+                       peak_mem_mb=peak_mb),
                   open(os.path.join(a.out_dir, nm + '_run.json'), 'w'), indent=1)
     print('done: %d increments, wall %.1f s (%.3f ms per increment), batch %d'
           % (s.inc, wall, 1e3 * wall / max(1, s.inc), len(models)))
