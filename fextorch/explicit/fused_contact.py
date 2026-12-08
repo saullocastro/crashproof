@@ -336,15 +336,18 @@ class FusedType25(Type25):
             slo, shi = xs.amin(1), xs.amax(1)
             sc, se = 0.5 * (slo + shi), (0.5 * (shi - slo)).amax(1)
         R = p._rmax + self.margin
-        thr = LARGE * float(me.median())
-        large = me > thr if thr > 0 else torch.zeros(nm, dtype=torch.bool, device=dev)
+        thr = LARGE * me.median()
+        large = (me > thr) & (thr > 0)
         small = ~large
-        emax = float(me[small].max()) if bool(small.any()) else 0.
         lo = torch.minimum(mc.amin(0), sc.amin(0))
         hi = torch.maximum(mc.amax(0), sc.amax(0))
-        lo_l, hi_l = lo.tolist(), hi.tolist()
+        # the scalars of the grid in one transfer (one synchronisation)
+        sv = torch.cat([torch.where(small, me, torch.full_like(me, -math.inf)).max()[None],
+                        small.any()[None].to(me.dtype), se.max()[None], lo, hi]).tolist()
+        emax = sv[0] if sv[1] else 0.
+        lo_l, hi_l = sv[3:6], sv[6:9]
         span = max(b - a for a, b in zip(lo_l, hi_l))
-        h = (emax + float(se.max()) + R) * (1. + 1e-6)
+        h = (emax + sv[2] + R) * (1. + 1e-6)
         h = max(h, span / 2. ** 20, 1e-300)
         dims = [int(math.floor((b - a) / h)) + 1 for a, b in zip(lo_l, hi_l)]
         ism = torch.nonzero(small).reshape(-1)

@@ -29,6 +29,10 @@ shell blocks and compiled TYPE25 contacts, :func:`fextorch.explicit.fused_contac
              reference of a code version; ``ref`` runs the same and compares with ``--ref``.
 ``syncs``    host synchronisations of ``--n`` increments of the ``--kind`` run after ``--warm``
              (CUDA, ``torch.cuda.set_sync_debug_mode``), counted by source line.
+``host``     host time to queue one increment while the GPU is held busy (``torch.cuda._sleep``):
+             eager device-time phases against the three CUDA graph replays (``--n`` samples
+             after ``--warm`` increments; the rebuild test is skipped in the samples, whose
+             results are not used).
 ``profile``  per-component time of the ``--kind`` run (``--fused``: fused): each block's
              ``forces``, each contact's ``forces``, the rigid bodies, the walls, ``next_dt``,
              the kinetic energy and the rest of ``CrashSolver.step``; the device is
@@ -251,6 +255,44 @@ def syncs(a):
         print('  %7.2f /inc  %s' % (cnt[k] / a.n, k))
 
 
+def host(a):
+    from fextorch.explicit.step_graph import StepGraph
+    m, s, nf, _ = make(a.starter, a.engine, 'full', a.device)
+    for _ in range(a.warm):
+        s.step()
+    torch.cuda.synchronize()
+    nc = len(m.contacts)
+
+    def eager():
+        s._dev_dt(True)
+        s._dev_a1()
+        s._dev_a2()
+        s._dev_b()
+
+    g = StepGraph(s)
+    s._graph = g
+    s._free = 10 ** 9
+    s.step()                                     # probe
+    s.step()                                     # capture
+    torch.cuda.synchronize()
+
+    def graphs():
+        gs = g.graphs
+        gs['a1'].replay()
+        gs['a2'].replay()
+        gs['b'].replay()
+    for name, fn in (('eager phases', eager), ('graph replays', graphs)):
+        ts = []
+        for k in range(a.n):
+            torch.cuda._sleep(int(5e8))
+            t0 = time.perf_counter()
+            fn()
+            ts.append(time.perf_counter() - t0)
+            torch.cuda.synchronize()
+        print('%s: host time to queue an increment %.3f ms (median of %d; min %.3f)'
+              % (name, 1e3 * float(np.median(ts)), a.n, 1e3 * min(ts)), flush=True)
+
+
 def profile(a):
     kind = {'torch': False, 'fused': True, 'full': 'full'}[a.kind or ('fused' if a.fused else 'torch')]
     m, s, nf, _ = make(a.starter, a.engine, kind, a.device)
@@ -332,7 +374,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('starter', nargs='?', default=os.path.join(DATA, 'tube_reduced_0000.rad'))
     ap.add_argument('engine', nargs='?', default=os.path.join(DATA, 'tube_reduced_0001.rad'))
-    ap.add_argument('--mode', default='compare', choices=('compare', 'time', 'profile', 'save', 'ref', 'syncs'))
+    ap.add_argument('--mode', default='compare', choices=('compare', 'time', 'profile', 'save', 'ref', 'syncs', 'host'))
     ap.add_argument('--out', default='tube_ref.npz', help='save: output file')
     ap.add_argument('--ref', default='tube_ref.npz', help='ref: reference file')
     ap.add_argument('--n', type=int, default=300)
@@ -356,7 +398,7 @@ def main(argv=None):
     GRAPH = {'auto': None, 'on': True, 'off': False}[a.graph]
     torch.set_num_threads(a.threads)
     print('device', a.device, torch.cuda.get_device_name() if a.device == 'cuda' else '', flush=True)
-    dict(compare=compare, time=timing, profile=profile, save=save, ref=ref, syncs=syncs)[a.mode](a)
+    dict(compare=compare, time=timing, profile=profile, save=save, ref=ref, syncs=syncs, host=host)[a.mode](a)
 
 
 if __name__ == '__main__':
