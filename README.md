@@ -173,3 +173,15 @@ The documentation has four levels:
   on the `gpu-a100` partition (full A100 80GB) or `gpu-a100-small` (MIG slices, 4 h limit, short
   queue). The login node has no GPU: with `TORCH_CUDA_ARCH_LIST=8.0` (set by default in
   `fextorch/fused.py`) the CUDA module built there is reused on the A100 nodes.
+
+## Acknowledgements
+
+The development and verification of this solver are part of the project "GPU explicit finite elements
+and graph-transformer surrogates for the compressive failure of 3D-printed continuous-fibre composites"
+(project number EINF-21871) of the research programme Computing Time on National Computer Facilities,
+which is (partly) financed by the Dutch Research Council (NWO). This work used the Dutch national
+e-infrastructure with the support of the SURF Cooperative using grant no. EINF-21871.
+
+Publications that use results computed on Snellius under this grant must include both sentences: the
+SURF sentence is the wording required in the grant letter; the NWO sentence follows NWO's standard
+formula.
