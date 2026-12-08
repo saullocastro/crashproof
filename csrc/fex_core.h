@@ -163,7 +163,20 @@ struct Arrays {
     double b1, b2;
     int del_any;
     const double* detJ0; double jdel; int del_inv;   // deletion of elements with an inverted point
+    // plane search of ccf3d in a separate pass (CUDA build, fex_cuda.cu advance; unused otherwise):
+    //   srch       (ne, 8, 9) slots, see ccf3d_core
+    //   srch_list  points 8 e + g to search in this increment (from the probe), srch_n their count
+    //   sdone      (ne, 8) stamp of the increment whose search result the slot holds
+    //   stamp      stamp of this increment (> 0)
+    //   plist_prv  elements whose plane bound failed in the previous increment (probed in this
+    //              one), pcnt_prv their count; plist_cur, pcnt_cur: the same, being collected
+    double* srch = nullptr; int32_t* srch_list = nullptr; int32_t* srch_n = nullptr;
+    int32_t* sdone = nullptr; int stamp = 0;
+    const int32_t* plist_prv = nullptr; const int32_t* pcnt_prv = nullptr;
+    int32_t* plist_cur = nullptr; int32_t* pcnt_cur = nullptr;
 };
+
+typedef double srch_t;   // element of Arrays::srch (float in the fp32 / mixed builds)
 
 // ---------------------------------------------------------------------------------------
 // shape_deriv: derivatives of the C3D8 shape function N_a at Gauss point g in the parent
@@ -296,17 +309,24 @@ FEX_HD inline double gradients(const double* x, int g, double* dNdx) {
 //   sy times that. ORTHO: s1 = s0 + C de_eng (engineering shear 2 de_12, ...). CCF: the
 //   components are reordered to the ccf3d order 11, 22, 33, 12, 13, 23 with engineering
 //   shear, ccf3d_vumat is called and the stress is mapped back. An unknown type keeps s0.
-FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0, FEX_ACC_T* sv, double dt,
-                            double charlen, double* s1, double& ener) {
-    if (M.type == ISO || M.type == J2) {
+//   MT >= 0 fixes the type at compile time (M.type must equal it; element<MT, GN>), -1 reads M.type.
+//   MODE, slot: plane-search mode of ccf3d (ccf3d_core, MODE 0, 1, 2; CCF only, other types
+//   ignore them).
+// Returns:
+//   MODE 1, 2 (CCF): whether the point's plane bound failed; false otherwise
+template <int MT = -1, int MODE = 0>
+FEX_HD inline bool material(const MatSlot& M, const double* de, const double* s0, FEX_ACC_T* sv, double dt,
+                            double charlen, double* s1, double& ener, double* slot = nullptr) {
+    const int type = MT >= 0 ? MT : M.type;
+    if (type == ISO || type == J2) {
         double tr = de[0] + de[1] + de[2];
         double st[6];
         for (int i = 0; i < 6; i++) st[i] = s0[i] + 2. * M.mu * de[i];
         for (int i = 0; i < 3; i++) st[i] += M.lam * tr;
-        if (M.type == ISO) {
+        if (type == ISO) {
             for (int i = 0; i < 6; i++) s1[i] = st[i];
             ener = 0.;
-            return;
+            return false;
         }
         double p = (st[0] + st[1] + st[2]) / 3.;
         double s[6];
@@ -323,9 +343,9 @@ FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0
         sv[0] += dep;
         sv[1] += M.sy * dep;
         ener = sv[1];
-        return;
+        return false;
     }
-    if (M.type == ORTHO) {
+    if (type == ORTHO) {
         double ee[6];
         for (int i = 0; i < 6; i++) ee[i] = de[i] * (i < 3 ? 1. : 2.);
         for (int i = 0; i < 6; i++) {
@@ -334,10 +354,10 @@ FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0
             s1[i] = acc;
         }
         ener = 0.;
-        return;
+        return false;
     }
 #ifdef FEX_HAVE_CCF3D
-    if (M.type == CCF) {
+    if (type == CCF) {
         // solver (VUMAT) order 11,22,33,12,23,31 tensor shear -> ccfcore 11,22,33,12,13,23 engineering
         const int MAP[6] = {0, 1, 2, 3, 5, 4};
         double dec[6], s0c[6], s1c[6];
@@ -345,14 +365,16 @@ FEX_HD inline void material(const MatSlot& M, const double* de, const double* s0
             dec[i] = de[MAP[i]] * (i < 3 ? 1. : 2.);
             s0c[i] = s0[MAP[i]];
         }
-        ccf3d_vumat(M.ccf, dec, s0c, sv, dt, charlen, s1c);
+        bool req = ccf3d_vumat<MODE>(M.ccf, dec, s0c, sv, dt, charlen, s1c, slot);
+        if (MODE == 1) return req;
         for (int i = 0; i < 6; i++) s1[MAP[i]] = s1c[i];
         ener = sv[18];
-        return;
+        return req;
     }
 #endif
     for (int i = 0; i < 6; i++) s1[i] = s0[i];
     ener = 0.;
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -399,11 +421,16 @@ FEX_HD inline void node_predict(const Arrays& A, int n, FEX_NODE_T dt, FEX_NODE_
 //   and the external work grows by the trapezoidal rule (rf(n) + rf(n+1)) / 2 . du; only
 //   prescribed dofs contribute, as there are no applied loads.
 FEX_HD inline void node_force(const Arrays& A, int n, FEX_NODE_T ampdd) {
+    // one pass over the node's entries for the three directions (each sum in the same order)
+    FEX_NODE_T fs[3] = {0., 0., 0.};
+    for (int k = A.node_ptr[n]; k < A.node_ptr[n + 1]; k++) {
+        const double* fk = A.fe + A.node_adj[k];
+        fs[0] += fk[0]; fs[1] += fk[1]; fs[2] += fk[2];
+    }
     FEX_NODE_T wk = 0.;
     for (int i = 0; i < 3; i++) {
         int d = 3 * n + i;
-        FEX_NODE_T f = 0.;
-        for (int k = A.node_ptr[n]; k < A.node_ptr[n + 1]; k++) f += A.fe[A.node_adj[k] + i];
+        FEX_NODE_T f = fs[i];
         A.fint[d] = f;
         FEX_NODE_T acc, rf;
         if (A.presc[d]) {
@@ -487,10 +514,22 @@ FEX_HD inline void node_force(const Arrays& A, int n, FEX_NODE_T ampdd) {
 //   J. von Neumann, R. D. Richtmyer, A method for the numerical calculation of
 //   hydrodynamic shocks, J. Appl. Phys. 21(3) (1950) 232-237, doi:10.1063/1.1699639
 //   (quadratic artificial viscosity).
+//   Template arguments: MT >= 0 and GN >= 0 fix the material type and frame of the element at
+//   compile time (the CUDA build launches one such kernel per material kind, fex_cuda.cu, so that
+//   each kind gets its own register allocation); -1 (default) reads them from the material slot.
+//   The arithmetic is the same either way.
+//   MODE (CUDA build, ccf3d with the plane search in a separate pass, fex_cuda.cu): 0 normal;
+//   1 probe: the kinematics and the plane bound of each point only; the points whose bound
+//   fails are appended to A.srch_list with their strain increment in A.srch, nothing else is
+//   written; 2: as 0, with the search result of a point taken from A.srch when its stamp
+//   A.sdone is this increment's (else searched here), and the element appended to
+//   A.plist_cur when the bound of any of its points failed.
+template <int MT = -1, int GN = -1, int MODE = 0>
 FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     double* fe = A.fe + 24 * e;
     if (!A.eact[e]) {
-        for (int k = 0; k < 24; k++) fe[k] = 0.;
+        if (MODE != 1)
+            for (int k = 0; k < 24; k++) fe[k] = 0.;
         return;
     }
     const MatSlot& M = MS.m[A.emat[e]];
@@ -522,13 +561,17 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     }
 #endif
     // dNe, detE: current configuration (forces, frame); dNm, detM: midpoint (strain)
-    double dNe[8 * 24], detE[8], dNm[24], detM[8];
+    // (dNe is recomputed where needed instead of being kept for the 8 points: less local memory)
+    double dNe[24], detE[8], dNm[24], detM[8];
     double VE = 0., VM = 0., trbar = 0.;
     double trg[8];
     double G[8][9];             // d du / d x_mid per point, row-major
+    double dNbE[24];            // element-mean gradient, accumulated over the points in order
+    for (int k = 0; k < 24; k++) dNbE[k] = 0.;
     for (int g = 0; g < 8; g++) {
-        detE[g] = gradients(x, g, dNe + 24 * g);
+        detE[g] = gradients(x, g, dNe);
         VE += detE[g];
+        for (int k = 0; k < 24; k++) dNbE[k] += dNe[k] * detE[g];
         detM[g] = gradients(xm, g, dNm);
         VM += detM[g];
         for (int k = 0; k < 9; k++) G[g][k] = 0.;
@@ -540,15 +583,12 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
     }
     trbar /= VM;
     // element-mean gradient bbar_a = b_a / VE (current configuration)
-    double dNbE[24];
-    for (int k = 0; k < 24; k++) {
-        double acc = 0.;
-        for (int g = 0; g < 8; g++) acc += dNe[24 * g + k] * detE[g];
-        dNbE[k] = acc / VE;
-    }
+    for (int k = 0; k < 24; k++) dNbE[k] /= VE;
     double Lc = cbrt(fabs(VE));   // characteristic length of the material
     const double* Qe = A.Q + 9 * e;
-    double T[8][9], em[8][6], sold[8][6];
+    double T[8][9];
+    double dWn[8], dWz[8];      // energy terms of each point with the new stress and with zero stress
+    bool anyreq = false;        // MODE 2: the plane bound of a point failed
     FEX_ACC_T* st = A.stress + 48 * e;
     for (int g = 0; g < 8; g++) {
         // strain increment with the mean-dilatation trace correction
@@ -558,12 +598,13 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
         double corr = (trbar - trg[g]) / 3.;
         eps[0] += corr; eps[4] += corr; eps[8] += corr;
         double* Tg = T[g];
-        if (M.gn) {
+        if (GN >= 0 ? GN : M.gn) {
             // F = dx/dX; Finv = dX/dx = sum_a X_a (x) dN_a/dx
             double Finv[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0}, F[9], R[9];
+            gradients(x, g, dNe);
             for (int a = 0; a < 8; a++)
                 for (int i = 0; i < 3; i++)
-                    for (int j = 0; j < 3; j++) Finv[3 * i + j] += X[3 * a + i] * dNe[24 * g + 3 * a + j];
+                    for (int j = 0; j < 3; j++) Finv[3 * i + j] += X[3 * a + i] * dNe[3 * a + j];
             inv3(Finv, F);
             polar_rotation(F, R);
             matmul3(R, Qe, Tg);
@@ -587,7 +628,8 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
 #else
             matmul3(dR, Tj, Tg);
 #endif
-            for (int k = 0; k < 9; k++) Tj[k] = Tg[k];
+            if (MODE != 1)
+                for (int k = 0; k < 9; k++) Tj[k] = Tg[k];
         }
         // em = T^T eps T
         double tmp[9], m[9];
@@ -597,19 +639,38 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++)
                 m[3 * i + j] = Tg[i] * tmp[j] + Tg[3 + i] * tmp[3 + j] + Tg[6 + i] * tmp[6 + j];
-        em[g][0] = m[0]; em[g][1] = m[4]; em[g][2] = m[8];
-        em[g][3] = m[1]; em[g][4] = m[5]; em[g][5] = m[2];
+        double em[6], sold[6];
+        em[0] = m[0]; em[1] = m[4]; em[2] = m[8];
+        em[3] = m[1]; em[4] = m[5]; em[5] = m[2];
         double s1[6], en;
-        for (int k = 0; k < 6; k++) sold[g][k] = st[6 * g + k];
+        for (int k = 0; k < 6; k++) sold[k] = st[6 * g + k];
         FEX_ACC_T* sv = A.sdv + (size_t)NS * (8 * e + g);
-        material(M, em[g], sold[g], sv, dt, Lc, s1, en);
-        for (int k = 0; k < 6; k++) {
-            st[6 * g + k] = s1[k];
-            A.le[48 * e + 6 * g + k] += em[g][k];
+        const int pt = 8 * e + g;
+        double* slot = (MODE == 1 || (MODE == 2 && A.sdone[pt] == A.stamp)) ? A.srch + 9 * pt : nullptr;
+        bool req = material<MT, MODE>(M, em, sold, sv, dt, Lc, s1, en, slot);
+        if (MODE == 1) {
+#ifdef __CUDA_ARCH__
+            if (req) A.srch_list[atomicAdd(A.srch_n, 1)] = pt;
+#endif
+            continue;
         }
+        anyreq = anyreq || req;
+        double an = 0., az = 0.;
+        for (int k = 0; k < 6; k++) {
+            FEX_ACC_T sn = s1[k], s0 = 0.;   // the stored new stress, and the zero of a deleted point
+            st[6 * g + k] = sn;
+            A.le[48 * e + 6 * g + k] += em[k];
+            an += (k < 3 ? 1. : 2.) * 0.5 * (sold[k] + sn) * em[k];
+            az += (k < 3 ? 1. : 2.) * 0.5 * (sold[k] + s0) * em[k];
+        }
+        dWn[g] = an; dWz[g] = az;
         A.ener[8 * e + g] = en;
         if (M.del_sdv >= 0 && !(sv[M.del_sdv] > 0.)) A.ipact[8 * e + g] = 0;
     }
+    if (MODE == 1) return;
+#ifdef __CUDA_ARCH__
+    if (MODE == 2 && anyreq) A.plist_cur[atomicAdd(A.pcnt_cur, 1)] = e;
+#endif
     // deletion
     int nact = 0;
     for (int g = 0; g < 8; g++) nact += A.ipact[8 * e + g];
@@ -623,11 +684,7 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
             for (int k = 0; k < 6; k++) st[6 * g + k] = 0.;
     // internal energy increment
     double dW = 0.;
-    for (int g = 0; g < 8; g++) {
-        double acc = 0.;
-        for (int k = 0; k < 6; k++) acc += (k < 3 ? 1. : 2.) * 0.5 * (sold[g][k] + st[6 * g + k]) * em[g][k];
-        dW += acc * detM[g];
-    }
+    for (int g = 0; g < 8; g++) dW += ((A.ipact[8 * e + g] && ea) ? dWn[g] : dWz[g]) * detM[g];
     // bulk viscosity on the current length
     double sb = 0.;
     for (int k = 0; k < 24; k++) sb += (dNbE[k] * VE) * (dNbE[k] * VE);
@@ -659,7 +716,8 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
                 sg[3 * i + j] = Tg[3 * i] * tmp[j] + Tg[3 * i + 1] * tmp[3 + j] + Tg[3 * i + 2] * tmp[6 + j];
         sg[0] += pbv; sg[4] += pbv; sg[8] += pbv;
         double pm = (sg[0] + sg[4] + sg[8]) / 3.;
-        const double* dn = dNe + 24 * g;
+        gradients(x, g, dNe);
+        const double* dn = dNe;
         for (int a = 0; a < 8; a++)
             for (int i = 0; i < 3; i++)
                 f[3 * a + i] += (sg[3 * i] * dn[3 * a] + sg[3 * i + 1] * dn[3 * a + 1] + sg[3 * i + 2] * dn[3 * a + 2]

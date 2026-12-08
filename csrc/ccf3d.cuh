@@ -327,6 +327,19 @@ FEX_HD inline double ccf3d_aparm(double x, double e, double g, double el, int& i
 //   dt      time increment [s]
 //   celent  characteristic length of the element [mm] (replaced by l_override when > 0)
 //   sig     out, (6,) stress at the end of the increment [MPa]
+//   slot    (9,) plane-search slot of the point (CUDA build, fex_cuda.cu): de (0-5), and
+//           phi2, alpha, sn of the search (6-8)
+//   MODE    plane search in a separate pass (CUDA build; the arithmetic is that of MODE 0):
+//           0  normal call
+//           1  probe: effective stress and plane bound only; when the bound fails, de goes to
+//              slot[0..5]; nothing else is written
+//           3  search: the call of MODE 0 up to the plane search, whose result goes to
+//              slot[6..8]; nothing else is written
+//           2  as 0, with the search result read from slot[6..8] when slot is not null (else
+//              searched here)
+// Returns:
+//   MODE 1, 2: whether the plane bound failed (the point needs the search); MODE 3: whether
+//   the search was done; MODE 0: false
 // Notes:
 //   With eps = e0 + de:
 //   1. Effective stress shat = D^-1 sigma, solving (Sdiag + Soff D) shat = eps for the
@@ -357,9 +370,10 @@ FEX_HD inline double ccf3d_aparm(double x, double e, double g, double el, int& i
 //   The tables of ccf3d_init replace the Fortran recomputation of the PROPS constants.
 // References:
 //   [M], [P] (see ccf3d_init).
-FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const double de[6],
+template <int MODE = 0>
+FEX_HD inline bool ccf3d_core(const CCF3DProps& p, const double e0[6], const double de[6],
                               const double s0[6], double* sv, double dt, double celent,
-                              double sig[6])
+                              double sig[6], double* slot = nullptr)
 {
     const double pi = p.pi;
     double el = celent;
@@ -385,11 +399,13 @@ FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
         st[5] = p.g23*eps[5];
     }
     int isnap = (int)(sv[20] + 0.5) + p.isnap_add;
+    bool req = false;
 
     // fibre modes, frozen kink plane (E12)
     int ifpsi = (sv[1] > 1.0) ? 1 : 0;
     double f1p = 0.0, f1m = 0.0, psi = 0.0;
     if (ifpsi == 1) psi = sv[16]*pi/180.0;
+    if (MODE != 1) {   // (the probe needs only the matrix bound)
     if (st[0] >= 0.0) {
         f1p = fmax(0.0, st[0]/p.xt);
     } else {   // kinkphi
@@ -410,6 +426,7 @@ FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
         f1m = fmax(0.0, fabs(t12m) + p.etal*s2m)/p.sl;
         f1m = fmin(f1m, fmax(0.0, (p.etal - 1.0)*st[0]/(2.0*p.sl)));
     }
+    }
 
     // matrix: bound of v0.9, else plane search
     double f2, alp, sn;
@@ -419,13 +436,25 @@ FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
         double disc = sqrt(x*x + st[5]*st[5]);
         double y = fmax(tmp + disc, 0.0)/p.yt, z = disc/p.stt;
         double w = sqrt(y*y + z*z + (st[3]*st[3] + st[4]*st[4])/p.sl2);
-        if (p.bound_ok && w <= fmin(fmax(1.0, sv[2]), fmax(1.0, sv[3]))) {
+        const bool bnd = p.bound_ok && w <= fmin(fmax(1.0, sv[2]), fmax(1.0, sv[3]));
+        if (bnd) {
             f2 = w;
             alp = sv[15]*pi/180.0;
             sn = tmp;
+        } else if (MODE == 1) {
+            for (int i = 0; i < 6; ++i) slot[i] = de[i];
+            return true;
+        } else if (MODE == 2 && slot) {
+            f2 = slot[6]; alp = slot[7]; sn = slot[8];
         } else {
             ccf3d_matphi(p, st, f2, alp, sn);
+            if (MODE == 3) {
+                slot[6] = f2; slot[7] = alp; slot[8] = sn;
+                return true;
+            }
         }
+        if (MODE == 1 || MODE == 3) return false;
+        if (MODE == 2) req = !bnd;
     }
     double f2p = 0.0, f2m = 0.0;
     if (sn >= 0.0) f2p = f2; else f2m = f2;
@@ -483,6 +512,7 @@ FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
     sv[21] = p.phic*180.0/pi;
     sv[22] = p.phi0*180.0/pi;
     sv[23] = (d1 >= 0.99) ? 1.0 : 0.0;
+    return req;
 }
 
 // ccf3d_vumat: the VUMAT wrapper for stepTime > 0, in ccfcore order (the reordering from
@@ -505,13 +535,16 @@ FEX_HD inline void ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
 // Reduced-precision builds (see fex_core.h): ccf3d_core works on a copy of the state in the
 // arithmetic type; the total strain (SDV 25-30) and the work (SDV 18, 19) are accumulated in
 // FEX_ACC_T from the increments, as their increments are far below the resolution of fp32.
-FEX_HD inline void ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
-                               FEX_ACC_T sv[31], double dt, double charlen, double s1[6])
+template <int MODE = 0>
+FEX_HD inline bool ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
+                               FEX_ACC_T sv[31], double dt, double charlen, double s1[6],
+                               double* slot = nullptr)
 {
     double svl[31], e0[6];
     for (int i = 0; i < 31; ++i) svl[i] = sv[i];
     for (int i = 0; i < 6; ++i) e0[i] = svl[24 + i];
-    ccf3d_core(p, e0, de, s0, svl, dt, charlen, s1);
+    bool req = ccf3d_core<MODE>(p, e0, de, s0, svl, dt, charlen, s1, slot);
+    if (MODE == 1 || MODE == 3) return req;
     FEX_ACC_T w = sv[17];
     for (int i = 0; i < 6; ++i) w = w + 0.5*(s0[i] + s1[i])*de[i];
     double ue = 0.0;
@@ -521,16 +554,22 @@ FEX_HD inline void ccf3d_vumat(const CCF3DProps& p, const double de[6], const do
     sv[18] = w - ue;
     for (int i = 0; i < 6; ++i) sv[24 + i] = sv[24 + i] + de[i];
     sv[30] = (svl[23] >= 0.5) ? 0.0 : 1.0;
+    return req;
 }
 #else
-FEX_HD inline void ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
-                               double sv[31], double dt, double charlen, double s1[6])
+// MODE and slot: see ccf3d_core (MODE 1 and 3 write nothing to sv).
+template <int MODE = 0>
+FEX_HD inline bool ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
+                               double sv[31], double dt, double charlen, double s1[6],
+                               double* slot = nullptr)
 {
     double e0[6];
     for (int i = 0; i < 6; ++i) e0[i] = sv[24 + i];
-    ccf3d_core(p, e0, de, s0, sv, dt, charlen, s1);
+    bool req = ccf3d_core<MODE>(p, e0, de, s0, sv, dt, charlen, s1, slot);
+    if (MODE == 1 || MODE == 3) return req;
     for (int i = 0; i < 6; ++i) sv[24 + i] = e0[i] + de[i];
     sv[30] = (sv[23] >= 0.5) ? 0.0 : 1.0;
+    return req;
 }
 #endif
 

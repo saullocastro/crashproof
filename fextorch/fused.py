@@ -7,7 +7,8 @@ Fused explicit solver (:mod:`fextorch.fused`)
 
 The increment of :meth:`fextorch.solver.Solver.step` as one compiled routine,
 ``csrc/fex_core.h``, built as a torch C++ extension for the CPU (OpenMP) and
-for CUDA (three kernels per increment). :class:`FusedSolver` uses the
+for CUDA (an element kernel per material kind, the ccf3d plane search in its
+own pass). :class:`FusedSolver` uses the
 constructor of :class:`fextorch.solver.Solver` for the model data (mass, mass
 scaling, wave speeds, material groups, increment), packs the state into flat
 tensors shared with the extension, and advances many increments per call.
@@ -257,9 +258,14 @@ class FusedSolver(Solver):
     (half-step velocity, displacement), element (strain increment, frame,
     material, deletion, bulk viscosity, element forces and energies; one
     thread per element) and node force (gather, accelerations, reactions,
-    external work). On CUDA the three kernels are launched on the current
-    stream, whose order separates the phases; there is no synchronisation
-    between increments.
+    external work). On CUDA the phases are kernels launched on the current
+    stream, whose order separates them; there is no synchronisation
+    between increments. The element phase runs one kernel per material kind
+    (elements grouped by ``elist``/``kseg``: J2 with the Jaumann frame,
+    ccf3d with the Green-Naghdi frame, any other), and the ccf3d plane
+    search of the points that need it in a pass of its own
+    (``csrc/fex_cuda.cu``); the results are bit-identical to one kernel over
+    all elements.
 
     **Deletion.** As in the torch solver, a point is deleted only if its
     material has a deletion state variable (``delete_sdv``, from ``*Depvar,
@@ -326,6 +332,17 @@ class FusedSolver(Solver):
         if any(d >= NS for d in dels):
             raise NotImplementedError('deletion state variable beyond %d' % NS)
         self.ext.set_mats(types, gn, lam, mu, sy, torch.as_tensor(C), torch.as_tensor(ccf), dels)
+        # CUDA: elements grouped by material kind, one element kernel per kind (fex_cuda.cu advance):
+        # 1 J2 with the Jaumann frame, 2 ccf3d with the Green-Naghdi frame, 0 any other
+        kind = np.array([1 if (t == 1 and f == 0) else 2 if (t == 3 and f == 1) else 0 for t, f in zip(types, gn)])
+        ek = kind[np.asarray(model.emat)]
+        eorder = np.argsort(ek, kind='stable')
+        self.elist = i32(eorder)
+        self.kseg = []
+        for k in (1, 2, 0):
+            idx = np.nonzero(ek[eorder] == k)[0]
+            if len(idx):
+                self.kseg += [int(k), int(idx[0]), int(idx[-1]) + 1]
         self.del_any = 1 if model.del_mode == 'any' else 0
         self.detJ0c = self.detJ0.contiguous()
         self.jdel, self.del_inv = float(model.jdel), 1 if model.del_inverted else 0
@@ -400,7 +417,7 @@ class FusedSolver(Solver):
         args = [self._tensors(), self.ne, self.nn, self.b1, self.b2, self.del_any, self.jdel, self.del_inv, self.t, self.dt_prev, dt,
                 self.T_amp, int(n)]
         if self.dev.type == 'cuda':
-            args += [self.block_e, self.block_n]
+            args += [self.block_e, self.block_n, self.elist, self.kseg]
         self.t, self.dt_prev = self.ext.advance(*args)
         self.inc += int(n)
         self._synced = False
