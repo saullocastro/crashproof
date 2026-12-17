@@ -279,6 +279,53 @@ Whole decks, output and control
         impulse included (tests)
 
 
+.. _explicit-verification-output:
+
+Run folders for AI agents
+-------------------------
+
+Checks of :doc:`explicit_agent_output` (``tests/test_results.py``; scripts in
+``verif/crash/output/``, results in ``verif/crash/output/results/``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - ``history.h5`` against the ``th_to_csv`` CSV of ``run_rad.py``
+      - QA deck ``box1_42`` (rigid impactor, rigid wall with lagged columns):
+        357 columns x 101 rows; ``AL_MEMBRANE``: 143 x 200
+      - equal to the CSV to its last digit (36,057 and 28,600 values, 0
+        differences); titles kept
+    * - ``history.h5`` and ``fields.h5`` of ``run_coupon.py``
+      - single hexahedron, nylon, 41 rows, 5 frames
+      - ``_fd.csv`` to its last digit (``%.8g``); frames equal to the npz
+        after the same float32 cast
+    * - round trip
+      - shell strip: every history row against the solver state of its
+        increment, last frame against the solver arrays, float32 frames
+      - bit for bit; float32 rounding error recorded, at most 2^-24
+    * - summary metrics
+      - recomputed with numpy from ``history.h5``
+      - equal (peak, time of peak, final, energy balance, ratios, checks)
+    * - robustness
+      - status rewritten 1500 times under a concurrent reader; exception and
+        Ctrl-C during a run; h5py missing; stale status; restart with the
+        output attached
+      - no partial read; ``error.json`` and a ``failed``/``killed`` summary;
+        clear ImportError, JSON-only folder; state ``stale``; restart loads
+        and continues bit for bit
+    * - cost per increment (CPU, 4 threads,
+        ``agent_output_overhead.py``)
+      - QA ``CRA2AV4`` (768 shells, TYPE7, 4 walls, 25.3 ms/inc); reduced
+        crash tube (120 shells, 45.5 ms/inc)
+      - history at ``/TFILE``: 0.18 % and 0.17 %; a row every increment:
+        0.55 % and 0.35 %; status rewritten every increment (bound, not a
+        use): 2.5 % and 1.5 % (time inside the output; A/B block pairs agree
+        within their 0.5-1.7 % scatter)
+
 A full-scale crash model
 ------------------------
 

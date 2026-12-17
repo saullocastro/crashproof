@@ -291,9 +291,12 @@ memory; the HDF5 file is written every 30 s. On the GPU, in the device-time
 mode of the solver, the time is read (a host synchronisation) only every
 ``device_check_every`` increments (16), and the energies only for a history
 row, so the output adds no synchronisation per increment beyond what the
-history output needs. Measured on a crash tube on the CPU
-(``verif/crash/output/agent_output_overhead.py``), see
-:ref:`explicit-verification-output`.
+history output needs (``tests/test_results.py::test_device_time_reads``).
+Measured on the CPU (``verif/crash/output/agent_output_overhead.py``, 4
+threads), the time spent in the output per increment is 0.18 % of the
+increment with history rows at the ``/TFILE`` interval and 0.55 % with a row
+every increment on the QA deck CRA2AV4 (768 shells, TYPE7 contact, 25 ms per
+increment); see :ref:`explicit-verification-output`.
 
 
 Limits
