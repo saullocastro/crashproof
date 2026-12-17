@@ -14,7 +14,10 @@ The state is gathered without a list of names: every attribute of the solver, th
 objects it holds, recursively, whose value is a tensor, a numpy array, a number, a string,
 ``None`` or a container of these, is written under its path (``solver.u``,
 ``model.blocks[0].sig``, ``model.contacts[0].cand``, ...). Functions, classes, modules and
-devices are left out. Tensors are written in one ``torch.save`` call, so tensors that share
+devices are left out, and objects with the class attribute ``restart_state = False`` (output
+writers such as :class:`~crashproof.explicit.agent_output.AgentOutput`, whose run folder is not
+part of the state; they keep the positions of the other monitors when they come last in
+``model.monitors``). Tensors are written in one ``torch.save`` call, so tensors that share
 storage (``block.X0`` and ``solver.X0``) share it again after loading.
 """
 import numbers
@@ -43,8 +46,10 @@ def _is_leaf(x, depth=0):
 def _skip(x):
     r"""Values that are not state: functions, methods, classes, modules, devices, dtypes"""
     import types
-    return isinstance(x, (types.FunctionType, types.MethodType, types.BuiltinFunctionType,
-                          types.ModuleType, type, torch.device, torch.dtype, set, frozenset))
+    if isinstance(x, (types.FunctionType, types.MethodType, types.BuiltinFunctionType,
+                      types.ModuleType, type, torch.device, torch.dtype, set, frozenset)):
+        return True
+    return getattr(x, 'restart_state', True) is False      # e.g. AgentOutput (output, not state)
 
 
 def _walk(x, path, out, seen, skip_names=()):
