@@ -1,0 +1,118 @@
+r"""Compiled shell blocks with :class:`~crashproof.explicit.ply_damage.PlyDamage` plies against the
+torch blocks.
+
+Single shell elements of ``verif/crash/composite_damage`` (one ply, loaded to the middle of
+the softening, unloaded, reloaded to full damage) run in lockstep with the torch and the
+compiled block (``verif/crash/fused/check_plydamage.py``): histories and block states equal to
+round-off per mode (fibre tension and compression with the immediate deletion, matrix tension,
+compression and shear) and per criterion (Hashin; Puck in closed form with its modes A, B, C),
+with and without viscous regularisation; configurations without a compiled version stay in
+torch.
+"""
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
+
+check_plydamage = pytest.importorskip('check_plydamage')
+from crashproof.explicit import fused_shell  # noqa: E402
+from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply  # noqa: E402
+from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCriterion  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+
+TOL = 1e-12
+KEYS = check_plydamage.KEYS
+
+
+def _check(name):
+    case, kw = check_plydamage.CASES[name]
+    d, k, _, sm = check_plydamage.run_pair(case, None, 'cpu', **kw)
+    for key in KEYS:
+        assert d.get(key, 0.) < TOL, (name, key, d.get(key))
+    n0, n1 = sm['deleted'].split('/')
+    assert n0 == n1, (name, sm['deleted'])
+    return sm
+
+
+@pytest.mark.parametrize('crit', ['hashin', 'puck'])
+@pytest.mark.parametrize('mode', ['ft', 'fc'])
+def test_fibre_modes_full_damage_and_immediate_deletion(mode, crit):
+    sm = _check('%s/%s' % (mode, crit))
+    k = 0 if mode == 'ft' else 1
+    assert sm['dvmax'][k] == 1.
+    assert sm['deleted'] == '1/1'
+    assert sm['ALLDMD'][0] > 0.
+
+
+@pytest.mark.parametrize('name, k, modes', [('mt/hashin', 2, None), ('mc/hashin', 3, None), ('sh/hashin', 3, None),
+                                            ('mt/puck', 2, [1]), ('sh/puck', 3, [2]), ('mc/puck', 3, [3])])
+def test_matrix_modes(name, k, modes):
+    sm = _check(name)
+    assert sm['dvmax'][k] > 0.99
+    assert sm['deleted'] == '0/0'      # matrix damage alone does not fail a point
+    if modes is not None:              # Puck IFF mode A, B or C reached
+        assert sm['modes'] == modes
+
+
+@pytest.mark.parametrize('name', ['ftv/hashin', 'shv/puck', 'mcv/hashin'])
+def test_viscous_regularisation(name):
+    _check(name)
+
+
+@pytest.mark.parametrize('name', ['ft/hashin_dmax', 'sh/hashin_tensor', 'sh/hashin_a1', 'fc/hashin_progressive',
+                                  'ft/hashin_qeph', 'mc/puck_qeph'])
+def test_options(name):
+    sm = _check(name)
+    if name == 'ft/hashin_dmax':
+        assert 0.9 <= sm['dvmax'][0] < 1. and sm['deleted'] == '1/1'   # failed at dmax, deleted
+    if name == 'fc/hashin_progressive':
+        assert sm['deleted'] == '1/1'
+
+
+def _mat(crit=None, **kw):
+    crit = crit or HashinCriterion(2200., 1200., 60., 150., 80.)
+    return PlyDamage(135000., 9000., 0.3, 5000., 1.6e-9, crit, (12., 10., 0.6, 1.2), **kw)
+
+
+def _blk(*mats):
+    sec = LayeredSection([Ply(0.1, a, m) for a, m in zip((0., 90., 45., -45.), mats)])
+    return Shell4([[0, 1, 2, 3]], 0.4, sec, N=sec.N)
+
+
+def test_supported_and_refused_configurations():
+    puck = PuckCriterion(2200., 1200., 60., 150., 80.)
+    m = _mat()
+    assert fused_shell.supported(_blk(m, m, m, m))
+    assert fused_shell.supported(_blk(_mat(puck), m, _mat(eta=1e-6, erosion='progressive'), m))
+    orth = OrthotropicPlaneStress(135000., 9000., 0.3, 5000., 1.6e-9)
+    assert fused_shell.supported(_blk(m, orth, m, orth))
+    # the fracture-angle search of Puck stays in torch
+    srch = PuckCriterion(2200., 1200., 60., 150., 80., method='search')
+    assert not fused_shell.supported(_blk(_mat(srch), m, m, m))
+    unc = PuckCriterion(2200., 1200., 60., 150., 80., p_pp_c=0.25)
+    assert not fused_shell.supported(_blk(_mat(unc), m, m, m))
+
+    # subclasses (of the material and of the criteria) stay in torch
+    class MyDamage(PlyDamage):
+        pass
+
+    class MyHashin(HashinCriterion):
+        pass
+    assert not fused_shell.supported(_blk(MyDamage(135000., 9000., 0.3, 5000., 1.6e-9, HashinCriterion(
+        2200., 1200., 60., 150., 80.), (12., 10., 0.6, 1.2)), m, m, m))
+    assert not fused_shell.supported(_blk(_mat(MyHashin(2200., 1200., 60., 150., 80.)), m, m, m))
+    # more than MAXPLY ply materials
+    assert not fused_shell.supported(Shell4([[0, 1, 2, 3]], 0.5, LayeredSection(
+        [Ply(0.1, 0., _mat()) for _ in range(5)]), N=5))
+
+
+def test_ply_parameters_layout():
+    p = fused_shell._ply_params(_mat(PuckCriterion(2200., 1200., 60., 150., 80.), eta=(1e-6, 0., 2e-6, 0.),
+                                     shear='tensor', dmax=0.9))
+    assert len(p) == fused_shell.NPLYPAR
+    assert p[0] == 2 and p[1] == 27 and p[27] == 0.9
+    assert p[38:41] == [1, 1, 1]
+    assert p[58:62] == [12., 10., 0.6, 1.2] and p[62:66] == [1e-6, 0., 2e-6, 0.]

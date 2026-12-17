@@ -152,16 +152,21 @@ shell layers (:doc:`explicit_elements`).
 The compiled shell blocks (:mod:`~crashproof.explicit.fused_shell`,
 ``csrc/fex_shell.h``, one thread per element on the CPU or the GPU) take
 layered sections of
-:class:`~crashproof.explicit.composite.OrthotropicPlaneStress` and
-:class:`~crashproof.explicit.composite.TsaiWuCompSh` plies (up to 32 points
+:class:`~crashproof.explicit.composite.OrthotropicPlaneStress`,
+:class:`~crashproof.explicit.composite.TsaiWuCompSh` and
+:class:`~crashproof.explicit.ply_damage.PlyDamage` plies (up to 32 points
 through the thickness and four ply materials per section), with the
 rotations into the ply axes, the transverse shear stiffness ``Gts``, the
-Tsai-Wu return, tensile damage, the stress decay of failed points and the
-deletion rules of the section (``Ioff``, ``P_thick_fail``).
-:func:`~crashproof.explicit.fused_shell.fuse_model` switches such blocks to
-the compiled ones; the results equal those of the torch blocks to round-off
-(``verif/crash/fused/check_composite.py``). Sections with
-:class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies stay in torch.
+Tsai-Wu return, tensile damage, the stress decay of failed points, the
+progressive damage of PlyDamage (Hashin, or Puck in closed form; viscous
+regularisation, ``dmax``, the dissipated energy ``ALLDMD``) and the
+deletion rules of the section (``Ioff``, ``P_thick_fail``; progressive or
+immediate removal). :func:`~crashproof.explicit.fused_shell.fuse_model`
+switches such blocks to the compiled ones; the results equal those of the
+torch blocks to round-off (``verif/crash/fused/check_composite.py``,
+``check_plydamage.py``). Sections with
+:class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies, Puck plies
+with ``method='search'`` and subclasses of the ply materials stay in torch.
 
 
 Ply failure criteria and progressive damage
@@ -214,10 +219,11 @@ The initiation criteria are
   and C the matrix compression damage; the fracture angle and the mode at
   initiation are stored.
 
-Not included: the weakening of inter-fibre failure by `\sigma_1`
-(`\eta_{w1}`), Puck's fibre failure with fibre properties, damage of the
-transverse shear stiffness, and a fused (C++/CUDA) path: the model runs as
-vectorised torch on CPU or GPU.
+The model runs as vectorised torch on CPU or GPU and in the compiled shell
+blocks (Hashin and the closed form of Puck; above), which give the same
+results to round-off and keep the same state variables. Not included: the
+weakening of inter-fibre failure by `\sigma_1` (`\eta_{w1}`), Puck's fibre
+failure with fibre properties and damage of the transverse shear stiffness.
 
 
 Foams and honeycombs
