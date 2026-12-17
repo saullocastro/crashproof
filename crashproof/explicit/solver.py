@@ -32,10 +32,35 @@ import math
 import numpy as np
 import torch
 
-_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD')
+_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD')
 #: device-time mode: the increments between two host checks of the end time assume that the
 #: time increment grows by less than this factor over them
 DT_GROWTH = 4.
+
+
+def dissipation_kind(material):
+    r"""Kind of the energy a material dissipates: ``'damage'`` or ``'plastic'``
+
+    A material class declares ``dissipation = 'damage'`` when its dissipated energy (``dener``,
+    the ``edis`` of the elements) is damage only, as
+    :class:`~crashproof.explicit.ply_damage.PlyDamage` and
+    :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`; any other material counts
+    as ``'plastic'`` (plastic work, foam crushing). A layered section is ``'damage'`` when all its
+    ply materials are, otherwise ``'plastic'`` (a section that mixes both kinds is reported in
+    ``ALLPD``).
+    """
+    plies = getattr(material, 'plies', None)
+    if plies is not None:
+        kinds = set(dissipation_kind(p.material) for p in plies)
+        return 'damage' if kinds == {'damage'} else 'plastic'
+    return 'damage' if getattr(material, 'dissipation', 'plastic') == 'damage' else 'plastic'
+
+
+def _dissipated(blocks, kind, zero):
+    r"""Sum of the ``edis`` of the blocks whose material dissipates energy of ``kind``"""
+    sel = [b.edis.sum() for b in blocks
+           if hasattr(b, 'edis') and dissipation_kind(getattr(b, 'material', None)) == kind]
+    return sum(sel) if sel else zero
 
 
 def _hostprop(name, doc):
@@ -123,11 +148,11 @@ class CrashSolver:
         Energies: ALLWK (external work incl. reactions), ALLIE (internal, incl. hourglass),
         ALLHG (hourglass), ALLKE (kinetic, with the full-step velocity of time ``n``; with
         selective mass scaling including the kinetic energy of the added mass,
-        ``model.ams.kinetic_energy_added``), ALLCT (contact), ALLDMD (energy dissipated by the
-        materials, the sum of the ``edis`` of the blocks; part of ALLIE: damage, as the Abaqus
-        ALLDMD, for the damage-only materials such as
-        :class:`~crashproof.explicit.ply_damage.PlyDamage`, plus the plastic work for the
-        materials with plasticity).
+        ``model.ams.kinetic_energy_added``), ALLCT (contact), ALLDMD (energy dissipated by damage,
+        as the Abaqus ALLDMD: the ``edis`` of the blocks with a damage material such as
+        :class:`~crashproof.explicit.ply_damage.PlyDamage` or cohesive elements) and ALLPD
+        (plastic dissipation, as the Abaqus ALLPD: the ``edis`` of the other blocks); see
+        :func:`dissipation_kind`. Both are part of ALLIE.
 
     Notes
     -----
@@ -251,7 +276,7 @@ class CrashSolver:
             dte = [b.stable_dt() for i, b in enumerate(model.blocks) if i in self.nodal_dt.blocks]
             self.dt = model.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
             self.dt_prev = self.dt
-        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0., ALLDMD=0.)
+        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0., ALLDMD=0., ALLPD=0.)
         self._wk = 0.
         # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
         # of the initial velocities (cycle 0, below)
@@ -480,8 +505,8 @@ class CrashSolver:
         self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
             if self.model.blocks else 0.
         self.E['ALLCT'] = float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.
-        self.E['ALLDMD'] = float(sum(b.edis.sum() for b in self.model.blocks if hasattr(b, 'edis'))) \
-            if any(hasattr(b, 'edis') for b in self.model.blocks) else 0.
+        self.E['ALLDMD'] = float(_dissipated(self.model.blocks, 'damage', 0.))
+        self.E['ALLPD'] = float(_dissipated(self.model.blocks, 'plastic', 0.))
         self.dt_prev = dt
         self.t = t1
         self.inc += 1
@@ -573,7 +598,7 @@ class CrashSolver:
             D['_wk'] = sc(D['_wk'])
         if D.get('_E_t') is None:
             E = D.pop('_E')
-            D['_E_t'] = {k: sc(E[k]) for k in _EKEYS}
+            D['_E_t'] = {k: sc(E.get(k, 0.)) for k in _EKEYS}
             D['_E_cache'] = (-1, None)
         # flat indices of the prescribed dofs and of the nodes with kinetic energy (the order of
         # the boolean selections of the default mode, so the sums are the same)
@@ -795,7 +820,7 @@ class CrashSolver:
         Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
             if self.model.blocks else Et['ALLHG'] * 0.
         Et['ALLCT'] = sum(c.energy_t() for c in self.model.contacts) if self.model.contacts else Et['ALLCT'] * 0.
-        Et['ALLDMD'] = sum(b.edis.sum() for b in self.model.blocks if hasattr(b, 'edis')) \
-            if any(hasattr(b, 'edis') for b in self.model.blocks) else Et['ALLDMD'] * 0.
+        Et['ALLDMD'] = _dissipated(self.model.blocks, 'damage', Et['ALLDMD'] * 0.)
+        Et['ALLPD'] = _dissipated(self.model.blocks, 'plastic', Et['ALLPD'] * 0.)
         D['_dtp'] = dt
         D['_t'] = t1

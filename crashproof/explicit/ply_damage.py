@@ -569,6 +569,10 @@ class PlyDamage(OrthotropicPlaneStress):
     Z. P. Bazant, B. H. Oh, Crack band theory for fracture of concrete, Materials and
     Structures 16 (1983) 155-177. https://doi.org/10.1007/BF02486267
     """
+    #: the dissipated energy ``dener`` is damage only (ALLDMD, see
+    #: :func:`crashproof.explicit.solver.dissipation_kind`)
+    dissipation = 'damage'
+
     nsv = 27
 
     def __init__(self, E1, E2, nu12, G12, rho, criterion, Gc, eta=0., dmax=1., lc=None,

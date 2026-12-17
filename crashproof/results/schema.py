@@ -76,7 +76,7 @@ SCHEMA = {
                 'eta_s': {'type': 'float|null', 'dimension': 'wall_time',
                           'description': 'estimated wall seconds to t_end (recent simulated-time rate)'},
                 'energies': {'type': 'dict', 'dimension': 'energy', 'description': 'ALLKE, ALLIE, ALLHG, ALLWK, '
-                                                                                   'ALLCT (solver-specific set)'},
+                                                                                   'ALLCT, ALLDMD, ALLPD (solver-specific set)'},
                 'energy_error': {'type': 'float|null', 'description': 'energy balance error (see summary)', 'optional': True},
                 'eroded_elements': {'type': 'int|null', 'optional': True},
                 'history_rows': {'type': 'int'}, 'history_rows_in_file': {'type': 'int'},
@@ -155,7 +155,9 @@ SCHEMA = {
                 'ALLHG': {'dimension': 'energy', 'description': 'hourglass energy'},
                 'ALLWK': {'dimension': 'energy', 'description': 'external work incl. reactions'},
                 'ALLCT': {'dimension': 'energy', 'description': 'contact energy'},
-                'ALLPD': {'dimension': 'energy', 'description': 'plastic/damage dissipation (coupon)'},
+                'ALLPD': {'dimension': 'energy', 'description': 'plastic dissipation (general solver); plastic/damage '
+                                                                 'dissipation (coupon)'},
+                'ALLDMD': {'dimension': 'energy', 'description': 'energy dissipated by damage (general solver)'},
                 'ALLSE': {'dimension': 'energy', 'description': 'ALLIE - ALLPD (coupon)'},
                 'ALLVD': {'dimension': 'energy', 'description': 'viscous dissipation (coupon)'},
                 'energy_error': {'dimension': 'ratio', 'description': 'energy balance error (summary definition)'},

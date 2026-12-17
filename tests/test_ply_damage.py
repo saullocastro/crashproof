@@ -383,3 +383,24 @@ def test_puck_from_radioss_fields():
     f, _ = c0.exposure(torch.tensor([[0., 30., 50.], [0., -503., 0.]]))
     assert float(f[0, 2]) == pytest.approx(math.hypot(30. / 55.2, 50. / 103.), rel=1e-12)
     assert float(f[1, 3]) == pytest.approx(1., rel=1e-12)
+
+
+def test_dissipation_kind_split():
+    r"""ALLDMD takes the edis of damage materials, ALLPD the rest; a layered section is damage
+    only when all its plies are."""
+    from types import SimpleNamespace as NS
+    from crashproof.explicit.solver import dissipation_kind, _dissipated
+    from crashproof.explicit.cohesive import BilinearTractionSeparation
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress
+    dmg, pl = NS(dissipation='damage'), object()
+    assert PlyDamage.dissipation == 'damage' and BilinearTractionSeparation.dissipation == 'damage'
+    assert getattr(J2JohnsonCookPlaneStress, 'dissipation', 'plastic') == 'plastic'
+    assert dissipation_kind(dmg) == 'damage' and dissipation_kind(pl) == 'plastic'
+    assert dissipation_kind(None) == 'plastic'
+    assert dissipation_kind(NS(plies=[NS(material=dmg), NS(material=dmg)])) == 'damage'
+    assert dissipation_kind(NS(plies=[NS(material=dmg), NS(material=pl)])) == 'plastic'
+    blocks = [NS(material=dmg, edis=torch.tensor([1., 2.])), NS(material=pl, edis=torch.tensor([4.])),
+              NS(material=pl)]
+    assert float(_dissipated(blocks, 'damage', 0.)) == 3.
+    assert float(_dissipated(blocks, 'plastic', 0.)) == 4.
+    assert _dissipated(blocks[2:], 'damage', 0.) == 0.

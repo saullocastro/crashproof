@@ -137,6 +137,10 @@ class BilinearTractionSeparation:
     progressive delamination in composite materials. Journal of Composite Materials 37(16),
     1415-1438. doi:10.1177/0021998303034505
     """
+    #: the dissipated energy is damage only (ALLDMD, see
+    #: :func:`crashproof.explicit.solver.dissipation_kind`)
+    dissipation = 'damage'
+
 
     def __init__(self, EN, TN, TS, GIC, GIIC, ES=None, mixed='bk', eta=1., alpha=2.):
         self.EN = float(EN)

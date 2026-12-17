@@ -21,7 +21,7 @@ host synchronisation), so the rows are at the first *checked* increment after ea
 energies (one synchronisation, as any history output).
 
 Default history (one dataset each): ``time``, ``increment``, ``dt``, ``wall_s``, ``ALLKE``,
-``ALLIE``, ``ALLHG``, ``ALLWK``, ``ALLCT``, ``energy_error`` (streaming value, see the Notes),
+``ALLIE``, ``ALLHG``, ``ALLWK``, ``ALLCT``, ``ALLDMD``, ``ALLPD``, ``energy_error`` (streaming value, see the Notes),
 ``eroded_elements``, and the user probes (:func:`node_probe`, :class:`Probe`).
 
 Events: ``run_start``, ``warning`` (Python warnings issued during the run), ``erosion`` (count
@@ -51,11 +51,13 @@ import torch
 from crashproof.results.units import radioss_units, unit_system
 from crashproof.results.writer import ELEMENT_TYPES, RunWriter
 
-_ENERGY = ('ALLKE', 'ALLIE', 'ALLHG', 'ALLWK', 'ALLCT')
+_ENERGY = ('ALLKE', 'ALLIE', 'ALLHG', 'ALLWK', 'ALLCT', 'ALLDMD', 'ALLPD')
 _EDESC = {'ALLKE': 'kinetic energy (full-step velocity, translations and rotations)',
           'ALLIE': 'internal energy of the elements incl. hourglass',
           'ALLHG': 'hourglass energy', 'ALLWK': 'external work incl. reactions and rigid walls',
-          'ALLCT': 'contact energy'}
+          'ALLCT': 'contact energy',
+          'ALLDMD': 'energy dissipated by damage (part of ALLIE)',
+          'ALLPD': 'plastic dissipation (part of ALLIE)'}
 
 
 class Probe:
