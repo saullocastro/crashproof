@@ -247,8 +247,10 @@ class PuckCriterion(object):
     *Search* (``method = 'search'``): `f_E` on ``grid`` angles in `[-90°, 90°)` (period
     `180°`), then ``golden`` golden-section steps in the bracket `[\theta_k - h, \theta_k + h]`
     around the best grid angle `\theta_k` (`h` the grid step). The bracket shrinks by
-    `0.618^{K}`: with the defaults the angle is located to `2\cdot 0.618^{40}\cdot 1° \approx
-    10^{-8}` degrees and `f_E` to round-off, provided the global maximum lies within one grid
+    `0.618^{K}` (with the defaults to `2\cdot 0.618^{40}\cdot 1° \approx 10^{-8}` degrees); as
+    `f_E` is flat at its maximum, round-off in `f_E` limits the angle to about `\sqrt{\epsilon}`:
+    against the closed form, `f_E` agrees to `10^{-15}` and the angle to `2\cdot 10^{-5}`
+    degrees (``verif/crash/composite_damage/puck.py``), provided the global maximum lies within one grid
     step of the best grid point (the exposure has at most two local maxima on the half period,
     Schirmaier et al. 2014; a 1° grid separates them for the usual parameters). All points are
     processed together (vectorised, fixed iteration count).
@@ -696,7 +698,7 @@ class PlyDamage(OrthotropicPlaneStress):
         # stress with the damage of the end
         t1, t2, _ = self.signs(e, dv)
         sig = self.stress(e, *self._select(dv, t1, t2))
-        failed = (sv[:, SV['failed']] > 0.5) | (torch.maximum(dv[:, 0], dv[:, 1]) >= self.dmax * (1. - 1e-12))
+        failed = (sv[:, SV['failed']] > 0.5) | (torch.maximum(dv[:, 0], dv[:, 1]) >= self.dmax)
         dener = (0.5 * (sig_old + sig) * deps).sum(1) - 0.5 * ((sig * e).sum(1) - (sig_old * e_old).sum(1))
         theta, mode = sv[:, SV['theta']], sv[:, SV['iff_mode']]
         if extra is not None:

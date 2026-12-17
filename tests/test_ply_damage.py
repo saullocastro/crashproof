@@ -371,3 +371,15 @@ def test_shell_element_deletion_and_alldmd(comp, deleted):
         assert s.E['ALLDMD'] == pytest.approx(GC[k] * h * 0.2, rel=0.05)
     else:
         assert float(b.off[0]) == 0.
+
+
+def test_puck_from_radioss_fields():
+    c = PuckCriterion.from_radioss(1720., 55.2, 103., 765., 503., P12_plus=0.35, P12_minus=0.3)
+    assert (c.XT, c.YT, c.SL, c.XC, c.YC) == (1720., 55.2, 103., 765., 503.)
+    assert (c.p_pl_t, c.p_pl_c) == (0.35, 0.3) and c.coupled and c.method == 'closed'
+    # all inclinations zero (the /FAIL/PUCK defaults): R_perp_perp^A = Y_C / 2
+    c0 = PuckCriterion.from_radioss(1720., 55.2, 103., 765., 503.)
+    assert c0.RppA == pytest.approx(503. / 2.) and c0.p_pp_c == 0.
+    f, _ = c0.exposure(torch.tensor([[0., 30., 50.], [0., -503., 0.]]))
+    assert float(f[0, 2]) == pytest.approx(math.hypot(30. / 55.2, 50. / 103.), rel=1e-12)
+    assert float(f[1, 3]) == pytest.approx(1., rel=1e-12)

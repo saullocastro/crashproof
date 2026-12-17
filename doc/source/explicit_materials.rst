@@ -150,6 +150,62 @@ distorted meshes. Delamination is modelled with cohesive elements between
 shell layers (:doc:`explicit_elements`).
 
 
+Ply failure criteria and progressive damage
+-------------------------------------------
+
+:class:`~crashproof.explicit.ply_damage.PlyDamage` is a ply material of the
+layered sections with one progressive-damage model and interchangeable
+initiation criteria. It is the model of Abaqus for fibre-reinforced
+composites (Lapczyk and Hurtado, 2007; Matzenmiller, Lubliner and Taylor,
+1995):
+
+* four damage modes, fibre tension and compression, matrix tension and
+  compression, with damage variables `d_{ft}, d_{fc}, d_{mt}, d_{mc}`; the
+  stiffness uses `d_f` and `d_m` of the active sign of the effective
+  stress and `d_s = 1 - \prod_I (1 - d_I)`;
+* initiation when the stress exposure `f_I` of a mode reaches 1, with the
+  effective stress `\hat{\boldsymbol\sigma} = \boldsymbol{M}\boldsymbol\sigma`;
+* linear softening on an equivalent displacement per mode,
+  `\delta = L_c\sqrt{\ldots}` with the characteristic length `L_c =
+  \sqrt{A}` of the shell (crack band): the energy per unit crack area is the
+  fracture energy `G_I` of the mode whatever the element size, as long as
+  `\delta^f_I > \delta^0_I` (`L_c < 2 G_I E / S^2` in uniaxial loading,
+  else the point fails at once, brittle);
+* irreversible damage, secant unloading to the origin, viscous
+  regularisation `\dot d^v_I = (d_I - d^v_I)/\eta_I` (backward Euler);
+* failure of a point when the fibre damage reaches ``dmax`` (1), deletion of
+  the element when all its points through the thickness have failed
+  (``LayeredSection`` default rule), at once as in Abaqus/Explicit
+  (``erosion = 'immediate'``; the shells otherwise use the progressive
+  removal of OpenRadioss); points with full matrix damage only stay;
+* the dissipated energy is the material dissipation ``edis`` of the shells
+  and the solver energy ``ALLDMD`` (the sum of ``edis`` over the blocks; it is
+  part of ``ALLIE``, so the balance ``ALLWK = ALLIE + ALLKE`` is unchanged).
+
+The initiation criteria are
+
+* :class:`~crashproof.explicit.ply_damage.HashinCriterion`: Hashin (1980,
+  ``alpha = 1``) or Hashin-Rotem (1973, ``alpha = 0``, the Abaqus default) as
+  in ``*DAMAGE INITIATION, CRITERION=HASHIN``;
+* :class:`~crashproof.explicit.ply_damage.PuckCriterion`: Puck's fibre
+  failure and inter-fibre failure on the action plane (Puck and Schuermann,
+  1998, 2002; VDI 2014), modes A, B and C, with the recommended inclination
+  parameters (carbon 0.35/0.30, glass 0.30/0.25) and the coupled
+  `p_{\perp\perp}^{(-)}`. The plane-stress closed form is used by default;
+  ``method='search'`` maximises the action-plane exposure over the fracture
+  angle (1-degree grid and 40 golden-section steps: the exposure to
+  round-off, the angle to about `2\cdot 10^{-5}` degrees, limited by the
+  flatness of the exposure at its maximum) and is needed for an independent
+  `p_{\perp\perp}^{(-)}`. Mode A drives the matrix tension damage, modes B
+  and C the matrix compression damage; the fracture angle and the mode at
+  initiation are stored.
+
+Not included: the weakening of inter-fibre failure by `\sigma_1`
+(`\eta_{w1}`), Puck's fibre failure with fibre properties, damage of the
+transverse shear stiffness, and a fused (C++/CUDA) path: the model runs as
+vectorised torch on CPU or GPU.
+
+
 Foams and honeycombs
 --------------------
 
@@ -188,6 +244,19 @@ References
   function for aluminum alloy sheets - part 1: theory. International
   Journal of Plasticity, 19(9), 1297-1319.
   https://doi.org/10.1016/S0749-6419(02)00019-0
+- Lapczyk, I. and Hurtado, J. A. (2007). Progressive damage modeling in
+  fiber-reinforced materials. Composites Part A, 38(11), 2333-2341.
+  https://doi.org/10.1016/j.compositesa.2007.01.017
+- Matzenmiller, A., Lubliner, J. and Taylor, R. L. (1995). A constitutive
+  model for anisotropic damage in fiber-composites. Mechanics of Materials,
+  20(2), 125-152. https://doi.org/10.1016/0167-6636(94)00053-0
+- Hashin, Z. (1980). Failure criteria for unidirectional fiber composites.
+  Journal of Applied Mechanics, 47(2), 329-334.
+  https://doi.org/10.1115/1.3153664
+- Puck, A. and Schuermann, H. (2002). Failure analysis of FRP laminates by
+  means of physically based phenomenological models. Composites Science and
+  Technology, 62(12-13), 1633-1662.
+  https://doi.org/10.1016/S0266-3538(01)00208-1
 - Tsai, S. W. and Wu, E. M. (1971). A general theory of strength for
   anisotropic materials. Journal of Composite Materials, 5(1), 58-80.
   https://doi.org/10.1177/002199837100500106
