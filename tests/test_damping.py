@@ -1,4 +1,4 @@
-"""Damping and relaxation (:mod:`fextorch.explicit.damping`) on a mass-spring.
+"""Damping and relaxation (:mod:`crashproof.explicit.damping`) on a mass-spring.
 
 A mass m on a linear spring k (node 0 fixed) released with velocity v0: with Rayleigh damping
 c = alpha m + beta k the closed form is x = v0 / omega_d exp(-zeta omega t) sin(omega_d t),
@@ -15,10 +15,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fextorch.explicit.damping import (DynamicRelaxation, KineticRelaxation,  # noqa: E402
+from crashproof.explicit.damping import (DynamicRelaxation, KineticRelaxation,  # noqa: E402
                                        RayleighDamping, add_damping)
-from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from test_explicit_framework import Spring  # noqa: E402
 
 M, K, V0 = 2.0, 50.0, 1.0

@@ -1,7 +1,7 @@
-"""Rigid bodies: fextorch against OpenRadioss /RBODY, time history by time history.
+"""Rigid bodies: crashproof against OpenRadioss /RBODY, time history by time history.
 
 Cases (each written as an OpenRadioss deck, run with the OpenRadioss wrappers, and rebuilt as a
-:class:`fextorch.explicit.model.CrashModel` with :class:`fextorch.explicit.rigid.RigidBody`):
+:class:`crashproof.explicit.model.CrashModel` with :class:`crashproof.explicit.rigid.RigidBody`):
 
 - ``free_flight``: five point masses (/ADMAS) as slaves, a master node off the centre of mass,
   added mass and full added inertia on the card (ICoG 1, Ispher 3), initial translational and
@@ -17,7 +17,7 @@ Usage::
     ~/bin/pyfex verif/crash/rigid/or_rbody_compare.py [RUNDIR]
 
 Default RUNDIR: ~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/rigid. Writes, per case,
-``compare_<case>.csv`` (time, OpenRadioss and fextorch values of the compared histories) and
+``compare_<case>.csv`` (time, OpenRadioss and crashproof values of the compared histories) and
 prints the largest differences.
 """
 import csv
@@ -32,9 +32,9 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 QA = os.path.expanduser('~/repos/ext/openradioss_qa/data/qa-tests/miniqa/KIN_CONSTRAINTS/RBODY/ROTA/data')
@@ -198,7 +198,7 @@ def compare(case, head, data, rec, path, node_cols):
         w.writerow(keys)
         for i in range(len(t_or)):
             w.writerow([f'{out[k][i]:.10e}' for k in keys])
-    print(f'== {case}: max |OR - fextorch| over {t_or[-1]:g} s (scale: max |OR|)')
+    print(f'== {case}: max |OR - crashproof| over {t_or[-1]:g} s (scale: max |OR|)')
     for name, d, sc in report:
         print(f'  {name:12s} {d:10.3e}  rel {d / sc:9.2e}')
     return report
@@ -226,7 +226,7 @@ def main(rundir):
         s, rb, rec = run_free_fex(p['w0'], p['g'], p['T'], dt)
         # /TH/NODE columns per node (15): V, A, VR, AR, XYZ; /TH/RBODY DEF: F, M, R
         # (slave VR not compared: OpenRadioss writes the body w at slaves without rotational
-        # dofs, fextorch keeps them zero)
+        # dofs, crashproof keeps them zero)
         cols = {n: {'X': (23 + 15 * n + 12, 'x'), 'V': (23 + 15 * n, 'v')} for n in range(6)}
         cols[0]['VR'] = (23 + 6, 'w')
         cols[0]['R'] = (23 + 90 + 6, 'th')
@@ -250,7 +250,7 @@ def main(rundir):
     cols = {0: {'D': (29, 'x'), 'R': (47, 'th')}, 1: {'D': (35, 'x')}}
     rep = compare('rota', head, data, rec, path, cols)
     x2 = rec['x'][-1, 1]
-    print(f'  rota slave radius at {T:g} s: fextorch {np.hypot(x2[0], x2[1]):.6f}, OpenRadioss '
+    print(f'  rota slave radius at {T:g} s: crashproof {np.hypot(x2[0], x2[1]):.6f}, OpenRadioss '
           f'{np.hypot(1 + data[-1, 35], data[-1, 36]):.6f}')
 
 

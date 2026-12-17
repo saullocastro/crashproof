@@ -1,4 +1,4 @@
-r"""Three-node shells: fextorch against OpenRadioss on the QA deck COQUES3N/ct3a.
+r"""Three-node shells: crashproof against OpenRadioss on the QA deck COQUES3N/ct3a.
 
 Deck: OpenRadioss miniqa ``COQUES3N/ct3a`` (``CT3AV4``), run unchanged with the release
 latest-20260615 (``runs/ct3a``): a strip 1.525 x 12.25 (units kg, m, s) of 40 ``/SH3N``
@@ -7,8 +7,8 @@ triangles (``Ish3n = 1`` from ``/DEF_SHELL``, ``N = 5``, t = 0.3175), ``/MAT/PLA
 ``Iplas = 0``), supports and symmetry conditions by ``/BCS``, an initial velocity -0.0117 in z
 on the nodes of the free end (``/INIVEL``), 2000 s, time-step factor 0.5 (``/DT``).
 
-The model is rebuilt from the starter deck (:func:`fextorch.radioss.read_starter`) as a
-:class:`~fextorch.explicit.model.CrashModel` with one :class:`~fextorch.explicit.shell3.Shell3`
+The model is rebuilt from the starter deck (:func:`crashproof.radioss.read_starter`) as a
+:class:`~crashproof.explicit.model.CrashModel` with one :class:`~crashproof.explicit.shell3.Shell3`
 block and run with the increment of OpenRadioss, 0.5 times the smallest element time step on
 the current geometry (it grows by 0.5 % during the run; with the fixed initial increment the
 histories differ by 1e-3 to 1e-2 because of the plastic path). Compared histories: global internal and
@@ -45,11 +45,11 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.radioss import read_starter  # noqa: E402
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell3 import Shell3  # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell3 import Shell3  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 QA = os.path.expanduser('~/repos/ext/openradioss_qa/data/qa-tests/miniqa/COQUES3N/ct3a/data')

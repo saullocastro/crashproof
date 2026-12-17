@@ -10,17 +10,17 @@
 //
 // Each routine is a line-by-line port of the vectorised torch reference, which holds the
 // theory and the references in its docstrings:
-//   fextorch/explicit/shell4.py        Shell4.forces, Shell4._resultants, Shell4._hourglass,
+//   crashproof/explicit/shell4.py        Shell4.forces, Shell4._resultants, Shell4._hourglass,
 //                                      ShellQEPH.forces, _bmatrix, _rigid_basis, _project,
 //                                      _hourglass_qeph, _plastic_factors, char_length
-//   fextorch/explicit/plane_stress.py  ElasticPlaneStress.update,
+//   crashproof/explicit/plane_stress.py  ElasticPlaneStress.update,
 //                                      J2JohnsonCookPlaneStress.update (iplas 0 and 1,
 //                                      return_map 'converged' and 'radioss'),
 //                                      JohnsonCookHardening.flow / rate_factor,
 //                                      shell_equivalent_strain_rate
 // The order of the floating-point operations follows the torch expressions, so that the CPU
 // build equals the reference to round-off (reductions inside torch may still sum in another
-// order). Wrapped by fextorch/explicit/fused_shell.py; bindings fex_shell_cpu.cpp and
+// order). Wrapped by crashproof/explicit/fused_shell.py; bindings fex_shell_cpu.cpp and
 // fex_shell_cuda.cu. All arithmetic in fp64.
 //
 // Flat array conventions (row-major, C-contiguous; ne elements, nn nodes, N points):

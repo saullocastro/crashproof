@@ -15,8 +15,8 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.solver import Solver  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.solver import Solver  # noqa: E402
 
 DECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'se_ny_shear.inp')
 
@@ -58,7 +58,7 @@ def test_torch(guard):
 def test_fused_equals_torch(guard):
     r"""Fused CPU increment: same deletion flag as the torch Solver, stress and displacement
     equal to 1e-12 relative (1e-12 MPa, 1e-15 mm absolute)."""
-    from fextorch.fused import FusedSolver
+    from crashproof.fused import FusedSolver
     r, f = run(Solver, guard), run(FusedSolver, guard)
     assert bool(f.eact8[0]) == bool(r.eact[0])
     assert torch.allclose(f.stress, r.stress, rtol=1e-12, atol=1e-12)

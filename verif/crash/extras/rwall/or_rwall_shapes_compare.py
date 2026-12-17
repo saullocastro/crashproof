@@ -1,4 +1,4 @@
-"""Cylindrical, spherical and parallelogram rigid walls: fextorch against OpenRadioss, history by history.
+"""Cylindrical, spherical and parallelogram rigid walls: crashproof against OpenRadioss, history by history.
 
 Deck ``deck/RWSHAPES_0000.rad`` (kg, m, s; free nodal masses from /ADMAS, no elements, fixed
 increment 1e-4 s from /DTIX; 0.4 s):
@@ -17,9 +17,9 @@ increment 1e-4 s from /DTIX; 0.4 s):
   the border and falls;
 - wall 7, moving cylinder (axis x through wall node 20, 10 kg, 3 m/s along z): free mass 21.
 
-The fextorch model is built from the same deck: nodes, added masses
-(:func:`fextorch.explicit.admas.admas_to_added_mass`), walls
-(:func:`fextorch.explicit.rwall_shapes.rwalls_shapes_from_deck`), initial velocities and the load
+The crashproof model is built from the same deck: nodes, added masses
+(:func:`crashproof.explicit.admas.admas_to_added_mass`), walls
+(:func:`crashproof.explicit.rwall_shapes.rwalls_shapes_from_deck`), initial velocities and the load
 of the deck.
 
 Usage::
@@ -42,11 +42,11 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE)))))
-from fextorch.explicit.admas import admas_to_added_mass, grnod_indices  # noqa: E402
-from fextorch.explicit.model import CrashModel, Load  # noqa: E402
-from fextorch.explicit.rwall_shapes import rwalls_shapes_from_deck  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.admas import admas_to_added_mass, grnod_indices  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load  # noqa: E402
+from crashproof.explicit.rwall_shapes import rwalls_shapes_from_deck  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 NAME = 'RWSHAPES'
@@ -99,7 +99,7 @@ def read_th(rundir):
     return t, walls, nodes
 
 
-def run_fextorch(deck_path):
+def run_crashproof(deck_path):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         deck = read_starter(deck_path)
@@ -131,7 +131,7 @@ def main(rundir):
     if not os.path.exists(os.path.join(rundir, NAME + 'T01.csv')):
         run_openradioss(rundir)
     t, wor, nor = read_th(rundir)
-    res, s = run_fextorch(os.path.join(HERE, 'deck', NAME + '_0000.rad'))
+    res, s = run_crashproof(os.path.join(HERE, 'deck', NAME + '_0000.rad'))
     nn, nw = len(NODES), len(WALLS)
     tf = res[:, 0]
     uf = res[:, 1:1 + 3 * nn].reshape(-1, nn, 3)
@@ -151,7 +151,7 @@ def main(rundir):
         print('node %2d: max |du| %.3e m (max |u| %.3f), max |dv| %.3e m/s'
               % (nd, du[j], abs(nor[:, j, :3]).max(), dv[j]))
     for j, w in enumerate(WALLS):
-        print('wall %d: max |d impulse| %.3e N s (final OpenRadioss %s, fextorch %s)'
+        print('wall %d: max |d impulse| %.3e N s (final OpenRadioss %s, crashproof %s)'
               % (w, dw[j], np.round(wor[-1, j], 5), np.round(wf[n[-1] + 1, j], 5)))
     print('energies:', {a: round(b, 6) for a, b in s.E.items()})
     hdr = ['t'] + ['%s_%s_%d' % (src, q, k) for src in ('or', 'fx') for k in NODES

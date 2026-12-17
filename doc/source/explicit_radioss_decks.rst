@@ -12,35 +12,35 @@ properties, materials, constraints, interfaces) and an engine deck
 Two layers: reader and builder
 ------------------------------
 
-:func:`fextorch.radioss.read_starter` reads a starter deck in block format
-into a :class:`~fextorch.radioss.RadiossDeck`: numpy arrays for nodes and
+:func:`crashproof.radioss.read_starter` reads a starter deck in block format
+into a :class:`~crashproof.radioss.RadiossDeck`: numpy arrays for nodes and
 elements, dictionaries for the other keywords, with the card fields stored
 under the names of the Reference Guide, in the units of the deck. The field
 layouts are those of the keyword configuration files of the OpenRadioss
 release used for the verification (``latest-20260615``). Keywords that the
 reader does not parse are kept as text and reported with one
-:class:`~fextorch.radioss.RadiossWarning` per keyword name, so nothing is
+:class:`~crashproof.radioss.RadiossWarning` per keyword name, so nothing is
 dropped silently; modules that need such a keyword parse its text block
-themselves. :func:`fextorch.radioss.read_engine` reads an engine deck. The
+themselves. :func:`crashproof.radioss.read_engine` reads an engine deck. The
 reader parses all 81 starter decks of the public OpenRadioss QA tests.
 
-:func:`~fextorch.explicit.from_radioss.model_from_radioss` turns the deck
-into a :class:`~fextorch.explicit.model.CrashModel`: one element block per
+:func:`~crashproof.explicit.from_radioss.model_from_radioss` turns the deck
+into a :class:`~crashproof.explicit.model.CrashModel`: one element block per
 ``/PART``, the materials, failure models, rigid bodies, boundary conditions,
 initial velocities, imposed motions with their functions, loads, gravity,
 added masses, rigid walls, contact interfaces, initial state, mass scaling
 and the engine settings. Its Notes are the authoritative list of what is
 mapped and how. The model keeps what it needs to write OpenRadioss-like time
 histories in ``model.radioss``
-(:class:`~fextorch.explicit.from_radioss.RadiossInfo`): the deck, the block
+(:class:`~crashproof.explicit.from_radioss.RadiossInfo`): the deck, the block
 of each part, the rigid bodies, walls and interfaces by identifier, the
 ``/TH`` requests and the notes on approximations made.
-:func:`~fextorch.explicit.from_radioss.solver_from_radioss` builds the
+:func:`~crashproof.explicit.from_radioss.solver_from_radioss` builds the
 solver and applies the initial state of the deck.
 
 A typical run::
 
-    from fextorch.explicit.from_radioss import model_from_radioss, solver_from_radioss
+    from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss
 
     model = model_from_radioss('BOX_0000.rad')          # engine deck BOX_0001.rad found next to it
     solver = solver_from_radioss(model, device='cuda')
@@ -48,16 +48,16 @@ A typical run::
     print(solver.E)
 
 Several modules also read their own keywords from a deck, for models built
-partly by hand: :func:`~fextorch.explicit.rwall.rwalls_from_deck`,
-:func:`~fextorch.explicit.rwall_shapes.rwalls_shapes_from_deck`,
-:func:`~fextorch.explicit.spring.springs_from_deck`,
-:func:`~fextorch.explicit.pressure.ploads_from_deck`,
-:func:`~fextorch.explicit.damping.damping_from_radioss`,
-:func:`~fextorch.explicit.sections.sections_from_radioss`,
-:func:`~fextorch.explicit.contact_extra.read_type11_card`,
-:func:`~fextorch.explicit.contact_extra.read_type24_card`,
-:func:`~fextorch.explicit.admas.admas_to_added_mass` and
-:func:`~fextorch.explicit.initial_state.read_initial_state`.
+partly by hand: :func:`~crashproof.explicit.rwall.rwalls_from_deck`,
+:func:`~crashproof.explicit.rwall_shapes.rwalls_shapes_from_deck`,
+:func:`~crashproof.explicit.spring.springs_from_deck`,
+:func:`~crashproof.explicit.pressure.ploads_from_deck`,
+:func:`~crashproof.explicit.damping.damping_from_radioss`,
+:func:`~crashproof.explicit.sections.sections_from_radioss`,
+:func:`~crashproof.explicit.contact_extra.read_type11_card`,
+:func:`~crashproof.explicit.contact_extra.read_type24_card`,
+:func:`~crashproof.explicit.admas.admas_to_added_mass` and
+:func:`~crashproof.explicit.initial_state.read_initial_state`.
 
 
 Strict mode and defaults
@@ -110,7 +110,7 @@ default of the builder) selects them where a block offers them.
         incremental Almansi strain
     * - QEPH hourglass
       - elasto-plastic scaling evaluated at the trial yield state
-      - part of :class:`~fextorch.explicit.shell4.ShellQEPH`
+      - part of :class:`~crashproof.explicit.shell4.ShellQEPH`
     * - shell hourglass energy
       - its time integration as OpenRadioss books it
       - ``hg_energy='radioss'`` of the builder; ``'trapezoid'``
@@ -179,7 +179,7 @@ material laws, laws and failure models not listed in
 :doc:`explicit_materials`, the universal joint, the penalty and rupture
 formulations of TYPE2, the OpenRadioss hierarchy of kinematic constraints,
 ``/STOP`` (its criteria are available as
-:class:`~fextorch.explicit.sensors.StopCriteria`), and everything outside
+:class:`~crashproof.explicit.sensors.StopCriteria`), and everything outside
 structural crash: ALE, SPH, airbags and fluids.
 
 

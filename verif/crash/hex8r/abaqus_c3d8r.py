@@ -1,4 +1,4 @@
-"""One-point hexahedra: fextorch :class:`Hex8R` against Abaqus/Explicit C3D8R.
+"""One-point hexahedra: crashproof :class:`Hex8R` against Abaqus/Explicit C3D8R.
 
 Cases (units mm, tonne, s, N, MPa; elastic steel E = 210000, nu = 0.3, rho = 7.85e-9):
 
@@ -25,7 +25,7 @@ Usage::
 
     ~/bin/pyfex verif/crash/hex8r/abaqus_c3d8r.py write   [RUNDIR]   # decks + extraction script
     qsub -v RUNDIR=<RUNDIR> verif/crash/hex8r/run_c3d8r.sub         # Abaqus, 1 core
-    ~/bin/pyfex verif/crash/hex8r/abaqus_c3d8r.py compare [RUNDIR]   # fextorch runs + comparison
+    ~/bin/pyfex verif/crash/hex8r/abaqus_c3d8r.py compare [RUNDIR]   # crashproof runs + comparison
 
 Default RUNDIR: ~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r/abaqus.
 """
@@ -38,9 +38,9 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.model import CrashModel, Load, Prescribed, Amplitude  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed, Amplitude  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
 
 E, NU, RHO = 210000., 0.3, 7.85e-9
 HSH = np.array([[0.2, 0.5, 0.], [0., -0.05, 0.], [0., 0., 0.]])

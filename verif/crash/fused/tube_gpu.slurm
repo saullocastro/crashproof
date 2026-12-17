@@ -22,7 +22,7 @@ cd $SRC
 D=/scratch/$USER/fex_runs/tube141
 N=${N:-1000}
 echo "== build $(date)"
-python -c "import torch, time; t=time.time(); from fextorch.explicit.fused_shell import _ext; _ext(torch.device('cuda')); _ext(torch.device('cpu')); print('built in %.0f s' % (time.time()-t))"
+python -c "import torch, time; t=time.time(); from crashproof.explicit.fused_shell import _ext; _ext(torch.device('cuda')); _ext(torch.device('cpu')); print('built in %.0f s' % (time.time()-t))"
 echo "== shell cases, fused vs torch on CUDA $(date)"
 python verif/crash/fused/check_cases.py q_plate_impulse q_bend_warp1 q_free_hourglass_warp qal_strip qal_plate_impulse_dist \
     al_plate_impulse_dist plate_impulse bend_warp4 qal_tube al_tube --device cuda --n 400

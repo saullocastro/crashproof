@@ -1,4 +1,4 @@
-"""Follower pressure /PLOAD (:mod:`fextorch.explicit.pressure`).
+"""Follower pressure /PLOAD (:mod:`crashproof.explicit.pressure`).
 
 - nodal load vectors: a quarter (quadrilateral) or a third (triangle) of the area vector of the
   current segment, along the normal of the node numbering; they rotate with the segment;
@@ -19,12 +19,12 @@ import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from fextorch.explicit.model import Amplitude, CrashModel  # noqa: E402
-from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.pressure import Pressure, ploads_from_deck, segment_load_vectors  # noqa: E402
-from fextorch.explicit.shell4 import Shell4  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.pressure import Pressure, ploads_from_deck, segment_load_vectors  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 DT = 1e-4
 

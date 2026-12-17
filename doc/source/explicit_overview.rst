@@ -6,8 +6,8 @@ general explicit solver for thin-walled structures under impact and crush:
 shells, solids, beams, springs and cohesive elements with six or three
 degrees of freedom per node, rigid bodies and kinematic constraints, penalty
 contact, rigid walls, selective mass scaling and the controls of a crash
-analysis. It lives in ``fextorch.explicit`` and does not share code
-paths with the coupon solver :class:`fextorch.solver.Solver`, which stays
+analysis. It lives in ``crashproof.explicit`` and does not share code
+paths with the coupon solver :class:`crashproof.solver.Solver`, which stays
 unchanged; both use the same central-difference scheme
 (:doc:`explicit_integration`) in double precision on the CPU or a CUDA GPU.
 
@@ -30,7 +30,7 @@ the fused increment replaced the torch increment of the coupon solver
 The model
 ---------
 
-A :class:`~fextorch.explicit.model.CrashModel` is a plain container:
+A :class:`~crashproof.explicit.model.CrashModel` is a plain container:
 
 * the nodes: initial coordinates ``X0`` and the mask ``rot`` of the nodes
   that carry rotations (shell, beam and spring nodes);
@@ -39,11 +39,11 @@ A :class:`~fextorch.explicit.model.CrashModel` is a plain container:
 * the kinematic objects ``rigid`` (rigid bodies, RBE2/RBE3 elements, tied
   interfaces) and ``walls`` (rigid walls, nodal damping), the contact
   interfaces ``contacts`` (:doc:`explicit_constraints_contact`);
-* the prescribed motions (:class:`~fextorch.explicit.model.Prescribed`:
+* the prescribed motions (:class:`~crashproof.explicit.model.Prescribed`:
   fixed, velocity or displacement of chosen degrees of freedom with an
-  :class:`~fextorch.explicit.model.Amplitude`), the concentrated and follower
-  loads ``loads`` (:class:`~fextorch.explicit.model.Load`,
-  :class:`~fextorch.explicit.pressure.Pressure`), the initial velocities
+  :class:`~crashproof.explicit.model.Amplitude`), the concentrated and follower
+  loads ``loads`` (:class:`~crashproof.explicit.model.Load`,
+  :class:`~crashproof.explicit.pressure.Pressure`), the initial velocities
   ``v0``, ``w0`` and the added nodal masses ``added_mass``;
 * the selective mass scaling ``ams`` and the conventional mass-scaling target
   ``dt_min_target`` (:doc:`explicit_mass_scaling`);
@@ -54,11 +54,11 @@ A :class:`~fextorch.explicit.model.CrashModel` is a plain container:
   stable increment (0.9, the OpenRadioss default).
 
 A model is built by hand from arrays (the tests do this) or from an
-OpenRadioss deck by :func:`~fextorch.explicit.from_radioss.model_from_radioss`.
+OpenRadioss deck by :func:`~crashproof.explicit.from_radioss.model_from_radioss`.
 Units are those of the input; the OpenRadioss decks of the verification use
 mm, ms, kg and kN or mm, s, t and N.
 
-The solver :class:`~fextorch.explicit.solver.CrashSolver` moves the model to
+The solver :class:`~crashproof.explicit.solver.CrashSolver` moves the model to
 a device, calls the ``setup`` of every object, assembles the lumped masses
 and rotary inertias and computes the initial accelerations. Its state is a
 set of nodal tensors: displacements ``u`` at time `t^n`, half-step
@@ -70,7 +70,7 @@ external forces and moments.
 One increment
 -------------
 
-:meth:`~fextorch.explicit.solver.CrashSolver.step` advances the solution by
+:meth:`~crashproof.explicit.solver.CrashSolver.step` advances the solution by
 one increment `\Delta t^n`. The objects of the model enter at fixed places,
 always in the same order, so that every feature is a hook and the loop
 itself does not change when a feature is added:
@@ -100,7 +100,7 @@ itself does not change when a feature is added:
 9. **Reactions** at the prescribed degrees of freedom,
    `r = m a - f` (with selective mass scaling `\hat M a - f`).
 10. **Energies** (below), then the **monitors** (``after_step``); a monitor
-    with ``stop`` set ends :meth:`~fextorch.explicit.solver.CrashSolver.run`.
+    with ``stop`` set ends :meth:`~crashproof.explicit.solver.CrashSolver.run`.
 
 The start differs from a plain increment in one point: the initial
 accelerations come from the loads at `t = 0` and from the internal forces of
@@ -113,7 +113,7 @@ half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\, a^0`.
 The time increment
 ------------------
 
-:meth:`~fextorch.explicit.solver.CrashSolver.next_dt` recomputes the
+:meth:`~crashproof.explicit.solver.CrashSolver.next_dt` recomputes the
 increment before every step, as OpenRadioss does: ``dt_factor`` times the
 smallest of the element time steps and the contact time steps. The element
 time step of a shell is its characteristic length over the plane-stress
@@ -138,7 +138,7 @@ Energies
 --------
 
 The solver keeps the global energies in
-``solver.E`` (:class:`~fextorch.explicit.solver.CrashSolver`), with the names of the
+``solver.E`` (:class:`~crashproof.explicit.solver.CrashSolver`), with the names of the
 coupon solver (:doc:`energies`):
 
 * ``ALLWK``, the external work: the loads, the reactions of the prescribed

@@ -1,4 +1,4 @@
-"""Follower pressure /PLOAD: fextorch against OpenRadioss, history by history.
+"""Follower pressure /PLOAD: crashproof against OpenRadioss, history by history.
 
 Deck ``PLOADS_0000.rad`` written by :func:`write_deck` (kg, mm, ms, GPa; 4 ms):
 
@@ -9,9 +9,9 @@ Deck ``PLOADS_0000.rad`` written by :func:`write_deck` (kg, mm, ms, GPa; 4 ms):
   +z ramped linearly over 4 ms: large deflection (about half the length), the load follows the
   rotating strip (follower).
 
-The fextorch model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss`
+The crashproof model is built by :func:`crashproof.explicit.from_radioss.model_from_radioss`
 (``strict=False``: the builder does not map /PLOAD yet), the pressures by
-:func:`fextorch.explicit.pressure.ploads_from_deck` with the segments of the shell blocks of
+:func:`crashproof.explicit.pressure.ploads_from_deck` with the segments of the shell blocks of
 the parts, and put in ``model.contacts`` (they add to ``solver.fext``). The time histories are
 written by ``verif/crash/run_rad.py`` and compared column by column.
 
@@ -33,8 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash'))
-from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
-from fextorch.explicit.pressure import ploads_from_deck  # noqa: E402
+from crashproof.explicit.from_radioss import model_from_radioss  # noqa: E402
+from crashproof.explicit.pressure import ploads_from_deck  # noqa: E402
 import run_rad  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
@@ -140,7 +140,7 @@ def main(rundir):
     if not os.path.exists(os.path.join(rundir, NAME + 'T01.csv')):
         run_openradioss(rundir)
     model, pl = build(rundir)
-    fx = os.path.join(rundir, NAME + '_fextorch.csv')
+    fx = os.path.join(rundir, NAME + '_crashproof.csv')
     st = os.path.join(rundir, NAME + '_0000.rad')
     h, rows, s = run_rad.run(st, os.path.join(rundir, NAME + '_0001.rad'), out=fx, model=model)
     run_rad.compare(os.path.join(rundir, NAME + 'T01.csv'), fx)

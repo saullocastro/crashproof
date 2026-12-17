@@ -1,6 +1,6 @@
 r"""Point-level checks of the shell and solid materials against closed forms.
 
-:mod:`fextorch.explicit.plane_stress` and :mod:`fextorch.explicit.solid_materials`: elastic
+:mod:`crashproof.explicit.plane_stress` and :mod:`crashproof.explicit.solid_materials`: elastic
 plane stress, uniaxial and equibiaxial stress-strain curves of the Johnson-Cook J2 material,
 the plane-stress yield surface, consistency and normality of the return, exactness and
 objectivity of the return at large increments, the strain-rate factor and filter, erosion, the
@@ -11,10 +11,10 @@ import math
 import pytest
 import torch
 
-from fextorch.explicit.plane_stress import (ElasticPlaneStress, J2JohnsonCookPlaneStress,
+from crashproof.explicit.plane_stress import (ElasticPlaneStress, J2JohnsonCookPlaneStress,
                                             JohnsonCookHardening, jc_from_uts,
                                             shell_equivalent_strain_rate)
-from fextorch.explicit.solid_materials import J2JohnsonCookSolid
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid
 
 torch.set_default_dtype(torch.float64)
 E, NU, RHO = 210000., 0.3, 7.85e-9

@@ -1,10 +1,10 @@
 r"""
-Tests of the spring blocks (:mod:`fextorch.explicit.spring`)
+Tests of the spring blocks (:mod:`crashproof.explicit.spring`)
 ============================================================
 
-Closed-form checks of :class:`~fextorch.explicit.spring.Spring4` (``/PROP/TYPE4``) and
-:class:`~fextorch.explicit.spring.Spring13` (``/PROP/TYPE13``) in the solver
-:class:`~fextorch.explicit.solver.CrashSolver`: the element time step, the discrete free
+Closed-form checks of :class:`~crashproof.explicit.spring.Spring4` (``/PROP/TYPE4``) and
+:class:`~crashproof.explicit.spring.Spring13` (``/PROP/TYPE13``) in the solver
+:class:`~crashproof.explicit.solver.CrashSolver`: the element time step, the discrete free
 vibration of a spring-mass, the decay of a damped spring, the energy balance of a nonlinear
 spring, the hardening flags, a spring that turns rigidly, the stiffness of the six degrees of
 freedom of the beam-type spring and its energy balance under large rotation. The comparison with
@@ -23,9 +23,9 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.model import Amplitude, CrashModel, Prescribed
-from fextorch.explicit.solver import CrashSolver
-from fextorch.explicit.spring import Spring4, Spring13, SpringLaw
+from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
+from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.spring import Spring4, Spring13, SpringLaw
 
 
 def _run(model, rec=None):
@@ -333,8 +333,8 @@ f
 def test_springs_from_deck(tmp_path):
     r"""Blocks, laws and rotational nodes read from ``/SPRING``, ``/PROP/SPRING``, ``/PROP/SPR_BEAM``"""
     import warnings
-    from fextorch.explicit.spring import springs_from_deck
-    from fextorch.radioss import read_starter
+    from crashproof.explicit.spring import springs_from_deck
+    from crashproof.radioss import read_starter
     fn = tmp_path / 'springs_0000.rad'
     fn.write_text(DECK)
     with warnings.catch_warnings():

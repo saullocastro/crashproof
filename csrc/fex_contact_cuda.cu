@@ -4,7 +4,7 @@
 // entity) and a gather kernel (one thread per model node, no atomics).
 //
 // A torch C++/CUDA extension (module fex_contact_cuda) built by
-// fextorch/explicit/fused_contact.py: nvcc -O3 -std=c++17 -arch=sm_80 -lineinfo (+ -fmad=false
+// crashproof/explicit/fused_contact.py: nvcc -O3 -std=c++17 -arch=sm_80 -lineinfo (+ -fmad=false
 // with FEX_NOFMAD), TORCH_CUDA_ARCH_LIST 8.0 by default, cached in $FEX_BUILD_DIR/contact_cuda.
 // Python class Type25Kernels as in fex_contact_cpu.cpp; launches go to the current torch
 // stream (no synchronisation).

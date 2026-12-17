@@ -1,5 +1,5 @@
 r"""OpenRadioss decks with three-node shells (``/SH3N``) for the verification of
-:class:`fextorch.explicit.shell3.Shell3`.
+:class:`crashproof.explicit.shell3.Shell3`.
 
 Thin layer over the deck writer and runner of ``verif/crash/shell4/radrun.py``: the same deck
 with ``/SH3N`` elements, the formulation flag ``Ish3n`` in ``/PROP/SHELL`` and ``/TH/SH3N``

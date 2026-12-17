@@ -1,4 +1,4 @@
-"""Penalty contact of :mod:`fextorch.explicit.contact` against closed forms and invariances.
+"""Penalty contact of :mod:`crashproof.explicit.contact` against closed forms and invariances.
 
 Kernels: closest points (triangle, segment, edges) against brute force, the sorted spatial hash
 against the all-pairs test, the deterministic segmented sum against ``index_add_``.
@@ -31,11 +31,11 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.contact import (Surface, Type7, Type25, box_candidates,  # noqa: E402
+from crashproof.explicit.contact import (Surface, Type7, Type25, box_candidates,  # noqa: E402
                                        closest_point_segment, closest_point_triangle,
                                        closest_points_edges, segmented_sum)
-from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 DT = torch.float64
 
@@ -458,7 +458,7 @@ def test_folding_strip_self_contact(kind):
 
 
 def test_edge_to_edge_crossing_plates():
-    from fextorch.explicit.rigid import RigidBody
+    from crashproof.explicit.rigid import RigidBody
     E, t, h, v0, Mn = 1e5, 0.1, 0.3, 1.0, 0.25
     A = np.array([[-1., 0, -1], [1, 0, -1], [1, 0, 0], [-1, 0, 0]])            # fixed, top edge z = 0
     B = np.array([[0., -1, h], [0, 1, h], [0, 1, h + 1], [0, -1, h + 1]])        # falling, edge z = h

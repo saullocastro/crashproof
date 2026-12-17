@@ -1,4 +1,4 @@
-r"""/INISHE and OpenRadioss state files on a small plate: fextorch against OpenRadioss, history by history
+r"""/INISHE and OpenRadioss state files on a small plate: crashproof against OpenRadioss, history by history
 
 1. Run A (OpenRadioss): a cantilever plate of 4 x 2 four-node shells (``Ishell`` 1 or 24,
    five points through the thickness, ``/MAT/PLAS_JOHNS``) clamped at ``x = 0`` and pulled and
@@ -6,17 +6,17 @@ r"""/INISHE and OpenRadioss state files on a small plate: fextorch against OpenR
    write the state file ``A_0001.sta`` (coordinates, thicknesses, stresses, plastic strains).
 2. Run B (OpenRadioss): the same plate at the deformed coordinates of the state file, the tip
    released, the cards ``/INISHE/STRS_F`` of the state file pasted into the starter deck; the
-   plate springs back for 1 ms. Case C (fextorch only): the deck of A without the
+   plate springs back for 1 ms. Case C (crashproof only): the deck of A without the
    prescribed velocities and the state file read by
-   :func:`fextorch.explicit.initial_state.read_state_file` (coordinates, thicknesses,
+   :func:`crashproof.explicit.initial_state.read_state_file` (coordinates, thicknesses,
    stresses), compared with run B. (``/INISTA`` of OpenRadioss reads the binary ``Y000``/``Ynnn``
    files of a previous run, not the ``.sta`` file: the starter stops with error 557 on a
    ``.sta`` file, so it is not used here.)
-3. fextorch: the model of deck B (resp. C) from
-   :func:`fextorch.explicit.from_radioss.model_from_radioss` (which applies the ``/INISHE``
+3. crashproof: the model of deck B (resp. C) from
+   :func:`crashproof.explicit.from_radioss.model_from_radioss` (which applies the ``/INISHE``
    thicknesses and coordinates of deck B; for C the state file is applied to the model here and
    kept in ``model.radioss.initial_state``), run with ``verif/crash/run_rad.py``, whose solver
-   :func:`~fextorch.explicit.from_radioss.solver_from_radioss` applies the stresses, plastic
+   :func:`~crashproof.explicit.from_radioss.solver_from_radioss` applies the stresses, plastic
    strains and energies; every column of the OpenRadioss time history compared.
 
 Usage: ``~/bin/pyfex verif/crash/initial/inishe_plate.py [ishell ...]`` (default 1 24); results in
@@ -36,8 +36,8 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', '..'))
 
 import radrun                                      # noqa: E402
 import run_rad                                     # noqa: E402
-from fextorch.explicit.from_radioss import model_from_radioss   # noqa: E402
-from fextorch.explicit import initial_state as ist             # noqa: E402
+from crashproof.explicit.from_radioss import model_from_radioss   # noqa: E402
+from crashproof.explicit import initial_state as ist             # noqa: E402
 
 nx, ny, L, W = 4, 2, 40., 20.
 MAT = dict(rho=7.8e-6, E=210., nu=0.3, jc=(0.3, 0.5, 0.3, 0., 0.))
@@ -106,7 +106,7 @@ def case(ishell, root):
             state = ist.read_state_file(sta)          # solver_from_radioss (run_rad.run)
             ist.apply_to_model(model, state)
             model.radioss.initial_state = state
-        fx = os.path.join(d, name + 'T01_fextorch.csv')
+        fx = os.path.join(d, name + 'T01_crashproof.csv')
         run_rad.run(os.path.join(d, name + '_0000.rad'), out=fx, model=model, verbose=False)
         res[name] = run_rad.compare(orcsv, fx, quiet=True)
         res[name + '_notes'] = state.notes
@@ -126,10 +126,10 @@ def main(argv):
         for name in ('B', 'C'):
             cmp = r[name]
             lines.append('Ishell %d, run %s (%s)'
-                         % (ish, name, '/INISHE pasted' if name == 'B' else '.sta file read by fextorch'))
+                         % (ish, name, '/INISHE pasted' if name == 'B' else '.sta file read by crashproof'))
             for n in r[name + '_notes']:
                 lines.append('    note: ' + n)
-            lines.append('    initial INTERNAL ENERGY column: OpenRadioss %.6g, fextorch %.6g'
+            lines.append('    initial INTERNAL ENERGY column: OpenRadioss %.6g, crashproof %.6g'
                          % (r[name + '_IE0_OR'], r[name + '_IE0_FX']))
             for j, h, v, sc in cmp:
                 if np.isfinite(v) and sc > 0:

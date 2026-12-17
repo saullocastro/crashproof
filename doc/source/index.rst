@@ -1,5 +1,5 @@
-Explicit dynamics of C3D8 meshes on the GPU
-===========================================
+CrashProof: explicit finite element solver for crash and crush, on GPU and CPU
+==============================================================================
 
 This package is an explicit finite element solver for solid models meshed
 with 8-node hexahedra, written in double precision for the CPU and for CUDA
@@ -8,7 +8,7 @@ GPUs. It reproduces the Abaqus/Explicit model of compression coupons of
 lumped mass with fixed mass scaling, central differences, bulk viscosity,
 grips through kinematic couplings, the ``ccf3d`` damage model of the fibre
 layers as a user material, an elastic - perfectly plastic nylon and element
-deletion. The Python package is imported as ``fextorch``.
+deletion. The Python package is imported as ``crashproof``.
 
 With it you can:
 
@@ -16,7 +16,7 @@ With it you can:
   with :func:`.model_from_deck`, see :doc:`overview`;
 
 * advance the model in time with the vectorised torch reference,
-  :class:`fextorch.solver.Solver`, or with the fused C++/CUDA increment,
+  :class:`crashproof.solver.Solver`, or with the fused C++/CUDA increment,
   :class:`.FusedSolver`, which gives the same result to round-off and runs
   many increments per call, see :doc:`implementation`;
 
@@ -27,7 +27,7 @@ With it you can:
   Abaqus/Explicit reference, see :doc:`verification`.
 
 The package also holds a general explicit solver for thin-walled structures
-under impact and crush, ``fextorch.explicit``: one-point, fully
+under impact and crush, ``crashproof.explicit``: one-point, fully
 integrated and triangular shells, solid-shells, hexahedra, cohesive
 elements, beams and springs; plasticity with failure, anisotropic, layered
 composite and foam materials; rigid bodies, kinematic constraints, rigid

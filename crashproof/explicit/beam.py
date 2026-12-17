@@ -1,0 +1,488 @@
+r"""
+Two-node resultant beam (:mod:`crashproof.explicit.beam`)
+=======================================================
+
+:class:`Beam` is an element block of the general explicit solver
+(:class:`crashproof.explicit.solver.CrashSolver`): two-node beams with six degrees of freedom per
+node, corotational kinematics in the manner of Belytschko, Schwer and Klein (1977), Timoshenko
+shear, and an elastic or elastic-plastic behaviour written directly in the force and moment
+resultants of the section (global plasticity). It reproduces the OpenRadioss beam
+``/PROP/BEAM`` (type 3) with ``/MAT/LAW1`` (elastic) and ``/MAT/PLAS_JOHNS`` (``/MAT/LAW2``,
+Johnson-Cook hardening without the rate term). Vectorised over the elements in torch
+(``float64``, CPU or CUDA).
+
+Units are those of the model (e.g. kg, mm, ms with forces in kN and stresses in GPa).
+"""
+import math
+
+import numpy as np
+import torch
+
+__all__ = ['Beam', 'beam_y_axis']
+
+
+def beam_y_axis(X1, X2, X3=None, vec=None):
+    r"""Initial local ``y`` axis of beams
+
+    Parameters
+    ----------
+    X1, X2 : (ne, 3) array
+        Positions of the first and the second node.
+    X3 : (ne, 3) array, optional
+        Positions of the orientation node (``node_ID3`` of ``/BEAM``); rows of NaN mean none.
+    vec : (ne, 3) array, optional
+        Orientation vector (``Vx, Vy, Vz`` of ``/BEAM``), used where it is not zero.
+
+    Returns
+    -------
+    y : (ne, 3) ndarray
+        A vector in the local ``x-y`` plane, not yet orthogonalised (see :class:`Beam`).
+
+    Notes
+    -----
+    The OpenRadioss conventions (read from its starter): a non-zero vector first, otherwise
+    the direction from node 1 to node 3; without either, the global ``Y`` axis, or the global
+    ``Z`` axis when the beam is parallel to ``Y``.
+    """
+    X1 = np.asarray(X1, float)
+    X2 = np.asarray(X2, float)
+    ne = len(X1)
+    d = X2 - X1
+    y = np.where((d[:, 0] ** 2 + d[:, 2] ** 2 < 1e-20)[:, None], [0., 0., 1.], [0., 1., 0.])
+    if X3 is not None:
+        X3 = np.asarray(X3, float)
+        ok = np.isfinite(X3).all(1)
+        y[ok] = X3[ok] - X1[ok]
+    if vec is not None:
+        vec = np.broadcast_to(np.asarray(vec, float), (ne, 3))
+        ok = np.abs(vec).sum(1) > 0
+        y[ok] = vec[ok]
+    return y
+
+
+# ---------------------------------------------------------------------------------------------
+# unit quaternions as (w (n,), v (n, 3)) pairs
+def _quat(th):
+    r"""Quaternion of the rotation vector ``th`` (n, 3)"""
+    t = th.norm(dim=1)
+    h = 0.5 * t
+    sinc = torch.where(t > 1e-8, torch.sin(h) / t.clamp_min(1e-300), 0.5 - t * t / 48.)
+    return torch.cos(h), sinc[:, None] * th
+
+
+def _qconj(q):
+    return q[0], -q[1]
+
+
+def _qmul(p, q):
+    return (p[0] * q[0] - (p[1] * q[1]).sum(1),
+            p[0][:, None] * q[1] + q[0][:, None] * p[1] + torch.cross(p[1], q[1], dim=1))
+
+
+def _qrot(q, v):
+    r"""Rotate the vectors ``v`` (n, 3) by the unit quaternions ``q``"""
+    t = 2. * torch.cross(q[1], v, dim=1)
+    return v + q[0][:, None] * t + torch.cross(q[1], t, dim=1)
+
+
+def _rotvec(q):
+    r"""Rotation vector of the unit quaternion ``q`` (angle in ``[0, pi]``)"""
+    w, v = q
+    sgn = torch.where(w < 0, -torch.ones_like(w), torch.ones_like(w))
+    w, v = w * sgn, v * sgn[:, None]
+    n = v.norm(dim=1)
+    ang = 2. * torch.atan2(n, w)
+    f = torch.where(n > 1e-12, ang / n.clamp_min(1e-300), 2. / w.clamp_min(1e-300))
+    return f[:, None] * v
+
+
+class Beam:
+    r"""Block of two-node resultant beams (OpenRadioss ``/PROP/BEAM``, type 3)
+
+    Parameters
+    ----------
+    conn : (ne, 2) int array
+        Connectivity (0-based node indices). The nodes must carry rotations
+        (``CrashModel.rot``).
+    A, Iyy, Izz, Ixx : float or (ne,) array
+        Area, second moments of area about the local ``y`` and ``z`` axes, and torsion
+        constant of the section.
+    E, nu, rho : float
+        Young's modulus, Poisson's ratio (`G = E / (2 (1 + \nu))`) and density.
+    yaxis : (ne, 3) array, optional
+        Vector in the local ``x-y`` plane of each element at ``t = 0`` (see
+        :func:`beam_y_axis`). Default: :func:`beam_y_axis` without node 3.
+    yield_a : float, optional
+        Initial yield stress `a` of the resultant plasticity; ``None`` (default) is elastic.
+    hard_b, hard_n : float
+        Hardening `\sigma_y = a + b \bar\varepsilon_p^n` (``/MAT/PLAS_JOHNS``). Defaults 0, 1:
+        elastic perfectly plastic.
+    eps_max : float
+        Plastic strain at which the element is removed (default infinite).
+    sig_max : float
+        Upper bound of the yield stress (default infinite).
+    ishear : int
+        0 (default): Timoshenko beam with the shear factor 5/6; 1: shear deformation
+        neglected (Euler-Bernoulli). ``Ishear`` of ``/PROP/BEAM``.
+    dm, df : float
+        Membrane and flexural damping coefficients (``Dm``, ``Df`` of ``/PROP/BEAM``). As in
+        OpenRadioss, ``df = 0`` is replaced by 0.01; pass a small positive number to disable it.
+    rotary_inertia : str
+        ``'radioss'`` (default, the lumped rotary inertia of OpenRadioss, see Notes) or
+        ``'section'`` (`\rho L \max(I_{xx}, I_{yy}, I_{zz}) / 2` per node).
+
+    Attributes
+    ----------
+    F : (ne, 3) tensor
+        Normal force and the shear forces along the local ``y`` and ``z`` axes, ``F1, F2, F3``.
+    M : (ne, 3) tensor
+        Torsional moment and the bending moments about ``y`` and ``z``, ``M1, M2, M3``.
+    epsp : (ne,) tensor
+        Equivalent plastic strain of the section.
+    triad : (ne, 3, 3) tensor
+        Local axes (rows ``e1, e2, e3``) at the end of the last increment.
+    eint, ehg : (ne,) tensors
+        Cumulative internal energy (membrane + shear + bending + torsion) and hourglass energy
+        (zero: no hourglass modes).
+    edamp : (ne,) tensor
+        Cumulative work of the damping forces (not included in ``eint``, as in OpenRadioss).
+    active : (ne,) bool tensor
+        Elements not removed.
+    off : (ne,) tensor
+        Element factor of the progressive removal (1 intact, 0 removed).
+
+    Notes
+    -----
+    **Frame** (corotational, Belytschko and Hsieh, 1973; Belytschko, Schwer and Klein, 1977).
+    The local axis `\boldsymbol{e}_1 = (\boldsymbol{x}_2 - \boldsymbol{x}_1)/L` follows the
+    current chord. At each increment the triad of the previous increment is carried along by
+    the swing `\boldsymbol{R}_s`, the smallest rotation that turns `\boldsymbol{e}_1^n` into
+    `\boldsymbol{e}_1^{n+1}` (axis `\boldsymbol{e}_1^n \times \boldsymbol{e}_1^{n+1}`), then
+    turned about `\boldsymbol{e}_1` by the mean twist increment `\alpha` of the two nodes and
+    re-orthonormalised. The nodal rotation increments
+    `\Delta\boldsymbol\theta_a = \boldsymbol\omega_a^{n+1/2} \Delta t` are measured relative to
+    the swing: `\boldsymbol{r}_a` is the rotation vector of
+    `\boldsymbol{R}_s^T \exp(\Delta\boldsymbol\theta_a)` (unit quaternions), with components
+    `r_{ai}` on the axes of increment `n`; then `\alpha = \tfrac12 (r_{1x} + r_{2x})`. For a
+    rigid rotation `\boldsymbol{r}_1 = \boldsymbol{r}_2` is a pure twist about
+    `\boldsymbol{e}_1^n` whatever the size of the increment, so that the beam can turn any
+    number of times without strain. The update of the ``y`` axis by the mean twist is that of
+    OpenRadioss (read from its source), which uses `\tfrac12 (\Delta\boldsymbol\theta_1 +
+    \Delta\boldsymbol\theta_2) \cdot \boldsymbol{e}_1^{n+1}` and projects the old axis on the
+    new normal plane instead of the swing; both agree to second order in the increment.
+
+    **Deformation increments**:
+
+    .. math::
+        \Delta\varepsilon = \frac{L^{n+1} - L^n}{L^{n+1}}, \qquad
+        \Delta\gamma_{y} = -\tfrac12 (r_{1z} + r_{2z}), \qquad
+        \Delta\gamma_{z} = \tfrac12 (r_{1y} + r_{2y}), \qquad
+        \Delta\kappa_i = (r_{2i} - r_{1i}) / L^{n+1}, \quad i = x, y, z.
+
+    To first order `\boldsymbol{r}_a = \Delta\boldsymbol\theta_a - \boldsymbol\varphi` with the
+    chord rotation `\boldsymbol\varphi`: the shear is the chord rotation minus the mean nodal
+    rotation and the curvatures are the differences of the nodal rotations, the velocity
+    strains of the Radioss Theory Manual.
+
+    The axial increment equals, to second order in the increment, the velocity strain with the
+    quadratic correction for the chord rotation of OpenRadioss, `\Delta t\, (v_{2x} - v_{1x})/L
+    - \tfrac12 \Delta t^2 ((v_{2y} - v_{1y})^2 + (v_{2z} - v_{1z})^2)/L^2`; it is exact for
+    any rigid motion.
+
+    **Elastic resultants** (incremental, stored in the corotated axes):
+
+    .. math::
+        F_1 \mathrel{+}= E A \Delta\varepsilon, \quad
+        F_2 \mathrel{+}= S_z \Delta\gamma_y, \quad F_3 \mathrel{+}= S_y \Delta\gamma_z, \quad
+        M_1 \mathrel{+}= G I_{xx} \Delta\kappa_x, \quad
+        M_2 \mathrel{+}= E I_{yy} \Delta\kappa_y, \quad M_3 \mathrel{+}= E I_{zz} \Delta\kappa_z
+
+    with the shear stiffness `S_z = (1/(k G A) + L^2/(12 E I_{zz}))^{-1}
+    = 12 E I_{zz} / (L^2 (1 + \phi_z))`, `\phi_z = 12 E I_{zz}/(k G A L^2)`, `k = 5/6`, and
+    `S_y` alike with `I_{yy}` (``ishear = 1``: `S = 12 E I / L^2`). With the constant moment
+    of the element and the nodal moments below this is the exact stiffness of a straight
+    Timoshenko beam loaded at its ends (one element gives the cantilever tip deflection
+    `P L^3/(3 E I) + P L/(k G A)` exactly); the same series combination is used by OpenRadioss
+    (read from its source).
+
+    **Global plasticity** (Radioss Theory Manual, beam elements). The equivalent stress of the
+    section is `\sigma_{eq} = \sqrt{F_1^2 + 3 A (M_1^2/I_{xx} + M_2^2/I_{yy} + M_3^2/I_{zz})}/A`;
+    when it exceeds `\sigma_y = \min(a + b \bar\varepsilon_p^n, \sigma_{max})` the trial
+    `F_1, M_1, M_2, M_3` are scaled by `\sigma_y/\sigma_{eq}` (radial return; the shear forces
+    stay elastic). The plastic strain grows by the plastic work of the increment per unit
+    volume divided by `\sigma_y`: `\Delta\bar\varepsilon_p = \max(0, \Delta W - \Delta U_e)
+    / (A \sigma_y)` with `\Delta W` the work of `F_1, M` per unit length (trapezoidal) and
+    `\Delta U_e` the change of their elastic energy per unit length. For ``yield_a`` alone this
+    is the elastic perfectly plastic resultant beam (plastic moment of a section under pure
+    bending `\sigma_y \sqrt{I A / 3}`, e.g. `\sigma_y b h^2/6` for a rectangle: the yield
+    surface is that of the outer fibre, not the fully plastic moment). An element whose
+    plastic strain reaches ``eps_max`` is removed progressively (factor 0.8, then times 0.8
+    per increment down to 0.1, as in OpenRadioss).
+
+    **Damping** (``dm``, ``df``): forces `F_1 \mathrel{+}= d_m \dot\varepsilon A L
+    \sqrt{2 E \rho}`, `F_{2,3} \mathrel{+}= d_f \dot\gamma A L \sqrt{2 E \rho}`,
+    `M_1 \mathrel{+}= d_f \dot\kappa_x L I_{xx} \sqrt{2 G \rho}`, `M_{2,3} \mathrel{+}= d_f
+    \dot\kappa_{y,z} L I \sqrt{2 E \rho}`, added to the elastic resultants for the nodal forces
+    only (OpenRadioss conventions, including the default ``df = 0.01``, read from its source).
+
+    **Nodal forces and moments** (the gradient of the internal power
+    `L (F \cdot \dot\varepsilon + M \cdot \dot\kappa)`):
+    `\boldsymbol{f}_2 = -\boldsymbol{f}_1 = (F_1, F_2, F_3)`,
+    `\boldsymbol{m}_1 = (-M_1, -M_2 + \tfrac L2 F_3, -M_3 - \tfrac L2 F_2)`,
+    `\boldsymbol{m}_2 = (M_1, M_2 + \tfrac L2 F_3, M_3 - \tfrac L2 F_2)` in local axes. The
+    internal energy grows by `\tfrac L2 (F^n + F^{n+1}) \cdot \Delta\varepsilon + \dots`.
+
+    **Masses** (:meth:`masses`): `m_a = \rho A L_0 / 2` per node. The rotary inertia of
+    OpenRadioss (``'radioss'``, read from its starter and checked against the rotational
+    kinetic energy of its runs): `I_a = 1.2\, m_a (1.2 L_0)^2/12 + \rho L_0 I_{max}/2`,
+    `I_{max} = \max(I_{yy}, I_{zz})`, times
+    `\max(1, \Phi)`, `\Phi = k_\phi / (1 + f)`, when `f = A L_0^2 / (12 I_{max}) < 1`
+    (`k_\phi = (4 + \phi_{min})/(1 + \phi_{min})`, `\phi_{max} = 1.2 (E/G)/f`,
+    `\phi_{min} = \phi_{max} I_{min}/I_{max}`), and at least `\rho L_0 I_{xx}/2`: a rotary
+    inertia large enough for the rotations not to limit the time step.
+
+    **Time step** (:meth:`stable_dt`): `\Delta t_e = (\sqrt{1 + \delta^2} - \delta)\,
+    L / (c \sqrt{s})` with `c = \sqrt{E/\rho}`, `\delta = \sqrt2 \max(d_m, d_f)` and
+    `s = \max(1, L/(f + 1.2 E/G))` (`f` as above on the current length), the formula of
+    OpenRadioss (read from its source; `s` has the units of a length there too).
+
+    Limits: no rotation releases (``Wdof``), ``Ismstr = 4`` only, no strain-rate term of the
+    Johnson-Cook law, no thermal expansion.
+
+    References
+    ----------
+    - Belytschko, T. and Hsieh, B. J., Non-linear transient finite element analysis with
+      convected co-ordinates, International Journal for Numerical Methods in Engineering, 7(3),
+      255-271, 1973. https://doi.org/10.1002/nme.1620070304
+    - Belytschko, T., Schwer, L. and Klein, M. J., Large displacement, transient analysis of
+      space frames, International Journal for Numerical Methods in Engineering, 11(1), 65-84,
+      1977. https://doi.org/10.1002/nme.1620110108
+    - Altair Engineering, Radioss Theory Manual and Reference Guide (/PROP/TYPE3 (BEAM), beam
+      elements), release 2026, https://help.altair.com/hwsolvers/rad/.
+    """
+
+    def __init__(self, conn, A, Iyy, Izz, Ixx, E, nu, rho, yaxis=None, yield_a=None, hard_b=0.,
+                 hard_n=1., eps_max=math.inf, sig_max=math.inf, ishear=0, dm=0., df=0.,
+                 rotary_inertia='radioss'):
+        self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
+        self.ne = ne = len(self.conn)
+        b = lambda x: np.broadcast_to(np.asarray(x, float), (ne,)).copy()
+        self.A0, self.Iyy0, self.Izz0, self.Ixx0 = b(A), b(Iyy), b(Izz), b(Ixx)
+        self.E, self.nu, self.rho = float(E), float(nu), float(rho)
+        self.G = self.E / (2. * (1. + self.nu))
+        self.yaxis = None if yaxis is None else np.asarray(yaxis, float).reshape(ne, 3)
+        self.plastic = yield_a is not None
+        self.ya = float(yield_a) if self.plastic else math.inf
+        self.hb, self.hn = float(hard_b), float(hard_n)
+        self.eps_max, self.sig_max = float(eps_max), float(sig_max)
+        if ishear not in (0, 1):
+            raise ValueError('ishear must be 0 or 1')
+        self.ishear = ishear
+        self.dm = float(dm)
+        self.df = float(df) if df != 0. else 0.01
+        if rotary_inertia not in ('radioss', 'section'):
+            raise ValueError(rotary_inertia)
+        self.rotary_inertia = rotary_inertia
+
+    # -----------------------------------------------------------------------------------------
+    def setup(self, solver):
+        r"""Create the state tensors on the device of ``solver`` and the initial triads"""
+        dev, dt = solver.dev, solver.dtype
+        self.dev, self.dtype, self.nn = dev, dt, solver.nn
+        ne = self.ne
+        tt = lambda a: torch.as_tensor(a, dtype=dt, device=dev)
+        self.c = torch.as_tensor(self.conn, device=dev)
+        self.A, self.Iyy, self.Izz, self.Ixx = tt(self.A0), tt(self.Iyy0), tt(self.Izz0), tt(self.Ixx0)
+        X = solver.X0[self.c]
+        d = X[:, 1] - X[:, 0]
+        self.L0 = d.norm(dim=1)
+        self.Lold = self.L0.clone()
+        e1 = d / self.L0[:, None]
+        y = self.yaxis
+        if y is None:
+            Xn = X.cpu().numpy()
+            y = beam_y_axis(Xn[:, 0], Xn[:, 1])
+        self.triad = self._orthonormal(e1, tt(y))
+        z = lambda k: torch.zeros(ne, k, dtype=dt, device=dev)
+        self.F, self.M = z(3), z(3)
+        self.Fd, self.Md = z(3), z(3)
+        self.epsp = torch.zeros(ne, dtype=dt, device=dev)
+        self.eint = torch.zeros(ne, dtype=dt, device=dev)
+        self.ehg = torch.zeros(ne, dtype=dt, device=dev)
+        self.edamp = torch.zeros(ne, dtype=dt, device=dev)
+        self.off = torch.ones(ne, dtype=dt, device=dev)
+        self.active = torch.ones(ne, dtype=torch.bool, device=dev)
+        if not bool(solver.rot[self.c].all()):
+            raise ValueError('beam nodes must have rotational degrees of freedom (model.rot)')
+
+    @staticmethod
+    def _orthonormal(e1, y):
+        r"""Triad (rows ``e1, e2, e3``) with ``e2`` the part of ``y`` normal to ``e1``"""
+        e2 = y - (y * e1).sum(1, keepdim=True) * e1
+        e2 = e2 / e2.norm(dim=1, keepdim=True)
+        e3 = torch.cross(e1, e2, dim=1)
+        return torch.stack((e1, e2, e3), 1)
+
+    # -----------------------------------------------------------------------------------------
+    def _f_coeffs(self, L):
+        r"""`f = A L^2 / (12 I_{max})` and `1.2 E / G` of the inertia and time-step formulas"""
+        Imax = torch.maximum(self.Iyy, self.Izz).clamp_min(1e-30)
+        return self.A * L * L / (12. * Imax), 1.2 * self.E / self.G
+
+    def masses(self, scale):
+        r"""Lumped masses and rotary inertias of the nodes
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (conventional mass scaling; 1 = none).
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Contributions of the block; see the Notes of :class:`Beam`.
+        """
+        L, rho = self.L0, self.rho
+        me = rho * self.A * L / 2.
+        if self.rotary_inertia == 'radioss':
+            f, cst = self._f_coeffs(L)
+            Imax = torch.maximum(self.Iyy, self.Izz).clamp_min(1e-30)
+            Imin = torch.minimum(self.Iyy, self.Izz)
+            phmax = cst / f
+            phmin = Imin * phmax / Imax
+            kphi = (4. + phmin) / (1. + phmin)
+            phii = torch.clamp(kphi / (1. + f), min=1.)
+            Ie = 1.2 * me * (1.2 * L) ** 2 / 12. + rho * L / 2. * Imax
+            Ie = torch.where(f < 1., phii * Ie, Ie)
+            Ie = torch.maximum(Ie, rho * L / 2. * self.Ixx)
+        else:
+            Ie = rho * L / 2. * torch.maximum(self.Ixx, torch.maximum(self.Iyy, self.Izz))
+        me, Ie = me * scale, Ie * scale
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        Ir = torch.zeros_like(m)
+        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 2).flatten())
+        Ir.index_add_(0, self.c.flatten(), Ie[:, None].expand(-1, 2).flatten())
+        return m, Ir
+
+    def _dt(self, L):
+        f, cst = self._f_coeffs(L)
+        s = torch.clamp(L / (f + cst), min=1.)
+        dmp = math.sqrt(2.) * max(self.dm, self.df)
+        fac = math.sqrt(1. + dmp * dmp) - dmp
+        return fac * L / math.sqrt(self.E / self.rho) / s.sqrt()
+
+    def stable_dt(self):
+        r"""Element time steps on the initial geometry (before the safety factor); see Notes"""
+        return self._dt(self.L0)
+
+    def stable_dt_current(self, s):
+        r"""Element time steps on the current length (removed elements: infinite)"""
+        x = s.X0 + s.u
+        L = (x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1)
+        return torch.where(self.active, self._dt(L), torch.full_like(L, math.inf))
+
+    # -----------------------------------------------------------------------------------------
+    def forces(self, s, dt):
+        r"""Internal forces and moments at the end of the increment
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Solver: reads ``X0``, ``u`` (time ``n + 1``), ``w`` (half step), adds to ``fint``
+            and ``mint``.
+        dt : float
+            Increment.
+
+        Notes
+        -----
+        Updates the triads, the resultants, the plastic strain and the energies; see the Notes
+        of :class:`Beam`.
+        """
+        c = self.c
+        x = (s.X0 + s.u)[c]
+        d = x[:, 1] - x[:, 0]
+        L = d.norm(dim=1)
+        e1 = d / L[:, None]
+        Q = self.triad
+        a = Q[:, 0]
+        # swing: smallest rotation a -> e1, quaternion (sqrt((1 + c)/2), (a x e1) / (2 sqrt((1 + c)/2)))
+        k = torch.cross(a, e1, dim=1)
+        cs = (a * e1).sum(1)
+        qw = torch.sqrt(0.5 * (1. + cs)).clamp_min(1e-150)
+        qs = (qw, k / (2. * qw)[:, None])
+        # nodal rotation increments relative to the swing: R_rel = R_s^T R(dtheta), rotation vector r
+        th = s.w[c] * dt                                         # (ne, 2, 3)
+        r = torch.stack([_rotvec(_qmul(_qconj(qs), _quat(th[:, i]))) for i in (0, 1)], 1)
+        rl = torch.einsum('eij,eaj->eai', Q, r)                  # components in the old axes
+        # new axes: swing, then the mean twist about e1
+        rot = lambda v: _qrot(qs, v)
+        e2 = rot(Q[:, 1])
+        e3 = torch.cross(e1, e2, dim=1)
+        alpha = 0.5 * (rl[:, 0, 0] + rl[:, 1, 0])[:, None]
+        e2 = torch.cos(alpha) * e2 + torch.sin(alpha) * e3
+        Q = self._orthonormal(e1, e2)
+        self.triad = Q
+        # deformation increments
+        de = (L - self.Lold) / L
+        dgy = -0.5 * (rl[:, 0, 2] + rl[:, 1, 2])
+        dgz = 0.5 * (rl[:, 0, 1] + rl[:, 1, 1])
+        dk = (rl[:, 1] - rl[:, 0]) / L[:, None]
+        self.Lold = L
+        act = self.active
+        # elastic predictor
+        E, G, A = self.E, self.G, self.A
+        S12 = 12. * E / (L * L)
+        Sy, Sz = S12 * self.Iyy, S12 * self.Izz
+        if self.ishear == 0:
+            kGA = 5. / 6. * G * A
+            Sy, Sz = kGA * Sy / (kGA + Sy), kGA * Sz / (kGA + Sz)
+        dF = torch.stack((E * A * de, Sz * dgy, Sy * dgz), 1)
+        dM = torch.stack((G * self.Ixx * dk[:, 0], E * self.Iyy * dk[:, 1], E * self.Izz * dk[:, 2]), 1)
+        F0, M0 = self.F, self.M
+        F = F0 + dF
+        M = M0 + dM
+        stiff = torch.stack((G * self.Ixx, E * self.Iyy, E * self.Izz), 1)
+        if self.plastic:
+            Isec = torch.stack((self.Ixx, self.Iyy, self.Izz), 1)
+            seq = torch.sqrt(F[:, 0] ** 2 + 3. * A * (M * M / Isec).sum(1)) / A
+            sy = torch.clamp(self.ya + self.hb * self.epsp.clamp_min(1e-300) ** self.hn, max=self.sig_max)
+            rr = torch.clamp(sy / seq.clamp_min(1e-300), max=1.)
+            F = torch.cat((F[:, :1] * rr[:, None], F[:, 1:]), 1)
+            M = M * rr[:, None]
+            # plastic work per unit length -> plastic strain
+            w = 0.5 * ((F0[:, 0] + F[:, 0]) * de + ((M0 + M) * dk).sum(1))
+            due = 0.5 * ((F[:, 0] ** 2 - F0[:, 0] ** 2) / (E * A) + ((M * M - M0 * M0) / stiff).sum(1))
+            depsp = torch.clamp((w - due) / (A * sy), min=0.)
+            self.epsp = self.epsp + depsp * act
+            # progressive removal
+            off = self.off
+            off = torch.where(off < 0.1, torch.zeros_like(off), torch.where(off < 1., 0.8 * off, off))
+            off = torch.where((off == 1.) & (self.epsp >= self.eps_max) & act, torch.full_like(off, 0.8), off)
+            self.off = off
+            self.active = act & (off > 0)
+        F = F * self.off[:, None]
+        M = M * self.off[:, None]
+        self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1)
+                                           + ((M0 + M) * dk).sum(1)) * act
+        self.F, self.M = F, M
+        # damping
+        rhoE = math.sqrt(2. * E * self.rho)
+        rhoG = math.sqrt(2. * G * self.rho)
+        on = self.off * act
+        Fd = torch.stack((self.dm * de, self.df * dgy, self.df * dgz), 1) * (A * L * rhoE / dt * on)[:, None]
+        Md = self.df / dt * torch.stack((dk[:, 0] * self.Ixx * rhoG, dk[:, 1] * self.Iyy * rhoE,
+                                         dk[:, 2] * self.Izz * rhoE), 1) * (L * on)[:, None]
+        self.edamp = self.edamp + L * ((Fd * torch.stack((de, dgy, dgz), 1)).sum(1) + (Md * dk).sum(1))
+        self.Fd, self.Md = Fd, Md
+        Ft, Mt = F + Fd, M + Md
+        # nodal forces and moments, local axes
+        h = 0.5 * L
+        f2 = Ft
+        m1 = torch.stack((-Mt[:, 0], -Mt[:, 1] + h * Ft[:, 2], -Mt[:, 2] - h * Ft[:, 1]), 1)
+        m2 = torch.stack((Mt[:, 0], Mt[:, 1] + h * Ft[:, 2], Mt[:, 2] - h * Ft[:, 1]), 1)
+        fl = torch.stack((-f2, f2), 1) * act[:, None, None]
+        ml = torch.stack((m1, m2), 1) * act[:, None, None]
+        fg = torch.einsum('eji,eaj->eai', Q, fl)
+        mg = torch.einsum('eji,eaj->eai', Q, ml)
+        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
+        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))

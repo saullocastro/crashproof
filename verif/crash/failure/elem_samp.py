@@ -1,4 +1,4 @@
-r"""OpenRadioss QA test RUPTURE/FAIL_TAB/ELEM_SAMP (/MAT/PLAS_TAB + /FAIL/TAB) run with fextorch.
+r"""OpenRadioss QA test RUPTURE/FAIL_TAB/ELEM_SAMP (/MAT/PLAS_TAB + /FAIL/TAB) run with crashproof.
 
 Two QEPH shells (Ishell 24, N = 5, Iplas 1, Ithick 1) pulled by prescribed velocities, steel
 law 36 with four rate curves and the tabulated failure of the deck (converted by the
@@ -6,10 +6,10 @@ OpenRadioss starter of latest-20260615 to ``/FAIL/TAB1``: table of failure strai
 triaxiality at 1e-5 and 0.5 /ms, scales 0.5 and 1, Dcrit 1.1, n 1, element-size function
 1, ``P_thickfail`` 0.999999, values read from the starter listing ``1ELEM_SAMP_0000.out``).
 
-The model is built from the deck by :func:`fextorch.explicit.from_radioss.model_from_radioss`,
+The model is built from the deck by :func:`crashproof.explicit.from_radioss.model_from_radioss`,
 which maps ``/MAT/PLAS_TAB`` and the ``/FAIL/TAB`` card to
-:class:`~fextorch.explicit.failure.FailureMaterial` around
-:class:`~fextorch.explicit.tabulated.TabulatedJ2PlaneStress` (the same material as
+:class:`~crashproof.explicit.failure.FailureMaterial` around
+:class:`~crashproof.explicit.tabulated.TabulatedJ2PlaneStress` (the same material as
 :func:`material`, which is kept for ``--ifail-sh 1``).
 The time histories are written in the ``th_to_csv`` layout by ``verif/crash/run_rad.py`` and
 compared with the OpenRadioss run in ``runs/elem_samp`` (see ``runs/elem_samp/or.pbs``).
@@ -37,10 +37,10 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash'))
 import run_rad  # noqa: E402
-from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
-from fextorch.explicit.shell4 import _accepts  # noqa: E402
-from fextorch.explicit.tabulated import TabulatedJ2PlaneStress  # noqa: E402
-from fextorch.explicit import failure as fl  # noqa: E402
+from crashproof.explicit.from_radioss import model_from_radioss  # noqa: E402
+from crashproof.explicit.shell4 import _accepts  # noqa: E402
+from crashproof.explicit.tabulated import TabulatedJ2PlaneStress  # noqa: E402
+from crashproof.explicit import failure as fl  # noqa: E402
 
 RUN = os.path.join(HERE, 'runs', 'elem_samp')
 NAME = '1ELEM_SAMP'
@@ -148,7 +148,7 @@ def main():
         blk.forces = forces
     for pid, blk in model.radioss.parts.items():
         watch(blk, pid)
-    out = os.path.join(RUN, 'fextorch_T01.csv')
+    out = os.path.join(RUN, 'crashproof_T01.csv')
     head, rows, s = run_rad.run(src, eng, out=out, model=model, t_end=a.t_end)
     for (pid, e), t in sorted(tfail.items(), key=lambda x: x[1]):
         print('part %d element %d: first failed point (element factor < 1) at t = %.4f' % (pid, e, t))

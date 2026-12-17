@@ -1,7 +1,7 @@
-r"""Kinematic connections: fextorch :mod:`~fextorch.explicit.rbe` (``RBE2``, ``RBE3``) and
-:mod:`~fextorch.explicit.joints` (``KJoint2``) against OpenRadioss latest-20260615.
+r"""Kinematic connections: crashproof :mod:`~crashproof.explicit.rbe` (``RBE2``, ``RBE3``) and
+:mod:`~crashproof.explicit.joints` (``KJoint2``) against OpenRadioss latest-20260615.
 
-Cases (OpenRadioss decks written here, the fextorch model built from the same data):
+Cases (OpenRadioss decks written here, the crashproof model built from the same data):
 
 - ``rbe2_bend``: cantilever steel plate (20 x 10 x 1 mm, 4 x 2 shells, Ishell 1, 3 points,
   elastic; units kg, mm, ms) clamped at x = 0; ``/RBE2`` (Trarotref 111111) ties the tip-edge
@@ -15,7 +15,7 @@ Cases (OpenRadioss decks written here, the fextorch model built from the same da
   joint (Kn = 1e6 N/m, ScF = 0.01, Cr = 0.05) to a fixed ground ``/RBODY``, axis along y from
   a third spring node; ``/GRAV`` on the bob; fixed increment 1e-4 s (``/DTIX``) in both codes.
 
-Compared histories (OpenRadioss output times, fextorch interpolated): displacements and
+Compared histories (OpenRadioss output times, crashproof interpolated): displacements and
 rotational velocities of all nodes, reaction impulses at the clamp, energies (internal,
 kinetic incl. rotation, external work); pendulum: the angle of the arm and the energies.
 
@@ -37,13 +37,13 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.joints import KJoint2  # noqa: E402
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.rbe import RBE2, RBE3  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.explicit.shell4 import Shell4  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.joints import KJoint2  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.rbe import RBE2, RBE3  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 ORW = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 MAT = dict(rho=7.85e-6, E=210., nu=0.3)

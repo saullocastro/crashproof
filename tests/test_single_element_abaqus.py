@@ -43,9 +43,9 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.materials.ccf3d_mat import CCF3D  # noqa: E402
-from fextorch.solver import Solver  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.materials.ccf3d_mat import CCF3D  # noqa: E402
+from crashproof.solver import Solver  # noqa: E402
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 TOP = (5, 6, 7, 8)

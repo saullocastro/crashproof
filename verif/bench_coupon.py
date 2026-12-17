@@ -12,10 +12,10 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.batch import concat_models  # noqa: E402
-from fextorch.solver import Solver  # noqa: E402
-from fextorch.materials.basic import ElasticOrtho  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.batch import concat_models  # noqa: E402
+from crashproof.solver import Solver  # noqa: E402
+from crashproof.materials.basic import ElasticOrtho  # noqa: E402
 
 
 def ortho_factory(md):
@@ -29,7 +29,7 @@ SEARCH = 'compact'
 
 
 def ccf_factory(md):
-    from fextorch.materials.ccf3d_mat import CCF3D
+    from crashproof.materials.ccf3d_mat import CCF3D
     return CCF3D(md, search=SEARCH)
 
 

@@ -8,8 +8,8 @@ points, with the volumetric part of the strain taken from the element mean
 gives the interpolation, the strain increment with the mean-dilatation
 correction, the internal force and the element lengths used by the time
 integration, the mass scaling, the bulk viscosity and the material. The
-batched routines are in :mod:`fextorch.hex8`; the increment that uses them
-is :meth:`fextorch.solver.Solver.step`, and its compiled counterpart is the
+batched routines are in :mod:`crashproof.hex8`; the increment that uses them
+is :meth:`crashproof.solver.Solver.step`, and its compiled counterpart is the
 element routine of ``csrc/fex_core.h``.
 
 

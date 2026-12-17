@@ -1,16 +1,19 @@
-# fextorch
+# CrashProof: explicit finite element solver for crash and crush, on GPU and CPU
+
+The Python package is `crashproof`, named after the CrashProof Lab. It runs in fp64 on NVIDIA GPUs
+(CUDA) and on CPUs (OpenMP), with the same results to round-off.
 
 Explicit finite element dynamics of meshes of 8-node hexahedra, in fp64 on CPU or CUDA, written to
 reproduce Abaqus/Explicit analyses of 3D-printed continuous-fibre composite coupons with the ccf3d
 VUMAT (progressive compressive failure). It reads the Abaqus deck of a coupon and runs the same model;
 on one A100 GPU a coupon takes minutes instead of hours.
 
-A second, general explicit solver (`fextorch.explicit`) covers thin-walled structures under impact
+A second, general explicit solver (`crashproof.explicit`) covers thin-walled structures under impact
 and crush: shells, solids, beams, springs and cohesive elements, rigid bodies and constraints, penalty
 contact and selective mass scaling. It reads OpenRadioss decks and reproduces OpenRadioss time
 histories one to one.
 
-The package name is provisional. Units are those of the decks: mm, N, s, tonne/mm^3, MPa for the
+Units are those of the decks: mm, N, s, tonne/mm^3, MPa for the
 coupons; the units of the OpenRadioss deck for the general solver.
 
 ## Features
@@ -31,13 +34,13 @@ coupons; the units of the OpenRadioss deck for the general solver.
 - Element deletion when a point's deletion flag (SDV 31) is 0, as Abaqus/Explicit does with C3D8 and
   a VUMAT, and when a point inverts (`det J <= jdel det J0`, an addition not in the Abaqus model).
 - Energies ALLWK, ALLIE, ALLPD, ALLVD, ALLKE, ALLSE.
-- Two implementations of the increment: `fextorch/solver.py` (vectorised torch, the reference) and
+- Two implementations of the increment: `crashproof/solver.py` (vectorised torch, the reference) and
   `csrc/fex_core.h` (one C++ source compiled for CPU/OpenMP and CUDA: three kernels per increment,
   one thread per element, deterministic node gather, many increments per host call), wrapped by
-  `fextorch/fused.py`. Several coupons can be run as one system of disjoint meshes
-  (`fextorch/batch.py`).
+  `crashproof/fused.py`. Several coupons can be run as one system of disjoint meshes
+  (`crashproof/batch.py`).
 
-### General explicit solver (`fextorch/explicit/`, `fextorch/radioss.py`)
+### General explicit solver (`crashproof/explicit/`, `crashproof/radioss.py`)
 
 - Central differences for translations and rotations (6-dof nodes), increment recomputed every cycle
   from the element and contact time steps; every feature enters through a hook of the increment
@@ -81,7 +84,7 @@ coupons; the units of the OpenRadioss deck for the general solver.
 Full coupons with the Abaqus mass-scaling factors and the deletion of inverted elements, fused CUDA
 solver on an A100 80GB (f_UNC on a MIG slice of one seventh) against Abaqus/Explicit on 8 threads:
 
-| Coupon | Abaqus/Explicit | fextorch (A100) | Peak force | Plateau | Stiffness | ALLPD |
+| Coupon | Abaqus/Explicit | crashproof (A100) | Peak force | Plateau | Stiffness | ALLPD |
 |---|---|---|---|---|---|---|
 | f_UNC | 23,174 s | 1594 s (MIG slice) | +0.98 % | +4.6 % | -0.03 % | +13 % |
 | f_OHC | 20,406 s | 856 s | -0.50 % | -0.54 % | -0.01 % | +2.7 % |
@@ -115,19 +118,19 @@ formulations exist only in the OpenRadioss (AGPL) source; their effect is measur
 
 Requirements: Python 3, numpy, torch (2.4 tested), and for the fused solver a C++17 compiler, ninja
 and, for CUDA, nvcc. There is no installer: put the repository root on `PYTHONPATH`. The fused
-extensions are compiled on first use and cached in `~/.cache/fex_build` (`FEX_BUILD_DIR`); the CUDA
+extensions are compiled on first use and cached in `~/.cache/crashproof_build` (`FEX_BUILD_DIR`); the CUDA
 build targets compute capability 8.0 (A100).
 
 ## Usage
 
 ```python
 import numpy as np
-from fextorch.build import model_from_deck
-from fextorch.fused import FusedSolver
-from fextorch.materials.ccf3d_mat import CCF3D
+from crashproof.build import model_from_deck
+from crashproof.fused import FusedSolver
+from crashproof.materials.ccf3d_mat import CCF3D
 
 m = model_from_deck('coupon.inp', user_factory=lambda md: CCF3D(md))
-s = FusedSolver(m, device='cuda')          # or fextorch.solver.Solver(m) for the torch reference
+s = FusedSolver(m, device='cuda')          # or crashproof.solver.Solver(m) for the torch reference
 for t in np.linspace(0., m.T, 101)[1:]:
     s.advance_to(t)
     h = s.history()                         # time, RF_<group>, U_<group>, ALLWK, ALLIE, ...
@@ -138,13 +141,13 @@ Abaqus mass-scaling factors, batches).
 
 ## Repository layout
 
-- `fextorch/`: deck reader (`deck.py`), model builder (`build.py`), batching (`batch.py`), hexahedron
+- `crashproof/`: deck reader (`deck.py`), model builder (`build.py`), batching (`batch.py`), hexahedron
   kernels (`hex8.py`), torch solver (`solver.py`), fused solver (`fused.py`).
-- `fextorch/materials/`: material updates vectorised over points (`basic.py`, `ccf3d.py`,
+- `crashproof/materials/`: material updates vectorised over points (`basic.py`, `ccf3d.py`,
   `ccf3d_mat.py`).
 - `csrc/`: the fused increment (`fex_core.h`), its CPU and CUDA bindings, the C++ ccf3d
   (`ccf3d.cuh`) and its standalone tests (`test/`).
-- `fextorch/radioss.py`, `fextorch/explicit/`: OpenRadioss deck reader and the general explicit
+- `crashproof/radioss.py`, `crashproof/explicit/`: OpenRadioss deck reader and the general explicit
   solver (model, solver, element blocks, materials, constraints, contact, mass scaling, controls,
   output, deck builder).
 - `tests/`: pytest tests (CPU).
@@ -172,7 +175,11 @@ The documentation has four levels:
 - DelftBlue: a virtual environment on `/scratch` with torch 2.4.0 for CUDA 12.1 and ninja; GPU runs
   on the `gpu-a100` partition (full A100 80GB) or `gpu-a100-small` (MIG slices, 4 h limit, short
   queue). The login node has no GPU: with `TORCH_CUDA_ARCH_LIST=8.0` (set by default in
-  `fextorch/fused.py`) the CUDA module built there is reused on the A100 nodes.
+  `crashproof/fused.py`) the CUDA module built there is reused on the A100 nodes.
+
+## License
+
+3-clause BSD, see `LICENSE`.
 
 ## Acknowledgements
 

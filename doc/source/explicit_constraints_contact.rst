@@ -12,7 +12,7 @@ that reach them (``model.walls``); and penalty contacts, which add forces
 Rigid bodies
 ------------
 
-A :class:`~fextorch.explicit.rigid.RigidBody` (``/RBODY``) moves a group of
+A :class:`~crashproof.explicit.rigid.RigidBody` (``/RBODY``) moves a group of
 slave nodes as one body carried by a master node. Mass, centre and inertia
 tensor come from the slave nodes plus the mass and inertia of the card
 (the ``ICoG`` and ``Ispher`` options of OpenRadioss). At every increment the
@@ -34,17 +34,17 @@ a crush test, and to apply a mass with an initial velocity to a structure.
 RBE2, RBE3 and tied interfaces
 ------------------------------
 
-:class:`~fextorch.explicit.rbe.RBE2` makes dependent nodes follow an
+:class:`~crashproof.explicit.rbe.RBE2` makes dependent nodes follow an
 independent node rigidly in a chosen subset of the degrees of freedom, with
 their masses and inertias added to the independent node.
-:class:`~fextorch.explicit.rbe.RBE3` is an interpolation element: the motion
+:class:`~crashproof.explicit.rbe.RBE3` is an interpolation element: the motion
 of a reference node is the weighted least-squares rigid motion of a set of
 independent nodes, and a load on the reference node is distributed with the
 same weights; it adds no stiffness. Use RBE3 to apply a load or measure a
 motion without stiffening the structure, RBE2 for a rigid connection of part
 of a mesh.
 
-:class:`~fextorch.explicit.tied.TiedType2` (``/INTER/TYPE2``, kinematic
+:class:`~crashproof.explicit.tied.TiedType2` (``/INTER/TYPE2``, kinematic
 formulations) ties secondary nodes to their closest main segment, found once
 at time 0: their motion is interpolated from the segment nodes and their
 force, mass and inertia are transferred to them. It joins non-matching
@@ -56,7 +56,7 @@ of the solver; a node may belong to only one of them (the OpenRadioss
 hierarchy of constraints is not reproduced and is reported as an error), and
 the RBE elements are not combined with selective mass scaling. Joints
 between rigid bodies are element blocks
-(:class:`~fextorch.explicit.joints.KJoint2`, :doc:`explicit_elements`).
+(:class:`~crashproof.explicit.joints.KJoint2`, :doc:`explicit_elements`).
 
 
 Rigid walls
@@ -72,11 +72,11 @@ The wall is fixed or moves with a wall node of given mass and initial
 velocity, which then collects the reaction. Walls act before the rigid
 bodies, as in OpenRadioss, and their work enters the external work.
 
-* :class:`~fextorch.explicit.rwall.RigidWallPlane`: infinite plane
+* :class:`~crashproof.explicit.rwall.RigidWallPlane`: infinite plane
   (``/RWALL/PLANE``);
-* :class:`~fextorch.explicit.rwall_shapes.RigidWallCylinder`,
-  :class:`~fextorch.explicit.rwall_shapes.RigidWallSphere` and
-  :class:`~fextorch.explicit.rwall_shapes.RigidWallParallelogram`: infinite
+* :class:`~crashproof.explicit.rwall_shapes.RigidWallCylinder`,
+  :class:`~crashproof.explicit.rwall_shapes.RigidWallSphere` and
+  :class:`~crashproof.explicit.rwall_shapes.RigidWallParallelogram`: infinite
   cylinder, sphere and finite plane (``/RWALL/CYL``, ``/RWALL/SPHER``,
   ``/RWALL/PARAL``).
 
@@ -92,7 +92,7 @@ numbers. All are penalty methods with shell thickness offsets (the gap of a
 shell segment is half its thickness on both sides of the mid-surface),
 Coulomb friction and a contact time step that enters the increment.
 
-* :class:`~fextorch.explicit.contact.Type7` (``/INTER/TYPE7``): secondary
+* :class:`~crashproof.explicit.contact.Type7` (``/INTER/TYPE7``): secondary
   nodes against a main surface, with the non-linear penalty of the Radioss
   Theory Manual, `F_n = k_0\, g p / (g - p)`, which stiffens as the gap `g`
   closes (`p` the penetration), viscous contact damping and the viscous or
@@ -101,16 +101,16 @@ Coulomb friction and a contact time step that enters the increment.
   sub-triangles as OpenRadioss does, which matters for which way a wall
   folds when a node sits near a diagonal of a flat impactor
   (:ref:`explicit-conventions`).
-* :class:`~fextorch.explicit.contact.Type25` (``/INTER/TYPE25``): symmetric
+* :class:`~crashproof.explicit.contact.Type25` (``/INTER/TYPE25``): symmetric
   node-to-surface contact between two surfaces or self-contact of one, with
   a linear penalty, optional edge-to-edge contact, a side memory per node
   (a node that crossed a shell mid-surface in one increment is pushed back,
   not through) and a stiffness blend after a sudden deep penetration, so
   that such an event creates no energy. The automatic self-contact of a
   crush analysis.
-* :class:`~fextorch.explicit.contact_extra.Type11` (``/INTER/TYPE11``):
+* :class:`~crashproof.explicit.contact_extra.Type11` (``/INTER/TYPE11``):
   edge-to-edge contact between line sets (beams, springs, shell edges).
-* :class:`~fextorch.explicit.contact_extra.Type24` (``/INTER/TYPE24``):
+* :class:`~crashproof.explicit.contact_extra.Type24` (``/INTER/TYPE24``):
   general penalty contact with the gap, stiffness and penetration rules of
   that interface.
 
@@ -118,8 +118,8 @@ Segments of eroded elements are switched off (``Idel``). The search is a
 sort-based spatial hash rebuilt with a margin; the closest segment of each
 node is a scatter minimum and the nodal forces are summed by sorting the
 contributions and a segmented sum, so the result does not depend on the
-order of the operations (:func:`~fextorch.explicit.contact.box_candidates`,
-:func:`~fextorch.explicit.contact.segmented_sum`).
+order of the operations (:func:`~crashproof.explicit.contact.box_candidates`,
+:func:`~crashproof.explicit.contact.segmented_sum`).
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a

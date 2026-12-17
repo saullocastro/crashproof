@@ -1,14 +1,14 @@
-"""Penalty contact: fextorch against OpenRadioss TYPE7 and TYPE25, time history by time history.
+"""Penalty contact: crashproof against OpenRadioss TYPE7 and TYPE25, time history by time history.
 
 Cases (each an OpenRadioss deck run with the wrappers of notes/crash_solver_design.md and rebuilt as
-a :class:`fextorch.explicit.model.CrashModel` with the interfaces of
-:mod:`fextorch.explicit.contact`; units kg, m, s):
+a :class:`crashproof.explicit.model.CrashModel` with the interfaces of
+:mod:`crashproof.explicit.contact`; units kg, m, s):
 
 - ``int7_friction``: the QA deck miniqa/INTERF/INT_7/friction (a 50 mm square steel shell, 4.5 mm,
   pressed on a fixed 20 m plate by 1000 N per node and pulled along x by a ramp 0-1000 N per node
   in 1 ms; /INTER/TYPE7 with Fric 0.2 and all other fields default) with the rigid wall, its part
   and its loads removed (unsupported). The square moves as a rigid body (equal loads on its four
-  nodes), so the fextorch model is its four nodes as point masses (``rho A t / 4``) on the fixed
+  nodes), so the crashproof model is its four nodes as point masses (``rho A t / 4``) on the fixed
   plate segment. Igap 0: constant gap = default Gap_min (4.5 mm in the starter listing).
 - ``int25_slide``: the same deck with /INTER/TYPE25 (surface of the square against the surface of
   the plate, Fric 0.25 as in the crash tube, other fields default).
@@ -28,7 +28,7 @@ Usage::
     ~/bin/pyfex verif/crash/contact/or_contact_compare.py [RUNDIR] [case ...]
 
 Default RUNDIR: ~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/contact. Writes
-``compare_<case>.csv`` per case (time, OpenRadioss and fextorch values) and prints, per history,
+``compare_<case>.csv`` per case (time, OpenRadioss and crashproof values) and prints, per history,
 the largest difference relative to the largest OpenRadioss magnitude.
 """
 import csv
@@ -43,11 +43,11 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.contact import Surface, Type7, Type25  # noqa: E402
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 QA = os.path.expanduser('~/repos/ext/openradioss_qa/data/qa-tests/miniqa/INTERF/INT_7/friction/data')
@@ -186,7 +186,7 @@ def run_or(path, name):
 
 
 # ------------------------------------------------------------------------------------------------
-# fextorch models
+# crashproof models
 # ------------------------------------------------------------------------------------------------
 class PointMasses:
     """Lumped masses at nodes, no forces, a fixed element time step"""
@@ -233,7 +233,7 @@ def friction_model(deck_path, kind, dt):
         ct = Type7.from_card(card, sq, plate, secondary_surface=square)
     else:
         ct = Type25.from_card(card, square, plate)
-    # /CLOAD (not read by fextorch.radioss yet): Fx = ramp 0-1000 N in 1 ms, Fz = -1000 N
+    # /CLOAD (not read by crashproof.radioss yet): Fx = ramp 0-1000 N in 1 ms, Fz = -1000 N
     ramp = Amplitude('table', t=np.array([0., 1e-3]), f=np.array([0., 1.]))
     loads = [Load(sq, 0, 1000., ramp), Load(sq, 2, -1000.)]
     model = CrashModel(X0=X, blocks=[PointMasses(m, dt / 0.9)], contacts=[ct], loads=loads,
@@ -290,11 +290,11 @@ def compare(case, head, data, rec, path, node_label, scale_if=1.):
     for j, ax in enumerate('XYZ'):
         add('D' + ax, data[:, nodecols[j]], it(rec['d'][:, j]))
     for j, ax in enumerate('XYZ'):
-        # half-step velocities of fextorch against the OpenRadioss nodal velocity (same convention)
+        # half-step velocities of crashproof against the OpenRadioss nodal velocity (same convention)
         add('V' + ax, data[:, nodecols[3 + j]], it(rec['v'][:, j]))
     add('KE', data[:, col('KINETIC ENERGY')] + data[:, col('ROTATION ENERGY')], it(rec['ke']))
     # OpenRadioss CONTACT ENERGY = elastic + friction (+ the damping energy it books, if any);
-    # fextorch ``energy`` is the full work of the contact forces, incl. the damping dissipation
+    # crashproof ``energy`` is the full work of the contact forces, incl. the damping dissipation
     eda_or = data[:, col('DAMPING CONTACT ENERGY')]
     add('ECONT', data[:, col('CONTACT ENERGY')],
         it(scale_if * (rec['ect'] - (rec['eda'] if np.abs(eda_or).max() == 0 else 0.))))
@@ -350,9 +350,9 @@ def main():
                                              'int7' if case == 'int7_friction' else 'int25', dt)
             label = 'FRICTD00_th_nodes                        31'
         s, rec = run_fex(model, ct, node)
-        print(f'{case}: dt {dt:.4e} s, fextorch increments {s.inc}')
+        print(f'{case}: dt {dt:.4e} s, crashproof increments {s.inc}')
         # OpenRadioss books half of the edge-to-edge forces in /TH/INTER and in the contact
-        # energies (the momentum change of the falling plate equals the full fextorch impulse)
+        # energies (the momentum change of the falling plate equals the full crashproof impulse)
         compare(case, head, data, rec, path, label, scale_if=0.5 if case == 'int25_edge' else 1.)
 
 

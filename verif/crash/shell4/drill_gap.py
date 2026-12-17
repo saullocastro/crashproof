@@ -4,7 +4,7 @@ Abaqus/Explicit ``penalty`` (``drilling = 1``), the drilling rotations of Zhu an
 D118 (:mod:`drill`): ``max |ours - OR| / max |OR|`` over the run of the internal energy, the
 displacements of the saved nodes and, for the tube, the axial force; mean force of the tube
 for u > 2 mm. The OpenRadioss runs are those of :mod:`drill` (``runs/<name>_drill1`` and
-``runs/<name>``); ours run with the compiled block (:mod:`fextorch.explicit.fused_shell`).
+``runs/<name>``); ours run with the compiled block (:mod:`crashproof.explicit.fused_shell`).
 
 Usage: ``python drill_gap.py qal_plate_impulse qal_bend_dist q_plate_dist q_free_hourglass ...
 [variants=none,zhu]``
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'fused'))
 from cases import CASES  # noqa: E402
 from drill import _load  # noqa: E402
 import check_cases  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 FUSED = os.environ.get('DRILL_GAP_TORCH') is None

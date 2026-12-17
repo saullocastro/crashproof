@@ -2,7 +2,7 @@
 // fex_rigid_bind.h: host-side packing shared by the CPU and CUDA bindings of fex_rigid.h.
 //
 // The bindings are stateless: every call receives the tensors of the rigid-body group
-// (fextorch/explicit/fused_rigid.py, RigidGroup) and of the solver, so that restarts and
+// (crashproof/explicit/fused_rigid.py, RigidGroup) and of the solver, so that restarts and
 // tensors reassigned by the solver need no re-registration. Needs torch/extension.h.
 //
 //   body  list of 19 tensors: 0 nptr 1 nodes 2 flags (int32), 3 rho 4 M 5 Jp 6 R 7 Rold 8 pi 9 V 10 w

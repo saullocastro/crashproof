@@ -20,7 +20,7 @@ nvidia-smi -L
 SRC=${SRC:-/scratch/$USER/fextorch_drill}
 cd $SRC
 echo "== build $(date)"
-python -c "import torch, time; t=time.time(); from fextorch.explicit.fused_shell import _ext; _ext(torch.device('cuda')); print('built in %.0f s' % (time.time()-t))"
+python -c "import torch, time; t=time.time(); from crashproof.explicit.fused_shell import _ext; _ext(torch.device('cuda')); print('built in %.0f s' % (time.time()-t))"
 echo "== drill variants and shell cases, fused vs torch on CUDA $(date)"
 python verif/crash/fused/check_cases.py qal_plate_impulse+zhu qal_plate_impulse+erosion+zhu q_bend_warp1+zhu \
     q_free_hourglass_wz+zhu q_free_hourglass_dist_wz+zhu q_free_hourglass_warp_wz+zhu q_free_hourglass_warp_wz+zhu_k1 \

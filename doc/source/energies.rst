@@ -3,7 +3,7 @@ Energies
 
 The solver accumulates the whole-model energies of Abaqus/Explicit, with the
 same names, so that the energy histories can be compared with the reference.
-They are returned by :meth:`fextorch.solver.Solver.history`; the fused
+They are returned by :meth:`crashproof.solver.Solver.history`; the fused
 solver keeps them per element and node on the device and sums them when the
 history is requested (:meth:`.FusedSolver.sync`).
 

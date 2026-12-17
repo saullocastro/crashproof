@@ -21,7 +21,7 @@ the mass per node from a nodal time step, the solver per element from the
 element time step: the same increment, a slightly different distribution of
 the added mass. With ``/DT/NODA/CST`` and contacts, the interface
 stiffness also enters the nodal time step, as in OpenRadioss, through
-:class:`~fextorch.explicit.from_radioss.NodalContactMassScaling`, which adds
+:class:`~crashproof.explicit.from_radioss.NodalContactMassScaling`, which adds
 the mass the contacts need at each increment.
 
 The added mass is real mass: it moves with the element in every mode, adds
@@ -33,7 +33,7 @@ report the mass change.
 Selective mass scaling
 ----------------------
 
-:class:`~fextorch.explicit.ams.AMS` (``/AMS`` with ``/DT/AMS``) adds to the
+:class:`~crashproof.explicit.ams.AMS` (``/AMS`` with ``/DT/AMS``) adds to the
 lumped mass matrix a non-diagonal mass per element,
 
 .. math::
@@ -47,7 +47,7 @@ the rigid-body translations are those of the lumped mass, and only the
 deformation modes of the element become heavier. The factor `\kappa_e`
 follows from the added mass that brings the element time step to the
 target; its scaling for shells and solids and the update rule are the
-conventions of OpenRadioss (Notes of :class:`~fextorch.explicit.ams.AMS`).
+conventions of OpenRadioss (Notes of :class:`~crashproof.explicit.ams.AMS`).
 
 The price is that the mass matrix `\hat{\mathbf M}` is no longer diagonal:
 the accelerations solve `\hat{\mathbf M}\mathbf a = \mathbf f` at every

@@ -1,8 +1,8 @@
 r"""Double cantilever beam (mode I) with shell arms and a cohesive interface.
 
-Two strips of 4-node shells (:class:`fextorch.explicit.shell4.Shell4`, elastic, nu = 0, one
+Two strips of 4-node shells (:class:`crashproof.explicit.shell4.Shell4`, elastic, nu = 0, one
 element across the width) at z = +h/2 and z = -h/2, joined over ``x >= a0`` by zero-width
-cohesive elements (:class:`fextorch.explicit.cohesive.Cohesive8`) whose bottom and top nodes are
+cohesive elements (:class:`crashproof.explicit.cohesive.Cohesive8`) whose bottom and top nodes are
 the nodes of the two arms (geometric thickness h). The arm tips at x = 0 are pulled apart
 (opening ``Delta``, smooth step over ``T``); the end x = L is clamped; uy, rx, rz are held
 everywhere (plane beam). The load-opening curve is compared with simple beam theory and linear
@@ -29,10 +29,10 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
 
 E, RHO, h, b, L, a0 = 70., 2.7e-6, 3., 5., 100., 30.
 EN, TN, GIC = 100., 0.03, 0.5e-3

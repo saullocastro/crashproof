@@ -36,7 +36,7 @@ from the model.
 The force on the reference point is the sum of the reactions
 :eq:`ei-reaction` of its surface nodes, which :func:`.model_from_deck`
 registers as a node group named after the reference point set;
-:meth:`fextorch.solver.Solver.history` returns it as ``RF_<name>``, and the
+:meth:`crashproof.solver.Solver.history` returns it as ``RF_<name>``, and the
 mean displacement of the nodes as ``U_<name>``.
 
 :func:`.model_from_deck` checks the assumptions of this reduction and raises

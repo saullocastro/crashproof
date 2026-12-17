@@ -6,7 +6,7 @@ prescribed at every node (displacements and rotations, smooth step over 0.8 T, t
 through the solver. Element resultants against classical lamination theory rotated into the
 element axes, internal energy against ``A (eps, kappa) . ABD (eps, kappa) / 2``. Units MPa, mm, s.
 
-``strip``: ccf3d in plane stress (:class:`~fextorch.explicit.composite.CCF3DPlaneStress`, the
+``strip``: ccf3d in plane stress (:class:`~crashproof.explicit.composite.CCF3DPlaneStress`, the
 PROPS of ``tests/test_composite.py``, density 1.2e-9 tonne/mm^3 assumed) in a [0/45/-45/90]s
 strip, 20 x 4 mm, 10 x 2 ShellQEPH, ply 0.2 mm, one point per ply (/PROP/SH_COMP,
 P_thick_fail = 0.5); left end
@@ -29,11 +29,11 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shell4'))
 
-from fextorch.explicit.composite import (CCF3DPlaneStress, LayeredSection,  # noqa: E402
+from crashproof.explicit.composite import (CCF3DPlaneStress, LayeredSection,  # noqa: E402
                                          rotate_stress)
-from fextorch.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.shell4 import ShellQEPH  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.shell4 import ShellQEPH  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 def clt():

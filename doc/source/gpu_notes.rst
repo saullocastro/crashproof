@@ -9,14 +9,14 @@ Multi-Instance GPU (MIG) slice of an A100.
 Architecture list and where the module is built
 -----------------------------------------------
 
-The CUDA module is compiled for ``sm_80`` (A100). :mod:`fextorch.fused` sets
+The CUDA module is compiled for ``sm_80`` (A100). :mod:`crashproof.fused` sets
 ``TORCH_CUDA_ARCH_LIST=8.0`` when the variable is not set. Without it, torch
 derives the architecture from the GPUs it sees, and a module compiled on a
 machine without a GPU (e.g. a login node) would get different flags from one
 compiled on a GPU node, so torch would rebuild it there. With a fixed list
 the module is built once, without a GPU, and reused by every job. For
 another GPU generation, set ``TORCH_CUDA_ARCH_LIST`` and change the
-``-arch`` flag in ``fextorch/fused.py``.
+``-arch`` flag in ``crashproof/fused.py``.
 
 The module needs ``ninja`` in the Python environment and ``nvcc`` (version
 12.1 was used); the CPU module needs a C++17 compiler with OpenMP.

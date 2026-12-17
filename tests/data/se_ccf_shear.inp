@@ -1,5 +1,5 @@
 *Heading
-** fextorch single-element check se_ccf_shear
+** crashproof single-element check se_ccf_shear
 *Part, name=P
 *Node
 1, 0, 0, 0

@@ -1,5 +1,5 @@
 r"""Drilling rotations of Zhu and Zacharia (1996) in the QEPH shell
-(:class:`~fextorch.explicit.shell4.ShellQEPH`, ``drilling_model = 'zhu'``, OpenRadioss
+(:class:`~crashproof.explicit.shell4.ShellQEPH`, ``drilling_model = 'zhu'``, OpenRadioss
 ``Ishell = 24`` with ``Idrill = 1``); theory in ``doc/source/explicit_qeph_drilling.rst``.
 
 Element tests on the tangent of one increment (finite differences of the internal forces of a
@@ -15,9 +15,9 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.shell4 import ShellQEPH, ElasticPlaneStress
-from fextorch.explicit.model import CrashModel, Prescribed
-from fextorch.explicit.solver import CrashSolver
+from crashproof.explicit.shell4 import ShellQEPH, ElasticPlaneStress
+from crashproof.explicit.model import CrashModel, Prescribed
+from crashproof.explicit.solver import CrashSolver
 
 E, NU, RHO = 210., 0.3, 7.85e-6
 SQ = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0.]])

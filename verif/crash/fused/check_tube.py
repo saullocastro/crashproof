@@ -2,7 +2,7 @@ r"""Compiled shell blocks on a crash-tube deck: agreement with the torch blocks,
 increment and where the time goes.
 
 The model is built from an OpenRadioss deck by
-:func:`fextorch.explicit.from_radioss.model_from_radioss` (``strict=False``); rigid bodies
+:func:`crashproof.explicit.from_radioss.model_from_radioss` (``strict=False``); rigid bodies
 without slave nodes are dropped (the reduced test deck has an empty node group for RBODY 3).
 The reduced deck is a reader test: its impactor starts 237 mm above the tube strips, which stay
 unloaded during the run; ``--v0 A`` adds seeded random initial velocities (amplitude ``A``) and
@@ -12,8 +12,8 @@ plastically (and erode with ``--eps-max``).
 Modes (``--mode``):
 
 Runs are of three kinds: ``torch`` (torch blocks and contacts), ``fused`` (compiled shell
-blocks, :func:`fextorch.explicit.fused_shell.fuse_model`, torch contacts) and ``full`` (compiled
-shell blocks and compiled TYPE25 contacts, :func:`fextorch.explicit.fused_contact.fuse_contacts`).
+blocks, :func:`crashproof.explicit.fused_shell.fuse_model`, torch contacts) and ``full`` (compiled
+shell blocks and compiled TYPE25 contacts, :func:`crashproof.explicit.fused_contact.fuse_contacts`).
 
 ``compare``  run ``--n`` increments twice (``--pair``, default ``torch,fused``; e.g.
              ``fused,full`` compares the compiled contact with the torch one) and print
@@ -54,11 +54,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, ROOT)
 
-from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.fused_shell import fuse_model  # noqa: E402
-from fextorch.explicit.fused_contact import fuse_contacts  # noqa: E402
-from fextorch.explicit.fused_rigid import fuse_rigid  # noqa: E402
+from crashproof.explicit.from_radioss import model_from_radioss  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.fused_shell import fuse_model  # noqa: E402
+from crashproof.explicit.fused_contact import fuse_contacts  # noqa: E402
+from crashproof.explicit.fused_rigid import fuse_rigid  # noqa: E402
 
 DATA = os.path.join(ROOT, 'tests', 'data', 'radioss')
 
@@ -237,7 +237,7 @@ def syncs(a):
     def show(message, category, filename, lineno, file=None, line=None):
         if 'synchroniz' not in str(message):
             return old(message, category, filename, lineno, file, line)
-        st = [f for f in traceback.extract_stack()[:-1] if 'fextorch' in f.filename and 'check_tube' not in f.filename]
+        st = [f for f in traceback.extract_stack()[:-1] if 'crashproof' in f.filename and 'check_tube' not in f.filename]
         key = ' <- '.join('%s:%d %s' % (os.path.basename(f.filename), f.lineno, f.name) for f in st[::-1][:3])
         cnt[key] += 1
     warnings.showwarning = show
@@ -256,7 +256,7 @@ def syncs(a):
 
 
 def host(a):
-    from fextorch.explicit.step_graph import StepGraph
+    from crashproof.explicit.step_graph import StepGraph
     m, s, nf, _ = make(a.starter, a.engine, 'full', a.device)
     for _ in range(a.warm):
         s.step()

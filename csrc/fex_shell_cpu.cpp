@@ -1,7 +1,7 @@
 // =======================================================================================
 // fex_shell_cpu.cpp: CPU (OpenMP) build of the shell block forces of fex_shell.h.
 //
-// A torch C++ extension (module fex_shell_cpu) built by fextorch/explicit/fused_shell.py
+// A torch C++ extension (module fex_shell_cpu) built by crashproof/explicit/fused_shell.py
 // with torch.utils.cpp_extension.load: g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached
 // in $FEX_BUILD_DIR/shell_cpu. Python class ShellBlock(elem, params) with
 //   forces(X0, u, v, w, fint, mint, dt, alpha)   element loop, then the node gather (adds to

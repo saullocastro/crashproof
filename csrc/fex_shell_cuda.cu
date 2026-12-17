@@ -3,7 +3,7 @@
 // (one thread per element) and a gather kernel (one thread per block node, no atomics).
 //
 // A torch C++/CUDA extension (module fex_shell_cuda) built by
-// fextorch/explicit/fused_shell.py: nvcc -O3 -std=c++17 -arch=sm_80 -lineinfo (+ -fmad=false
+// crashproof/explicit/fused_shell.py: nvcc -O3 -std=c++17 -arch=sm_80 -lineinfo (+ -fmad=false
 // with FEX_NOFMAD), TORCH_CUDA_ARCH_LIST 8.0 by default, cached in $FEX_BUILD_DIR/shell_cuda.
 // Python class ShellBlock as in fex_shell_cpu.cpp; launches go to the current torch stream
 // (no synchronisation).

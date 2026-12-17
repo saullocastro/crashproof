@@ -1,4 +1,4 @@
-"""VTK output (:mod:`fextorch.explicit.vtk_out`): files written during a run load back with the
+"""VTK output (:mod:`crashproof.explicit.vtk_out`): files written during a run load back with the
 values of the solver.
 
 A clamped shell strip of J2 Johnson-Cook shells is loaded into plasticity, one element is marked
@@ -18,12 +18,12 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
-from fextorch.explicit.sensors import Controls  # noqa: E402
-from fextorch.explicit.shell4 import Shell4  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.vtk_out import (VTK_QUAD, VTKWriter, read_pvd, read_vtu, write_vtu)  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
+from crashproof.explicit.sensors import Controls  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.vtk_out import (VTK_QUAD, VTKWriter, read_pvd, read_vtu, write_vtu)  # noqa: E402
 
 
 def _strip():
@@ -76,7 +76,7 @@ def test_vtu_radioss_deck(tmp_path):
         pytest.skip('QA deck not available')
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash'))
     import run_rad
-    from fextorch.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.from_radioss import model_from_radioss
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         m = model_from_radioss(os.path.join(qa, 'BOX1BL_0000.rad'), os.path.join(qa, 'BOX1BL_0001.rad'),

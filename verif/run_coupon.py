@@ -1,4 +1,4 @@
-r"""Run a coupon deck (or a batch of decks) with fextorch and write the project format.
+r"""Run a coupon deck (or a batch of decks) with crashproof and write the project format.
 
     python verif/run_coupon.py <deck.inp> [<deck2.inp> ...] --out-dir DIR [--device cuda]
         [--ms-npz a.npz b.npz ...] [--n-hist 1000] [--n-frames 50] [--threads 4] [--del-mode all]
@@ -31,15 +31,15 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.batch import concat_models  # noqa: E402
-from fextorch.solver import Solver, voigt_to_sym, rot_from_frame, sym_to_voigt  # noqa: E402
-from fextorch import hex8  # noqa: E402
-from fextorch.fused import FusedSolver  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.batch import concat_models  # noqa: E402
+from crashproof.solver import Solver, voigt_to_sym, rot_from_frame, sym_to_voigt  # noqa: E402
+from crashproof import hex8  # noqa: E402
+from crashproof.fused import FusedSolver  # noqa: E402
 
 
 def user_factory(md, search='compact'):
-    from fextorch.materials.ccf3d_mat import CCF3D
+    from crashproof.materials.ccf3d_mat import CCF3D
     return CCF3D(md, search=search)
 
 
@@ -102,7 +102,7 @@ def main():
     ap.add_argument('--fused', action='store_true', help='fused compiled increment (csrc), many increments per call')
     ap.add_argument('--block-e', type=int, default=64)
     ap.add_argument('--precision', default='fp64', choices=['fp64', 'fp32', 'mixed'],
-                    help='fused: arithmetic of the extension (fextorch.fused; fp64 is the verified one)')
+                    help='fused: arithmetic of the extension (crashproof.fused; fp64 is the verified one)')
     ap.add_argument('--ckpt', action='store_true', help='fused: checkpoint the state at every frame (last two kept)')
     ap.add_argument('--stop-nan', action='store_true', help='stop at the first non-finite displacement')
     ap.add_argument('--own-materials', type=int, default=1, help='batch: each deck keeps its own materials (1)')

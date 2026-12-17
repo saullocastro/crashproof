@@ -1,4 +1,4 @@
-r"""Properties of the torch :class:`fextorch.solver.Solver` that hold for any mesh: patch test,
+r"""Properties of the torch :class:`crashproof.solver.Solver` that hold for any mesh: patch test,
 invariance of the stress under a rigid rotation, energy balance.
 
 The models are built programmatically (:func:`block`): blocks of C3D8 elements whose nodes are
@@ -7,7 +7,7 @@ balance), units N, mm, s, tonne/mm^3.
 
 Notes
 -----
-Strain increment of a point (module Notes of :mod:`fextorch.solver`):
+Strain increment of a point (module Notes of :mod:`crashproof.solver`):
 :math:`\Delta\varepsilon = \mathrm{sym}(\partial \Delta u / \partial x_{n+1/2})`, with the
 volumetric part replaced by the element mean, rotated to the frame :math:`T` of the point.
 
@@ -56,9 +56,9 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch import hex8  # noqa: E402
-from fextorch.materials.basic import ElasticIso, J2PerfectPlastic  # noqa: E402
-from fextorch.solver import Model, Solver, rot_from_frame, sym_to_voigt, voigt_to_sym  # noqa: E402
+from crashproof import hex8  # noqa: E402
+from crashproof.materials.basic import ElasticIso, J2PerfectPlastic  # noqa: E402
+from crashproof.solver import Model, Solver, rot_from_frame, sym_to_voigt, voigt_to_sym  # noqa: E402
 
 E, NU, RHO = 1000., 0.3, 1e-9
 

@@ -1,4 +1,4 @@
-"""Tests of the two-node resultant beam block :class:`fextorch.explicit.beam.Beam`.
+"""Tests of the two-node resultant beam block :class:`crashproof.explicit.beam.Beam`.
 
 Units kg, mm, ms (forces kN, stresses GPa, energies J); steel E = 210 GPa, nu = 0.3,
 rho = 7.85e-6 kg/mm^3, square section b = 10 mm. Checked:
@@ -30,9 +30,9 @@ import torch
 from scipy.spatial.transform import Rotation
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.beam import Beam, beam_y_axis  # noqa: E402
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.beam import Beam, beam_y_axis  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 E, NU, RHO = 210., 0.3, 7.85e-6
 G = E / (2 * (1 + NU))

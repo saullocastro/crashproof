@@ -3,9 +3,9 @@ r"""Linear buckling mode of a simply supported plate from the crash model, again
 A rectangular plate ``a x b`` (``a/b = 2``), thickness ``t``, all edges simply supported
 (``w = 0``), compressed along ``x`` by a prescribed shortening of the edge ``x = a`` (the edge
 ``x = 0`` held in ``x``, one node held in ``y``: free Poisson expansion, uniform `N_{xx}`), is
-built as a :class:`~fextorch.explicit.model.CrashModel` of :class:`Shell4` elements; the
+built as a :class:`~crashproof.explicit.model.CrashModel` of :class:`Shell4` elements; the
 critical load and mode come from
-:func:`fextorch.explicit.imperfection.linear_buckling_modes` (structfea ``Quad4``) with the
+:func:`crashproof.explicit.imperfection.linear_buckling_modes` (structfea ``Quad4``) with the
 reference state of the prescribed motions of the model.
 
 Closed form (Leissa, A. W., Vibration of Plates, NASA SP-160, 1969, Sec. 10.2.1, Eq. (10.46), as
@@ -24,10 +24,10 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', '..'))
 
-from fextorch.explicit.model import CrashModel, Prescribed                    # noqa: E402
-from fextorch.explicit.shell4 import Shell4                                  # noqa: E402
-from fextorch.explicit.plane_stress import ElasticPlaneStress                # noqa: E402
-from fextorch.explicit import imperfection as imp                            # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed                    # noqa: E402
+from crashproof.explicit.shell4 import Shell4                                  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress                # noqa: E402
+from crashproof.explicit import imperfection as imp                            # noqa: E402
 
 
 def plate_model(nx=40, ny=20, a=200., b=100., t=1., E=210., nu=0.3, delta=1.):

@@ -1,4 +1,4 @@
-"""Eight-node thick shells: fextorch :class:`TShell8` against Abaqus/Explicit SC8R.
+"""Eight-node thick shells: crashproof :class:`TShell8` against Abaqus/Explicit SC8R.
 
 Cases (units mm, tonne, s, N, MPa; elastic steel E = 210000, nu = 0.3, rho = 7.85e-9; one
 element through the thickness, the stacking direction of the continuum shells from the
@@ -42,10 +42,10 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 sys.path.insert(0, HERE)
-from fextorch.explicit.model import CrashModel, Load, Prescribed, Amplitude  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.hex8r import ElasticSolid  # noqa: E402
-from fextorch.explicit.tshell import TShell8  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed, Amplitude  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.hex8r import ElasticSolid  # noqa: E402
+from crashproof.explicit.tshell import TShell8  # noqa: E402
 from or_tshell import slab  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'hex8r'))

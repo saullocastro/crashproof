@@ -6,7 +6,7 @@ the damage model ``ccf3d`` as an Abaqus user material (VUMAT), and the nylon
 walls, isotropic elastic - perfectly plastic. Isotropic and orthotropic
 elasticity are available for tests and for blocks of the verification. This
 chapter describes the interface that every material implements, the three
-built-in materials of :mod:`fextorch.materials.basic`, and ``ccf3d``.
+built-in materials of :mod:`crashproof.materials.basic`, and ``ccf3d``.
 
 
 Material interface
@@ -106,13 +106,13 @@ The ccf3d damage model
 ``ccf3d`` is the continuum damage model of the continuous-fibre layers, a
 material point routine ``ccfcore`` with an Abaqus/Explicit VUMAT wrapper,
 written in Fortran in the project that uses this solver. The solver contains
-two ports of it: :mod:`fextorch.materials.ccf3d` in torch, vectorised over
+two ports of it: :mod:`crashproof.materials.ccf3d` in torch, vectorised over
 points, and ``csrc/ccf3d.cuh`` in scalar C++ for the host and the device.
-:class:`fextorch.materials.ccf3d_mat.CCF3D` wraps the torch port as a solver
+:class:`crashproof.materials.ccf3d_mat.CCF3D` wraps the torch port as a solver
 material. Both ports keep the order of the floating-point operations of the
 Fortran. The description below follows the formulation of the user
 material; the equations and their sources are given with the functions of
-:mod:`fextorch.materials.ccf3d`.
+:mod:`crashproof.materials.ccf3d`.
 
 **Constitutive law.** The model extends the plane-stress damage model of
 Maimí et al. (2006) to solid elements, with the three-dimensional failure
@@ -187,7 +187,7 @@ G_{1+}, G_{1-}, G_{2+}, G_{2-}, G_6, \alpha_0` (degrees), the viscosity
 `\eta` of an optional viscous regularisation of the thresholds,
 `d_{max}` and the length override `l`. The routine ``ccfcore`` works in the
 order 11, 22, 33, 12, 13, 23 with engineering shear strains;
-:class:`fextorch.materials.ccf3d_mat.CCF3D` converts from and to the order
+:class:`crashproof.materials.ccf3d_mat.CCF3D` converts from and to the order
 of the solver. The 31 state variables per point are:
 
 .. list-table::

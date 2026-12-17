@@ -1,6 +1,6 @@
 // =======================================================================================
 // fex_rigid_cuda.cu: CUDA build of the rigid-body updates of fex_rigid.h (module
-// fex_rigid_cuda, built by fextorch/explicit/fused_rigid.py: nvcc -O3 -std=c++17 -arch=sm_80).
+// fex_rigid_cuda, built by crashproof/explicit/fused_rigid.py: nvcc -O3 -std=c++17 -arch=sm_80).
 // One thread block per body: thread 0 does the 3x3 algebra of the body, the block the per-node
 // work; the force sums are block reductions in a fixed order (deterministic). Functions as in
 // fex_rigid_cpu.cpp; launches go to the current torch stream (no synchronisation).

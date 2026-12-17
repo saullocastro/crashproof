@@ -1,4 +1,4 @@
-"""Tests of the fully integrated four-node shell :class:`fextorch.explicit.shell4fi.Shell4FI`.
+"""Tests of the fully integrated four-node shell :class:`crashproof.explicit.shell4fi.Shell4FI`.
 
 Units kg, mm, ms (forces kN, stresses GPa, energies J) unless stated; steel E = 210 GPa,
 nu = 0.3, rho = 7.85e-6 kg/mm^3. The comparisons with OpenRadioss (``Ishell = 12``) and the
@@ -15,11 +15,11 @@ import torch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4fi'))
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.shell4fi import Shell4FI  # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
 import benchmarks as B  # noqa: E402
 
 E, NU, RHO = 210., 0.3, 7.85e-6
@@ -224,7 +224,7 @@ def test_numerical_damping_viscous_membrane_stress():
 def test_layered_section_matches_shell4_resultants():
     r"""[0/90/45/-45] layered section bound to the Gauss point axes: the resultants of uniform
     membrane strain and curvature states equal those of :class:`Shell4` with the same section"""
-    from fextorch.explicit.composite import LayeredSection, Ply, OrthotropicPlaneStress
+    from crashproof.explicit.composite import LayeredSection, Ply, OrthotropicPlaneStress
     ortho = lambda: OrthotropicPlaneStress(140., 10., 0.3, 5., 1.6e-6, G13=5., G23=3.5)
     sec = lambda: LayeredSection([Ply(0.5, a, ortho()) for a in (0., 90., 45., -45.)])
     h = 1e-6

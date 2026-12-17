@@ -60,9 +60,9 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 
-from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
-from fextorch.explicit.shell4fi import Shell4FI  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
+from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
 
 
 class _S:

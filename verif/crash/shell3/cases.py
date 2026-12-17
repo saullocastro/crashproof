@@ -2,7 +2,7 @@ r"""Verification cases of the 3-node shell block, run with OpenRadioss and with 
 
 Each case is a small model (one or two triangles, or a 4x4 plate cut into 32 triangles; units
 kg, mm, ms; steel E = 210 GPa, nu = 0.3, rho = 7.85e-6 kg/mm^3, t = 1 mm) written both as an
-OpenRadioss deck (:mod:`radrun3`) and as a :class:`fextorch.explicit.model.CrashModel`, so the
+OpenRadioss deck (:mod:`radrun3`) and as a :class:`crashproof.explicit.model.CrashModel`, so the
 two runs have the same nodes, elements, boundary conditions, loads and initial velocities.
 Histories compared: global energies (internal, kinetic), nodal displacements and angular
 velocities, element resultants; ``max |ours - OR| / max |OR|`` over the run, ours interpolated
@@ -148,7 +148,7 @@ def openradioss(name, case, ish3n=2, tag=''):
 
 def material(m):
     r"""Material of the points for the dict ``m`` (elastic, or J2 Johnson-Cook with Iplas 1)"""
-    from fextorch.explicit.plane_stress import (ElasticPlaneStress, J2JohnsonCookPlaneStress,
+    from crashproof.explicit.plane_stress import (ElasticPlaneStress, J2JohnsonCookPlaneStress,
                                                 JohnsonCookHardening)
     if 'jc' in m:
         a, b, n = m['jc'][:3]
@@ -160,9 +160,9 @@ def material(m):
 def ours(case, ish3n=2, callback=None, **kw):
     r"""Run the case with :class:`Shell3`; return histories at every increment"""
     import torch
-    from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell3 import Shell3
+    from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell3 import Shell3
     c = case
     blk = Shell3(c['conn'], 1.0, material(c.get('mat', MAT)), N=c.get('N', 5), ish3n=ish3n, **kw)
     fun = {f[0]: Amplitude('table', t=np.array(f[1]), f=np.array(f[2])) for f in c.get('funct', ())}

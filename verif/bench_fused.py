@@ -2,10 +2,10 @@ r"""Speed of the fused solver on a coupon deck, alone and batched (B copies)."""
 import argparse, os, sys, time
 import torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck
-from fextorch.batch import concat_models
-from fextorch.fused import FusedSolver
-from fextorch.materials.ccf3d_mat import CCF3D
+from crashproof.build import model_from_deck
+from crashproof.batch import concat_models
+from crashproof.fused import FusedSolver
+from crashproof.materials.ccf3d_mat import CCF3D
 ap = argparse.ArgumentParser(); ap.add_argument('deck'); ap.add_argument('--n-inc', type=int, default=2000)
 ap.add_argument('--batch', type=int, nargs='+', default=[1]); ap.add_argument('--block-e', type=int, nargs='+', default=[64])
 a = ap.parse_args()

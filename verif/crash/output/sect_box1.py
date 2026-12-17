@@ -2,9 +2,9 @@ r"""Section forces of the OpenRadioss QA deck ``CRASH/crashsection/box1_42`` aga
 
 The deck (140 shells, Johnson-Cook, rigid body with an initial velocity) has eight ``/SECT``
 cards on the same cut (node group 5, shell group 6) with ``Iframe`` 0, 1, 2, 3, 10, 11, 12, 13.
-The model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss`, the sections by
-:func:`fextorch.explicit.sections.sections_from_radioss`; the force history of every increment
-is turned into the OpenRadioss impulses (:func:`fextorch.explicit.sections.impulse`),
+The model is built by :func:`crashproof.explicit.from_radioss.model_from_radioss`, the sections by
+:func:`crashproof.explicit.sections.sections_from_radioss`; the force history of every increment
+is turned into the OpenRadioss impulses (:func:`crashproof.explicit.sections.impulse`),
 interpolated linearly at the times of the OpenRadioss CSV and compared per column: ``max |ours - OR| / max |OR|`` per section and variable (``DEF`` = FNX FNY
 FNZ FTX FTY FTZ M1 M2 M3), columns below 1e-2 of the largest of their section left out.
 Sign: the OpenRadioss output has the sign of ours (``--sign`` to test the other).
@@ -25,8 +25,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
-from fextorch.explicit.sections import impulse, sections_from_radioss  # noqa: E402
+from crashproof.explicit.from_radioss import model_from_radioss  # noqa: E402
+from crashproof.explicit.sections import impulse, sections_from_radioss  # noqa: E402
 import run_rad  # noqa: E402
 
 QA = os.path.expanduser('~/repos/ext/openradioss_qa/runs/CRASH_crashsection_box1_42')

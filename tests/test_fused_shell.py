@@ -1,4 +1,4 @@
-r"""Compiled shell blocks (:mod:`fextorch.explicit.fused_shell`) against the torch blocks.
+r"""Compiled shell blocks (:mod:`crashproof.explicit.fused_shell`) against the torch blocks.
 
 The compiled CPU extension is built on first use (about a minute, cached in
 ``$FEX_BUILD_DIR/shell_cpu``). The full comparison over all shell verification cases is
@@ -16,11 +16,11 @@ sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
 
 check_cases = pytest.importorskip('check_cases')
-from fextorch.explicit import fused_shell  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
-from fextorch.explicit.model import CrashModel  # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
+from crashproof.explicit import fused_shell  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
+from crashproof.explicit.model import CrashModel  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
 
 TOL = 1e-12
 

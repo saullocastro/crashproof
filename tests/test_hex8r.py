@@ -1,4 +1,4 @@
-"""Tests of the one-point hexahedron block :class:`fextorch.explicit.hex8r.Hex8R`.
+"""Tests of the one-point hexahedron block :class:`crashproof.explicit.hex8r.Hex8R`.
 
 Units mm, tonne, s (N, MPa); steel E = 210000 MPa, nu = 0.3, rho = 7.85e-9. The comparisons with
 OpenRadioss and Abaqus/Explicit are in ``verif/crash/hex8r``; these tests need no external
@@ -13,12 +13,12 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.hex8r import Hex8R, ElasticSolid, hourglass_vectors  # noqa: E402
-from fextorch.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
-from fextorch.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
-from fextorch.hex8 import NXI, NETA, NZETA, shape_tables, gradients  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.hex8r import Hex8R, ElasticSolid, hourglass_vectors  # noqa: E402
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
+from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
+from crashproof.hex8 import NXI, NETA, NZETA, shape_tables, gradients  # noqa: E402
 
 E, NU, RHO = 210000., 0.3, 7.85e-9
 XI = np.stack((NXI, NETA, NZETA), 1)

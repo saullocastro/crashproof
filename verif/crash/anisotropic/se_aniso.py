@@ -1,5 +1,5 @@
 r"""Single-element runs of the anisotropic sheet laws: OpenRadioss against
-:class:`fextorch.explicit.anisotropic.AnisotropicPlaneStress`.
+:class:`crashproof.explicit.anisotropic.AnisotropicPlaneStress`.
 
 One square 4-node shell (10 x 10 mm, t = 1 mm, N = 5 points, Iplas 1, thickness change
 Ithick 1), units kg, mm, ms (GPa), with ``/PROP/SH_ORTH`` (reference vector X, orthotropy angle
@@ -10,8 +10,8 @@ simple shear (rolling direction along X), for
 * ``h43``: ``/MAT/HILL_TAB`` (two yield curves at two strain rates);
 * ``b87``: ``/MAT/BARLAT2000`` (Yld2000-2d, a = 8, coefficients fitted, ``Ifit = 1``, Swift-Voce),
 
-each with QEPH (``Ishell 24``, :class:`fextorch.explicit.shell4.ShellQEPH`) and the
-Belytschko-Tsay element (``Ishell 1``, :class:`fextorch.explicit.shell4.Shell4`). Compared over
+each with QEPH (``Ishell 24``, :class:`crashproof.explicit.shell4.ShellQEPH`) and the
+Belytschko-Tsay element (``Ishell 1``, :class:`crashproof.explicit.shell4.Shell4`). Compared over
 the OpenRadioss output times: membrane forces per unit thickness F1, F2, F12, thickness and
 internal energy, as ``max |ours - OR| / max |OR|``.
 
@@ -168,7 +168,7 @@ def write_deck(path, name, c):
 
 
 def material(c):
-    from fextorch.explicit.anisotropic import AnisotropicPlaneStress as A
+    from crashproof.explicit.anisotropic import AnisotropicPlaneStress as A
     law, ref, phi = c['law'], (1., 0., 0.), c['phi']
     if law == 'h32':
         kw = dict(m=0.02, eps_dot0=1e-3) if c.get('rate') else {}
@@ -187,9 +187,9 @@ def openradioss(name):
 
 def ours(name):
     import torch
-    from fextorch.explicit.model import Amplitude, CrashModel, Prescribed
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import Shell4, ShellQEPH
+    from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell4 import Shell4, ShellQEPH
     c = CASES[name]
     mat = material(c)
     if c['ishell'] == 24:

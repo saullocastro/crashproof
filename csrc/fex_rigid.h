@@ -1,5 +1,5 @@
 // =======================================================================================
-// fex_rigid.h: rigid bodies of the general explicit solver (fextorch/explicit/rigid.py,
+// fex_rigid.h: rigid bodies of the general explicit solver (crashproof/explicit/rigid.py,
 // RigidBody) as device code shared by the CPU (fex_rigid_cpu.cpp) and CUDA (fex_rigid_cuda.cu)
 // builds: the per-body 3x3 algebra of the velocity and acceleration updates and the per-node
 // updates of the master and slave nodes, for all bodies of a model at once, without host

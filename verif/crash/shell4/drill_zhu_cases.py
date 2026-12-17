@@ -491,16 +491,16 @@ def run_or(name, idrill, ishell=24, N=5):
     return r
 
 
-# ------------------------------------------------------------------------------- fextorch
+# ------------------------------------------------------------------------------- crashproof
 def run_ours(name, device='cpu', **kw):
     r"""Run case ``name`` with :class:`ShellQEPH` and the block keywords ``kw`` (passed through,
     e.g. ``drilling=1.`` or ``drilling_model='zhu'``); returns dict(metric values, KE, IE, dt)"""
     import torch
-    from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import ShellQEPH
-    from fextorch.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening
-    from fextorch.explicit.damping import RayleighDamping, add_damping
+    from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell4 import ShellQEPH
+    from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening
+    from crashproof.explicit.damping import RayleighDamping, add_damping
     c = cases()[name]
     M = c['mat']
     if 'jc' in M:

@@ -26,7 +26,7 @@ T="python verif/crash/fused/check_tube.py $D/tube_crash_0000.rad $D/tube_crash_0
 echo "== build $(date)"
 python -c "
 import torch, time
-from fextorch.explicit import fused_shell, fused_contact
+from crashproof.explicit import fused_shell, fused_contact
 for m in (fused_contact, fused_shell):
     for d in ('cuda', 'cpu'):
         t = time.time(); m._ext(torch.device(d)); print(m.__name__, d, 'built in %.0f s' % (time.time() - t), flush=True)

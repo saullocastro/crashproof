@@ -1,7 +1,7 @@
-"""Compiled TYPE25 contact (:mod:`fextorch.explicit.fused_contact`) against the torch interface.
+"""Compiled TYPE25 contact (:mod:`crashproof.explicit.fused_contact`) against the torch interface.
 
-Every case runs twice, with :class:`~fextorch.explicit.contact.Type25` and with
-:class:`~fextorch.explicit.fused_contact.FusedType25` (CPU extension, built on first use, about
+Every case runs twice, with :class:`~crashproof.explicit.contact.Type25` and with
+:class:`~crashproof.explicit.fused_contact.FusedType25` (CPU extension, built on first use, about
 20 s, cached in ``$FEX_BUILD_DIR/contact_cpu``), and compares after every increment: the
 displacements and contact forces, the energies (``energy``, ``efric``, ``wfric``, ``edamp``,
 ``eelastic`` and the edge-to-edge parts), the resultants and impulses, the contact time step,
@@ -25,11 +25,11 @@ import torch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from fextorch.explicit.contact import Surface, Type25  # noqa: E402
-from fextorch.explicit.fused_contact import FusedType25, fuse_contacts  # noqa: E402
-from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.contact import Surface, Type25  # noqa: E402
+from crashproof.explicit.fused_contact import FusedType25, fuse_contacts  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 DT = torch.float64
 TOL = 1e-12
@@ -399,7 +399,7 @@ def test_direct_class_and_candidates_tighter():
 
 
 def test_fuse_contacts_skips_subclasses():
-    from fextorch.explicit.contact_extra import Type24
+    from crashproof.explicit.contact_extra import Type24
     model, ct, _ = case_drop()
     model.contacts.append(Type24(Surface(np.array([[0, 1, 2, 3]]), thick=0.1, kseg=1.)))
     assert fuse_contacts(model) == 1 and type(model.contacts[1]) is Type24

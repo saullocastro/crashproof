@@ -13,7 +13,7 @@ module load cuda/12.1 2>/dev/null || module load cuda/12.5 2>/dev/null
 source /scratch/$USER/envs/gtv/bin/activate
 export XDG_CACHE_HOME=/scratch/$USER/.cache PIP_NO_CACHE_DIR=1 FEX_BUILD_DIR=/scratch/$USER/fex_build TORCH_EXTENSIONS_DIR=/scratch/$USER/fex_build
 nvidia-smi -L; which nvcc; nvcc --version | tail -1
-cd /scratch/$USER/repos/fextorch
+cd /scratch/$USER/repos/crashproof
 R=/scratch/$USER/2026_paper_Humberto_graph_NN/runs
 echo "== fused vs torch on GPU: notched strip"
 python verif/fused_check.py $R/vn/vn_strip.inp --n 300 --device cuda --ms-npz $R/vn/ms_vn_strip_elem.npz

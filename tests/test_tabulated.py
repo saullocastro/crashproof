@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
-from fextorch.explicit.solid_materials import J2JohnsonCookSolid
-from fextorch.explicit.tabulated import (TabulatedHardening, TabulatedJ2PlaneStress,
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+from crashproof.explicit.tabulated import (TabulatedHardening, TabulatedJ2PlaneStress,
                                          TabulatedJ2Solid, interp_linear)
 
 torch.set_default_dtype(torch.float64)

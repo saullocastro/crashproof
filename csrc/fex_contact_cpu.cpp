@@ -1,7 +1,7 @@
 // =======================================================================================
 // fex_contact_cpu.cpp: CPU (OpenMP) build of the TYPE25 contact kernels of fex_contact.h.
 //
-// A torch C++ extension (module fex_contact_cpu) built by fextorch/explicit/fused_contact.py
+// A torch C++ extension (module fex_contact_cpu) built by crashproof/explicit/fused_contact.py
 // with torch.utils.cpp_extension.load: g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached
 // in $FEX_BUILD_DIR/contact_cpu. Python class Type25Kernels(params) with
 //   add_pass(tensors, flags) -> int            register a pass (layout in fex_contact_bind.h)

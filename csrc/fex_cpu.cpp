@@ -1,10 +1,10 @@
 // =======================================================================================
 // fex_cpu.cpp: CPU (OpenMP) build of the fused increment of fex_core.h.
 //
-// A torch C++ extension (module fex_cpu) built by fextorch/fused.py (_ext) with
+// A torch C++ extension (module fex_cpu) built by crashproof/fused.py (_ext) with
 // torch.utils.cpp_extension.load: g++ -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp, linked with
 // -fopenmp, JIT on first use and cached in $FEX_BUILD_DIR/cpu (default
-// ~/.cache/fex_build/cpu). Python entry points: set_mats, advance. The thread count is that
+// ~/.cache/crashproof_build/cpu). Python entry points: set_mats, advance. The thread count is that
 // of OpenMP (OMP_NUM_THREADS). Without FMA contraction (x86-64 default) the host build
 // follows the source order of operations.
 // =======================================================================================

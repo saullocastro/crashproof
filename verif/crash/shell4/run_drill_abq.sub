@@ -1,6 +1,6 @@
 #!/bin/bash
 # Drilling study: Abaqus/Explicit jobs of drill_bench.py / drill_element.py, 1 core (5 tokens)
-#   qsub -v RUNDIR=<dir>,JOBS="<job> <job> ..." -o <dir>/ ~/repos/fextorch/verif/crash/shell4/run_drill_abq.sub
+#   qsub -v RUNDIR=<dir>,JOBS="<job> <job> ..." -o <dir>/ ~/repos/crashproof/verif/crash/shell4/run_drill_abq.sub
 #PBS -N drill_abq
 #PBS -q guest
 #PBS -l nodes=1:ppn=1,mem=4gb,walltime=04:00:00

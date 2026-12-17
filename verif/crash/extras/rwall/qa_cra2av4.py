@@ -4,11 +4,11 @@ The OpenRadioss QA deck ``miniqa/onefile_rad/data/CRA2AV4_0000.rad`` (768 Belyts
 /MAT/PLAS_JOHNS, a rigid body, /INTER/TYPE7, a moving parallelogram wall and fixed spherical,
 cylindrical and planar walls with friction; 20 ms) is prepared in RUNDIR by :func:`prepare`
 (the include of the QA diagnostics is removed and the engine part of the one-file deck is
-written to ``CRA2AV4_0001.rad``), run with OpenRadioss, and rerun with fextorch through
+written to ``CRA2AV4_0001.rad``), run with OpenRadioss, and rerun with crashproof through
 ``verif/crash/run_rad.py``; the builder maps all four wall types
-(:func:`fextorch.explicit.rwall.rwalls_from_deck`). The moving parallelogram wall acts on node
+(:func:`crashproof.explicit.rwall.rwalls_from_deck`). The moving parallelogram wall acts on node
 851, the master of the /RBODY: its impulse goes to the whole body
-(:func:`fextorch.explicit.rigid.node_masses`, :class:`fextorch.explicit.rigid.RigidPredictor`).
+(:func:`crashproof.explicit.rigid.node_masses`, :class:`crashproof.explicit.rigid.RigidPredictor`).
 
 Usage::
 
@@ -71,7 +71,7 @@ def main(argv=None):
     os.makedirs(a.rundir, exist_ok=True)
     prepare(a.rundir)
     st = os.path.join(a.rundir, NAME + '_0000.rad')
-    fx = os.path.join(a.rundir, NAME + '_fextorch.csv')
+    fx = os.path.join(a.rundir, NAME + '_crashproof.csv')
     h, rows, s = run_rad.run(st, os.path.join(a.rundir, NAME + '_0001.rad'), out=fx, strict=False,
                              t_end=a.t_end, progress=2000)
     run_rad.compare(os.path.join(a.rundir, NAME + 'T01.csv'), fx)

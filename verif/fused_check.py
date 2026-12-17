@@ -4,10 +4,10 @@ of u, stress, SDVs, reactions and energies after n increments.
 import argparse, os, sys, time
 import numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck
-from fextorch.solver import Solver
-from fextorch.fused import FusedSolver
-from fextorch.materials.ccf3d_mat import CCF3D
+from crashproof.build import model_from_deck
+from crashproof.solver import Solver
+from crashproof.fused import FusedSolver
+from crashproof.materials.ccf3d_mat import CCF3D
 
 ap = argparse.ArgumentParser(); ap.add_argument('deck'); ap.add_argument('--n', type=int, default=200)
 ap.add_argument('--device', default='cpu'); ap.add_argument('--ms-npz', default=None); ap.add_argument('--threads', type=int, default=1)

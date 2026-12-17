@@ -4,7 +4,7 @@ QEPH drilling rotations
 =======================
 
 This page specifies the drilling rotations of the one-point QEPH shell,
-:class:`~fextorch.explicit.shell4.ShellQEPH` with ``drilling_model='zhu'``
+:class:`~crashproof.explicit.shell4.ShellQEPH` with ``drilling_model='zhu'``
 (or ``idrill=1``), the formulation behind ``Idrill = 1`` of OpenRadioss for
 ``Ishell = 24``. It follows Zhu and Zacharia (1996), whose equation numbers
 are quoted as (Z.n). Where the paper leaves a choice open, the choice is
@@ -14,7 +14,7 @@ AGPL-3.0), and no convention below was taken from it.
 
 The QEPH element itself (Zeng and Combescure 1998, with the transverse shear
 and the projection of Belytschko and Leviathan 1994) is described in the
-docstring of :class:`~fextorch.explicit.shell4.ShellQEPH`; the drilling
+docstring of :class:`~crashproof.explicit.shell4.ShellQEPH`; the drilling
 option adds terms to it and changes nothing else (in particular not the time
 step).
 
@@ -110,7 +110,7 @@ drilling, constant `d_0`                `k G\,\Delta d_0`                    `t 
 
 `e_1` is the factor by which QEPH reduces the increments of its membrane
 hourglass stresses in plasticity (0 while elastic; see
-:class:`~fextorch.explicit.shell4.ShellQEPH`, Hourglass stresses); the
+:class:`~crashproof.explicit.shell4.ShellQEPH`, Hourglass stresses); the
 Allman parts are increments of the membrane hourglass stresses and are
 reduced with them. The rates are evaluated with the velocities of the increment in
 the element axes at the end of the increment (in-plane velocities turned
@@ -136,11 +136,11 @@ Parameters
 ``drill_coupling`` is ``'none'`` (default, passes the patch test) or
 ``'radioss'`` (the constant-strain term of OpenRadioss, open choice 1); the
 Abaqus penalty ``drilling`` and ``drilling_model='zhu'`` exclude each
-other. :func:`~fextorch.explicit.from_radioss.model_from_radioss` maps
+other. :func:`~crashproof.explicit.from_radioss.model_from_radioss` maps
 ``Idrill = 1`` on QEPH parts to ``drilling_model='zhu'`` by default, with
 ``drill_coupling='radioss'`` under ``radioss_conventions`` (its default)
 (``drilling=s`` selects the Abaqus penalty, ``drilling='off'`` none).
-The compiled block (:mod:`~fextorch.explicit.fused_shell`,
+The compiled block (:mod:`~crashproof.explicit.fused_shell`,
 ``csrc/fex_shell.h``) has the same option and agrees with the torch block
 to round-off.
 

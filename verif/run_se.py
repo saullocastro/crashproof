@@ -1,4 +1,4 @@
-r"""Run a small deck (single-element checks) with fextorch and save per-frame data.
+r"""Run a small deck (single-element checks) with crashproof and save per-frame data.
 
     pyfex verif/run_se.py <deck_fex.inp> <out.npz> [--frames 50] [--nylon-frame jaumann|gn]
 Saves time, RF (per group, 3 comps), U, stress per IP in the material frame (VUMAT order) and
@@ -12,12 +12,12 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.solver import Solver, voigt_to_sym, rot_from_frame, sym_to_voigt  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.solver import Solver, voigt_to_sym, rot_from_frame, sym_to_voigt  # noqa: E402
 
 
 def user_factory(md):
-    from fextorch.materials.ccf3d_mat import CCF3D
+    from crashproof.materials.ccf3d_mat import CCF3D
     return CCF3D(md)
 
 
@@ -50,7 +50,7 @@ def main():
         T = None
         Tall = torch.empty(s.ne, 8, 3, 3, dtype=s.dtype)
         x = s.X0 + s.u
-        from fextorch import hex8
+        from crashproof import hex8
         for g in s.groups:
             idx = g['idx']
             if g['mat'].frame == 'gn':

@@ -1,7 +1,7 @@
-r"""Beams (:mod:`fextorch.explicit.beam`) against OpenRadioss runs of the same decks.
+r"""Beams (:mod:`crashproof.explicit.beam`) against OpenRadioss runs of the same decks.
 
 Each case writes an OpenRadioss deck (``radbeam.write_deck``), runs it, builds the same model for
-:class:`fextorch.explicit.solver.CrashSolver` and compares the time histories at the output
+:class:`crashproof.explicit.solver.CrashSolver` and compares the time histories at the output
 times of the deck: node displacements and rotational velocities, the beam resultants
 ``F1 F2 F3 M1 M2 M3`` (local axes) and the global energies. Units kg, mm, ms (kN, GPa, J).
 
@@ -30,9 +30,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', '..', '..'))
 import radbeam  # noqa: E402
-from fextorch.explicit.beam import Beam  # noqa: E402
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.beam import Beam  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 E, NU, RHO = 210., 0.3, 7.85e-6
 B = 10.

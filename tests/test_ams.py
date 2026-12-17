@@ -1,4 +1,4 @@
-"""Selective mass scaling (:mod:`fextorch.explicit.ams`).
+"""Selective mass scaling (:mod:`crashproof.explicit.ams`).
 
 Checks, each against a closed form or a dense reference:
 
@@ -29,7 +29,7 @@ Checks, each against a closed form or a dense reference:
 - an unsupported block raises TypeError;
 - cycle 0: the viscous forces of the initial velocities give the initial accelerations, lumped
   and scaled mass;
-- builder (fextorch.explicit.from_radioss): /AMS + /DT/AMS/2 give model.ams with the fields of the
+- builder (crashproof.explicit.from_radioss): /AMS + /DT/AMS/2 give model.ams with the fields of the
   card and the blocks of the part group; /AMS without /DT/AMS gives none (as OpenRadioss, checked
   on a run); /DT/AMS without /AMS raises; /GRNOD/GRSHEL node groups.
 """
@@ -41,9 +41,9 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.ams import AMS  # noqa: E402
-from fextorch.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.ams import AMS  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 class BarBase:
@@ -182,7 +182,7 @@ def test_cg_against_dense_and_prescribed():
 
 
 def test_rigid_body_coupling():
-    from fextorch.explicit.rigid import RigidBody
+    from crashproof.explicit.rigid import RigidBody
     rng = np.random.default_rng(3)
     n = 10
     model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=1.)
@@ -224,8 +224,8 @@ def test_unsupported_block():
 
 
 def _plate_model(n=4, L=20., T=0.1, ams=None):
-    from fextorch.explicit.plane_stress import ElasticPlaneStress
-    from fextorch.explicit.shell4 import Shell4
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import Shell4
     h = L / n
     xs = np.linspace(0, L, n + 1)
     X = np.array([[x, y, 0.] for y in xs for x in xs])
@@ -312,7 +312,7 @@ def test_solver_hooks_time_step():
 
 
 def test_initial_accelerations_and_explicit_dt():
-    from fextorch.explicit.model import Load
+    from crashproof.explicit.model import Load
     rng = np.random.default_rng(5)
     n = 12
     model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=1.,
@@ -378,9 +378,9 @@ def test_from_radioss_ams(tmp_path):
     import warnings
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from test_from_radioss import write_deck, i10, f20
-    from fextorch.explicit.from_radioss import model_from_radioss
-    from fextorch.explicit.admas import grnod_indices
-    from fextorch.radioss import RadiossWarning, read_starter
+    from crashproof.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.admas import grnod_indices
+    from crashproof.radioss import RadiossWarning, read_starter
 
     def build(st, **kw):
         with warnings.catch_warnings():

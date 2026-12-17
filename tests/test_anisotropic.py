@@ -1,4 +1,4 @@
-r"""Point-level checks of the anisotropic sheet materials (:mod:`fextorch.explicit.anisotropic`).
+r"""Point-level checks of the anisotropic sheet materials (:mod:`crashproof.explicit.anisotropic`).
 
 Closed forms of Hill (1948) (yield stress and r-value at any angle); r-values, uniaxial and
 equibiaxial yield stresses of uniaxial-stress and equibiaxial simulations equal to the input
@@ -13,11 +13,11 @@ import math
 import pytest
 import torch
 
-from fextorch.explicit.anisotropic import (AnisotropicPlaneStress, Barlat89Yield, HillYield,
+from crashproof.explicit.anisotropic import (AnisotropicPlaneStress, Barlat89Yield, HillYield,
                                            SwiftHardening, SwiftVoceHardening, TableHardening,
                                            Yld2000Yield, fit_yld2000, hill_coefficients)
-from fextorch.explicit.composite import rotate_strain, rotate_stress
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.composite import rotate_strain, rotate_stress
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
 
 torch.set_default_dtype(torch.float64)
 E, NU, RHO = 70000., 0.33, 2.7e-9

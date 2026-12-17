@@ -1,4 +1,4 @@
-r"""The decks of the crash verifications run through :func:`fextorch.explicit.from_radioss.model_from_radioss`
+r"""The decks of the crash verifications run through :func:`crashproof.explicit.from_radioss.model_from_radioss`
 and ``run_rad.py``, compared with their OpenRadioss time histories (latest-20260615).
 
 Cases (deck and OpenRadioss ``T01.csv`` produced beforehand; this script does not run OpenRadioss):

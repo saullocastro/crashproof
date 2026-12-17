@@ -1,13 +1,13 @@
-"""Tests of the penalty joints (fextorch.explicit.joints.KJoint2) on closed-form cases"""
+"""Tests of the penalty joints (crashproof.explicit.joints.KJoint2) on closed-form cases"""
 import numpy as np
 import pytest
 import torch
 from scipy.integrate import solve_ivp
 
-from fextorch.explicit.joints import KJoint2, joint_frame
-from fextorch.explicit.model import CrashModel, Load, Prescribed
-from fextorch.explicit.rigid import RigidBody
-from fextorch.explicit.solver import CrashSolver
+from crashproof.explicit.joints import KJoint2, joint_frame
+from crashproof.explicit.model import CrashModel, Load, Prescribed
+from crashproof.explicit.rigid import RigidBody
+from crashproof.explicit.solver import CrashSolver
 
 G, L, MB, IC = 9.81, 1.0, 1.0, 0.01       # SI units: pendulum of a 1 kg bob on a 1 m arm
 

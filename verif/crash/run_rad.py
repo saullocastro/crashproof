@@ -1,8 +1,8 @@
-r"""Run an OpenRadioss deck with :class:`fextorch.explicit.solver.CrashSolver` and write its time
+r"""Run an OpenRadioss deck with :class:`crashproof.explicit.solver.CrashSolver` and write its time
 histories in the column layout of OpenRadioss ``th_to_csv``.
 
-The model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss` and the solver
-by :func:`~fextorch.explicit.from_radioss.solver_from_radioss` (initial state of the deck
+The model is built by :func:`crashproof.explicit.from_radioss.model_from_radioss` and the solver
+by :func:`~crashproof.explicit.from_radioss.solver_from_radioss` (initial state of the deck
 applied). The CSV has the
 columns that ``th_to_csv`` writes for the ``T01`` file of the same deck (latest-20260615): the
 time, the 22 global variables, then the ``/TH`` groups ordered by type (``PART``, ``INTER``,
@@ -12,7 +12,7 @@ the deck, with the same header strings, so that the files can be compared column
 Groups or variables that are not computed are written as ``nan`` (shell and brick stresses,
 sections, accelerometers, part eroded mass, ...).
 
-Variables (OpenRadioss names, values of fextorch; impulses are time integrals of forces):
+Variables (OpenRadioss names, values of crashproof; impulses are time integrals of forces):
 
 - global: INTERNAL ENERGY (``ALLIE - ALLHG``: OpenRadioss excludes the hourglass energy,
   except the stabilisation energy of thick shells, which stays in both columns as there),
@@ -51,7 +51,7 @@ Usage::
         [--device cpu|cuda] [--velocity half|full] [--compare NAMET01.csv] [--no-strict]
         [--fused none|shells|full] [--dt radioss|element] [--converged] [--drilling zhu|off|S]
 
-Default output: ``NAMET01_fextorch.csv`` next to the starter deck. ``--compare`` prints, per
+Default output: ``NAMET01_crashproof.csv`` next to the starter deck. ``--compare`` prints, per
 column of the OpenRadioss CSV, ``max |ours - OR| / max |OR|`` over the OpenRadioss rows (ours
 interpolated linearly in time; columns matched by title and object identifier, see
 :func:`compare`).
@@ -70,8 +70,8 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
-from fextorch.explicit.from_radioss import model_from_radioss, solver_from_radioss  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402,F401  (used by older scripts)
+from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402,F401  (used by older scripts)
 
 GLOBAL = ['INTERNAL ENERGY', 'KINETIC ENERGY', 'X-MOMENTUM', 'Y-MOMENTUM', 'Z-MOMENTUM', 'MASS',
           'TIME STEP', 'ROTATION ENERGY', 'EXTERNAL WORK', 'SPRING ENERGY', 'CONTACT ENERGY',
@@ -100,7 +100,7 @@ NAN_MULTI = {('SHEL', 'PLAS'): 2, ('SH3N', 'PLAS'): 2}
 def _hg_reported(b):
     r"""Hourglass energy of a block that OpenRadioss reports as HOURGLASS ENERGY (outside the
     internal energy): that of the shells and solids, not the stabilisation energy of the thick
-    shells (:class:`~fextorch.explicit.tshell.TShell8`), which it counts in INTERNAL ENERGY"""
+    shells (:class:`~crashproof.explicit.tshell.TShell8`), which it counts in INTERNAL ENERGY"""
     if type(b).__name__ == 'TShell8' or not hasattr(b, 'ehg'):
         return 0.
     return float(b.ehg.sum())
@@ -132,7 +132,7 @@ class THWriter:
     Parameters
     ----------
     model : CrashModel
-        Built by :func:`~fextorch.explicit.from_radioss.model_from_radioss`.
+        Built by :func:`~crashproof.explicit.from_radioss.model_from_radioss`.
     solver : CrashSolver
         Its solver (after construction, before the first increment).
     velocity : str
@@ -312,7 +312,7 @@ class THWriter:
         per_line = typ in ('BRIC', 'SHEL', 'SH3N')
         titles = {}
         if not per_line:
-            from fextorch.explicit.admas import unknown_blocks
+            from crashproof.explicit.admas import unknown_blocks
             kw = {'SECTIO': '/SECT', 'ACCEL': '/ACCEL'}.get(typ)
             for parts, lines in (unknown_blocks(deck, kw) if kw else []):
                 if parts[-1].isdigit() and lines:
@@ -347,7 +347,7 @@ class THWriter:
         rb = self.slave_rb.get(i)
         if rb is not None and not bool(s.rot[i]):
             # OpenRadioss writes the body's angular velocity and acceleration at the slaves
-            # without rotational dofs (fextorch keeps them zero there)
+            # without rotational dofs (crashproof keeps them zero there)
             m = rb.master
             src['VR'], src['AR'], src['DR'] = (z[m].expand(s.nn, 3) for z in (s.w, s.wdot, s.th))
         out = []
@@ -565,7 +565,7 @@ def compare(or_csv, fx_csv, tmin=0., quiet=False):
     Parameters
     ----------
     or_csv, fx_csv : str or tuple (list of str, ndarray)
-        OpenRadioss and fextorch histories: a CSV file name or ``(header, data)``.
+        OpenRadioss and crashproof histories: a CSV file name or ``(header, data)``.
     tmin : float
         Only OpenRadioss rows with ``t >= tmin`` are compared.
     quiet : bool
@@ -574,7 +574,7 @@ def compare(or_csv, fx_csv, tmin=0., quiet=False):
     Returns
     -------
     list of (column index, header, rel. difference, max |OR|)
-        The column index is that of the fextorch history (``fx_csv``); columns that are ``nan``
+        The column index is that of the crashproof history (``fx_csv``); columns that are ``nan``
         throughout in ours are left out.
 
     Raises
@@ -642,18 +642,18 @@ def main(argv=None):
         if a.dt == 'element':
             model.dt_nodal = None
         if a.fused != 'none':
-            from fextorch.explicit.fused_shell import fuse_model
+            from crashproof.explicit.fused_shell import fuse_model
             print('fused shell blocks:', fuse_model(model))
         if a.fused == 'full':
-            from fextorch.explicit.fused_contact import fuse_contacts
-            from fextorch.explicit.fused_rigid import fuse_rigid
+            from crashproof.explicit.fused_contact import fuse_contacts
+            from crashproof.explicit.fused_rigid import fuse_rigid
             print('fused contacts:', fuse_contacts(model))
             print('fused rigid bodies:', fuse_rigid(model))
     out = a.out
     if out is None:
         base = os.fspath(a.starter)
         base = base[:-len('_0000.rad')] if base.endswith('_0000.rad') else os.path.splitext(base)[0]
-        out = base + 'T01_fextorch.csv'
+        out = base + 'T01_crashproof.csv'
     run(a.starter, a.engine, out, device=a.device, velocity=a.velocity, strict=not a.no_strict,
         t_end=a.t_end, progress=a.progress, model=model)
     print('written', out)

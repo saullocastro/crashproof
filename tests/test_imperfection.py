@@ -1,4 +1,4 @@
-r"""Tests of :mod:`fextorch.explicit.imperfection`
+r"""Tests of :mod:`crashproof.explicit.imperfection`
 
 The linear buckling tests need structfea (skipped without it); the convergence study of the
 simply supported plate and the tube crush are in ``verif/crash/initial``.
@@ -6,10 +6,10 @@ simply supported plate and the tube crush are in ``verif/crash/initial``.
 import numpy as np
 import pytest
 
-from fextorch.explicit import imperfection as imp
-from fextorch.explicit.model import CrashModel, Prescribed
-from fextorch.explicit.shell4 import Shell4
-from fextorch.explicit.plane_stress import ElasticPlaneStress
+from crashproof.explicit import imperfection as imp
+from crashproof.explicit.model import CrashModel, Prescribed
+from crashproof.explicit.shell4 import Shell4
+from crashproof.explicit.plane_stress import ElasticPlaneStress
 
 E, NU = 210., 0.3
 
@@ -116,7 +116,7 @@ def test_scale_combine_apply():
 
 def test_shell_mesh_triangles():
     m, _ = plate(2, 1, 20., 10.)
-    from fextorch.explicit.shell3 import Shell3
+    from crashproof.explicit.shell3 import Shell3
     tri = Shell3(np.array([[0, 1, 3]]), 2., ElasticPlaneStress(70., 0.33, 2.7e-6), N=3)
     m.blocks.append(tri)
     conn, t, Ev, nuv = imp.shell_mesh(m)

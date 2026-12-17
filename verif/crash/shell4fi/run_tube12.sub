@@ -4,7 +4,7 @@
 #PBS -q guest
 #PBS -l nodes=1:ppn=2,mem=6gb,walltime=03:00:00
 #PBS -j oe
-cd $HOME/repos/fextorch/verif/crash/shell4fi
+cd $HOME/repos/crashproof/verif/crash/shell4fi
 export OMP_NUM_THREADS=1
 L=runs/joblogs
 for c in tube15 tube10; do

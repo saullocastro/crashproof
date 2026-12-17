@@ -1,10 +1,10 @@
-r"""Eight-node thick shells: :class:`fextorch.explicit.tshell.TShell8` against OpenRadioss
+r"""Eight-node thick shells: :class:`crashproof.explicit.tshell.TShell8` against OpenRadioss
 ``/PROP/TSHELL`` (``Isolid = 15``, HSEPH), history by history.
 
 Each case is a small model (units kg, mm, ms; force kN, stress GPa, energy J) built once as
 plain arrays and written both as an OpenRadioss deck (``/BRICK`` elements with one
 ``/PROP/TSHELL``; the runner of ``verif/crash/shell4/radrun.py``) and as a
-:class:`~fextorch.explicit.model.CrashModel`. Compared: global internal and kinetic energies,
+:class:`~crashproof.explicit.model.CrashModel`. Compared: global internal and kinetic energies,
 nodal displacements (all nodes), first time step.
 
 Results (OpenRadioss latest-20260615, ``max |ours - OR| / max |OR|`` of the nodal
@@ -166,7 +166,7 @@ def _cases():
                                                        inivel=[((0., 0., 0.02), inner)])
     # 4. single free element in hourglass / twist modes (initial velocities)
     X, conn, nm = slab(1, 1, (10., 10.), 1.)
-    from fextorch.explicit.hex8r import hourglass_vectors
+    from crashproof.explicit.hex8r import hourglass_vectors
     Gm = hourglass_vectors()
     e = conn[0]                                    # element node order -> node index
     v0 = np.zeros((8, 3))
@@ -213,11 +213,11 @@ def openradioss(name, c):
 
 def ours(c):
     import torch
-    from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.hex8r import ElasticSolid
-    from fextorch.explicit.solid_materials import J2JohnsonCookSolid
-    from fextorch.explicit.tshell import TShell8
+    from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.hex8r import ElasticSolid
+    from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+    from crashproof.explicit.tshell import TShell8
     m = c['mat']
     if 'jc' in m:
         mat = J2JohnsonCookSolid.from_radioss(m['E'], m['nu'], m['rho'], a=m['jc'][0],

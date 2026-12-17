@@ -1,4 +1,4 @@
-r"""Single-element OpenRadioss runs of /MAT/PLAS_JOHNS compared with the fextorch materials.
+r"""Single-element OpenRadioss runs of /MAT/PLAS_JOHNS compared with the crashproof materials.
 
 One 4-node shell (QEPH, Ishell 24, N = 5 points, Iplas 1 or 0) or one brick (Isolid 1) under a
 prescribed homogeneous stretch: all in-plane (shell) or all (brick) translations prescribed,
@@ -6,8 +6,8 @@ rotations and the shell's out-of-plane motion fixed, so that every integration p
 same strain history and the run is a material-point test. The strain increments of each cycle
 are recomputed from the time histories of the node displacements (logarithmic increments
 ln(L_{k+1}/L_k) of the element side lengths) and fed to
-:class:`fextorch.explicit.plane_stress.J2JohnsonCookPlaneStress` or
-:class:`fextorch.explicit.solid_materials.J2JohnsonCookSolid` with the same time increments;
+:class:`crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` or
+:class:`crashproof.explicit.solid_materials.J2JohnsonCookSolid` with the same time increments;
 the stress, plastic strain and thickness histories are then compared point by point.
 
 Usage (login node, seconds per case)::
@@ -30,8 +30,8 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..', '..')))
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
-from fextorch.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 
 ORS = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 L = 10.0            # mm, element size

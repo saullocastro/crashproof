@@ -3,7 +3,7 @@
 //
 // ShellBlockBase keeps the element tensors of one shell block (so the pointers stay valid)
 // and the block settings; the CPU (fex_shell_cpu.cpp) and CUDA (fex_shell_cuda.cu) modules
-// derive the class ShellBlock exposed to Python (fextorch/explicit/fused_shell.py) from it.
+// derive the class ShellBlock exposed to Python (crashproof/explicit/fused_shell.py) from it.
 // Needs torch/extension.h: host code only.
 // =======================================================================================
 #pragma once

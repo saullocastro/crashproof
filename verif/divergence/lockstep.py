@@ -17,7 +17,7 @@ growth of round-off is excluded: a difference beyond round-off then is a code-pa
 
 ``--fused-delete K`` sets the deletion state variable (zero-based) of the ccf3d material of the
 fused solver only (reproduces the fused kernel before the fix, which deleted ccf3d points on
-SDV 31 whether or not the deck asked for deletion). ``--root`` imports fextorch from another
+SDV 31 whether or not the deck asked for deletion). ``--root`` imports crashproof from another
 source tree (e.g. a snapshot of an older kernel).
 """
 import argparse
@@ -45,11 +45,11 @@ ap.add_argument('--max-report', type=int, default=5, help='increments beyond tol
 a = ap.parse_args()
 sys.path.insert(0, a.root)
 torch.set_num_threads(a.threads)
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.solver import Solver  # noqa: E402
-from fextorch.fused import FusedSolver  # noqa: E402
-from fextorch.materials.ccf3d_mat import CCF3D  # noqa: E402
-print('fextorch from', os.path.dirname(sys.modules['fextorch'].__file__), flush=True)
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.solver import Solver  # noqa: E402
+from crashproof.fused import FusedSolver  # noqa: E402
+from crashproof.materials.ccf3d_mat import CCF3D  # noqa: E402
+print('crashproof from', os.path.dirname(sys.modules['crashproof'].__file__), flush=True)
 
 ms = np.load(a.ms_npz)['EMSF0'] if a.ms_npz else None
 

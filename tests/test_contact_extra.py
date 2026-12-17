@@ -1,5 +1,5 @@
 """TYPE11 (edge-to-edge) and TYPE24 (general) penalty contact of
-:mod:`fextorch.explicit.contact_extra` against closed forms.
+:mod:`crashproof.explicit.contact_extra` against closed forms.
 
 TYPE11 (no damping unless stated):
 
@@ -33,12 +33,12 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.contact import Surface, Type25  # noqa: E402
-from fextorch.explicit.contact_extra import (Lines, Type11, Type24,  # noqa: E402
+from crashproof.explicit.contact import Surface, Type25  # noqa: E402
+from crashproof.explicit.contact_extra import (Lines, Type11, Type24,  # noqa: E402
                                              read_line_block, read_type11_card,
                                              read_type24_card)
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 DT = torch.float64
 

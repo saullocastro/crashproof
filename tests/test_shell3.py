@@ -1,4 +1,4 @@
-"""Tests of the three-node shell block :class:`fextorch.explicit.shell3.Shell3`.
+"""Tests of the three-node shell block :class:`crashproof.explicit.shell3.Shell3`.
 
 Units kg, mm, ms (forces kN, stresses GPa, energies J); steel E = 210 GPa, nu = 0.3,
 rho = 7.85e-6 kg/mm^3 unless stated. The comparisons with OpenRadioss are in
@@ -13,9 +13,9 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell3 import Shell3, ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell3 import Shell3, ElasticPlaneStress  # noqa: E402
 
 E, NU, RHO = 210., 0.3, 7.85e-6
 TRI = np.array([[0, 0, 0], [10, 0, 0], [3, 8, 0.]])
@@ -349,7 +349,7 @@ def test_j2_johnson_cook_points_and_progressive_erosion():
     b = 0.4 GPa, n = 0.3, eps_max = 0.02): before failure every point carries the same stress and
     the membrane force equals t times it (round-off 1e-12); after the first failed point the
     element factor is 0.8, 0.64, ... and the element is deleted below 0.1, then gives no force."""
-    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     mj = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(0.3, 0.4, 0.3, eps_max=0.02))
     b = Shell3([[0, 1, 2], [0, 2, 3]], 1.0, mj)
     amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))

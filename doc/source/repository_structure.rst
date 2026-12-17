@@ -9,10 +9,10 @@ Overall layout
 
 .. code-block:: text
 
-    fextorch/
+    crashproof/
     ├── README.md
     ├── requirements_doc.txt     # packages of this documentation
-    ├── fextorch/                # Python package
+    ├── crashproof/                # Python package
     │   ├── deck.py              #   reader of Abaqus input decks
     │   ├── build.py             #   Model from a deck (materials, couplings, step)
     │   ├── hex8.py              #   C3D8 shape functions, gradients, lengths, 3x3 helpers
@@ -52,18 +52,18 @@ Overall layout
 Key components
 --------------
 
-* **Deck and model** - :mod:`fextorch.deck` reads the deck,
-  :mod:`fextorch.build` builds the :class:`.Model`, see :doc:`overview` and
+* **Deck and model** - :mod:`crashproof.deck` reads the deck,
+  :mod:`crashproof.build` builds the :class:`.Model`, see :doc:`overview` and
   :doc:`boundary_conditions`.
-* **Element** - :mod:`fextorch.hex8`, the C3D8 tables and the batched
+* **Element** - :mod:`crashproof.hex8`, the C3D8 tables and the batched
   geometric routines, see :doc:`c3d8_element`.
-* **Solvers** - :mod:`fextorch.solver` holds the :class:`.Model` and the
-  torch reference :class:`fextorch.solver.Solver`; :mod:`fextorch.fused`
+* **Solvers** - :mod:`crashproof.solver` holds the :class:`.Model` and the
+  torch reference :class:`crashproof.solver.Solver`; :mod:`crashproof.fused`
   the :class:`.FusedSolver`, which shares the set-up of the reference and
   replaces its increment by the compiled routine of ``csrc/``, see
   :doc:`implementation`.
-* **Materials** - :mod:`fextorch.materials.basic`,
-  :mod:`fextorch.materials.ccf3d` and :mod:`fextorch.materials.ccf3d_mat`,
+* **Materials** - :mod:`crashproof.materials.basic`,
+  :mod:`crashproof.materials.ccf3d` and :mod:`crashproof.materials.ccf3d_mat`,
   see :doc:`materials`. The Fortran user material that ``ccf3d`` reproduces
   belongs to the project that uses this solver; it is not part of this
   repository.
@@ -82,8 +82,8 @@ Key components
   the GPU jobs (``*.slurm``). Their results are written outside the
   repository, see :doc:`verification`.
 
-* **General explicit solver** - :mod:`fextorch.radioss` and the modules of
-  ``fextorch/explicit/``, see :doc:`explicit_overview`; their verification
+* **General explicit solver** - :mod:`crashproof.radioss` and the modules of
+  ``crashproof/explicit/``, see :doc:`explicit_overview`; their verification
   scripts are in ``verif/crash/``, see :doc:`explicit_verification`.
 
 Where to start

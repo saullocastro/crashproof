@@ -1,4 +1,4 @@
-r"""Tests of :mod:`fextorch.explicit.initial_state` (/INISHE, /INIBRI, state files)
+r"""Tests of :mod:`crashproof.explicit.initial_state` (/INISHE, /INIBRI, state files)
 
 The agreement with OpenRadioss (a plastically bent plate continued from its state file) is in
 ``verif/crash/initial/inishe_plate.py``.
@@ -7,14 +7,14 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit import initial_state as ist
-from fextorch.explicit.model import CrashModel, Prescribed
-from fextorch.explicit.shell4 import Shell4, ShellQEPH, thickness_rule
-from fextorch.explicit.shell3 import Shell3
-from fextorch.explicit.plane_stress import (ElasticPlaneStress, J2JohnsonCookPlaneStress,
+from crashproof.explicit import initial_state as ist
+from crashproof.explicit.model import CrashModel, Prescribed
+from crashproof.explicit.shell4 import Shell4, ShellQEPH, thickness_rule
+from crashproof.explicit.shell3 import Shell3
+from crashproof.explicit.plane_stress import (ElasticPlaneStress, J2JohnsonCookPlaneStress,
                                             JohnsonCookHardening)
-from fextorch.explicit.hex8r import Hex8R, ElasticSolid
-from fextorch.explicit.solver import CrashSolver
+from crashproof.explicit.hex8r import Hex8R, ElasticSolid
+from crashproof.explicit.solver import CrashSolver
 
 E, NU, RHO = 210., 0.3, 7.8e-6
 

@@ -1,4 +1,4 @@
-r"""Properties of the 8-node hexahedron of :mod:`fextorch.hex8` that hold for any element.
+r"""Properties of the 8-node hexahedron of :mod:`crashproof.hex8` that hold for any element.
 
 Each test checks an identity of the trilinear isoparametric interpolation, or of the polar
 decomposition, on randomly distorted elements (fixed seeds), to round-off.
@@ -35,7 +35,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch import hex8  # noqa: E402
+from crashproof import hex8  # noqa: E402
 
 CUBE = np.array([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.],
                  [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]])
@@ -78,7 +78,7 @@ def test_volume():
     r"""``element_geometry`` on 10 distorted elements: the sum of ``detJ`` over the 2x2x2
     points equals the volume of the trilinear map integrated with a 4x4x4 Gauss rule, to 1e-12
     relative. Both rules are exact for the polynomial ``det J`` (module Notes), so the test
-    verifies the Jacobian and the point weights (all 1) of :func:`fextorch.hex8.gradients`."""
+    verifies the Jacobian and the point weights (all 1) of :func:`crashproof.hex8.gradients`."""
     x = distorted(10, seed=2)
     N, dN = hex8.shape_tables()
     V = hex8.element_geometry(x, dN)['V'].numpy()

@@ -3,8 +3,8 @@
 #PBS -l nodes=1:ppn=1
 #PBS -l walltime=01:00:00
 #PBS -j oe
-#PBS -o /home/saullogiovanip/repos/fextorch/verif/crash/failure/runs/elem_samp/or.log
-cd /home/saullogiovanip/repos/fextorch/verif/crash/failure/runs/elem_samp
+#PBS -o /home/saullogiovanip/repos/crashproof/verif/crash/failure/runs/elem_samp/or.log
+cd /home/saullogiovanip/repos/crashproof/verif/crash/failure/runs/elem_samp
 export OMP_NUM_THREADS=1
 W=~/opt/OpenRadioss_20260615/wrap
 $W/starter_linux64_gf -i 1ELEM_SAMP_0000.rad -np 1 > starter.log 2>&1

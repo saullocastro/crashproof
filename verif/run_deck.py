@@ -1,4 +1,4 @@
-r"""Run an Abaqus/Explicit deck with fextorch and write a history CSV.
+r"""Run an Abaqus/Explicit deck with crashproof and write a history CSV.
 
     pyfex verif/run_deck.py <deck.inp> <out_prefix> [--n-hist 200] [--device cpu]
         [--ms-npz file.npz (key EMSF0, element order of the deck)] [--max-inc N]
@@ -14,12 +14,12 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.solver import Solver  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.solver import Solver  # noqa: E402
 
 
 def user_factory(md):
-    from fextorch.materials.ccf3d_mat import CCF3D
+    from crashproof.materials.ccf3d_mat import CCF3D
     return CCF3D(md)
 
 

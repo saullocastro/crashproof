@@ -1,6 +1,6 @@
 import sys, json, os, time, torch
 torch.set_num_threads(1)
-sys.path.insert(0, os.path.expanduser('~/repos/fextorch/verif/crash/shell4'))
+sys.path.insert(0, os.path.expanduser('~/repos/crashproof/verif/crash/shell4'))
 import drill_bench as b
 out = sys.argv[1]
 for spec in sys.argv[2:]:

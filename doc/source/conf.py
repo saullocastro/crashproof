@@ -14,9 +14,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
 
 # -- Project information -----------------------------------------------------
 
-project = 'fextorch'
-copyright = '2026'
-author = ''
+project = 'CrashProof'
+copyright = '2026, Saullo G. P. Castro'
+author = 'Saullo G. P. Castro'
 release = ''
 
 
@@ -50,4 +50,4 @@ nbsphinx_execute = 'never'
 # -- Options for HTML output -------------------------------------------------
 
 html_theme = 'pydata_sphinx_theme'
-html_title = 'Explicit C3D8 solver on the GPU'
+html_title = 'CrashProof: explicit finite element solver for crash and crush, on GPU and CPU'

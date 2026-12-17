@@ -30,7 +30,7 @@ Cases (``CASES``; reference values):
   (through the shear centre at the corner); reference from the 8x finer mesh.
 
 Results (displacement per unit load; ``OR0``/``OR1`` OpenRadioss
-latest-20260615 QEPH ``Idrill`` 0/1 (``runs/drill/or_all.log``; fextorch ShellQEPH without
+latest-20260615 QEPH ``Idrill`` 0/1 (``runs/drill/or_all.log``; crashproof ShellQEPH without
 drilling equals ``OR0`` to 1e-6), ``Q+pen`` ShellQEPH with ``drilling = 1`` (the Abaqus
 penalty, ``runs/drill/ours.jsonl``), ``Zhu`` ShellQEPH ``drilling_model='zhu'`` with
 ``drill_coupling='radioss'`` (as mapped from ``Idrill = 1``) and ``Zhu-0`` with the default
@@ -66,7 +66,7 @@ Tom's tube deck). Shell4 (Ishell 1, hm = 0.01) without drilling has in-plane mec
 Usage::
 
     python drill_bench.py or   [names]     # OpenRadioss Idrill 0 and 1 (runs/drill/<name>_d<i>)
-    python drill_bench.py ours [names]     # fextorch variants
+    python drill_bench.py ours [names]     # crashproof variants
     python drill_bench.py abaqus RUNDIR    # write Abaqus/Explicit inputs (S4R, S4RS)
 """
 import json
@@ -327,16 +327,16 @@ def run_or(name, idrill, ishell=24, N=5):
     return dict(u=u, IE=float(d['INTERNAL ENERGY'][-1]), dt=float(np.median(d['TIME STEP'][1:])), nn=nn)
 
 
-# ------------------------------------------------------------------------------- fextorch
+# ------------------------------------------------------------------------------- crashproof
 def run_ours(name, block='qeph', device='cpu', fused=False, **kw):
     r"""Run case ``name`` with :class:`ShellQEPH` (``block='qeph'``) or :class:`Shell4`
     (``'blt'``) and the block keywords ``kw`` (compiled block with ``fused=True``); returns
     dict(u, IE, dt)"""
     import torch
-    from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import Shell4, ShellQEPH, ElasticPlaneStress
-    from fextorch.explicit.damping import RayleighDamping, add_damping
+    from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell4 import Shell4, ShellQEPH, ElasticPlaneStress
+    from crashproof.explicit.damping import RayleighDamping, add_damping
     c = cases()[name]
     M = c['mat']
     mat = ElasticPlaneStress(M['E'], M['nu'], M['rho'])
@@ -356,7 +356,7 @@ def run_ours(name, block='qeph', device='cpu', fused=False, **kw):
                    loads=loads, T=c['T'], dt_factor=0.9)
     add_damping(m, RayleighDamping(None, alpha=c['alpha']))
     if fused:
-        from fextorch.explicit.fused_shell import fuse_model
+        from crashproof.explicit.fused_shell import fuse_model
         fuse_model(m, strict=True)
     s = CrashSolver(m, device=device)
     dts = []

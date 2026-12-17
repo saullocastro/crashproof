@@ -3,13 +3,13 @@ r"""Rayleigh damping (``/DAMP``) against OpenRadioss on a clamped plate released
 The plate impulse of ``verif/crash/shell4`` (4 x 4 elastic Belytschko-Tsay shells, 20 mm,
 steel, kg mm ms, edges clamped, interior nodes at 1 m/s out of plane, 0.3 ms) is written with
 :func:`radrun.write_deck` and given a ``/DAMP`` on all nodes; OpenRadioss latest-20260615 and
-:class:`~fextorch.explicit.solver.CrashSolver` (deck read by ``model_from_radioss``, damping by
-:func:`fextorch.explicit.damping.damping_from_radioss`, run by ``run_rad.run``) are compared
+:class:`~crashproof.explicit.solver.CrashSolver` (deck read by ``model_from_radioss``, damping by
+:func:`crashproof.explicit.damping.damping_from_radioss`, run by ``run_rad.run``) are compared
 column by column (``max |ours - OR| / max |OR|``; energies, centre-node displacement and
 velocity, element resultants). Cases: mass damping alpha = 14 /ms (about 5 % of critical in the
 first mode), stiffness damping beta = 2e-4 ms (below the increment), both, and none (the
 reference gap of the undamped case). OpenRadioss shortens its increment under mass damping;
-:meth:`fextorch.explicit.damping.RayleighDamping.limit_dt` reproduces it (patched into
+:meth:`crashproof.explicit.damping.RayleighDamping.limit_dt` reproduces it (patched into
 ``CrashSolver.next_dt`` here).
 
 Usage::
@@ -33,9 +33,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 import radrun  # noqa: E402
 import run_rad  # noqa: E402
 from cases import plate  # noqa: E402
-from fextorch.explicit.damping import damping_from_radioss  # noqa: E402
-from fextorch.explicit.from_radioss import model_from_radioss  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.damping import damping_from_radioss  # noqa: E402
+from crashproof.explicit.from_radioss import model_from_radioss  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 # CrashSolver.next_dt applies the limit_dt of the damping objects itself (solver hook)
 
@@ -77,7 +77,7 @@ def main(argv=None):
         model = model_from_radioss(os.path.join(path, NAME + '_0000.rad'),
                                    os.path.join(path, NAME + '_0001.rad'), strict=False)
         d = damping_from_radioss(model)
-        fx_csv = os.path.join(path, NAME + 'T01_fextorch.csv')
+        fx_csv = os.path.join(path, NAME + 'T01_crashproof.csv')
         h, rows, s = run_rad.run(os.path.join(path, NAME + '_0000.rad'), os.path.join(path, NAME + '_0001.rad'),
                                  out=fx_csv, model=model, verbose=False)
         res = run_rad.compare(or_csv, fx_csv, quiet=True)

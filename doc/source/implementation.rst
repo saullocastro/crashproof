@@ -1,7 +1,7 @@
 Torch reference and fused increment
 ===================================
 
-The same increment is implemented twice. :class:`fextorch.solver.Solver`
+The same increment is implemented twice. :class:`crashproof.solver.Solver`
 writes it with vectorised torch operations over all elements and points; it
 is the reference, short and readable, and runs on the CPU or a GPU.
 :class:`.FusedSolver` replaces the increment by a compiled routine,
@@ -13,7 +13,7 @@ give the same result to round-off.
 The torch reference
 -------------------
 
-:meth:`fextorch.solver.Solver.step` follows the order of the chapters on
+:meth:`crashproof.solver.Solver.step` follows the order of the chapters on
 the theory: the predictor of the nodal velocities and displacements
 (:doc:`explicit_integration`), the gradients on the end and midpoint
 configurations, the strain increments with the mean-dilatation correction
@@ -146,7 +146,7 @@ Building the extension
 ----------------------
 
 The extension is compiled on first use by ``torch.utils.cpp_extension.load``
-(just-in-time, with ``ninja``), see ``fextorch/fused.py``:
+(just-in-time, with ``ninja``), see ``crashproof/fused.py``:
 
 * CPU: ``csrc/fex_cpu.cpp`` with ``-O3 -std=c++17 -fopenmp
   -DFEX_HAVE_CCF3D``;
@@ -155,6 +155,6 @@ The extension is compiled on first use by ``torch.utils.cpp_extension.load``
   ``FEX_NOFMAD`` is set.
 
 The modules are cached in ``$FEX_BUILD_DIR/cpu`` and ``$FEX_BUILD_DIR/cuda``
-(default ``~/.cache/fex_build``) and rebuilt only when a source changes. If
+(default ``~/.cache/crashproof_build``) and rebuilt only when a source changes. If
 ``CXX`` is not set, the conda compiler ``x86_64-conda-linux-gnu-g++`` is used
 when it is on the path. See :doc:`gpu_notes` for the architecture list.

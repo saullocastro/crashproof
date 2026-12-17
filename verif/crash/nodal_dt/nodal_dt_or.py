@@ -6,7 +6,7 @@ OpenRadioss release latest-20260615 (wrappers of :mod:`verif.crash.shell4.radrun
 directory ``runs/<case>`` keeps the decks, ``<NAME>T01.csv`` (``TIME STEP`` at t = 0 to seven
 digits) and ``or_dt.txt``: the cycle-0 line of the engine listing (time step, ``NODE`` or
 ``SHELL`` and its identifier) and the starter's "NODAL TIME STEP (estimation)" table. They are
-the reference of ``tests/test_nodal_dt.py`` and of :mod:`fextorch.explicit.nodal_dt`.
+the reference of ``tests/test_nodal_dt.py`` and of :mod:`crashproof.explicit.nodal_dt`.
 
 Cases:
 

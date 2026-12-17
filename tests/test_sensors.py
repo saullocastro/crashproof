@@ -1,4 +1,4 @@
-"""Sensors, activation and stop criteria (:mod:`fextorch.explicit.sensors`).
+"""Sensors, activation and stop criteria (:mod:`crashproof.explicit.sensors`).
 
 Mass-spring and free-mass models with a constant increment, so that the increment at which a
 sensor must trigger is known in closed form:
@@ -20,11 +20,11 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.sensors import (AndSensor, ArrestSensor, Controls, DistanceSensor,  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.sensors import (AndSensor, ArrestSensor, Controls, DistanceSensor,  # noqa: E402
                                        EnergySensor, GatedContact, NotSensor, OrSensor,
                                        SensorAmplitude, StopCriteria, TimeSensor, VelocitySensor)
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from test_explicit_framework import Spring  # noqa: E402
 
 M, K = 2.0, 50.0

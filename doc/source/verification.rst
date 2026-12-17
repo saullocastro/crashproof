@@ -25,7 +25,7 @@ of the user material (``verif/ccf3d_port_check.py``,
     * - Port
       - Stress
       - State variables 1-24
-    * - torch, :mod:`fextorch.materials.ccf3d`
+    * - torch, :mod:`crashproof.materials.ccf3d`
       - `\le` 5.3e-16
       - `\le` 1e-12, except the output-only variables 13-17 where a stress
         component is round-off noise

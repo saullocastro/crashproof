@@ -5,15 +5,15 @@
 // (shape_deriv, inv3, matmul3, polar_rotation, gradients), the material update (material),
 // and the three routines of an increment: node_predict (one node), element (one element)
 // and node_force (one node), plus the amplitude smooth_step. The increment is the one of
-// fextorch/solver.py (Solver.step, the vectorised torch reference): C3D8 with 2x2x2 Gauss
+// crashproof/solver.py (Solver.step, the vectorised torch reference): C3D8 with 2x2x2 Gauss
 // points and mean dilatation, Green-Naghdi or Hughes-Winget (Jaumann) material frames,
 // linear and quadratic bulk viscosity, element deletion, and the materials isotropic
 // elastic, J2 perfectly plastic, orthotropic elastic and ccf3d.
 //
 // Build and call: header only, written once for the host and the device (FEX_HD expands to
 // __host__ __device__ under nvcc). It is included by fex_bind_common.h and compiled into
-// two torch C++ extensions by fextorch/fused.py (torch.utils.cpp_extension.load, JIT,
-// cached in $FEX_BUILD_DIR or ~/.cache/fex_build/{cpu,cuda}):
+// two torch C++ extensions by crashproof/fused.py (torch.utils.cpp_extension.load, JIT,
+// cached in $FEX_BUILD_DIR or ~/.cache/crashproof_build/{cpu,cuda}):
 //   fex_cpu.cpp   g++   -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp
 //   fex_cuda.cu   nvcc  -O3 -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo
 //                       (+ -fmad=false when the environment variable FEX_NOFMAD is set)
@@ -43,7 +43,7 @@
 #define FEX_HD
 #endif
 
-// Storage and arithmetic types. The fp64 build uses double throughout. fextorch/fused.py
+// Storage and arithmetic types. The fp64 build uses double throughout. crashproof/fused.py
 // (_variant_sources) generates the reduced-precision builds from these files: every
 // `double` becomes `float` and every floating literal gets an f suffix, except on lines
 // marked FEX_KEEP (and between FEX_KEEP_BEGIN / FEX_KEEP_END); FEX_REDUCED is defined, and
@@ -71,7 +71,7 @@ namespace fex {
 constexpr int NS = 31;          // state variables per point (max over materials)
 constexpr int MAXMAT = 8;       // material slots in Mats (8: batches of 4 coupons with own materials)
 
-// Material type of a slot (MatSlot::type), the same codes as fextorch/fused.py:
+// Material type of a slot (MatSlot::type), the same codes as crashproof/fused.py:
 //   ISO    isotropic linear elastic, hypoelastic increment (lam, mu)
 //   J2     isotropic elastic, von Mises perfectly plastic, radial return (lam, mu, sy)
 //   ORTHO  orthotropic linear elastic, hypoelastic increment (C)
@@ -110,7 +110,7 @@ struct Mats {
 };
 
 // Pointers to the flat state of one model and the scalar settings of an increment. The
-// tensors are owned by fextorch/fused.py (FusedSolver) and packed by make_arrays in a fixed
+// tensors are owned by crashproof/fused.py (FusedSolver) and packed by make_arrays in a fixed
 // order of 29. The struct is passed by value to the kernels. Shapes and meaning:
 //   Nodes
 //   X0        (nn, 3)   reference coordinates [length]                               in

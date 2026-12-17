@@ -1,4 +1,4 @@
-r"""Layered composite shell sections and ply materials (:mod:`fextorch.explicit.composite`).
+r"""Layered composite shell sections and ply materials (:mod:`crashproof.explicit.composite`).
 
 With a stub shell (the point integration of the shells: ``deps = de + zeta t dk``, ``N = t sum wN
 sig``, ``M = t^2 sum wM sig``) and element frames given directly: the ABD matrices of classical
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.composite import (CCF3DPlaneStress, LayeredSection, OrthotropicPlaneStress,
+from crashproof.explicit.composite import (CCF3DPlaneStress, LayeredSection, OrthotropicPlaneStress,
                                          Ply, TsaiWuCompSh, reduced_stiffness, rotate_strain,
                                          rotate_stress, transformed_stiffness)
 
@@ -272,7 +272,7 @@ def test_tsaiwu_from_radioss_defaults():
 # plane-stress ccf3d
 def ccf3d_sigma33_zero(props, deps, sig, sv, charlen):
     r"""Reference: 3D ccf3d with sigma33 = 0 by a secant iteration on the full update"""
-    from fextorch.materials.ccf3d import vumat_ccf3d
+    from crashproof.materials.ccf3d import vumat_ccf3d
     n = deps.shape[0]
     z = torch.zeros(n)
     s0 = torch.stack((sig[:, 0], sig[:, 1], z, sig[:, 2], z, z), 1)

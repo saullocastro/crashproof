@@ -1,11 +1,11 @@
 #!/bin/bash
 # Tubes in axial compression: OpenRadioss Ishell 12 / 24 and Shell4FI / ShellQEPH (tube_fi.py). 4 tasks.
-#   qsub -o ~/repos/fextorch/verif/crash/shell4fi/runs/joblogs/ ~/repos/fextorch/verif/crash/shell4fi/run_tube.sub
+#   qsub -o ~/repos/crashproof/verif/crash/shell4fi/runs/joblogs/ ~/repos/crashproof/verif/crash/shell4fi/run_tube.sub
 #PBS -N fi_tube
 #PBS -q guest
 #PBS -l nodes=1:ppn=4,mem=8gb,walltime=04:00:00
 #PBS -j oe
-cd $HOME/repos/fextorch/verif/crash/shell4fi
+cd $HOME/repos/crashproof/verif/crash/shell4fi
 export OMP_NUM_THREADS=1
 L=runs/joblogs
 for c in tube15 tube10; do for i in 12 24; do

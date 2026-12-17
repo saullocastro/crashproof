@@ -1,5 +1,5 @@
 r"""Convert the Abaqus per-element mass scaling (extract_ms.py csv) into the element order of
-fextorch's model of the deck:  python verif/emsf_to_npz.py <deck.inp> <ms_elem.csv> <out.npz>"""
+crashproof's model of the deck:  python verif/emsf_to_npz.py <deck.inp> <ms_elem.csv> <out.npz>"""
 import csv
 import os
 import sys
@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.deck import AbaqusDeck  # noqa: E402
+from crashproof.deck import AbaqusDeck  # noqa: E402
 
 d = AbaqusDeck(sys.argv[1])
 inst = sorted(set(k[0] for k in d.elem_key))

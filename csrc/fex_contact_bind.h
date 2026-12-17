@@ -4,7 +4,7 @@
 // T25Base keeps the tensors of the passes of one TYPE25 interface (so the pointers stay
 // valid), their candidate lists and the gather lists; the CPU (fex_contact_cpu.cpp) and CUDA
 // (fex_contact_cuda.cu) modules derive the class Type25Kernels exposed to Python
-// (fextorch/explicit/fused_contact.py) from it. Needs torch/extension.h: host code only.
+// (crashproof/explicit/fused_contact.py) from it. Needs torch/extension.h: host code only.
 // =======================================================================================
 #pragma once
 #include <torch/extension.h>

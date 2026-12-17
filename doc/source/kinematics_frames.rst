@@ -125,7 +125,7 @@ Which material uses which frame
     * - Material
       - Frame
       - Reason
-    * - ``ccf3d`` (:class:`fextorch.materials.ccf3d_mat.CCF3D`)
+    * - ``ccf3d`` (:class:`crashproof.materials.ccf3d_mat.CCF3D`)
       - Green-Naghdi
       - the frame of the VUMAT interface of Abaqus/Explicit for solid
         elements with a material orientation; a single ``ccf3d`` element in

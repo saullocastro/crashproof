@@ -1,4 +1,4 @@
-"""Planar rigid walls: fextorch against OpenRadioss /RWALL/PLANE, time history by time history.
+"""Planar rigid walls: crashproof against OpenRadioss /RWALL/PLANE, time history by time history.
 
 Deck ``deck/RWNODES_0000.rad`` (kg, m, s; free nodal masses from /ADMAS types 0, 1 and 5, no
 elements, fixed increment 1e-4 s from /DTIX; 0.2 s):
@@ -13,9 +13,9 @@ elements, fixed increment 1e-4 s from /DTIX; 0.2 s):
   11 and 12 (2 kg each) at rest above it, node 13 (1 kg) inside the search distance but
   excluded, so the wall passes through it.
 
-The fextorch model is built from the same deck: nodes from the reader, added masses from
-:func:`fextorch.explicit.admas.admas_to_added_mass`, walls from
-:func:`fextorch.explicit.rwall.rwalls_from_deck`; the initial velocities and the load are
+The crashproof model is built from the same deck: nodes from the reader, added masses from
+:func:`crashproof.explicit.admas.admas_to_added_mass`, walls from
+:func:`crashproof.explicit.rwall.rwalls_from_deck`; the initial velocities and the load are
 those of the deck (rebuilt here). The walls go in ``CrashModel.rigid`` (velocity hook) and
 ``CrashModel.contacts`` (energy).
 
@@ -25,7 +25,7 @@ Usage::
 
 Default RUNDIR: ~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/rwall. Runs OpenRadioss
 there (unless ``RWNODEST01.csv`` exists), writes ``compare_rwall.csv`` (time, OpenRadioss and
-fextorch displacement and velocity of every node and the cumulative wall impulses) and prints
+crashproof displacement and velocity of every node and the cumulative wall impulses) and prints
 the largest differences.
 """
 import csv
@@ -40,11 +40,11 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.explicit.admas import admas_to_added_mass, grnod_indices  # noqa: E402
-from fextorch.explicit.model import CrashModel, Load  # noqa: E402
-from fextorch.explicit.rwall import rwalls_from_deck  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.admas import admas_to_added_mass, grnod_indices  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load  # noqa: E402
+from crashproof.explicit.rwall import rwalls_from_deck  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 DT = 1e-4
@@ -95,7 +95,7 @@ def read_th(rundir):
     return t, walls, nodes
 
 
-def run_fextorch(deck_path):
+def run_crashproof(deck_path):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         deck = read_starter(deck_path)
@@ -127,7 +127,7 @@ def main(rundir):
     if not os.path.exists(os.path.join(rundir, 'RWNODEST01.csv')):
         run_openradioss(rundir)
     t, wor, nor = read_th(rundir)
-    res, s = run_fextorch(os.path.join(HERE, 'deck', 'RWNODES_0000.rad'))
+    res, s = run_crashproof(os.path.join(HERE, 'deck', 'RWNODES_0000.rad'))
     tf = res[:, 0]
     uf = res[:, 1:25].reshape(-1, 8, 3)
     vf = res[:, 25:49].reshape(-1, 8, 3)
@@ -148,7 +148,7 @@ def main(rundir):
     for j, nd in enumerate(NODES):
         print('node %2d: max |du| %.3e m, max |dv| %.3e m/s' % (nd, du[j], dv[j]))
     for j, w in enumerate(WALLS):
-        print('wall %d: max |d impulse| %.3e N s (final OpenRadioss %s, fextorch %s)'
+        print('wall %d: max |d impulse| %.3e N s (final OpenRadioss %s, crashproof %s)'
               % (w, dw[j], np.round(wor[-1, j], 6), np.round(wf[n[-1] + 1, j], 6)))
     print('energies:', {a: round(b, 6) for a, b in s.E.items()})
     hdr = ['t'] + ['%s_%s_%d' % (src, q, n) for src in ('or', 'fx') for n in NODES

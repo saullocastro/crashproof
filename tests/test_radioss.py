@@ -1,12 +1,12 @@
-"""Tests of the OpenRadioss deck reader (fextorch.radioss)
+"""Tests of the OpenRadioss deck reader (crashproof.radioss)
 
 The small decks are in tests/data/radioss: ``tube_reduced_0000.rad`` is a crash-tube
 model reduced to 40 shells per part (all keyword blocks of the original kept),
 ``features_0000.rad`` exercises the other keywords. Two optional tests read larger
 inputs given by environment variables:
 
-- ``FEXTORCH_RADIOSS_TUBE``: the full crash-tube starter deck (34,999 nodes);
-- ``FEXTORCH_OPENRADIOSS_QA``: a directory with OpenRadioss QA decks (*_0000.rad).
+- ``CRASHPROOF_RADIOSS_TUBE``: the full crash-tube starter deck (34,999 nodes);
+- ``CRASHPROOF_OPENRADIOSS_QA``: a directory with OpenRadioss QA decks (*_0000.rad).
 """
 import glob
 import os
@@ -15,7 +15,7 @@ import warnings
 import numpy as np
 import pytest
 
-from fextorch.radioss import (RadiossReadError, RadiossWarning, _float, _int,
+from crashproof.radioss import (RadiossReadError, RadiossWarning, _float, _int,
                               _layout, _card, read_engine, read_starter)
 
 DATA = os.path.join(os.path.dirname(__file__), 'data', 'radioss')
@@ -294,10 +294,10 @@ def test_node_index_missing(feat):
 
 # ---------------------------------------------------------------- optional inputs
 
-@pytest.mark.skipif(not os.path.isfile(os.environ.get('FEXTORCH_RADIOSS_TUBE', '')),
-                    reason='FEXTORCH_RADIOSS_TUBE not set')
+@pytest.mark.skipif(not os.path.isfile(os.environ.get('CRASHPROOF_RADIOSS_TUBE', '')),
+                    reason='CRASHPROOF_RADIOSS_TUBE not set')
 def test_full_tube_deck():
-    d = _read(os.environ['FEXTORCH_RADIOSS_TUBE'])
+    d = _read(os.environ['CRASHPROOF_RADIOSS_TUBE'])
     assert len(d.node_id) == 34999
     assert len(d.shell['id']) == 34976
     assert len(d.parts) == 3 and len(d.rbodies) == 3
@@ -305,10 +305,10 @@ def test_full_tube_deck():
     d.node_index(d.shell['nodes'])
 
 
-@pytest.mark.skipif(not os.path.isdir(os.environ.get('FEXTORCH_OPENRADIOSS_QA', '')),
-                    reason='FEXTORCH_OPENRADIOSS_QA not set')
+@pytest.mark.skipif(not os.path.isdir(os.environ.get('CRASHPROOF_OPENRADIOSS_QA', '')),
+                    reason='CRASHPROOF_OPENRADIOSS_QA not set')
 def test_openradioss_qa_decks():
-    files = glob.glob(os.path.join(os.environ['FEXTORCH_OPENRADIOSS_QA'], '**',
+    files = glob.glob(os.path.join(os.environ['CRASHPROOF_OPENRADIOSS_QA'], '**',
                                    '*_0000.rad'), recursive=True)
     assert files
     for f in files:
@@ -316,7 +316,7 @@ def test_openradioss_qa_decks():
 
 
 def test_layered_and_thick_shell_properties(tmp_path):
-    from fextorch.radioss import read_starter
+    from crashproof.radioss import read_starter
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RadiossWarning)
         d = read_starter(os.path.join(DATA, 'SANDWTHICK2_0000.rad'))

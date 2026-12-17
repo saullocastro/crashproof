@@ -5,8 +5,8 @@ N = 5, t = 1 mm, elastic E = 210 GPa, nu = 0.3, rho = 7.85e-6 kg/mm^3, or J2 Joh
 kg, mm, ms), clamped on its edges, is hit either by giving the 3 x 3 central nodes an initial
 velocity normal to the plate (``impact``) or by a triangular force pulse on the same nodes
 (``pulse``). Four runs of the same model: OpenRadioss latest-20260615 without and with AMS (``/AMS`` on
-all parts, ``/DT/AMS`` with ``Tsca`` and ``Tmin``), and :mod:`fextorch.explicit` without and with
-:class:`fextorch.explicit.ams.AMS` (same ``Tsca``, ``Tmin``). Histories compared at the
+all parts, ``/DT/AMS`` with ``Tsca`` and ``Tmin``), and :mod:`crashproof.explicit` without and with
+:class:`crashproof.explicit.ams.AMS` (same ``Tsca``, ``Tmin``). Histories compared at the
 OpenRadioss output times (``max |ours - OR| / max |OR|``): internal energy, kinetic energy,
 displacements and angular velocities of the output nodes, membrane forces and moments of all
 elements. Usage: ``pyfex or_ams_compare.py ISHELL LOAD MAT FACTOR`` (e.g. ``24 pulse elastic 4``).
@@ -69,7 +69,7 @@ def plate(n=8, L=40.):
 
 
 def material(M):
-    from fextorch.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
+    from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
     if 'jc' in M:
         a, b, n, emax, smax = M['jc']
         return J2JohnsonCookPlaneStress.from_radioss(M['E'], M['nu'], M['rho'], iplas=1, a=a, b=b,
@@ -129,10 +129,10 @@ def name_by_id(d, csv_path, th_nodes, th_shells):
 
 
 def ours(X, conn, edge, centre, M, v, T, ams=None, ishell=1, load='impact', calib=1.):
-    from fextorch.explicit.model import CrashModel, Prescribed, Load, Amplitude
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import Shell4, ShellQEPH
-    from fextorch.explicit.ams import AMS
+    from crashproof.explicit.model import CrashModel, Prescribed, Load, Amplitude
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell4 import Shell4, ShellQEPH
+    from crashproof.explicit.ams import AMS
     if ishell == 24:
         blk = ShellQEPH(conn, 1.0, material(M), N=5)
     else:

@@ -1,7 +1,7 @@
-r"""Compiled shell blocks (:mod:`fextorch.explicit.fused_shell`) against the torch blocks on the
+r"""Compiled shell blocks (:mod:`crashproof.explicit.fused_shell`) against the torch blocks on the
 shell verification cases of ``verif/crash/shell4/cases.py``.
 
-Each case is run twice with :class:`~fextorch.explicit.solver.CrashSolver` (same model, torch
+Each case is run twice with :class:`~crashproof.explicit.solver.CrashSolver` (same model, torch
 block / compiled block) for at most ``--n`` increments; printed: the largest relative
 difference ``max |fused - torch| / max |torch|`` over the run of the displacements, angular
 velocities, reactions, block resultants (as stresses: N/t, 6M/t^2, Q/t, one scale for all) and
@@ -35,11 +35,11 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
 
 from cases import CASES, MAT_AL, material  # noqa: E402
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
-from fextorch.explicit import fused_shell  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
+from crashproof.explicit import fused_shell  # noqa: E402
 
 
 def build(c, fused, opts=None):

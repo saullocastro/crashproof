@@ -14,9 +14,9 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.build import model_from_deck  # noqa: E402
-from fextorch.fused import FusedSolver  # noqa: E402
-from fextorch import hex8  # noqa: E402
+from crashproof.build import model_from_deck  # noqa: E402
+from crashproof.fused import FusedSolver  # noqa: E402
+from crashproof import hex8  # noqa: E402
 
 
 def main():
@@ -29,7 +29,7 @@ def main():
     ap.add_argument('--device', default='cuda')
     ap.add_argument('--watch', type=int, default=8, help='elements watched from each criterion')
     a = ap.parse_args()
-    from fextorch.materials.ccf3d_mat import CCF3D
+    from crashproof.materials.ccf3d_mat import CCF3D
     ms = np.load(a.ms_npz)['EMSF0'] if a.ms_npz else None
     m = model_from_deck(a.deck, user_factory=lambda md: CCF3D(md), ms_factor=ms)
     m.del_mode = 'any'

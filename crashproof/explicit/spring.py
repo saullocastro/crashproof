@@ -1,0 +1,677 @@
+r"""
+Spring elements of the general explicit solver (:mod:`crashproof.explicit.spring`)
+================================================================================
+
+Two element blocks of :class:`crashproof.explicit.solver.CrashSolver` for the OpenRadioss spring
+elements ``/SPRING``:
+
+- :class:`Spring4`: the axial spring of ``/PROP/SPRING`` (``/PROP/TYPE4``), two nodes, force along
+  the current direction from node 1 to node 2;
+- :class:`Spring13`: the beam-type spring of ``/PROP/SPR_BEAM`` (``/PROP/TYPE13``), two nodes with
+  rotations, six uncoupled force-deformation laws (tension, two shears, torsion, two bendings) in a
+  corotational frame, with the moments of the shear forces over the length.
+
+The force-deformation law of each degree of freedom is a :class:`SpringLaw`: linear stiffness and
+damping, or a nonlinear curve ``fct_ID1`` with the hardening flags ``H = 0, 1, 2, 4, 7``, the
+strain-rate factors ``A, B, D``, the curve ``fct_ID2`` with ``E, F``, and failure at
+``DeltaMin, DeltaMax``. :func:`springs_from_deck` builds the blocks from a deck read by
+:func:`crashproof.radioss.read_starter`.
+
+Units are those of the model (e.g. kg, mm, ms with forces in kN).
+"""
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+__all__ = ['SpringLaw', 'Spring4', 'Spring13', 'springs_from_deck']
+
+
+# ---------------------------------------------------------------------------------------------
+def _interp(xs, ys, x):
+    r"""Piecewise-linear interpolation with linear extrapolation by the end segments"""
+    n = xs.numel()
+    i = torch.searchsorted(xs, x.contiguous()).clamp(1, n - 1)
+    x0, x1, y0, y1 = xs[i - 1], xs[i], ys[i - 1], ys[i]
+    return y0 + (y1 - y0) / (x1 - x0) * (x - x0)
+
+
+def _curve(c):
+    if c is None:
+        return None
+    x, y = (np.asarray(a, float) for a in c)
+    if len(x) < 2 or np.any(np.diff(x) <= 0):
+        raise ValueError('a spring curve needs at least two points with increasing abscissae')
+    return x, y
+
+
+@dataclass
+class SpringLaw:
+    r"""Force-deformation law of one degree of freedom of a spring (``/PROP/TYPE4`` card set)
+
+    Parameters
+    ----------
+    K : float
+        Stiffness (force/length, moment/radian; force or moment per unit strain with ``Ileng``).
+    C : float
+        Damping (force times time per length).
+    A, B, D : float
+        Rate factor of the curve, ``A + B ln(max(1, |dδ/dt / D|))``; used only with ``fct``.
+        Defaults ``A = 1, B = 0, D = 1`` (also when 0 is given, as in OpenRadioss).
+    fct : (x, y) tuple of arrays, optional
+        ``fct_ID1``: force (or moment) against deformation ``δ / Ascale``. ``None``: linear,
+        `F = K δ + C \dot\delta`.
+    H : int
+        Hardening flag of ``fct``: 0 nonlinear elastic, 1 elastic-plastic with isotropic hardening,
+        2 elastic-plastic with tension and compression decoupled, 4 kinematic hardening between
+        ``fct`` (upper) and ``fct3`` (lower), 7 elastic hysteresis (loading ``fct``, unloading
+        ``fct3``; without ``fct3`` it becomes 2, as in OpenRadioss).
+    fct2 : (x, y), optional
+        ``fct_ID2``: dimensionless factor `g` of the curve against ``(dδ/dt) / F``, weighted by ``E``.
+    fct3 : (x, y), optional
+        ``fct_ID3``: second curve of ``H = 4`` and ``H = 7``.
+    E, F : float
+        Weight of ``fct2`` (default 1; 0 when ``fct`` is ``None``) and velocity scale of ``fct2``
+        (default 1).
+    Ascale : float
+        Abscissa scale of ``fct`` and ``fct3`` (default 1).
+    dmin, dmax : float
+        Failure deformations ``DeltaMin < 0 < DeltaMax`` in units of the abscissa of ``fct``
+        (multiplied by ``Ascale``); 0 = no failure.
+
+    Notes
+    -----
+    Generalised force at the end of an increment, from the deformation `\delta` and its rate
+    `\dot\delta = \Delta\delta / \Delta t` (Radioss Reference Guide, ``/PROP/TYPE4``):
+
+    .. math::
+        F = \Big[A + B \ln \max\big(1, |\dot\delta / D|\big) + E\, g(\dot\delta / F_s)\Big]
+            f_H(\delta) + C \dot\delta
+
+    with `f_H` the elastic-plastic part:
+
+    - linear (no curve): `f = K \delta` (and `A = 1, B = E = 0`);
+    - ``H = 0``: `f = f_1(\delta / A_{scale})`;
+    - ``H = 1``: elastic predictor `f^* = f^{n} + K_u \Delta\delta` and return to the curve
+      evaluated at the equivalent deformation `\pm \delta_p + f^* / K_u` (sign of `f^*`), the
+      cumulated plastic deformation `\delta_p` growing by `|f^* - f_1| / K_u`;
+    - ``H = 2``: separate plastic offsets in tension and compression, `f = \min(K_u (\delta -
+      \delta_p^+), f_1(\delta))` beyond the tension offset, the mirror in compression, 0 between;
+    - ``H = 4``: `f = \max(\min(f^*, f_1(\delta)), f_3(\delta))`;
+    - ``H = 7``: `f^*` capped by `f_1` on loading (`|\delta|` increasing) and floored by `f_3` on
+      unloading.
+
+    The unloading stiffness is `K_u = \max(K / A, \max f_1' / A_{scale})`, the largest slope of the
+    curve, as the OpenRadioss starter raises it; `A K_u` is also the stiffness of the time step.
+    The internal energy is the trapezoidal work `\sum \Delta\delta (F^{n} + F^{n+1}) / 2` of the
+    total force, damping included (as in the OpenRadioss spring energy). Flags 3, 5, 6, 8, 9,
+    ``fct_ID4`` (``Hscale``) and the sensors are not implemented.
+
+    References
+    ----------
+    - Altair Engineering, Radioss Reference Guide, ``/PROP/TYPE4 (SPRING)`` and
+      ``/PROP/TYPE13 (SPR_BEAM)``, release 2026, https://help.altair.com/hwsolvers/rad/.
+    """
+    K: float = 0.
+    C: float = 0.
+    A: float = 1.
+    B: float = 0.
+    D: float = 1.
+    fct: tuple = None
+    H: int = 0
+    fct2: tuple = None
+    fct3: tuple = None
+    E: float = 1.
+    F: float = 1.
+    Ascale: float = 1.
+    dmin: float = 0.
+    dmax: float = 0.
+
+    def normalised(self):
+        r"""Copy with the OpenRadioss defaults applied (zeros replaced, curves checked)"""
+        p = SpringLaw(**self.__dict__)
+        p.fct, p.fct2, p.fct3 = _curve(p.fct), _curve(p.fct2), _curve(p.fct3)
+        p.A = p.A or 1.
+        p.D = p.D or 1.
+        p.E = 1. if p.E == 0 else p.E
+        p.F = p.F or 1.
+        p.Ascale = p.Ascale or 1.
+        if p.fct is None:
+            p.A, p.B, p.E, p.H = 1., 0., 0., 0
+        if p.H == 7 and p.fct3 is None:
+            p.H = 2
+        if p.H not in (0, 1, 2, 4, 7):
+            raise NotImplementedError('spring hardening flag H = %d' % p.H)
+        if p.H == 4 and (p.fct3 is None or p.K == 0):
+            raise ValueError('H = 4 needs fct3 and K')
+        p.dmin = -math.inf if p.dmin == 0 else p.dmin * p.Ascale
+        p.dmax = math.inf if p.dmax == 0 else p.dmax * p.Ascale
+        return p
+
+    def unload_stiffness(self):
+        r"""Unloading stiffness `K_u` (see the Notes; the law must be :meth:`normalised`)"""
+        k = self.K / self.A
+        if self.fct is not None:
+            x, y = self.fct
+            k = max(k, float(np.max(np.diff(y) / np.diff(x))) / self.Ascale)
+        return k
+
+
+class _Law:
+    r"""Device copy of one :class:`SpringLaw` and its update (vectorised over the elements)"""
+
+    def __init__(self, law, dev, dtype):
+        p = law.normalised()
+        self.p = p
+        t = lambda c: None if c is None else tuple(torch.as_tensor(a, dtype=dtype, device=dev)
+                                                    for a in c)
+        self.f1, self.g, self.f3 = t(p.fct), t(p.fct2), t(p.fct3)
+        self.Ku = p.unload_stiffness()
+        self.kdt = p.A * self.Ku
+        self.linear = p.fct is None
+
+    def update(self, x, xold, dt, st, j):
+        r"""Force for the deformation ``x`` (end of increment) and ``xold`` (start)
+
+        ``st`` holds (ne, ndof) tensors ``f`` (total force), ``fep`` (elastic-plastic part),
+        ``dp``, ``dp2`` (plastic offsets); column ``j`` is updated in place except ``f``.
+        """
+        p = self.p
+        ddx = x - xold
+        v = ddx / dt
+        fep, dp, dp2 = st['fep'][:, j], st['dp'][:, j], st['dp2'][:, j]
+        if self.linear:
+            fe = p.K * x
+        else:
+            f1 = lambda s: _interp(*self.f1, s / p.Ascale)
+            Ku = self.Ku
+            if p.H == 0:
+                fe = f1(x)
+            elif p.H == 1:
+                tr = fep + Ku * ddx
+                pos = tr >= 0
+                y = f1(torch.where(pos, dp, -dp) + tr / Ku)
+                up = pos & (tr > y)
+                dn = ~pos & (tr < y)
+                dp = dp + torch.where(up | dn, (tr - y).abs() / Ku, torch.zeros_like(dp))
+                fe = torch.where(up | dn, y, tr)
+            elif p.H == 2:
+                y = f1(x)
+                ten = x > dp
+                com = ~ten & (x < dp2)
+                ft = torch.minimum(Ku * (x - dp), y)
+                fc = torch.maximum(Ku * (x - dp2), y)
+                fe = torch.where(ten, ft, torch.where(com, fc, torch.zeros_like(x)))
+                dp = torch.where(ten, x - ft / Ku, dp)
+                dp2 = torch.where(com, x - fc / Ku, dp2)
+            else:
+                f3 = lambda s: _interp(*self.f3, s / p.Ascale)
+                tr = fep + Ku * ddx
+                y1, y3 = f1(x), f3(x)
+                if p.H == 4:
+                    fe = torch.maximum(torch.minimum(tr, y1), y3)
+                else:                                   # H = 7
+                    load = x >= xold
+                    ten = x >= 0
+                    fe = torch.where(ten & load, torch.minimum(tr, y1),
+                         torch.where(ten & ~load, torch.maximum(tr, y3),
+                         torch.where(~ten & load, torch.minimum(tr, y3), torch.maximum(tr, y1))))
+        st['fep'][:, j], st['dp'][:, j], st['dp2'][:, j] = fe, dp, dp2
+        fac = p.A
+        if p.B != 0:
+            fac = fac + p.B * torch.log(torch.clamp((v / p.D).abs(), min=1.))
+        if self.g is not None and p.E != 0:
+            fac = fac + p.E * _interp(*self.g, v / p.F)
+        return fac * fe + p.C * v
+
+
+def _new_state(ne, ndof, dev, dtype):
+    z = lambda: torch.zeros(ne, ndof, dtype=dtype, device=dev)
+    return dict(f=z(), fep=z(), dp=z(), dp2=z(), d=z(), e=z())
+
+
+def _crit_dt(m, k, c):
+    r"""`m / (\sqrt{c^2 + m k} + c)`, the critical step of a damped two-mass spring"""
+    return m / torch.clamp(torch.sqrt(c * c + m * k) + c, min=1e-15)
+
+
+# ---------------------------------------------------------------------------------------------
+class Spring4:
+    r"""Block of axial springs (OpenRadioss ``/SPRING`` with ``/PROP/SPRING``, ``TYPE4``)
+
+    Parameters
+    ----------
+    conn : (ne, 2) int array
+        Node indices (0-based) of node 1 and node 2.
+    mass : float
+        Mass of each spring (per unit length with ``ileng``), lumped half at each node.
+    law : SpringLaw
+        Force-elongation law.
+    ileng : bool
+        ``Ileng = 1``: mass, stiffness, damping and the curves are per unit length (deformation =
+        engineering strain `\delta / L_0`).
+
+    Attributes
+    ----------
+    f : (ne,) tensor
+        Axial force (positive in tension), the ``FX`` of ``/TH/SPRING``.
+    dl : (ne,) tensor
+        Elongation `L - L_0`, the ``LX`` of ``/TH/SPRING``.
+    eint, ehg, active : (ne,) tensors
+        Cumulative internal energy (damping included), zero hourglass energy, failure flag.
+
+    Notes
+    -----
+    **Kinematics** (Radioss Reference Guide, ``/PROP/TYPE4``): the force acts along the current
+    unit vector `e = (x_2 - x_1)/L` at the end of the increment, `f_{int,1} = -F e`,
+    `f_{int,2} = F e`, so that the direction follows large rotations; the elongation is the total
+    `\delta = L - L_0` and its rate the increment over the time step. The law is
+    :class:`SpringLaw`. With ``DeltaMax``/``DeltaMin`` the spring fails (no force from the next
+    increment on) when `\delta` leaves `[\Delta_{min} A_{scale}, \Delta_{max} A_{scale}]`.
+
+    **Time step**. A free spring of mass `m` lumped half at each node, stiffness `k` and damping
+    `c` has the relative coordinate `\delta` with reduced mass `m/4`, frequency
+    `\omega = 2\sqrt{k/m}` and damping ratio `\xi = c / \sqrt{m k}`. The central-difference
+    stability limit of a damped oscillator, `\Delta t = (2/\omega)(\sqrt{1 + \xi^2} - \xi)`, is then
+
+    .. math::
+        \Delta t = \frac{m}{\sqrt{c^2 + m k} + c}
+
+    which is the formula of the OpenRadioss element time step of springs (confirmed by reading
+    the routine of the engine that computes it, ``r1len3.F``), with `k = A K_u` (see
+    :class:`SpringLaw`) and, with ``Ileng``, `m L_0`, `k / L_0`, `c / L_0`. It uses the spring's
+    own mass only, not the nodal masses.
+    """
+
+    def __init__(self, conn, mass, law, ileng=False):
+        self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
+        self.ne = len(self.conn)
+        self.mass = float(mass)
+        if self.mass <= 0:
+            raise ValueError('a TYPE4 spring needs a positive mass')
+        self.law = law
+        self.ileng = bool(ileng)
+
+    def setup(self, solver):
+        r"""Create the state tensors on the device of ``solver``"""
+        dev, dt = solver.dev, solver.dtype
+        self.dev, self.dtype, self.nn = dev, dt, solver.nn
+        self.c = torch.as_tensor(self.conn, device=dev)
+        d = solver.X0[self.c[:, 1]] - solver.X0[self.c[:, 0]]
+        self.L0 = d.norm(dim=1)
+        self.xl0 = self.L0 if self.ileng else torch.ones_like(self.L0)
+        self._law = _Law(self.law, dev, dt)
+        self.st = _new_state(self.ne, 1, dev, dt)
+        self.f = torch.zeros(self.ne, dtype=dt, device=dev)
+        self.dl = torch.zeros_like(self.f)
+        self.eint = torch.zeros_like(self.f)
+        self.ehg = torch.zeros_like(self.f)
+        self.active = torch.ones(self.ne, dtype=torch.bool, device=dev)
+
+    def masses(self, scale):
+        r"""Lumped masses (half of the spring mass at each node) and zero rotary inertias"""
+        me = 0.5 * self.mass * self.xl0 * scale
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        m.index_add_(0, self.c[:, 0], me)
+        m.index_add_(0, self.c[:, 1], me)
+        return m, torch.zeros_like(m)
+
+    def stable_dt(self):
+        r"""Element time steps `m / (\sqrt{c^2 + m k} + c)` (see the Notes)"""
+        p = self._law
+        m = self.mass * self.xl0
+        return _crit_dt(m, p.kdt / self.xl0, p.p.C / self.xl0)
+
+    def forces(self, s, dt):
+        r"""Axial forces at the end of the increment, added to ``s.fint``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Reads ``X0`` and ``u`` (time ``n + 1``).
+        dt : float
+            Increment.
+        """
+        c1, c2 = self.c[:, 0], self.c[:, 1]
+        x = s.X0 + s.u
+        d = x[c2] - x[c1]
+        L = d.norm(dim=1)
+        e = d / torch.clamp(L, min=1e-15)[:, None]
+        dl = L - self.L0
+        st = self.st
+        fold = st['f'][:, 0]
+        f = self._law.update(dl / self.xl0, st['d'][:, 0] / self.xl0, dt, st, 0)
+        f = f * self.active
+        self.eint = self.eint + (dl - st['d'][:, 0]) * (f + fold) * 0.5
+        st['f'][:, 0], st['d'][:, 0] = f, dl
+        self.f, self.dl = f, dl
+        p = self._law.p
+        self.active = self.active & (dl <= p.dmax) & (dl >= p.dmin)
+        fe = f[:, None] * e
+        s.fint.index_add_(0, c1, -fe)
+        s.fint.index_add_(0, c2, fe)
+
+
+# ---------------------------------------------------------------------------------------------
+def _unit(a):
+    return a / torch.clamp(a.norm(dim=1, keepdim=True), min=1e-300)
+
+
+def _frame_y(ex, y_old, theta):
+    r"""``y_old`` made orthogonal to ``ex`` and turned by ``theta`` about ``ex``"""
+    z = _unit(torch.cross(ex, y_old, dim=1))
+    y = torch.cross(z, ex, dim=1)
+    return _unit(y * torch.cos(theta)[:, None] + z * torch.sin(theta)[:, None])
+
+
+class Spring13:
+    r"""Block of beam-type springs (OpenRadioss ``/SPRING`` with ``/PROP/SPR_BEAM``, ``TYPE13``)
+
+    Parameters
+    ----------
+    conn : (ne, 2) or (ne, 3) int array
+        Node indices (0-based) of node 1, node 2 and the optional node 3 (``-1``: none) that
+        defines the local y axis with node 1.
+    mass, inertia : float
+        Mass and rotary inertia of each spring, lumped half at each node (the nodes need rotations,
+        ``model.rot[i] = True``).
+    laws : sequence of 6 SpringLaw
+        Laws of the tension (x), the two shears (y, z), the torsion (rx) and the two bendings
+        (ry, rz), in the element frame.
+    skew : (3, 3) array, optional
+        Rows: X, Y, Z axes of the skew system of the property; default the global axes.
+    ileng : bool
+        Inputs per unit length (deformations divided by `L_0`).
+
+    Attributes
+    ----------
+    f : (ne, 6) tensor
+        Local forces and moments ``FX FY FZ MX MY MZ`` of ``/TH/SPRING``.
+    d : (ne, 6) tensor
+        Local deformations ``LX LY LZ RX RY RZ`` of ``/TH/SPRING``.
+    ey : (ne, 3) tensor
+        Current y axis of the element frame.
+    eint, ehg, active : (ne,) tensors
+
+    Notes
+    -----
+    **Frame** (corotational, as the beams of Belytschko, Schwer and Klein, 1977): `e_x` is the
+    current direction from node 1 to node 2; the y axis is carried from increment to increment,
+    made orthogonal to `e_x` and turned about it by the mean torsion
+    `\tfrac12(\omega_1 + \omega_2) \cdot e_x \Delta t`; `e_z = e_x \times e_y`. Its initial
+    direction is node 3 - node 1, else the Y axis of the skew system, else (when parallel to the
+    spring) its X axis, as the OpenRadioss starter chooses it (``r4buf3.F`` read for the order).
+
+    **Deformations**: tension `\delta_x = L - L_0`; the shears and the rotations are summed
+    increments in the mid-increment frame (`e^{1/2}` from `x^{n+1} - \tfrac12 \Delta t v`, y axis
+    turned by half the torsion):
+
+    .. math::
+        \Delta\delta_y = (v_{21} \cdot e_y - L\, \bar\omega \cdot e_z)\Delta t, \quad
+        \Delta\delta_z = (v_{21} \cdot e_z + L\, \bar\omega \cdot e_y)\Delta t, \quad
+        \Delta\theta_i = (\omega_2 - \omega_1) \cdot e_i \Delta t
+
+    with `v_{21} = v_2 - v_1`, `\bar\omega = (\omega_1 + \omega_2)/2`: the shear deformation is the
+    transverse relative displacement less the mean rotation times the length.
+
+    **Nodal forces** (end-of-increment frame): `f_{int,1} = -F`, `f_{int,2} = F` with
+    `F = F_x e_x + F_y e_y + F_z e_z`; moments `m_{int,1} = -(M_x, M_y - \tfrac L2 F_z,
+    M_z + \tfrac L2 F_y)`, `m_{int,2} = (M_x, M_y + \tfrac L2 F_z, M_z - \tfrac L2 F_y)` in the
+    local axes, which balance the moment of the shear forces (the sign convention of the
+    OpenRadioss ``TYPE13`` element, ``r4cum3.F`` read for it). Their power is
+    `\sum_i F_i \dot\delta_i`, so the internal energy is the sum of the trapezoidal works of the
+    six laws.
+
+    **Time step** (formula of the OpenRadioss engine routine ``r2len3.F``, read to confirm it):
+    `\min(\Delta t_t, \Delta t_r)` with `\Delta t_t = m / (\sqrt{c_t^2 + m k_t} + c_t)`,
+    `k_t = \max_{x,y,z} A K_u`, `c_t = \max_{x,y,z} C`, and the same with the inertia `I`,
+    `k_r = \max_{rx,ry,rz} A K_u + L^2 \max_{y,z} A K_u`, `c_r = \max_{rx,ry,rz} C +
+    L^2 \max_{y,z} C` (current length: :meth:`stable_dt_current`).
+
+    Failure: uniaxial (``Ifail = 0``, ``Ifail2 = 0``), when any deformation leaves its
+    `[\Delta_{min}, \Delta_{max}]`. Not implemented: ``Ifail = 1``, ``Ifail2 > 0``, sensors, the
+    rate-dependent failure card and the coupled flags ``H = 3``.
+
+    References
+    ----------
+    - Belytschko, T., Schwer, L. and Klein, M. J., Large displacement, transient analysis of
+      space frames, International Journal for Numerical Methods in Engineering, 11(1), 65-84,
+      1977. https://doi.org/10.1002/nme.1620110108
+    - Altair Engineering, Radioss Reference Guide, ``/PROP/TYPE13 (SPR_BEAM)``, release 2026,
+      https://help.altair.com/hwsolvers/rad/.
+    """
+
+    def __init__(self, conn, mass, inertia, laws, skew=None, ileng=False):
+        conn = np.asarray(conn, dtype=np.int64)
+        if conn.ndim == 1:
+            conn = conn[None]
+        if conn.shape[1] == 2:
+            conn = np.concatenate([conn, -np.ones((len(conn), 1), np.int64)], 1)
+        self.conn = conn
+        self.ne = len(conn)
+        self.mass, self.inertia = max(float(mass), 1e-20), max(float(inertia), 1e-20)
+        if len(laws) != 6:
+            raise ValueError('Spring13 needs six laws')
+        self.laws = list(laws)
+        self.skew = np.eye(3) if skew is None else np.asarray(skew, float)
+        self.ileng = bool(ileng)
+
+    def setup(self, solver):
+        r"""Create the state tensors and the initial frames on the device of ``solver``"""
+        dev, dt = solver.dev, solver.dtype
+        self.dev, self.dtype, self.nn = dev, dt, solver.nn
+        self.c = torch.as_tensor(self.conn[:, :2], device=dev)
+        X0 = solver.X0
+        d = X0[self.c[:, 1]] - X0[self.c[:, 0]]
+        self.L0 = d.norm(dim=1)
+        self.xl0 = self.L0 if self.ileng else torch.ones_like(self.L0)
+        self._laws = [_Law(l, dev, dt) for l in self.laws]
+        # initial y axis: node 3, else skew Y, else skew X (first one not parallel to the spring)
+        sk = torch.as_tensor(self.skew, dtype=dt, device=dev)
+        ey = sk[1].expand(self.ne, 3).clone()
+        n3 = torch.as_tensor(self.conn[:, 2], device=dev)
+        has3 = n3 >= 0
+        if bool(has3.any()):
+            r3 = X0[n3.clamp(min=0)] - X0[self.c[:, 0]]
+            ey = torch.where(has3[:, None], r3, ey)
+        par = lambda y: torch.cross(d, y, dim=1).norm(dim=1) < 1e-5 * y.norm(dim=1) * self.L0
+        bad = par(ey)
+        ey = torch.where(bad[:, None], sk[1].expand(self.ne, 3), ey)
+        bad = par(ey)
+        ey = torch.where(bad[:, None], sk[0].expand(self.ne, 3), ey)
+        short = self.L0 <= 1e-15
+        ex = torch.where(short[:, None], torch.tensor([1., 0., 0.], dtype=dt, device=dev),
+                         d / torch.clamp(self.L0, min=1e-300)[:, None])
+        ey = torch.where(short[:, None], torch.tensor([0., 1., 0.], dtype=dt, device=dev), ey)
+        self.ey = _frame_y(ex, ey, torch.zeros(self.ne, dtype=dt, device=dev))
+        self.st = _new_state(self.ne, 6, dev, dt)
+        self.f = self.st['f']
+        self.d = self.st['d']
+        self.eint = torch.zeros(self.ne, dtype=dt, device=dev)
+        self.ehg = torch.zeros_like(self.eint)
+        self.active = torch.ones(self.ne, dtype=torch.bool, device=dev)
+
+    def masses(self, scale):
+        r"""Half of the mass and of the inertia of each spring at each of its two nodes"""
+        me = 0.5 * self.mass * self.xl0 * scale
+        ie = 0.5 * self.inertia * self.xl0 * scale
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        Ir = torch.zeros_like(m)
+        for k in (0, 1):
+            m.index_add_(0, self.c[:, k], me)
+            Ir.index_add_(0, self.c[:, k], ie)
+        return m, Ir
+
+    def _dt(self, L):
+        kd = [l.kdt for l in self._laws]
+        cd = [l.p.C for l in self._laws]
+        xl0 = self.xl0
+        m, I = self.mass * xl0, self.inertia * xl0
+        kt, ct = max(kd[:3]) / xl0, max(cd[:3]) / xl0
+        kr = (max(kd[3:]) + max(kd[1:3]) * L * L) / xl0
+        cr = (max(cd[3:]) + max(cd[1:3]) * L * L) / xl0
+        return torch.minimum(_crit_dt(m, kt, ct), _crit_dt(I, kr, cr))
+
+    def stable_dt(self):
+        r"""Element time steps on the initial length (see the Notes)"""
+        return self._dt(self.L0)
+
+    def stable_dt_current(self, s):
+        r"""Element time steps on the current length"""
+        x = s.X0 + s.u
+        return self._dt((x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1))
+
+    def forces(self, s, dt):
+        r"""Forces and moments at the end of the increment, added to ``s.fint`` and ``s.mint``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Reads ``X0``, ``u`` (time ``n + 1``), ``v`` and ``w`` (half step).
+        dt : float
+            Increment.
+        """
+        c1, c2 = self.c[:, 0], self.c[:, 1]
+        x = s.X0 + s.u
+        v21 = s.v[c2] - s.v[c1]
+        w1, w2 = s.w[c1], s.w[c2]
+        wbar, w21 = 0.5 * (w1 + w2), w2 - w1
+        d = x[c2] - x[c1]
+        dm = d - 0.5 * dt * v21
+        L, Lm = d.norm(dim=1), dm.norm(dim=1)
+        gx = torch.tensor([1., 0., 0.], dtype=self.dtype, device=self.dev)
+        gy = torch.tensor([0., 1., 0.], dtype=self.dtype, device=self.dev)
+        ex = torch.where((L <= 1e-15)[:, None], gx, d / torch.clamp(L, min=1e-300)[:, None])
+        exm = torch.where((Lm <= 1e-15)[:, None], gx, dm / torch.clamp(Lm, min=1e-300)[:, None])
+        yold = self.ey
+        theta = (wbar * exm).sum(1) * dt
+        eym = torch.where((Lm <= 1e-15)[:, None], gy, _frame_y(exm, yold, 0.5 * theta))
+        ey = torch.where((L <= 1e-15)[:, None], gy, _frame_y(ex, yold, theta))
+        ezm = torch.cross(exm, eym, dim=1)
+        ez = torch.cross(ex, ey, dim=1)
+        self.ey = ey
+        st = self.st
+        dold = st['d'].clone()
+        dnew = dold.clone()
+        dnew[:, 0] = L - self.L0
+        dnew[:, 1] += ((v21 * eym).sum(1) - Lm * (wbar * ezm).sum(1)) * dt
+        dnew[:, 2] += ((v21 * ezm).sum(1) + Lm * (wbar * eym).sum(1)) * dt
+        dnew[:, 3] += (w21 * exm).sum(1) * dt
+        dnew[:, 4] += (w21 * eym).sum(1) * dt
+        dnew[:, 5] += (w21 * ezm).sum(1) * dt
+        fold = st['f'].clone()
+        xl0 = self.xl0
+        f = torch.stack([law.update(dnew[:, j] / xl0, dold[:, j] / xl0, dt, st, j)
+                         for j, law in enumerate(self._laws)], 1)
+        f = f * self.active[:, None]
+        self.eint = self.eint + ((dnew - dold) * (f + fold)).sum(1) * 0.5
+        st['f'], st['d'] = f, dnew
+        self.f, self.d = f, dnew
+        ok = torch.ones_like(self.active)
+        for j, law in enumerate(self._laws):
+            ok = ok & (dnew[:, j] / xl0 <= law.p.dmax) & (dnew[:, j] / xl0 >= law.p.dmin)
+        self.active = self.active & ok
+        # nodal forces and moments
+        Fx, Fy, Fz, Mx, My, Mz = f.unbind(1)
+        F = Fx[:, None] * ex + Fy[:, None] * ey + Fz[:, None] * ez
+        h = 0.5 * L
+        M1 = Mx[:, None] * ex + (My - h * Fz)[:, None] * ey + (Mz + h * Fy)[:, None] * ez
+        M2 = Mx[:, None] * ex + (My + h * Fz)[:, None] * ey + (Mz - h * Fy)[:, None] * ez
+        s.fint.index_add_(0, c1, -F)
+        s.fint.index_add_(0, c2, F)
+        s.mint.index_add_(0, c1, -M1)
+        s.mint.index_add_(0, c2, M2)
+
+
+# ---------------------------------------------------------------------------------------------
+def _num(tok, kind=float):
+    tok = tok.strip()
+    if not tok:
+        return kind(0)
+    return kind(float(tok.replace('d', 'e').replace('D', 'E')))
+
+
+def _split(line, widths):
+    out, k = [], 0
+    for w in widths:
+        out.append(line[k:k + w] if k < len(line) else '')
+        k += w
+    return out
+
+
+def _law_cards(lines, functs):
+    r"""SpringLaw from the three cards ``K C A B D`` / ``fct_ID1 H fct_ID2 fct_ID3 fct_ID4 _ DeltaMin
+    DeltaMax`` / ``F E Ascale Hscale`` of ``/PROP/TYPE4`` and of each dof of ``/PROP/TYPE13``"""
+    lines = list(lines) + [''] * 3
+    K, C, A, B, D = (_num(t) for t in _split(lines[0], [20] * 5))
+    t = _split(lines[1], [10, 10, 10, 10, 10, 10, 20, 20])
+    f1, H, f2, f3, f4 = (_num(x, int) for x in t[:5])
+    dmin, dmax = _num(t[6]), _num(t[7])
+    F, E, As, Hs = (_num(x) for x in _split(lines[2], [20] * 4))
+    if f4:
+        raise NotImplementedError('spring fct_ID4 (h, Hscale)')
+    fc = lambda i: None if i == 0 else (functs[i]['x'], functs[i]['y'])
+    return SpringLaw(K=K, C=C, A=A, B=B, D=D, fct=fc(f1), H=H, fct2=fc(f2), fct3=fc(f3), E=E,
+                     F=F, Ascale=As, dmin=dmin, dmax=dmax)
+
+
+def springs_from_deck(deck):
+    r"""Spring blocks of a deck read by :func:`crashproof.radioss.read_starter`
+
+    Parameters
+    ----------
+    deck : crashproof.radioss.RadiossDeck
+        The ``/SPRING``, ``/PROP/SPRING`` (``TYPE4``) and ``/PROP/SPR_BEAM`` (``TYPE13``) blocks
+        are taken from ``deck.unknown`` (fixed format, input version 2017 or later), the part to
+        property link from ``deck.parts`` and the curves from ``deck.functs``.
+
+    Returns
+    -------
+    blocks : list of Spring4 and Spring13
+        One block per part of springs.
+    rot_nodes : (n,) int array
+        Node indices (0-based) that need rotations (``Spring13`` nodes).
+
+    Raises
+    ------
+    NotImplementedError
+        For other spring properties and the unsupported options of :class:`SpringLaw`.
+    """
+    props, springs = {}, {}
+    for u in deck.unknown:
+        parts = u['keyword'].strip().split('/')[1:]
+        if parts[0] == 'PROP' and parts[1] in ('SPRING', 'TYPE4', 'SPR_BEAM', 'TYPE13'):
+            props[int(parts[2])] = ('4' if parts[1] in ('SPRING', 'TYPE4') else '13', u['lines'])
+        elif parts[0] == 'SPRING':
+            springs.setdefault(int(parts[1]), []).extend(l for l in u['lines'] if l.strip())
+    blocks, rot = [], []
+    for pid, lines in springs.items():
+        prop = deck.parts[pid]['prop_ID']
+        kind, pl = props[prop]
+        rows = [[_num(t, int) for t in _split(l, [10] * 7)] for l in lines]
+        ids = np.array([r[1:4] for r in rows], np.int64)
+        conn = np.full(ids.shape, -1, np.int64)
+        for k in range(3):
+            m = ids[:, k] > 0
+            if m.any():
+                conn[m, k] = deck.node_index(ids[m, k])
+        pl = list(pl) + [''] * 40
+        if kind == '4':
+            m_, _, sens, isflag, ileng = _split(pl[1], [20, 30, 10, 10, 10])
+            if _num(sens, int):
+                raise NotImplementedError('spring sensors')
+            law = _law_cards(pl[2:5], deck.functs)
+            blocks.append(Spring4(conn[:, :2], _num(m_), law, ileng=bool(_num(ileng, int))))
+        else:
+            t = _split(pl[1], [20, 20, 10, 10, 10, 10, 10, 10])
+            mass, inertia = _num(t[0]), _num(t[1])
+            skew_id, sens, ifail, ileng, ifail2 = (_num(t[k], int) for k in (2, 3, 5, 6, 7))
+            if sens or ifail or ifail2:
+                raise NotImplementedError('TYPE13 sensors / Ifail / Ifail2')
+            if skew_id:
+                raise NotImplementedError('TYPE13 skew_ID (pass skew= to Spring13)')
+            laws = [_law_cards(pl[2 + 3 * j:5 + 3 * j], deck.functs) for j in range(6)]
+            blocks.append(Spring13(conn, mass, inertia, laws, ileng=bool(ileng)))
+            rot.extend(conn[:, :2].ravel().tolist())
+    return blocks, np.unique(np.array(rot, np.int64))

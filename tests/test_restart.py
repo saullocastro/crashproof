@@ -1,4 +1,4 @@
-"""Restart (:mod:`fextorch.explicit.restart`): a run continued from a restart file equals the
+"""Restart (:mod:`crashproof.explicit.restart`): a run continued from a restart file equals the
 uninterrupted run bit for bit on CPU.
 
 Every entry of the state (all tensors, arrays and numbers of the solver, the blocks, rigid bodies,
@@ -7,7 +7,7 @@ of the uninterrupted run and N1 + (N2 - N1) increments of the restarted one, in 
 built from the same input. Cases:
 
 - a shell strip in self-contact-free bending with Rayleigh damping, a section, an arrest sensor
-  and stop criteria driven by :class:`~fextorch.explicit.sensors.Controls` (self-contained);
+  and stop criteria driven by :class:`~crashproof.explicit.sensors.Controls` (self-contained);
 - OpenRadioss decks read by ``model_from_radioss``: the QA deck ``box1_42`` (Johnson-Cook
   shells, rigid body, rigid wall), the TYPE25 sliding contact with friction of
   ``verif/crash/contact``, and an AMS plate of ``verif/crash/ams`` (skipped when absent).
@@ -23,11 +23,11 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from fextorch.explicit.damping import RayleighDamping, add_damping  # noqa: E402
-from fextorch.explicit.restart import RestartWriter, load_restart, save_restart, state_of  # noqa: E402
-from fextorch.explicit.sections import Section, attach_sections  # noqa: E402
-from fextorch.explicit.sensors import ArrestSensor, Controls, StopCriteria  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.damping import RayleighDamping, add_damping  # noqa: E402
+from crashproof.explicit.restart import RestartWriter, load_restart, save_restart, state_of  # noqa: E402
+from crashproof.explicit.sections import Section, attach_sections  # noqa: E402
+from crashproof.explicit.sensors import ArrestSensor, Controls, StopCriteria  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 def _equal(a, b):
@@ -100,7 +100,7 @@ def test_restart_writer_and_strictness(tmp_path):
     assert not os.path.exists(str(tmp_path / 'w_0010.rst'))
     # a model with another number of blocks does not take the file
     from test_explicit_framework import Spring
-    from fextorch.explicit.model import CrashModel
+    from crashproof.explicit.model import CrashModel
     other = CrashSolver(CrashModel(X0=np.zeros((2, 3)) + [[0, 0, 0], [1, 0, 0]],
                                    blocks=[Spring([[0, 1]], 1., 1., 0.1)]))
     with pytest.raises(ValueError):
@@ -114,7 +114,7 @@ def _deck_case(starter, engine, n1, n2):
         pytest.skip('deck not available: %s' % starter)
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash'))
     import run_rad
-    from fextorch.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.from_radioss import model_from_radioss
 
     def mk():
         with warnings.catch_warnings():

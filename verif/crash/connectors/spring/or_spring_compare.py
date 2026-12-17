@@ -1,7 +1,7 @@
-"""Spring elements: fextorch against OpenRadioss /SPRING (TYPE4 and TYPE13), history by history.
+"""Spring elements: crashproof against OpenRadioss /SPRING (TYPE4 and TYPE13), history by history.
 
 Each case is written as an OpenRadioss deck (kg, mm, ms; force kN, energy J) and built as a
-fextorch model from the same description, run with the same time-step rule (0.9 times the
+crashproof model from the same description, run with the same time-step rule (0.9 times the
 spring time step), and compared at the OpenRadioss time-history times:
 
 - ``t4_damped``: TYPE4 linear spring with damping, node 1 fixed, node 2 thrown along and
@@ -9,7 +9,7 @@ spring time step), and compared at the OpenRadioss time-history times:
 - ``t4_hard``: four TYPE4 springs along x pulled and pushed by a cyclic /IMPVEL: H = 0, 1, 2
   (bilinear curve) and H = 4 (upper and lower curves), one with the rate factor B;
 - ``t4_qa_h7``: the QA deck PROP/spring_beam_Hardening7/Type4 (H = 7, node 2 driven across the
-  spring: rotation by ~87 degrees), read with :func:`fextorch.explicit.spring.springs_from_deck`;
+  spring: rotation by ~87 degrees), read with :func:`crashproof.explicit.spring.springs_from_deck`;
 - ``t13_dofs``: six TYPE13 springs, each loaded in one dof (x, y, z, rx, ry, rz) by /IMPVEL
   with the other dofs of node 2 fixed, nonlinear curve in x;
 - ``t13_free``: TYPE13 spring along a skew direction with node 3, node 2 thrown with
@@ -18,7 +18,7 @@ spring time step), and compared at the OpenRadioss time-history times:
   z: linear, no rotational stiffness; node 2 driven across the spring, rotations free: the
   end rotation reaches 16 rad), model rebuilt here from the deck values.
 
-The fextorch velocity is the half-step velocity, as the OpenRadioss time history writes it; the
+The crashproof velocity is the half-step velocity, as the OpenRadioss time history writes it; the
 largest velocity differences (~1e-3) sit at the jumps of the imposed-velocity curves.
 
 Usage::
@@ -40,10 +40,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE)))))
-from fextorch.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.spring import Spring4, Spring13, SpringLaw, springs_from_deck  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.spring import Spring4, Spring13, SpringLaw, springs_from_deck  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 ORW = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 QA = os.path.expanduser('~/repos/ext/openradioss_qa/data/qa-tests/miniqa/PROP/spring_beam_Hardening7')
@@ -153,7 +153,7 @@ def or_histories(path, name, sids):
     """Columns of the OpenRadioss CSV: time, global energies, N<i>.<var>, S<k>.<var>"""
     head, data = read_csv(os.path.join(path, name + 'T01.csv'))
     d = {h: data[:, i] for i, h in enumerate(head)}
-    d['KINETIC ENERGY'] = d['KINETIC ENERGY'] + d['ROTATION ENERGY']   # fextorch ALLKE: both
+    d['KINETIC ENERGY'] = d['KINETIC ENERGY'] + d['ROTATION ENERGY']   # crashproof ALLKE: both
     j = head.index('OUTLET ENERGY') + 1
     cnt = {}
     for h in head[j:]:

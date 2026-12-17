@@ -1,4 +1,4 @@
-"""Rigid bodies (:mod:`fextorch.explicit.rigid`) in the central-difference solver.
+"""Rigid bodies (:mod:`crashproof.explicit.rigid`) in the central-difference solver.
 
 Point-mass bodies (masses lumped at the slave nodes by a test block) are checked against closed
 forms and against accurate ODE solutions (scipy, rtol 1e-11) of the Newton-Euler equations:
@@ -27,9 +27,9 @@ from scipy.integrate import solve_ivp
 from scipy.spatial.transform import Rotation
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.rigid import RigidBody, expso3  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.rigid import RigidBody, expso3  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 class PointMasses:

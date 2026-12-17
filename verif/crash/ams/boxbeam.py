@@ -8,10 +8,10 @@ impactor contact, /IMPVEL impactor, symmetry and clamped boundary conditions, ``
 - ``ams``: as the QA deck (``/AMS``, ``/DT/AMS``), ``/TH`` as in the deck;
 - ``noams``: ``/AMS`` and ``/DT/AMS`` removed.
 
-Our model is built by :func:`fextorch.explicit.from_radioss.model_from_radioss` from the starter and engine
+Our model is built by :func:`crashproof.explicit.from_radioss.model_from_radioss` from the starter and engine
 decks of each variant as they are (``strict=False``: ``/MEMORY`` is reported, the ``/RANDOM``
 coordinate noise of the deck is not applied); for ``ams`` the builder maps ``/AMS`` (part group 0: all
-parts) and ``/DT/AMS`` (``Tsca`` 0.67, ``Tmin`` 1.5e-3) to :class:`fextorch.explicit.ams.AMS`
+parts) and ``/DT/AMS`` (``Tsca`` 0.67, ``Tmin`` 1.5e-3) to :class:`crashproof.explicit.ams.AMS`
 without the contact time step, and the ``/GRNOD/GRSHEL`` secondary nodes of the self-contact
 directly. ``ALLKE`` includes the kinetic energy of the added mass. Usage:
 ``pyfex boxbeam.py prepare|or|ours VARIANT [T]``; ``compare`` prints global-energy differences
@@ -83,8 +83,8 @@ def run_or(var):
 
 def run_ours(var, T=None, every=50):
     import torch
-    from fextorch.explicit.from_radioss import model_from_radioss
-    from fextorch.explicit.solver import CrashSolver
+    from crashproof.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.solver import CrashSolver
     q = os.path.join(HERE, 'runs', 'boxbeam', var, 'BOXBEAM_0000.rad')
     m = model_from_radioss(q, strict=False)
     if T is not None:

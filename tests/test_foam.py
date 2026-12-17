@@ -1,4 +1,4 @@
-r"""Tests of :mod:`fextorch.explicit.foam`: tabulated foam (/MAT/LAW70) and honeycomb (/MAT/LAW28)
+r"""Tests of :mod:`crashproof.explicit.foam`: tabulated foam (/MAT/LAW70) and honeycomb (/MAT/LAW28)
 material points against closed forms, rate interpolation, the energy of a load-unload cycle,
 the material axes, and single bricks in the explicit solver."""
 import math
@@ -7,11 +7,11 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.foam import (CurveTable, TabulatedFoam, Honeycomb, Hex8RAxes,
+from crashproof.explicit.foam import (CurveTable, TabulatedFoam, Honeycomb, Hex8RAxes,
                                     material_axes, law70_tables, _small_increment)
-from fextorch.explicit.hex8r import Hex8R
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude
-from fextorch.explicit.solver import CrashSolver
+from crashproof.explicit.hex8r import Hex8R
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude
+from crashproof.explicit.solver import CrashSolver
 
 torch.set_default_dtype(torch.float64)
 

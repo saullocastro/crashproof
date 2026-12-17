@@ -1,4 +1,4 @@
-"""Cylindrical, spherical and parallelogram rigid walls (:mod:`fextorch.explicit.rwall_shapes`).
+"""Cylindrical, spherical and parallelogram rigid walls (:mod:`crashproof.explicit.rwall_shapes`).
 
 Point masses without elements (a block that only gives the increment):
 
@@ -24,11 +24,11 @@ import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from fextorch.explicit.model import CrashModel, Load  # noqa: E402
-from fextorch.explicit.rwall_shapes import (RigidWallCylinder, RigidWallParallelogram,  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load  # noqa: E402
+from crashproof.explicit.rwall_shapes import (RigidWallCylinder, RigidWallParallelogram,  # noqa: E402
                                             RigidWallSphere, rwalls_shapes_from_deck)
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 DT = 1e-4
 

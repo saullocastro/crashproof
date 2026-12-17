@@ -1,4 +1,4 @@
-"""Section forces (:mod:`fextorch.explicit.sections`) on a clamped shell strip.
+"""Section forces (:mod:`crashproof.explicit.sections`) on a clamped shell strip.
 
 A strip of 8 x 2 elastic 4-node shells (steel, kg mm ms) clamped at x = 0 carries a tip load
 ramped smoothly (in-plane: over many axial and in-plane bending periods, quasi-static). Checks:
@@ -18,11 +18,11 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.sections import Section, attach_sections, detach_sections, impulse  # noqa: E402
-from fextorch.explicit.shell4 import Shell4  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.sections import Section, attach_sections, detach_sections, impulse  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 def strip(nx=8, ny=2, L=40., W=10.):
@@ -131,8 +131,8 @@ def test_sect_card_parsing():
     if not os.path.exists(qa):
         pytest.skip('QA deck not available')
     import warnings
-    from fextorch.explicit.from_radioss import model_from_radioss
-    from fextorch.explicit.sections import sections_from_radioss
+    from crashproof.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.sections import sections_from_radioss
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         m = model_from_radioss(qa, strict=False)

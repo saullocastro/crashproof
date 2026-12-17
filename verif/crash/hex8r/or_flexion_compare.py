@@ -1,4 +1,4 @@
-"""One-point hexahedra: fextorch against OpenRadioss on the QA cantilevers SOLIDES/.../flexion.
+"""One-point hexahedra: crashproof against OpenRadioss on the QA cantilevers SOLIDES/.../flexion.
 
 Decks: OpenRadioss miniqa ``SOLIDES/nv_elts/poutre_flex/flexion/H101`` (``Isolid = 1``, viscous
 orthogonal hourglass control, corotational frame) and ``.../HEPH/icpre_1`` (``Isolid = 24``,
@@ -8,9 +8,9 @@ rho = 7.34e-4) meshed with 1, 2, 2 (trapezoids), 5, 20 and 80 hexahedra, one ele
 the thickness, clamped at x = 0; a rigid body (/RBODY) on the end face carries a step load of
 4e4 N along z on its master node (/CLOAD) for 2 ms.
 
-The model is rebuilt from the starter deck (:func:`fextorch.radioss.read_starter`) as a
-:class:`~fextorch.explicit.model.CrashModel` with :meth:`Hex8R.radioss` blocks (one per part),
-:class:`~fextorch.explicit.rigid.RigidBody` and the load, and run with the time step of
+The model is rebuilt from the starter deck (:func:`crashproof.radioss.read_starter`) as a
+:class:`~crashproof.explicit.model.CrashModel` with :meth:`Hex8R.radioss` blocks (one per part),
+:class:`~crashproof.explicit.rigid.RigidBody` and the load, and run with the time step of
 OpenRadioss (V/A_max length, 0.9 safety factor, linear bulk viscosity correction). Compared
 histories: displacement and velocity of the six master nodes (DX, DY, DZ, VX, VY, VZ) and the
 global internal, kinetic and hourglass energies and external work.
@@ -20,7 +20,7 @@ Usage::
     ~/bin/pyfex verif/crash/hex8r/or_flexion_compare.py [RUNDIR]
 
 Default RUNDIR: ~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r. Writes
-``compare_<case>.csv`` (time, OpenRadioss and fextorch values) and ``summary_<case>.txt``.
+``compare_<case>.csv`` (time, OpenRadioss and crashproof values) and ``summary_<case>.txt``.
 """
 import csv
 import os
@@ -34,11 +34,11 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from fextorch.radioss import read_starter  # noqa: E402
-from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
 
 OR = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 QA = os.path.expanduser('~/repos/ext/openradioss_qa/data/qa-tests/miniqa/SOLIDES/nv_elts/'

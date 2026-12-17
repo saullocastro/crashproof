@@ -1,4 +1,4 @@
-"""Unit tests of the torch port of ccf3d (:mod:`fextorch.materials.ccf3d`), CPU, fast.
+"""Unit tests of the torch port of ccf3d (:mod:`crashproof.materials.ccf3d`), CPU, fast.
 
 Properties checked against closed forms written in the tests (orthotropic elasticity, the
 fibre-tension failure index ``phi1+ = s11/XT``, the maximum over fracture planes) and
@@ -11,7 +11,7 @@ project files are absent). The full comparison over all 28 paths is
 SDV indices in the code are zero-based: 0-3 damage thresholds r1+ r1- r2+ r2-, 4-7 d1 d2 d3 d6,
 12 phi1+, 14 phi2 (fracture-plane failure index), 15 alpha* (deg), 16 psi (deg), 19 l
 (characteristic length used), 21 phiC (deg), 23 status; VUMAT state 24-29 total strain, 30
-deletion flag (see the module docstring of :mod:`fextorch.materials.ccf3d`).
+deletion flag (see the module docstring of :mod:`crashproof.materials.ccf3d`).
 """
 import os
 import math
@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.materials.ccf3d import CCF3D, ccf3d_update, vumat_ccf3d
+from crashproof.materials.ccf3d import CCF3D, ccf3d_update, vumat_ccf3d
 
 DT = torch.float64
 # coupon inputs (fe_prepare.CCF_D), l = 0 -> charlen

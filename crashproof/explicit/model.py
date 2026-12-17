@@ -1,0 +1,163 @@
+r"""
+Model of the general explicit solver (:mod:`crashproof.explicit.model`)
+=====================================================================
+
+:class:`CrashModel` holds the nodes, the element blocks, the rigid bodies, the contacts, the
+prescribed motions, the initial velocities and the step time. It is a plain container; the
+solver :class:`crashproof.explicit.solver.CrashSolver` moves it to a device and integrates it.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+
+
+@dataclass
+class Amplitude:
+    r"""Amplitude of a prescribed motion or load as a function of time
+
+    Parameters
+    ----------
+    kind : str
+        ``'const'`` (1 at all times), ``'table'`` (piecewise linear through ``t``, ``f``; constant
+        beyond the ends) or ``'smooth'`` (smooth step from 0 at ``t = 0`` to 1 at ``t = T``).
+    t, f : array_like, optional
+        Abscissae (s) and values of ``'table'``.
+    T : float, optional
+        Duration of ``'smooth'``, in s.
+    """
+    kind: str = 'const'
+    t: np.ndarray = None
+    f: np.ndarray = None
+    T: float = 0.
+
+    def __call__(self, time):
+        r"""Value of the amplitude at ``time`` (float)"""
+        if self.kind == 'const':
+            return 1.
+        if self.kind == 'table':
+            return float(np.interp(time, self.t, self.f))
+        if self.kind == 'smooth':
+            s = min(max(time / self.T, 0.), 1.)
+            return s ** 3 * (10. - 15. * s + 6. * s * s)
+        raise ValueError(self.kind)
+
+
+@dataclass
+class Prescribed:
+    r"""Prescribed motion of some degrees of freedom of a set of nodes
+
+    Parameters
+    ----------
+    nodes : (n,) int array
+        Node indices (0-based, into :attr:`CrashModel.X0`).
+    dofs : sequence of int
+        Degrees of freedom, 0-2 translations, 3-5 rotations (global axes).
+    kind : str
+        ``'fixed'`` (zero velocity), ``'velocity'`` (velocity ``value`` times the amplitude) or
+        ``'displacement'`` (displacement or rotation ``value`` times the amplitude).
+    value : float or (n, len(dofs)) array
+        Magnitude, in the units of the deck.
+    amplitude : Amplitude
+        Time function.
+    """
+    nodes: np.ndarray
+    dofs: tuple
+    kind: str = 'fixed'
+    value: object = 0.
+    amplitude: Amplitude = field(default_factory=Amplitude)
+
+
+@dataclass
+class Load:
+    r"""Concentrated force or moment on a set of nodes (global axes)
+
+    Parameters
+    ----------
+    nodes : (n,) int array
+        Node indices (0-based).
+    dof : int
+        0-2 force components, 3-5 moment components.
+    value : float or (n,) array
+        Magnitude (force or moment units of the deck) multiplied by the amplitude.
+    amplitude : Amplitude
+        Time function.
+    """
+    nodes: np.ndarray
+    dof: int
+    value: object = 1.
+    amplitude: Amplitude = field(default_factory=Amplitude)
+
+
+@dataclass
+class CrashModel:
+    r"""Container of a model of the general explicit solver
+
+    Parameters
+    ----------
+    X0 : (nn, 3) float array
+        Initial nodal coordinates.
+    rot : (nn,) bool array, optional
+        Nodes with rotational degrees of freedom (shell nodes). Default: none.
+    blocks : list
+        Element blocks (e.g. :class:`crashproof.explicit.shell4.Shell4`), each with the interface
+        ``setup``, ``masses``, ``stable_dt`` (and optionally ``stable_dt_current``), ``forces``,
+        ``eint`` and ``ehg`` (see :mod:`crashproof.explicit.solver`).
+    rigid : list
+        Rigid bodies (:mod:`crashproof.explicit.rigid`).
+    contacts : list
+        Contact interfaces (:mod:`crashproof.explicit.contact`).
+    monitors : list
+        Objects with ``after_step(solver)`` called at the end of every increment (sensors, stop
+        criteria, output: :mod:`crashproof.explicit.sensors`); a monitor with ``stop`` true ends
+        :meth:`~crashproof.explicit.solver.CrashSolver.run`.
+    ams : object, optional
+        Selective mass scaling (:class:`crashproof.explicit.ams.AMS`): its ``accelerations``
+        replace the lumped-mass division and its ``next_dt`` gives the increment (interface in
+        :mod:`crashproof.explicit.ams`).
+    walls : list
+        Rigid walls (:mod:`crashproof.explicit.rwall`): kinematic conditions on the half-step
+        velocities, applied after the prescribed motions and before the rigid bodies.
+    prescribed : list of Prescribed
+        Boundary conditions.
+    loads : list of Load
+        Concentrated forces and moments (OpenRadioss /CLOAD), and follower loads with an
+        ``add_fext(solver, t)`` method (/PLOAD: :class:`crashproof.explicit.pressure.Pressure`).
+    v0, w0 : (nn, 3) float arrays, optional
+        Initial translational and angular velocities (global axes).
+    added_mass : (nn,) float array, optional
+        Concentrated masses added to the lumped mass.
+    T : float
+        Duration of the step.
+    dt_factor : float
+        Safety factor on the smallest element time step (0.9, the OpenRadioss default).
+    dt_min_target : float, optional
+        Target time step of conventional per-element mass scaling (0 = none).
+    dt_nodal : str, optional
+        ``'interface'``: the increment is also limited by the nodal time step of OpenRadioss
+        with contact interfaces (:mod:`crashproof.explicit.nodal_dt`; element and interface
+        stiffness at the nodes, rigid bodies at their main nodes). Default ``None``: element
+        (and contact pair) time steps only.
+    """
+    X0: np.ndarray
+    rot: np.ndarray = None
+    blocks: list = field(default_factory=list)
+    rigid: list = field(default_factory=list)
+    contacts: list = field(default_factory=list)
+    walls: list = field(default_factory=list)
+    ams: object = None
+    monitors: list = field(default_factory=list)
+    prescribed: list = field(default_factory=list)
+    loads: list = field(default_factory=list)
+    v0: np.ndarray = None
+    w0: np.ndarray = None
+    added_mass: np.ndarray = None
+    T: float = 1.
+    dt_factor: float = 0.9
+    dt_min_target: float = 0.
+    dt_nodal: str = None
+    node_groups: dict = field(default_factory=dict)
+
+    @property
+    def nn(self):
+        r"""Number of nodes"""
+        return len(self.X0)

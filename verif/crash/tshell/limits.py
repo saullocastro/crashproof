@@ -1,4 +1,4 @@
-r"""Thin and thick limits of :class:`fextorch.explicit.tshell.TShell8` (no external program).
+r"""Thin and thick limits of :class:`crashproof.explicit.tshell.TShell8` (no external program).
 
 Units mm, tonne, s (N, MPa); elastic steel E = 210000, nu = 0.3, rho = 7.85e-9.
 
@@ -8,7 +8,7 @@ Units mm, tonne, s (N, MPa); elastic steel E = 210000, nu = 0.3, rho = 7.85e-9.
    against the Kirchhoff (Navier) centre deflection, a/t = 100 and 1000.
 2. Thin limit, dynamics: cantilever plate strip 100 x 20 x 4 (10 x 2 elements), clamped, step
    tip load 100 N, 4 ms (about 1.6 periods of the first mode), TShell8 (one element through the
-   thickness, N = 2) against the four-node shell :class:`~fextorch.explicit.shell4.ShellQEPH`
+   thickness, N = 2) against the four-node shell :class:`~crashproof.explicit.shell4.ShellQEPH`
    (N = 5) on the mid-surface mesh: tip deflection histories.
 3. Thick limit: cantilever 100 x 10 x 10 (10 x 2 x 2) against :class:`Hex8R` with the physical
    stabilisation and the Timoshenko deflection.
@@ -32,11 +32,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
 from test_tshell import _stiffness, _static, _mesh, E, NU, RHO, G  # noqa: E402
-from fextorch.explicit.model import CrashModel, Prescribed, Load  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import ShellQEPH, ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
-from fextorch.explicit.tshell import TShell8  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Load  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell4 import ShellQEPH, ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
+from crashproof.explicit.tshell import TShell8  # noqa: E402
 
 RUNS = os.path.expanduser('~/2026_paper_Humberto_graph_NN/runs/fextorch_verif/tshell')
 NOVISC = dict(dn=0., bulk_viscosity=(0., 0.))

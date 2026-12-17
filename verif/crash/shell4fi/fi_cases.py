@@ -95,7 +95,7 @@ def openradioss(name, c, prop=None, tag=''):
 
 def block(c, **opt):
     r"""The :class:`Shell4FI` block of a case"""
-    from fextorch.explicit.shell4fi import Shell4FI
+    from crashproof.explicit.shell4fi import Shell4FI
     cp = c.get('prop', {})
     kw = dict(N=c.get('N', 5), ithick=cp.get('ithick', 2) == 1)
     kw.update(opt)
@@ -105,8 +105,8 @@ def block(c, **opt):
 def ours(c, callback=None, **opt):
     r"""Run the case with :class:`Shell4FI`; histories at every increment"""
     import torch
-    from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
-    from fextorch.explicit.solver import CrashSolver
+    from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load
+    from crashproof.explicit.solver import CrashSolver
     blk = block(c, **opt)
     fun = {f[0]: Amplitude('table', t=np.array(f[1]), f=np.array(f[2])) for f in c.get('funct', ())}
     pres = []

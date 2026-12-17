@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit import failure as fl
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
-from fextorch.explicit.solid_materials import J2JohnsonCookSolid
-from fextorch.explicit.tabulated import TabulatedHardening, TabulatedJ2PlaneStress
+from crashproof.explicit import failure as fl
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2PlaneStress
 
 torch.set_default_dtype(torch.float64)
 E, NU, RHO = 210000., 0.3, 7.85e-9
@@ -194,7 +194,7 @@ def test_two_elements_independent_and_material_flag():
 
 
 def test_wrapper_interface_in_shell4():
-    from fextorch.explicit.shell4 import Shell4, _accepts
+    from crashproof.explicit.shell4 import Shell4, _accepts
     m = fl.FailureMaterial(TabulatedJ2PlaneStress(E, NU, RHO, TabulatedHardening(
         [(np.array([0., 1.]), np.array([300., 800.]))])), [fl.JohnsonCookFailure(0.1)], npts=5)
     assert _accepts(m.update, 'epsd') and _accepts(m.update, 'charlen')

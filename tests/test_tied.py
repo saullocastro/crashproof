@@ -1,4 +1,4 @@
-"""Kinematic tied interface (:mod:`fextorch.explicit.tied`, OpenRadioss /INTER/TYPE2) in the
+"""Kinematic tied interface (:mod:`crashproof.explicit.tied`, OpenRadioss /INTER/TYPE2) in the
 central-difference solver.
 
 - projection at time 0: parametric coordinates of points on a flat parallelogram and a triangle
@@ -22,11 +22,11 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
-from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.shell4 import Shell4  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.tied import TiedType2, project_nodes, shape4  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.tied import TiedType2, project_nodes, shape4  # noqa: E402
 
 MAT = ElasticPlaneStress(210., 0.3, 7.85e-6)
 

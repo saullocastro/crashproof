@@ -14,7 +14,7 @@ module load cuda/12.1 2>/dev/null || module load cuda/12.5 2>/dev/null
 source /scratch/$USER/envs/gtv/bin/activate
 export XDG_CACHE_HOME=/scratch/$USER/.cache PIP_NO_CACHE_DIR=1 FEX_BUILD_DIR=/scratch/$USER/fex_build TORCH_EXTENSIONS_DIR=/scratch/$USER/fex_build
 nvidia-smi -L
-cd /scratch/$USER/repos/fextorch
+cd /scratch/$USER/repos/crashproof
 R=/scratch/$USER/2026_paper_Humberto_graph_NN/runs
 O=${OUT:-/scratch/$USER/fex_runs/coupons}
 mkdir -p $O

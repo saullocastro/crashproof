@@ -9,7 +9,7 @@ of equations is solved, and the cost is that of one evaluation of the
 internal forces. This chapter describes the update of the nodal values, the
 prescribed degrees of freedom and their reactions, the amplitude, and the
 choice of the increment with mass scaling. The increment is
-:meth:`fextorch.solver.Solver.step` in the torch reference and the
+:meth:`crashproof.solver.Solver.step` in the torch reference and the
 predictor and force routines of ``csrc/fex_core.h`` in the fused one, see
 :doc:`implementation`.
 
@@ -78,7 +78,7 @@ force needed to impose that motion on the node,
     r_{n+1} = f_{int, n+1} + m \, \bar{a}_{n+1} .
 
 The reactions of the nodes of a group are summed in
-:meth:`fextorch.solver.Solver.history`, e.g. the force of a grip, see
+:meth:`crashproof.solver.Solver.history`, e.g. the force of a grip, see
 :doc:`boundary_conditions`. Including the inertial term `m \bar{a}`, and not
 only `f_{int}`, matters early in the step, where the grip accelerates.
 
@@ -107,7 +107,7 @@ Stable increment
 
 Central differences are conditionally stable. The increment is taken from
 the element bound of the stable increment on the reference geometry,
-:meth:`fextorch.solver.Solver.stable_dt`:
+:meth:`crashproof.solver.Solver.stable_dt`:
 
 .. math::
     :label: ei-dt
@@ -163,7 +163,7 @@ increments and mass-scaling factors that Abaqus reports with the formula:
 * the modulus `M_e` is `\lambda + 2 \mu` for the nylon; for the user
   material, Abaqus derives a modulus of its own, 12,026.115 MPa for the
   properties of the coupons, found from the box-shaped elements, and stored
-  as ``ms_modulus`` of :class:`fextorch.materials.ccf3d_mat.CCF3D`;
+  as ``ms_modulus`` of :class:`crashproof.materials.ccf3d_mat.CCF3D`;
 * for the user-material elements Abaqus scales to 0.95 of the target, the
   factor `f_e` (``ms_dt_factor``); `f_e = 1` for the other materials;
 * the length `L_e` equals the Flanagan-Belytschko length for thin box

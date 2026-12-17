@@ -1,5 +1,5 @@
-"""Tests of the cohesive block :class:`fextorch.explicit.cohesive.Cohesive8` and its law
-:class:`fextorch.explicit.cohesive.BilinearTractionSeparation`.
+"""Tests of the cohesive block :class:`crashproof.explicit.cohesive.Cohesive8` and its law
+:class:`crashproof.explicit.cohesive.BilinearTractionSeparation`.
 
 Units kg, mm, ms (forces kN, tractions GPa, energies J): penalty stiffness 100 GPa/mm, strengths
 30 and 40 MPa, fracture energies 0.5 and 1.0 N/mm. The comparisons with OpenRadioss, Abaqus and the
@@ -14,9 +14,9 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
 
 SQ = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0.]])
 DIST = np.array([[0, 0, 0], [1.2, 0.1, 0], [1.1, 0.9, 0.1], [-0.1, 1, 0.]])

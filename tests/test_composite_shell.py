@@ -1,6 +1,6 @@
-r"""Layered sections (:mod:`fextorch.explicit.composite`) in the shell blocks
-:class:`~fextorch.explicit.shell4.Shell4`, :class:`~fextorch.explicit.shell4.ShellQEPH` and
-:class:`~fextorch.explicit.shell3.Shell3`.
+r"""Layered sections (:mod:`crashproof.explicit.composite`) in the shell blocks
+:class:`~crashproof.explicit.shell4.Shell4`, :class:`~crashproof.explicit.shell4.ShellQEPH` and
+:class:`~crashproof.explicit.shell3.Shell3`.
 
 The shell interface of the section: the points through the thickness come from the section, the
 ply axes are fixed from the initial element frame (``bind``), the characteristic length
@@ -23,13 +23,13 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.composite import (LayeredSection, OrthotropicPlaneStress, Ply,  # noqa: E402
+from crashproof.explicit.composite import (LayeredSection, OrthotropicPlaneStress, Ply,  # noqa: E402
                                          reduced_stiffness, rotate_strain, rotate_stress,
                                          transformed_stiffness)
-from fextorch.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.shell3 import Shell3  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.shell3 import Shell3  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 E1, E2, NU12, G12, G13, G23, RHO = 140000., 10000., 0.3, 5000., 5000., 3500., 1.6e-9
 LAM = [0., 90., 45., -45.]

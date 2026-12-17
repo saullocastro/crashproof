@@ -1,15 +1,15 @@
-r"""Single-element OpenRadioss runs of /MAT/PLAS_TAB and of /FAIL/* compared with fextorch.
+r"""Single-element OpenRadioss runs of /MAT/PLAS_TAB and of /FAIL/* compared with crashproof.
 
 Material-point tests as in ``verif/crash/materials/se_plas_johns.py`` (whose deck helpers are
 reused): one QEPH shell (Ishell 24, N = 5, Iplas 1, Ithick 1) or one brick (Isolid 1) under a
 prescribed homogeneous stretch, so that every integration point sees the same strain history.
 The strain increments of each cycle are recomputed from the node displacements of the time
-history and fed to :class:`fextorch.explicit.tabulated.TabulatedJ2PlaneStress` /
-:class:`~fextorch.explicit.tabulated.TabulatedJ2Solid` or the Johnson-Cook materials, wrapped
-in :class:`fextorch.explicit.failure.FailureMaterial` with the criterion of the deck. Compared:
+history and fed to :class:`crashproof.explicit.tabulated.TabulatedJ2PlaneStress` /
+:class:`~crashproof.explicit.tabulated.TabulatedJ2Solid` or the Johnson-Cook materials, wrapped
+in :class:`crashproof.explicit.failure.FailureMaterial` with the criterion of the deck. Compared:
 stress, plastic strain and thickness histories up to the failure, and the failure time (first
 cycle with the element ``OFF`` below 1 in OpenRadioss; first cycle with ``delete_flag`` in
-fextorch).
+crashproof).
 
 Usage (login node, seconds per case)::
 
@@ -44,10 +44,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..', '..')))
 sys.path.insert(0, os.path.join(HERE, '..', 'materials'))
 import se_plas_johns as sp  # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
-from fextorch.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
-from fextorch.explicit.tabulated import TabulatedJ2PlaneStress, TabulatedJ2Solid  # noqa: E402
-from fextorch.explicit import failure as fl  # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
+from crashproof.explicit.tabulated import TabulatedJ2PlaneStress, TabulatedJ2Solid  # noqa: E402
+from crashproof.explicit import failure as fl  # noqa: E402
 
 f20, i10 = sp.f20, sp.i10
 L, THK = sp.L, sp.THK
@@ -55,7 +55,7 @@ L, THK = sp.L, sp.THK
 
 def _aldt_qeph():
     r"""Time-step length of the QEPH shell on the L x L square (element length of /FAIL)"""
-    from fextorch.explicit.shell4 import ShellQEPH
+    from crashproof.explicit.shell4 import ShellQEPH
     X = torch.tensor([[[0., 0, 0], [L, 0, 0], [L, L, 0], [0, L, 0]]], dtype=torch.float64)
     b = ShellQEPH([[0, 1, 2, 3]], THK, J2JohnsonCookPlaneStress.from_radioss(E, NU, RHO, a=1.))
     return float(b.char_length(X)[0])

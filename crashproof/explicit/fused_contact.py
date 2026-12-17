@@ -1,0 +1,622 @@
+r"""
+Compiled TYPE25 contact (:mod:`crashproof.explicit.fused_contact`)
+================================================================
+
+:class:`FusedType25` is :class:`~crashproof.explicit.contact.Type25` whose broad phase, narrow
+phase, pair forces and nodal sums run in a compiled extension (``csrc/fex_contact.h``, CPU with
+OpenMP or CUDA) instead of vectorised torch. The solver
+(:class:`~crashproof.explicit.solver.CrashSolver`) is unchanged: it calls
+``contact.forces(solver, dt)`` as for the torch interface. Forces, energies, the contact time
+step, the nodal stiffness and the history of every secondary entity (friction force, side,
+segment, initial penetration, previous penetration and stiffness) equal those of
+:class:`~crashproof.explicit.contact.Type25` to round-off. :meth:`setup` is the torch one (passes,
+gaps, initial penetrations); everything per increment is compiled.
+
+Each increment runs, per pass, one thread per secondary entity (node or edge) over its candidate
+list: the thread evaluates the candidate pairs (closest point, penetration with the side and
+free-border rules, initial penetration), keeps the valid pair of smallest distance (first on
+ties, as the torch selection), updates the history of its entity and writes the pair force,
+weights and energy terms into its own row of an output array. A node loop then adds the pair
+forces and stiffnesses of the selected pairs node by node in the order of the torch segmented
+sum (pass, secondary entity, slot), from lists built at each candidate rebuild. No atomic
+operations: the sums do not depend on the thread schedule.
+
+**Broad phase.** At each rebuild (the same schedule as the torch interface: every
+``rebuild_every`` increments, or when a node moved more than half the search margin since the
+last rebuild) every secondary entity scans a uniform grid of the main entities binned by the
+centre of their bounding box (cell size: the largest half extent of the binned main boxes plus
+that of the secondary boxes plus the largest reach and the margin, so that every overlapping
+pair lies in neighbouring cells; main entities much larger than the median are tested by every
+secondary entity). A pair is kept when it passes the filters of the torch broad phase (own
+segment / shared node, each unordered edge pair once in self-contact, the initial-distance
+exclusion within a connected piece) and its distance at the rebuild ``d_b`` satisfies
+``d_b < r + m`` with ``m`` the search margin and ``r`` the reach of the pair: its gap
+``g = gs + gm`` for shell segments and edges, ``max(g, depth)`` for solid faces (one-sided
+contact for ``-depth < s < g``).
+
+*Safety argument.* A pair carries force only if it is valid: ``d < g`` for shell segments
+and edges (the crossed-side and square-border rules also require ``d < g``) and ``|s| = d <
+max(g, depth)`` for solid faces, so ``d < r``. The distance of a point to a segment (the union
+of four sub-triangles whose vertices are fixed affine combinations of the nodes) and between
+two edges changes by at most the largest nodal displacement of the secondary entity plus that
+of the main entity. Between rebuilds every interface node moved less than ``m / 2`` (otherwise
+the interface rebuilds), so ``d >= d_b - m``. A pair with ``d_b >= r + m`` therefore cannot be
+valid before the next rebuild. The torch candidate list (boxes inflated by the largest gap or
+depth plus the margin) also contains every pair that can be valid, so both lists hold the same
+valid pairs, in the same (secondary, main) order, and the selection, forces and history are
+the same. The tighter list (no inflation by the largest depth of the segments, which only solid
+faces use, nor by the largest gap) is what makes the compiled narrow phase cheap: on the crash
+tube it holds the pairs within ``g + m`` of each other instead of ~20 segments per node.
+
+Supported: all options of :class:`~crashproof.explicit.contact.Type25` (one or two surfaces,
+``istf`` 0, 1, 2-5, 7, 1000, friction ``ifric`` 0, 1, 4 with the filters, ``inacti`` 0 and 5,
+``ishape`` 1 and 2, ``iedge`` 1, 11, 13, 22, ``idel``, ``tstart``/``tstop``, solid faces), in
+float64, for exactly :class:`Type25` (not its subclasses, e.g.
+:class:`~crashproof.explicit.contact_extra.Type24`). The energies (``energy``, ``efric``,
+``wfric``, ``edamp``, ``eelastic`` and the edge-to-edge parts), ``dt_contact`` and ``npairs``
+are kept on the device and read back (one synchronisation) only when the attribute is read.
+The only per-increment host synchronisation inside :meth:`forces` is the rebuild test of the
+torch interface (the largest nodal displacement since the last rebuild); a rebuild adds a few.
+
+The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
+``$FEX_BUILD_DIR/contact_cpu`` or ``contact_cuda`` (default ``~/.cache/crashproof_build``);
+``TORCH_CUDA_ARCH_LIST`` defaults to ``8.0`` and ``FEX_NOFMAD`` adds ``-fmad=false``, as in
+:mod:`crashproof.explicit.fused_shell`.
+"""
+import math
+import os
+import shutil
+
+import torch
+from torch.utils.cpp_extension import load
+
+from .contact import Type25
+
+__all__ = ['FusedType25', 'fuse_contacts', 'supported']
+
+CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
+NOUT = 22
+O_FN, O_FT, O_EEL, O_CVV, O_DISS, O_FTV, O_DTC, O_SEL = 14, 17, 10, 11, 12, 13, 20, 21
+# relative slack of the distance filter of the broad phase (round-off of the distances)
+SLACK = 1e-9
+# main entities whose half extent exceeds this multiple of the median go to the "large" list
+LARGE = 4.
+_EXT = {}
+
+
+def _ext(device):
+    r"""Compiled extension module (``Type25Kernels`` class) for a device type, built on first use
+
+    Parameters
+    ----------
+    device : torch.device
+        ``'cuda'`` selects the CUDA module, anything else the CPU one.
+
+    Returns
+    -------
+    module
+    """
+    kind = 'cuda' if device.type == 'cuda' else 'cpu'
+    if kind in _EXT:
+        return _EXT[kind]
+    build = os.environ.get('FEX_BUILD_DIR', os.path.join(os.path.expanduser('~'), '.cache', 'crashproof_build'))
+    build = os.path.join(build, 'contact_' + kind)
+    os.makedirs(build, exist_ok=True)
+    if 'CXX' not in os.environ:
+        gxx = shutil.which('x86_64-conda-linux-gnu-g++')
+        if gxx:
+            os.environ['CXX'] = gxx
+    flags = ['-O3', '-std=c++17']
+    if kind == 'cpu':
+        mod = load(name='fex_contact_cpu', sources=[os.path.join(CSRC, 'fex_contact_cpu.cpp')],
+                   extra_cflags=flags + ['-fopenmp'], extra_ldflags=['-fopenmp'], extra_include_paths=[CSRC],
+                   build_directory=build, verbose=False)
+    else:
+        os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.0')
+        cuflags = ['-O3', '-std=c++17', '-arch=sm_80', '-lineinfo']
+        if os.environ.get('FEX_NOFMAD'):
+            cuflags.append('-fmad=false')
+        mod = load(name='fex_contact_cuda', sources=[os.path.join(CSRC, 'fex_contact_cuda.cu')],
+                   extra_cflags=flags, extra_cuda_cflags=cuflags, extra_include_paths=[CSRC],
+                   build_directory=build, verbose=False)
+    _EXT[kind] = mod
+    return mod
+
+
+def supported(contact):
+    r"""``True`` if ``contact`` is a :class:`~crashproof.explicit.contact.Type25` (exactly, not a
+    subclass) or a :class:`FusedType25`"""
+    return type(contact) in (Type25, FusedType25)
+
+
+def _scalar(name, cast=float):
+    key = '_dv_' + name
+
+    def fget(self):
+        return cast(self.__dict__.get(key, 0.))
+
+    def fset(self, value):
+        self.__dict__[key] = value
+    return property(fget, fset, doc='%s (kept on the device after setup; read as a Python number)' % name)
+
+
+class FusedType25(Type25):
+    r""":class:`~crashproof.explicit.contact.Type25` with compiled ``forces`` (same parameters)
+
+    Attributes
+    ----------
+    stifn : (nn,) tensor
+        Interface nodal stiffness of the last increment (:meth:`nodal_stiffness`).
+    passes : list
+        The torch passes; each also holds ``sel`` (nsec,) int32, the selected candidate of each
+        secondary entity (-1: none) and ``out`` (nsec, 22) the per-secondary results of the last
+        increment (layout in ``csrc/fex_contact.h``), and ``cand`` (secondary, main) indices of
+        the current candidates.
+    """
+
+    energy = _scalar('energy')
+    efric = _scalar('efric')
+    wfric = _scalar('wfric')
+    wfric_ee = _scalar('wfric_ee')
+    edamp_ee = _scalar('edamp_ee')
+    eelastic_ee = _scalar('eelastic_ee')
+    edamp = _scalar('edamp')
+    eelastic = _scalar('eelastic')
+    dt_contact = _scalar('dt_contact')
+    npairs = _scalar('npairs', lambda v: int(round(float(v))))
+    _DEV = ('energy', 'efric', 'wfric', 'wfric_ee', 'edamp_ee', 'eelastic_ee', 'edamp', 'eelastic', 'dt_contact',
+            'npairs')
+
+    def _dv(self, name):
+        return self.__dict__['_dv_' + name]
+
+    # --- setup ---
+    def setup(self, solver):
+        r"""Torch setup (passes, gaps, initial penetrations), then the compiled interface on the
+        device of ``solver``
+
+        Raises
+        ------
+        NotImplementedError
+            For a subclass of :class:`Type25` or a dtype other than ``torch.float64``.
+        """
+        if not supported(self):
+            raise NotImplementedError('%s: only Type25 itself is compiled' % type(self).__name__)
+        if solver.dtype != torch.float64:
+            raise NotImplementedError('the compiled contact works in float64')
+        self._kz = None
+        super().setup(solver)
+        self._fsetup(solver)
+
+    def _params(self):
+        r"""Settings vector of the compiled interface (layout in ``csrc/fex_contact_bind.h``)"""
+        C = self.C
+        has_fric = 1 if (self.fric > 0 or self.ifric != 0) else 0
+        p = [self.istf, self.stfac, self.stmin, self.stmax, self.stfac_mdt, self.ifric, has_fric, self.fric,
+             C[0], C[1], C[2], C[3], C[4], self.vis_s, self.inacti, self.ishape, 1 if self.penetration_jump else 0]
+        return [float(x) for x in p]
+
+    def _fsetup(self, solver):
+        dev, f64 = solver.dev, dict(dtype=torch.float64, device=solver.dev)
+        self._kz = _ext(dev).Type25Kernels(self._params())
+        i32 = lambda t: t.to(torch.int32).contiguous()
+        eb = torch.zeros(0, dtype=torch.bool, device=dev)
+        ed = torch.zeros(0, **f64)
+        ei = torch.zeros(0, dtype=torch.int32, device=dev)
+        self._ns_index = []
+        for p in self.passes:
+            ns = p.kind == 'ns'
+            nsec = len(p.sec)
+            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain'):
+                setattr(p, name, getattr(p, name).contiguous().clone())
+            p.sel = torch.full((nsec,), -1, dtype=torch.int32, device=dev)
+            p.out = torch.zeros(nsec, NOUT, **f64)
+            dedupe = (not ns) and p.self_contact and hasattr(p, 'sec_key')
+            T = [i32(p.sec), i32(p.main), p.gs.contiguous(), p.ks.contiguous(),
+                 p.sec_area.contiguous() if p.sec_area is not None else ed, p.gm.contiguous(), p.km.contiguous(),
+                 p.solid.contiguous() if ns else eb, p.depth.contiguous() if ns else ed,
+                 p.seg_edge_free.contiguous() if ns else eb,
+                 eb if ns else p.main_free.contiguous(), ei if ns else i32(p.main_seg),
+                 p.off, p.dsec, p.moff, p.dmain,
+                 p.excl_dist.contiguous() if p.excl_dist is not None else ed,
+                 i32(p.piece) if p.piece is not None else ei,
+                 i32(p.sec_key) if dedupe else ei, i32(p.main_key) if dedupe else ei,
+                 p.sec_in_main.contiguous() if dedupe else eb, p.main_in_sec.contiguous() if dedupe else eb,
+                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out]
+            p._ftensors = T
+            p._kidx = self._kz.add_pass(T, [0 if ns else 1, 1 if p.excl_dist is not None else 0,
+                                            1 if p.piece is not None else 0, 1 if dedupe else 0])
+            # largest reach of a pair (gap, or depth of solid faces)
+            r = (float(p.gs.max()) if nsec else 0.) + (float(p.gm.max()) if len(p.main) else 0.)
+            if ns and bool(p.solid.any()):
+                r = max(r, float(p.depth[p.solid].max()))
+            p._rmax = r
+        # surfaces of the deletion switches: cached (block, element, segment) index tensors
+        self._alive_idx = {}
+        for p in self.passes:
+            if p.idel_src is None:
+                continue
+            for _, s, _ in p.idel_src:
+                if s is not None and s.elements and id(s) not in self._alive_idx:
+                    lst = []
+                    for blk, e, sg in s.elements:
+                        act = getattr(blk, 'active', None)
+                        edev = act.device if act is not None else dev
+                        lst.append((blk, torch.as_tensor(e, dtype=torch.long, device=edev).reshape(-1),
+                                    torch.as_tensor(sg, dtype=torch.long, device=dev).reshape(-1)))
+                    nod = s.nloc[s.segs].reshape(-1)
+                    self._alive_idx[id(s)] = (s, lst, nod)
+        for name in self._DEV:
+            # an interface switched by fuse_contacts keeps its torch values as plain attributes
+            v = self.__dict__.pop(name, self.__dict__.get('_dv_' + name, 0.))
+            self.__dict__['_dv_' + name] = torch.tensor(float(v), **f64)
+        self.stifn = torch.zeros(self.nn, **f64)
+
+    # --- deletion switches without host synchronisation ---
+    def _alive(self, s, cache):
+        if id(s) in cache:
+            return cache[id(s)]
+        _, lst, nod = self._alive_idx[id(s)]
+        alive = torch.ones(s.ns, dtype=torch.bool, device=self.dev)
+        for blk, e, sg in lst:
+            act = getattr(blk, 'active', None)
+            if act is not None:
+                alive[sg] = act[e].to(self.dev)
+        cnt = torch.zeros(len(s.nodes), dtype=torch.int32, device=self.dev)
+        cnt.index_add_(0, nod, alive[:, None].expand(-1, 4).reshape(-1).to(torch.int32))
+        node = cnt > 0
+        edge = alive[s.edge_segs[:, 0]] | alive[s.edge_segs[:, 1].clamp_min(0)]
+        cache[id(s)] = (alive, node, edge)
+        return cache[id(s)]
+
+    def _update_deleted(self):
+        r"""As :meth:`Type25._update_deleted`, written in place into the switch tensors of the
+        compiled passes, with cached index tensors and no host synchronisation"""
+        if getattr(self, '_kz', None) is None:
+            return super()._update_deleted()
+        cache = {}
+        for p in self.passes:
+            if p.idel_src is None:
+                continue
+            (ks, ss, sidx), (km, mm, midx) = p.idel_src
+            if ss is not None and ss.elements:
+                seg, node, edge = self._alive(ss, cache)
+                a = node if ks == 'node' else edge
+                p.dsec.copy_(~a[sidx])
+            if mm is not None and mm.elements:
+                seg, node, edge = self._alive(mm, cache)
+                a = seg if km == 'seg' else edge
+                p.dmain.copy_(~a if midx is None else ~a[midx])
+
+    # --- broad phase ---
+    def _rebuild(self, solver, dt):
+        r"""Candidate lists of all passes in the current configuration (compiled broad phase,
+        see the module docstring for the distance filter and its safety argument), then the
+        node gather lists"""
+        if getattr(self, '_kz', None) is None:
+            return super()._rebuild(solver, dt)
+        if self.margin_user is not None:
+            self.margin = float(self.margin_user)
+        else:
+            vmax = float(solver.v[self.nodes].norm(dim=-1).max()) if len(self.nodes) else 0.
+            self.margin = max(0.25 * self._gmax(), 2.5 * vmax * dt * self.rebuild_every, 1e-300)
+        X0, u = solver.X0.contiguous(), solver.u.contiguous()
+        x = X0 + u
+        for p in self.passes:
+            self._broad_fused(p, x, X0, u)
+        self._build_gather()
+        ub = self.__dict__.get('u_build')
+        if isinstance(ub, torch.Tensor) and ub.shape == solver.u.shape and ub.device == solver.u.device:
+            ub.copy_(solver.u)                  # in place: fixed address for CUDA graphs
+        else:
+            self.u_build = solver.u.clone()
+        mt = self.__dict__.get('_margin_t')
+        if isinstance(mt, torch.Tensor):
+            mt.fill_(self.margin)
+        else:
+            self._margin_t = torch.tensor(self.margin, dtype=self.dtype, device=self.dev)
+        self.inc_build = self.inc
+
+    def _broad_fused(self, p, x, X0, u):
+        dev = self.dev
+        nsec, nm = len(p.sec), len(p.main)
+        if nsec == 0 or nm == 0:
+            cnt = torch.zeros(nsec, dtype=torch.int32, device=dev)
+            cj = self._buf(p, 'cj', 0)
+            self._set_cand(p, cnt, cj)
+            return
+        xm = x[p.main]
+        mlo, mhi = xm.amin(1), xm.amax(1)
+        mc = 0.5 * (mlo + mhi)
+        me = (0.5 * (mhi - mlo)).amax(1)
+        xs = x[p.sec]
+        if p.kind == 'ns':
+            sc, se = xs, torch.zeros(nsec, dtype=x.dtype, device=dev)
+        else:
+            slo, shi = xs.amin(1), xs.amax(1)
+            sc, se = 0.5 * (slo + shi), (0.5 * (shi - slo)).amax(1)
+        R = p._rmax + self.margin
+        thr = LARGE * me.median()
+        large = (me > thr) & (thr > 0)
+        small = ~large
+        lo = torch.minimum(mc.amin(0), sc.amin(0))
+        hi = torch.maximum(mc.amax(0), sc.amax(0))
+        # the scalars of the grid in one transfer (one synchronisation)
+        sv = torch.cat([torch.where(small, me, torch.full_like(me, -math.inf)).max()[None],
+                        small.any()[None].to(me.dtype), se.max()[None], lo, hi]).tolist()
+        emax = sv[0] if sv[1] else 0.
+        lo_l, hi_l = sv[3:6], sv[6:9]
+        span = max(b - a for a, b in zip(lo_l, hi_l))
+        h = (emax + sv[2] + R) * (1. + 1e-6)
+        h = max(h, span / 2. ** 20, 1e-300)
+        dims = [int(math.floor((b - a) / h)) + 1 for a, b in zip(lo_l, hi_l)]
+        ism = torch.nonzero(small).reshape(-1)
+        c = torch.floor((mc[ism] - lo) / h).long()
+        for k in range(3):
+            c[:, k].clamp_(0, dims[k] - 1)
+        keys = (c[:, 0] * dims[1] + c[:, 1]) * dims[2] + c[:, 2]
+        skeys, order = torch.sort(keys, stable=True)
+        sidx = ism[order].to(torch.int32).contiguous()
+        lidx = torch.nonzero(large).reshape(-1).to(torch.int32).contiguous()
+        skeys = skeys.contiguous()
+        cnt = torch.zeros(nsec, dtype=torch.int32, device=dev)
+        none = torch.zeros(0, dtype=torch.int32, device=dev)
+        self._kz.broad(p._kidx, 0, X0, u, skeys, sidx, lidx, cnt, none, none, lo_l, h, dims, self.margin, SLACK)
+        cptr = self._buf(p, 'cptr', nsec + 1)
+        cptr[0] = 0
+        cptr[1:] = torch.cumsum(cnt, 0)
+        total = int(cptr[-1])
+        cj = self._buf(p, 'cj', total)
+        cj.zero_()
+        if total:
+            self._kz.broad(p._kidx, 1, X0, u, skeys, sidx, lidx, none, cptr, cj, lo_l, h, dims, self.margin,
+                           SLACK)
+        self._set_cand(p, cnt, cj, cptr)
+
+    def _buf(self, p, name, n):
+        r"""View ``[:n]`` of a persistent int32 buffer of pass ``p`` (grown by half when too small;
+        a reallocation increments :attr:`buf_gen`, which invalidates CUDA graphs of the solver)"""
+        bufs = p.__dict__.setdefault('_bufs', {})
+        b = bufs.get(name)
+        if b is None or b.numel() < max(n, 1):
+            cap = max(n, 1) if b is None else max(n, int(1.5 * b.numel()) + 1)
+            if name in ('cj', 'ci'):
+                cap = max(cap, 1024)
+            b = torch.zeros(cap, dtype=torch.int32, device=self.dev)
+            bufs[name] = b
+            self.buf_gen = getattr(self, 'buf_gen', 0) + 1
+        return b[:n]
+
+    def _set_cand(self, p, cnt, cj, cptr=None):
+        nsec = len(p.sec)
+        if cptr is None:
+            cptr = self._buf(p, 'cptr', nsec + 1)
+            cptr.zero_()
+        ci = self._buf(p, 'ci', len(cj))
+        ci.copy_(torch.repeat_interleave(torch.arange(nsec, dtype=torch.int32, device=self.dev), cnt.long(),
+                                         output_size=len(cj)))
+        # the whole buffers, never empty: the kernel pointers stay the same from one rebuild to
+        # the next (also when the count goes from zero to non-zero) unless a buffer is reallocated
+        self._kz.set_candidates(p._kidx, cptr.contiguous(), p._bufs['cj'], p._bufs['ci'])
+        p._cand32 = (cptr, cj, ci)
+        p.cand = (ci.long(), cj.long())
+
+    def _build_gather(self):
+        r"""Node gather lists: every (pass, secondary entity or candidate pair, slot) entry
+        acting on a node, sorted by node and then in the order of the torch segmented sum"""
+        dev = self.dev
+        tot = max(sum(len(p.sec) for p in self.passes), 1)
+        nodes, keys, ea, eb = [], [], [], []
+        off = 0
+        for p in self.passes:
+            nss, nms = (1, 4) if p.kind == 'ns' else (2, 2)
+            nsec = len(p.sec)
+            _, cj, ci = p._cand32
+            sec = p.sec.reshape(nsec, nss)
+            i = torch.arange(nsec, device=dev)
+            for s in range(nss):
+                nodes.append(sec[:, s])
+                keys.append((off + i) * 8 + s)
+                ea.append(i)
+                eb.append(torch.full_like(i, 8 * p._kidx + s))
+            k = torch.arange(len(cj), device=dev)
+            if len(cj):
+                mn = p.main[cj.long()]
+                cl = ci.long()
+                for q in range(nms):
+                    nodes.append(mn[:, q])
+                    keys.append((off + cl) * 8 + nss + q)
+                    ea.append(k)
+                    eb.append(torch.full_like(k, 8 * p._kidx + nss + q))
+            off += nsec
+        node = torch.cat(nodes)
+        comp = node * (8 * tot) + torch.cat(keys)
+        order = torch.sort(comp, stable=True)[1]
+        g = self.__dict__.setdefault('_gbufs', type('GatherBuffers', (), {})())
+        nptr = self._buf(g, 'nptr', self.nn + 1)
+        nptr[0] = 0
+        nptr[1:] = torch.cumsum(torch.bincount(node, minlength=self.nn), 0)
+        ea_ = self._buf(g, 'ea', len(order))
+        eb_ = self._buf(g, 'eb', len(order))
+        ea_.copy_(torch.cat(ea)[order])
+        eb_.copy_(torch.cat(eb)[order])
+        self._gather = (nptr, ea_, eb_)
+        self._kz.set_gather(nptr, g._bufs['ea'], g._bufs['eb'])     # whole buffers (see _set_cand)
+
+    # --- increment ---
+    def _zero_increment(self):
+        D = self.__dict__
+        for name in ('eelastic', 'eelastic_ee', 'npairs'):
+            D['_dv_' + name] = torch.zeros((), dtype=self.dtype, device=self.dev)
+        D['_dv_dt_contact'] = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
+
+    def _kernels(self, solver, dt):
+        r"""Narrow phase, pair forces and node gather of all passes; returns the contact forces
+        of the increment (nn, 3) and sets :attr:`stifn`"""
+        f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
+        self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
+        self._kz.forces(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
+                        solver.mass.contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), float(solver.dt))
+        return f
+
+    def _reduce(self, dt):
+        r"""Energies, resultants, pair count and time step of the increment from the
+        per-secondary outputs (device tensors, no synchronisation)"""
+        D = self.__dict__
+        fric = self.fric > 0 or self.ifric != 0
+        for p in self.passes:
+            if len(p.sec) == 0:
+                continue
+            S = p.out.sum(0)
+            eel, eda, wfr = S[O_EEL], S[O_CVV] * dt, -S[O_FTV] * dt
+            D['_dv_eelastic'] = D['_dv_eelastic'] + eel
+            D['_dv_edamp'] = D['_dv_edamp'] + eda
+            if fric:
+                D['_dv_efric'] = D['_dv_efric'] + S[O_DISS]
+                D['_dv_wfric'] = D['_dv_wfric'] + wfr
+            if p.kind == 'ee':
+                D['_dv_eelastic_ee'] = D['_dv_eelastic_ee'] + eel
+                D['_dv_edamp_ee'] = D['_dv_edamp_ee'] + eda
+                if fric:
+                    D['_dv_wfric_ee'] = D['_dv_wfric_ee'] + wfr
+            self.fn_sum = self.fn_sum + S[O_FN:O_FN + 3]
+            self.ft_sum = self.ft_sum + S[O_FT:O_FT + 3]
+            D['_dv_npairs'] = D['_dv_npairs'] + S[O_SEL]
+            D['_dv_dt_contact'] = torch.minimum(D['_dv_dt_contact'], p.out[:, O_DTC].min())
+
+    def _assemble_fused(self, solver, f):
+        solver.fcont += f
+        du = solver.u - self.u_prev
+        D = self.__dict__
+        D['_dv_energy'] = D['_dv_energy'] - (0.5 * (self.f_prev + f) * du).sum()
+        self.f_prev = f
+        self.u_prev = solver.u.clone()
+
+    def forces(self, solver, dt):
+        r"""Add the contact forces at the current configuration to ``solver.fcont`` (compiled;
+        see :meth:`Type25.forces`)"""
+        if getattr(self, '_kz', None) is None:
+            return super().forces(solver, dt)
+        t = solver.t + dt
+        self.inc += 1
+        self.fn_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
+        self.ft_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
+        self._zero_increment()
+        if not (self.tstart <= t <= self.tstop):
+            for p in self.passes:
+                p.ft.zero_()
+                p.side.zero_()
+                p.hseg.fill_(-1)
+                p.pold.zero_()
+            self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+            self._assemble_fused(solver, torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev))
+            return
+        if self.idel:
+            self._update_deleted()
+        if self._need_rebuild(solver):
+            self._rebuild(solver, dt)
+        f = self._kernels(solver, dt)
+        self._reduce(dt)
+        self._assemble_fused(solver, f)
+        self.impulse_n = self.impulse_n + dt * self.fn_sum
+        self.impulse_t = self.impulse_t + dt * self.ft_sum
+
+    def stable_dt(self):
+        r"""Contact time-step estimate of the last increment (float; one synchronisation)"""
+        return self.dt_contact
+
+    def stable_dt_t(self):
+        r"""Contact time-step estimate of the last increment (device scalar)"""
+        return self._dv('dt_contact')
+
+    def energy_t(self):
+        r"""Contact energy (device scalar)"""
+        return self._dv('energy')
+
+    def _alpha_t(self, dt):
+        r"""Friction filter coefficient (as :meth:`Type25._alpha`) for a device increment"""
+        if self.ifiltr == 0:
+            return torch.ones_like(dt)
+        if self.ifiltr == 1:
+            a = torch.full_like(dt, float(self.xfreq))
+        elif self.ifiltr == 2:
+            a = 2. * math.pi * dt / self.xfreq
+        else:
+            a = 2. * math.pi * self.xfreq * dt
+        return torch.clamp(torch.clamp(a, min=0.), max=1.)
+
+    def forces_dev(self, solver, dt):
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
+        solver, which requires the interface to be active over the whole run):
+        :meth:`pre_dev`, the rebuild when :meth:`need_rebuild_dev`, :meth:`post_dev`. The
+        rebuild test is the one host synchronisation; a rebuild adds a few."""
+        self.pre_dev(solver)
+        if self.need_rebuild_dev():
+            self.rebuild_dev(solver, dt)
+        self.post_dev(solver, dt)
+
+    def pre_dev(self, solver):
+        r"""First part of :meth:`forces_dev`: count the increment and evaluate the
+        displacement test of the rebuild on the device (``_rb_flag``, no synchronisation)"""
+        self.inc += 1
+        if len(self.nodes) and '_margin_t' in self.__dict__:
+            du = (solver.u[self.nodes] - self.u_build[self.nodes]).norm(dim=-1).max()
+            self._rb_flag = 2. * du > self._margin_t
+        else:
+            self._rb_flag = torch.zeros((), dtype=torch.bool, device=self.dev)
+
+    def need_rebuild_dev(self, flag=None):
+        r"""Rebuild test of :meth:`Type25._need_rebuild` (the schedule, then the displacement
+        flag of :meth:`pre_dev`, read from ``flag`` (a host bool) when given, else from the
+        device: one synchronisation)"""
+        if self.inc - self.inc_build >= self.rebuild_every:
+            return True
+        return bool(self._rb_flag) if flag is None else bool(flag)
+
+    def rebuild_dev(self, solver, dt):
+        r"""Candidate rebuild of the device-time mode (``dt`` a device scalar)"""
+        self._rebuild(solver, float(dt))
+
+    def post_dev(self, solver, dt):
+        r"""Second part of :meth:`forces_dev`: deletion switches, compiled kernels, sums
+        (no synchronisation)"""
+        self.fn_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
+        self.ft_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
+        self._zero_increment()
+        if self.idel:
+            self._update_deleted()
+        f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
+        self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
+        dtv = torch.stack([dt, self._alpha_t(dt), solver.__dict__['_dt']])
+        self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
+                            solver.mass.contiguous(), f, self.stifn, dtv)
+        self._reduce(dt)
+        self._assemble_fused(solver, f)
+        self.impulse_n = self.impulse_n + dt * self.fn_sum
+        self.impulse_t = self.impulse_t + dt * self.ft_sum
+
+
+def fuse_contacts(model, strict=False):
+    r"""Switch the TYPE25 interfaces of a model to :class:`FusedType25`, in place
+
+    Parameters
+    ----------
+    model : CrashModel
+        Model, before the solver is created.
+    strict : bool, optional
+        Raise for an interface that is a subclass of :class:`Type25`. Default ``False``: such
+        interfaces (and all other types) stay in torch.
+
+    Returns
+    -------
+    int
+        Number of interfaces switched.
+    """
+    n = 0
+    for c in model.contacts:
+        if type(c) is Type25:
+            c.__class__ = FusedType25
+            n += 1
+        elif strict and isinstance(c, Type25) and not isinstance(c, FusedType25):
+            raise NotImplementedError('interface %s' % type(c).__name__)
+    return n

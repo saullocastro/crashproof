@@ -31,13 +31,13 @@ in plane stress (:doc:`explicit_materials`). One point in the plane leaves
 the hourglass modes of the bilinear quadrilateral without stiffness, and the
 blocks differ in how they control them:
 
-* :class:`~fextorch.explicit.shell4.Shell4`, the OpenRadioss ``Ishell`` 1
+* :class:`~crashproof.explicit.shell4.Shell4`, the OpenRadioss ``Ishell`` 1
   and 4: hourglass forces from the hourglass velocities in the manner of
   Belytschko and Tsay (1983), a viscous-elastic perturbation; ``Ishell 4``
   adds the warping correction of the mode shapes. Cheap and robust; the
   result depends on the hourglass coefficients, and the hourglass energy has
   to be checked.
-* :class:`~fextorch.explicit.shell4.ShellQEPH`, ``Ishell 24`` (QEPH): the
+* :class:`~crashproof.explicit.shell4.ShellQEPH`, ``Ishell 24`` (QEPH): the
   physical stabilisation of Zeng and Combescure (1998) with the
   assumed-strain projection of Belytschko and Leviathan (1994): the
   hourglass forces follow from the elastic (and elasto-plastic, scaled at
@@ -48,11 +48,11 @@ blocks differ in how they control them:
 
 The increment of a rigid rotation computed on the end configuration carries
 a spurious strain of the order of the square of the rotation increment; the
-``rotation_correction`` option of :class:`~fextorch.explicit.shell4.Shell4`
+``rotation_correction`` option of :class:`~crashproof.explicit.shell4.Shell4`
 removes it exactly (``'full'``, the incremental Almansi strain) or as
 OpenRadioss does (``'radioss'``), see :ref:`explicit-conventions`.
 
-:class:`~fextorch.explicit.shell3.Shell3` is the three-node C0 triangle of
+:class:`~crashproof.explicit.shell3.Shell3` is the three-node C0 triangle of
 ``/SH3N`` (``Ish3n`` 1, and 2 with the large-rotation correction): constant
 membrane strain and curvature, the transverse shear of the linked
 interpolation of Tessler and Hughes (1985). Use it only where triangles
@@ -64,7 +64,7 @@ frequency for slender triangles.
 Fully integrated shell
 ----------------------
 
-:class:`~fextorch.explicit.shell4fi.Shell4FI` is the OpenRadioss
+:class:`~crashproof.explicit.shell4fi.Shell4FI` is the OpenRadioss
 ``Ishell 12`` (QBAT) as the Radioss Theory Manual describes it: a
 degenerated shell with two by two Gauss points, the assumed transverse
 shear strains of Dvorkin and Bathe (1984), a constant in-plane shear strain
@@ -78,7 +78,7 @@ hourglass control, and coarse meshes in bending.
 Solid-shell
 -----------
 
-:class:`~fextorch.explicit.tshell.TShell8` is an eight-node thick shell with
+:class:`~crashproof.explicit.tshell.TShell8` is an eight-node thick shell with
 translational degrees of freedom only, the counterpart of ``/PROP/TSHELL``
 with ``Isolid 15`` (HSEPH): one point in the plane and ``N`` Gauss points
 through the thickness on the element axis, the assumed strain field of
@@ -97,7 +97,7 @@ its source (:ref:`explicit-not-supported`).
 One-point hexahedron
 --------------------
 
-:class:`~fextorch.explicit.hex8r.Hex8R` is the eight-node hexahedron with
+:class:`~crashproof.explicit.hex8r.Hex8R` is the eight-node hexahedron with
 the uniform strain of Flanagan and Belytschko (1981): the mean gradient
 vectors integrated exactly, one stress point, the orthogonal hourglass
 vectors of the same paper, and three hourglass controls: viscous
@@ -110,17 +110,17 @@ foam and honeycomb cores, impactors and fillers; with the Jaumann update and
 the Abaqus bulk viscosity it is the Abaqus C3D8R. The node numbering is
 that of C3D8R and ``/BRICK``. For bending-dominated solids prefer the
 physical stabilisation, or the fully integrated C3D8 of the coupon solver.
-:class:`~fextorch.explicit.foam.Hex8RAxes` is the same block handing its
+:class:`~crashproof.explicit.foam.Hex8RAxes` is the same block handing its
 element frames to an orthotropic material.
 
 
 Cohesive elements
 -----------------
 
-:class:`~fextorch.explicit.cohesive.Cohesive8` is an eight-node cohesive
+:class:`~crashproof.explicit.cohesive.Cohesive8` is an eight-node cohesive
 element of zero or finite thickness with two by two points and the bilinear
 mixed-mode traction-separation law
-:class:`~fextorch.explicit.cohesive.BilinearTractionSeparation`: quadratic
+:class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`: quadratic
 nominal-stress initiation, linear softening and the mixed-mode fracture
 energy of Benzeggagh and Kenane (1996) or the power law, with the final
 separation made energy-consistent for mixed mode. It corresponds to the
@@ -134,18 +134,18 @@ very stiff penalties shorten the increment.
 Beams, springs and joints
 -------------------------
 
-* :class:`~fextorch.explicit.beam.Beam`: two-node resultant beam
+* :class:`~crashproof.explicit.beam.Beam`: two-node resultant beam
   (``/PROP/BEAM`` type 3), corotational in the manner of Belytschko, Schwer
   and Klein (1977), Timoshenko shear, elastic or Johnson-Cook plasticity in
   the force and moment resultants (global plasticity). For frames,
   stiffeners and reduced models.
-* :class:`~fextorch.explicit.spring.Spring4` (``/PROP/SPRING``, axial) and
-  :class:`~fextorch.explicit.spring.Spring13` (``/PROP/SPR_BEAM``, six
+* :class:`~crashproof.explicit.spring.Spring4` (``/PROP/SPRING``, axial) and
+  :class:`~crashproof.explicit.spring.Spring13` (``/PROP/SPR_BEAM``, six
   uncoupled laws in a corotational frame), each degree of freedom with a
-  :class:`~fextorch.explicit.spring.SpringLaw`: linear, or a curve with the
+  :class:`~crashproof.explicit.spring.SpringLaw`: linear, or a curve with the
   OpenRadioss hardening flags, rate factors and failure. For connectors,
   bolts and lumped devices.
-* :class:`~fextorch.explicit.joints.KJoint2` (``/PROP/KJOINT2``): penalty
+* :class:`~crashproof.explicit.joints.KJoint2` (``/PROP/KJOINT2``): penalty
   joints between two nodes, usually of two rigid bodies: spherical,
   revolute, cylindrical, planar, translational, Oldham, fixed and free
   (the universal joint is not implemented).
@@ -165,34 +165,34 @@ Choosing an element
       - Element
       - Remarks
     * - thin metal walls in crush (tubes, crash boxes)
-      - :class:`~fextorch.explicit.shell4.ShellQEPH`, ``N = 5``
+      - :class:`~crashproof.explicit.shell4.ShellQEPH`, ``N = 5``
       - one-to-one with OpenRadioss ``Ishell 24``; check ``ALLHG``
     * - decks written for ``Ishell`` 1 or 4
-      - :class:`~fextorch.explicit.shell4.Shell4`
+      - :class:`~crashproof.explicit.shell4.Shell4`
       - same hourglass control as the deck
     * - buckling-sensitive walls, coarse meshes in bending
-      - :class:`~fextorch.explicit.shell4fi.Shell4FI`
+      - :class:`~crashproof.explicit.shell4fi.Shell4FI`
       - no hourglass modes, four points per layer
     * - mesh transitions, triggers
-      - :class:`~fextorch.explicit.shell3.Shell3`
+      - :class:`~crashproof.explicit.shell3.Shell3`
       - stiff in bending; keep few
     * - laminated walls
       - any shell above with a
-        :class:`~fextorch.explicit.composite.LayeredSection`
+        :class:`~crashproof.explicit.composite.LayeredSection`
       - ply angles, ply materials, see :doc:`explicit_materials`
     * - thick walls, through-thickness stress
-      - :class:`~fextorch.explicit.tshell.TShell8`
+      - :class:`~crashproof.explicit.tshell.TShell8`
       - translations only; ``N`` points through the thickness
     * - cores, fillers, impactors
-      - :class:`~fextorch.explicit.hex8r.Hex8R`
+      - :class:`~crashproof.explicit.hex8r.Hex8R`
       - physical stabilisation for bending
     * - adhesive joints, delamination
-      - :class:`~fextorch.explicit.cohesive.Cohesive8`
+      - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - fracture energies in force per length
     * - connectors, frames, mechanisms
-      - :class:`~fextorch.explicit.beam.Beam`,
-        :class:`~fextorch.explicit.spring.Spring13`,
-        :class:`~fextorch.explicit.joints.KJoint2`
+      - :class:`~crashproof.explicit.beam.Beam`,
+        :class:`~crashproof.explicit.spring.Spring13`,
+        :class:`~crashproof.explicit.joints.KJoint2`
       - rigid bodies collect their forces
 
 The element time steps follow those of the corresponding OpenRadioss

@@ -11,13 +11,13 @@
 // project, D147): the per-point arithmetic is the same code, only the threads that run it
 // change.
 //
-// A torch C++/CUDA extension (module fex_cuda) built by fextorch/fused.py (_ext) with
+// A torch C++/CUDA extension (module fex_cuda) built by crashproof/fused.py (_ext) with
 // torch.utils.cpp_extension.load: host g++ -O3 -DFEX_HAVE_CCF3D -std=c++17; nvcc -O3
 // -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo, plus -fmad=false when the environment
 // variable FEX_NOFMAD is set (nvcc otherwise contracts a*b+c into FMA, which changes the
 // last bits against the CPU build). TORCH_CUDA_ARCH_LIST defaults to 8.0 so that a module
 // built on a node without a GPU is reused on an A100 (sm_80). Cached in
-// $FEX_BUILD_DIR/cuda (default ~/.cache/fex_build/cuda). Python entry points: set_mats,
+// $FEX_BUILD_DIR/cuda (default ~/.cache/crashproof_build/cuda). Python entry points: set_mats,
 // advance.
 // =======================================================================================
 #include "fex_bind_common.h"

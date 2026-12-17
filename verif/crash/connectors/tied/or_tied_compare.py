@@ -1,4 +1,4 @@
-r"""Tied interface: fextorch :class:`TiedType2` against OpenRadioss ``/INTER/TYPE2``.
+r"""Tied interface: crashproof :class:`TiedType2` against OpenRadioss ``/INTER/TYPE2``.
 
 Two elastic steel shell plates (Shell4, Ishell 1, 3 integration points, 1 mm thick, 7.85e-6
 kg/mm^3, 210 GPa, nu 0.3; units kg, mm, ms) joined by a kinematic TYPE2 interface on
@@ -16,7 +16,7 @@ non-matching meshes, plate 1 clamped at x = 0, plate 2 driven by /IMPVEL at its 
   segments: two nodes at the segment edge, two mid-edge); the far end of plate 2 is pushed in z
   (bending and shear through the tie, moments transferred to the main nodes).
 
-Compared histories (OpenRadioss output times, fextorch interpolated): displacements and
+Compared histories (OpenRadioss output times, crashproof interpolated): displacements and
 rotational velocities of all nodes, the reaction impulses at the clamped nodes (sum; REACX..
 of /TH/NODE are time integrals, sum of reaction x increment), internal,
 kinetic (incl. rotation) and hourglass energies, external work, the /TH/INTER impulses (time
@@ -40,11 +40,11 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE)))))
-from fextorch.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
-from fextorch.explicit.shell4 import Shell4  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.tied import TiedType2  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.tied import TiedType2  # noqa: E402
 
 ORW = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 MAT = dict(rho=7.85e-6, E=210., nu=0.3)
@@ -161,7 +161,7 @@ def run_or(path, name):
 
 # ------------------------------------------------------------------------------------------------
 def ours(c):
-    r"""Run a case with fextorch; return per-increment histories"""
+    r"""Run a case with crashproof; return per-increment histories"""
     X = c['X']
     nn = len(X)
     blk = Shell4(c['conn'], c['t'], ElasticPlaneStress(MAT['E'], MAT['nu'], MAT['rho']), N=c['N'],

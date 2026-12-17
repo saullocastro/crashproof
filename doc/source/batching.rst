@@ -28,7 +28,7 @@ The concatenation
 
 The increment of the batch is the smallest stable increment over all its
 elements, :eq:`ei-dt`, so a coupon with a finer mesh sets the increment of
-the others. The energies of :meth:`fextorch.solver.Solver.history` are those
+the others. The energies of :meth:`crashproof.solver.Solver.history` are those
 of the whole batch; the reactions and displacements are per coupon.
 
 The gain was measured on the fused CUDA solver with copies of an open-hole

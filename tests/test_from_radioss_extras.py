@@ -1,4 +1,4 @@
-r"""Tests of the builder mappings of :mod:`fextorch.explicit.from_radioss` added for the extra
+r"""Tests of the builder mappings of :mod:`crashproof.explicit.from_radioss` added for the extra
 keywords, and of the rigid-wall / rigid-body coupling and the contact friction work
 
 - ``/RWALL/CYL``, ``SPHER``, ``PARAL`` (deck of ``verif/crash/extras/rwall``), ``/PLOAD``,
@@ -19,10 +19,10 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.from_radioss import model_from_radioss
-from fextorch.explicit.model import CrashModel
-from fextorch.explicit.solver import CrashSolver
-from fextorch.radioss import RadiossWarning
+from crashproof.explicit.from_radioss import model_from_radioss
+from crashproof.explicit.model import CrashModel
+from crashproof.explicit.solver import CrashSolver
+from crashproof.radioss import RadiossWarning
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,7 +37,7 @@ def build(path, **kw):
 
 
 def test_rwall_shapes_mapped():
-    from fextorch.explicit.rwall_shapes import (RigidWallCylinder, RigidWallParallelogram,
+    from crashproof.explicit.rwall_shapes import (RigidWallCylinder, RigidWallParallelogram,
                                                 RigidWallSphere)
     st = os.path.join(ROOT, 'verif', 'crash', 'extras', 'rwall', 'deck', 'RWSHAPES_0000.rad')
     m = build(st)
@@ -47,8 +47,8 @@ def test_rwall_shapes_mapped():
 
 
 def test_pload_grnod_surf_submodel(tmp_path):
-    from fextorch.explicit.admas import grnod_indices
-    from fextorch.explicit.pressure import Pressure
+    from crashproof.explicit.admas import grnod_indices
+    from crashproof.explicit.pressure import Pressure
     extra = ['/SURF/PART/50', 'plate', i10(1),
              '/GRNOD/SURF/60', 'plate nodes', i10(50),
              '/GRNOD/GRNOD/61', 'plate nodes but clamped', i10(60) + i10(-1),
@@ -81,7 +81,7 @@ def _contact_deck(tmp_path, case):
 
 
 def test_type11_edge_lines(tmp_path):
-    from fextorch.explicit.contact_extra import Type11
+    from crashproof.explicit.contact_extra import Type11
     m = build(_contact_deck(tmp_path, 'int11_edge'))
     ct = m.radioss.interfaces[1]
     assert isinstance(ct, Type11) and m.radioss.inter_type[1] == 'TYPE11'
@@ -93,7 +93,7 @@ def test_type11_edge_lines(tmp_path):
 
 
 def test_type24_nodes(tmp_path):
-    from fextorch.explicit.contact_extra import Type24
+    from crashproof.explicit.contact_extra import Type24
     m = build(_contact_deck(tmp_path, 'int24_block'))
     ct = m.radioss.interfaces[1]
     assert isinstance(ct, Type24) and ct.mode == 'nodes'
@@ -112,8 +112,8 @@ def test_truss_lines_reported(tmp_path):
 
 
 def test_beam_block_and_line_part(tmp_path):
-    from fextorch.explicit.beam import Beam
-    from fextorch.explicit.contact_extra import Type11
+    from crashproof.explicit.beam import Beam
+    from crashproof.explicit.contact_extra import Type11
     X = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (1, -1, 0.05), (1, 1, 0.05)]
     L = ['/BEGIN', 'BEAMS', '      2026         0', ' ' * 18 + 'kg' + ' ' * 19 + 'm' + ' ' * 19 + 's',
          ' ' * 18 + 'kg' + ' ' * 19 + 'm' + ' ' * 19 + 's', '/NODE']
@@ -163,8 +163,8 @@ class _Masses:
 
 @pytest.mark.parametrize('predictor', [True, False])
 def test_wall_on_rigid_master(predictor):
-    from fextorch.explicit.rigid import RigidBody, RigidPredictor
-    from fextorch.explicit.rwall import RigidWallPlane
+    from crashproof.explicit.rigid import RigidBody, RigidPredictor
+    from crashproof.explicit.rwall import RigidWallPlane
     # body: master 0 (no nodal mass) at the centre of slaves 1, 2 (1 kg each); wall node 3
     X = np.array([[0., 0., 0.], [0., 1., 0.], [0., -1., 0.], [-1e-5, 0., 0.]])
     rb = RigidBody(0, [1, 2], icog=1)
@@ -190,13 +190,13 @@ def test_wall_on_rigid_master(predictor):
 
 
 def test_type25_friction_work():
-    from fextorch.explicit.contact import Surface, Type25
+    from crashproof.explicit.contact import Surface, Type25
     # a node pressed on a plate and dragged: friction work = mu F_n * sliding distance
     X = np.array([[-1., -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [0., 0., 0.004]])
     plate = Surface(np.array([[0, 1, 2, 3]]), thick=0.01, kseg=2e9)
     pt = Surface(np.array([[4, 4, 4, 4]]), thick=0.01, kseg=2e9)
     ct = Type25(pt, plate, fric=0.3)
-    from fextorch.explicit.model import Load, Prescribed
+    from crashproof.explicit.model import Load, Prescribed
     m = CrashModel(X0=X, blocks=[_Masses([1., 1., 1., 1., 1.], 1e-5)], contacts=[ct],
                    prescribed=[Prescribed(np.arange(4), (0, 1, 2))],
                    loads=[Load(np.array([4]), 2, -100.), Load(np.array([4]), 0, 100.)], T=2e-3)
@@ -209,7 +209,7 @@ def test_type25_friction_work():
 
 
 def test_sh_orth_hill(tmp_path):
-    from fextorch.explicit.anisotropic import AnisotropicPlaneStress
+    from crashproof.explicit.anisotropic import AnisotropicPlaneStress
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'anisotropic'))
     import se_aniso
     c = se_aniso.CASES['h32_uni45_s24']
@@ -226,7 +226,7 @@ def test_sh_orth_hill(tmp_path):
 
 @pytest.mark.parametrize('case', ['h28_phi30', 'f70_i1'])
 def test_foam_honeycomb(tmp_path, case):
-    from fextorch.explicit.foam import Hex8RAxes, Honeycomb, TabulatedFoam
+    from crashproof.explicit.foam import Hex8RAxes, Honeycomb, TabulatedFoam
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'foam'))
     import se_foam
     law, k, kind, prog, T = se_foam.CASES[case]

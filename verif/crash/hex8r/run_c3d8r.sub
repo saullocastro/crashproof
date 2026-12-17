@@ -2,7 +2,7 @@
 # Hex8R verification: Abaqus/Explicit C3D8R cases of verif/crash/hex8r/abaqus_c3d8r.py, 1 core (5 tokens)
 #   qsub -v RUNDIR=$HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r/abaqus \
 #        -o $HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/hex8r/abaqus/ \
-#        ~/repos/fextorch/verif/crash/hex8r/run_c3d8r.sub
+#        ~/repos/crashproof/verif/crash/hex8r/run_c3d8r.sub
 #PBS -N hex8r_abq
 #PBS -q guest
 #PBS -l nodes=1:ppn=1,mem=4gb,walltime=01:00:00

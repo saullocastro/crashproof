@@ -1,8 +1,8 @@
-"""TYPE11 and TYPE24 contact: fextorch against OpenRadioss, time history by time history.
+"""TYPE11 and TYPE24 contact: crashproof against OpenRadioss, time history by time history.
 
 Our decks (kg, m, s), each run with the OpenRadioss wrappers of notes/crash_solver_design.md and
-rebuilt as a :class:`fextorch.explicit.model.CrashModel` with the interfaces of
-:mod:`fextorch.explicit.contact_extra` (the builder of :mod:`fextorch.explicit.from_radioss`
+rebuilt as a :class:`crashproof.explicit.model.CrashModel` with the interfaces of
+:mod:`crashproof.explicit.contact_extra` (the builder of :mod:`crashproof.explicit.from_radioss`
 does not map them):
 
 - ``int11_cross``: /INTER/TYPE11 between two truss lines (/LINE/PART): a fixed line A along x
@@ -23,7 +23,7 @@ does not map them):
   "INFINITE DOMAIN DETECTED (I24BUCE)"; each surface alone runs.)
 - ``int24_edge``: /INTER/TYPE24 self-contact with Iedge 1 of the two crossing plates of
   ``int11_edge`` (Fric 0.25): edge-to-edge contact only. The latest-20260615 engine finds no
-  contact at all (the falling plate passes through the fixed one), whereas fextorch applies
+  contact at all (the falling plate passes through the fixed one), whereas crashproof applies
   the edge-to-edge contact of TYPE25: this case documents the difference, it does not verify.
 
 Results (2026-12-03, largest |OR - FX| / max|OR|): int11_cross node displacement 1.3e-3,
@@ -31,7 +31,7 @@ velocity 5e-3, KE 2e-4, normal / tangential impulse 2.7e-3 / 3.3e-3, elastic / f
 energy 7e-4 / 5.6e-3; int11_edge 4e-4, 3.4e-3, 8e-5, 1.7e-3 / 2.2e-3, 2.9e-4 / 3.6e-3 (with
 the nodal rotary inertia of the shells, ``m A / 12``, in the rigid plate); int24_block 5e-4,
 1.4e-3, 6e-4, 6e-4 / 7e-4, elastic 2.5e-4, total contact energy 4.3e-3; the TYPE24 friction
-energy differs by 25 %: fextorch books the dissipation of the Coulomb return, OpenRadioss the
+energy differs by 25 %: crashproof books the dissipation of the Coulomb return, OpenRadioss the
 friction work.
 
 Compared histories: displacement and velocity of a node of the moving body, kinetic energy,
@@ -61,12 +61,12 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'contact'))
 from or_contact_compare import (EDGE, PointMasses, compare, edge_nodes, f20, i10,  # noqa: E402
                                 run_fex, run_or)
-from fextorch.explicit.contact import Surface  # noqa: E402
-from fextorch.explicit.contact_extra import (Lines, Type11, Type24,  # noqa: E402
+from crashproof.explicit.contact import Surface  # noqa: E402
+from crashproof.explicit.contact_extra import (Lines, Type11, Type24,  # noqa: E402
                                              read_type11_card, read_type24_card)
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 class MassesIr(PointMasses):
     """Lumped masses and rotary inertias at nodes, no forces, a fixed element time step"""
@@ -291,7 +291,7 @@ def write_block_deck(path, name):
 
 
 def block_model(path, name):
-    from fextorch.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.from_radioss import model_from_radioss
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         model = model_from_radioss(os.path.join(path, f'{name}_0000.rad'),
@@ -335,7 +335,7 @@ def main():
             model, ct, node = block_model(path, name)
             label = 'corner'
         s, rec = run_fex(model, ct, node)
-        print(f'{case}: OpenRadioss dt {dt:.4e} s, fextorch increments {s.inc}')
+        print(f'{case}: OpenRadioss dt {dt:.4e} s, crashproof increments {s.inc}')
         # edge-to-edge forces of TYPE24 (as TYPE25) are booked half in /TH/INTER and the contact
         # energies; TYPE11 books them in full
         compare(case, head, data, rec, path, label, scale_if=0.5 if case == 'int24_edge' else 1.)

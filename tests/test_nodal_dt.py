@@ -1,4 +1,4 @@
-r"""Nodal time step of OpenRadioss with contact interfaces (:mod:`fextorch.explicit.nodal_dt`)
+r"""Nodal time step of OpenRadioss with contact interfaces (:mod:`crashproof.explicit.nodal_dt`)
 
 Reference: the OpenRadioss runs of ``verif/crash/nodal_dt`` (decks, ``TIME STEP`` of the T01
 file at t = 0, cycle-0 line of the engine listing and the starter's nodal estimates in
@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.from_radioss import model_from_radioss
-from fextorch.explicit.solver import CrashSolver
+from crashproof.explicit.from_radioss import model_from_radioss
+from crashproof.explicit.solver import CrashSolver
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNS = os.path.join(ROOT, 'verif', 'crash', 'nodal_dt', 'runs')
@@ -145,7 +145,7 @@ def test_interface_stiffness_enters_and_is_recomputed():
 
 def test_fused_qeph_block_gives_the_same_time_step():
     r"""The compiled QEPH block is a :class:`ShellQEPH`: same nodal time step"""
-    fs = pytest.importorskip('fextorch.explicit.fused_shell')
+    fs = pytest.importorskip('crashproof.explicit.fused_shell')
     m0, m1 = _model('qeph_uniform'), _model('qeph_uniform')
     try:
         fs.fuse_model(m1)

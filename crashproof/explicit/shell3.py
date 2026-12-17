@@ -1,0 +1,585 @@
+r"""
+Three-node C0 shell (:mod:`crashproof.explicit.shell3`)
+=====================================================
+
+:class:`Shell3` is an element block of the general explicit solver
+(:class:`crashproof.explicit.solver.CrashSolver`): three-node flat shells with one in-plane
+integration point (constant membrane strain, constant curvature, constant transverse shear),
+``N`` points through the thickness, corotational kinematics and rotations at the nodes: the C0
+triangle of the OpenRadioss ``/SH3N`` elements with ``Ish3n = 1`` and ``Ish3n = 2`` (the
+default). The materials of its points are those of :mod:`crashproof.explicit.plane_stress`.
+Vectorised over the elements in torch (``float64``, CPU or CUDA).
+
+Units are those of the model (e.g. kg, mm, ms with forces in kN and stresses in GPa).
+"""
+import math
+
+
+import numpy as np
+import torch
+
+from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
+from .shell4 import _accepts, section_points
+
+__all__ = ['Shell3', 'ElasticPlaneStress']
+
+# local edges (i, j) and the opposite node k
+_EDGES = ((0, 1, 2), (1, 2, 0), (2, 0, 1))
+
+
+class Shell3:
+    r"""Block of three-node C0 shells
+
+    Parameters
+    ----------
+    conn : (ne, 3) int array
+        Connectivity (0-based node indices), counter-clockwise about the normal.
+    t : float or (ne,) array
+        Initial thickness.
+    material : object
+        Material of the points through the thickness with the interface of
+        :mod:`crashproof.explicit.plane_stress` (``E``, ``nu``, ``rho``, ``nsv``, ``sv0``,
+        ``update(deps, sig_old, sv, dt, epsd)`` returning ``(sig, sv, dener, de33)``, optional
+        ``delete_flag(sv)``); the element strain rate of
+        :func:`~crashproof.explicit.plane_stress.shell_equivalent_strain_rate` is passed as
+        ``epsd``, and `\sqrt{A}` as ``charlen`` when ``update`` accepts it (the time-step length
+        `L_c` of :meth:`char_length` when the material has ``charlen_source = 'timestep'``, as
+        :class:`~crashproof.explicit.failure.FailureMaterial`). A layered section
+        (:class:`~crashproof.explicit.composite.LayeredSection`) also gives the points through the
+        thickness (``N``, ``zeta``, ``wN``, ``wM``), the ply axes from ``bind(R0)`` and the
+        transverse shear stiffness ``Gts``.
+    N : int
+        Number of points through the thickness (1 to 10), see
+        :func:`crashproof.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered section
+        (``material.N``).
+    ish3n : int
+        Formulation flag of the OpenRadioss ``/PROP/SHELL`` reproduced: 1 (standard C0
+        triangle) or 2 (C0 triangle with the correction for large in-plane rotations, the
+        OpenRadioss default). Default 2. ``Ish3n = 30, 31`` (DKT18, DKT-S3) are not implemented.
+    shear_factor : float
+        Transverse shear factor, default 5/6.
+    ithick : bool
+        Update the thickness from the thickness strain of the points (``Ithick = 1``).
+        Default ``False`` (constant thickness).
+    lumping : str
+        Distribution of the element mass to the nodes: ``'angle'`` (default, in proportion to
+        the interior angles, as OpenRadioss) or ``'equal'`` (one third each).
+    wave_speed : float, optional
+        Wave speed `c` of the element time step. Default `\sqrt{E/\rho}`, the value OpenRadioss
+        uses for ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` (element time step printed by its
+        starter).
+
+    Attributes
+    ----------
+    eint, ehg : (ne,) tensors
+        Cumulative internal energy (membrane, bending, transverse shear) and hourglass energy
+        (always zero: the element has no hourglass modes).
+    sig : (ne, N, 3) tensor
+        Stresses ``[11, 22, 12]`` at the points, element axes.
+    sv : (ne, N, nsv) tensor
+        State variables of the material.
+    tau : (ne, 2) tensor
+        Transverse shear stresses ``[13, 23]`` (constant through the thickness).
+    Nres, Mres, Qres : (ne, 3), (ne, 3), (ne, 2) tensors
+        Membrane forces, moments and transverse shear forces per unit length, element axes.
+    thk : (ne,) tensor
+        Current thickness.
+    active : (ne,) bool tensor
+        Elements not eroded.
+    off : (ne,) tensor
+        Element factor of the progressive erosion (1 intact, 0 deleted).
+    edis : (ne,) tensor
+        Cumulative energy dissipated by the material.
+
+    Notes
+    -----
+    **Frame and kinematics.** At every increment the element axes are built on the current
+    nodal positions: `\boldsymbol{e}_1` along the side 1-2, `\boldsymbol{n} \propto
+    \boldsymbol{x}_{21} \times \boldsymbol{x}_{31}`, `\boldsymbol{e}_2 = \boldsymbol{n} \times
+    \boldsymbol{e}_1` (the frame of the OpenRadioss C0 triangle; Radioss Theory Manual, Local
+    Reference Frame); the stresses are stored in these axes, which turn with the element
+    (corotational formulation of Belytschko, Lin and Tsay, 1984, restricted to a flat
+    element). With the local coordinates `x_I`, `y_I`, the area
+    `A = \tfrac12 (x_{21} y_{31} - x_{31} y_{21})` and the linear shape functions, the
+    derivatives are constant,
+
+    .. math::
+        \boldsymbol{b}_x = \frac{1}{2A}(y_{23}, y_{31}, y_{12}), \qquad
+        \boldsymbol{b}_y = \frac{1}{2A}(x_{32}, x_{13}, x_{21}),
+
+    and the velocity strains and curvature rates are those of :class:`~.shell4.Shell4` with
+    these `\boldsymbol{b}` (constant strain triangle for the membrane, constant curvature from
+    the linear rotation field for the bending):
+
+    .. math::
+        \dot\varepsilon_{xx} = \boldsymbol{b}_x \cdot \boldsymbol{v}_x, \quad
+        \dot\varepsilon_{yy} = \boldsymbol{b}_y \cdot \boldsymbol{v}_y, \quad
+        \dot\gamma_{xy} = \boldsymbol{b}_y \cdot \boldsymbol{v}_x
+                        + \boldsymbol{b}_x \cdot \boldsymbol{v}_y,
+
+        \dot\kappa_{xx} = \boldsymbol{b}_x \cdot \boldsymbol{\omega}_y, \quad
+        \dot\kappa_{yy} = -\boldsymbol{b}_y \cdot \boldsymbol{\omega}_x, \quad
+        \dot\kappa_{xy} = \boldsymbol{b}_y \cdot \boldsymbol{\omega}_y
+                        - \boldsymbol{b}_x \cdot \boldsymbol{\omega}_x.
+
+    **Transverse shear.** With `\boldsymbol\beta_I = (\omega_{yI}, -\omega_{xI})` the
+    rotation part of the shear strain, the deflection is enriched along each side `IJ` by the
+    linked interpolation of Tessler and Hughes (1985),
+    `w = \sum_I N_I w_I + \sum_{IJ} N_I N_J\, \tfrac12 \boldsymbol{x}_{JI} \cdot
+    (\boldsymbol\beta_J - \boldsymbol\beta_I)`, which makes the tangential shear constant
+    along every side; the shear strain rate of the element is the mean over the element of
+    `\nabla w + \boldsymbol\beta`,
+
+    .. math::
+        \dot{\boldsymbol\gamma} = \sum_I \boldsymbol{b}_I \dot w_I + \bar{\boldsymbol\beta}
+        - \frac{1}{6} \sum_{(IJK)} \boldsymbol{b}_K\, \boldsymbol{x}_{JI} \cdot
+        (\boldsymbol\beta_J - \boldsymbol\beta_I),
+
+    `\bar{\boldsymbol\beta}` the mean of the nodal values and `(IJK)` the sides with their
+    opposite node (`\int N_I N_J\, dA / A = 1/12` and `\nabla (N_I N_J)` has the mean
+    `-\boldsymbol{b}_K/3`). This is the transverse shear of the OpenRadioss C0 triangle
+    (identified by comparing the two expressions on random triangles; checked against its runs
+    in ``verif/crash/shell3``). It removes the shear locking of the plain mean,
+    `\nabla w + \bar{\boldsymbol\beta}`, for a constant curvature but not the stiffness of
+    the constant-curvature bending itself (see Limits).
+
+    **Second-order terms of the membrane strain.** As the axes and the gradients are those of
+    the end of the increment, a rigid rotation `\theta` in the increment gives a spurious
+    strain `\theta^2/2`. With `H_{k\alpha} = \Delta t\, \partial v_k / \partial x_\alpha` the
+    increments are corrected as in OpenRadioss (read from its source): for ``ish3n = 1`` by
+    the out-of-plane terms of the incremental Almansi strain,
+    `\Delta\varepsilon_{\alpha\beta} \mathrel{-}= \tfrac12 H_{z\alpha} H_{z\beta}`
+    (engineering shear: twice); for ``ish3n = 2`` in addition by
+    `\Delta\varepsilon_{xx} \mathrel{-}= \tfrac12 H_{yx}^2`,
+    `\Delta\varepsilon_{yy} \mathrel{-}= \tfrac12 H_{xy}^2`,
+    `\Delta\gamma_{xy} \mathrel{-}= \tfrac12 (H_{xx} H_{xy} + H_{yy} H_{yx})`, which
+    removes the spurious strain of an in-plane (drilling) rotation to second order.
+
+    **Through the thickness, internal forces, energy.** As in :class:`~.shell4.Shell4`: points
+    of :func:`~.shell4.thickness_rule` with the increments `\Delta\varepsilon + \zeta_k t
+    \Delta\kappa`, resultants `N = t \sum w^N_k \sigma_k`, `M = t^2 \sum w^M_k \sigma_k`,
+    elastic transverse shear `\tau \mathrel{+}= k G \Delta\gamma` (`k \boldsymbol{G}_{ts}
+    \Delta\gamma` and the points of a layered section, as in :class:`~.shell4.Shell4`),
+    `Q = t \tau`; nodal forces
+    and moments `A\, \boldsymbol{B}^T (N, M, Q)`, the transpose of the strain-rate operators
+    above (no drilling moment), and the internal energy integrated with the mean of the
+    resultants at the start and the end of the increment.
+
+    **Masses** (:meth:`masses`): element mass `\rho t A_0`, given to the nodes in proportion
+    to the interior angles `\alpha_I / \pi` (``lumping = 'angle'``, OpenRadioss convention read
+    from its starter source) or equally; rotary inertia of the element
+    `\rho t A_0 (2 A_0 / 9 + t^2 / 12)`, distributed in the same proportions, isotropic
+    (the value OpenRadioss takes for compatibility with its four-node shells).
+
+    **Time step** (:meth:`stable_dt`): `\Delta t_e = (L_c / c) \min(1, r_{eq}/r_e)` with the
+    smallest height of the triangle `L_c = 2 A / \max(l_{12}, l_{23}, l_{31})` (Radioss Theory
+    Manual, Stability Time Step; the length of the OpenRadioss C0 triangle, ``Ish3n`` 1 and 2)
+    and the wave speed `c` of the material (``wave_speed``). `L_c / c` alone is not stable for
+    slender triangles: with the mass given to the nodes in proportion to the angles, the
+    nodes at the acute corners get little mass and rotary inertia, and the transverse shear
+    couples their rotations with a stiffness that grows with the aspect ratio. The highest
+    natural frequency of a free mesh of triangles of aspect ratio 5, 10, 20 is `2.5, 4.1, 7.4`
+    times `c / L_c` (`2` is the stability limit of the central differences; OpenRadioss
+    diverges on such meshes at its default factor 0.9 as this block did, ``tests/test_shell3.py``).
+    The factor uses `r_e = \omega_e L_c / (2c)`, `\omega_e` the highest natural frequency of
+    the element alone (:meth:`frequency_ratio`; by the element eigenvalue theorem the highest
+    frequency of the mesh does not exceed the largest `\omega_e`), and its value `r_{eq} = 1.27`
+    for the equilateral triangle (`\nu = 0.3`): every element gets at most the time step that
+    `L_c / c` gives an equilateral triangle of the same highest frequency. For the usual shapes
+    (`r_e` 1.08 to 1.27: right, obtuse, equilateral) the time step is that of OpenRadioss; for
+    slender ones it is reduced (by 0.48 for the triangles of aspect ratio 10 above), and the
+    mesh is stable at the factor 0.9 (highest frequency of the strips above 0.77 to 0.80 times
+    `2 / \min \Delta t_e` with `r_{eq}` = 1, so at most 1.02 with 1.27).
+
+    **Erosion.** As :class:`~.shell4.Shell4` (OpenRadioss drives the points of its 3- and
+    4-node shells through the same material routine): element factor 0.8 at the first failed
+    point, times 0.8 at every following increment, the element deleted once the factor is
+    below 0.1.
+
+    Limits: the curvature is constant in each element, so the triangle is stiff in bending on
+    coarse meshes and its results depend on the pattern of the diagonals: centre deflection of
+    a clamped square plate (a/t = 50) under uniform load 0.095, 0.854 and 0.985 of the
+    Kirchhoff value on 4 x 4, 8 x 8 and 16 x 16 squares cut into triangles (4-node shell on
+    8 x 8: 1.017; OpenRadioss gives the same as this block on the 4 x 4 plate), tip deflection
+    of a cantilever strip 0.966 of beam theory on 5 x 1 squares (``tests/test_shell3.py``).
+    No drilling stiffness (``Idrill = 0``), no offset; small-strain options of OpenRadioss
+    (``Ismstr = 1, 3, 11``) not reproduced; ``Ish3n = 30, 31`` not implemented.
+
+    References
+    ----------
+    - Belytschko, T., Lin, J. I. and Tsay, C.-S., Explicit algorithms for the nonlinear dynamics
+      of shells, Computer Methods in Applied Mechanics and Engineering, 42(2), 225-251, 1984.
+      https://doi.org/10.1016/0045-7825(84)90026-4
+    - Tessler, A. and Hughes, T. J. R., A three-node Mindlin plate element with improved
+      transverse shear, Computer Methods in Applied Mechanics and Engineering, 50(1), 71-101,
+      1985. https://doi.org/10.1016/0045-7825(85)90114-8
+    - Altair Engineering, Radioss Theory Manual and Reference Guide (/PROP/TYPE1 (SHELL)),
+      release 2026, https://help.altair.com/hwsolvers/rad/ (sections cited above).
+    """
+
+    def __init__(self, conn, t, material, N=5, ish3n=2, shear_factor=5. / 6., ithick=False,
+                 lumping='angle', wave_speed=None):
+        self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 3)
+        self.ne = len(self.conn)
+        self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
+        self.material = material
+        # a layered section fixes the points through the thickness
+        self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
+        if ish3n not in (1, 2):
+            raise ValueError('ish3n must be 1 or 2 (DKT18/DKT-S3 not implemented)')
+        self.ish3n = int(ish3n)
+        self.kshear = float(shear_factor)
+        self.ithick = bool(ithick)
+        if lumping not in ('angle', 'equal'):
+            raise ValueError(lumping)
+        self.lumping = lumping
+        self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
+        self._pass_epsd = _accepts(material.update, 'epsd')
+        self._pass_charlen = _accepts(material.update, 'charlen')
+
+    # -----------------------------------------------------------------------------------------
+    def setup(self, solver):
+        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        dev, dt = solver.dev, solver.dtype
+        self.dev, self.dtype, self.nn = dev, dt, solver.nn
+        ne, N = self.ne, self.N
+        self.c = torch.as_tensor(self.conn, device=dev)
+        z, wN, wM = section_points(self.material, N)
+        self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
+        self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
+        self.wM = torch.as_tensor(wM, dtype=dt, device=dev)
+        self.thk = torch.as_tensor(self.t0, dtype=dt, device=dev)
+        self.sig = torch.zeros(ne, N, 3, dtype=dt, device=dev)
+        nsv = int(getattr(self.material, 'nsv', 0))
+        if hasattr(self.material, 'sv0'):
+            sv = torch.as_tensor(self.material.sv0(ne * N), dtype=dt).to(dev).reshape(ne, N, nsv)
+        else:
+            sv = torch.zeros(ne, N, nsv, dtype=dt, device=dev)
+        self.sv = sv.clone()
+        self.off = torch.ones(ne, dtype=dt, device=dev)
+        self.tau = torch.zeros(ne, 2, dtype=dt, device=dev)
+        self.Nres = torch.zeros(ne, 3, dtype=dt, device=dev)
+        self.Mres = torch.zeros(ne, 3, dtype=dt, device=dev)
+        self.Qres = torch.zeros(ne, 2, dtype=dt, device=dev)
+        self.eint = torch.zeros(ne, dtype=dt, device=dev)
+        self.ehg = torch.zeros(ne, dtype=dt, device=dev)
+        self.edis = torch.zeros(ne, dtype=dt, device=dev)
+        self.active = torch.ones(ne, dtype=torch.bool, device=dev)
+        self.X0 = solver.X0
+        g0 = self.geometry(solver.X0[self.c])
+        self.A0 = g0[5]
+        if hasattr(self.material, 'bind'):
+            # ply axes fixed in the corotational frame of the initial geometry
+            self.material.bind(g0[0])
+
+    # -----------------------------------------------------------------------------------------
+    @staticmethod
+    def geometry(xe):
+        r"""Element axes, local nodal coordinates, shape function derivatives and area
+
+        Parameters
+        ----------
+        xe : (ne, 3, 3) tensor
+            Nodal positions.
+
+        Returns
+        -------
+        R : (ne, 3, 3) tensor
+            Rows `\boldsymbol{e}_1`, `\boldsymbol{e}_2`, `\boldsymbol{n}`: local = ``R @`` global.
+        bx, by : (ne, 3) tensors
+            Derivatives of the shape functions (see the Notes of :class:`Shell3`).
+        xl, yl : (ne, 3) tensors
+            Local coordinates of the nodes (node 1 at the origin, node 2 on the `x` axis).
+        A : (ne,) tensor
+            Area.
+        """
+        x21 = xe[:, 1] - xe[:, 0]
+        x31 = xe[:, 2] - xe[:, 0]
+        e1 = x21 / x21.norm(dim=1, keepdim=True).clamp_min(1e-300)
+        n3 = torch.cross(x21, x31, dim=1)
+        nn = n3.norm(dim=1)
+        n = n3 / nn.clamp_min(1e-300)[:, None]
+        e2 = torch.cross(n, e1, dim=1)
+        R = torch.stack((e1, e2, n), 1)
+        loc = torch.einsum('eij,eaj->eai', R, xe - xe[:, :1])
+        xl, yl = loc[..., 0], loc[..., 1]
+        A = 0.5 * nn
+        i2A = (0.5 / A)[:, None]
+        bx = torch.stack((yl[:, 1] - yl[:, 2], yl[:, 2] - yl[:, 0], yl[:, 0] - yl[:, 1]), 1) * i2A
+        by = torch.stack((xl[:, 2] - xl[:, 1], xl[:, 0] - xl[:, 2], xl[:, 1] - xl[:, 0]), 1) * i2A
+        return R, bx, by, xl, yl, A
+
+    @staticmethod
+    def shear_operator(bx, by, xl, yl):
+        r"""Rotation part of the transverse shear strain rates
+
+        Parameters
+        ----------
+        bx, by, xl, yl : (ne, 3) tensors
+            From :meth:`geometry`.
+
+        Returns
+        -------
+        cxx, cxy, cyx, cyy : (ne, 3) tensors
+            `\dot\gamma_{xz} = \boldsymbol{b}_x \cdot \boldsymbol{v}_z + \boldsymbol{c}_{xx}
+            \cdot \boldsymbol\omega_x + \boldsymbol{c}_{xy} \cdot \boldsymbol\omega_y`,
+            `\dot\gamma_{yz} = \boldsymbol{b}_y \cdot \boldsymbol{v}_z + \boldsymbol{c}_{yx}
+            \cdot \boldsymbol\omega_x + \boldsymbol{c}_{yy} \cdot \boldsymbol\omega_y`; see the
+            Notes of :class:`Shell3`.
+        """
+        third = torch.full_like(bx, 1. / 3.)
+        cxx, cxy = torch.zeros_like(bx), third.clone()
+        cyx, cyy = -third, torch.zeros_like(bx)
+        # side (I, J), opposite node K: -b_K/6 * [x_JI (wy_J - wy_I) - y_JI (wx_J - wx_I)]
+        for i, j, k in _EDGES:
+            dx = (xl[:, j] - xl[:, i]) / 6.
+            dy = (yl[:, j] - yl[:, i]) / 6.
+            for cr, cs, b in ((cxx, cxy, bx), (cyx, cyy, by)):
+                bk = b[:, k]
+                cs[:, j] -= bk * dx
+                cs[:, i] += bk * dx
+                cr[:, j] += bk * dy
+                cr[:, i] -= bk * dy
+        return cxx, cxy, cyx, cyy
+
+    # -----------------------------------------------------------------------------------------
+    def _node_fractions(self, xe):
+        r"""Fractions of the element mass given to the nodes (``lumping``)"""
+        if self.lumping == 'equal':
+            return torch.full((self.ne, 3), 1. / 3., dtype=self.dtype, device=self.dev)
+        ang = []
+        for i, j, k in _EDGES:   # interior angle at node i between the sides to j and k
+            a = xe[:, j] - xe[:, i]
+            b = xe[:, k] - xe[:, i]
+            cs = (a * b).sum(1) / (a.norm(dim=1) * b.norm(dim=1))
+            ang.append(torch.acos(cs.clamp(-1., 1.)))
+        return torch.stack(ang, 1) / math.pi
+
+    def masses(self, scale):
+        r"""Lumped masses and rotary inertias of the nodes
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (conventional mass scaling; 1 = none).
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Contributions of the block to the nodal masses and isotropic rotary inertias; see the
+            Notes of :class:`Shell3`.
+        """
+        t = self.thk
+        me = self.material.rho * t * self.A0 * scale
+        Ie = me * (2. * self.A0 / 9. + t * t / 12.)
+        p = self._node_fractions(self.X0[self.c])
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        Ir = torch.zeros_like(m)
+        m.index_add_(0, self.c.flatten(), (me[:, None] * p).flatten())
+        Ir.index_add_(0, self.c.flatten(), (Ie[:, None] * p).flatten())
+        return m, Ir
+
+    def char_length(self, xe=None):
+        r"""Characteristic length `L_c = 2A / l_{max}` of each element (initial geometry by
+        default): the smallest height, the length of the OpenRadioss C0 triangle"""
+        if xe is None:
+            xe = self.X0[self.c]
+        A = self.geometry(xe)[5]
+        lmax = torch.stack([(xe[:, j] - xe[:, i]).norm(dim=1) for i, j, _ in _EDGES], 1).max(1).values
+        return 2. * A / lmax
+
+    def frequency_ratio(self, xe=None):
+        r"""Highest natural frequency of each free element relative to `2 c / L_c`
+
+        Parameters
+        ----------
+        xe : (ne, 3, 3) tensor, optional
+            Nodal positions; default the initial geometry.
+
+        Returns
+        -------
+        (ne,) tensor
+            `r_e = \omega_e L_c / (2 c)`, with `\omega_e` the highest natural frequency of the
+            element alone (its stiffness at zero stress, its own lumped masses and rotary
+            inertias of :meth:`masses`), for an isotropic material of Poisson ratio
+            ``material.nu`` (0.3 when absent) and wave speed `c = \sqrt{E/\rho}`; independent
+            of `E`, `\rho` and the size. The time step `L_c / c` is stable for the element alone
+            when `r_e \le 1`.
+
+        Notes
+        -----
+        In element axes, with the operators of the Notes of :class:`Shell3`, the stiffness is
+        `K = A [B_m^T t D B_m + B_b^T (t^3/12) D B_b + B_s^T k G t B_s]`, `D` the plane-stress
+        elasticity matrix, on the dofs `(u, v)` (membrane) and `(w, \omega_x, \omega_y)`
+        (bending and transverse shear; the drilling rotation has no stiffness), and the mass is
+        diagonal. `\omega_e^2` is the largest eigenvalue of `M^{-1/2} K M^{-1/2}` (the two
+        blocks separately).
+        """
+        if xe is None:
+            xe = self.X0[self.c]
+        nu = float(getattr(self.material, 'nu', 0.3))
+        E, rho = 1., 1.
+        R, bx, by, xl, yl, A = self.geometry(xe)
+        cxx, cxy, cyx, cyy = self.shear_operator(bx, by, xl, yl)
+        t = torch.as_tensor(self.t0, dtype=xe.dtype, device=xe.device)
+        ne = xe.shape[0]
+        D = E / (1. - nu * nu) * torch.tensor([[1., nu, 0.], [nu, 1., 0.], [0., 0., 0.5 * (1. - nu)]],
+                                             dtype=xe.dtype, device=xe.device)
+        G = E / (2. * (1. + nu))
+        z = torch.zeros_like(bx)
+        # membrane, dofs (u1, u2, u3, v1, v2, v3)
+        Bm = torch.stack((torch.cat((bx, z), 1), torch.cat((z, by), 1), torch.cat((by, bx), 1)), 1)
+        Km = (A * t)[:, None, None] * Bm.transpose(1, 2) @ D @ Bm
+        # bending and shear, dofs (w1..w3, wx1..wx3, wy1..wy3)
+        Bb = torch.stack((torch.cat((z, z, bx), 1), torch.cat((z, -by, z), 1),
+                          torch.cat((z, -bx, by), 1)), 1)
+        Bs = torch.stack((torch.cat((bx, cxx, cxy), 1), torch.cat((by, cyx, cyy), 1)), 1)
+        Kb = (A * t ** 3 / 12.)[:, None, None] * Bb.transpose(1, 2) @ D @ Bb \
+            + (A * self.kshear * G * t)[:, None, None] * Bs.transpose(1, 2) @ Bs
+        p = self._node_fractions(xe)
+        me = rho * t * A
+        m = me[:, None] * p
+        Ir = (me * (2. * A / 9. + t * t / 12.))[:, None] * p
+        im = 1. / m.sqrt()
+        sm = torch.cat((im, im), 1)
+        sb = torch.cat((im, 1. / Ir.sqrt(), 1. / Ir.sqrt()), 1)
+        lm = torch.linalg.eigvalsh(sm[:, :, None] * Km * sm[:, None, :])[:, -1]
+        lb = torch.linalg.eigvalsh(sb[:, :, None] * Kb * sb[:, None, :])[:, -1]
+        w = torch.maximum(lm, lb).clamp_min(0.).sqrt()
+        L = self.char_length(xe)
+        return w * L / (2. * math.sqrt(E / rho))
+
+    def reference_ratio(self):
+        r"""Frequency ratio :meth:`frequency_ratio` of the equilateral triangle (same Poisson ratio,
+        thickness to side 1/10)"""
+        h = 0.5 * math.sqrt(3.)
+        xe = torch.tensor([[[0., 0., 0.], [1., 0., 0.], [0.5, h, 0.]]], dtype=self.dtype, device=self.dev)
+        t0 = self.t0
+        try:
+            self.t0 = np.array([0.1])
+            return float(self.frequency_ratio(xe)[0])
+        finally:
+            self.t0 = t0
+
+    def stable_dt(self):
+        r"""Element time steps on the initial geometry (before the safety factor)
+
+        `\Delta t_e = (L_c / c) \min(1, r_{eq} / r_e)`: the time step of the OpenRadioss C0
+        triangle `L_c / c` (smallest height `L_c` of :meth:`char_length`, wave speed `c`), reduced
+        for the elements whose highest natural frequency relative to `2 c / L_c`
+        (:meth:`frequency_ratio`, `r_e`) exceeds that of the equilateral triangle
+        (:meth:`reference_ratio`, `r_{eq}` = 1.27 for `\nu = 0.3`); see the Notes of
+        :class:`Shell3`.
+        """
+        f = (self.reference_ratio() / self.frequency_ratio()).clamp(max=1.)
+        return self.char_length() / self.wave_speed * f
+
+    # -----------------------------------------------------------------------------------------
+    def forces(self, s, dt):
+        r"""Internal forces and moments at the end of the increment
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Solver: reads ``X0``, ``u`` (time ``n + 1``), ``v`` and ``w`` (half step), adds to
+            ``fint`` and ``mint``.
+        dt : float
+            Increment.
+
+        Notes
+        -----
+        Updates the stresses, the resultants, the thickness and the energies of the block; see
+        the Notes of :class:`Shell3` for the formulation.
+        """
+        c = self.c
+        xe = (s.X0 + s.u)[c]
+        R, bx, by, xl, yl, A = self.geometry(xe)
+        cxx, cxy, cyx, cyy = self.shear_operator(bx, by, xl, yl)
+        vl = torch.einsum('eij,eaj->eai', R, s.v[c])
+        wl = torch.einsum('eij,eaj->eai', R, s.w[c])
+        vx, vy, vz = vl.unbind(2)
+        wx, wy = wl[..., 0], wl[..., 1]
+        hxx, hxy = (bx * vx).sum(1) * dt, (by * vx).sum(1) * dt
+        hyx, hyy = (bx * vy).sum(1) * dt, (by * vy).sum(1) * dt
+        hzx, hzy = (bx * vz).sum(1) * dt, (by * vz).sum(1) * dt
+        de = torch.stack((hxx - 0.5 * hzx * hzx, hyy - 0.5 * hzy * hzy,
+                          hxy + hyx - hzx * hzy), 1)
+        if self.ish3n == 2:
+            de = de - 0.5 * torch.stack((hyx * hyx, hxy * hxy, hxx * hxy + hyy * hyx), 1)
+        dk = torch.stack(((bx * wy).sum(1), -(by * wx).sum(1), (by * wy - bx * wx).sum(1)), 1) * dt
+        dg = torch.stack((hzx + ((cxx * wx + cxy * wy).sum(1)) * dt,
+                          hzy + ((cyx * wx + cyy * wy).sum(1)) * dt), 1)
+        # erosion (progressive removal, as Shell4)
+        off_old = self.off
+        off = torch.where(off_old < 0.1, torch.zeros_like(off_old),
+                          torch.where(off_old < 1., 0.8 * off_old, off_old))
+        self.active = self.active & (off > 0)
+        act = self.active
+        de = de * act[:, None]
+        dk = dk * act[:, None]
+        dg = dg * act[:, None]
+        # material at the points
+        t = self.thk
+        ne, N = self.ne, self.N
+        zt = self.zeta[None, :] * t[:, None]
+        deps = de[:, None, :] + zt[..., None] * dk[:, None, :]
+        kw = {}
+        if self._pass_epsd:
+            epsd = shell_equivalent_strain_rate(de, dk, t, dt)
+            kw['epsd'] = epsd[:, None].expand(ne, N).reshape(-1)
+        if self._pass_charlen:
+            if getattr(self.material, 'charlen_source', 'area') == 'timestep':
+                lmax = torch.stack([(xe[:, j] - xe[:, i]).norm(dim=1) for i, j, _ in _EDGES],
+                                   1).max(1).values
+                lc = 2. * A.abs() / lmax          # L_c of the time step (OpenRadioss ALDT)
+            else:
+                lc = A.abs().sqrt()
+            kw['charlen'] = lc[:, None].expand(ne, N).reshape(-1)
+        out = self.material.update(deps.reshape(ne * N, 3), self.sig.reshape(ne * N, 3),
+                                   self.sv.reshape(ne * N, -1), dt, **kw)
+        sig = out[0].reshape(ne, N, 3)
+        self.sv = out[1].reshape(ne, N, -1)
+        if self.ithick:
+            if len(out) > 3:
+                de33 = out[3].reshape(ne, N)
+            else:   # elastic part of plane stress plus incompressible plastic part
+                E, nu = self.material.E, self.material.nu
+                ds = (sig - self.sig)[..., :2].sum(2)
+                de33 = -deps[..., :2].sum(2) + (1. - 2. * nu) / E * ds
+            self.thk = t + t * (self.wN[None, :] * de33).sum(1) * act
+        self.edis = self.edis + t * A * (self.wN[None, :] * out[2].reshape(ne, N)).sum(1) * act
+        self.sig = sig
+        if hasattr(self.material, 'delete_flag'):
+            failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
+            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
+        self.off = off * act
+        Gts = getattr(self.material, 'Gts', None)
+        if Gts is not None:   # transverse shear stiffness of a layered section, element axes
+            self.tau = self.tau + self.kshear * torch.einsum('eij,ej->ei', Gts, dg)
+        else:
+            G = self.material.E / (2. * (1. + self.material.nu))
+            self.tau = self.tau + self.kshear * G * dg
+        Nn = t[:, None] * (self.wN[None, :, None] * sig).sum(1)
+        Mn = (t * t)[:, None] * (self.wM[None, :, None] * sig).sum(1)
+        Qn = t[:, None] * self.tau
+        sc = self.off[:, None]
+        Nn, Mn, Qn = Nn * sc, Mn * sc, Qn * sc
+        self.eint = self.eint + A * (0.5 * (self.Nres + Nn) * de).sum(1) \
+            + A * (0.5 * (self.Mres + Mn) * dk).sum(1) + A * (0.5 * (self.Qres + Qn) * dg).sum(1)
+        self.Nres, self.Mres, self.Qres = Nn, Mn, Qn
+        # nodal forces and moments (element axes): A B^T (N, M, Q)
+        Ac = A[:, None]
+        Nxx, Nyy, Nxy = Nn[:, 0:1], Nn[:, 1:2], Nn[:, 2:3]
+        Mxx, Myy, Mxy = Mn[:, 0:1], Mn[:, 1:2], Mn[:, 2:3]
+        Qx, Qy = Qn[:, 0:1], Qn[:, 1:2]
+        fx = Ac * (Nxx * bx + Nxy * by)
+        fy = Ac * (Nxy * bx + Nyy * by)
+        fz = Ac * (Qx * bx + Qy * by)
+        mx = Ac * (-Myy * by - Mxy * bx + Qx * cxx + Qy * cyx)
+        my = Ac * (Mxx * bx + Mxy * by + Qx * cxy + Qy * cyy)
+        fl = torch.stack((fx, fy, fz), 2) * act[:, None, None]
+        ml = torch.stack((mx, my, torch.zeros_like(mx)), 2) * act[:, None, None]
+        fg = torch.einsum('eji,eaj->eai', R, fl)
+        mg = torch.einsum('eji,eaj->eai', R, ml)
+        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
+        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))

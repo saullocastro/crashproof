@@ -4,7 +4,7 @@ A square tube (side ``b``, wall ``t``, length ``L``) of :class:`ShellQEPH` eleme
 J2 Johnson-Cook plasticity is clamped at ``z = 0`` and crushed at ``z = L`` by a prescribed
 velocity (smooth ramp to ``v``). The first peak of the crush force (reaction at the moving end)
 is compared between the perfect tube and tubes with the first linear buckling mode of
-:func:`fextorch.explicit.imperfection.linear_buckling_modes` (reference state: the prescribed
+:func:`crashproof.explicit.imperfection.linear_buckling_modes` (reference state: the prescribed
 motions of the model, i.e. a uniform shortening) scaled to a fraction of the thickness, and
 with a dimple trigger. Expected: the peak drops with the amplitude of the imperfection (thin-
 walled collapse is imperfection sensitive); no contact is needed up to the onset of the first
@@ -22,11 +22,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', '..'))
 
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude          # noqa: E402
-from fextorch.explicit.shell4 import ShellQEPH                                 # noqa: E402
-from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa
-from fextorch.explicit.solver import CrashSolver                               # noqa: E402
-from fextorch.explicit import imperfection as imp                              # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude          # noqa: E402
+from crashproof.explicit.shell4 import ShellQEPH                                 # noqa: E402
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa
+from crashproof.explicit.solver import CrashSolver                               # noqa: E402
+from crashproof.explicit import imperfection as imp                              # noqa: E402
 
 B, T_WALL, L = 40., 1.0, 120.
 E, NU, RHO = 210., 0.3, 7.8e-6           # GPa, kg/mm^3 (kg, mm, ms)

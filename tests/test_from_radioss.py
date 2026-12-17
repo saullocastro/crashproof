@@ -1,4 +1,4 @@
-r"""Tests of :mod:`fextorch.explicit.from_radioss` (model from an OpenRadioss deck) and of the
+r"""Tests of :mod:`crashproof.explicit.from_radioss` (model from an OpenRadioss deck) and of the
 time-history runner ``verif/crash/run_rad.py``
 
 - a deck written here with most supported keywords: the objects built (blocks, BCs with a skew,
@@ -20,10 +20,10 @@ import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.from_radioss import function_amplitude, model_from_radioss, solver_from_radioss
-from fextorch.explicit.model import CrashModel
-from fextorch.explicit.solver import CrashSolver
-from fextorch.radioss import RadiossWarning
+from crashproof.explicit.from_radioss import function_amplitude, model_from_radioss, solver_from_radioss
+from crashproof.explicit.model import CrashModel
+from crashproof.explicit.solver import CrashSolver
+from crashproof.radioss import RadiossWarning
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash'))
@@ -48,7 +48,7 @@ def write_deck(path, name='FEAT', extra_starter=(), extra_engine=(), shells=True
     The pad (part 2, one quadrilateral at ``z = zpad``, initial velocity ``vpad`` along z) is
     within the TYPE7 gap of the plate from the start and bounces off it; ``stfac`` is the
     stiffness factor of both interfaces, which with ``/DT/NODA/CST`` enter the nodal time step
-    (mass added per node, :class:`~fextorch.explicit.from_radioss.NodalContactMassScaling`).
+    (mass added per node, :class:`~crashproof.explicit.from_radioss.NodalContactMassScaling`).
     """
     X = {1: (0, 0, 0), 2: (10, 0, 0), 3: (20, 0, 0), 4: (0, 10, 0), 5: (10, 10, 0),
          6: (20, 10, 0), 7: (5, 5, zpad), 8: (15, 5, zpad), 9: (30, 5, 0), 10: (10, 8, zpad),
@@ -130,8 +130,8 @@ def build(path, **kw):
 
 
 def test_deck_objects(tmp_path):
-    from fextorch.explicit.shell4 import Shell4
-    from fextorch.explicit.contact import Type7, Type25
+    from crashproof.explicit.shell4 import Shell4
+    from crashproof.explicit.contact import Type7, Type25
     st = write_deck(str(tmp_path))
     m = build(st)
     info = m.radioss
@@ -309,7 +309,7 @@ class _Stub:
 
 @pytest.mark.parametrize('idel', [0, 1])
 def test_idel(idel):
-    from fextorch.explicit.contact import Surface, Type25
+    from crashproof.explicit.contact import Surface, Type25
     # plate A (2 segments, nodes 0-5) and a pad B (1 segment, nodes 6-9) moving onto segment 0
     X = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0], [1, 1, 0], [2, 1, 0],
                   [0.2, 0.2, 0.012], [0.8, 0.2, 0.012], [0.8, 0.8, 0.012], [0.2, 0.8, 0.012]], float)
@@ -353,8 +353,8 @@ def _against(st, csv_path, **kw):
 
 
 def test_sh_sandw_thickness_and_tshell(tmp_path):
-    from fextorch.explicit.composite import LayeredSection, TsaiWuCompSh
-    from fextorch.explicit.tshell import TShell8
+    from crashproof.explicit.composite import LayeredSection, TsaiWuCompSh
+    from crashproof.explicit.tshell import TShell8
     # /PROP/SH_SANDW, four /MAT/COMPSH layers of 0.25 with Thick 2: OpenRadioss scales the layers
     m = build(os.path.join(DATA, 'SANDWTHICK2_0000.rad'))
     b = m.blocks[0]
@@ -395,8 +395,8 @@ def test_sh_comp_law25():
 @pytest.mark.skipif(not os.path.exists(os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFTT01.csv')),
                     reason='failure runs not available')
 def test_fail_and_plas_tab():
-    from fextorch.explicit.failure import FailureMaterial, CockcroftLathamFailure, TabulatedFailure
-    from fextorch.explicit.tabulated import TabulatedJ2PlaneStress
+    from crashproof.explicit.failure import FailureMaterial, CockcroftLathamFailure, TabulatedFailure
+    from crashproof.explicit.tabulated import TabulatedJ2PlaneStress
     st = os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFT_0000.rad')
     m = build(st)
     b = m.blocks[0]
@@ -435,7 +435,7 @@ def test_noda_cst_contact_mass(tmp_path):
     r"""/DT/NODA/CST with contacts: the hook adds mass only at nodes of the interfaces, while the
     pad is in contact. On this deck OpenRadioss (``runs/fextorch_verif/from_radioss/feat3``)
     reports an added mass of 0.0402 at the start (elements) and 0.0617 after the impact, i.e.
-    0.0215 for the interfaces; fextorch 0.0426 (per element) and 0.0160."""
+    0.0215 for the interfaces; crashproof 0.0426 (per element) and 0.0160."""
     st = write_deck(str(tmp_path))
     m = build(st)
     hook = m.radioss.noda_mass

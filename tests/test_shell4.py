@@ -1,4 +1,4 @@
-"""Tests of the four-node shell block :class:`fextorch.explicit.shell4.Shell4`.
+"""Tests of the four-node shell block :class:`crashproof.explicit.shell4.Shell4`.
 
 Units kg, mm, ms (forces kN, stresses GPa, energies J); steel E = 210 GPa, nu = 0.3,
 rho = 7.85e-6 kg/mm^3. The comparisons with OpenRadioss are in ``verif/crash/shell4``; these
@@ -13,9 +13,9 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.shell4 import Shell4, ShellQEPH, ElasticPlaneStress, thickness_rule  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ShellQEPH, ElasticPlaneStress, thickness_rule  # noqa: E402
 
 E, NU, RHO = 210., 0.3, 7.85e-6
 SQ = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0.]])
@@ -305,13 +305,13 @@ def test_clamped_plate_uniform_load():
 
 def test_j2_johnson_cook_points_and_progressive_erosion():
     """Membrane tension of one element with the J2 Johnson-Cook material of
-    :mod:`fextorch.explicit.plane_stress` (a = 0.3 GPa, b = 0.4 GPa, n = 0.3, eps_max = 0.02):
+    :mod:`crashproof.explicit.plane_stress` (a = 0.3 GPa, b = 0.4 GPa, n = 0.3, eps_max = 0.02):
     (i) before failure the membrane force per unit length equals t times the stress of the
     material driven directly with the same strain increments (same law at all five points of a
     pure membrane state, round-off 1e-12); (ii) after the first failed point the element factor
     is 0.8, 0.64, ... and the element is deleted once it falls below 0.1 (12 increments), then
     gives no force."""
-    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     mj = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(0.3, 0.4, 0.3, eps_max=0.02))
     b = Shell4([[0, 1, 2, 3]], 1.0, mj)
     amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))
@@ -512,7 +512,7 @@ def test_qeph_plastic_hourglass_factors():
     E_t/E = H/(H + E) at the yielding points (H at the plastic strain of the start plus 1e-7),
     mean and minimum over the points, and the mean yield stress of the start of the increment
     (exact formulas, round-off 1e-14)."""
-    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     h = JohnsonCookHardening(0.3, 0.4, 0.3)
     amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))
     for cls, kw in ((ShellQEPH, dict(dm=0.)),):
@@ -569,7 +569,7 @@ def test_radioss_return_map_first_yield():
     plastic strain and leaves the stress outside (above the flow stress by more than 5 %). From
     a plastic strain of 0.05, where the slope varies slowly, with an increment of 0.2 yield
     strains, both agree to 1e-6 (stress, flow stress) and 1e-5 (plastic strain increment)."""
-    from fextorch.explicit.plane_stress import J2JohnsonCookPlaneStress
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress
     Ea, nua = 70000., 0.3
     mk = lambda rm: J2JohnsonCookPlaneStress.from_radioss(Ea, nua, 2.7e-9, iplas=1, a=337., b=343.,
                                                           n=0.41, return_map=rm)

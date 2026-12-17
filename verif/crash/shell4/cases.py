@@ -2,7 +2,7 @@ r"""Verification cases of the 4-node shell block, run with OpenRadioss and with 
 
 Each case is a small model (one element or a 4x4 plate, units kg, mm, ms; steel E = 210 GPa,
 nu = 0.3, rho = 7.85e-6 kg/mm^3, t = 1 mm) built once as plain arrays and written both as an
-OpenRadioss deck (:mod:`radrun`) and as a :class:`fextorch.explicit.model.CrashModel`, so the
+OpenRadioss deck (:mod:`radrun`) and as a :class:`crashproof.explicit.model.CrashModel`, so the
 two runs have the same nodes, elements, boundary conditions, loads and initial velocities.
 Histories compared: global energies (internal, hourglass, kinetic, external work), nodal
 displacements, angular velocities and reactions, element resultants.
@@ -27,7 +27,7 @@ mean force 44244.0 / 44243.6 N (QEPH), 40968.6 / 40967.2 N (Ishell 1).
 Three OpenRadioss conventions were needed for the plastic and impulse cases (each read in its
 source after the gap was located on the runs): (1) its ``Iplas = 1`` return is two Newton
 updates with the hardening slope of the start (``return_map='radioss'`` of
-:class:`~fextorch.explicit.plane_stress.J2JohnsonCookPlaneStress`), which at the first yield
+:class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress`), which at the first yield
 of a point (n < 1) leaves the stress outside the yield surface: with the converged return the
 plate impulse differed by 1.1e-2 (QEPH) from the fourth cycle on, resultants of the yielding
 elements 15 % off in that cycle; (2) the Ishell = 1 strain rates carry a second-order
@@ -239,7 +239,7 @@ def openradioss(name, case, prop=None):
 def material(case):
     r"""Material of the points of a case: elastic, or J2 Johnson-Cook (``'jc'`` in the
     material dict: a, b, n, eps_max, sig_max)"""
-    from fextorch.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
+    from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
     M = case.get('mat', MAT)
     if 'jc' in M:
         a, b, n, emax, smax = M['jc']
@@ -269,9 +269,9 @@ def ours(case, prop=None, callback=None):
     r"""Run the case with :class:`Shell4` (``ishell`` 1, 4) or :class:`ShellQEPH`
     (``ishell`` 24); return histories at every increment"""
     import torch
-    from fextorch.explicit.model import CrashModel, Prescribed, Amplitude, Load
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import Shell4, ShellQEPH
+    from crashproof.explicit.model import CrashModel, Prescribed, Amplitude, Load
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell4 import Shell4, ShellQEPH
     c = case
     mat = material(c)
     cp = dict(c.get('prop', {}))

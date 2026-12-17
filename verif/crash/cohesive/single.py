@@ -1,10 +1,10 @@
-r"""Single cohesive element in mode I, mode II and mixed mode: fextorch, closed form, OpenRadioss.
+r"""Single cohesive element in mode I, mode II and mixed mode: crashproof, closed form, OpenRadioss.
 
 One 1 x 1 element (zero thickness unless ``h`` is given), bottom face fixed, top face moved at
 the constant velocity ``v (sin a, 0, cos a)`` (``a`` = 0 mode I, 90 mode II). Every node is
 prescribed, so the tractions follow the traction-separation law exactly; the reaction on the
 bottom face, divided by the area, is compared with the closed form of
-:meth:`fextorch.explicit.cohesive.BilinearTractionSeparation.closed_form` and with OpenRadioss
+:meth:`crashproof.explicit.cohesive.BilinearTractionSeparation.closed_form` and with OpenRadioss
 (``/BRICK`` + ``/PROP/CONNECT`` + ``/MAT/LAW117``, release latest-20260615). The internal
 energy at complete decohesion is compared with the mixed-mode fracture energy times the area.
 Units kg, mm, ms (kN, GPa, J): EN = 100 GPa/mm, TN = 30 MPa, GIC = 0.5 N/mm.
@@ -23,9 +23,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shell4'))
 from radrun import _f20, _i10, read_csv, ORW  # noqa: E402
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
 import subprocess  # noqa: E402
 import glob  # noqa: E402
 

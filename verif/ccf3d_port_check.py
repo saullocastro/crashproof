@@ -1,4 +1,4 @@
-"""Port check of fextorch.materials.ccf3d against the Fortran ccf3d (v0.9), D109.
+"""Port check of crashproof.materials.ccf3d against the Fortran ccf3d (v0.9), D109.
 
 Replays the 28 V1 strain paths of ~/2026_paper_Humberto_graph_NN/runs/sfea_verif/ccf3d/
 v1_paths/replay_*/ (props.txt, path.txt) through
@@ -31,7 +31,7 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from fextorch.materials.ccf3d import CCF3D, ccf3d_update, vumat_ccf3d  # noqa: E402
+from crashproof.materials.ccf3d import CCF3D, ccf3d_update, vumat_ccf3d  # noqa: E402
 
 PROJ = os.path.expanduser('~/2026_paper_Humberto_graph_NN')
 SRC = os.path.join(PROJ, 'runs', 'sfea_verif', 'ccf3d')

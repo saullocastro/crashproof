@@ -2,8 +2,8 @@ API reference
 =============
 
 The package has no top-level imports: each module is imported by its full
-name, e.g. ``from fextorch.solver import Model, Solver`` or
-``from fextorch.explicit.solver import CrashSolver``. The pages below
+name, e.g. ``from crashproof.solver import Model, Solver`` or
+``from crashproof.explicit.solver import CrashSolver``. The pages below
 render the docstrings of the modules (levels 1 and 2, see
 :doc:`documentation_levels`). The compiled increment in ``csrc/`` has no
 Python API of its own; it is reached through :class:`.FusedSolver` and
@@ -12,15 +12,15 @@ documented in :doc:`implementation`.
 .. autosummary::
     :toctree: _autosummary
 
-    fextorch.deck
-    fextorch.build
-    fextorch.hex8
-    fextorch.solver
-    fextorch.fused
-    fextorch.batch
-    fextorch.materials.basic
-    fextorch.materials.ccf3d
-    fextorch.materials.ccf3d_mat
+    crashproof.deck
+    crashproof.build
+    crashproof.hex8
+    crashproof.solver
+    crashproof.fused
+    crashproof.batch
+    crashproof.materials.basic
+    crashproof.materials.ccf3d
+    crashproof.materials.ccf3d_mat
 
 The general explicit solver of thin-walled and crash models, see
 :doc:`explicit_overview`, and the reader of OpenRadioss decks:
@@ -28,40 +28,40 @@ The general explicit solver of thin-walled and crash models, see
 .. autosummary::
     :toctree: _autosummary
 
-    fextorch.radioss
-    fextorch.explicit.model
-    fextorch.explicit.solver
-    fextorch.explicit.shell4
-    fextorch.explicit.shell3
-    fextorch.explicit.shell4fi
-    fextorch.explicit.tshell
-    fextorch.explicit.hex8r
-    fextorch.explicit.cohesive
-    fextorch.explicit.beam
-    fextorch.explicit.spring
-    fextorch.explicit.joints
-    fextorch.explicit.plane_stress
-    fextorch.explicit.solid_materials
-    fextorch.explicit.tabulated
-    fextorch.explicit.failure
-    fextorch.explicit.anisotropic
-    fextorch.explicit.composite
-    fextorch.explicit.foam
-    fextorch.explicit.rigid
-    fextorch.explicit.rbe
-    fextorch.explicit.tied
-    fextorch.explicit.rwall
-    fextorch.explicit.rwall_shapes
-    fextorch.explicit.contact
-    fextorch.explicit.contact_extra
-    fextorch.explicit.pressure
-    fextorch.explicit.admas
-    fextorch.explicit.ams
-    fextorch.explicit.initial_state
-    fextorch.explicit.imperfection
-    fextorch.explicit.sections
-    fextorch.explicit.sensors
-    fextorch.explicit.damping
-    fextorch.explicit.restart
-    fextorch.explicit.vtk_out
-    fextorch.explicit.from_radioss
+    crashproof.radioss
+    crashproof.explicit.model
+    crashproof.explicit.solver
+    crashproof.explicit.shell4
+    crashproof.explicit.shell3
+    crashproof.explicit.shell4fi
+    crashproof.explicit.tshell
+    crashproof.explicit.hex8r
+    crashproof.explicit.cohesive
+    crashproof.explicit.beam
+    crashproof.explicit.spring
+    crashproof.explicit.joints
+    crashproof.explicit.plane_stress
+    crashproof.explicit.solid_materials
+    crashproof.explicit.tabulated
+    crashproof.explicit.failure
+    crashproof.explicit.anisotropic
+    crashproof.explicit.composite
+    crashproof.explicit.foam
+    crashproof.explicit.rigid
+    crashproof.explicit.rbe
+    crashproof.explicit.tied
+    crashproof.explicit.rwall
+    crashproof.explicit.rwall_shapes
+    crashproof.explicit.contact
+    crashproof.explicit.contact_extra
+    crashproof.explicit.pressure
+    crashproof.explicit.admas
+    crashproof.explicit.ams
+    crashproof.explicit.initial_state
+    crashproof.explicit.imperfection
+    crashproof.explicit.sections
+    crashproof.explicit.sensors
+    crashproof.explicit.damping
+    crashproof.explicit.restart
+    crashproof.explicit.vtk_out
+    crashproof.explicit.from_radioss

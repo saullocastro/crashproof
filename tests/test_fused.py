@@ -1,5 +1,5 @@
-r"""The fused increment (:class:`fextorch.fused.FusedSolver`, ``csrc/fex_core.h`` compiled for
-the CPU) against the torch :class:`fextorch.solver.Solver`, which is the reference
+r"""The fused increment (:class:`crashproof.fused.FusedSolver`, ``csrc/fex_core.h`` compiled for
+the CPU) against the torch :class:`crashproof.solver.Solver`, which is the reference
 implementation of the same increment.
 
 Model: a 2 x 2 x 2 block of distorted C3D8 (``block`` of ``test_solver_patch.py``), alternate
@@ -34,10 +34,10 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.deck import AbaqusDeck  # noqa: E402
-from fextorch.materials.basic import J2PerfectPlastic  # noqa: E402
-from fextorch.materials.ccf3d_mat import CCF3D  # noqa: E402
-from fextorch.solver import Model, Solver  # noqa: E402
+from crashproof.deck import AbaqusDeck  # noqa: E402
+from crashproof.materials.basic import J2PerfectPlastic  # noqa: E402
+from crashproof.materials.ccf3d_mat import CCF3D  # noqa: E402
+from crashproof.solver import Model, Solver  # noqa: E402
 from test_solver_patch import block  # noqa: E402
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
@@ -69,7 +69,7 @@ def model():
 def runs():
     r"""States of both solvers after 200 increments (no element deleted yet) and after 300
     increments (all ccf3d elements deleted)"""
-    from fextorch.fused import FusedSolver
+    from crashproof.fused import FusedSolver
     r, f = Solver(model()), FusedSolver(model())
     out = {}
     for n in (200, 300):
@@ -125,7 +125,7 @@ def test_no_deletion_without_delete_variable():
     different post-peak paths (end force 132-140 N fused vs 196 N torch, Abaqus 200 N).
     After 300 increments: no element deleted, SDV 31 = 0 at some ccf3d points, and the
     states agree to 1e-12 as in :func:`test_fused_equals_torch`."""
-    from fextorch.fused import FusedSolver
+    from crashproof.fused import FusedSolver
 
     def mk():
         m = model()
@@ -164,7 +164,7 @@ def test_reduced_precision(precision):
     as the fp64 build, displacements within 1e-4 and stresses within 1e-3 of their maximum,
     and the reaction and the energies ALLIE, ALLWK, ALLPD within 1e-3 relative along the
     history. The fp64 attributes are refreshed from the reduced copies by sync()."""
-    from fextorch.fused import FusedSolver
+    from crashproof.fused import FusedSolver
     f64, fr = FusedSolver(model()), FusedSolver(model(), precision=precision)
     assert fr.u.dtype == torch.float64 and fr._tensors()[1].dtype == (torch.float32 if precision == 'fp32'
                                                                     else torch.float64)
@@ -184,7 +184,7 @@ def test_reduced_precision(precision):
 def test_reduced_sources():
     r"""The generated fp32 sources: no ``double`` outside the FEX_KEEP lines, f-suffixed
     literals, and literals below the fp32 range clamped."""
-    from fextorch.fused import _to_float_src
+    from crashproof.fused import _to_float_src
     src = 'double a = 0.5 * b + 1e-300 - 2.;\ndouble t; // FEX_KEEP\nint k = 3; x1e5 = 1.0e6;'
     out = _to_float_src(src).split('\n')
     assert out[0] == 'float a = 0.5f * b + 1e-37f - 2.f;'

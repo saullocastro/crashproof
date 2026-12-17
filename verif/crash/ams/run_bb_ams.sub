@@ -2,12 +2,12 @@
 # AMS verification after framework changes: our boxbeam runs (ams, noams; the OpenRadioss runs in
 # runs/boxbeam/{ams,noams} are reused) and the four clamped-plate cases (OpenRadioss rerun + ours),
 # then the boxbeam comparison. 4 tasks in parallel.
-#   qsub -o ~/repos/fextorch/verif/crash/ams/runs/joblogs/ ~/repos/fextorch/verif/crash/ams/run_bb_ams.sub
+#   qsub -o ~/repos/crashproof/verif/crash/ams/runs/joblogs/ ~/repos/crashproof/verif/crash/ams/run_bb_ams.sub
 #PBS -N ams_verif
 #PBS -q guest
 #PBS -l nodes=1:ppn=4,mem=8gb,walltime=03:00:00
 #PBS -j oe
-cd $HOME/repos/fextorch/verif/crash/ams
+cd $HOME/repos/crashproof/verif/crash/ams
 export OMP_NUM_THREADS=1
 L=runs/joblogs
 $HOME/bin/pyfex boxbeam.py ours noams > $L/bb_ours_noams.log 2>&1 &

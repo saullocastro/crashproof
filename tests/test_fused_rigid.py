@@ -1,4 +1,4 @@
-"""Compiled rigid bodies (:mod:`fextorch.explicit.fused_rigid`) and the device-time mode of the
+"""Compiled rigid bodies (:mod:`crashproof.explicit.fused_rigid`) and the device-time mode of the
 crash solver (``CrashSolver(device_time=True)``), on the CPU.
 
 - every test of ``tests/test_rigid.py`` (closed forms, ODE solutions, reactions, energy and
@@ -22,9 +22,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from fextorch.explicit.fused_rigid import FusedRigidBody, fuse_rigid  # noqa: E402
-from fextorch.explicit.rigid import RigidBody  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.fused_rigid import FusedRigidBody, fuse_rigid  # noqa: E402
+from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 DATA = os.path.join(HERE, 'data', 'radioss')
 test_rigid = importlib.import_module('test_rigid')
@@ -38,9 +38,9 @@ def test_rigid_tests_with_fused_bodies(name, monkeypatch):
 
 
 def _tube(fuse_r=True, T=None):
-    from fextorch.explicit.from_radioss import model_from_radioss
-    from fextorch.explicit.fused_contact import fuse_contacts
-    from fextorch.explicit.fused_shell import fuse_model
+    from crashproof.explicit.from_radioss import model_from_radioss
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_shell import fuse_model
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         m = model_from_radioss(os.path.join(DATA, 'tube_reduced_0000.rad'),
@@ -143,7 +143,7 @@ def test_step_graph_state_slots_cpu():
     increment, the de-aliasing of the rebound slots and phases run with the copy-back into the
     previous tensors (what a capture appends to the graph) give the device-time increments bit for
     bit, and every rebound slot keeps its tensor from one increment to the next"""
-    from fextorch.explicit.step_graph import StepGraph, _slots
+    from crashproof.explicit.step_graph import StepGraph, _slots
     ref = None
     for use in (False, True):
         m = _tube()

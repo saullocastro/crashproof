@@ -44,7 +44,7 @@ Shell elements
     * - Element
       - Case
       - Agreement
-    * - :class:`~fextorch.explicit.shell4.Shell4` (``Ishell`` 1, 4)
+    * - :class:`~crashproof.explicit.shell4.Shell4` (``Ishell`` 1, 4)
       - single elements: membrane, bending, twist, hourglass modes, rigid
         rotation
       - 1e-7 to 4e-6 (OpenRadioss)
@@ -54,7 +54,7 @@ Shell elements
     * -
       - plastic plate (J2 Johnson-Cook), with the OpenRadioss conventions
       - 1e-4 (OpenRadioss)
-    * - :class:`~fextorch.explicit.shell4.ShellQEPH` (``Ishell 24``)
+    * - :class:`~crashproof.explicit.shell4.ShellQEPH` (``Ishell 24``)
       - single elements, elastic; plastic
       - 2e-7 to 7e-6; 2e-6 to 2e-4 (OpenRadioss)
     * -
@@ -65,13 +65,13 @@ Shell elements
       - internal energy 2.0e-5, external work 1.6e-5; peak force 89,260.5
         against 89,258.3 N, mean force 44,244.0 against 44,243.6 N
         (OpenRadioss); the same tube with ``Ishell 1``: 3.6e-6
-    * - :class:`~fextorch.explicit.shell3.Shell3` (``Ish3n`` 1, 2)
+    * - :class:`~crashproof.explicit.shell3.Shell3` (``Ish3n`` 1, 2)
       - small models
       - 1e-7 to 7e-6 (OpenRadioss)
     * -
       - QA deck ``COQUES3N/ct3a`` (40 triangles, Johnson-Cook)
       - 4e-6 (OpenRadioss)
-    * - :class:`~fextorch.explicit.shell4fi.Shell4FI` (``Ishell 12``)
+    * - :class:`~crashproof.explicit.shell4fi.Shell4FI` (``Ishell 12``)
       - six rigid modes, no hourglass modes, patch tests
       - exact (tests)
     * -
@@ -102,7 +102,7 @@ Solid, cohesive and line elements
     * - Element
       - Case
       - Agreement
-    * - :class:`~fextorch.explicit.hex8r.Hex8R`
+    * - :class:`~crashproof.explicit.hex8r.Hex8R`
       - QA cantilever ``SOLIDES/.../flexion/H101`` (``Isolid 1``, 110
         hexahedra)
       - 3e-4 (OpenRadioss; internal energy 4.3e-5)
@@ -115,9 +115,9 @@ Solid, cohesive and line elements
     * -
       - cantilever
       - 1e-3 (Abaqus C3D8R, enhanced hourglass control)
-    * - :class:`~fextorch.explicit.tshell.TShell8`
+    * - :class:`~crashproof.explicit.tshell.TShell8`
       - thin limit (`L/t` 10 to 1000), thick limit
-      - no locking; equal to :class:`~fextorch.explicit.hex8r.Hex8R`
+      - no locking; equal to :class:`~crashproof.explicit.hex8r.Hex8R`
     * -
       - cantilevers; twisted strip
       - 3e-4 to 6e-3; 1e-2 (Abaqus SC8R)
@@ -128,18 +128,18 @@ Solid, cohesive and line elements
       - clamped plates
       - 0.21 (OpenRadioss; stabilisation factors not reproduced, see
         :ref:`explicit-not-supported`)
-    * - :class:`~fextorch.explicit.cohesive.Cohesive8`
+    * - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - single elements in all modes
       - 1e-13 (closed form); 2-3e-7 (OpenRadioss ``LAW117``); 5-7e-8
         (Abaqus COH3D8)
     * -
       - double cantilever beam
       - mean force -0.14 % against linear elastic fracture mechanics
-    * - :class:`~fextorch.explicit.beam.Beam`
+    * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)
-    * - :class:`~fextorch.explicit.spring.Spring4`,
-        :class:`~fextorch.explicit.spring.Spring13`
+    * - :class:`~crashproof.explicit.spring.Spring4`,
+        :class:`~crashproof.explicit.spring.Spring13`
       - spring cases, damped and hardening laws
       - 1e-7 to 2.4e-5 (OpenRadioss)
 
@@ -193,7 +193,7 @@ Constraints, walls, loads and contact
     * - Feature
       - Case
       - Agreement
-    * - :class:`~fextorch.explicit.rigid.RigidBody`
+    * - :class:`~crashproof.explicit.rigid.RigidBody`
       - free flight; spin about the intermediate axis (ODE solutions and
         OpenRadioss)
       - 2.3e-4; 3.8e-4 (OpenRadioss)

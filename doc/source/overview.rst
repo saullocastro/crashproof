@@ -60,17 +60,17 @@ An analysis has four stages.
    exported from Abaqus can be passed as ``ms_factor``, see
    :doc:`explicit_integration`.
 
-3. **Solver.** :class:`fextorch.solver.Solver` copies the model to the
+3. **Solver.** :class:`crashproof.solver.Solver` copies the model to the
    device (``'cpu'`` or ``'cuda'``), assembles the lumped and scaled mass,
    computes the wave speeds and the stable increment, and groups the elements
-   by material. :meth:`fextorch.solver.Solver.step` advances one increment.
+   by material. :meth:`crashproof.solver.Solver.step` advances one increment.
    :class:`.FusedSolver` takes the same model and the same set-up, and
    advances ``n`` increments per call with a compiled routine,
    :meth:`.FusedSolver.advance` and :meth:`.FusedSolver.advance_to`.
    Several models can be concatenated into one with :func:`.concat_models`
    and solved together, see :doc:`batching`.
 
-4. **Outputs.** :meth:`fextorch.solver.Solver.history` returns the time,
+4. **Outputs.** :meth:`crashproof.solver.Solver.history` returns the time,
    the increment, the summed reactions ``RF_<group>`` and mean displacements
    ``U_<group>`` of each node group and the energies ``ALLWK``, ``ALLIE``,
    ``ALLPD``, ``ALLVD``, ``ALLKE`` and ``ALLSE``, see :doc:`energies`. The
@@ -83,9 +83,9 @@ An analysis has four stages.
 
 A minimal run reads::
 
-    from fextorch.build import model_from_deck
-    from fextorch.fused import FusedSolver
-    from fextorch.materials.ccf3d_mat import CCF3D
+    from crashproof.build import model_from_deck
+    from crashproof.fused import FusedSolver
+    from crashproof.materials.ccf3d_mat import CCF3D
 
     model = model_from_deck('coupon.inp', user_factory=lambda md: CCF3D(md))
     solver = FusedSolver(model, device='cuda')

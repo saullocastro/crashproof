@@ -1,4 +1,4 @@
-"""Planar rigid wall (:mod:`fextorch.explicit.rwall`) and added masses (:mod:`fextorch.explicit.admas`).
+"""Planar rigid wall (:mod:`crashproof.explicit.rwall`) and added masses (:mod:`crashproof.explicit.admas`).
 
 Point masses without elements (a block that only gives the increment) thrown at a wall:
 
@@ -25,11 +25,11 @@ import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from fextorch.explicit.admas import admas_to_added_mass, grnod_indices  # noqa: E402
-from fextorch.explicit.model import CrashModel, Load  # noqa: E402
-from fextorch.explicit.rwall import RigidWallPlane, rwalls_from_deck  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
-from fextorch.radioss import read_starter  # noqa: E402
+from crashproof.explicit.admas import admas_to_added_mass, grnod_indices  # noqa: E402
+from crashproof.explicit.model import CrashModel, Load  # noqa: E402
+from crashproof.explicit.rwall import RigidWallPlane, rwalls_from_deck  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.radioss import read_starter  # noqa: E402
 
 DT = 1e-4
 

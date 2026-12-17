@@ -1,14 +1,14 @@
-"""Tests of the rigid and interpolation elements (fextorch.explicit.rbe) on closed-form cases"""
+"""Tests of the rigid and interpolation elements (crashproof.explicit.rbe) on closed-form cases"""
 import numpy as np
 import pytest
 import torch
 
-from fextorch.explicit.model import Amplitude, CrashModel, Load, Prescribed
-from fextorch.explicit.plane_stress import ElasticPlaneStress
-from fextorch.explicit.rbe import RBE2, RBE3, parse_trarot
-from fextorch.explicit.rigid import RigidBody, expso3
-from fextorch.explicit.shell4 import Shell4
-from fextorch.explicit.solver import CrashSolver
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
+from crashproof.explicit.plane_stress import ElasticPlaneStress
+from crashproof.explicit.rbe import RBE2, RBE3, parse_trarot
+from crashproof.explicit.rigid import RigidBody, expso3
+from crashproof.explicit.shell4 import Shell4
+from crashproof.explicit.solver import CrashSolver
 
 MAT = dict(E=210., nu=0.3, rho=7.85e-6)        # steel, kg mm ms
 

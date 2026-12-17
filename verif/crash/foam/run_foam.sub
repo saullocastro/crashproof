@@ -1,12 +1,12 @@
 #!/bin/bash
-# Foam / honeycomb verification (verif/crash/foam/se_foam.py): OpenRadioss + fextorch, 1 core
+# Foam / honeycomb verification (verif/crash/foam/se_foam.py): OpenRadioss + crashproof, 1 core
 #   qsub -o $HOME/2026_paper_Humberto_graph_NN/runs/fextorch_verif/crash_foam/ \
-#        [-v CASES=c1,c2] ~/repos/fextorch/verif/crash/foam/run_foam.sub
+#        [-v CASES=c1,c2] ~/repos/crashproof/verif/crash/foam/run_foam.sub
 #PBS -N foam_verif
 #PBS -q guest
 #PBS -l nodes=1:ppn=1,mem=4gb,walltime=01:00:00
 #PBS -j oe
-cd $HOME/repos/fextorch
+cd $HOME/repos/crashproof
 export OMP_NUM_THREADS=1
 if [ -n "$CASES" ]; then
   $HOME/bin/pyfex verif/crash/foam/se_foam.py --cases "$CASES"

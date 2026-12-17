@@ -1,5 +1,5 @@
 r"""Drilling stiffness of one 4-node shell element, measured in OpenRadioss (QEPH ``Idrill = 1``),
-Abaqus/Explicit (S4R, S4RS) and fextorch: prescribed small rotations, all other dofs fixed,
+Abaqus/Explicit (S4R, S4RS) and crashproof: prescribed small rotations, all other dofs fixed,
 reactions read at the end of a smooth ramp and a hold (mass-proportional damping).
 
 Tests (``TESTS``; rotation 1e-3 rad, steel E = 210, nu = 0.3, rho = 7.85e-6 in kg, mm, ms):
@@ -28,7 +28,7 @@ Usage::
 
     python drill_element.py or            # OpenRadioss, runs/drill/elem_*
     python drill_element.py abaqus RUNDIR # Abaqus/Explicit inputs
-    python drill_element.py ours [kw=..]  # fextorch
+    python drill_element.py ours [kw=..]  # crashproof
 """
 import math
 import os

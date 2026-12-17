@@ -1,4 +1,4 @@
-"""The central-difference framework of :mod:`fextorch.explicit.solver` with a minimal spring block.
+"""The central-difference framework of :mod:`crashproof.explicit.solver` with a minimal spring block.
 
 A mass on a linear spring (node 0 fixed, node 1 free with mass m, stiffness k, initial velocity v0)
 oscillates with the period 2 pi sqrt(m/k) and amplitude v0 sqrt(m/k) (closed form); the energy
@@ -14,8 +14,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fextorch.explicit.model import CrashModel, Prescribed  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
 class Spring:
@@ -70,7 +70,7 @@ def test_constant_force_on_free_mass():
     """A constant force F on a free node of mass m (a zero-stiffness spring gives the mass) gives
     u = F t^2 / (2 m) exactly with central differences from rest when the initial acceleration
     is taken from the load at t = 0, and ALLWK = ALLKE to round-off (no internal energy)."""
-    from fextorch.explicit.model import Load
+    from crashproof.explicit.model import Load
     m, F = 3.0, 2.0
     X0 = np.array([[0., 0., 0.], [1., 0., 0.]])
     model = CrashModel(X0=X0, blocks=[Spring([[0, 1]], 0.0, m, 1e-2 / 0.9)],

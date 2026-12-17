@@ -1,0 +1,793 @@
+r"""
+Central-difference solver of the general explicit model (:mod:`crashproof.explicit.solver`)
+=========================================================================================
+
+:class:`CrashSolver` integrates a :class:`crashproof.explicit.model.CrashModel` in time with central
+differences, for translations and, at the nodes that have them, rotations. The element blocks,
+the rigid bodies and the contacts plug in through these interfaces:
+
+- ``block.setup(solver)``, ``block.masses() -> (m, Ir)``, ``block.stable_dt() -> (ne,)``,
+  ``block.forces(solver, dt)`` (adds to ``solver.fint``, ``solver.mint``), ``block.eint``,
+  ``block.ehg`` (cumulative energies per element);
+- ``rigid.setup(solver)``, ``rigid.update_velocity(solver, dtavg, dt)`` (sets the velocities of its
+  nodes from the master), ``rigid.update_acceleration(solver)`` (collects the forces of its nodes),
+  ``rigid.kinetic_energy()``;
+- ``contact.setup(solver)``, ``contact.forces(solver, dt)`` (adds to ``solver.fcont``,
+  ``solver.mcont``), ``contact.energy``;
+- ``model.ams`` (selective mass scaling, :class:`crashproof.explicit.ams.AMS`): ``setup(solver)``,
+  ``next_dt(solver)``, ``accelerations(solver, fnet, mnet, dt, acc)`` in place of the
+  lumped-mass division, ``coupling_force()`` (kept in ``solver.fadd``), ``reactions(solver, a,
+  fnet)``, ``kinetic_energy_added(v)``.
+
+The device-time mode (``CrashSolver(device_time=True)``, on by default on CUDA when supported)
+uses in addition ``block.forces_dev(solver, dt)`` (``dt`` a device scalar), the contact phases
+``contact.pre_dev(solver)``, ``need_rebuild_dev(flag)``, ``rebuild_dev(solver, dt)``,
+``post_dev(solver, dt)`` and ``stable_dt_t()``, ``energy_t()`` (device scalars), and
+``rigid.kinetic_energy_t()``; compiled implementations: :mod:`crashproof.explicit.fused_shell`,
+:mod:`crashproof.explicit.fused_contact`, :mod:`crashproof.explicit.fused_rigid`. CUDA graphs of
+the increment: :mod:`crashproof.explicit.step_graph`.
+"""
+import math
+
+import numpy as np
+import torch
+
+_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT')
+#: device-time mode: the increments between two host checks of the end time assume that the
+#: time increment grows by less than this factor over them
+DT_GROWTH = 4.
+
+
+def _hostprop(name, doc):
+    r"""Attribute kept in ``__dict__[name]``: a float, or a device scalar in the device-time mode
+    (read as a float, one synchronisation; assigning a number fills the device scalar)"""
+    def fget(self):
+        v = self.__dict__[name]
+        return float(v) if isinstance(v, torch.Tensor) else v
+
+    def fset(self, value):
+        cur = self.__dict__.get(name)
+        if isinstance(cur, torch.Tensor) and not isinstance(value, torch.Tensor):
+            cur.fill_(float(value))
+        else:
+            self.__dict__[name] = value
+    return property(fget, fset, doc=doc)
+
+
+class _DevEnergies(dict):
+    r"""The energies of the device-time mode as a dict of floats; item assignment writes through"""
+
+    def __init__(self, solver, vals):
+        super().__init__(vals)
+        self._s = solver
+
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        Et = self._s.__dict__['_E_t']
+        Et[k] = torch.as_tensor(float(v), dtype=self._s.dtype, device=self._s.dev)
+        self._s.__dict__['_E_cache'] = (-1, None)
+
+
+class CrashSolver:
+    r"""Central-difference integration of a :class:`~crashproof.explicit.model.CrashModel`
+
+    Parameters
+    ----------
+    model : CrashModel
+        The model; its blocks, rigid bodies and contacts are set up on ``device``.
+    device : str or torch.device
+        ``'cpu'`` or ``'cuda'``.
+    dtype : torch.dtype
+        Floating-point type (``torch.float64``).
+    device_time : bool or None
+        Device-time mode: the time, the increment and the energies stay on the device and the
+        increment runs without host synchronisation (see Notes). Default ``None``: on for CUDA
+        when the model supports it (:meth:`device_time_support`), off on the CPU. ``True``
+        forces it (raises if not supported; on the CPU for tests), ``False`` turns it off.
+    cuda_graph : bool or None
+        Replay the device-time increment from CUDA graphs
+        (:class:`~crashproof.explicit.step_graph.StepGraph`; needs the device-time mode on
+        CUDA). Default ``None``: off.
+
+    Attributes
+    ----------
+    u, v, a : (nn, 3) tensors
+        Displacements (time ``n``), half-step velocities (``n - 1/2``) and accelerations (``n``).
+    w, wdot : (nn, 3) tensors
+        Half-step angular velocities and angular accelerations, global axes (zero at nodes
+        without rotations).
+    th : (nn, 3) tensor
+        Sum of ``w dt``: the rotation vector for small rotations, used by prescribed rotations
+        and for output only (the elements use the angular velocities).
+    fint, mint, fcont, mcont, fext, mext : (nn, 3) tensors
+        Internal, contact and external forces and moments at time ``n``.
+    fadd : (nn, 3) tensor
+        Force of the added mass of selective mass scaling on the nodes, `-\Delta M a`
+        (``model.ams.coupling_force()``; zero without it). Not part of the net force of the
+        nodes, whose accelerations come from the scaled mass; the rigid bodies add it to the
+        forces of their nodes.
+    rf, rm : (nn, 3) tensors
+        Reactions at the prescribed degrees of freedom (with selective mass scaling
+        `(\hat M a - f)`, ``model.ams.reactions``).
+    mass, Ir : (nn,) tensors
+        Lumped mass and lumped isotropic rotary inertia (after mass scaling).
+    dt : float
+        Time increment: ``model.dt_factor`` times the smallest element time step (and, with
+        ``model.dt_nodal``, nodal time step).
+    nodal_dt : NodalTimeStep or None
+        The nodal time step of OpenRadioss with contact interfaces
+        (:class:`crashproof.explicit.nodal_dt.NodalTimeStep`), when ``model.dt_nodal`` is set
+        (not with selective or conventional mass scaling); ``nodal_dt.dt_node`` and
+        ``nodal_dt.node`` give the smallest nodal time step of the last increment and its node.
+    E : dict
+        Energies: ALLWK (external work incl. reactions), ALLIE (internal, incl. hourglass),
+        ALLHG (hourglass), ALLKE (kinetic, with the full-step velocity of time ``n``; with
+        selective mass scaling including the kinetic energy of the added mass,
+        ``model.ams.kinetic_energy_added``), ALLCT (contact).
+
+    Notes
+    -----
+    **Start.** The initial accelerations `a^0`, `\dot\omega^0` come from the loads at
+    ``t = 0`` and, when there are initial velocities, from the internal forces of a cycle 0
+    with a zero increment (``block.forces(solver, 1e-300)``), as the cycle 0 of OpenRadioss:
+    the strain increments vanish and only the viscous forces of the initial velocities remain
+    (QEPH hourglass and membrane damping, the quadratic hourglass viscosity of the
+    Belytschko-Tsay shell, bulk viscosity). Contacts are not evaluated at ``t = 0``. The
+    accelerations use the lumped mass or the scaled mass (``model.ams``); the prescribed dofs
+    start with zero acceleration. The first half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\,
+    a^0`.
+
+    **Device-time mode** (``device_time``). The increment computes the same quantities in the
+    same order and floating-point operations as the default mode, but the time ``t``, the
+    increment ``dt``, the previous increment ``dt_prev``, the external work and the energies are
+    device scalars: the element and contact time steps, the nodal time step and the end-time
+    truncation are evaluated on the device and passed to the compiled kernels through device
+    memory (``forces_dev`` of the blocks and contacts, :class:`~crashproof.explicit.fused_rigid.
+    FusedRigidBody`). Reading ``t``, ``dt``, ``dt_prev`` or ``E`` returns floats (one
+    synchronisation). The host does not know ``t`` in between: it checks it every few
+    increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
+    increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
+    that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
+    shell blocks, compiled TYPE25 contacts active over the whole run, compiled rigid bodies,
+    only ``'fixed'`` prescribed dofs, no loads, walls, selective or conventional mass scaling or
+    added mass. ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
+    """
+
+    t = _hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
+    dt = _hostprop('_dt', 'Time increment of the next (current) increment, before the end-time truncation')
+    dt_prev = _hostprop('_dtp', 'Increment of the last increment')
+
+    @property
+    def E(self):
+        r"""Energies (dict of floats; in the device-time mode read from the device, one
+        synchronisation per increment)"""
+        Et = self.__dict__.get('_E_t')
+        if Et is None:
+            return self.__dict__['_E']
+        inc, vals = self.__dict__.get('_E_cache', (-1, None))
+        if inc != self.inc or vals is None:
+            x = torch.stack([torch.as_tensor(Et[k], dtype=self.dtype, device=self.dev) for k in _EKEYS])
+            vals = dict(zip(_EKEYS, x.tolist()))
+            self.__dict__['_E_cache'] = (self.inc, vals)
+        return _DevEnergies(self, vals)
+
+    @E.setter
+    def E(self, value):
+        if self.__dict__.get('_E_t') is not None:
+            for k, v in value.items():
+                self.__dict__['_E_t'][k] = torch.as_tensor(float(v), dtype=self.dtype, device=self.dev)
+            self.__dict__['_E_cache'] = (-1, None)
+        else:
+            self.__dict__['_E'] = value
+
+    def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, cuda_graph=None):
+        self.model = model
+        self.dev = torch.device(device)
+        self.dtype = dtype
+        tt = lambda a: torch.as_tensor(np.asarray(a), dtype=dtype, device=self.dev)
+        nn = model.nn
+        self.nn = nn
+        self.X0 = tt(model.X0)
+        rot = np.zeros(nn, bool) if model.rot is None else np.asarray(model.rot, bool)
+        self.rot = torch.as_tensor(rot, device=self.dev)
+        z = lambda: torch.zeros(nn, 3, dtype=dtype, device=self.dev)
+        self.u, self.v, self.a, self.w, self.wdot, self.th = z(), z(), z(), z(), z(), z()
+        self.fint, self.mint, self.fcont, self.mcont, self.fext, self.mext = z(), z(), z(), z(), z(), z()
+        self.rf, self.rm = z(), z()
+        self.fadd = z()
+        self.t, self.inc = 0., 0
+        self.stop = False                       # set by monitors (sensors.py) to end run()
+        self.ke_mask = torch.ones(nn, dtype=torch.bool, device=self.dev)
+        # blocks, masses
+        m = torch.zeros(nn, dtype=dtype, device=self.dev)
+        Ir = torch.zeros(nn, dtype=dtype, device=self.dev)
+        for b in model.blocks:
+            b.setup(self)
+        dte = [b.stable_dt() for b in model.blocks]
+        self._dt_block0 = [float(d.min()) for d in dte]
+        self.dt_elem = min(self._dt_block0) if dte else np.inf
+        target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
+        for b, d in zip(model.blocks, dte):
+            scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
+            mb, ib = b.masses(scale)
+            m += mb
+            Ir += ib
+        self.mass_unscaled = None
+        if model.added_mass is not None:
+            m += tt(model.added_mass)
+        self.mass, self.Ir = m, Ir
+        self.dt = model.dt_factor * (max(self.dt_elem, target) if target else self.dt_elem)
+        self.dt_prev = self.dt
+        if model.v0 is not None:
+            self.v = tt(model.v0).clone()
+        if model.w0 is not None:
+            self.w = tt(model.w0).clone() * self.rot[:, None]
+        # prescribed degrees of freedom
+        self.presc = torch.zeros(nn, 6, dtype=torch.bool, device=self.dev)
+        self._presc = []
+        for p in model.prescribed:
+            nodes = torch.as_tensor(np.asarray(p.nodes), dtype=torch.long, device=self.dev)
+            dofs = list(p.dofs)
+            val = torch.broadcast_to(tt(p.value), (len(nodes), len(dofs))).clone()
+            self.presc[nodes[:, None], torch.as_tensor(dofs, device=self.dev)[None, :]] = True
+            self._presc.append((nodes, dofs, p.kind, val, p.amplitude))
+        if model.ams is not None:
+            model.ams.setup(self)                  # may change self.dt (target time step)
+        for w in model.walls:
+            w.setup(self)
+        for r in model.rigid:
+            r.setup(self)
+        for c in model.contacts:
+            c.setup(self)
+        # nodal time step with contact interfaces (model.dt_nodal, OpenRadioss default control)
+        self.nodal_dt = None
+        if getattr(model, 'dt_nodal', None) and model.ams is None and not model.dt_min_target:
+            from crashproof.explicit.nodal_dt import NodalTimeStep
+            self.nodal_dt = NodalTimeStep(self)
+            dte = [b.stable_dt() for i, b in enumerate(model.blocks) if i in self.nodal_dt.blocks]
+            self.dt = model.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
+            self.dt_prev = self.dt
+        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0.)
+        self._wk = 0.
+        # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
+        # of the initial velocities (cycle 0, below)
+        for ld in model.loads:
+            if hasattr(ld, 'add_fext'):                # follower loads (/PLOAD): own evaluation
+                if hasattr(ld, 'setup'):
+                    ld.setup(self)                     # adds the load of t = 0 to fext
+                else:
+                    ld.add_fext(self, 0.)
+                continue
+            nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
+            tgt = self.fext if ld.dof < 3 else self.mext
+            tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=dtype,
+                                                      device=self.dev) * ld.amplitude(0.)
+        # cycle 0 (OpenRadioss, increment 0): the forces of the initial velocities; with zero
+        # increment only their viscous terms are non-zero (hourglass and membrane damping of
+        # QEPH, quadratic hourglass viscosity of Ishell 1/4, bulk viscosity of solids). The
+        # contacts are not called: no contact force at t = 0.
+        for x in (self.fint, self.mint, self.fcont, self.mcont):
+            x.zero_()
+        if bool(self.v.abs().max() > 0) or bool((self.w * self.rot[:, None]).abs().max() > 0):
+            for b in model.blocks:
+                b.forces(self, 1e-300)
+        fnet = self.fext + self.fcont - self.fint
+        mnet = self.mext + self.mcont - self.mint
+        if model.ams is not None:
+            # scaled mass; the prescribed dofs start at rest (zero accelerations)
+            zero = torch.zeros(nn, 6, dtype=dtype, device=self.dev)
+            a, wd = model.ams.accelerations(self, fnet, mnet, self.dt, zero)
+            self.fadd = model.ams.coupling_force()
+        else:
+            msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
+            Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
+            a = fnet / msafe[:, None]
+            wd = mnet / Isafe[:, None] * self.rot[:, None]
+        self.a = a * (~self.presc[:, :3])
+        self.wdot = wd * self.rot[:, None] * (~self.presc[:, 3:])
+        self._E_ke()
+        ok, why = self.device_time_support()
+        if device_time is None:
+            device_time = ok and self.dev.type == 'cuda'
+        elif device_time and not ok:
+            raise ValueError('device-time mode not supported: %s' % why)
+        self.device_time = bool(device_time)
+        self._dev_ready = False
+        if cuda_graph is None:
+            cuda_graph = False
+        if cuda_graph and not (self.device_time and self.dev.type == 'cuda'):
+            raise ValueError('cuda_graph needs the device-time mode on CUDA')
+        self.cuda_graph = bool(cuda_graph)
+
+    def device_time_support(self):
+        r"""``(True, '')`` if the model supports the device-time mode, else ``(False, reason)``"""
+        m = self.model
+        if m.ams is not None or m.dt_min_target:
+            return False, 'mass scaling'
+        if m.walls:
+            return False, 'rigid walls or hooks in model.walls'
+        if m.loads:
+            return False, 'loads'
+        if any(p.kind != 'fixed' for p in m.prescribed):
+            return False, "prescribed dofs other than 'fixed'"
+        for b in m.blocks:
+            if not hasattr(b, 'forces_dev'):
+                return False, 'block %s is not compiled' % type(b).__name__
+        for c in m.contacts:
+            if not (hasattr(c, 'forces_dev') and hasattr(c, 'stable_dt_t')):
+                return False, 'contact %s is not compiled' % type(c).__name__
+            if not (c.tstart <= 0. and c.tstop >= m.T):
+                return False, 'contact %s not active over the whole run' % type(c).__name__
+        from crashproof.explicit.fused_rigid import FusedRigidBody
+        for r in m.rigid:
+            if not isinstance(r, FusedRigidBody):
+                return False, 'rigid body %s is not compiled' % type(r).__name__
+        return True, ''
+
+    # ---------------------------------------------------------------------------------------
+    def _apply_prescribed(self, t0, dt):
+        r"""Overwrite the half-step velocities of the prescribed dofs for the interval ``t0, t0 + dt``"""
+        t1 = t0 + dt
+        for nodes, dofs, kind, val, amp in self._presc:
+            for j, d in enumerate(dofs):
+                tgt = self.v if d < 3 else self.w
+                k = d % 3
+                if kind == 'fixed':
+                    tgt[nodes, k] = 0.
+                elif kind == 'velocity':
+                    tgt[nodes, k] = val[:, j] * amp(t0 + 0.5 * dt)
+                elif kind == 'displacement':
+                    cur = self.u if d < 3 else self.th
+                    tgt[nodes, k] = (val[:, j] * amp(t1) - cur[nodes, k]) / dt
+                else:
+                    raise ValueError(kind)
+
+    def _presc_accel(self, t, dt):
+        r"""Accelerations of the prescribed dofs at time ``t`` (finite differences of the amplitude)"""
+        acc = torch.zeros(self.nn, 6, dtype=self.dtype, device=self.dev)
+        for nodes, dofs, kind, val, amp in self._presc:
+            for j, d in enumerate(dofs):
+                if kind == 'velocity':
+                    acc[nodes, d] = val[:, j] * (amp(t + 0.5 * dt) - amp(t - 0.5 * dt)) / dt
+                elif kind == 'displacement':
+                    acc[nodes, d] = val[:, j] * (amp(t + dt) - 2. * amp(t) + amp(t - dt)) / dt ** 2
+        return acc
+
+    def _E_ke(self, vbar=None, wbar=None):
+        vbar = self.v if vbar is None else vbar
+        wbar = self.w if wbar is None else wbar
+        k = self.ke_mask
+        ke = 0.5 * (self.mass[k, None] * vbar[k] ** 2).sum() + 0.5 * (self.Ir[k, None] * wbar[k] ** 2).sum()
+        ke = float(ke) + sum(r.kinetic_energy() for r in self.model.rigid)
+        if self.model.ams is not None:
+            ke += self.model.ams.kinetic_energy_added(vbar)
+        self.E['ALLKE'] = ke
+
+    # ---------------------------------------------------------------------------------------
+    def step(self, dt=None):
+        r"""Advance the solution by one increment
+
+        Parameters
+        ----------
+        dt : float, optional
+            Increment, in s. Default ``None``: :attr:`dt`, shortened to end at ``model.T``.
+
+        Notes
+        -----
+        Central differences with half-step velocities, as in :meth:`crashproof.solver.Solver.step`:
+
+        .. math::
+            v^{n+1/2} = v^{n-1/2} + \tfrac12(\Delta t^{n} + \Delta t^{n-1})\, a^n, \qquad
+            u^{n+1} = u^n + \Delta t^{n}\, v^{n+1/2}
+
+        and the same for the angular velocities `\omega` with the angular accelerations
+        `\dot\omega^n = (m_{ext} - m_{int} + m_{cont}) / I_r` (lumped isotropic rotary inertia,
+        global axes). Prescribed dofs overwrite their half-step velocities; rigid bodies then set
+        the velocities of their nodes from their master. Forces at ``n + 1``: element blocks
+        (internal), contacts; accelerations from the lumped mass or, with selective mass
+        scaling, from ``model.ams.accelerations``; then the rigid bodies collect the forces of
+        their nodes (with ``fadd``) and the prescribed accelerations overwrite theirs.
+        The kinetic energy is evaluated with the full-step velocity
+        `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\, a^{n+1}`, at the same time as the internal
+        energy, which makes the energy balance second-order in the increment.
+        """
+        if self.device_time:
+            return self._step_dev(dt)
+        if dt is None:
+            dt = self.next_dt()
+        if self.t + dt > self.model.T * (1 - 1e-12):
+            dt = self.model.T - self.t
+        if not dt > 0.:
+            return
+        dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + self.dt_prev)   # v^{1/2} = v^0 + dt/2 a^0
+        self.v = self.v + dtavg * self.a
+        self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
+        vp, wp = self.v.clone(), self.w.clone()
+        self._apply_prescribed(self.t, dt)
+        # work of the velocity overwrite at prescribed dofs (the impulse of a step in a prescribed
+        # velocity, which the finite-difference reaction misses; ~0 for smooth amplitudes)
+        pt, pr = self.presc[:, :3], self.presc[:, 3:]
+        self._wk += float((0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
+                          + (0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
+        for w in self.model.walls:
+            w.update_velocity(self, dtavg, dt)
+        for r in self.model.rigid:
+            r.update_velocity(self, dtavg, dt)
+        du = dt * self.v
+        self.u = self.u + du
+        self.th = self.th + dt * self.w
+        # forces at n + 1
+        rf_old, rm_old = self.rf, self.rm
+        f_old, m_old = self.fext, self.mext
+        for x in (self.fint, self.mint, self.fcont, self.mcont):
+            x.zero_()
+        self.fext = torch.zeros_like(self.u)
+        self.mext = torch.zeros_like(self.u)
+        for ld in self.model.loads:
+            if hasattr(ld, 'add_fext'):                # follower loads (/PLOAD) on the current geometry
+                ld.add_fext(self, self.t + dt)
+                continue
+            nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
+            tgt = self.fext if ld.dof < 3 else self.mext
+            tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=self.dtype,
+                                                      device=self.dev) * ld.amplitude(self.t + dt)
+        for b in self.model.blocks:
+            b.forces(self, dt)
+        for c in self.model.contacts:
+            c.forces(self, dt)
+        fnet = self.fext + self.fcont - self.fint
+        mnet = self.mext + self.mcont - self.mint
+        t1 = self.t + dt
+        acc = self._presc_accel(t1, dt)
+        ams = self.model.ams
+        if ams is not None:
+            # selective mass scaling: solve the non-diagonal mass system for the accelerations
+            a, wd = ams.accelerations(self, fnet, mnet, dt, acc)
+            self.fadd = ams.coupling_force()
+        else:
+            msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
+            Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
+            a = fnet / msafe[:, None]
+            wd = mnet / Isafe[:, None] * self.rot[:, None]
+        for w in self.model.walls:
+            w.update_acceleration(self, a, wd)
+        for r in self.model.rigid:
+            r.update_acceleration(self, a, wd)
+        a = torch.where(self.presc[:, :3], acc[:, :3], a)
+        wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
+        if ams is not None:
+            self.rf = ams.reactions(self, a, fnet)
+        else:
+            self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
+        self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
+        for r in self.model.rigid:
+            if hasattr(r, 'reactions'):
+                r.reactions(self)                  # reactions of a master with prescribed motion (whole body)
+        self.a, self.wdot = a, wd
+        # kinetic energy at n + 1 with the full-step velocity v^{n+1/2} + dt/2 a^{n+1}
+        self._E_ke(self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd)
+        # energies
+        dth = dt * self.w
+        self._wk += float((0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
+                                 + (0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
+        # external work: loads, reactions and rigid walls (OpenRadioss counts the wall work there)
+        self.E['ALLWK'] = self._wk + float(sum(w.work for w in self.model.walls))
+        self.E['ALLIE'] = float(sum(b.eint.sum() for b in self.model.blocks)) if self.model.blocks else 0.
+        self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
+            if self.model.blocks else 0.
+        self.E['ALLCT'] = float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.
+        self.dt_prev = dt
+        self.t = t1
+        self.inc += 1
+        for x in self.model.monitors:              # sensors, stop criteria, output (sensors.py)
+            x.after_step(self)
+            self.stop |= bool(getattr(x, 'stop', False))
+
+    def next_dt(self):
+        r"""Time increment of the next step
+
+        ``model.dt_factor`` times the smallest of the element time steps (on the current geometry
+        for blocks with a ``stable_dt_current(solver)`` method, else on the initial geometry) and
+        the contact time steps (``contact.stable_dt()``, from the last increment), as OpenRadioss
+        recomputes it every cycle; with ``model.dt_nodal`` also the nodal time step of
+        OpenRadioss with contact interfaces (:class:`crashproof.explicit.nodal_dt.NodalTimeStep`,
+        element and interface stiffness of the last increment; :attr:`nodal_dt`). With conventional mass scaling to a target
+        (``model.dt_min_target``) the increment stays at :attr:`dt`. With selective mass scaling
+        it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
+        OpenRadioss under ``/DT/AMS``). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
+        method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last.
+        Sets and returns :attr:`dt`.
+        """
+        dt = self._next_dt_raw()
+        for w in self.model.walls:
+            if hasattr(w, 'limit_dt'):
+                dt = w.limit_dt(self, dt)
+        self.dt = dt
+        return dt
+
+    def _next_dt_raw(self):
+        if self.model.ams is not None:
+            return self.model.ams.next_dt(self)
+        if self.model.dt_min_target:
+            return self.dt
+        d = np.inf
+        nod = self.nodal_dt
+        dte = []
+        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+            if hasattr(b, 'stable_dt_current'):
+                x = b.stable_dt_current(self)
+                d = min(d, float(x.min()))
+            else:
+                x = None
+                d = min(d, d0)
+            if nod is not None and i in nod.blocks:
+                dte.append(b.stable_dt() if x is None else x)
+        self.dt_elem = d
+        if nod is not None:
+            d = min(d, nod(self, dte))
+        for c in self.model.contacts:
+            if hasattr(c, 'stable_dt'):
+                d = min(d, float(c.stable_dt()))
+        self.dt = self.model.dt_factor * d
+        return self.dt
+
+    def run(self, T=None, every=None, callback=None):
+        r"""Step to ``T`` (default ``model.T``), calling ``callback(self)`` every ``every`` increments"""
+        T = self.model.T if T is None else T
+        if self.device_time:
+            self._T_run = T
+            try:
+                while not self.stop:
+                    if not self._dev_ready or self._free <= 0:
+                        self._check_point()
+                        if not self._t_host < T * (1 - 1e-12):
+                            break
+                    self.step()
+                    if callback is not None and every and self.inc % every == 0:
+                        callback(self)
+            finally:
+                self._T_run = None
+            return
+        while self.t < T * (1 - 1e-12) and not self.stop:
+            self.step()
+            if callback is not None and every and self.inc % every == 0:
+                callback(self)
+
+    # ---------------------------------------------------------------------------------------
+    # device-time mode
+    def _to_device_time(self):
+        r"""Move the time, increments, work and energies to device scalars (first increment of
+        the device-time mode)"""
+        D = self.__dict__
+        sc = lambda x: torch.as_tensor(float(x), dtype=self.dtype, device=self.dev).clone()
+        for name in ('_t', '_dt', '_dtp'):
+            if not isinstance(D.get(name), torch.Tensor):
+                D[name] = sc(D[name])
+        if not isinstance(D.get('_wk'), torch.Tensor):
+            D['_wk'] = sc(D['_wk'])
+        if D.get('_E_t') is None:
+            E = D.pop('_E')
+            D['_E_t'] = {k: sc(E[k]) for k in _EKEYS}
+            D['_E_cache'] = (-1, None)
+        # flat indices of the prescribed dofs and of the nodes with kinetic energy (the order of
+        # the boolean selections of the default mode, so the sums are the same)
+        self._pt_idx = torch.nonzero(self.presc[:, :3].reshape(-1)).reshape(-1)
+        self._pr_idx = torch.nonzero(self.presc[:, 3:].reshape(-1)).reshape(-1)
+        self._ke_idx = torch.nonzero(self.ke_mask).reshape(-1)
+        fv, fw = [], []
+        for nodes, dofs, kind, val, amp in self._presc:
+            for d in dofs:
+                (fv if d < 3 else fw).append(nodes * 3 + d % 3)
+        cat = lambda x: torch.cat(x) if x else torch.zeros(0, dtype=torch.long, device=self.dev)
+        self._fix_v, self._fix_w = cat(fv), cat(fw)
+        self._bad = torch.zeros((), dtype=torch.bool, device=self.dev)
+        self._free = 0
+        self._t_host = float(D['_t'])
+        if self.cuda_graph:
+            from crashproof.explicit.step_graph import StepGraph
+            self._graph = StepGraph(self)
+        self._dev_ready = True
+
+    def _check_point(self):
+        r"""Host check of the device-time mode (one synchronisation): reads ``t`` and the last
+        increment, raises for an increment that started at the end time or a rotation increment
+        of a rigid body that did not converge, and sets the number of increments that may run
+        before the next check"""
+        if not self._dev_ready:
+            self._to_device_time()
+        D = self.__dict__
+        g = D.get('_rigid_group')
+        err = g.err.any() if g is not None and g.built else torch.zeros((), dtype=torch.bool, device=self.dev)
+        t, dt, bad, e = torch.stack([D['_t'], D['_dt'], self._bad.to(self.dtype), err.to(self.dtype)]).tolist()
+        if bad:
+            raise RuntimeError('device-time mode: an increment started at the end time (the time increment grew '
+                               'more than DT_GROWTH = %g times between two host checks)' % DT_GROWTH)
+        if e:
+            g.check()
+        self._t_host = t
+        Tr = self.__dict__.get('_T_run')
+        Tm = self.model.T if Tr is None else min(Tr, self.model.T)
+        n = math.floor((Tm - t) / (DT_GROWTH * dt)) - 1 if dt > 0 and math.isfinite(dt) else 0
+        self._free = max(n, 0)
+        return t
+
+    def _next_dt_dev(self):
+        r"""Device version of :meth:`_next_dt_raw` (same minima, no synchronisation)"""
+        nod = self.nodal_dt
+        d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
+        dte = []
+        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+            if hasattr(b, 'stable_dt_current'):
+                x = b.stable_dt_current(self)
+                d = torch.minimum(d, x.min())
+            else:
+                x = None
+                d = torch.clamp(d, max=d0)
+            if nod is not None and i in nod.blocks:
+                dte.append(b.stable_dt() if x is None else x)
+        self._dt_elem_t = d
+        if nod is not None:
+            d = torch.minimum(d, nod.min_t(self, dte))
+        for c in self.model.contacts:
+            d = torch.minimum(d, c.stable_dt_t())
+        dt = self.model.dt_factor * d
+        self.__dict__['_dt'] = dt
+        return dt
+
+    def _step_dev(self, dt=None):
+        r""":meth:`step` in the device-time mode (same operations on device scalars), in the
+        phases of :class:`~crashproof.explicit.step_graph.StepGraph`: :meth:`_dev_a1` (time
+        increment, velocities, displacements, contact rebuild test), :meth:`_dev_a2` (element
+        forces), the contact rebuilds (host), :meth:`_dev_b` (contact forces, accelerations,
+        energies). With ``cuda_graph`` the phases are replayed from CUDA graphs."""
+        if not self._dev_ready:
+            self._to_device_time()
+        checked = False
+        if self._free <= 0:
+            self._check_point()
+            checked = self._free <= 0
+        if dt is not None:
+            self.dt = float(dt)                    # fills the device scalar in place
+        g = self.__dict__.get('_graph')
+        if not checked and dt is None and g is not None:
+            self._free -= 1
+            g.step()
+        else:
+            # eager; with graphs, the rebound state is copied back into the graphs' tensors
+            run = (lambda f: f()) if g is None or not g.ready() else g.eager
+            run(lambda: self._dev_dt(dt is None))
+            if checked:
+                if not float(self._ph_dt) > 0.:
+                    return
+            else:
+                self._free -= 1
+            run(self._dev_a1)
+            ev = self._flags_async()
+            run(self._dev_a2)
+            self._dev_rebuild(self._flags_wait(ev))
+            run(self._dev_b)
+        self.inc += 1
+        self.__dict__['_E_cache'] = (-1, None)
+        for x in self.model.monitors:
+            x.after_step(self)
+            self.stop |= bool(getattr(x, 'stop', False))
+
+    def _dev_dt(self, new_dt=True):
+        r"""Device-time phase 0: the time increment (:meth:`_next_dt_dev`, end-time truncation)"""
+        D = self.__dict__
+        T = self.model.T
+        dt = self._next_dt_dev() if new_dt else D['_dt']
+        t = D['_t']
+        dt = torch.where(t + dt > T * (1 - 1e-12), T - t, dt)
+        self._ph_dt = dt
+        self._bad = self._bad | (dt <= 0.)
+
+    def _dev_a1(self):
+        r"""Device-time phase 1: half-step velocities, prescribed dofs, rigid bodies,
+        displacements, zeroed forces, contact rebuild tests (no synchronisation)"""
+        D = self.__dict__
+        dt, t = self._ph_dt, D['_t']
+        dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + D['_dtp'])
+        self.v = self.v + dtavg * self.a
+        self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
+        vp, wp = self.v.clone(), self.w.clone()
+        # prescribed ('fixed') dofs: flat indices, no host synchronisation (the indexed
+        # assignment of the default mode copies the dof index to the device)
+        self.v.view(-1).index_fill_(0, self._fix_v, 0.)
+        self.w.view(-1).index_fill_(0, self._fix_w, 0.)
+        D['_wk'] = D['_wk'] + ((0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
+                               + (0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
+        for r in self.model.rigid:
+            r.update_velocity(self, dtavg, dt)
+        du = dt * self.v
+        self._ph_du = du
+        self.u = self.u + du
+        self.th = self.th + dt * self.w
+        self._rf_old, self._rm_old = self.rf, self.rm
+        self._f_old, self._m_old = self.fext, self.mext
+        for x in (self.fint, self.mint, self.fcont, self.mcont):
+            x.zero_()
+        self.fext = torch.zeros_like(self.u)
+        self.mext = torch.zeros_like(self.u)
+        for c in self.model.contacts:
+            c.pre_dev(self)
+
+    def _flags_async(self):
+        r"""Start copying the rebuild flags of the contacts to the host (CUDA: pinned memory and
+        an event, so that the element forces are queued before the host waits)"""
+        cs = self.model.contacts
+        if not cs or self.dev.type != 'cuda':
+            return None
+        f = torch.stack([c._rb_flag for c in cs])
+        pin = self.__dict__.get('_pin')
+        if pin is None or pin.numel() != len(cs):
+            pin = torch.zeros(len(cs), dtype=torch.bool, pin_memory=True)
+            self.__dict__['_pin'] = pin
+        pin.copy_(f, non_blocking=True)
+        ev = torch.cuda.Event()
+        ev.record()
+        return ev
+
+    def _flags_wait(self, ev):
+        r"""The rebuild flags started by :meth:`_flags_async` (host bools), or ``None``"""
+        if ev is None:
+            return None
+        ev.synchronize()
+        return self.__dict__['_pin'].tolist()
+
+    def _dev_a2(self):
+        r"""Device-time phase 2: element forces (no synchronisation)"""
+        for b in self.model.blocks:
+            b.forces_dev(self, self._ph_dt)
+
+    def _dev_rebuild(self, flags=None):
+        r"""Contact rebuilds (host): the schedule and the displacement flags of :meth:`_dev_a1`
+        (``flags``: host values, else one synchronisation per interface not due by schedule)"""
+        for k, c in enumerate(self.model.contacts):
+            if c.need_rebuild_dev(None if flags is None else flags[k]):
+                c.rebuild_dev(self, self._ph_dt)
+
+    def _dev_b(self):
+        r"""Device-time phase 3: contact forces, accelerations, reactions, energies (no
+        synchronisation)"""
+        D = self.__dict__
+        dt, du = self._ph_dt, self._ph_du
+        for c in self.model.contacts:
+            c.post_dev(self, dt)
+        fnet = self.fext + self.fcont - self.fint
+        mnet = self.mext + self.mcont - self.mint
+        t1 = D['_t'] + dt
+        acc = self._presc_accel(t1, dt)              # zero for 'fixed'
+        self._acc_presc = acc
+        msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
+        Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
+        a = fnet / msafe[:, None]
+        wd = mnet / Isafe[:, None] * self.rot[:, None]
+        for r in self.model.rigid:
+            r.update_acceleration(self, a, wd)
+        a = torch.where(self.presc[:, :3], acc[:, :3], a)
+        wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
+        self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
+        self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
+        for r in self.model.rigid:
+            if hasattr(r, 'reactions'):
+                r.reactions(self)
+        self.a, self.wdot = a, wd
+        # kinetic energy at n + 1 with the full-step velocity
+        vbar, wbar = self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd
+        k = self._ke_idx
+        ke = 0.5 * (self.mass[k, None] * vbar[k] ** 2).sum() + 0.5 * (self.Ir[k, None] * wbar[k] ** 2).sum()
+        if self.model.rigid:
+            ke = ke + sum(r.kinetic_energy_t() for r in self.model.rigid)
+        Et = D['_E_t']
+        Et['ALLKE'] = ke
+        dth = dt * self.w
+        D['_wk'] = D['_wk'] + ((0.5 * (self._rf_old + self.rf + self._f_old + self.fext) * du).sum()
+                               + (0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * dth).sum())
+        Et['ALLWK'] = D['_wk'] + 0.
+        Et['ALLIE'] = sum(b.eint.sum() for b in self.model.blocks) if self.model.blocks else Et['ALLIE'] * 0.
+        Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
+            if self.model.blocks else Et['ALLHG'] * 0.
+        Et['ALLCT'] = sum(c.energy_t() for c in self.model.contacts) if self.model.contacts else Et['ALLCT'] * 0.
+        D['_dtp'] = dt
+        D['_t'] = t1

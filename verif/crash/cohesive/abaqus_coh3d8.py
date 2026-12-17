@@ -80,7 +80,7 @@ odb.close()
 '''
 
 SUB = r'''#!/bin/bash
-# fextorch cohesive single elements, Abaqus/Explicit COH3D8, 1 core (5 tokens)
+# crashproof cohesive single elements, Abaqus/Explicit COH3D8, 1 core (5 tokens)
 #   qsub runs/fextorch_verif/cohesive/run_coh.sub   (from the project root)
 #PBS -N fex_coh
 #PBS -q guest
@@ -121,7 +121,7 @@ def compare(case):
     sdeg = data[:, col(lambda h: h.endswith('|SDEG'))].mean(1)
     E = {v: data[:, col(lambda h, v=v: h.startswith('Assembly') and h.endswith('|' + v))[0]]
          for v in ('ALLIE', 'ALLSE', 'ALLDMD', 'ALLWK')}
-    # fextorch reproduces the closed form to round-off (single.py), so Abaqus is compared with
+    # crashproof reproduces the closed form to round-off (single.py), so Abaqus is compared with
     # the closed form at its own output times (no interpolation across the corner at initiation)
     sc = max(np.abs(s33).max(), np.abs(s13).max())
     r = {}

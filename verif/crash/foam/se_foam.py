@@ -1,7 +1,7 @@
 r"""OpenRadioss runs of /MAT/LAW70 (tabulated foam) and /MAT/LAW28 (honeycomb) compared with
-:mod:`fextorch.explicit.foam`.
+:mod:`crashproof.explicit.foam`.
 
-Cases (all with Isolid 1, Iframe 2, i.e. :meth:`fextorch.explicit.hex8r.Hex8R.radioss` with
+Cases (all with Isolid 1, Iframe 2, i.e. :meth:`crashproof.explicit.hex8r.Hex8R.radioss` with
 ``iframe = 2``):
 
 * single bricks (10 mm cube, symmetry planes x, y, z = 0) under prescribed velocities of the far
@@ -11,7 +11,7 @@ Cases (all with Isolid 1, Iframe 2, i.e. :meth:`fextorch.explicit.hex8r.Hex8R.ra
   velocity (``/RWALL/PLANE``), the stress of every brick and the wall impulse compared.
 
 Each case is run with OpenRadioss (latest-20260615 wrappers) and with our solver on the same
-model (built here; the deck builder of fextorch is not used), and also replayed point-wise
+model (built here; the deck builder of crashproof is not used), and also replayed point-wise
 through the material from the OpenRadioss node histories (material-point check, single bricks
 only). Histories are compared at the time-history instants.
 
@@ -34,12 +34,12 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..', '..')))
-from fextorch.explicit.foam import (TabulatedFoam, Honeycomb, Hex8RAxes,  # noqa: E402
+from crashproof.explicit.foam import (TabulatedFoam, Honeycomb, Hex8RAxes,  # noqa: E402
                                     material_axes)
-from fextorch.explicit.hex8r import Hex8R  # noqa: E402
-from fextorch.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
-from fextorch.explicit.rwall import RigidWallPlane  # noqa: E402
-from fextorch.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.hex8r import Hex8R  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
+from crashproof.explicit.rwall import RigidWallPlane  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 ORS = os.path.expanduser('~/opt/OpenRadioss_20260615/wrap')
 L = 10.0                     # mm

@@ -1,11 +1,11 @@
 r"""Single-element runs of /MAT/COMPSH (law 25) with /PROP/SH_COMP: OpenRadioss against
-:class:`fextorch.explicit.composite.TsaiWuCompSh` in a :class:`~.composite.LayeredSection`.
+:class:`crashproof.explicit.composite.TsaiWuCompSh` in a :class:`~.composite.LayeredSection`.
 
 One square shell (10 x 10 mm, t = 1 mm, Ishell = 1, constant thickness), units kg, mm, ms (GPa):
 uniaxial tension along x and simple shear, for one layer at 30 degrees and the [0/90/45/-45]
 laminate (Tsai-Wu plasticity with work hardening), a 45-degree layer failing by plastic work
 (Ioff = 0, element deletion) and a 0-degree layer with tensile damage along the fibres (Ioff = 2).
-Our side uses :class:`fextorch.explicit.shell4.Shell4` with the section as its material. Compared over
+Our side uses :class:`crashproof.explicit.shell4.Shell4` with the section as its material. Compared over
 the OpenRadioss output times: the membrane forces per unit thickness F1, F2, F12, the reaction of
 the moving nodes and the internal energy (``max |ours - OR| / max |OR|``).
 
@@ -143,10 +143,10 @@ def openradioss(name):
 
 def ours(name, dt_target=None):
     import torch
-    from fextorch.explicit.composite import LayeredSection, TsaiWuCompSh
-    from fextorch.explicit.model import Amplitude, CrashModel, Prescribed
-    from fextorch.explicit.solver import CrashSolver
-    from fextorch.explicit.shell4 import Shell4
+    from crashproof.explicit.composite import LayeredSection, TsaiWuCompSh
+    from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.shell4 import Shell4
     from cases import initial_forces
     c = CASES[name]
     f = material_fields(c)

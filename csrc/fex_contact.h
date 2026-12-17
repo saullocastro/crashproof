@@ -9,14 +9,14 @@
 // the narrow phase and forces of one secondary node (t25_ns) or edge (t25_ee), and the
 // deterministic node gather of the pair forces and stiffnesses (t25_gather).
 //
-// Each routine is a port of the vectorised torch reference fextorch/explicit/contact.py,
+// Each routine is a port of the vectorised torch reference crashproof/explicit/contact.py,
 // which holds the theory and the references in its docstrings:
 //   closest_point_triangle, closest_point_segment, segment_normal, closest_points_edges,
 //   _Interface._narrow, _Interface._combine, _Interface._mu, _Interface._friction_incremental,
 //   Type25._penetration, Type25._pass_forces, _Interface._pair_contribs, _add_stiffness,
 //   _Interface._assemble (segmented_sum).
 // The order of the floating-point operations follows the torch expressions, so that the CPU
-// build equals the reference to round-off. Wrapped by fextorch/explicit/fused_contact.py;
+// build equals the reference to round-off. Wrapped by crashproof/explicit/fused_contact.py;
 // bindings fex_contact_cpu.cpp and fex_contact_cuda.cu. All arithmetic in fp64.
 //
 // Thread layout and sums. The narrow phase runs one thread per secondary entity over its
