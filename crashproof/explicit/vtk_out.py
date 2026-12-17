@@ -84,8 +84,6 @@ def mesh_arrays(solver):
     s = solver
     X = _np(s.X0 + s.u)
     conn, offs, types = [], [], []
-    cd = {k: [] for k in ('block', 'element', 'active', 'thickness', 'Mises', 'PEEQ', 'EINT')}
-    S6 = []
     off = 0
     for ib, b in enumerate(s.model.blocks):
         c = _np(b.c if hasattr(b, 'c') else b.conn).astype(np.int64)
@@ -106,6 +104,20 @@ def mesh_arrays(solver):
             offs.extend(list(off + nen * np.arange(1, ne + 1)))
             off += nen * ne
             types.extend([t] * ne)
+    point_data = {'U': _np(s.u), 'V': _np(s.v), 'ROT': _np(s.th), 'mass': _np(s.mass)}
+    return dict(points=X, connectivity=np.concatenate(conn).astype(np.int64) if conn else np.zeros(0, np.int64),
+                offsets=np.asarray(offs, np.int64), types=np.asarray(types, np.uint8),
+                point_data=point_data, cell_data=cell_data(s))
+
+
+def cell_data(solver):
+    r"""Element data of the current state (the ``cell_data`` of :func:`mesh_arrays`), one row per
+    element of every block in the order of ``model.blocks``"""
+    s = solver
+    cd = {k: [] for k in ('block', 'element', 'active', 'thickness', 'Mises', 'PEEQ', 'EINT')}
+    S6 = []
+    for ib, b in enumerate(s.model.blocks):
+        ne = len(b.c if hasattr(b, 'c') else b.conn)
         nanv = np.full(ne, np.nan)
         cd['block'].append(np.full(ne, ib, np.int64))
         cd['element'].append(np.arange(ne, dtype=np.int64))
@@ -127,13 +139,10 @@ def mesh_arrays(solver):
         else:
             cd['PEEQ'].append(nanv)
         cd['EINT'].append(_np(b.eint).astype(float) if hasattr(b, 'eint') else nanv)
-    cell_data = {k: np.concatenate(v) if v else np.zeros(0) for k, v in cd.items()}
+    out = {k: np.concatenate(v) if v else np.zeros(0) for k, v in cd.items()}
     S6 = np.concatenate(S6) if S6 else np.zeros((0, 6))
-    cell_data['S'] = S6 if np.isfinite(S6[:, 3:]).any() else S6[:, :3]
-    point_data = {'U': _np(s.u), 'V': _np(s.v), 'ROT': _np(s.th), 'mass': _np(s.mass)}
-    return dict(points=X, connectivity=np.concatenate(conn).astype(np.int64) if conn else np.zeros(0, np.int64),
-                offsets=np.asarray(offs, np.int64), types=np.asarray(types, np.uint8),
-                point_data=point_data, cell_data=cell_data)
+    out['S'] = S6 if np.isfinite(S6[:, 3:]).any() else S6[:, :3]
+    return out
 
 
 def _data_array(parent, name, a, encoding):
