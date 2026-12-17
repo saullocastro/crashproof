@@ -64,4 +64,18 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.damping
     crashproof.explicit.restart
     crashproof.explicit.vtk_out
+    crashproof.explicit.agent_output
     crashproof.explicit.from_radioss
+
+Run folders for AI agents and scripts (:doc:`explicit_agent_output`):
+
+.. autosummary::
+    :toctree: _autosummary
+
+    crashproof.results
+    crashproof.results.writer
+    crashproof.results.schema
+    crashproof.results.metrics
+    crashproof.results.units
+    crashproof.results.cli
+    crashproof.coupon_output

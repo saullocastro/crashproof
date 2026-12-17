@@ -99,3 +99,14 @@ objects. For a model built from an OpenRadioss deck the verification script
 ``verif/crash/run_rad.py`` writes time histories in the column layout of the
 OpenRadioss ``th_to_csv`` tool for the ``/TH`` requests of the deck, so the
 two codes can be compared column by column (:doc:`explicit_radioss_decks`).
+
+
+Run folders
+-----------
+
+:class:`~crashproof.explicit.agent_output.AgentOutput` (a monitor) writes the
+run folder of :mod:`crashproof.results`: manifest, status, events and summary
+in JSON, histories and field frames in HDF5, with a schema, a reader and a
+command line summary, for AI agents and scripts that drive and judge runs
+(:doc:`explicit_agent_output`). ``run_rad.py --run-dir`` writes it for a deck,
+with every ``th_to_csv`` column as a dataset.

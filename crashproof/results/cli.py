@@ -105,7 +105,8 @@ def compact(run, n_events=3, all_metrics=False):
     ev = st.get('events') or (sm or {}).get('events') or {}
     out['events'] = dict(counts=ev, last=[dict(type=e['type'], level=e['level'], time=e.get('time'),
                                                message=e['message'][:160])
-                                          for e in run.events(level=('warning', 'error'), last=n_events)])
+                                          for e in [e for e in run.events(level=('warning', 'error'))
+                                                    if e['type'] != 'run_end'][-n_events:] if n_events > 0])
     out['files'] = run.files()
     return json_safe(out)
 

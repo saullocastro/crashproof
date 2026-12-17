@@ -505,3 +505,23 @@ def test_device_time_reads(tmp_path, monkeypatch):
     assert reads == {'t': 4, 'E': 0}
     s.device_time = False
     out.close()
+
+
+def test_restart_with_output_attached(tmp_path):
+    r"""A restart saved with AgentOutput in model.monitors loads into a model without it and
+    continues bit for bit"""
+    from crashproof.explicit.restart import load_restart, save_restart
+    s, blk, conn = _strip()
+    out = AgentOutput(s, str(tmp_path / 'r'), hist_every=5)
+    out.start()
+    for _ in range(50):
+        s.step()
+    save_restart(s, str(tmp_path / 'x.rst'))
+    for _ in range(20):
+        s.step()
+    out.close()
+    s2, _, _ = _strip()
+    load_restart(s2, str(tmp_path / 'x.rst'))
+    for _ in range(20):
+        s2.step()
+    assert s2.inc == s.inc and torch.equal(s2.u, s.u)

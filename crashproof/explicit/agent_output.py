@@ -271,7 +271,13 @@ class AgentOutput:
     The ``energy_error`` history is computed while running, with the reference of the first
     row and the denominator tested against the largest one so far; ``summary.json`` recomputes
     the error from the energy histories (:func:`crashproof.results.metrics.energy_error`).
+
+    Restart files (:mod:`crashproof.explicit.restart`) leave this object out
+    (``restart_state = False``): a restart saved with the output attached loads into a model
+    without it, and a continued run writes a new run folder.
     """
+
+    restart_state = False
 
     def __init__(self, solver, run_dir, hist_dt=None, hist_every=None, fields_dt=None, fields_every=None,
                  fields_at_end=None, probes=(), units=None, inputs=None, status_every=10., arrays=True,
