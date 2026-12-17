@@ -46,16 +46,34 @@ def crashproof(case, dx, kind='cc', tag=TAG):
     return o[:, 1], o[:, 2], o
 
 
+def smooth(D, P, w=0.25, n=3000):
+    """Force on a uniform grid of the opening, moving average over a window ``w`` (mm): removes
+    the stress-wave oscillations and single-increment spikes of explicit runs"""
+    g = np.linspace(D[0], D[-1], n)
+    p = np.interp(g, D, P)
+    k = max(1, int(round(w / (g[1] - g[0]))))
+    pf = np.convolve(p, np.ones(k) / k, mode='same')
+    h = k // 2
+    return g[h:n - h], pf[h:n - h]
+
+
 def compare(run, dx=DX):
     out = {}
     curves = {}
     for case in ('dcb', 'enf'):
         Da, Pa, E = abaqus(run, case, case + ABQ, dx)
+        Ea = Da.copy()
         Dc, Pc, o = crashproof(case, dx)
         try:
             D8, P8, o8 = crashproof(case, dx, 'coh8')
         except OSError:
             D8 = None
+        raw = dict(Pmax_raw_abq=float(Pa.max()), Pmax_raw_cp=float(Pc.max()))
+        if D8 is not None:
+            raw['Pmax_raw_coh8'] = float(P8.max())
+            D8, P8 = smooth(D8, P8)
+        Da, Pa = smooth(Da, Pa)
+        Dc, Pc = smooth(Dc, Pc)
         ka, kc = int(np.argmax(Pa)), int(np.argmax(Pc))
         grid = np.linspace(0.05 * Dc[-1], 0.97 * min(Da[-1], Dc[-1]), 200)
         ia = np.interp(grid, Da[:ka + 1], Pa[:ka + 1])
@@ -69,8 +87,8 @@ def compare(run, dx=DX):
                  pre_peak_rel_mean=float(np.mean(ic[pre] / ia[pre] - 1)) if pre.any() else None,
                  post_peak_rel_mean=float(np.mean(ic2[post] / ia2[post] - 1)) if post.any() else None,
                  ALLDMD_abq=float(E['ALLDMD'][-1]), ALLDMD_cp=float(o[-1, 6]),
-                 abq_final={k: float(v[-1]) for k, v in E.items()},
-                 abq_at_peak={k: float(v[ka]) for k, v in E.items()})
+                 **raw, abq_final={k: float(v[-1]) for k, v in E.items()},
+                 abq_at_peak={k: float(np.interp(Da[ka], Ea, v)) for k, v in E.items()})
         if D8 is not None:
             k8 = int(np.argmax(P8))
             r.update(Pmax_coh8=float(P8[k8]), ALLDMD_coh8=float(o8[-1, 6]))
@@ -87,7 +105,7 @@ def compare(run, dx=DX):
         fig, ax = plt.subplots(1, 2, figsize=(9, 3.5))
         for a, case in zip(ax, ('dcb', 'enf')):
             Da, Pa, Dc, Pc, D8, P8 = curves[case]
-            a.plot(Da, Pa, label='Abaqus/Explicit S4R, cohesive surfaces')
+            a.plot(Da, Pa, label='Abaqus/Explicit S4R, cohesive surfaces (0.25 mm moving average)')
             a.plot(Dc, Pc, '--', label='crashproof CohesiveContact')
             if D8 is not None:
                 a.plot(D8, P8, ':', label='crashproof Cohesive8')
