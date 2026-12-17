@@ -89,9 +89,9 @@ def test_supported_layered():
 
 
 
-def test_immediate_erosion_stays_in_torch():
-    r"""A layered section whose plies ask for immediate removal (ply_damage) is not fused,
-    even with otherwise supported ply types."""
+def test_immediate_erosion_is_compiled():
+    r"""A layered section whose plies ask for immediate removal (ply_damage) is fused: the
+    compiled block implements it (lay_imm; tests/test_fused_plydamage.py)."""
     from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress
     from crashproof.explicit.fused_shell import _layered_supported
     m = OrthotropicPlaneStress.__new__(OrthotropicPlaneStress)
@@ -100,4 +100,4 @@ def test_immediate_erosion_stays_in_torch():
     sec.N, sec.nsv, sec.charlen_source = 4, 0, 'area'
     assert sec.erosion == 'progressive' and _layered_supported(sec)
     m.erosion = 'immediate'
-    assert sec.erosion == 'immediate' and not _layered_supported(sec)
+    assert sec.erosion == 'immediate' and _layered_supported(sec)

@@ -21,7 +21,12 @@ orthotropic plies (``mixed``).
 Stress-like quantities are divided by ``max(max |torch|, 1e-6 E2)``; the state-variable groups
 by their own largest value (floors in ``FLOORS``).
 
-    python verif/crash/fused/check_plydamage.py [names ...] [--n N] [--device cpu]
+    python verif/crash/fused/check_plydamage.py [names ...] [--n N] [--device cpu] [--onestep K]
+
+``--onestep K``: a torch run instead, with one increment of each block, torch against compiled,
+from the same state every ``K`` increments (``check_composite_decks.onestep``), which isolates
+the block from the amplification of round-off along a run (damage initiation and failure are
+thresholds).
 """
 import argparse
 import os
@@ -191,14 +196,43 @@ CASES['lam/puck'] = ('lam', dict(crit='puck'))
 CASES['lam/hashin_mixed_visc'] = ('lam', dict(mixed=True, eta=1e-7))
 
 
+def run_onestep(case, every, device='cpu', n=None, **kw):
+    r"""Torch run of a case; every ``every`` increments one increment of each block, torch
+    against compiled, from the same state (``check_composite_decks.onestep``); returns the
+    largest relative differences per quantity over the run"""
+    sys.path.insert(0, HERE)
+    from check_composite_decks import onestep
+    m, B = build(case, False, **kw)
+    s = CrashSolver(m, device=device)
+    worst, k = {}, 0
+    while s.t < m.T * (1 - 1e-12) and (n is None or k < n):
+        s.step()
+        k += 1
+        if k % every == 0:
+            D, nb = onestep(m, s, float(s.dt))
+            for q, v in D.items():
+                q = q.split('.', 1)[1]
+                worst[q] = max(worst.get(q, 0.), v)
+    return worst, k, sum(int((~b.active).sum()) for b in B)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('names', nargs='*')
     ap.add_argument('--n', type=int, default=None)
     ap.add_argument('--device', default='cpu')
+    ap.add_argument('--onestep', type=int, default=0, help='one-increment checks every K increments of a torch run')
     a = ap.parse_args(argv)
     torch.set_default_dtype(torch.float64)
     names = a.names or list(CASES)
+    if a.onestep:
+        for nm in names:
+            case, kw = CASES[nm]
+            w, k, nd = run_onestep(case, a.onestep, a.device, a.n, **kw)
+            print('%s: %d increments, deleted %d, one-increment checks every %d: largest %.2e; ' % (
+                nm, k, nd, a.onestep, max(w.values())) + ' '.join('%s %.1e' % kv for kv in sorted(w.items())),
+                flush=True)
+        return
     print('%-26s %6s %7s ' % ('case', 'incs', 'deleted') + ' '.join('%7s' % k for k in KEYS)
           + '  dvmax(ft,fc,mt,mc)        modes  t_torch t_fused')
     worst = 0.

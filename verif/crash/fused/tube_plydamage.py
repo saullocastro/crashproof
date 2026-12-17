@@ -188,11 +188,12 @@ def onestep(a):
         s.step()
         if (k + 1) % a.every == 0:
             D, nb = one(m, s, float(s.dt))
-            q, v = max(D.items(), key=lambda x: x[1])
+            lay = {str(i) for i, b in enumerate(m.blocks) if isinstance(getattr(b, 'material', None), LayeredSection)}
+            q, v = max(((kk, vv) for kk, vv in D.items() if kk.split('.')[0] in lay), key=lambda x: x[1])
             for kk, vv in D.items():
                 worst[kk] = max(worst.get(kk, 0.), vv)
             print('incr %5d t %.5g ms: %d blocks, deleted %d, ALLDMD %.6g, largest dv %.3f, largest one-increment '
-                  'difference %.2e (%s)' % (k + 1, float(s.t), nb, deleted(m), float(s.E['ALLDMD']),
+                  'difference of the layered blocks %.2e (%s)' % (k + 1, float(s.t), nb, deleted(m), float(s.E['ALLDMD']),
                                              float(max(b.sv[..., SV['dv']].max() for b in layered(m))), v, q),
                   flush=True)
     print('largest one-increment differences: ' + ' '.join('%s %.1e' % kv for kv in sorted(worst.items())))
