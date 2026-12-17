@@ -705,7 +705,7 @@ class RunWriter:
             need = [pre + k for k in ('ALLKE', 'ALLIE', 'ALLWK')]
             if not all(n in H.cols for n in need) or H.n == 0:
                 continue
-            E = {k: H.array(pre + k) for k in ('ALLKE', 'ALLIE', 'ALLWK', 'ALLHG', 'ALLCT', 'ALLVD')
+            E = {k: H.array(pre + k) for k in ('ALLKE', 'ALLIE', 'ALLWK', 'ALLHG', 'ALLCT', 'ALLVD', 'ALLDMD', 'ALLPD')
                  if pre + k in H.cols}
             energy[g] = M.energy_metrics(E)
         keys = key if key is not None else [k for k, s in H.cols.items() if s['key']]
