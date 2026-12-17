@@ -26,3 +26,5 @@ Modules:
 :mod:`crashproof.materials`
     material updates.
 """
+
+__version__ = '0.1.0.dev0'
