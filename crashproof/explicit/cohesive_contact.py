@@ -379,7 +379,8 @@ class CohesiveContact:
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         for b in s.model.blocks:
             if b is not self:
-                m = m + b.masses(torch.ones(b.ne, dtype=self.dtype, device=self.dev))[0]
+                ne = getattr(b, 'ne', 1)
+                m = m + b.masses(torch.ones(ne, dtype=self.dtype, device=self.dev))[0]
         return self._dt_pairs(m)
 
     def stable_dt_current(self, solver):
@@ -432,9 +433,9 @@ class CohesiveContact:
 
     # -----------------------------------------------------------------------------------------
     def history(self):
-        r"""Interface quantities (floats): bonded, damaged (``0 < D < 1``) and released pairs
-        and their areas, ``eint``, ``ese``, ``edis``, the resultant force on the secondary side
-        is not stored (see ``solver.fint``)"""
+        r"""Interface quantities (floats): numbers and tributary areas of the bonded, damaged
+        (bonded with ``D > 0``) and released pairs, and the energies ``eint``, ``ese``,
+        ``edis`` (sums over the pairs)"""
         A = self.area
         dmg = self.active & (self.D > 0)
         rel = ~self.active

@@ -37,6 +37,7 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.tshell
     crashproof.explicit.hex8r
     crashproof.explicit.cohesive
+    crashproof.explicit.cohesive_contact
     crashproof.explicit.beam
     crashproof.explicit.spring
     crashproof.explicit.joints

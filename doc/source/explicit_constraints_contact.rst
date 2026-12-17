@@ -131,6 +131,61 @@ increment through the contact time step; the stiffness scale factor of the
 card is the first thing to check when it does.
 
 
+Cohesive (tiebreak) contact between stacked shells
+--------------------------------------------------
+
+:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` bonds the
+nodes of a secondary surface to a main surface with the penalty
+traction-separation law of the cohesive elements
+(:class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`), so that
+a laminate modelled as one shell layer per ply group can delaminate without
+matching meshes or a layer of cohesive elements. It corresponds to Abaqus
+``*Cohesive Behavior`` with ``*Damage Initiation, criterion=QUADS`` and
+``*Damage Evolution, type=ENERGY`` in general contact (node to surface), and
+to the tiebreak contacts of other codes.
+
+* Each secondary node is projected once, at time 0, on its closest main
+  segment (the search of :class:`~crashproof.explicit.tied.TiedType2`); the
+  bonded point keeps its parametric coordinates (small sliding).
+* The separation `\boldsymbol\delta = \boldsymbol R \boldsymbol\Delta -
+  \boldsymbol R_0 \boldsymbol\Delta_0` is the offset of the secondary node
+  from its projection in the axes of the main segment, rebuilt every
+  increment (large rotations), minus its initial value. The initial offset,
+  the half thicknesses `(t_m + t_s)/2` of the two layers for stacked shells
+  modelled at their mid-surfaces, is thus a rigid link along the normal of
+  the main segment (strain-free at time 0, like the strain-free adjustment
+  of Abaqus). Bending of the bonded laminate gives no tangential separation;
+  the transverse shear rotations of the shells are not used.
+* Tractions from the law with the tributary area of the secondary node;
+  equal and opposite forces go to the main nodes with the shape functions,
+  plus the forces of the rotation of the segment axes (exact gradient of the
+  work, so that a tangential traction across the offset is in moment
+  equilibrium). In compression the normal penalty acts undamaged and adds no
+  damage. A pair is released at full damage and gives no force afterwards.
+* The interface is an element block of the solver (``model.blocks``): the
+  work of its tractions is in ``ALLIE`` and the dissipated part in
+  ``ALLDMD``, as for :class:`~crashproof.explicit.cohesive.Cohesive8`. The
+  penalty stiffness `k = A_s \max(E_N, E_S)` of a pair enters the element
+  time step (Gershgorin bound `\min_I 2\sqrt{m_I/S_I}` with the row sums
+  `S_I = 2k` at the secondary node and `2k|H_j|` at the main nodes, times
+  `1 + |\boldsymbol\Delta|^2/l^2` for the lever of the offset) and, with
+  ``dt_nodal``, the nodal time step `\sqrt{2 m_I / k_I}` with `k_I = S_I/2`
+  (the penalty ties of OpenRadioss enter its nodal time step the same way).
+
+**With a penalty contact.** The layers sit at the contact distance of shell
+contacts, so a contact between them would act in compression together with
+the cohesive penalty. Pass the contact in ``contacts=``: it then skips the
+pairs whose secondary entity has a bonded node of one side of the interface
+and whose main entity has a bonded node of the other side, and takes over
+when they are released. Contacts with other parts are unaffected. Not
+available in the compiled TYPE25 (it falls back to torch when coupled).
+
+**Not done.** Large sliding of bonded pairs (the projection is fixed), the
+shell rotations in the offset, rate effects, the OpenRadioss rupture
+formulations of ``/INTER/TYPE2`` (``Spotflag`` 20-22, whose softening laws
+are only partly defined in the public documentation) and a compiled path.
+
+
 References
 ----------
 

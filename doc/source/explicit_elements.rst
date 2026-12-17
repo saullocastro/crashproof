@@ -128,7 +128,10 @@ OpenRadioss cohesive brick (``/PROP/CONNECT`` with ``/MAT/LAW117``) and to
 the Abaqus COH3D8 with QUADS initiation and BK energy evolution. Use it for
 adhesive joints and delamination between layered shells or solid layers;
 its time step comes from a Gershgorin bound of the element stiffness, so
-very stiff penalties shorten the increment.
+very stiff penalties shorten the increment. Between stacked shell layers
+with non-matching meshes, the same law is available as a cohesive contact
+(:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`, see
+:doc:`explicit_constraints_contact`).
 
 
 Beams, springs and joints
