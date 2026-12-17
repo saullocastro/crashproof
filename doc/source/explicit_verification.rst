@@ -175,6 +175,30 @@ Materials
     * - ``/MAT/COMPSH`` (Tsai-Wu)
       - single elements
       - 1e-7 to 1e-6 (OpenRadioss)
+    * - :class:`~crashproof.explicit.ply_damage.PlyDamage`, Hashin
+      - single S4R/Shell4 elements to full damage with unload-reload (fibre
+        and matrix tension and compression, shear, viscous regularisation),
+        Abaqus/Explicit built-in Hashin (``verif/crash/composite_damage``)
+      - stresses 0.1-0.6 %, forces 0.7-1.7 % (thickness update of S4R);
+        dissipated energy 0.99-1.01 `G\,A` (Abaqus 0.99-1.02); same damage
+        and deletion state
+    * -
+      - 90-degree strip, two element sizes (0.5, 0.25 mm), weak column
+      - dissipation 0.8032 and 0.8033 for `G W t` = 0.800 (Abaqus
+        0.77 and 0.74: both lose energy to the finite strain of the band, 26
+        and 47 %)
+    * -
+      - [0/45/-45/90]s double-edge-notched laminate (Abaqus S4R)
+      - force within 1-1.5 % up to the onset of fibre failure (2049 and 2063
+        N at 0.100 and 0.104 mm); the dynamic failure that follows differs
+        (Abaqus bulk viscosity)
+    * - :class:`~crashproof.explicit.ply_damage.PuckCriterion`
+      - closed-form modes A, B, C against the action-plane search;
+        `\sigma_2`-`\tau_{21}` (E-glass/LY556) and
+        `\sigma_1`-`\sigma_2` (E-glass/MY750) envelopes; mode C fracture
+        angle; damage after Puck initiation in single shells
+      - exposure 1e-15, angle 2e-5 degrees; `\cos\theta_{fp}` 3e-16;
+        dissipated energy 0.99-1.01 `G\,A`
     * - ``/MAT/LAW70`` foam
       - single bricks; crushed blocks
       - 2e-6 to 6e-3 (OpenRadioss); within 2-4 %

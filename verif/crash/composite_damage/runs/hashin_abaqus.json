@@ -1,0 +1,272 @@
+{
+ "ft": {
+  "F_max_abq": 216.10179138,
+  "F_max_cp": 217.95945927118953,
+  "F_err_max_rel": 0.011962546203484511,
+  "ALLDMD_abq": 1.1908047199,
+  "ALLDMD_cp": 1.2068822240309351,
+  "ALLVD_abq": 0.00019554866594,
+  "ALLWK_abq": 1.1892734766,
+  "ALLWK_cp": 1.1983324563605684,
+  "G_area_expected": 1.2000000000000002,
+  "S11_err_max_rel": 0.009202174231318987,
+  "S22_err_max_rel": 0.9421285223699668,
+  "S12_err_max_rel": 1.5536691041556712,
+  "DAMAGEFT_end": [
+   1.0,
+   1.0
+  ],
+  "DAMAGEFC_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMC_end": [
+   0.0,
+   0.0
+  ],
+  "STATUS_end_abq": 0.0,
+  "active_end_cp": 0
+ },
+ "fc": {
+  "F_max_abq": 120.42794799800001,
+  "F_max_cp": 120.08891980609066,
+  "F_err_max_rel": 0.006559556851941113,
+  "ALLDMD_abq": 1.0149765015,
+  "ALLDMD_cp": 0.996875214550927,
+  "ALLVD_abq": 0.00027656255406,
+  "ALLWK_abq": 1.0126407146,
+  "ALLWK_cp": 1.00443108212861,
+  "G_area_expected": 1.0,
+  "S11_err_max_rel": 0.004994825626126945,
+  "S22_err_max_rel": 1.6338095525135887,
+  "S12_err_max_rel": 1.425463452506162,
+  "DAMAGEFT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEFC_end": [
+   1.0,
+   1.0
+  ],
+  "DAMAGEMT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMC_end": [
+   0.0,
+   0.0
+  ],
+  "STATUS_end_abq": 0.0,
+  "active_end_cp": 0
+ },
+ "mt": {
+  "F_max_abq": 5.9459950924000005,
+  "F_max_cp": 5.970885813008448,
+  "F_err_max_rel": 0.008280062979284387,
+  "ALLDMD_abq": 0.059239700437,
+  "ALLDMD_cp": 0.06019725819128388,
+  "ALLVD_abq": 0.0007787271752,
+  "ALLWK_abq": 0.059932053089,
+  "ALLWK_cp": 0.05973827909818767,
+  "G_area_expected": 0.06,
+  "S11_err_max_rel": 1.1666898530246472,
+  "S22_err_max_rel": 0.004955690074992666,
+  "S12_err_max_rel": 1.69444571062716,
+  "DAMAGEFT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEFC_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMT_end": [
+   1.0,
+   1.0
+  ],
+  "DAMAGEMC_end": [
+   0.0,
+   0.0
+  ],
+  "STATUS_end_abq": 1.0,
+  "active_end_cp": 1
+ },
+ "mc": {
+  "F_max_abq": 15.178387641899999,
+  "F_max_cp": 14.97979274784467,
+  "F_err_max_rel": 0.016971946330585515,
+  "ALLDMD_abq": 0.12175793201,
+  "ALLDMD_cp": 0.11902165359108206,
+  "ALLVD_abq": 0.00063597614644,
+  "ALLWK_abq": 0.12227059156,
+  "ALLWK_cp": 0.12000610841254354,
+  "G_area_expected": 0.12,
+  "S11_err_max_rel": 1.3315354017133776,
+  "S22_err_max_rel": 0.004799683174264704,
+  "S12_err_max_rel": 1.7578918943741262,
+  "DAMAGEFT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEFC_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMC_end": [
+   1.0,
+   1.0
+  ],
+  "STATUS_end_abq": 1.0,
+  "active_end_cp": 1
+ },
+ "sh": {
+  "F_max_abq": 0.0015255808499996526,
+  "F_max_cp": 0.001461238593917502,
+  "F_err_max_rel": 0.8539232595633649,
+  "ALLDMD_abq": 0.062790639699,
+  "ALLDMD_cp": 0.06272215302128695,
+  "ALLVD_abq": 4.7542261683e-08,
+  "ALLWK_abq": 0.10009329021,
+  "ALLWK_cp": 0.10008672825044987,
+  "G_area_expected": 0.06,
+  "S11_err_max_rel": 0.0024035589967906644,
+  "S22_err_max_rel": 0.006859090836669885,
+  "S12_err_max_rel": 0.0016840913376189833,
+  "DAMAGEFT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEFC_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMC_end": [
+   0.80423182249,
+   0.8041773597147275
+  ],
+  "STATUS_end_abq": 1.0,
+  "active_end_cp": 1
+ },
+ "ftv": {
+  "F_max_abq": 216.53791809,
+  "F_max_cp": 219.2312585143511,
+  "F_err_max_rel": 0.01245423476959626,
+  "ALLDMD_abq": 1.2289152145,
+  "ALLDMD_cp": 1.2451939926120463,
+  "ALLVD_abq": 0.00020192528609,
+  "ALLWK_abq": 1.227468729,
+  "ALLWK_cp": 1.2362360747014276,
+  "G_area_expected": 1.2000000000000002,
+  "S11_err_max_rel": 0.005414769345470496,
+  "S22_err_max_rel": 0.9711237217085322,
+  "S12_err_max_rel": 1.0765111358555364,
+  "DAMAGEFT_end": [
+   1.0,
+   0.9999999999999085
+  ],
+  "DAMAGEFC_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMT_end": [
+   0.0,
+   0.0
+  ],
+  "DAMAGEMC_end": [
+   0.0,
+   0.0
+  ],
+  "STATUS_end_abq": 1.0,
+  "active_end_cp": 0
+ },
+ "strip05": {
+  "F_max_abq": 23.8211898804,
+  "F_max_cp": 23.998448814130978,
+  "F_err_max_rel": 0.08309744005280557,
+  "ALLDMD_abq": 0.7695492506,
+  "ALLDMD_cp": 0.8032112026433387,
+  "ALLVD_abq": 0.039447046816,
+  "ALLWK_abq": 0.80547457933,
+  "ALLWK_cp": 0.7867564743274476,
+  "G_area_expected": 0.8,
+  "deleted_abq_end": 0,
+  "deleted_cp_end": 0
+ },
+ "strip025": {
+  "F_max_abq": 23.817560911100003,
+  "F_max_cp": 23.993261115059415,
+  "F_err_max_rel": 0.10231356061533996,
+  "ALLDMD_abq": 0.73891484737,
+  "ALLDMD_cp": 0.8032655018249394,
+  "ALLVD_abq": 0.03572217375,
+  "ALLWK_abq": 0.77242410183,
+  "ALLWK_cp": 0.7720473248659918,
+  "G_area_expected": 0.8,
+  "deleted_abq_end": 0,
+  "deleted_cp_end": 0
+ },
+ "lam": {
+  "F_max_abq": 2255.7286071900003,
+  "F_max_cp": 2157.737955642236,
+  "F_err_max_rel": 0.8847642573533915,
+  "ALLDMD_abq": 39.168716431,
+  "ALLDMD_cp": 49.809021399962205,
+  "ALLVD_abq": 76.446777344,
+  "ALLWK_abq": 117.4618454,
+  "ALLWK_cp": 117.33497138503184,
+  "G_area_expected": null,
+  "deleted_abq_end": 0,
+  "deleted_cp_end": 0
+ },
+ "strip05_nobv": {
+  "F_max_abq": 23.819163560899998,
+  "F_max_cp": 23.998448814130978,
+  "F_err_max_rel": 0.0565955336710926,
+  "ALLDMD_abq": 0.77123504877,
+  "ALLDMD_cp": 0.8032112026433387,
+  "ALLVD_abq": 0.0,
+  "ALLWK_abq": 0.76750868559,
+  "ALLWK_cp": 0.7867564743274476,
+  "G_area_expected": 0.8,
+  "deleted_abq_end": 0,
+  "deleted_cp_end": 0
+ },
+ "strip025_nobv": {
+  "F_max_abq": 23.8156071902,
+  "F_max_cp": 23.993261115059415,
+  "F_err_max_rel": 0.10036397815704463,
+  "ALLDMD_abq": 0.74003463984,
+  "ALLDMD_cp": 0.8032655018249394,
+  "ALLVD_abq": 0.0,
+  "ALLWK_abq": 0.7380233407,
+  "ALLWK_cp": 0.7720473248659918,
+  "G_area_expected": 0.8,
+  "deleted_abq_end": 0,
+  "deleted_cp_end": 0
+ },
+ "lam_nobv": {
+  "F_max_abq": 2794.1814270200002,
+  "F_max_cp": 2157.737955642236,
+  "F_err_max_rel": 0.8234175508221687,
+  "ALLDMD_abq": 41.281604767,
+  "ALLDMD_cp": 49.809021399962205,
+  "ALLVD_abq": 0.0,
+  "ALLWK_abq": 116.39051819,
+  "ALLWK_cp": 117.33497138503184,
+  "G_area_expected": null,
+  "deleted_abq_end": 0,
+  "deleted_cp_end": 0
+ }
+}
