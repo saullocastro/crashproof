@@ -11,13 +11,17 @@
 #include "fex_shell_bind.h"
 #include <c10/cuda/CUDAStream.h>
 
+// LAY: layered section (a separate instantiation, so the register use of the other
+// materials does not change)
+template <bool LAY>
 __global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, double alpha) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
-    if (e < P.ne) fexs::shell_element(P, S, e, dt, alpha);
+    if (e < P.ne) fexs::shell_element<LAY>(P, S, e, dt, alpha);
 }
+template <bool LAY>
 __global__ void k_shell_dev(fexs::ShellParams P, fexs::ShellArrays S, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
-    if (e < P.ne) fexs::shell_element(P, S, e, dtv[0], dtv[1]);
+    if (e < P.ne) fexs::shell_element<LAY>(P, S, e, dtv[0], dtv[1]);
 }
 __global__ void k_gather(fexs::ShellArrays S) {
     int j = blockIdx.x * blockDim.x + threadIdx.x;
@@ -36,7 +40,8 @@ struct ShellBlock : fexs::ShellBlockBase {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
         auto stream = c10::cuda::getCurrentCUDAStream();
         int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
-        k_shell<<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        if (P.m.type == 2) k_shell<true><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        else k_shell<false><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
         if (gn > 0) k_gather<<<gn, block_n, 0, stream>>>(S);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
@@ -47,7 +52,8 @@ struct ShellBlock : fexs::ShellBlockBase {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
         auto stream = c10::cuda::getCurrentCUDAStream();
         int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
-        k_shell_dev<<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
+        if (P.m.type == 2) k_shell_dev<true><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
+        else k_shell_dev<false><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
         if (gn > 0) k_gather<<<gn, block_n, 0, stream>>>(S);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
