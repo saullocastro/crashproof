@@ -203,22 +203,29 @@ class Run:
         return history_metrics(h[time], h[name])
 
     # -- fields --------------------------------------------------------------------------------
-    def frames(self):
-        r"""``(time, increment)`` arrays of the field frames"""
+    def field_groups(self):
+        r"""Groups of ``fields.h5`` (one per coupon of a batch; ``['']`` for one mesh)"""
         with open_h5(self.p('fields.h5')) as f:
-            return f['frames/time'][:], f['frames/increment'][:]
+            return json.loads(f.attrs.get('groups', '[""]'))
+
+    def frames(self, group=''):
+        r"""``(time, increment)`` arrays of the field frames (of ``group``)"""
+        g = (group.strip('/') + '/') if group else ''
+        with open_h5(self.p('fields.h5')) as f:
+            return f[g + 'frames/time'][:], f[g + 'frames/increment'][:]
 
     def field(self, name, frame=-1):
-        r"""A field (``'node/U'``, ``'element/PEEQ'``, ...) at one frame (index, negative from the
-        end) or all frames (``frame=None``)"""
+        r"""A field (``'node/U'``, ``'element/PEEQ'``, ``'<group>/element/d1'``, ...) at one frame
+        (index, negative from the end) or all frames (``frame=None``)"""
         with open_h5(self.p('fields.h5')) as f:
             ds = f[name]
             return ds[:] if frame is None else ds[frame]
 
-    def mesh(self):
-        r"""The ``mesh/`` datasets and the element type names"""
+    def mesh(self, group=''):
+        r"""The ``mesh/`` datasets (of ``group``) and the element type names"""
+        g = (group.strip('/') + '/') if group else ''
         with open_h5(self.p('fields.h5')) as f:
-            out = {k: f['mesh'][k][:] for k in f['mesh']}
+            out = {k: f[g + 'mesh'][k][:] for k in f[g + 'mesh']}
             out['element_types'] = json.loads(f.attrs['element_types'])
             return out
 
@@ -228,11 +235,13 @@ class Run:
             return {}
         with open_h5(self.p('fields.h5')) as f:
             out = {}
-            for loc in ('node', 'element'):
-                for k in f[loc]:
-                    ds = f[loc][k]
-                    out['%s/%s' % (loc, k)] = dict(units=ds.attrs.get('units', ''), shape=list(ds.shape),
-                                                   dtype=str(ds.dtype))
+            for grp in json.loads(f.attrs.get('groups', '[""]')):
+                g = (grp + '/') if grp else ''
+                for loc in ('node', 'element'):
+                    for k in f[g + loc]:
+                        ds = f[g + loc][k]
+                        out['%s%s/%s' % (g, loc, k)] = dict(units=ds.attrs.get('units', ''), shape=list(ds.shape),
+                                                            dtype=str(ds.dtype))
             return out
 
     def validate(self):

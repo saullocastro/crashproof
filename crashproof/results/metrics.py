@@ -15,10 +15,11 @@ Definitions (also in :data:`crashproof.results.schema.SCHEMA`):
   :class:`crashproof.explicit.sensors.StopCriteria`):
 
   .. math::
-      e = \frac{E_k + E_i + E_c}{E_{k,0} + E_{i,0} + E_{c,0} + W - W_0} - 1
+      e = \frac{E_k + E_i + E_c + E_v}{E_{k,0} + E_{i,0} + E_{c,0} + E_{v,0} + W - W_0} - 1
 
-  with `E_k` ``ALLKE``, `E_i` ``ALLIE`` (incl. hourglass), `E_c` ``ALLCT``, `W` ``ALLWK`` and
-  index 0 the first row. Rows where the denominator is below ``1e-3`` of its largest magnitude
+  with `E_k` ``ALLKE``, `E_i` ``ALLIE`` (incl. hourglass), `E_c` ``ALLCT`` (general solver),
+  `E_v` ``ALLVD`` (viscous dissipation, reported apart from ALLIE by the coupon solver, as in
+  the Abaqus total energy ETOTAL), `W` ``ALLWK`` and index 0 the first row. Rows where the denominator is below ``1e-3`` of its largest magnitude
   are skipped (start of a run from rest, where `e` is 0/0);
 - hourglass ratio ``ALLHG / ALLIE`` and kinetic ratio ``ALLKE / ALLIE``, the maximum over the
   rows with ``ALLIE`` above ``1e-2`` of its largest value, and the final value.
@@ -76,11 +77,13 @@ def energy_error(E):
     Parameters
     ----------
     E : dict of arrays
-        ``ALLKE``, ``ALLIE``, ``ALLWK`` and optionally ``ALLCT``.
+        ``ALLKE``, ``ALLIE``, ``ALLWK`` and optionally ``ALLCT``, ``ALLVD``.
     """
     ke, ie, wk = (np.asarray(E[k], float) for k in ('ALLKE', 'ALLIE', 'ALLWK'))
-    ct = np.asarray(E['ALLCT'], float) if E.get('ALLCT') is not None else np.zeros_like(ke)
-    tot = ke + ie + ct
+    tot = ke + ie
+    for k in ('ALLCT', 'ALLVD'):
+        if E.get(k) is not None:
+            tot = tot + np.asarray(E[k], float)
     den = tot[0] + wk - wk[0]
     big = np.nanmax(np.abs(den)) if len(den) else 0.
     with np.errstate(divide='ignore', invalid='ignore'):

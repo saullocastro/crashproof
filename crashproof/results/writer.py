@@ -362,9 +362,10 @@ class FieldsWriter:
     (nf, ne[, k]), chunked one frame at a time, gzip and shuffle.
     """
 
-    def __init__(self, path, units=None, float32=False, compression='gzip', compression_opts=4):
+    def __init__(self, path, units=None, float32=False, compression='gzip', compression_opts=4, group=''):
         require_h5py()
         self.path = path
+        self.group = group.strip('/')
         self.units = units or unit_system()['units']
         self.float32 = bool(float32)
         self.compression, self.copts = compression, compression_opts
@@ -380,24 +381,33 @@ class FieldsWriter:
             kw['compression_opts'] = self.copts
         return kw
 
+    def _p(self, x):
+        return '%s/%s' % (self.group, x) if self.group else x
+
     def write_mesh(self, X0, conn, nen, element_type, block=None, part=None, material=None, element_id=None,
-                   node_id=None, attrs=None):
-        r"""Write the mesh (once): see the class Notes"""
+                   node_id=None, attrs=None, mode='w'):
+        r"""Write the mesh (once): see the class Notes. With a ``group`` (one mesh per coupon of a
+        batch) the layout is below ``/<group>/`` and ``mode='a'`` adds it to an existing file."""
         X0 = np.asarray(X0, float)
         conn = np.asarray(conn, np.int64)
         self.nn, self.ne = len(X0), len(conn)
         ne = self.ne
         full = lambda a, d: np.full(ne, d, np.int64) if a is None else np.asarray(a, np.int64)
-        with h5_file(self.path, 'w') as f:
+        with h5_file(self.path, mode) as f:
             f.attrs['schema_version'] = SCHEMA_VERSION
             f.attrs['description'] = 'crashproof field frames: mesh once, node and element fields per frame'
             f.attrs['element_types'] = json.dumps(ELEMENT_TYPES)
-            f.attrs['float_storage'] = 'float32' if self.float32 else 'float64'
-            f.attrs['n_nodes'], f.attrs['n_elements'] = self.nn, ne
-            f.attrs['n_frames'] = 0
+            if self.group:
+                grps = json.loads(f.attrs.get('groups', '[]'))
+                f.attrs['groups'] = json.dumps(grps + [self.group])
+            r = f.require_group(self.group) if self.group else f
+            r.attrs['element_types'] = json.dumps(ELEMENT_TYPES)
+            r.attrs['float_storage'] = 'float32' if self.float32 else 'float64'
+            r.attrs['n_nodes'], r.attrs['n_elements'] = self.nn, ne
+            r.attrs['n_frames'] = 0
             for k, v in (attrs or {}).items():
-                f.attrs[k] = v if isinstance(v, (int, float, str)) else json.dumps(json_safe(v))
-            g = f.create_group('mesh')
+                r.attrs[k] = v if isinstance(v, (int, float, str)) else json.dumps(json_safe(v))
+            g = r.create_group('mesh')
             kw = self._kw()
             for name, arr, dim, desc in (
                     ('X0', X0, 'length', 'initial nodal coordinates'),
@@ -414,13 +424,13 @@ class FieldsWriter:
                 ds.attrs['units'] = self.units.get(dim, '')
                 ds.attrs['dimension'] = dim
                 ds.attrs['description'] = desc
-            fr = f.create_group('frames')
+            fr = r.create_group('frames')
             for name, dim, desc in (('time', 'time', 'time of the frame'), ('increment', 'count', 'increment')):
                 ds = fr.create_dataset(name, shape=(0,), maxshape=(None,), dtype='f8' if name == 'time' else 'i8',
                                        chunks=(256,))
                 ds.attrs['units'], ds.attrs['dimension'], ds.attrs['description'] = self.units.get(dim, ''), dim, desc
-            f.create_group('node')
-            f.create_group('element')
+            r.create_group('node')
+            r.create_group('element')
 
     def define(self, location, name, dimension='none', description='', dtype=None):
         r"""Declare a field (``location`` ``'node'`` or ``'element'``) before the first frame"""
@@ -440,7 +450,7 @@ class FieldsWriter:
                     spec = self.specs.get((loc, name), {})
                     isf = a.dtype.kind == 'f'
                     dt = spec.get('dtype') or (('f4' if self.float32 else 'f8') if isf else a.dtype.str)
-                    path = '%s/%s' % (loc, name)
+                    path = self._p('%s/%s' % (loc, name))
                     if path not in f:
                         ds = f.create_dataset(path, shape=(k,) + a.shape, maxshape=(None,) + a.shape, dtype=dt,
                                               chunks=(1,) + a.shape, fillvalue=np.nan if isf else 0, **self._kw())
@@ -468,16 +478,16 @@ class FieldsWriter:
                     else:
                         ds[k] = a
             for name, v in (('time', float(t)), ('increment', int(inc))):
-                ds = f['frames/' + name]
+                ds = f[self._p('frames/' + name)]
                 ds.resize((k + 1,))
                 ds[k] = v
             # datasets not given in this frame keep their fill value (nan)
             for loc in ('node', 'element'):
-                for name in f[loc]:
-                    ds = f[loc][name]
+                for name in f[self._p(loc)]:
+                    ds = f[self._p(loc)][name]
                     if ds.shape[0] < k + 1:
                         ds.resize((k + 1,) + ds.shape[1:])
-            f.attrs['n_frames'] = k + 1
+            (f[self.group] if self.group else f).attrs['n_frames'] = k + 1
         self.nf += 1
 
 
@@ -695,7 +705,8 @@ class RunWriter:
             need = [pre + k for k in ('ALLKE', 'ALLIE', 'ALLWK')]
             if not all(n in H.cols for n in need) or H.n == 0:
                 continue
-            E = {k: H.array(pre + k) for k in ('ALLKE', 'ALLIE', 'ALLWK', 'ALLHG', 'ALLCT') if pre + k in H.cols}
+            E = {k: H.array(pre + k) for k in ('ALLKE', 'ALLIE', 'ALLWK', 'ALLHG', 'ALLCT', 'ALLVD')
+                 if pre + k in H.cols}
             energy[g] = M.energy_metrics(E)
         keys = key if key is not None else [k for k, s in H.cols.items() if s['key']]
         metrics = {}

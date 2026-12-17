@@ -77,8 +77,8 @@ SCHEMA = {
                           'description': 'estimated wall seconds to t_end (recent simulated-time rate)'},
                 'energies': {'type': 'dict', 'dimension': 'energy', 'description': 'ALLKE, ALLIE, ALLHG, ALLWK, '
                                                                                    'ALLCT (solver-specific set)'},
-                'energy_error': {'type': 'float|null', 'description': 'energy balance error (see summary)'},
-                'eroded_elements': {'type': 'int|null'},
+                'energy_error': {'type': 'float|null', 'description': 'energy balance error (see summary)', 'optional': True},
+                'eroded_elements': {'type': 'int|null', 'optional': True},
                 'history_rows': {'type': 'int'}, 'history_rows_in_file': {'type': 'int'},
                 'field_frames': {'type': 'int'},
                 'events': {'type': 'dict', 'description': 'counts per level: info, warning, error, total'},
@@ -116,8 +116,9 @@ SCHEMA = {
                 'energy': {'type': 'dict', 'dimension': 'energy',
                            'description': '{group: {energies_final, energy_balance, ratios}} (group "model" for '
                                           'one model; one per coupon in a batch)'},
-                'energy_balance': {'type': 'dict', 'description': 'error_final, error_max_abs: e = (Ek + Ei + Ec) / '
-                                   '(Ek0 + Ei0 + Ec0 + W - W0) - 1 (OpenRadioss /STOP definition), rows with the '
+                'energy_balance': {'type': 'dict', 'description': 'error_final, error_max_abs: e = (Ek + Ei + Ec + Ev) / '
+                                   '(Ek0 + Ei0 + Ec0 + Ev0 + W - W0) - 1 (OpenRadioss /STOP definition; Ev = ALLVD '
+                                   'when reported apart, coupon solver), rows with the '
                                    'denominator below 1e-3 of its maximum skipped; worst over the groups'},
                 'ratios': {'type': 'dict', 'description': 'hourglass_internal_max/final (ALLHG/ALLIE), '
                            'kinetic_internal_max/final (ALLKE/ALLIE), rows with ALLIE > 1 % of its maximum'},
@@ -165,7 +166,7 @@ SCHEMA = {
             }},
         'fields.h5': {
             'format': 'hdf5',
-            'description': 'mesh/ once (X0, conn padded with -1, nen, element_type -> attribute element_types, '
+            'description': 'mesh/ once (a batch: one group per coupon, file attribute groups) (X0, conn padded with -1, nen, element_type -> attribute element_types, '
                            'block, part, material, element_id, node_id), frames/time and frames/increment (nf,), '
                            'node/<name> (nf, nn[, k]), element/<name> (nf, ne[, k]); float32 storage: attribute '
                            'float32_max_rel_error per dataset.',
@@ -302,16 +303,19 @@ def validate(run_dir):
                 problems.append('history.h5: not marked complete at the end of the run')
     if os.path.exists(P('fields.h5')):
         with h5_file(P('fields.h5'), 'r') as f:
-            for k in ('X0', 'conn', 'nen', 'element_type', 'block', 'part', 'material'):
-                if 'mesh/' + k not in f:
-                    problems.append('fields.h5: mesh/%s missing' % k)
-            nf = f['frames/time'].shape[0] if 'frames/time' in f else -1
-            for loc in ('node', 'element'):
-                for k in f.get(loc, {}):
-                    ds = f[loc][k]
-                    if ds.shape[0] != nf:
-                        problems.append('fields.h5: %s/%s has %d frames, expected %d' % (loc, k, ds.shape[0], nf))
-                    if 'units' not in ds.attrs:
-                        problems.append('fields.h5: %s/%s without units' % (loc, k))
+            for grp in json.loads(f.attrs.get('groups', '[""]')):
+                g = (grp + '/') if grp else ''
+                for k in ('X0', 'conn', 'nen', 'element_type', 'block', 'part', 'material'):
+                    if g + 'mesh/' + k not in f:
+                        problems.append('fields.h5: %smesh/%s missing' % (g, k))
+                nf = f[g + 'frames/time'].shape[0] if g + 'frames/time' in f else -1
+                for loc in ('node', 'element'):
+                    for k in f.get(g + loc, {}):
+                        ds = f[g + loc][k]
+                        if ds.shape[0] != nf:
+                            problems.append('fields.h5: %s%s/%s has %d frames, expected %d'
+                                            % (g, loc, k, ds.shape[0], nf))
+                        if 'units' not in ds.attrs:
+                            problems.append('fields.h5: %s%s/%s without units' % (g, loc, k))
     return problems
 
