@@ -1,0 +1,63 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
+  MIG 1g.10gb     Device  0: (UUID: MIG-4e730f9c-6954-52e4-9d3d-e987a4f532be)
+== build Thu Dec 17 18:08:40 CET 2026
+built in 946 s
+== single elements and laminate, fused vs torch on CUDA Thu Dec 17 18:27:31 CET 2026
+case                         incs deleted       u      rf       E      dt     sig       f      d0      df       d      dv     eps    fail      th      ed     thk     off     act    edis  dvmax(ft,fc,mt,mc)        modes  t_torch t_fused
+ft/hashin                    5442     1/1 4.1e-13 3.2e-15 2.2e-15 5.4e-16 3.2e-15 5.3e-15 2.1e-16 1.6e-16 2.4e-15 2.4e-15 6.4e-15 0.0e+00 0.0e+00 2.3e-15 0.0e+00 0.0e+00 0.0e+00 2.2e-15  1.000 0.000 0.000 0.000 [0]        54.5s    6.6s
+ft/puck                      5442     1/1 4.1e-13 3.2e-15 2.2e-15 5.4e-16 3.2e-15 5.5e-15 2.1e-16 1.6e-16 2.4e-15 2.4e-15 6.4e-15 0.0e+00 0.0e+00 2.3e-15 0.0e+00 0.0e+00 0.0e+00 2.2e-15  1.000 0.000 0.000 0.000 [0]        48.3s    6.6s
+fc/hashin                    5494     1/1 9.3e-14 1.7e-15 1.8e-15 4.1e-16 1.7e-15 1.4e-15 0.0e+00 0.0e+00 1.1e-15 1.1e-15 4.3e-15 0.0e+00 0.0e+00 1.2e-15 0.0e+00 0.0e+00 0.0e+00 1.7e-15  0.000 1.000 0.000 0.000 [0]        46.7s    6.7s
+fc/puck                      5494     1/1 9.3e-14 1.7e-15 1.8e-15 4.1e-16 1.7e-15 1.4e-15 0.0e+00 0.0e+00 1.1e-15 1.1e-15 4.3e-15 0.0e+00 0.0e+00 1.2e-15 0.0e+00 0.0e+00 0.0e+00 1.7e-15  0.000 1.000 0.000 0.000 [0]        48.3s    6.7s
+mt/hashin                    6143     0/0 3.8e-16 1.4e-14 2.9e-15 5.4e-16 1.4e-14 7.0e-16 2.6e-16 1.7e-16 7.2e-16 7.2e-16 3.2e-16 0.0e+00 0.0e+00 2.8e-15 0.0e+00 0.0e+00 0.0e+00 2.9e-15  0.000 0.000 1.000 0.000 [0]        52.1s    7.4s
+mt/puck                      6143     0/0 1.4e-16 1.2e-14 3.7e-15 5.4e-16 1.2e-14 4.7e-16 2.6e-16 1.7e-16 6.7e-16 6.7e-16 1.4e-16 0.0e+00 0.0e+00 1.9e-15 0.0e+00 0.0e+00 0.0e+00 3.7e-15  0.000 0.000 1.000 0.000 [1]        53.5s    7.4s
+mc/hashin                    6237     0/0 5.0e-16 1.2e-14 1.5e-15 6.8e-16 5.3e-15 7.0e-16 0.0e+00 0.0e+00 8.3e-16 8.3e-16 4.9e-16 0.0e+00 0.0e+00 1.3e-15 0.0e+00 0.0e+00 0.0e+00 1.5e-15  0.000 0.000 0.000 1.000 [0]        52.7s    7.5s
+mc/puck                      6237     0/0 5.0e-16 1.2e-14 1.4e-15 6.8e-16 5.3e-15 7.0e-16 0.0e+00 2.2e-16 8.9e-16 8.9e-16 4.9e-16 0.0e+00 0.0e+00 2.0e-15 0.0e+00 0.0e+00 0.0e+00 1.4e-15  0.000 0.000 0.000 1.000 [3]        54.3s    7.5s
+sh/hashin                    6142     0/0 0.0e+00 8.3e-16 9.7e-16 1.4e-16 6.2e-16 3.6e-16 0.0e+00 0.0e+00 3.6e-16 3.6e-16 2.8e-18 0.0e+00 0.0e+00 1.2e-15 0.0e+00 0.0e+00 0.0e+00 1.5e-15  0.000 0.000 0.000 0.804 [0]        51.9s    7.6s
+sh/puck                      6142     0/0 0.0e+00 7.6e-16 1.1e-15 1.4e-16 5.3e-16 3.7e-16 0.0e+00 0.0e+00 3.6e-16 3.6e-16 2.8e-18 0.0e+00 0.0e+00 2.8e-15 0.0e+00 0.0e+00 0.0e+00 1.8e-15  0.000 0.000 0.000 0.804 [2]        53.5s    7.6s
+ftv/hashin                   6151     0/0 7.5e-14 3.4e-15 7.7e-15 5.4e-16 3.4e-15 7.5e-14 2.1e-16 1.6e-16 2.1e-15 2.0e-15 7.4e-14 0.0e+00 0.0e+00 6.5e-15 0.0e+00 0.0e+00 0.0e+00 7.7e-15  1.000 0.000 0.000 0.000 [0]        51.9s    7.4s
+ftv/puck                     6151     0/0 7.5e-14 3.4e-15 7.7e-15 5.4e-16 3.4e-15 7.5e-14 2.1e-16 1.6e-16 2.1e-15 2.0e-15 7.4e-14 0.0e+00 0.0e+00 6.5e-15 0.0e+00 0.0e+00 0.0e+00 7.7e-15  1.000 0.000 0.000 0.000 [0]        53.5s    7.3s
+mcv/hashin                   6237     0/0 2.6e-15 6.2e-15 5.2e-15 6.8e-16 6.2e-15 5.2e-16 0.0e+00 0.0e+00 8.6e-16 2.4e-15 2.6e-15 0.0e+00 0.0e+00 5.9e-15 0.0e+00 0.0e+00 0.0e+00 5.3e-15  0.000 0.000 0.000 1.000 [0]        52.5s    7.4s
+shv/puck                     6142     0/0 0.0e+00 2.7e-15 1.7e-15 1.4e-16 2.5e-15 3.7e-16 0.0e+00 0.0e+00 3.6e-16 1.4e-15 2.8e-18 0.0e+00 0.0e+00 2.7e-15 0.0e+00 0.0e+00 0.0e+00 2.7e-15  0.000 0.000 0.000 0.804 [2]        53.6s    7.5s
+ft/hashin_dmax               5411     1/1 4.4e-13 2.9e-15 2.2e-15 5.4e-16 3.0e-15 5.5e-15 2.1e-16 1.6e-16 2.1e-14 2.1e-14 6.3e-15 0.0e+00 0.0e+00 2.7e-15 0.0e+00 0.0e+00 0.0e+00 2.5e-15  0.918 0.000 0.000 0.000 [0]        45.3s    6.5s
+sh/hashin_tensor             6142     0/0 0.0e+00 1.2e-15 7.3e-16 1.4e-16 9.8e-16 3.6e-16 2.2e-16 2.3e-16 6.9e-16 6.9e-16 2.8e-18 0.0e+00 0.0e+00 1.3e-15 0.0e+00 0.0e+00 0.0e+00 1.6e-15  0.000 0.000 0.000 0.680 [0]        51.7s    7.5s
+sh/hashin_a1                 6142     0/0 0.0e+00 8.3e-16 9.7e-16 1.4e-16 6.2e-16 3.6e-16 0.0e+00 0.0e+00 3.6e-16 3.6e-16 2.8e-18 0.0e+00 0.0e+00 1.2e-15 0.0e+00 0.0e+00 0.0e+00 1.5e-15  0.000 0.000 0.000 0.804 [0]        51.8s    7.5s
+fc/hashin_progressive        5504     1/1 9.5e-14 1.7e-15 1.8e-15 4.1e-16 1.7e-15 1.4e-15 0.0e+00 0.0e+00 1.1e-15 1.1e-15 4.4e-15 0.0e+00 0.0e+00 1.2e-15 0.0e+00 0.0e+00 0.0e+00 1.7e-15  0.000 1.000 0.000 0.000 [0]        46.2s    6.6s
+ft/hashin_qeph               6152     1/1 3.0e-14 4.3e-15 4.4e-15 9.2e-16 4.0e-15 7.8e-16 0.0e+00 1.6e-16 3.7e-15 3.7e-15 7.5e-16 0.0e+00 0.0e+00 3.7e-15 0.0e+00 0.0e+00 0.0e+00 4.4e-15  1.000 0.000 0.000 0.000 [0]        66.3s    7.3s
+mc/puck_qeph                 7038     0/0 1.7e-16 5.9e-15 1.5e-15 7.7e-16 1.8e-15 5.2e-16 4.2e-16 2.2e-16 1.3e-15 1.3e-15 1.6e-16 0.0e+00 0.0e+00 3.3e-15 0.0e+00 0.0e+00 0.0e+00 1.5e-15  0.000 0.000 0.000 1.000 [3]        76.8s    8.4s
+lam/hashin                  20545     0/0 2.6e-11 1.7e-10 2.6e-12 1.0e-12 3.9e-10 3.1e-12 1.6e-12 1.4e-10 2.2e-11 2.2e-11 1.9e-11 0.0e+00 0.0e+00 2.1e-11 0.0e+00 0.0e+00 0.0e+00 1.2e-11  1.000 0.684 1.000 1.000 [0]       185.8s   25.1s
+lam/puck                    21004     0/0 3.2e-09 1.2e-08 1.8e-10 1.9e-10 2.5e-08 5.7e-10 1.8e-11 3.7e-09 1.8e-09 1.8e-09 2.5e-09 0.0e+00 7.6e-13 5.1e-10 0.0e+00 0.0e+00 0.0e+00 4.0e-10  1.000 1.000 1.000 1.000 [0, 1, 2, 3]  195.4s   25.6s
+lam/hashin_mixed_visc       20676     0/0 3.6e-10 1.6e-09 4.3e-11 2.4e-11 2.0e-09 5.9e-10 1.8e-10 2.9e-08 8.5e-09 5.6e-09 6.8e-10 1.0e+00 0.0e+00 1.9e-09 0.0e+00 0.0e+00 0.0e+00 1.1e-09  1.000 0.000 1.000 0.932 [0]       195.8s   25.2s
+largest relative difference over all cases and quantities: 1.00e+00
+== tube, Hashin, fused vs torch on CUDA Thu Dec 17 19:12:10 CET 2026
+blocks: ['FusedShellQEPH', 'FusedShellQEPH', 'FusedShellQEPH']; compiled: 3; layered: 2
+incr    50 t 0.0058523 ms: deleted 0/0 ALLDMD 10.3017/10.3017 | u 5.8e-13 v 3.3e-11 w 4.5e-12 E 1.5e-18 dt 3.5e-16 sig 9.0e-12 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 1.6e-11 dv 1.6e-11 eps 1.1e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 5.3e-15 off 0.0e+00 edis 3.7e-13 act 0.0e+00  (31 s)
+incr   100 t 0.011705 ms: deleted 0/0 ALLDMD 11.6227/11.6227 | u 2.9e-13 v 3.9e-11 w 6.1e-12 E 2.6e-18 dt 4.6e-16 sig 1.0e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.1e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 5.7e-15 off 0.0e+00 edis 3.7e-13 act 0.0e+00  (54 s)
+incr   150 t 0.017558 ms: deleted 0/0 ALLDMD 12.0704/12.0704 | u 1.9e-13 v 4.1e-11 w 7.6e-12 E 3.0e-18 dt 4.6e-16 sig 1.0e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 5.7e-15 off 0.0e+00 edis 3.8e-13 act 0.0e+00  (79 s)
+incr   200 t 0.023411 ms: deleted 0/0 ALLDMD 12.3198/12.3198 | u 1.4e-13 v 4.1e-11 w 7.8e-12 E 3.0e-18 dt 4.6e-16 sig 1.0e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 5.7e-15 off 0.0e+00 edis 3.8e-13 act 0.0e+00  (103 s)
+incr   250 t 0.029263 ms: deleted 0/0 ALLDMD 12.4671/12.4671 | u 1.2e-13 v 4.1e-11 w 7.8e-12 E 3.0e-18 dt 3.5e-15 sig 1.0e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 5.9e-15 off 0.0e+00 edis 3.8e-13 act 0.0e+00  (127 s)
+incr   300 t 0.035116 ms: deleted 0/0 ALLDMD 12.5608/12.5608 | u 9.6e-14 v 4.1e-11 w 7.8e-12 E 4.2e-18 dt 3.5e-15 sig 1.0e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 5.9e-15 off 0.0e+00 edis 3.8e-13 act 0.0e+00  (151 s)
+incr   350 t 0.040969 ms: deleted 0/0 ALLDMD 12.6375/12.6375 | u 1.0e-13 v 4.1e-11 w 7.8e-12 E 2.0e-16 dt 3.5e-15 sig 1.4e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 9.3e-15 off 0.0e+00 edis 3.8e-13 act 0.0e+00  (176 s)
+incr   400 t 0.046822 ms: deleted 0/0 ALLDMD 12.6963/12.6963 | u 9.0e-14 v 4.1e-11 w 7.8e-12 E 2.0e-16 dt 4.4e-15 sig 1.4e-11 f 7.3e-12 d0 2.4e-12 df 3.3e-13 d 2.1e-11 dv 2.1e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 6.6e-13 thk 9.3e-15 off 0.0e+00 edis 3.8e-13 act 0.0e+00  (199 s)
+largest dv (ft, fc, mt, mc): 0.051 0.365 0.761 0.352; IFF modes [0]
+largest relative difference: 4.09e-11
+== tube, Puck, fused vs torch on CUDA Thu Dec 17 19:20:59 CET 2026
+blocks: ['FusedShellQEPH', 'FusedShellQEPH', 'FusedShellQEPH']; compiled: 3; layered: 2
+incr    50 t 0.0058523 ms: deleted 0/0 ALLDMD 10.5922/10.5922 | u 4.8e-13 v 2.9e-11 w 4.0e-12 E 1.3e-18 dt 3.5e-16 sig 9.3e-12 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 9.1e-12 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 4.7e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (28 s)
+incr   100 t 0.011705 ms: deleted 0/0 ALLDMD 11.9093/11.9093 | u 3.4e-13 v 3.9e-11 w 7.1e-12 E 2.0e-16 dt 4.6e-16 sig 9.3e-12 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.3e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 4.7e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (52 s)
+incr   150 t 0.017558 ms: deleted 0/0 ALLDMD 12.3509/12.3509 | u 2.6e-13 v 3.9e-11 w 7.1e-12 E 2.0e-16 dt 4.6e-16 sig 9.3e-12 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 5.1e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (76 s)
+incr   200 t 0.023411 ms: deleted 0/0 ALLDMD 12.5987/12.5987 | u 1.9e-13 v 3.9e-11 w 7.1e-12 E 2.0e-16 dt 4.6e-16 sig 9.3e-12 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 6.3e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (100 s)
+incr   250 t 0.029263 ms: deleted 0/0 ALLDMD 12.7426/12.7426 | u 1.5e-13 v 3.9e-11 w 7.1e-12 E 2.0e-16 dt 8.1e-16 sig 1.2e-11 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 8.7e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (124 s)
+incr   300 t 0.035116 ms: deleted 0/0 ALLDMD 12.8337/12.8337 | u 1.3e-13 v 3.9e-11 w 7.1e-12 E 2.0e-16 dt 1.6e-15 sig 1.2e-11 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.4e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 8.7e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (148 s)
+incr   350 t 0.040969 ms: deleted 0/0 ALLDMD 12.9087/12.9087 | u 1.1e-13 v 5.1e-11 w 7.1e-12 E 2.0e-16 dt 2.4e-15 sig 1.3e-11 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.6e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 8.7e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (172 s)
+incr   400 t 0.046822 ms: deleted 0/0 ALLDMD 12.9646/12.9646 | u 9.6e-14 v 5.1e-11 w 7.1e-12 E 2.0e-16 dt 2.8e-15 sig 1.3e-11 f 6.3e-12 d0 2.2e-12 df 2.2e-13 d 1.8e-11 dv 1.8e-11 eps 1.6e-11 fail 0.0e+00 th 0.0e+00 ed 7.7e-13 thk 8.7e-15 off 0.0e+00 edis 2.4e-13 act 0.0e+00  (196 s)
+largest dv (ft, fc, mt, mc): 0.051 0.364 0.761 0.306; IFF modes [0, 1, 2]
+largest relative difference: 5.11e-11
+== tube timing, Hashin Thu Dec 17 19:29:06 CET 2026
+torch hashin: 30744 shells, 300 increments, 262.630 ms per increment, t = 0.037457 ms, ALLDMD 12.5938 mJ, ALLIE 1293.95, ALLKE 4.68503e+06, deleted 0
+fused hashin: 30744 shells, 300 increments, 199.668 ms per increment, t = 0.037457 ms, ALLDMD 12.5938 mJ, ALLIE 1293.95, ALLKE 4.68503e+06, deleted 0
+full  hashin: 30744 shells, 300 increments, 4.989 ms per increment, t = 0.037457 ms, ALLDMD 12.5938 mJ, ALLIE 1293.95, ALLKE 4.68503e+06, deleted 0
+== tube timing, Puck Thu Dec 17 20:10:00 CET 2026
+fused puck: 30744 shells, 300 increments, 199.615 ms per increment, t = 0.037457 ms, ALLDMD 12.8655 mJ, ALLIE 1293.93, ALLKE 4.68503e+06, deleted 0
+full  puck: 30744 shells, 300 increments, 5.043 ms per increment, t = 0.037457 ms, ALLDMD 12.8655 mJ, ALLIE 1293.93, ALLKE 4.68503e+06, deleted 0
+== tube run to the end time with the run-folder output (full device model, hashin, deck strengths) Thu Dec 17 20:17:47 CET 2026
+[2026-12-17T20:44:59.883] error: *** JOB 2047540 ON gpu020 CANCELLED AT 2026-12-17T20:44:59 DUE to SIGNAL Terminated ***

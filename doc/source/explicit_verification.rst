@@ -106,6 +106,27 @@ Shell elements
       - 2e-13; 1e-11 CPU (on CUDA 2e-12 after 1000 increments, the level of
         two torch runs, whose scatter additions are not ordered); 1e-15 CPU
         and CUDA
+    * - compiled shell blocks with PlyDamage plies
+        (:mod:`~crashproof.explicit.fused_shell`)
+      - single elements of ``verif/crash/composite_damage`` per mode (Hashin
+        ft, fc, mt, mc, shear; Puck modes A, B, C), load-unload-reload to full
+        damage, viscosity per mode, ``dmax``, tensor shear, QEPH, immediate and
+        progressive deletion, histories in lockstep
+        (``verif/crash/fused/check_plydamage.py``, 21 cases)
+      - 3e-13 CPU, 4e-13 CUDA (torch blocks)
+    * -
+      - [0/45/-45/90]s double-notched laminate, 504 shells, to fibre failure
+        (20,545 increments): one increment of the block from the same state
+        every 50 increments (``--onestep 50``); full histories
+      - stresses, state, forces 2e-15 CPU; histories 2e-10 Hashin, 1e-8
+        Puck (round-off grown through the damage thresholds)
+    * -
+      - composite crash tube of 30,744 shells with PlyDamage plies (weak
+        plies, random initial velocities; ``tube_plydamage.py``), 300-400
+        increments with damage: histories; one increment of the layered blocks
+        every 5 increments
+      - histories 2e-11 CPU, 5e-11 CUDA (ALLDMD equal to 6 digits); one
+        increment 8e-16 CPU
 
 
 Solid, cohesive and line elements

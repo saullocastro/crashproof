@@ -48,7 +48,7 @@ fi
 if [[ $STAGE == *output* ]]; then
 for c in hashin puck; do
 echo "== tube run to the end time with the run-folder output (full device model, $c, deck strengths) $(date)"
-python verif/crash/fused/tube_plydamage.py $TUBE --mode output --crit $c --device cuda --n 0 --hist-every 50 --out $R/tube_${c}_run
+python verif/crash/fused/tube_plydamage.py $TUBE --mode output --crit $c --device cuda --n ${NOUT:-0} --hist-every 50 --out $R/tube_${c}_run
 python -m crashproof.results $R/tube_${c}_run
 done
 fi

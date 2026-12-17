@@ -1,0 +1,72 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
+  MIG 1g.10gb     Device  0: (UUID: MIG-4e730f9c-6954-52e4-9d3d-e987a4f532be)
+== build Thu Dec 17 20:45:51 CET 2026
+built in 30 s
+== tube run to the end time with the run-folder output (full device model, hashin, deck strengths) Thu Dec 17 20:49:53 CET 2026
+run folder /scratch/saullogiovanip/cp_fused_plydamage_runs/tube_hashin_run: t = 0.33012 ms, ALLDMD 11354.7 mJ, deleted 0
+run /scratch/saullogiovanip/cp_fused_plydamage_runs/tube_hashin_run  state STOPPED
+code crashproof 0.1.0.dev0 git ? | host gpu020.ethernet.delftblue pid 1646002 job 2048359
+input ctube_0000.rad (sha256 1bd88d298ecc) | units not declared
+model TUBE_CRASH: nodes 34999, elements 34976 (quad4 34976) | parts 3, materials 2, rigid bodies 3, contacts TYPE25
+solver CrashSolver cuda (NVIDIA A100 80GB PCIe MIG 1g.10gb) fp64 | dt0 0.0001171 (factor 0.9) | mass scaling none
+progress t 0.3301 / 2 (16.5 %) | inc 40000 | dt 3.187e-06 | wall 213.0 s | 5.26 ms/inc | eta - s
+energies [model] ALLKE 4.647e+06 ALLIE 3.576e+04 ALLWK 1.129e-23 ALLHG 36.66 ALLCT 2551 ALLDMD 1.135e+04 ALLPD 2.78e-38
+quality energy error final 9.75e-05 %, max 9.75e-05 % | HG/IE max 0.103 % | KE/IE final 1.3e+04 % | added mass 0 % | eroded 0 / 34976
+key results (peak @ t_peak | final):
+  ALLKE                  [model] 4.685e+06 @ 0 | 4.647e+06
+  ALLIE                  [model] 3.861e+04 @ 0.2664 | 3.576e+04
+  ALLHG                  [model] 36.66 @ 0.3301 | 36.66
+  ALLWK                  [model] 1.129e-23 @ 0.3301 | 1.129e-23
+  ALLCT                  [model] 2551 @ 0.3301 | 2551
+  ALLDMD                 [model] 1.135e+04 @ 0.3301 | 1.135e+04
+  ALLPD                  [model] 1.777e-37 @ 0.2905 | 2.78e-38
+  deleted_shells         [] 0 @ 0 | 0
+checks FAILED (completed, dt_drop): completed FAIL; finite PASS; energy_balance 9.75e-07 <= 0.05 PASS; hourglass_ratio 0.00103 <= 0.1 PASS
+       added_mass 0 <= 5 PASS; dt_drop 0.00716 >= 0.01 FAIL; kinetic_ratio 130 (info); eroded_fraction 0 (info)
+events 7 warnings, 0 errors, 31 total
+  [warning] dt_drop t=0.2886: stable increment 3.323e-06 is below 0.0312 of the initial 0.0001171
+  [warning] dt_drop t=0.2895: stable increment 1.74e-06 is below 0.0156 of the initial 0.0001171
+  [warning] dt_drop t=0.3124: stable increment 9.129e-07 is below 0.00781 of the initial 0.0001171
+files events.jsonl 7.9 kB, fields.h5 3.5 MB, history.h5 226.4 kB, manifest.json 4.9 kB, schema.json 12.5 kB, status.json 1.5 kB, summary.json 5.4 kB
+== tube run to the end time with the run-folder output (full device model, puck, deck strengths) Thu Dec 17 20:59:57 CET 2026
+run folder /scratch/saullogiovanip/cp_fused_plydamage_runs/tube_puck_run: t = 0.32986 ms, ALLDMD 11343 mJ, deleted 0
+run /scratch/saullogiovanip/cp_fused_plydamage_runs/tube_puck_run  state STOPPED
+code crashproof 0.1.0.dev0 git ? | host gpu020.ethernet.delftblue pid 1646336 job 2048359
+input ctube_0000.rad (sha256 1bd88d298ecc) | units not declared
+model TUBE_CRASH: nodes 34999, elements 34976 (quad4 34976) | parts 3, materials 2, rigid bodies 3, contacts TYPE25
+solver CrashSolver cuda (NVIDIA A100 80GB PCIe MIG 1g.10gb) fp64 | dt0 0.0001171 (factor 0.9) | mass scaling none
+progress t 0.3299 / 2 (16.5 %) | inc 40000 | dt 1.877e-06 | wall 210.1 s | 5.2 ms/inc | eta - s
+energies [model] ALLKE 4.647e+06 ALLIE 3.53e+04 ALLWK 1.123e-23 ALLHG 40.3 ALLCT 2576 ALLDMD 1.134e+04 ALLPD 4.616e-38
+quality energy error final 0.000104 %, max 0.000104 % | HG/IE max 0.114 % | KE/IE final 1.32e+04 % | added mass 0 % | eroded 0 / 34976
+key results (peak @ t_peak | final):
+  ALLKE                  [model] 4.685e+06 @ 0 | 4.647e+06
+  ALLIE                  [model] 3.986e+04 @ 0.2669 | 3.53e+04
+  ALLHG                  [model] 40.3 @ 0.3299 | 40.3
+  ALLWK                  [model] 1.123e-23 @ 0.3299 | 1.123e-23
+  ALLCT                  [model] 2576 @ 0.3299 | 2576
+  ALLDMD                 [model] 1.134e+04 @ 0.3299 | 1.134e+04
+  ALLPD                  [model] -8.029e-38 @ 0.3115 | 4.616e-38
+  deleted_shells         [] 0 @ 0 | 0
+checks FAILED (completed, dt_drop): completed FAIL; finite PASS; energy_balance 1.04e-06 <= 0.05 PASS; hourglass_ratio 0.00114 <= 0.1 PASS
+       added_mass 0 <= 5 PASS; dt_drop 0.00591 >= 0.01 FAIL; kinetic_ratio 132 (info); eroded_fraction 0 (info)
+events 7 warnings, 0 errors, 31 total
+  [warning] dt_drop t=0.291: stable increment 3.233e-06 is below 0.0312 of the initial 0.0001171
+  [warning] dt_drop t=0.2917: stable increment 1.789e-06 is below 0.0156 of the initial 0.0001171
+  [warning] dt_drop t=0.3032: stable increment 9.139e-07 is below 0.00781 of the initial 0.0001171
+files events.jsonl 7.9 kB, fields.h5 3.5 MB, history.h5 231.4 kB, manifest.json 4.8 kB, schema.json 12.5 kB, status.json 1.5 kB, summary.json 5.4 kB
+== done Thu Dec 17 21:10:12 CET 2026
+== killed end-time run (job 2047540, cancelled at t = 1.41 ms)
+run /scratch/saullogiovanip/cp_fused_plydamage_runs/tube_hashin_run_killed  state STALE
+  !! status not updated for 1630 s (expected every 10.0 s): the process probably died
+code crashproof 0.1.0.dev0 git ? | host gpu020.ethernet.delftblue pid 1644721 job 2047540
+input ctube_0000.rad (sha256 1bd88d298ecc) | units not declared
+model TUBE_CRASH: nodes 34999, elements 34976 (quad4 34976) | parts 3, materials 2, rigid bodies 3, contacts TYPE25
+solver CrashSolver cuda (NVIDIA A100 80GB PCIe MIG 1g.10gb) fp64 | dt0 0.0001171 (factor 0.9) | mass scaling none
+progress t 1.407 / 2 (70.3 %) | inc 217837 | dt 8.733e-08 | wall 1338.6 s | 6.13 ms/inc | eta 43955 s
+energies [model] ALLWK 2.837e-23 ALLIE 2.344e+05 ALLHG 3.676e+04 ALLKE 4.571e+06 ALLCT -1.007e+05 ALLDMD 8.846e+04 ALLPD 7.216e-37
+quality energy error 0.424 % | eroded 307
+events 10 warnings, 0 errors, 323 total
+  [warning] dt_drop t=1.391: stable increment 4.553e-07 is below 0.00391 of the initial 0.0001171
+  [warning] dt_drop t=1.393: stable increment 2.284e-07 is below 0.00195 of the initial 0.0001171
+  [warning] dt_drop t=1.4: stable increment 1.143e-07 is below 0.000977 of the initial 0.0001171
+files events.jsonl 74.5 kB, fields.h5 201.0 kB, history.h5 1.9 MB, manifest.json 4.9 kB, schema.json 12.5 kB, status.json 1.5 kB
