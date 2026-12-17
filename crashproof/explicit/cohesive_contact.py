@@ -67,23 +67,50 @@ def tributary_areas(segs, X):
     return nodes, A
 
 
-def _sep_one(xs, P, H, dref):
-    r"""Separation of one pair (see the Notes of :class:`CohesiveContact`), (3,)"""
-    e3 = torch.linalg.cross(P[2] - P[0], P[3] - P[1])
-    e3 = e3 / e3.norm()
-    a = P[1] + P[2] - P[0] - P[3]
-    e1 = a - (a * e3).sum() * e3
-    e1 = e1 / e1.norm()
+def _axes(P):
+    r"""Axes (n, 3, 3) of quadrilaterals ``P`` (n, 4, 3): rows `e_1, e_2, n` as in
+    :meth:`~crashproof.explicit.cohesive.Cohesive8.geometry`"""
+    e3 = torch.linalg.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1])
+    e3 = e3 / e3.norm(dim=1, keepdim=True)
+    a = P[:, 1] + P[:, 2] - P[:, 0] - P[:, 3]
+    e1 = a - (a * e3).sum(1, keepdim=True) * e3
+    e1 = e1 / e1.norm(dim=1, keepdim=True)
     e2 = torch.linalg.cross(e3, e1)
-    R = torch.stack((e1, e2, e3), 0)
-    return R @ (xs - (H[:, None] * P).sum(0)) - dref
+    return torch.stack((e1, e2, e3), 1)
 
 
-def _sep_jacobian(xs, P, H, dref):
+def _skew(v):
+    r"""Cross-product matrices `[v\times]` (n, 3, 3) of vectors (n, 3)"""
+    z = torch.zeros_like(v[:, 0])
+    return torch.stack((torch.stack((z, -v[:, 2], v[:, 1]), 1),
+                        torch.stack((v[:, 2], z, -v[:, 0]), 1),
+                        torch.stack((-v[:, 1], v[:, 0], z), 1)), 1)
+
+
+def _rotate(p, th):
+    r"""Vectors ``p`` (n, 3) turned by the rotation vectors ``th`` (n, 3) (Rodrigues)"""
+    phi2 = (th * th).sum(1, keepdim=True)
+    small = phi2 < 1e-8
+    one = torch.ones_like(phi2)
+    phi = torch.sqrt(torch.where(small, one, phi2))
+    c1 = torch.where(small, 1. - phi2 / 6. + phi2 * phi2 / 120., torch.sin(phi) / phi)
+    c2 = torch.where(small, 0.5 - phi2 / 24. + phi2 * phi2 / 720.,
+                     (1. - torch.cos(phi)) / torch.where(small, one, phi2))
+    txp = torch.linalg.cross(th, p)
+    return p + c1 * txp + c2 * torch.linalg.cross(th, txp)
+
+
+def _sep_one(xs, P, H, ps, pm, cref):
+    r"""Separation of one pair (see the Notes of :class:`CohesiveContact`), (3,)"""
+    R = _axes(P[None])[0]
+    return R @ (xs + ps - (H[:, None] * P).sum(0) - pm) - cref
+
+
+def _sep_jacobian(xs, P, H, ps, pm, cref):
     r"""Jacobians of the separations of the pairs with respect to the secondary node and the
-    four main corners, ``(ne, 3, 3)`` and ``(ne, 3, 4, 3)`` (``torch.func``, exact)"""
+    four main corners (arms held fixed), ``(ne, 3, 3)`` and ``(ne, 3, 4, 3)`` (``torch.func``)"""
     from torch.func import jacrev, vmap
-    return vmap(jacrev(_sep_one, argnums=(0, 1)))(xs, P, H, dref)
+    return vmap(jacrev(_sep_one, argnums=(0, 1)))(xs, P, H, ps, pm, cref)
 
 
 class CohesiveContact:
@@ -104,8 +131,9 @@ class CohesiveContact:
         t_sec))`` per segment (``d`` its longer diagonal), the default of
         :class:`~crashproof.explicit.tied.TiedType2`.
     t_main, t_sec : float, optional
-        Shell thicknesses of the two layers. They only enter the default search distance and
-        the check of the initial gap (:attr:`gap_error`); see the Notes for the offset.
+        Shell thicknesses of the two layers. They enter the default search distance, the check
+        of the initial gap (:attr:`gap_error`) and the split of the offset between the two
+        layers (Notes; equal halves if one is not given).
     ignore : bool, optional
         ``False`` (default): a secondary node without a main segment within the search distance
         raises ``ValueError``; ``True``: such nodes are left out of the interface.
@@ -115,6 +143,11 @@ class CohesiveContact:
     frame_terms : bool, optional
         Include the forces of the rotation of the main-segment axes (exact gradient of the work;
         needed for moment equilibrium when the layers are apart). Default ``True``.
+    offset : {'rotations', 'main'}, optional
+        Treatment of the initial offset of the bonded points (Notes). ``'rotations'``
+        (default): each layer carries its part of the offset, turned with its own nodal
+        rotations (shell rotational degrees of freedom); ``'main'``: the whole offset is a rigid
+        link turning with the axes of the main segment (no moments on the nodes).
     name : str, optional
         Label used in messages.
 
@@ -147,32 +180,44 @@ class CohesiveContact:
     are kept for the whole analysis (small sliding: the bonded point is material on both
     sides, as in a tie).
 
-    **Separation.** With the current positions, the offset of the secondary node from its
-    projection is `\boldsymbol\Delta = \boldsymbol x_s - \sum_j H_j \boldsymbol x_j`. The axes
-    `\boldsymbol R = [\boldsymbol e_1, \boldsymbol e_2, \boldsymbol n]^T` of the main segment
-    are rebuilt every increment from its current corners (normal along the cross product of
-    the diagonals, `\boldsymbol e_1` along the projection of the mean `\xi` edge; the axes of
-    :meth:`~crashproof.explicit.cohesive.Cohesive8.geometry`), so they follow large rotations.
-    The separation is
+    **Separation.** The initial offset of the secondary node from its projection,
+    `\boldsymbol\Delta_0 = \boldsymbol x_s - \sum_j H_j \boldsymbol x_j` at time 0, is split in
+    an arm `\boldsymbol p_s = -\alpha\boldsymbol\Delta_0` carried by the secondary layer and an
+    arm `\boldsymbol p_m = (1 - \alpha)\boldsymbol\Delta_0` carried by the main layer. The two
+    bonded material points are `\boldsymbol x_s + \boldsymbol p_s` and `\sum_j H_j \boldsymbol
+    x_j + \boldsymbol p_m`; at time 0 both are the same point of the interface. With the axes
+    `\boldsymbol R = [\boldsymbol e_1, \boldsymbol e_2, \boldsymbol n]^T` of the main segment,
+    rebuilt every increment from its current corners (normal along the cross product of the
+    diagonals, `\boldsymbol e_1` along the projection of the mean `\xi` edge, the axes of
+    :meth:`~crashproof.explicit.cohesive.Cohesive8.geometry`, so they follow large rotations),
+    the separation is
 
     .. math::
-        \boldsymbol\delta = \boldsymbol R \boldsymbol\Delta - \boldsymbol R_0
-        \boldsymbol\Delta_0 = (\delta_1, \delta_2, \delta_n),
+        \boldsymbol\delta = \boldsymbol R \, (\boldsymbol x_s + \boldsymbol p_s - \textstyle
+        \sum_j H_j \boldsymbol x_j - \boldsymbol p_m) = (\delta_1, \delta_2, \delta_n),
 
-    two tangential separations and the normal opening.
+    two tangential separations and the normal opening; it is zero at time 0.
 
     **Shell offset.** The nodes of stacked shells lie on the mid-surfaces, `g_0 = (t_m +
-    t_s)/2` apart (half thicknesses of both layers). The initial offset `\boldsymbol R_0
-    \boldsymbol\Delta_0` is the reference: the separation is zero at time 0 whatever the
-    actual distance (an initial gap or overlap of the mesh is a strain-free offset, as the
-    strain-free adjustment of Abaqus), and the offset turns with the main segment. It is thus
-    a rigid link along the normal of the main segment, the straight normal of Kirchhoff
-    theory: bending of the bonded laminate without slip at the interface (rotation
-    `\theta` of both layers, axial displacements `\mp \theta t/2` of the two mid-surfaces)
-    gives no tangential separation. The transverse shear rotation of the shells (their
-    rotational degrees of freedom) is not used and no moments are applied to the nodes: the
-    offset follows the geometric normal of the main surface, as the shell-thickness offsets of
-    contact surfaces in Abaqus do.
+    t_s)/2` apart, and the interface is at `t_s/2` from the secondary mid-surface: `\alpha =
+    t_s / (t_s + t_m)` (``offset='rotations'``). Each arm is the half-thickness normal of its
+    own shell and turns with the rotation of its node(s): `\boldsymbol p_s` with the rotation
+    vector of the secondary node, `\boldsymbol p_m` with the rotation interpolated with `H_j`
+    from the main nodes (updated incrementally, Rodrigues formula, with the angular
+    velocities of the solver). This is the kinematics of the shells themselves (Reissner-
+    Mindlin: the normal follows the nodal rotation, not the slope of the mid-surface), so
+    bending of the bonded laminate without slip (rotation `\theta` of both layers, axial
+    displacements `\mp\theta t/2` of the mid-surfaces) gives no tangential separation, and
+    neither does a rigid rotation of the pair; layers turning in opposite directions open in
+    shear. The tractions then apply moments `\boldsymbol p_s \times \boldsymbol\tau` and
+    `H_j\, \boldsymbol\tau \times \boldsymbol p_m` to the rotational degrees of freedom. An
+    arm whose nodes have no rotational degrees of freedom (solid or membrane) is fixed in the
+    axes of the main segment instead (enters as `\boldsymbol R^T \boldsymbol R_0 \boldsymbol
+    p`). With ``offset='main'`` the whole offset is such a rigid link along the normal of the
+    main segment (Kirchhoff normal, no moments); with layers turning differently (e.g. opposite
+    shear rotations) it gives a spurious shear separation `(t/2)(\theta_m - \theta_s)`. An
+    initial gap or overlap of the mesh is a strain-free offset in both cases (as the
+    strain-free adjustment of Abaqus).
 
     **Tractions.** `\boldsymbol t = (t_1, t_2, t_n)` from the law with the history `\kappa,
     D` of the pair (irreversible: `D` never decreases). In compression (`\delta_n < 0`) the
@@ -182,19 +227,19 @@ class CohesiveContact:
 
     **Forces.** With the tributary area `A_s` of the secondary node and the traction force
     `\boldsymbol\tau = A_s \boldsymbol R^T \boldsymbol t` (global axes), the internal forces
-    are the gradient of the work `A_s \boldsymbol t \cdot \boldsymbol\delta`:
+    and moments are the gradient of the work `A_s \boldsymbol t \cdot \boldsymbol\delta`:
 
     .. math::
         \boldsymbol f_s = \boldsymbol\tau, \qquad \boldsymbol f_j = -H_j \boldsymbol\tau +
-        \boldsymbol f^R_j,
+        \boldsymbol f^R_j, \qquad \boldsymbol m_s = \boldsymbol p_s \times \boldsymbol\tau,
+        \qquad \boldsymbol m_j = H_j \, \boldsymbol\tau \times \boldsymbol p_m,
 
     the equal and opposite force distributed to the main nodes with the shape functions, plus
     with ``frame_terms`` the forces `\boldsymbol f^R_j` of the rotation of the axes for the
-    moment `\boldsymbol m = \boldsymbol\tau \times \boldsymbol\Delta`
-    (:func:`~crashproof.explicit.cohesive.frame_forces`, the exact gradient as for
-    :class:`~crashproof.explicit.cohesive.Cohesive8`). Without them a tangential traction
-    across the offset `g_0` would leave an unbalanced couple `A_s t_s g_0`. Resultant and
-    moment of the forces of a pair vanish.
+    moment `\boldsymbol\tau \times \boldsymbol v` (`\boldsymbol v = \boldsymbol R^T
+    \boldsymbol\delta`; :func:`~crashproof.explicit.cohesive.frame_forces`, the exact gradient
+    as for :class:`~crashproof.explicit.cohesive.Cohesive8`). Resultant and moment of the
+    forces and moments of a pair vanish.
 
     **Energies.** As for :class:`~crashproof.explicit.cohesive.Cohesive8`: trapezoidal work
     `A_s \tfrac12(\boldsymbol t^n + \boldsymbol t^{n+1}) \cdot (\boldsymbol\delta^{n+1} -
@@ -204,26 +249,27 @@ class CohesiveContact:
     `G_c A_s`.
 
     **Time step.** With `k = A_s \max(E_N, E_S)` (undamaged) and the Jacobian `\boldsymbol B
-    = \partial\boldsymbol\delta / \partial\boldsymbol x` of the separation of a pair with
-    respect to its five nodes (current geometry; it includes the rotation of the axes, which
-    turns the offset: a normal displacement `w` of a main corner tilts the segment by about
-    `w / l` and moves the offset `g_0` tangentially by `g_0 w / l`), the stiffness of the pair
-    is `\boldsymbol K = A_s \boldsymbol F^T \boldsymbol C \boldsymbol B` (`\boldsymbol F
-    = \boldsymbol B` with ``frame_terms``, else the map of the tractions to the nodes) and
-    `|K_{ab}| \le k \sum_c |F_{ca}| \, |B_{cb}|`. Its absolute row sums are therefore at most
-    `k \sum_c |F_{ca}| \, r_c` with `r_c = \sum_b |B_{cb}|`; summed over the pairs at each
-    degree of freedom and maximised over the three of a node they give `S_I`, and by
-    Gershgorin's theorem the critical step is at least `\min_I 2 \sqrt{m_I / S_I}`
-    (:meth:`stable_dt_current`, with the nodal masses of the model; the stiffness of the
-    tractions times the second derivatives of the separation is neglected). Without offset,
-    inside the segment, this is `2k` at the secondary node and `2k|H_j|` at the main nodes; for
-    a node between two equal masses on a single spring it is the exact `\sqrt{2 m / k}`. The
-    offset adds terms of relative size `g_0 / l` (`l` the size of the main segment), so thick
-    layers on fine meshes shorten the step. `\boldsymbol B` is evaluated with
-    ``torch.func`` (vectorised automatic differentiation of the separation). The nodal
-    stiffness given to the OpenRadioss nodal time step `\sqrt{2 m_I / k_I}`
-    (:mod:`crashproof.explicit.nodal_dt`) is `k_I = S_I / 2`, the same bound. Released pairs
-    add nothing.
+    = \partial\boldsymbol\delta / \partial\boldsymbol q` of the separation of a pair with
+    respect to the translations and rotations of its five nodes (current geometry; it includes
+    the rotation of the axes and the turning of the arms), the stiffness of the pair is
+    `\boldsymbol K = A_s \boldsymbol F^T \boldsymbol C \boldsymbol B` (`\boldsymbol F =
+    \boldsymbol B` with ``frame_terms``, else the map of the tractions to the nodes), so
+    `|K_{ab}| \le k \sum_c |F_{ca}| \, |B_{cb}|`. The critical step of the mass-scaled
+    stiffness `\boldsymbol M^{-1/2} \boldsymbol K \boldsymbol M^{-1/2}` is bounded with
+    Gershgorin's theorem: its absolute row sum at degree of freedom `a` is at most
+    `\lambda_a = k \sum_c |F_{ca}| r_c / \sqrt{m_a}` with `r_c = \sum_b |B_{cb}| / \sqrt{m_b}`
+    (masses `m` for translations, rotary inertias for rotations), summed over the pairs. The
+    pair time step is `2 / \sqrt{\max \lambda}` over the degrees of freedom of its nodes
+    (:meth:`stable_dt_current`, nodal masses and inertias of the model; the stiffness of the
+    tractions times the second derivatives of the separation is neglected). For a node between
+    two equal masses on a single spring it is the exact `\sqrt{2 m / k}`; offsets and
+    rotations add terms of relative size `g_0 / l` and `g_0 \sqrt{m / I}` (`l` the size of
+    the main segment). `\boldsymbol B` is evaluated with ``torch.func`` (vectorised automatic
+    differentiation). The nodal stiffness given to the OpenRadioss nodal time step `\sqrt{2
+    m_I / k_I}` (:mod:`crashproof.explicit.nodal_dt`) is `k_I = m_I \lambda_I / 2` with the
+    largest translational `\lambda` of the node. Released pairs add nothing. The bound is
+    conservative (0.7 of the exact critical step on a bonded two-layer strip, test
+    ``test_dt_bound_strip``).
 
     **Combination with a penalty contact.** The layers are initially at the contact distance
     of shell contacts (gap `(t_m + t_s)/2`), so a contact between them would act in
@@ -250,7 +296,7 @@ class CohesiveContact:
     """
 
     def __init__(self, secondary, main, law, dsearch=0., t_main=0., t_sec=0., ignore=False,
-                 contacts=(), frame_terms=True, name='cohesive contact'):
+                 contacts=(), frame_terms=True, offset='rotations', name='cohesive contact'):
         self.secondary = np.asarray(secondary, np.int64).reshape(-1, 4)
         self.main = np.asarray(main, np.int64).reshape(-1, 4)
         self.material = law
@@ -258,6 +304,9 @@ class CohesiveContact:
         self.ignore = bool(ignore)
         self.contacts = list(contacts)
         self.frame_terms = bool(frame_terms)
+        if offset not in ('rotations', 'main'):
+            raise ValueError(offset)
+        self.offset = offset
         self.name = name
 
     # -----------------------------------------------------------------------------------------
@@ -287,11 +336,31 @@ class CohesiveContact:
         self.area = tt(A)
         self.st, self.dist0 = st, dist
         x = solver.X0
-        R0, D0 = self._frame(x)
-        self.dref = torch.einsum('eij,ej->ei', R0, D0)
-        g0 = self.dref[:, 2].abs()
+        P0 = x[self.seg]
+        D0 = x[self.sec] - (self.H[:, :, None] * P0).sum(1)
+        R0 = _axes(P0)
+        g0 = torch.einsum('ej,ej->e', R0[:, 2], D0).abs()
         self.gap_error = float((g0 - 0.5 * (self.t_main + self.t_sec)).abs().max()) \
             if (self.t_main > 0 and self.t_sec > 0 and self.ne) else math.nan
+        # split of the initial offset: the secondary arm p_s turns with the rotation of the
+        # secondary node, the main arm p_m with the interpolated rotation of the main nodes, a
+        # side without rotational degrees of freedom with the axes of the main segment
+        rot = getattr(solver, 'rot', None)
+        rot = torch.zeros(self.nn, dtype=torch.bool, device=dev) if rot is None else rot
+        if self.offset == 'rotations':
+            alpha = self.t_sec / (self.t_sec + self.t_main) if (self.t_sec > 0 and self.t_main > 0) else 0.5
+            self.rs = rot[self.sec].clone()
+            self.rm = (rot[self.seg] | (self.H == 0)).all(1)
+        else:
+            alpha = 0.
+            self.rs = torch.zeros(self.ne, dtype=torch.bool, device=dev)
+            self.rm = torch.zeros(self.ne, dtype=torch.bool, device=dev)
+        a_s = alpha * self.rs.to(dt_)
+        self.p_s = -a_s[:, None] * D0
+        pm0 = (1. - a_s)[:, None] * D0
+        rm1 = self.rm[:, None]
+        self.p_m = torch.where(rm1, pm0, torch.zeros_like(pm0))
+        self.cref = torch.where(rm1, torch.zeros_like(pm0), torch.einsum('eij,ej->ei', R0, pm0))
         ne = self.ne
         z = lambda *s: torch.zeros(*s, dtype=dt_, device=dev)
         self.delta, self.trac = z(ne, 3), z(ne, 3)
@@ -315,7 +384,7 @@ class CohesiveContact:
                 links = c.cohesive_links = []
             if self not in links:
                 links.append(self)
-        self.S = self._row_sums(x)
+        self._row_sums(x, *self._model_masses())
 
     @property
     def edis(self):
@@ -324,16 +393,11 @@ class CohesiveContact:
 
     # -----------------------------------------------------------------------------------------
     def _frame(self, x):
-        r"""Axes ``R`` (ns, 3, 3) of the main segments and offsets ``Delta`` (ns, 3) at ``x``"""
+        r"""Axes ``R`` (ne, 3, 3) of the main segments and the vector ``v`` (ne, 3) between the
+        two bonded points without the geometric part of the offset, at ``x``"""
         P = x[self.seg]
         xc = (self.H[:, :, None] * P).sum(1)
-        e3 = torch.linalg.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1])
-        e3 = e3 / e3.norm(dim=1, keepdim=True)
-        a = P[:, 1] + P[:, 2] - P[:, 0] - P[:, 3]
-        e1 = a - (a * e3).sum(1, keepdim=True) * e3
-        e1 = e1 / e1.norm(dim=1, keepdim=True)
-        e2 = torch.linalg.cross(e3, e1)
-        return torch.stack((e1, e2, e3), 1), x[self.sec] - xc
+        return _axes(P), x[self.sec] + self.p_s - xc - self.p_m
 
     def _update_bond(self):
         r"""Bonded flags of the nodes: secondary nodes of active pairs and their main nodes"""
@@ -363,61 +427,88 @@ class CohesiveContact:
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         return m, torch.zeros_like(m)
 
-    def _row_sums(self, x):
-        r"""Nodal stiffness row sums `S_I` at the positions ``x`` (see Notes), (nn,)"""
-        S3 = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
+    def _row_sums(self, x, m, Ir):
+        r"""Mass-scaled Gershgorin row sums of the interface stiffness (see Notes): sets
+        :attr:`lam_t` and :attr:`lam_r` (nn,), the largest scaled row sum of the translational
+        and rotational degrees of freedom of each node"""
+        lt = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
+        lr = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
         if self.ne:
             k = float(self.material.kmax) * self.area * self.active
-            Bs, BP = _sep_jacobian(x[self.sec], x[self.seg], self.H, self.dref)
+            P = x[self.seg]
+            Bs, BP = _sep_jacobian(x[self.sec], P, self.H, self.p_s, self.p_m, self.cref)
+            R = _axes(P)
+            # rotations: d p_s = dphi_s x p_s, d p_m = (sum_j H_j dphi_j) x p_m
+            Bws = -torch.einsum('eij,ejk->eik', R, _skew(self.p_s)) * self.rs[:, None, None]
+            Bwm = torch.einsum('eij,ejk->eik', R, _skew(self.p_m)) * self.rm[:, None, None]
+            BwP = self.H[:, None, :, None] * Bwm[:, :, None, :]
             if self.frame_terms:
                 Fs, FP = Bs, BP
             else:
-                # forces without the frame terms: the map of the tractions to the nodes
-                R, _ = self._frame(x)
                 Fs = R
                 FP = -self.H[:, None, :, None] * R[:, :, None, :]
-            r = Bs.abs().sum(2) + BP.abs().sum((2, 3))                  # (ne, 3): sum_b |B_cb|
-            ws = k[:, None] * torch.einsum('eca,ec->ea', Fs.abs(), r)   # (ne, 3)
-            wP = k[:, None, None] * torch.einsum('ecja,ec->eja', FP.abs(), r)
-            S3.index_add_(0, self.sec, ws)
-            S3.index_add_(0, self.seg.reshape(-1), wP.reshape(-1, 3))
-        return S3.max(1).values
+            inv = lambda a: torch.where(a > 0, a.clamp_min(1e-300).rsqrt(), torch.zeros_like(a))
+            ws, wP = inv(m[self.sec]), inv(m[self.seg])                 # 1/sqrt(mass)
+            ws_r, wP_r = inv(Ir[self.sec]), inv(Ir[self.seg])
+            r = (Bs.abs().sum(2) * ws[:, None] + (BP.abs().sum(3) * wP[:, None, :]).sum(2)
+                 + Bws.abs().sum(2) * ws_r[:, None] + (BwP.abs().sum(3) * wP_r[:, None, :]).sum(2))
+            kr = k[:, None] * r                                          # (ne, 3)
+            lt.index_add_(0, self.sec, torch.einsum('eca,ec->ea', Fs.abs(), kr) * ws[:, None])
+            lt.index_add_(0, self.seg.reshape(-1),
+                          (torch.einsum('ecja,ec->eja', FP.abs(), kr) * wP[:, :, None]).reshape(-1, 3))
+            lr.index_add_(0, self.sec, torch.einsum('eca,ec->ea', Bws.abs(), kr) * ws_r[:, None])
+            lr.index_add_(0, self.seg.reshape(-1),
+                          (torch.einsum('ecja,ec->eja', BwP.abs(), kr) * wP_r[:, :, None]).reshape(-1, 3))
+        self.lam_t, self.lam_r = lt.max(1).values, lr.max(1).values
+        self._m = m
 
     def nodal_stiffness(self):
-        r"""Nodal stiffness `k_I = S_I / 2` for the nodal time step `\sqrt{2 m_I / k_I}`
-        (:mod:`crashproof.explicit.nodal_dt`), (nn,) tensor"""
-        return 0.5 * self.S
+        r"""Nodal stiffness `k_I = m_I \lambda_I / 2` for the nodal time step `\sqrt{2 m_I /
+        k_I}` (:mod:`crashproof.explicit.nodal_dt`), (nn,) tensor: the translational bound of
+        :meth:`stable_dt_current` (last evaluation)"""
+        return 0.5 * self._m * self.lam_t
 
-    def _dt_pairs(self, m):
-        S = self.S
+    def _dt_pairs(self):
         nodes = torch.cat((self.sec[:, None], self.seg), 1)
-        Sn, mn = S[nodes], m[nodes]
-        ok = Sn > 0
-        dtn = torch.where(ok, 2. * (mn / torch.where(ok, Sn, torch.ones_like(Sn))).sqrt(),
-                          torch.full_like(Sn, math.inf))
-        dte = dtn.min(1).values
+        lam = torch.cat((self.lam_t[nodes], self.lam_r[nodes]), 1).max(1).values
+        dte = torch.where(lam > 0, 2. / lam.clamp_min(1e-300).sqrt(), torch.full_like(lam, math.inf))
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+
+    def _model_masses(self):
+        r"""Nodal masses and inertias of the other blocks (no scaling, no added mass)"""
+        s = self._solver
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        Ir = torch.zeros_like(m)
+        for b in getattr(getattr(s, 'model', None), 'blocks', []):
+            if b is not self:
+                ne = getattr(b, 'ne', 1)
+                mb, ib = b.masses(torch.ones(ne, dtype=self.dtype, device=self.dev))
+                m, Ir = m + mb, Ir + ib
+        if not bool((m > 0).any()) and hasattr(s, 'mass'):
+            m = s.mass
+            Ir = getattr(s, 'Ir', torch.zeros_like(m))
+        return m, Ir
 
     def stable_dt(self):
         r"""Pair time steps on the initial geometry (before the safety factor)
 
-        The interface has no mass; the nodal masses are taken from the other blocks of the
-        model (``masses`` with no scaling, without added masses): used for the first increment
-        only, :meth:`stable_dt_current` with the masses of the model afterwards.
+        The interface has no mass; the nodal masses and inertias are taken from the other
+        blocks of the model (``masses`` with no scaling, without added masses): used for the
+        first increment only, :meth:`stable_dt_current` with the masses of the model
+        afterwards.
         """
-        s = self._solver
-        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        for b in s.model.blocks:
-            if b is not self:
-                ne = getattr(b, 'ne', 1)
-                m = m + b.masses(torch.ones(ne, dtype=self.dtype, device=self.dev))[0]
-        return self._dt_pairs(m)
+        self._row_sums(self._solver.X0, *self._model_masses())
+        return self._dt_pairs()
 
     def stable_dt_current(self, solver):
-        r"""Pair time steps `\min_I 2 \sqrt{m_I / S_I}` on the current geometry with the nodal
-        masses of the model; released pairs give `+\infty`. Before the safety factor."""
-        self.S = self._row_sums(solver.X0 + solver.u)
-        return self._dt_pairs(solver.mass)
+        r"""Pair time steps `2 / \sqrt{\lambda}` on the current geometry with the nodal masses
+        and inertias of the model (`\lambda` the largest mass-scaled Gershgorin row sum at the
+        nodes of the pair, see Notes); released pairs give `+\infty`. Before the safety
+        factor."""
+        Ir = getattr(solver, 'Ir', None)
+        self._row_sums(solver.X0 + solver.u, solver.mass,
+                       torch.zeros_like(solver.mass) if Ir is None else Ir)
+        return self._dt_pairs()
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
@@ -430,9 +521,16 @@ class CohesiveContact:
         dt : float
             Increment (unused: the law is rate-independent and the separations are total).
         """
+        w = getattr(s, 'w', None)
+        if w is not None and dt > 0:
+            # arms of the offset turned with the nodal rotations over the increment
+            ws_ = w[self.sec] * self.rs[:, None]
+            wm_ = (self.H[:, :, None] * w[self.seg]).sum(1) * self.rm[:, None]
+            self.p_s = _rotate(self.p_s, dt * ws_)
+            self.p_m = _rotate(self.p_m, dt * wm_)
         x = s.X0 + s.u
-        R, Dl = self._frame(x)
-        d = torch.einsum('eij,ej->ei', R, Dl) - self.dref
+        R, v = self._frame(x)
+        d = torch.einsum('eij,ej->ei', R, v) - self.cref
         act = self.active
         t, kappa, D, failed = self.material.update(d, self.kappa, self.D)
         a1 = act[:, None]
@@ -449,10 +547,16 @@ class CohesiveContact:
         tau = torch.einsum('eji,ej->ei', R, t) * A[:, None]
         fm = -self.H[:, :, None] * tau[:, None, :]
         if self.frame_terms:
-            fm = fm + frame_forces(x[self.seg], R, torch.linalg.cross(tau, Dl))
+            fm = fm + frame_forces(x[self.seg], R, torch.linalg.cross(tau, v))
         fm = fm * a1[:, :, None]
         s.fint.index_add_(0, self.sec, tau * a1)
         s.fint.index_add_(0, self.seg.reshape(-1), fm.reshape(-1, 3))
+        mint = getattr(s, 'mint', None)
+        if mint is not None:
+            ms = torch.linalg.cross(self.p_s, tau) * (a1 & self.rs[:, None])
+            mm = torch.linalg.cross(tau, self.p_m) * (a1 & self.rm[:, None])
+            mint.index_add_(0, self.sec, ms)
+            mint.index_add_(0, self.seg.reshape(-1), (self.H[:, :, None] * mm[:, None, :]).reshape(-1, 3))
         # release
         rel = act & self.failed
         if bool(rel.any()):

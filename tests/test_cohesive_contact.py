@@ -14,6 +14,9 @@ external program.
 - time step: exact critical step of a pair at a corner, conservative bound against the
   eigenvalues of the finite-difference stiffness with an offset, nodal stiffness in the
   nodal time step;
+- shell rotations: the offset arms turn with the nodal rotations (no shear separation in
+  bending without slip, unlike a rigid link with the main segment), exact gradient of the
+  forces and moments, rigid rotation, time-step bound with rotational degrees of freedom;
 - coupling with a Type7 contact: no contact force on bonded pairs, contact after release;
 - a solver run of two stacked shell plates opened in mode I: energy balance, ALLDMD.
 """
@@ -48,7 +51,7 @@ def elastic():
 class _State:
     """Minimal stand-in for the solver in direct calls of ``forces``"""
 
-    def __init__(self, X0, u, mass=None):
+    def __init__(self, X0, u, mass=None, w=None, Ir=None):
         tt = lambda a: torch.as_tensor(np.asarray(a, float), dtype=torch.float64)
         self.X0, self.u = tt(X0), tt(u)
         self.nn = len(X0)
@@ -56,6 +59,11 @@ class _State:
         self.fint = torch.zeros(self.nn, 3, dtype=torch.float64)
         self.mass = torch.ones(self.nn, dtype=torch.float64) if mass is None else tt(mass)
         self.model = CrashModel(np.asarray(X0, float))
+        if w is not None:                 # shell nodes: rotational degrees of freedom
+            self.rot = torch.ones(self.nn, dtype=torch.bool)
+            self.w = tt(w)
+            self.mint = torch.zeros(self.nn, 3, dtype=torch.float64)
+            self.Ir = self.mass.clone() if Ir is None else tt(Ir)
 
 
 def one_pair(mat, p=(0.3, 0.6), h=0., **kw):
@@ -390,3 +398,131 @@ def test_dt_bound_strip(frame_terms):
     dt = float(cc.stable_dt_current(_State(X, 0 * X, mass)).min())
     assert dt <= dt_exact * (1 + 1e-9)
     assert dt >= 0.5 * dt_exact
+
+
+# ---------------------------------------------------------------------------------------------
+# rotational degrees of freedom (offset='rotations')
+def _rot_pair(h=0.3, **kw):
+    X, cc = one_pair(elastic(), h=h, t_main=h, t_sec=h, **kw)
+    return X, cc
+
+
+def _step(X, cc, u, w, mass=None, Ir=None):
+    """One call of ``forces`` with the rotation vectors ``w`` (dt = 1); returns the state"""
+    s = _State(X, u, mass, w=w, Ir=Ir)
+    cc.forces(s, 1.)
+    return s
+
+
+def test_bending_without_slip_no_shear():
+    """Bonded two-layer bending (transverse-shear state, interface at mid-height): both layers
+    turn by theta about y, the mid-surfaces move by -+theta g0/2. The arms turned with the
+    nodal rotations give no separation; a rigid link with the (untilted) main segment gives
+    the spurious shear g0 theta"""
+    th, h = 1e-3, 0.3
+    res = {}
+    for off in ('rotations', 'main'):
+        X, cc = _rot_pair(h, offset=off)
+        z = np.zeros_like(X)
+        cc.setup(_State(X, z, w=z))
+        u = np.zeros_like(X)
+        u[:4, 0] = -0.5 * h * th
+        u[4, 0] = 0.5 * h * th
+        w = np.zeros_like(X)
+        w[:5, 1] = th
+        _step(X, cc, u, w)
+        res[off] = cc.delta[0].numpy()
+    d = res['rotations']                 # linearised mid-surface displacements: only the
+    assert np.abs(d[:2]).max() < h * th ** 3            # (sin theta - theta), second-order normal
+    assert math.isclose(d[2], 0.5 * h * th * th, rel_tol=1e-3)
+    assert math.isclose(res['main'][0], h * th, rel_tol=1e-6)
+
+
+def test_rotations_gradient_and_rigid_rotation():
+    """Forces and moments are the exact gradient of the work with respect to translations and
+    (spatial) rotations, at a rotated and displaced state; resultant and moment vanish; a large
+    rigid rotation (positions and nodal rotations) gives no separation"""
+    X, _ = _rot_pair()
+    X[1] += [0.2, 0.1, 0.05]
+    rng = np.random.default_rng(1)
+    u0 = 0.01 * rng.standard_normal(X.shape)
+    w0 = 0.05 * rng.standard_normal(X.shape)
+    z = np.zeros_like(X)
+
+    def work(du, dw):
+        _, cc = _rot_pair()
+        cc.setup(_State(X, z, w=z))
+        _step(X, cc, u0, w0)                    # rotated state
+        s = _step(X, cc, u0 + du, dw)           # perturbation (spatial rotation increment)
+        return float(cc.ese.sum()), s.fint.numpy(), s.mint.numpy()
+
+    W, f, mo = work(z, z)
+    eps = 1e-7
+    fd, md = np.zeros_like(X), np.zeros_like(X)
+    for i in range(5):
+        for j in range(3):
+            for arr, out in ((0, fd), (1, md)):
+                dp, dm = np.zeros_like(X), np.zeros_like(X)
+                dp[i, j], dm[i, j] = eps, -eps
+                a = (dp, z) if arr == 0 else (z, dp)
+                b = (dm, z) if arr == 0 else (z, dm)
+                out[i, j] = (work(*a)[0] - work(*b)[0]) / (2 * eps)
+    sc = max(np.abs(f).max(), np.abs(mo).max())
+    assert np.abs(fd - f).max() < 1e-7 * sc
+    assert np.abs(md - mo).max() < 1e-7 * sc
+    x = X + u0
+    assert np.abs(f.sum(0)).max() < 1e-13 * sc
+    assert np.abs((np.cross(x, f) + mo).sum(0)).max() < 1e-13 * sc
+    # rigid rotation by 0.8 rad about a skew axis, with a translation
+    ax = np.array([1., -2., 0.5]) / np.linalg.norm([1., -2., 0.5])
+    phi = 0.8
+    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+    Q = np.eye(3) + math.sin(phi) * K + (1 - math.cos(phi)) * K @ K
+    _, cc = _rot_pair()
+    cc.setup(_State(X, z, w=z))
+    s = _step(X, cc, X @ Q.T - X + [1., 2., 3.], np.tile(phi * ax, (len(X), 1)))
+    assert float(cc.delta.abs().max()) < 1e-13
+    assert np.abs(s.fint.numpy()).max() < 1e-11 and np.abs(s.mint.numpy()).max() < 1e-11
+
+
+@pytest.mark.parametrize('ir', [1.0, 0.05])
+def test_dt_bound_strip_rotations(ir):
+    """Bonded strips with rotational degrees of freedom (rotary inertia ir x mass): the pair
+    time step bounds the exact critical step of the interface stiffness in translations and
+    rotations"""
+    m = elastic()
+    nx, dx, t = 4, 3.125, 1.5
+    xs = np.arange(nx + 1) * dx
+    P = np.array([(x, y, 0.) for y in (0., 5.) for x in xs])
+    conn = np.array([[i, i + 1, nx + 2 + i, nx + 1 + i] for i in range(nx)])
+    npl = len(P)
+    X = np.vstack([P, P + [0, 0, t]])
+    nn = len(X)
+    mass = np.full(nn, 3e-5)
+    Ir = ir * mass
+    z = np.zeros_like(X)
+    new = lambda: CohesiveContact(conn + npl, conn, m, t_main=t, t_sec=t)
+    cc = new()
+    cc.setup(_State(X, z, mass, w=z, Ir=Ir))
+
+    def force(q):
+        c2 = new()
+        c2.setup(_State(X, z, mass, w=z, Ir=Ir))
+        s = _step(X, c2, q[:nn], q[nn:], mass, Ir)
+        return np.concatenate((s.fint.numpy(), s.mint.numpy())).reshape(-1)
+
+    n = 6 * nn
+    K = np.zeros((n, n))
+    eps = 1e-7
+    for a in range(n):
+        q = np.zeros(n)
+        q[a] = eps
+        fp = force(q.reshape(-1, 3))
+        q[a] = -eps
+        K[:, a] = (fp - force(q.reshape(-1, 3))) / (2 * eps)
+    Mi = 1. / np.concatenate((np.repeat(mass, 3), np.repeat(Ir, 3)))
+    lam = np.abs(np.linalg.eigvals(np.sqrt(Mi)[:, None] * K * np.sqrt(Mi)[None, :])).max()
+    dt_exact = 2. / math.sqrt(lam)
+    dt = float(cc.stable_dt_current(_State(X, z, mass, w=z, Ir=Ir)).min())
+    assert dt <= dt_exact * (1 + 1e-9)
+    assert dt >= 0.3 * dt_exact

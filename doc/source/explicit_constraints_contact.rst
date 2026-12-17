@@ -147,30 +147,46 @@ to the tiebreak contacts of other codes.
 * Each secondary node is projected once, at time 0, on its closest main
   segment (the search of :class:`~crashproof.explicit.tied.TiedType2`); the
   bonded point keeps its parametric coordinates (small sliding).
-* The separation `\boldsymbol\delta = \boldsymbol R \boldsymbol\Delta -
-  \boldsymbol R_0 \boldsymbol\Delta_0` is the offset of the secondary node
-  from its projection in the axes of the main segment, rebuilt every
-  increment (large rotations), minus its initial value. The initial offset,
-  the half thicknesses `(t_m + t_s)/2` of the two layers for stacked shells
-  modelled at their mid-surfaces, is thus a rigid link along the normal of
-  the main segment (strain-free at time 0, like the strain-free adjustment
-  of Abaqus). Bending of the bonded laminate gives no tangential separation;
-  the transverse shear rotations of the shells are not used.
+* The initial offset `\boldsymbol\Delta_0` of the secondary node from its
+  projection (the half thicknesses `(t_m + t_s)/2` of two shell layers
+  modelled at their mid-surfaces) is split into two arms, `t_s/(t_m+t_s)`
+  of it carried by the secondary layer and the rest by the main layer, so
+  that both bonded points sit on the interface. Each arm turns with the
+  rotational degrees of freedom of its own shell (the secondary node, or the
+  rotation interpolated from the main nodes): the half-thickness normal of
+  the shell kinematics. The separation `\boldsymbol\delta = \boldsymbol R
+  (\boldsymbol x_s + \boldsymbol p_s - \sum_j H_j \boldsymbol x_j -
+  \boldsymbol p_m)` is taken in the axes `\boldsymbol R` of the main segment,
+  rebuilt every increment (large rotations); it is zero at time 0 (an
+  initial gap or overlap is strain-free, like the strain-free adjustment of
+  Abaqus). Bending of the bonded laminate gives no tangential separation and
+  layers that turn differently open in shear. ``offset='main'`` keeps the
+  simpler rigid link along the normal of the main segment (no moments), which
+  gives a spurious shear separation `(t/2)(\theta_m - \theta_s)` when the
+  shell rotations differ from the slope of the segment.
 * Tractions from the law with the tributary area of the secondary node;
   equal and opposite forces go to the main nodes with the shape functions,
-  plus the forces of the rotation of the segment axes (exact gradient of the
-  work, so that a tangential traction across the offset is in moment
-  equilibrium). In compression the normal penalty acts undamaged and adds no
+  plus the forces of the rotation of the segment axes, and the moments of
+  the traction about the two arms to the rotational degrees of freedom
+  (exact gradient of the work: force and moment equilibrium of each pair). In compression the normal penalty acts undamaged and adds no
   damage. A pair is released at full damage and gives no force afterwards.
 * The interface is an element block of the solver (``model.blocks``): the
   work of its tractions is in ``ALLIE`` and the dissipated part in
   ``ALLDMD``, as for :class:`~crashproof.explicit.cohesive.Cohesive8`. The
   penalty stiffness `k = A_s \max(E_N, E_S)` of a pair enters the element
-  time step (Gershgorin bound `\min_I 2\sqrt{m_I/S_I}` with the row sums
-  `S_I = 2k` at the secondary node and `2k|H_j|` at the main nodes, times
-  `1 + |\boldsymbol\Delta|^2/l^2` for the lever of the offset) and, with
-  ``dt_nodal``, the nodal time step `\sqrt{2 m_I / k_I}` with `k_I = S_I/2`
-  (the penalty ties of OpenRadioss enter its nodal time step the same way).
+  time step through a Gershgorin bound of the mass-scaled stiffness
+  `\boldsymbol M^{-1/2}\boldsymbol K\boldsymbol M^{-1/2}`: with the Jacobian
+  `\boldsymbol B` of the separation with respect to the translations and
+  rotations of the five nodes (``torch.func``), the row sum at a degree of
+  freedom `a` is at most `\lambda_a = k\sum_c |B_{ca}| \sum_b |B_{cb}| /
+  \sqrt{m_a m_b}` (masses and rotary inertias), and the pair step is `2 /
+  \sqrt{\max\lambda}` over its nodes. For a node between two equal masses it
+  is the exact `\sqrt{2m/k}`; on a bonded two-layer strip it is 0.7 of the
+  exact critical step. With ``dt_nodal`` the nodal time step `\sqrt{2 m_I /
+  k_I}` uses `k_I = m_I \lambda_I / 2` (the penalty ties of OpenRadioss enter
+  its nodal time step the same way). An earlier estimate that scaled `k` by
+  `1 + |\boldsymbol\Delta|^2/l^2` for the lever of the offset was 20 % above
+  the exact step on a fine DCB and unstable.
 
 **With a penalty contact.** The layers sit at the contact distance of shell
 contacts, so a contact between them would act in compression together with
@@ -180,8 +196,8 @@ and whose main entity has a bonded node of the other side, and takes over
 when they are released. Contacts with other parts are unaffected. Not
 available in the compiled TYPE25 (it falls back to torch when coupled).
 
-**Not done.** Large sliding of bonded pairs (the projection is fixed), the
-shell rotations in the offset, rate effects, the OpenRadioss rupture
+**Not done.** Large sliding of bonded pairs (the projection is fixed), rate
+effects, the OpenRadioss rupture
 formulations of ``/INTER/TYPE2`` (``Spotflag`` 20-22, whose softening laws
 are only partly defined in the public documentation) and a compiled path.
 
