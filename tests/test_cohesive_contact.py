@@ -526,3 +526,19 @@ def test_dt_bound_strip_rotations(ir):
     dt = float(cc.stable_dt_current(_State(X, z, mass, w=z, Ir=Ir)).min())
     assert dt <= dt_exact * (1 + 1e-9)
     assert dt >= 0.3 * dt_exact
+
+
+def test_two_interfaces_in_one_model():
+    """Three stacked plates with two interfaces: each interface takes the masses of the
+    element blocks only (the other interface may not be set up yet)"""
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import Shell4
+    X2, conn, npl, _ = two_plates(t=0.5)
+    X = np.vstack([X2, X2[npl:] + [0, 0, 0.5]])
+    mat = ElasticPlaneStress(70., 0.3, 2.7e-6)
+    blocks = [Shell4(conn + k * npl, 0.5, mat) for k in range(3)]
+    itfs = [CohesiveContact(conn + (k + 1) * npl, conn + k * npl, law(), t_main=0.5, t_sec=0.5)
+            for k in range(2)]
+    s = CrashSolver(CrashModel(X, rot=np.ones(len(X), bool), blocks=blocks + itfs, T=1e-3))
+    s.step()
+    assert all(np.isfinite(float(c.stable_dt_current(s).min())) for c in itfs)

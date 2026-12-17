@@ -480,7 +480,7 @@ class CohesiveContact:
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
         for b in getattr(getattr(s, 'model', None), 'blocks', []):
-            if b is not self:
+            if not isinstance(b, CohesiveContact):       # no mass (and maybe not set up)
                 ne = getattr(b, 'ne', 1)
                 mb, ib = b.masses(torch.ones(ne, dtype=self.dtype, device=self.dev))
                 m, Ir = m + mb, Ir + ib
