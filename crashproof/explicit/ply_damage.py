@@ -688,7 +688,8 @@ class PlyDamage(OrthotropicPlaneStress):
         G = torch.as_tensor(self.Gc, dtype=e.dtype, device=e.device)[None, :]
         dfin = torch.where(new, torch.maximum(2. * G / s0, d0), sv[:, SV['deltaf']])
         # damage evolution (linear softening on the equivalent displacement)
-        on = act & (started | new) & (dq > d0)
+        # a mode with Gc = inf has no softening: it stays undamaged (dfin = inf)
+        on = act & (started | new) & (dq > d0) & torch.isfinite(dfin)
         span = dfin - d0
         dn = torch.where(span > 0, dfin * (dq - d0) / (torch.where(dq > 0, dq, torch.ones_like(dq))
                                                        * torch.where(span > 0, span, torch.ones_like(span))),

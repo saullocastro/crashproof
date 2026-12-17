@@ -525,3 +525,35 @@ def test_restart_with_output_attached(tmp_path):
     for _ in range(20):
         s2.step()
     assert s2.inc == s.inc and torch.equal(s2.u, s.u)
+
+
+def test_radioss_units_blank_input_card_uses_work_units():
+    from types import SimpleNamespace
+    from crashproof.results.units import radioss_units, unit_system
+    blank = SimpleNamespace(units={'input': ('', '', ''), 'work': ('g', 'mm', 'ms')})
+    assert radioss_units(blank) == unit_system('g', 'mm', 'ms')
+    both = SimpleNamespace(units={'input': ('kg', 'm', 's'), 'work': ('g', 'mm', 'ms')})
+    assert radioss_units(both) == unit_system('kg', 'm', 's')
+    assert radioss_units(SimpleNamespace(units=None)) == unit_system()
+
+
+def test_sigterm_gives_killed_run_folder(tmp_path):
+    r"""SIGTERM (batch walltime, scancel) during the run: state ``killed``, partial histories"""
+    import signal
+
+    class Term:
+        def after_step(self, s):
+            if s.inc == 100:
+                os.kill(os.getpid(), signal.SIGTERM)
+    s, blk, conn = _strip()
+    s.model.monitors.append(Term())
+    old = signal.getsignal(signal.SIGTERM)
+    out = AgentOutput(s, str(tmp_path / 'k'), hist_every=10)
+    with pytest.raises(SystemExit):
+        out.run()
+    assert signal.getsignal(signal.SIGTERM) == old       # handler restored
+    r = open_run(tmp_path / 'k')
+    assert r.state == 'killed' and r.summary['state'] == 'killed'
+    assert 'SIGTERM' in r.error['message']
+    assert r.history('increment')[-1] >= 100
+    assert validate(str(tmp_path / 'k')) == []

@@ -122,9 +122,19 @@ def unit_system(mass=None, length=None, time=None):
 
 
 def radioss_units(deck):
-    r"""Unit system of an OpenRadioss starter deck (``/BEGIN`` input units), or undeclared"""
+    r"""Unit system of an OpenRadioss starter deck, or undeclared
+
+    The ``/BEGIN`` input units; when that card is blank (no input-to-work conversion is
+    possible), the work units, in which the deck values then are.
+    """
     u = getattr(deck, 'units', None) or {}
-    m, l, t = (tuple(x.strip() for x in u.get('input', ('', '', ''))) + ('', '', ''))[:3]
+
+    def card(key):
+        return (tuple((x or '').strip() for x in u.get(key, ('', '', ''))) + ('', '', ''))[:3]
+
+    m, l, t = card('input')
+    if not (m or l or t):
+        m, l, t = card('work')
     if not (m or l or t):
         return unit_system()
     return unit_system(m or None, l or None, t or None)

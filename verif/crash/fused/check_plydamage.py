@@ -58,7 +58,8 @@ def material(m, crit='hashin', eta=0., **kw):
         cr = HashinCriterion(m['XT'], m['XC'], m['YT'], m['YC'], m['SL'], m['ST'], alpha=1.)
     else:
         cr = PuckCriterion(m['XT'], m['XC'], m['YT'], m['YC'], m['SL'], fibre='carbon')
-    return PlyDamage(m['E1'], m['E2'], m['nu12'], m['G12'], m['rho'], cr, m['Gc'], eta=eta,
+    Gc = kw.pop('Gc', m['Gc'])
+    return PlyDamage(m['E1'], m['E2'], m['nu12'], m['G12'], m['rho'], cr, Gc, eta=eta,
                      G13=m['G13'], G23=m['G23'], **kw)
 
 
@@ -191,6 +192,7 @@ CASES['sh/hashin_a1'] = ('sh', dict(crit='hashin_a1'))
 CASES['fc/hashin_progressive'] = ('fc', dict(erosion='progressive'))
 CASES['ft/hashin_qeph'] = ('ft', dict(shell='qeph'))
 CASES['mc/puck_qeph'] = ('mc', dict(crit='puck', shell='qeph'))
+CASES['mt/hashin_gcinf'] = ('mt', dict(Gc=(12., 10., float('inf'), 1.2)))   # mode mt without softening
 CASES['lam/hashin'] = ('lam', dict())
 CASES['lam/puck'] = ('lam', dict(crit='puck'))
 CASES['lam/hashin_mixed_visc'] = ('lam', dict(mixed=True, eta=1e-7))

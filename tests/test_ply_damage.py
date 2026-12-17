@@ -404,3 +404,15 @@ def test_dissipation_kind_split():
     assert float(_dissipated(blocks, 'damage', 0.)) == 3.
     assert float(_dissipated(blocks, 'plastic', 0.)) == 4.
     assert _dissipated(blocks[2:], 'damage', 0.) == 0.
+
+
+def test_infinite_fracture_energy_mode_stays_undamaged():
+    r"""Gc = inf for matrix tension: past initiation the mode stays undamaged and linear (no NaN)"""
+    m = PlyDamage(E1, E2, 0., G12, RHO, hashin(), (12., 10., math.inf, 1.2), lc=LC)
+    e_end = 3. * YT / E2
+    S, V, W = drive(m, ramp(1, e_end, n=400))
+    assert torch.isfinite(S).all() and torch.isfinite(V).all()
+    assert float(V[-1, SV['f']][2]) >= 1.                  # initiated
+    assert float(V[:, SV['d']].abs().max()) == 0.          # but never damaged
+    assert abs(float(S[-1, 1]) - E2 * e_end) < 1e-9 * E2 * e_end
+    assert abs(W[-1]) < 1e-12 * E2 * e_end ** 2

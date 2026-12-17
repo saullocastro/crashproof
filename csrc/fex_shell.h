@@ -555,7 +555,8 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
         double s0 = tmax(seq[i] / fs, 1e-300);
         dfin[i] = newm[i] ? tmax(2. * M.Gc[i] / s0, d0[i]) : sv[8 + i];
         // damage evolution (linear softening on the equivalent displacement)
-        bool on = act[i] && (started || newm[i]) && (dq[i] > d0[i]);
+        // a mode with Gc = inf has no softening: it stays undamaged (dfin = inf)
+        bool on = act[i] && (started || newm[i]) && (dq[i] > d0[i]) && (dfin[i] < 1e300);
         double span = dfin[i] - d0[i];
         double dn = span > 0. ? dfin[i] * (dq[i] - d0[i]) / ((dq[i] > 0. ? dq[i] : 1.) * (span > 0. ? span : 1.))
                               : 1.;

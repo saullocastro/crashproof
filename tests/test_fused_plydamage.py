@@ -63,6 +63,11 @@ def test_viscous_regularisation(name):
     _check(name)
 
 
+def test_infinite_fracture_energy_mode():
+    sm = _check('mt/hashin_gcinf')
+    assert sm['dvmax'][2] == 0. and sm['deleted'] == '0/0'
+
+
 @pytest.mark.parametrize('name', ['ft/hashin_dmax', 'sh/hashin_tensor', 'sh/hashin_a1', 'fc/hashin_progressive',
                                   'ft/hashin_qeph', 'mc/puck_qeph'])
 def test_options(name):
