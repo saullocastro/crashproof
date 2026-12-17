@@ -66,7 +66,8 @@ namespace fexs {
 constexpr int MAXN = 32;        // points through the thickness (thickness_rule: 1..10; layered
                                 // sections up to 32)
 constexpr int MAXSV = 3;        // state variables per point (J2 Johnson-Cook: 3)
-constexpr int MAXSVL = 10;      // state variables per point of a layered section (TsaiWuCompSh: 10)
+constexpr int MAXSVL = 27;      // state variables per point of a layered section (TsaiWuCompSh: 10,
+                                // PlyDamage: 27)
 constexpr int MAXPLY = 4;       // ply materials of a layered section
 
 // Plane-stress material of the points.
@@ -91,19 +92,33 @@ struct PSMat {
 // =======================================================================================
 
 // Ply material of a layered section (one entry per material object of the section).
-//   type     0 OrthotropicPlaneStress, 1 TsaiWuCompSh (OpenRadioss /MAT/COMPSH, Iform 0)
-//   nsv      state variables of the ply (0 or 10)
+//   type     0 OrthotropicPlaneStress, 1 TsaiWuCompSh (OpenRadioss /MAT/COMPSH, Iform 0),
+//            2 PlyDamage (crashproof/explicit/ply_damage.py)
+//   nsv      state variables of the ply (0, 10 or 27)
 //   E1, E2, nu12, nu21, G12, Q00, Q01, Q11, Q22, nu13, nu23   elastic constants and the
 //            reduced stiffness (reduced_stiffness) of the ply
 //   F1 .. F12   Tsai-Wu coefficients; b, n, fmax, wpref, wpmax (already divided by wpref)
 //   c, eps_rate0, fcut, icc   strain-rate effect; dmax, et, em, ef   tensile damage;
 //   crf      ef - et (total tensile failure); ioff   deletion rule (its sign: stress decay)
+// PlyDamage (type 2; dmax above is its dmax):
+//   crit     0 HashinCriterion, 1 PuckCriterion (closed form)
+//   tshear   1: shear = 'tensor' (gamma_12 / 2 in the equivalent displacements)
+//   visc     1: max(eta) > 0 (backward Euler regularisation, else d^v = d)
+//   XT, XC, YT, YC, SL   strengths of the criterion
+//   Hashin:  alpha, ST2 = 2 ST, kmc = (YC / (2 ST))^2 - 1
+//   Puck:    ppt, ppc = p_perp_par (+), (-); pppc = p_perp_perp (-); RppA; tau21c;
+//            kA = 1 - ppt YT / SL; cC = 2 (1 + pppc) SL; c2 = 2 (1 + pppc)
+//            (the Python float constants of PuckCriterion.iff_closed, evaluated there)
+//   alft     criterion.alpha_ft; Gc, eta   fracture energies and viscosities of ft, fc, mt, mc
 struct PlyMat {
     int type, nsv;
     double E1, E2, nu12, nu21, G12, Q00, Q01, Q11, Q22, nu13, nu23;
     double F1, F2, F11, F22, F44, F12, b, n, fmax, wpref, wpmax, c, eps_rate0, fcut, dmax;
     double et[2], em[2], ef[2], crf[2];
     int ioff, icc;
+    int crit, tshear, visc;
+    double XT, XC, YT, YC, SL, alpha, ST2, kmc, ppt, ppc, pppc, RppA, tau21c, kA, cC, c2, alft;
+    double Gc[4], eta[4];
 };
 
 
@@ -132,6 +147,8 @@ struct PlyMat {
 //            (p_thick_fail < 0), 2 TsaiWuCompSh.element_failed of the single ply material
 //            with n_f = lay_nf and the rule lay_io (Ioff, or -(Ioff + 1))
 //   lay_epsd  1: a ply uses the strain rate (pass the element strain rate)
+//   lay_imm   1: erosion = 'immediate' (Abaqus/Explicit): the erosion factor of a failed
+//            element is set to 0 at once instead of 0.8
 struct ShellParams {
     int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
     double hm, hf, hr, kshear, dn, dm, wave, dtdamp, drill;
@@ -139,7 +156,7 @@ struct ShellParams {
     double kdrill;
     double zeta[MAXN], wN[MAXN], wM[MAXN];
     PSMat m;
-    int nply, lay_rule, lay_nfc, lay_nf, lay_io, lay_epsd;
+    int nply, lay_rule, lay_nfc, lay_nf, lay_io, lay_epsd, lay_imm;
     double lay_thr;
     int grp[MAXN];
     PlyMat ply[MAXPLY];
@@ -411,10 +428,174 @@ FEX_HD inline void tw_bits(const PlyMat& M, const double* sv, bool& wp, bool& t1
     d1 = sv[1] >= M.dmax; d2 = sv[2] >= M.dmax;
 }
 
+// =======================================================================================
+// PlyDamage (crashproof/explicit/ply_damage.py: PlyDamage, HashinCriterion, PuckCriterion
+// with method 'closed'). State variables as ply_damage.SV: 0-3 f, 4-7 delta0, 8-11 deltaf,
+// 12-15 d, 16-19 dv, 20-22 eps, 23 failed, 24 theta, 25 iff_mode, 26 edis; modes ft, fc, mt, mc.
+// =======================================================================================
+
+// pd_select: PlyDamage._select, the damage df, dm, ds of the signs t1, t2 (bounded by dmax).
+FEX_HD inline void pd_select(const PlyMat& M, const double* d, bool t1, bool t2, double& df, double& dm,
+                             double& ds) {
+    df = tmin(t1 ? d[0] : d[1], M.dmax);
+    dm = tmin(t2 ? d[2] : d[3], M.dmax);
+    ds = tmin(1. - (1. - d[0]) * (1. - d[1]) * (1. - d[2]) * (1. - d[3]), M.dmax);
+}
+
+// pd_effective: PlyDamage._effective, effective stress of the total strain e.
+FEX_HD inline void pd_effective(const PlyMat& M, const double* e, double df, double dm, double* s) {
+    double D = 1. - (1. - df) * (1. - dm) * M.nu12 * M.nu21;
+    s[0] = M.E1 * (e[0] + (1. - dm) * M.nu21 * e[1]) / D;
+    s[1] = M.E2 * ((1. - df) * M.nu12 * e[0] + e[1]) / D;
+    s[2] = M.G12 * e[2];
+}
+
+// pd_stress: PlyDamage.stress, nominal stress C_d e.
+FEX_HD inline void pd_stress(const PlyMat& M, const double* e, double df, double dm, double ds, double* s) {
+    double D = 1. - (1. - df) * (1. - dm) * M.nu12 * M.nu21;
+    double a = (1. - df) * (1. - dm) * M.nu21 * M.E1;
+    s[0] = ((1. - df) * M.E1 * e[0] + a * e[1]) / D;
+    s[1] = (a * e[0] + (1. - dm) * M.E2 * e[1]) / D;
+    s[2] = (1. - ds) * M.G12 * e[2];
+}
+
+// pd_signs: PlyDamage.signs, sign conditions t1, t2 and the effective stress s with the damage d.
+FEX_HD inline void pd_signs(const PlyMat& M, const double* e, const double* d, bool& t1, bool& t2, double* s) {
+    double s0[3], df, dm, ds;
+    pd_effective(M, e, tmin(0., M.dmax), tmin(0., M.dmax), s0);
+    pd_select(M, d, s0[0] >= 0., s0[1] >= 0., df, dm, ds);
+    pd_effective(M, e, df, dm, s);
+    t1 = s[0] >= 0.;
+    t2 = s[1] >= 0.;
+}
+
+// pd_exposure: criterion.exposure, stress exposures f (4) of the effective stress s; th, md the
+// fracture angle and IFF mode (Puck; unchanged for Hashin).
+FEX_HD inline void pd_exposure(const PlyMat& M, const double* s, double* f, double& th, double& md) {
+    const double s1 = s[0], s2 = s[1], t = s[2];
+    if (M.crit == 0) {   // HashinCriterion.exposure
+        double q = sq(t / M.SL);
+        f[0] = s1 >= 0. ? sqrt(sq(s1 / M.XT) + M.alpha * q) : 0.;
+        f[1] = s1 < 0. ? -s1 / M.XC : 0.;
+        f[2] = s2 >= 0. ? sqrt(sq(s2 / M.YT) + q) : 0.;
+        double b = sq(s2 / M.ST2) + q;
+        double c = M.kmc * s2 / M.YC;
+        f[3] = s2 < 0. ? 0.5 * (c + sqrt(c * c + 4. * b)) : 0.;
+        return;
+    }
+    // PuckCriterion.exposure with iff_closed
+    const double R = M.SL, Rp = M.YT, Rc = M.YC, t21 = t;
+    f[0] = s1 >= 0. ? s1 / M.XT : 0.;
+    f[1] = s1 < 0. ? -s1 / M.XC : 0.;
+    double ta = fabs(t21);
+    double fA = sqrt(sq(t21 / R) + sq(M.kA * s2 / Rp)) + M.ppt * s2 / R;
+    double fB = (sqrt(t21 * t21 + sq(M.ppc * s2)) + M.ppc * s2) / R;
+    bool neg = s2 < 0.;
+    double sn = neg ? s2 : -1.;
+    double fC = (sq(t21 / M.cC) + sq(sn / Rc)) * Rc / (-sn);
+    bool isB = neg && (fabs(s2) * M.tau21c <= M.RppA * ta);
+    bool isC = neg && !isB;
+    double fi = isC ? fC : (isB ? fB : fA);
+    double r = sq(M.RppA * t21 / (R * sn));
+    double cth = sqrt(tmin((r + 1.) / M.c2, 1.));
+    th = isC ? acos(cth) : 0.;
+    md = isC ? 3. : (isB ? 2. : 1.);
+    f[2] = s2 >= 0. ? fi : 0.;
+    f[3] = s2 < 0. ? fi : 0.;
+}
+
+// pd_equivalent: PlyDamage.equivalent, equivalent displacements dq and stresses seq (4) of the
+// total strain e and the stress s, characteristic length lc.
+FEX_HD inline void pd_equivalent(const PlyMat& M, const double* e, const double* s, double lc, double* dq,
+                                 double* seq) {
+    double g = M.tshear ? 0.5 * e[2] : e[2];
+    double a = M.alft;
+    double e1p = tmax(e[0], 0.), e1n = tmax(-e[0], 0.);
+    double e2p = tmax(e[1], 0.), e2n = tmax(-e[1], 0.);
+    double s1p = tmax(s[0], 0.), s1n = tmax(-s[0], 0.);
+    double s2p = tmax(s[1], 0.), s2n = tmax(-s[1], 0.);
+    double tg = s[2] * g;
+    double q[4] = {sqrt(e1p * e1p + a * g * g), e1n, sqrt(e2p * e2p + g * g), sqrt(e2n * e2n + g * g)};
+    double w[4] = {s1p * e1p + a * tg, s1n * e1n, s2p * e2p + tg, s2n * e2n + tg};
+    for (int i = 0; i < 4; i++) {
+        seq[i] = q[i] > 0. ? w[i] / q[i] : 0.;
+        dq[i] = lc * q[i];
+    }
+}
+
+// pd_update: PlyDamage.update of one point in the ply axes; arguments as ply_update, lc the
+// characteristic length (the shells pass sqrt(A)). sv1 may not alias sv.
+FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so, const double* sv, double dt,
+                             double lc, double* s, double* sv1, double& dener, double& de33) {
+    double e_old[3] = {sv[20], sv[21], sv[22]};
+    double e[3] = {e_old[0] + d[0], e_old[1] + d[1], e_old[2] + d[2]};
+    const double* d_old = sv + 12;
+    const double* dv_old = sv + 16;
+    bool t1, t2;
+    double seff[3];
+    pd_signs(M, e, dv_old, t1, t2, seff);
+    bool act[4] = {t1, !t1, t2, !t2};
+    // trial (nominal) stress with the damage of the start
+    double df, dm, ds, sig_t[3];
+    pd_select(M, dv_old, t1, t2, df, dm, ds);
+    pd_stress(M, e, df, dm, ds, sig_t);
+    double f[4], th = sv[24], md = sv[25];
+    double thn = 0., mdn = 0.;
+    pd_exposure(M, seff, f, thn, mdn);
+    double dq[4], seq[4];
+    pd_equivalent(M, e, sig_t, lc, dq, seq);
+    double d0[4], dfin[4], dd[4], dv[4];
+    bool newm[4];
+    for (int i = 0; i < 4; i++) {
+        f[i] = act[i] ? f[i] : 0.;
+        bool started = sv[i] >= 1.;
+        newm[i] = act[i] && (f[i] >= 1.) && !started;
+        double fs = newm[i] ? f[i] : 1.;
+        d0[i] = newm[i] ? dq[i] / fs : sv[4 + i];
+        double s0 = tmax(seq[i] / fs, 1e-300);
+        dfin[i] = newm[i] ? tmax(2. * M.Gc[i] / s0, d0[i]) : sv[8 + i];
+        // damage evolution (linear softening on the equivalent displacement)
+        bool on = act[i] && (started || newm[i]) && (dq[i] > d0[i]);
+        double span = dfin[i] - d0[i];
+        double dn = span > 0. ? dfin[i] * (dq[i] - d0[i]) / ((dq[i] > 0. ? dq[i] : 1.) * (span > 0. ? span : 1.))
+                              : 1.;
+        dn = tmin(tmax(dn, 0.), 1.);
+        dd[i] = on ? tmax(d_old[i], dn) : d_old[i];
+        // viscous regularisation (backward Euler)
+        double v = M.visc ? (M.eta[i] * dv_old[i] + dt * dd[i]) / (M.eta[i] + dt) : dd[i];
+        dv[i] = tmax(v, dv_old[i]);
+    }
+    // stress with the damage of the end
+    double sx[3];
+    pd_signs(M, e, dv, t1, t2, sx);
+    pd_select(M, dv, t1, t2, df, dm, ds);
+    pd_stress(M, e, df, dm, ds, s);
+    bool failed = (sv[23] > 0.5) || (tmax(dv[0], dv[1]) >= M.dmax);
+    dener = (0.5 * (so[0] + s[0]) * d[0] + 0.5 * (so[1] + s[1]) * d[1] + 0.5 * (so[2] + s[2]) * d[2])
+            - 0.5 * ((s[0] * e[0] + s[1] * e[1] + s[2] * e[2]) - (so[0] * e_old[0] + so[1] * e_old[1] + so[2] * e_old[2]));
+    if (M.crit == 1 && (newm[2] || newm[3])) { th = thn; md = mdn; }
+    for (int i = 0; i < 4; i++) {
+        sv1[i] = tmax(sv[i], f[i]);
+        sv1[4 + i] = d0[i]; sv1[8 + i] = dfin[i]; sv1[12 + i] = dd[i]; sv1[16 + i] = dv[i];
+    }
+    sv1[20] = e[0]; sv1[21] = e[1]; sv1[22] = e[2];
+    sv1[23] = failed ? 1. : 0.;
+    sv1[24] = th; sv1[25] = md;
+    sv1[26] = sv[26] + dener;
+    double ds0 = s[0] - so[0], ds1 = s[1] - so[1];
+    de33 = -M.nu13 * ds0 / M.E1 - M.nu23 * ds1 / M.E2;
+}
+
 // ply_update: stress update of one point in the ply axes (OrthotropicPlaneStress.update,
-// TsaiWuCompSh.update); arguments as ps_update (sv1 may not alias sv).
+// TsaiWuCompSh.update, PlyDamage.update); arguments as ps_update, lc the characteristic length
+// (PlyDamage; sv1 may not alias sv).
 FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so, const double* sv,
-                              double dt, double epsd, double* s, double* sv1, double& dener, double& de33) {
+                              double dt, double epsd, double lc, double* s, double* sv1, double& dener,
+                              double& de33) {
+    if (M.type == 2) {
+        pd_update(M, d, so, sv, dt, lc, s, sv1, dener, de33);
+        return;
+    }
     if (M.type == 0) {
         double ds[3] = {M.Q00 * d[0] + M.Q01 * d[1], M.Q01 * d[0] + M.Q11 * d[1], M.Q22 * d[2]};
         for (int i = 0; i < 3; i++) s[i] = so[i] + ds[i];
@@ -520,6 +701,10 @@ struct LayFail {
 // ply_fail_count: add the failure state of a point (state sv1 of the end, ply material M,
 // weight w) to the counters.
 FEX_HD inline void ply_fail_count(const PlyMat& M, const double* sv1, double w, LayFail& L) {
+    if (M.type == 2) {   // PlyDamage.delete_flag: failed point
+        if (sv1[23] > 0.5) { L.npf += 1; L.wpf += w; }
+        return;
+    }
     if (M.type != 1) return;
     bool wp, t1, t2, d1, d2;
     tw_bits(M, sv1, wp, t1, t2, d1, d2);
@@ -675,6 +860,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
         // LayeredSection.update: strain increment and stress rotated into the ply axes, the
         // ply material, the stress rotated back; the deletion rule of the section
         LayFail L = {0, 0, 0, 0, 0, 0.};
+        const double lcA = sqrt(fabs(A));   // characteristic length of PlyDamage (sqrt(A))
         for (int k = 0; k < N; k++) {
             double zt = P.zeta[k] * t;
             double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
@@ -687,7 +873,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
             rot_stress(sg, c, sn_, false, sl);
             for (int j = 0; j < Mp.nsv; j++) { svo[j] = sv[j]; sv1[j] = sv[j]; }
             double dener, de33;
-            ply_update(Mp, dl, sl, svo, dt, epsd, sp, sv1, dener, de33);
+            ply_update(Mp, dl, sl, svo, dt, epsd, lcA, sp, sv1, dener, de33);
             rot_stress(sp, c, sn_, true, sn);
             for (int i = 0; i < 3; i++) sg[i] = sn[i];
             for (int j = 0; j < Mp.nsv; j++) sv[j] = sv1[j];
@@ -755,7 +941,8 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     }
     if (P.ithick) S.thk[e] = t + t * s33 * fa;
     S.edis[e] = S.edis[e] + t * A * sden * fa;
-    if (failed && off == 1. && act) off = 0.8;
+    // progressive removal (0.8), or immediate (layered section with erosion = 'immediate')
+    if (failed && off == 1. && act) off = (LAY && P.lay_imm) ? 0. : 0.8;
     off = off * fa;
     S.off[e] = off;
     double* tau = S.tau + 2 * e;

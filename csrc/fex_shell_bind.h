@@ -14,8 +14,8 @@
 namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
-constexpr int NPLYPAR = 38;
-constexpr int NPARAM = 47 + 4 * MAXN + MAXPLY * NPLYPAR;
+constexpr int NPLYPAR = 66;
+constexpr int NPARAM = 48 + 4 * MAXN + MAXPLY * NPLYPAR;
 constexpr int NELEM_T = 26;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
@@ -26,10 +26,13 @@ constexpr int NELEM_T = 26;
 //   37.. zeta (MAXN), wN (MAXN), wM (MAXN)   37 + 3 MAXN drill   38 + 3 MAXN zhu   39 + 3 MAXN kdrill
 //   layered section (type 2; zeros otherwise), from L = 40 + 3 MAXN:
 //   L nply  L+1 lay_rule  L+2 lay_nfc  L+3 lay_nf  L+4 lay_io  L+5 lay_epsd  L+6 lay_thr
-//   L+7.. grp (MAXN)   then MAXPLY ply materials of NPLYPAR entries each:
+//   L+7 lay_imm   L+8.. grp (MAXN)   then MAXPLY ply materials of NPLYPAR entries each:
 //     0 type 1 nsv 2 E1 3 E2 4 nu12 5 nu21 6 G12 7 Q00 8 Q01 9 Q11 10 Q22 11 nu13 12 nu23
 //     13 F1 14 F2 15 F11 16 F22 17 F44 18 F12 19 b 20 n 21 fmax 22 wpref 23 wpmax 24 c
 //     25 eps_rate0 26 fcut 27 dmax 28-29 et 30-31 em 32-33 ef 34-35 crf 36 ioff 37 icc
+//     PlyDamage: 38 crit 39 tshear 40 visc 41 XT 42 XC 43 YT 44 YC 45 SL 46 alpha 47 ST2
+//     48 kmc 49 ppt 50 ppc 51 pppc 52 RppA 53 tau21c 54 kA 55 cC 56 c2 57 alft 58-61 Gc
+//     (ft, fc, mt, mc) 62-65 eta
 inline ShellParams make_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
@@ -50,10 +53,10 @@ inline ShellParams make_params(const std::vector<double>& p) {
     P.kdrill = p[39 + 3 * MAXN];
     const int L = 40 + 3 * MAXN;
     P.nply = (int)p[L]; P.lay_rule = (int)p[L + 1]; P.lay_nfc = (int)p[L + 2]; P.lay_nf = (int)p[L + 3];
-    P.lay_io = (int)p[L + 4]; P.lay_epsd = (int)p[L + 5]; P.lay_thr = p[L + 6];
-    for (int k = 0; k < MAXN; k++) P.grp[k] = (int)p[L + 7 + k];
+    P.lay_io = (int)p[L + 4]; P.lay_epsd = (int)p[L + 5]; P.lay_thr = p[L + 6]; P.lay_imm = (int)p[L + 7];
+    for (int k = 0; k < MAXN; k++) P.grp[k] = (int)p[L + 8 + k];
     for (int j = 0; j < MAXPLY; j++) {
-        const double* q = p.data() + L + 7 + MAXN + NPLYPAR * j;
+        const double* q = p.data() + L + 8 + MAXN + NPLYPAR * j;
         PlyMat& Y = P.ply[j];
         Y.type = (int)q[0]; Y.nsv = (int)q[1];
         Y.E1 = q[2]; Y.E2 = q[3]; Y.nu12 = q[4]; Y.nu21 = q[5]; Y.G12 = q[6];
@@ -65,6 +68,11 @@ inline ShellParams make_params(const std::vector<double>& p) {
             Y.et[i] = q[28 + i]; Y.em[i] = q[30 + i]; Y.ef[i] = q[32 + i]; Y.crf[i] = q[34 + i];
         }
         Y.ioff = (int)q[36]; Y.icc = (int)q[37];
+        Y.crit = (int)q[38]; Y.tshear = (int)q[39]; Y.visc = (int)q[40];
+        Y.XT = q[41]; Y.XC = q[42]; Y.YT = q[43]; Y.YC = q[44]; Y.SL = q[45]; Y.alpha = q[46]; Y.ST2 = q[47];
+        Y.kmc = q[48]; Y.ppt = q[49]; Y.ppc = q[50]; Y.pppc = q[51]; Y.RppA = q[52]; Y.tau21c = q[53];
+        Y.kA = q[54]; Y.cC = q[55]; Y.c2 = q[56]; Y.alft = q[57];
+        for (int i = 0; i < 4; i++) { Y.Gc[i] = q[58 + i]; Y.eta[i] = q[62 + i]; }
         TORCH_CHECK(Y.nsv <= MAXSVL, "fex_shell: too many ply state variables");
     }
     TORCH_CHECK(P.N >= 1 && P.N <= MAXN, "fex_shell: N out of range");

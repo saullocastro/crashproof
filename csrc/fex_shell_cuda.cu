@@ -11,6 +11,11 @@
 #include "fex_shell_bind.h"
 #include <c10/cuda/CUDAStream.h>
 
+// kernel parameter block (ShellParams, ShellArrays, two doubles) within the 4 KB limit of the
+// kernel arguments (3496 bytes with MAXN = 32, MAXPLY = 4 and the PlyDamage settings)
+static_assert(sizeof(fexs::ShellParams) + sizeof(fexs::ShellArrays) + 2 * sizeof(double) <= 4096,
+              "fex_shell: kernel parameters above 4 KB");
+
 // LAY: layered section (a separate instantiation, so the register use of the other
 // materials does not change)
 template <bool LAY>

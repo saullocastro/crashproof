@@ -24,13 +24,18 @@ and :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` (``iplas
 ``return_map`` ``'converged'`` and ``'radioss'``, all strain-rate options) with 1 to 10 points
 through the thickness; layered sections (:class:`~crashproof.explicit.composite.LayeredSection`,
 up to ``MAXN = 32`` points and ``MAXPLY = 4`` ply materials) of
-:class:`~crashproof.explicit.composite.OrthotropicPlaneStress` and
-:class:`~crashproof.explicit.composite.TsaiWuCompSh` plies (all options of the class: Tsai-Wu
+:class:`~crashproof.explicit.composite.OrthotropicPlaneStress`,
+:class:`~crashproof.explicit.composite.TsaiWuCompSh` (all options of the class: Tsai-Wu
 return, hardening, strain-rate effect and filter, tensile damage, stress decay of failed
-points, every ``Ioff`` rule, ``P_thick_fail`` by fraction and by count); thickness update,
-erosion, all options of the two blocks. Not supported: other materials and ply materials
-(e.g. :class:`~crashproof.explicit.composite.CCF3DPlaneStress`; :func:`fuse_model` leaves
-such blocks in torch). The attributes ``_sv_old`` of the torch blocks and
+points, every ``Ioff`` rule, ``P_thick_fail`` by fraction and by count) and
+:class:`~crashproof.explicit.ply_damage.PlyDamage` plies (with
+:class:`~crashproof.explicit.ply_damage.HashinCriterion`, or
+:class:`~crashproof.explicit.ply_damage.PuckCriterion` in its closed form; all options:
+viscous regularisation, ``dmax``, ``shear``, immediate or progressive removal; the dissipated
+energy in ``edis``, hence ``ALLDMD``); thickness update, erosion, all options of the two
+blocks. Not supported: other materials and ply materials (e.g.
+:class:`~crashproof.explicit.composite.CCF3DPlaneStress`, Puck with ``method='search'``,
+subclasses; :func:`fuse_model` leaves such blocks in torch). The attributes ``_sv_old`` of the torch blocks and
 ``material.last_yield`` are not maintained.
 
 Notes
@@ -44,7 +49,15 @@ are rotated into the ply axes (:func:`~crashproof.explicit.composite.rotate_stra
 :func:`~crashproof.explicit.composite.rotate_stress`), the ply material is updated there and the
 stress is rotated back, as :meth:`~crashproof.explicit.composite.LayeredSection.update`; the
 element deletion is decided from the state of the end of the increment of all points, as
-:meth:`~crashproof.explicit.composite.LayeredSection.delete_flag`. The CUDA kernel of layered
+:meth:`~crashproof.explicit.composite.LayeredSection.delete_flag`; with ``erosion =
+'immediate'`` the erosion factor of a failed element is set to 0 at once (the resultants of
+the increment vanish and the element is inactive from the next one), otherwise to 0.8 as for
+the other materials. PlyDamage plies receive the characteristic length `\sqrt{|A|}` of the
+element and keep the 27 state variables of :data:`~crashproof.explicit.ply_damage.SV` in the
+same layout, so torch and compiled states are interchangeable; the constants of the criteria
+are evaluated in Python as in the torch expressions (:func:`_ply_damage_params`). The kernel
+parameter block (``ShellParams``, ``ShellArrays`` and two doubles) is 3,496 bytes, under the
+4 KB limit of kernel arguments (a ``static_assert`` in ``csrc/fex_shell_cuda.cu``). The CUDA kernel of layered
 blocks is a separate template instance, so the register use of the other blocks is unchanged.
 
 The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
@@ -62,6 +75,7 @@ import torch
 from torch.utils.cpp_extension import load
 
 from .composite import LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
+from .ply_damage import HashinCriterion, PlyDamage, PuckCriterion
 from .plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
 from .shell4 import Shell4, ShellQEPH
 
@@ -71,7 +85,8 @@ CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.absp
 MAXN = 32          # points through the thickness of the compiled block (csrc/fex_shell.h)
 MAXN_RULE = 10     # thickness_rule (non-layered materials)
 MAXPLY = 4         # ply materials of a layered section
-NPLYPAR = 38       # settings per ply material (layout in csrc/fex_shell_bind.h)
+MAXSVL = 27        # state variables per point of a layered section
+NPLYPAR = 66       # settings per ply material (layout in csrc/fex_shell_bind.h)
 _EXT = {}
 
 
@@ -114,25 +129,39 @@ def _ext(device):
     return mod
 
 
+def _ply_supported(m):
+    r"""``True`` for a ply material with a compiled version: :class:`OrthotropicPlaneStress`,
+    :class:`TsaiWuCompSh`, or :class:`PlyDamage` with a :class:`HashinCriterion` or a
+    :class:`PuckCriterion` of ``method = 'closed'`` (exact types; the angle search stays in
+    torch)"""
+    if type(m) in (OrthotropicPlaneStress, TsaiWuCompSh):
+        return True
+    if type(m) is not PlyDamage:
+        return False
+    c = m.criterion
+    if type(c) is HashinCriterion:
+        return True
+    return type(c) is PuckCriterion and c.method == 'closed'
+
+
 def _layered_supported(mat):
     r"""``True`` if the compiled block supports the :class:`LayeredSection` ``mat``: at most
-    ``MAXN`` points, ``MAXPLY`` ply materials of the exact types :class:`OrthotropicPlaneStress`
-    and :class:`TsaiWuCompSh`, area characteristic length, progressive (not immediate) removal"""
-    if mat.N > MAXN or len(mat._groups) > MAXPLY or int(mat.nsv) > 10:
+    ``MAXN`` points, ``MAXPLY`` ply materials of the exact types :class:`OrthotropicPlaneStress`,
+    :class:`TsaiWuCompSh` and :class:`PlyDamage` (Hashin, or Puck in closed form), area
+    characteristic length; progressive or immediate removal"""
+    if mat.N > MAXN or len(mat._groups) > MAXPLY or int(mat.nsv) > MAXSVL:
         return False
     if getattr(mat, 'charlen_source', 'area') != 'area':
         return False
-    if mat.erosion == 'immediate':   # immediate removal (ply_damage) is torch-only
-        return False
-    return all(type(m) in (OrthotropicPlaneStress, TsaiWuCompSh) for m, _ in mat._groups)
+    return all(_ply_supported(m) for m, _ in mat._groups)
 
 
 def supported(block):
     r"""``True`` if ``block`` is a :class:`Shell4` or :class:`ShellQEPH` (exactly, not a subclass)
     with a material the compiled block supports: :class:`ElasticPlaneStress`,
     :class:`J2JohnsonCookPlaneStress`, or a :class:`LayeredSection` (exactly) of at most
-    ``MAXN`` points and ``MAXPLY`` ply materials of the types :class:`OrthotropicPlaneStress` and
-    :class:`TsaiWuCompSh` (exactly)"""
+    ``MAXN`` points and ``MAXPLY`` ply materials of the types :class:`OrthotropicPlaneStress`,
+    :class:`TsaiWuCompSh` and :class:`PlyDamage` (exactly; see :func:`_ply_supported`)"""
     if type(block) not in (Shell4, ShellQEPH, FusedShell4, FusedShellQEPH):
         return False
     mat = block.material
@@ -219,7 +248,7 @@ class _FusedShellMixin:
         p += [self.drilling]
         zhu = bool(getattr(self, 'zhu', False))
         p += [(2 if self.drill_coupling == 'radioss' else 1) if zhu else 0, getattr(self, 'kdrill', 0.) if zhu else 0.]
-        p += _layered_params(m) if lay else [0.] * (7 + MAXN + MAXPLY * NPLYPAR)
+        p += _layered_params(m) if lay else [0.] * (8 + MAXN + MAXPLY * NPLYPAR)
         return [float(x) for x in p]
 
     def forces(self, s, dt):
@@ -266,7 +295,8 @@ class _FusedShellMixin:
 def _ply_params(m):
     r"""Settings of one ply material (layout in ``csrc/fex_shell_bind.h``)"""
     Q = m.Q
-    p = [0 if type(m) is OrthotropicPlaneStress else 1, int(getattr(m, 'nsv', 0)), m.E1, m.E2, m.nu12, m.nu21,
+    kind = {OrthotropicPlaneStress: 0, TsaiWuCompSh: 1, PlyDamage: 2}[type(m)]
+    p = [kind, int(getattr(m, 'nsv', 0)), m.E1, m.E2, m.nu12, m.nu21,
          m.G12, Q[0, 0], Q[0, 1], Q[1, 1], Q[2, 2], m.nu13, m.nu23]
     if type(m) is TsaiWuCompSh:
         crf = [m.ef[i] - m.et[i] for i in range(2)]
@@ -274,9 +304,32 @@ def _ply_params(m):
               m.fcut, m.dmax, m.et[0], m.et[1], m.em[0], m.em[1], m.ef[0], m.ef[1], crf[0], crf[1], m.ioff,
               m.icc]
     else:
-        p += [0.] * (NPLYPAR - len(p))
+        p += [0.] * 14 + [m.dmax if kind == 2 else 0.] + [0.] * 10
+    p += _ply_damage_params(m) if kind == 2 else [0.] * 28
     assert len(p) == NPLYPAR
     return p
+
+
+def _ply_damage_params(m):
+    r"""Settings of a :class:`PlyDamage` ply (entries 38-65 of a ply material, layout in
+    ``csrc/fex_shell_bind.h``); the constants are the Python floats of the torch expressions
+    (:meth:`HashinCriterion.exposure`, :meth:`PuckCriterion.iff_closed`), so both evaluate the
+    same numbers"""
+    c = m.criterion
+    hashin = type(c) is HashinCriterion
+    alpha = ST2 = kmc = ppt = ppc = pppc = RppA = tau21c = kA = cC = c2 = 0.
+    if hashin:
+        alpha, ST2, kmc = c.alpha, 2. * c.ST, (c.YC / (2. * c.ST)) ** 2 - 1.
+    else:
+        R, Rp = c.SL, c.YT
+        ppt, ppc, pppc, RppA, tau21c = c.p_pl_t, c.p_pl_c, c.p_pp_c, c.RppA, c.tau21c
+        kA = 1. - c.p_pl_t * Rp / R
+        cC = 2. * (1. + c.p_pp_c) * R
+        c2 = 2. * (1. + c.p_pp_c)
+    p = [0 if hashin else 1, 1 if m.shear == 'tensor' else 0, 1 if max(m.eta) > 0 else 0,
+         c.XT, c.XC, c.YT, c.YC, c.SL, alpha, ST2, kmc, ppt, ppc, pppc, RppA, tau21c, kA, cC, c2,
+         float(c.alpha_ft)]
+    return p + list(m.Gc) + list(m.eta)
 
 
 def _layered_params(sec):
@@ -300,7 +353,7 @@ def _layered_params(sec):
         rule = 1
         nfc = math.ceil(-sec.p_thick_fail * N - 1e-9)
     epsd = any(type(m) is TsaiWuCompSh and m.c != 0. for m, _ in groups)
-    p = [len(groups), rule, nfc, nf, io, 1 if epsd else 0, thr]
+    p = [len(groups), rule, nfc, nf, io, 1 if epsd else 0, thr, 1 if sec.erosion == 'immediate' else 0]
     p += list(grp) + [0] * (MAXN - N)
     for m, _ in groups:
         p += _ply_params(m)
