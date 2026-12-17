@@ -265,7 +265,7 @@ def test_dt_bound_eigen(h):
     cc.setup(_State(X, 0 * X, mass))
     dt = float(cc.stable_dt_current(_State(X, 0 * X, mass)).min())
     assert dt <= dt_exact * (1 + 1e-9)
-    assert dt >= 0.4 * dt_exact
+    assert dt >= 0.3 * dt_exact
 
 
 def two_plates(nx=4, ny=2, L=8., W=4., t=0.5, rho=2.7e-6):
@@ -351,3 +351,42 @@ def test_solver_mode_I_energy_balance():
     assert math.isclose(float(cc.edis.sum()), m.GIC * 4., rel_tol=1e-2)
     assert math.isclose(E['ALLDMD'], float(cc.edis.sum()), rel_tol=1e-12)
     assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) < 1e-3 * E['ALLWK']
+
+
+@pytest.mark.parametrize('frame_terms', [True, False])
+def test_dt_bound_strip(frame_terms):
+    """Two stacked strips, offset 1.5 on 3.125 mm segments (one across the width): the pair time
+    step bounds the exact critical step of the assembled interface stiffness. The lever of the
+    offset couples the normal displacements of the main corners to the tangential separations
+    (terms of order g0 / l); an estimate that scaled the stiffness by 1 + g0^2/l^2 only was 20 %
+    above the exact step here and the DCB of verif/crash/cohesive_contact was unstable."""
+    m = elastic()
+    nx, dx, t = 6, 3.125, 1.5
+    xs = np.arange(nx + 1) * dx
+    P = np.array([(x, y, 0.) for y in (0., 5.) for x in xs])
+    conn = np.array([[i, i + 1, nx + 2 + i, nx + 1 + i] for i in range(nx)])
+    npl = len(P)
+    X = np.vstack([P, P + [0, 0, t]])
+    mass = np.full(len(X), 3e-5)
+    cc = CohesiveContact(conn + npl, conn, m, t_main=t, t_sec=t, frame_terms=frame_terms)
+    cc.setup(_State(X, 0 * X, mass))
+
+    def force(u):
+        c2 = CohesiveContact(conn + npl, conn, m, t_main=t, t_sec=t, frame_terms=frame_terms)
+        c2.setup(_State(X, 0 * X, mass))
+        s = _State(X, u, mass)
+        c2.forces(s, 1.)
+        return s.fint.numpy().reshape(-1)
+
+    n = 3 * len(X)
+    K = np.zeros((n, n))
+    eps = 1e-7
+    for a in range(n):
+        up, um = np.zeros(n), np.zeros(n)
+        up[a], um[a] = eps, -eps
+        K[:, a] = (force(up.reshape(-1, 3)) - force(um.reshape(-1, 3))) / (2 * eps)
+    lam = np.abs(np.linalg.eigvals(K / np.repeat(mass, 3)[:, None])).max()
+    dt_exact = 2. / math.sqrt(lam)
+    dt = float(cc.stable_dt_current(_State(X, 0 * X, mass)).min())
+    assert dt <= dt_exact * (1 + 1e-9)
+    assert dt >= 0.5 * dt_exact

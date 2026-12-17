@@ -1,7 +1,7 @@
 r"""Compare the DCB and ENF strips of crashproof (``strips.py``, CohesiveContact) with Abaqus/Explicit
 (``abaqus_decks.py``; history CSV from ``extract_coh.py``).
 
-    python3 compare_abaqus.py <abaqus run dir> [dx]
+    ~/bin/pyfex compare_abaqus.py <abaqus run dir> [dx]
 
 Writes ``results/abaqus_compare.json`` and, with matplotlib, ``results/abaqus_compare.png``.
 Metrics: peak force and opening at the peak, mean relative difference of the force on a common
@@ -15,14 +15,17 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+#: specimen of the Abaqus comparison: arms h = 1.5 on 3.125 mm elements, strengths 5/8 MPa
+DX, TAG, ABQ = 3.125, '_h1.5_T0.005', '_h15'
 
 
-def abaqus(run, case):
-    d = np.genfromtxt(os.path.join(run, case, case + '_hist.csv'), delimiter=',', names=True)
+def abaqus(run, case, name=None, dx=3.125):
+    name = name or case
+    d = np.genfromtxt(os.path.join(run, name, name + '_hist.csv'), delimiter=',', names=True)
     n = d.dtype.names
     col = lambda node, var: [c for c in n if c.endswith('.%d%s' % (node, var)) or
                              c.endswith('11%d%s' % (node, var))][0]
-    nx = 100
+    nx = int(round(100. / dx))
     nid = lambda arm, j, i: 1 + arm * 2 * (nx + 1) + j * (nx + 1) + i
     if case == 'dcb':
         up = [nid(1, j, 0) for j in (0, 1)]
@@ -38,17 +41,21 @@ def abaqus(run, case):
     return D, P, E
 
 
-def crashproof(case, dx):
-    o = np.loadtxt(os.path.join(HERE, 'results', '%s_cc_dx%g.csv' % (case, dx)), delimiter=',')
+def crashproof(case, dx, kind='cc', tag=TAG):
+    o = np.loadtxt(os.path.join(HERE, 'results', '%s_%s_dx%g%s.csv' % (case, kind, dx, tag)), delimiter=',')
     return o[:, 1], o[:, 2], o
 
 
-def compare(run, dx=1.0):
+def compare(run, dx=DX):
     out = {}
     curves = {}
     for case in ('dcb', 'enf'):
-        Da, Pa, E = abaqus(run, case)
+        Da, Pa, E = abaqus(run, case, case + ABQ, dx)
         Dc, Pc, o = crashproof(case, dx)
+        try:
+            D8, P8, o8 = crashproof(case, dx, 'coh8')
+        except OSError:
+            D8 = None
         ka, kc = int(np.argmax(Pa)), int(np.argmax(Pc))
         grid = np.linspace(0.05 * Dc[-1], 0.97 * min(Da[-1], Dc[-1]), 200)
         ia = np.interp(grid, Da[:ka + 1], Pa[:ka + 1])
@@ -64,8 +71,11 @@ def compare(run, dx=1.0):
                  ALLDMD_abq=float(E['ALLDMD'][-1]), ALLDMD_cp=float(o[-1, 6]),
                  abq_final={k: float(v[-1]) for k, v in E.items()},
                  abq_at_peak={k: float(v[ka]) for k, v in E.items()})
+        if D8 is not None:
+            k8 = int(np.argmax(P8))
+            r.update(Pmax_coh8=float(P8[k8]), ALLDMD_coh8=float(o8[-1, 6]))
         out[case] = r
-        curves[case] = (Da, Pa, Dc, Pc)
+        curves[case] = (Da, Pa, Dc, Pc, D8, P8 if D8 is not None else None)
     fn = os.path.join(HERE, 'results', 'abaqus_compare.json')
     with open(fn, 'w') as f:
         json.dump(out, f, indent=1)
@@ -76,9 +86,11 @@ def compare(run, dx=1.0):
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(1, 2, figsize=(9, 3.5))
         for a, case in zip(ax, ('dcb', 'enf')):
-            Da, Pa, Dc, Pc = curves[case]
+            Da, Pa, Dc, Pc, D8, P8 = curves[case]
             a.plot(Da, Pa, label='Abaqus/Explicit S4R, cohesive surfaces')
             a.plot(Dc, Pc, '--', label='crashproof CohesiveContact')
+            if D8 is not None:
+                a.plot(D8, P8, ':', label='crashproof Cohesive8')
             a.set_xlabel('opening / deflection, mm')
             a.set_ylabel('force, kN')
             a.set_title(case.upper())
@@ -91,4 +103,4 @@ def compare(run, dx=1.0):
 
 
 if __name__ == '__main__':
-    compare(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 1.0)
+    compare(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else DX)

@@ -67,6 +67,25 @@ def tributary_areas(segs, X):
     return nodes, A
 
 
+def _sep_one(xs, P, H, dref):
+    r"""Separation of one pair (see the Notes of :class:`CohesiveContact`), (3,)"""
+    e3 = torch.linalg.cross(P[2] - P[0], P[3] - P[1])
+    e3 = e3 / e3.norm()
+    a = P[1] + P[2] - P[0] - P[3]
+    e1 = a - (a * e3).sum() * e3
+    e1 = e1 / e1.norm()
+    e2 = torch.linalg.cross(e3, e1)
+    R = torch.stack((e1, e2, e3), 0)
+    return R @ (xs - (H[:, None] * P).sum(0)) - dref
+
+
+def _sep_jacobian(xs, P, H, dref):
+    r"""Jacobians of the separations of the pairs with respect to the secondary node and the
+    four main corners, ``(ne, 3, 3)`` and ``(ne, 3, 4, 3)`` (``torch.func``, exact)"""
+    from torch.func import jacrev, vmap
+    return vmap(jacrev(_sep_one, argnums=(0, 1)))(xs, P, H, dref)
+
+
 class CohesiveContact:
     r"""Penalty node-to-surface cohesive interface (tiebreak contact) with damage
 
@@ -184,20 +203,27 @@ class CohesiveContact:
     :attr:`edis` (``ALLDMD``). For a pair loaded proportionally to release, :attr:`edis` is
     `G_c A_s`.
 
-    **Time step.** The penalty stiffness of a pair acts on the relative displacement
-    `\boldsymbol x_s - \sum_j H_j \boldsymbol x_j`; with `k = A_s \max(E_N, E_S)` (undamaged)
-    its stiffness matrix has the absolute row sums `k (1 + \sum_l |H_l|)` at the secondary node
-    and `k |H_j| (1 + \sum_l |H_l|)` at main node `j` (`2k` and `2k|H_j|` inside the segment).
-    The rotation of the axes adds the lever stiffness of the offset, a factor `1 +
-    |\boldsymbol\Delta|^2 / l^2` with the shortest side `l` of the main segment (the estimate
-    of :class:`~crashproof.explicit.cohesive.Cohesive8`). Summed over the pairs these give the
-    row sums `S_I`; by Gershgorin's theorem the critical step is at least `\min_I 2 \sqrt{m_I
-    / S_I}` (:meth:`stable_dt_current`, with the nodal masses of the model). For a node between
-    two equal masses on a single spring this is the exact `\sqrt{2 m / k}`. The nodal
+    **Time step.** With `k = A_s \max(E_N, E_S)` (undamaged) and the Jacobian `\boldsymbol B
+    = \partial\boldsymbol\delta / \partial\boldsymbol x` of the separation of a pair with
+    respect to its five nodes (current geometry; it includes the rotation of the axes, which
+    turns the offset: a normal displacement `w` of a main corner tilts the segment by about
+    `w / l` and moves the offset `g_0` tangentially by `g_0 w / l`), the stiffness of the pair
+    is `\boldsymbol K = A_s \boldsymbol F^T \boldsymbol C \boldsymbol B` (`\boldsymbol F
+    = \boldsymbol B` with ``frame_terms``, else the map of the tractions to the nodes) and
+    `|K_{ab}| \le k \sum_c |F_{ca}| \, |B_{cb}|`. Its absolute row sums are therefore at most
+    `k \sum_c |F_{ca}| \, r_c` with `r_c = \sum_b |B_{cb}|`; summed over the pairs at each
+    degree of freedom and maximised over the three of a node they give `S_I`, and by
+    Gershgorin's theorem the critical step is at least `\min_I 2 \sqrt{m_I / S_I}`
+    (:meth:`stable_dt_current`, with the nodal masses of the model; the stiffness of the
+    tractions times the second derivatives of the separation is neglected). Without offset,
+    inside the segment, this is `2k` at the secondary node and `2k|H_j|` at the main nodes; for
+    a node between two equal masses on a single spring it is the exact `\sqrt{2 m / k}`. The
+    offset adds terms of relative size `g_0 / l` (`l` the size of the main segment), so thick
+    layers on fine meshes shorten the step. `\boldsymbol B` is evaluated with
+    ``torch.func`` (vectorised automatic differentiation of the separation). The nodal
     stiffness given to the OpenRadioss nodal time step `\sqrt{2 m_I / k_I}`
-    (:mod:`crashproof.explicit.nodal_dt`) is `k_I = S_I / 2`, the same bound: the secondary
-    node gets the pair stiffness in full and the main nodes `|H_j|` times it, the
-    distribution of the penalty contacts. Released pairs add nothing.
+    (:mod:`crashproof.explicit.nodal_dt`) is `k_I = S_I / 2`, the same bound. Released pairs
+    add nothing.
 
     **Combination with a penalty contact.** The layers are initially at the contact distance
     of shell contacts (gap `(t_m + t_s)/2`), so a contact between them would act in
@@ -339,19 +365,23 @@ class CohesiveContact:
 
     def _row_sums(self, x):
         r"""Nodal stiffness row sums `S_I` at the positions ``x`` (see Notes), (nn,)"""
-        k = float(self.material.kmax) * self.area * self.active
-        if self.frame_terms:
-            R, Dl = self._frame(x)
-            P = x[self.seg]
-            side2 = ((P - P.roll(-1, 1)) ** 2).sum(2)
-            side2 = torch.where(side2 > 0, side2, torch.full_like(side2, math.inf)).min(1).values
-            k = k * (1. + (Dl * Dl).sum(1) / side2)
-        h = self.H.abs()
-        row = k * (1. + h.sum(1))
-        S = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        S.index_add_(0, self.sec, row)
-        S.index_add_(0, self.seg.reshape(-1), (h * row[:, None]).reshape(-1))
-        return S
+        S3 = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
+        if self.ne:
+            k = float(self.material.kmax) * self.area * self.active
+            Bs, BP = _sep_jacobian(x[self.sec], x[self.seg], self.H, self.dref)
+            if self.frame_terms:
+                Fs, FP = Bs, BP
+            else:
+                # forces without the frame terms: the map of the tractions to the nodes
+                R, _ = self._frame(x)
+                Fs = R
+                FP = -self.H[:, None, :, None] * R[:, :, None, :]
+            r = Bs.abs().sum(2) + BP.abs().sum((2, 3))                  # (ne, 3): sum_b |B_cb|
+            ws = k[:, None] * torch.einsum('eca,ec->ea', Fs.abs(), r)   # (ne, 3)
+            wP = k[:, None, None] * torch.einsum('ecja,ec->eja', FP.abs(), r)
+            S3.index_add_(0, self.sec, ws)
+            S3.index_add_(0, self.seg.reshape(-1), wP.reshape(-1, 3))
+        return S3.max(1).values
 
     def nodal_stiffness(self):
         r"""Nodal stiffness `k_I = S_I / 2` for the nodal time step `\sqrt{2 m_I / k_I}`

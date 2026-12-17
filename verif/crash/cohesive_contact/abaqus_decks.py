@@ -18,7 +18,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-E, NU, RHO, h, b, LT = 70., 0., 2.7e-6, 3., 5., 100.
+E, NU, RHO, H0, b, LT = 70., 0., 2.7e-6, 3., 5., 100.
 LAW = dict(EN=100., ES=100., TN=0.03, TS=0.04, GIC=0.5e-3, GIIC=1.0e-3, eta=2.)
 A0 = dict(dcb=30., enf=35.)
 DMAX = dict(dcb=6., enf=2.5)
@@ -29,7 +29,7 @@ def ids(lst):
     return '\n'.join(', '.join(s[k:k + 16]) for k in range(0, len(s), 16))
 
 
-def deck(case, dx=1.0, T=10., geom='offset', K=None):
+def deck(case, dx=1.0, T=10., geom='mid', K=None, h=H0, TN=None, TS=None, dmax=None):
     nx = int(round(LT / dx))
     xs = np.linspace(0., LT, nx + 1)
     a0 = A0[case]
@@ -72,7 +72,7 @@ def deck(case, dx=1.0, T=10., geom='offset', K=None):
           '*Cohesive Behavior',
           '%g, %g, %g' % ((LAW['EN'], LAW['ES'], LAW['ES']) if K is None else (K, K, K)),
           '*Damage Initiation, criterion=QUADS',
-          '%g, %g, %g' % (LAW['TN'], LAW['TS'], LAW['TS']),
+          '%g, %g, %g' % (TN or LAW['TN'], TS or LAW['TS'], TS or LAW['TS']),
           '*Damage Evolution, type=ENERGY, softening=LINEAR, mixed mode behavior=BK, power=%g' % LAW['eta'],
           '%g, %g, %g' % (LAW['GIC'], LAW['GIIC'], LAW['GIIC']),
           '*Surface Interaction, name=FRL',
@@ -83,7 +83,8 @@ def deck(case, dx=1.0, T=10., geom='offset', K=None):
         endN = [nid(a, j, nx) for a in (0, 1) for j in (0, 1)]
         L += ['*Nset, nset=TIPU', ids(tipU), '*Nset, nset=TIPL', ids(tipL), '*Nset, nset=ENDN', ids(endN)]
         bc = ['ALLN, 2, 2', 'ALLN, 4, 4', 'ALLN, 6, 6', 'ENDN, ENCASTRE']
-        disp = ['TIPU, 3, 3, %g' % (DMAX[case] / 2), 'TIPL, 3, 3, %g' % (-DMAX[case] / 2)]
+        D = dmax or DMAX[case]
+        disp = ['TIPU, 3, 3, %g' % (D / 2), 'TIPL, 3, 3, %g' % (-D / 2)]
         hist = ['*Node Output, nset=TIPU', 'RF3, U3', '*Node Output, nset=TIPL', 'RF3, U3']
     else:
         im = nx // 2
@@ -91,16 +92,17 @@ def deck(case, dx=1.0, T=10., geom='offset', K=None):
               '*Nset, nset=RIGHT', ids([nid(0, j, nx) for j in (0, 1)]),
               '*Nset, nset=LEFT', ids([nid(0, j, 0) for j in (0, 1)])]
         bc = ['ALLN, 2, 2', 'ALLN, 4, 4', 'ALLN, 6, 6', 'RIGHT, 1, 1', 'RIGHT, 3, 3', 'LEFT, 3, 3']
-        disp = ['LOADN, 3, 3, %g' % (-DMAX[case])]
+        disp = ['LOADN, 3, 3, %g' % (-(dmax or DMAX[case]))]
         hist = ['*Node Output, nset=LOADN', 'RF3, U3']
     L += ['*Boundary'] + bc
+    if geom == 'clear':
+        L += ['*Contact Initialization Data, name=CI, initial clearance=0., search above=%g' % (1.2 * h)]
     L += ['*Step, name=load, nlgeom=YES', '*Dynamic, Explicit', ', %g' % T,
           '*Contact', '*Contact Inclusions', 'S_UP, S_LOW']
     if geom == 'clear':
         # mid-surface nodes; contact surfaces on the mid-surfaces without thickness, the gap h
         # treated as closed (initial clearance 0) without moving the nodes
         L += ['*Surface Property Assignment, property=THICKNESS', 'S_UP, 1e-6', 'S_LOW, 1e-6',
-              '*Contact Initialization Data, name=CI, initial clearance=0., search above=%g' % (1.2 * h),
               '*Contact Initialization Assignment', 'S_UP, S_LOW, CI']
     if geom == 'offset':
         # contact surfaces on the reference (interface) surfaces, no thickness
@@ -121,13 +123,12 @@ def deck(case, dx=1.0, T=10., geom='offset', K=None):
 
 if __name__ == '__main__':
     out = sys.argv[1]
-    dx = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
-    for name, case, kw in (('dcb', 'dcb', {}), ('enf', 'enf', {}),
-                           ('dcb_clear', 'dcb', dict(geom='clear')), ('enf_clear', 'enf', dict(geom='clear')),
+    for name, case, kw in (('dcb_h15', 'dcb', dict(h=1.5, TN=0.005, TS=0.008, dmax=15.)),
+                           ('enf_h15', 'enf', dict(h=1.5, TN=0.005, TS=0.008, dmax=6.)),
                            # stiff penalty, short run: does the cohesive stiffness enter the
                            # stable increment of Abaqus/Explicit? (read the .sta)
-                           ('dcb_k1e4', 'dcb', dict(K=1e4, T=0.05))):
+                           ('dcb_k1e4', 'dcb', dict(K=1e4, T=0.05, geom='offset'))):
         d = os.path.join(out, name)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, name + '.inp'), 'w') as f:
-            f.write(deck(case, dx, **kw))
+            f.write(deck(case, 3.125 if 'h15' in name else 1.0, **kw))

@@ -30,7 +30,7 @@ beam theory adds the crack-length correction chi h, printed as well); ENF C = (3
 (8 E b h^3) + L/(4 k G b h) (Carlsson, Gillespie and Pipes 1986); SLB C = (7 a^3 + 2 L^3)/
 (8 E b h^3) + (a + 2 L)/(8 k G b h); G = P^2/(2 b) dC/da = G_c. Units kg, mm, ms (kN, GPa, J).
 
-    ~/bin/pyfex verif/crash/cohesive_contact/strips.py <case> <kind> [dx] [T]
+    ~/bin/pyfex verif/crash/cohesive_contact/strips.py <case> <kind> [dx] [T] [h TN TS]
 """
 import json
 import os
@@ -214,7 +214,7 @@ def run(case, kind, dx=1.0, T=10., every=50, outdir=None):
     o = np.array(out)
     outdir = outdir or os.path.join(HERE, 'results')
     os.makedirs(outdir, exist_ok=True)
-    tag = '%s_%s_dx%g' % (case, kind, dx)
+    tag = '%s_%s_dx%g' % (case, kind, dx) + ('' if h == 3. else '_h%g_T%g' % (h, LAW['TN']))
     np.savetxt(os.path.join(outdir, tag + '.csv'), o, delimiter=',',
                header='t,Delta,P,ALLWK,ALLIE,ALLKE,ALLDMD,area_released,edis_released,ALLCT')
     res = metrics(case, o, dx)
@@ -225,8 +225,26 @@ def run(case, kind, dx=1.0, T=10., every=50, outdir=None):
     return o, res
 
 
+def set_variant(hv, TN=None, TS=None):
+    r"""Arm thickness and strengths of the following runs. The Abaqus comparison uses arms of
+    h = 1.5 on 3.125 mm elements (Abaqus/Explicit general contact scales down the contact
+    thickness of shells that are thick relative to their facets, which would leave thick
+    layers on fine meshes unbonded) with lower strengths (5 and 8 MPa), so that the cohesive
+    zone spans two to three elements; see ``abaqus_decks.py``."""
+    global h
+    h = float(hv)
+    if h != 3.:
+        DMAX.update(dcb=15., enf=6., slb=5.)           # more compliant arms
+    if TN is not None:
+        LAW['TN'] = float(TN)
+    if TS is not None:
+        LAW['TS'] = float(TS)
+
+
 if __name__ == '__main__':
     case, kind = sys.argv[1], sys.argv[2]
     dx = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0
     T = float(sys.argv[4]) if len(sys.argv) > 4 else 10.
+    if len(sys.argv) > 5:
+        set_variant(*sys.argv[5:8])
     run(case, kind, dx, T)
