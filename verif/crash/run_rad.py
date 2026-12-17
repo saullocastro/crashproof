@@ -50,6 +50,12 @@ Usage::
     ~/bin/pyfex verif/crash/run_rad.py NAME_0000.rad [NAME_0001.rad] [-o OUT.csv]
         [--device cpu|cuda] [--velocity half|full] [--compare NAMET01.csv] [--no-strict]
         [--fused none|shells|full] [--dt radioss|element] [--converged] [--drilling zhu|off|S]
+        [--run-dir DIR [--fields-dt DT] [--float32-fields]]
+
+``--run-dir`` also writes the run folder of :mod:`crashproof.results` (manifest, status, events,
+summary, ``history.h5`` with every CSV column as ``th/<column>`` (same values, full precision;
+attribute ``title`` = the CSV header) and the default histories, ``fields.h5`` frames every
+``--fields-dt``); ``python -m crashproof.results DIR`` summarises it.
 
 Default output: ``NAMET01_crashproof.csv`` next to the starter deck. ``--compare`` prints, per
 column of the OpenRadioss CSV, ``max |ours - OR| / max |OR|`` over the OpenRadioss rows (ours
@@ -439,9 +445,87 @@ class THWriter:
         return r, lag
 
 
+# ------------------------------------------------------------------------------------------------
+# run folder (crashproof.results)
+_TH_DIM = {'TIME': 'time', 'TIME STEP': 'time', 'MASS': 'mass', 'ADDED MASS': 'mass', 'INLET MASS': 'mass',
+           'OUTLET MASS': 'mass', 'PERCENTAGE ADDED MASS': 'percent', 'X-MOMENTUM': 'impulse',
+           'Y-MOMENTUM': 'impulse', 'Z-MOMENTUM': 'impulse', 'XMOM': 'impulse', 'YMOM': 'impulse',
+           'ZMOM': 'impulse', 'IE': 'energy', 'KE': 'energy', 'HE': 'energy', 'HEAT': 'energy',
+           'ERODED': 'mass', 'X': 'length', 'Y': 'length', 'Z': 'length'}
+
+
+def _th_dimension(kind, var):
+    r"""Dimension of a ``th_to_csv`` column from its group type and variable name"""
+    v = (var or '').strip().upper()
+    if v in _TH_DIM:
+        return _TH_DIM[v]
+    if 'ENERGY' in v or v.endswith('WORK'):
+        return 'energy'
+    if kind == 'NODE':
+        if v in ('DX', 'DY', 'DZ'):
+            return 'length'
+        if v in ('VX', 'VY', 'VZ'):
+            return 'velocity'
+        if v in ('AX', 'AY', 'AZ'):
+            return 'acceleration'
+        if v in ('DRX', 'DRY', 'DRZ'):
+            return 'angle'
+        if v in ('VRX', 'VRY', 'VRZ'):
+            return 'angular_velocity'
+        if v in ('REACX', 'REACY', 'REACZ'):
+            return 'impulse'
+        if v in ('REACXX', 'REACYY', 'REACZZ'):
+            return 'angular_impulse'
+    if kind == 'RBODY':
+        return {'F': 'impulse', 'M': 'angular_impulse', 'R': 'angle'}.get(v[:1], 'none')
+    if kind in ('RWALL', 'INTER') and v[:1] == 'F':
+        return 'impulse'
+    return 'none'
+
+
+def th_names(header):
+    r"""Dataset names ``th/<column>`` of the CSV header (blanks squeezed, ``/`` replaced, unique)"""
+    out, seen = [], set()
+    for h in header:
+        n = re.sub(r'[^A-Za-z0-9_.+-]+', '_', ' '.join(h.split())).strip('_') or 'col'
+        base, k = n, 1
+        while n in seen:
+            k += 1
+            n = '%s~%d' % (base, k)
+        seen.add(n)
+        out.append('th/' + n)
+    return out
+
+
+def run_output(w, s, run_dir, starter, engine=None, fields_dt=None, float32_fields=False, **kw):
+    r"""Run folder of a deck run: :class:`~crashproof.explicit.agent_output.AgentOutput` without
+    automatic history rows; the rows of the CSV are added by :func:`run` (``th/`` datasets)
+
+    Returns ``(out, names)``: the output object (started) and the dataset names of the columns.
+    """
+    from crashproof.explicit.agent_output import AgentOutput
+    from crashproof.explicit.from_radioss import _engine_path
+    eng = engine or _engine_path(starter)
+    out = AgentOutput(s, run_dir, hist_dt=0, hist_every=0, fields_dt=fields_dt, fields_at_end=fields_dt is not None,
+                      float32_fields=float32_fields, inputs=[starter] + ([eng] if eng and os.path.exists(eng) else []),
+                      run_info=dict(driver='verif/crash/run_rad.py', velocity=w.velocity, tfile=w.info.tfile,
+                                    th_columns=len(w.header), th_skipped=list(w.skipped)), **kw)
+    names = th_names(w.header)
+    H = out.w.history
+    out._define_history()
+    for n, h, (kind, var) in zip(names, w.header, w.kinds):
+        H.define(n, _th_dimension(kind, var), '%s %s' % (kind, var) if var else kind, title=h, allow_nan=True)
+    out.start()
+    return out, names
+
+
 def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=True, verbose=True,
-        model=None, t_end=None, progress=0):
-    r"""Run a deck and write the CSV; return ``(header, rows, solver)``"""
+        model=None, t_end=None, progress=0, run_dir=None, fields_dt=None, float32_fields=False, output_kw=None):
+    r"""Run a deck and write the CSV; return ``(header, rows, solver)``
+
+    With ``run_dir``, also the run folder (:func:`run_output`; ``output_kw`` passed to
+    :class:`~crashproof.explicit.agent_output.AgentOutput`); the solver gets the attribute
+    ``agent_output``."""
     if model is None:
         model = model_from_radioss(starter, engine, strict=strict)
     info = model.radioss
@@ -458,6 +542,47 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
     nxt = dth if dth > 0 else math.inf
     if t_end is not None:
         model.T = min(model.T, t_end)
+    ao = names = None
+    if run_dir:
+        ao, names = run_output(w, s, run_dir, starter, engine, fields_dt, float32_fields, **(output_kw or {}))
+        s.agent_output = ao
+        rows_h = {'n': 0}
+
+    def sync_h5(lag_only=None):
+        r"""Rows of the CSV into history.h5: new rows appended, lagged columns of the last row updated"""
+        if ao is None:
+            return
+        while rows_h['n'] < len(rows):
+            ao.record_history(extra=dict(zip(names, rows[rows_h['n']])))
+            rows_h['n'] += 1
+        if lag_only:
+            ao.w.history.update_last({names[pos + j]: rows[-1][pos + j] for pos, n, _ in lag_only for j in range(n)})
+    try:
+        _run_loop(s, w, model, rows, pending, nxt, dth, velocity, progress, sync_h5)
+    except BaseException as e:
+        if ao is not None:
+            ao.fail(e)
+        raise
+    if ao is not None:
+        ao.close(final_row=False)
+    if verbose:
+        print('%s: %d increments, t = %g, %.1f s; %d columns, %d rows'
+              % (os.path.basename(os.fspath(starter)), s.inc, s.t, time.time() - t0,
+                 len(w.header), len(rows)))
+        for k in w.skipped:
+            print('  not written:', k)
+    if out:
+        with open(out, 'w', newline='') as f:
+            cw = csv.writer(f, quoting=csv.QUOTE_NONNUMERIC)
+            cw.writerow(w.header)
+            for r in rows:
+                cw.writerow([float('%.10e' % x) for x in r])
+    return w.header, rows, s
+
+
+def _run_loop(s, w, model, rows, pending, nxt, dth, velocity, progress, sync_h5):
+    r"""The increments of :func:`run` (rows appended to ``rows``)"""
+    sync_h5()
     tw = time.time()
     if getattr(s, 'device_time', False):
         # device-time mode: the time is read once per output row (and by the solver's own
@@ -468,6 +593,7 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
             w.after_step(s_.__dict__['_dtp'])
             for pos, n, fn in state['pending']:
                 rows[-1][pos:pos + n] = fn()
+            sync_h5(state['pending'])
             state['pending'] = []
             if progress and s_.inc % progress == 0:
                 print('inc %d t %.5g dt %.4g  %.2f ms/inc  KE %.6g IE %.6g'
@@ -482,6 +608,7 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
             if s.t >= nxt:
                 r, state['pending'] = w.row()
                 rows.append(r)
+                sync_h5()
                 while nxt <= s.t:
                     nxt += dth
         pending = state['pending']
@@ -494,25 +621,14 @@ def run(starter, engine=None, out=None, device='cpu', velocity='half', strict=Tr
         w.after_step(s.dt_prev)
         for pos, n, fn in pending:
             rows[-1][pos:pos + n] = fn()
+        sync_h5(pending)
         pending = []
         if s.t >= nxt:
             r, pending = w.row()
             rows.append(r)
+            sync_h5()
             while nxt <= s.t:
                 nxt += dth
-    if verbose:
-        print('%s: %d increments, t = %g, %.1f s; %d columns, %d rows'
-              % (os.path.basename(os.fspath(starter)), s.inc, s.t, time.time() - t0,
-                 len(w.header), len(rows)))
-        for k in w.skipped:
-            print('  not written:', k)
-    if out:
-        with open(out, 'w', newline='') as f:
-            cw = csv.writer(f, quoting=csv.QUOTE_NONNUMERIC)
-            cw.writerow(w.header)
-            for r in rows:
-                cw.writerow([float('%.10e' % x) for x in r])
-    return w.header, rows, s
 
 
 def read_csv(fn):
@@ -631,6 +747,10 @@ def main(argv=None):
                     help='radioss_conventions=False (converged return map of Iplas 1, ...)')
     ap.add_argument('--drilling', default=None,
                     help="drilling of model_from_radioss for Idrill 1 on QEPH ('zhu', 'off' or a factor)")
+    ap.add_argument('--run-dir', default=None, help='also write the run folder of crashproof.results here')
+    ap.add_argument('--fields-dt', type=float, default=None, help='run folder: field frame interval (deck time)')
+    ap.add_argument('--float32-fields', action='store_true', help='run folder: field frames in float32')
+    ap.add_argument('--overwrite', action='store_true', help='run folder: replace an existing run folder')
     a = ap.parse_args(argv)
     model = None
     if a.fused != 'none' or a.dt != 'radioss' or a.converged or a.drilling is not None:
@@ -655,7 +775,8 @@ def main(argv=None):
         base = base[:-len('_0000.rad')] if base.endswith('_0000.rad') else os.path.splitext(base)[0]
         out = base + 'T01_crashproof.csv'
     run(a.starter, a.engine, out, device=a.device, velocity=a.velocity, strict=not a.no_strict,
-        t_end=a.t_end, progress=a.progress, model=model)
+        t_end=a.t_end, progress=a.progress, model=model, run_dir=a.run_dir, fields_dt=a.fields_dt,
+        float32_fields=a.float32_fields, output_kw=dict(overwrite=a.overwrite))
     print('written', out)
     if a.compare:
         compare(a.compare, out)
