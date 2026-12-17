@@ -209,6 +209,7 @@ class CrashSolver:
             b.setup(self)
         dte = [b.stable_dt() for b in model.blocks]
         self._dt_block0 = [float(d.min()) for d in dte]
+        self._dt_last = dict(enumerate(dte))    # element time steps of each block (last evaluation)
         self.dt_elem = min(self._dt_block0) if dte else np.inf
         target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
         for b, d in zip(model.blocks, dte):
@@ -522,6 +523,7 @@ class CrashSolver:
         for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
+                self._dt_last[i] = x
                 d = min(d, float(x.min()))
             else:
                 x = None
@@ -625,6 +627,7 @@ class CrashSolver:
         for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
+                self._dt_last[i] = x
                 d = torch.minimum(d, x.min())
             else:
                 x = None

@@ -148,6 +148,9 @@ class CohesiveContact:
         (default): each layer carries its part of the offset, turned with its own nodal
         rotations (shell rotational degrees of freedom); ``'main'``: the whole offset is a rigid
         link turning with the axes of the main segment (no moments on the nodes).
+    combine_dt : bool, optional
+        Add the element eigenvalue bounds of the other blocks at the nodes of a pair to its
+        time step (Notes, *Time step*). Default ``True``.
     name : str, optional
         Label used in messages.
 
@@ -267,7 +270,19 @@ class CohesiveContact:
     the main segment). `\boldsymbol B` is evaluated with ``torch.func`` (vectorised automatic
     differentiation). The nodal stiffness given to the OpenRadioss nodal time step `\sqrt{2
     m_I / k_I}` (:mod:`crashproof.explicit.nodal_dt`) is `k_I = m_I \lambda_I / 2` with the
-    largest translational `\lambda` of the node. Released pairs add nothing. The bound is
+    largest translational `\lambda` of the node. Released pairs add nothing.
+
+    The interface and the shells act on the same nodes with the same masses, so the critical
+    step of the assembly is shorter than the smaller of their two element-wise steps (up to a
+    factor `\sqrt 2` when they are equal: `\lambda_{max}(\boldsymbol A + \boldsymbol B) \le
+    \lambda_{max}(\boldsymbol A) + \lambda_{max}(\boldsymbol B)`, attained when the modes
+    coincide). With ``combine_dt`` (default) the pair step is therefore `2 / \sqrt{\lambda +
+    \lambda_e}` with `\lambda_e = \max_e (2 / \Delta t_e)^2` over the elements of the other
+    blocks at the node (their time steps of the same cycle), the additive form of the nodal
+    time step of OpenRadioss, which sums element and interface stiffness at the nodes. Without
+    it, a fine mesh, where the shell step (proportional to the element size) approaches the
+    interface step (independent of it, both `k` and `m` scale with the area), was unstable
+    (verif/crash/cohesive_contact/impact_demo.py, 1.6 mm mesh: negative dissipation). The bound is
     conservative (0.7 of the exact critical step on a bonded two-layer strip, test
     ``test_dt_bound_strip``).
 
@@ -296,7 +311,8 @@ class CohesiveContact:
     """
 
     def __init__(self, secondary, main, law, dsearch=0., t_main=0., t_sec=0., ignore=False,
-                 contacts=(), frame_terms=True, offset='rotations', name='cohesive contact'):
+                 contacts=(), frame_terms=True, offset='rotations', combine_dt=True,
+                 name='cohesive contact'):
         self.secondary = np.asarray(secondary, np.int64).reshape(-1, 4)
         self.main = np.asarray(main, np.int64).reshape(-1, 4)
         self.material = law
@@ -307,6 +323,7 @@ class CohesiveContact:
         if offset not in ('rotations', 'main'):
             raise ValueError(offset)
         self.offset = offset
+        self.combine_dt = bool(combine_dt)
         self.name = name
 
     # -----------------------------------------------------------------------------------------
@@ -468,9 +485,33 @@ class CohesiveContact:
         :meth:`stable_dt_current` (last evaluation)"""
         return 0.5 * self._m * self.lam_t
 
-    def _dt_pairs(self):
+    def _lam_elements(self, solver):
+        r"""Largest element eigenvalue bound `(2 / \Delta t_e)^2` of the other blocks at each
+        node (nn,), from their last element time steps (``solver._dt_last``); zeros if none"""
+        lam = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        last = getattr(solver, '_dt_last', None)
+        if not last:
+            return lam
+        for i, b in enumerate(getattr(solver.model, 'blocks', [])):
+            x, conn = last.get(i), getattr(b, 'conn', None)
+            if isinstance(b, CohesiveContact) or x is None or conn is None:
+                continue
+            x = torch.as_tensor(x, dtype=self.dtype, device=self.dev).reshape(-1)
+            conn = torch.as_tensor(np.asarray(conn), device=self.dev)
+            if conn.ndim != 2 or conn.shape[0] != x.shape[0]:
+                continue
+            le = torch.where(torch.isfinite(x) & (x > 0), (2. / x.clamp_min(1e-300)) ** 2,
+                             torch.zeros_like(x))
+            lam.scatter_reduce_(0, conn.reshape(-1).clamp_min(0),
+                                le[:, None].expand_as(conn).reshape(-1), reduce='amax')
+        return lam
+
+    def _dt_pairs(self, lam_e=None):
         nodes = torch.cat((self.sec[:, None], self.seg), 1)
-        lam = torch.cat((self.lam_t[nodes], self.lam_r[nodes]), 1).max(1).values
+        lt, lr = self.lam_t, self.lam_r
+        if lam_e is not None:
+            lt, lr = lt + lam_e, lr + lam_e
+        lam = torch.cat((lt[nodes], lr[nodes]), 1).max(1).values
         dte = torch.where(lam > 0, 2. / lam.clamp_min(1e-300).sqrt(), torch.full_like(lam, math.inf))
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
@@ -503,12 +544,13 @@ class CohesiveContact:
     def stable_dt_current(self, solver):
         r"""Pair time steps `2 / \sqrt{\lambda}` on the current geometry with the nodal masses
         and inertias of the model (`\lambda` the largest mass-scaled Gershgorin row sum at the
-        nodes of the pair, see Notes); released pairs give `+\infty`. Before the safety
-        factor."""
+        nodes of the pair plus, with ``combine_dt``, the largest element eigenvalue bound of the
+        other blocks at that node; see Notes); released pairs give `+\infty`. Before the
+        safety factor."""
         Ir = getattr(solver, 'Ir', None)
         self._row_sums(solver.X0 + solver.u, solver.mass,
                        torch.zeros_like(solver.mass) if Ir is None else Ir)
-        return self._dt_pairs()
+        return self._dt_pairs(self._lam_elements(solver) if self.combine_dt else None)
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):

@@ -542,3 +542,20 @@ def test_two_interfaces_in_one_model():
     s = CrashSolver(CrashModel(X, rot=np.ones(len(X), bool), blocks=blocks + itfs, T=1e-3))
     s.step()
     assert all(np.isfinite(float(c.stable_dt_current(s).min())) for c in itfs)
+
+
+def test_combined_time_step():
+    """With combine_dt the pair step includes the element bounds of the shells at its nodes:
+    1/dt^2 adds up (lambda + lambda_e)"""
+    X, conn, npl, blocks = two_plates()
+    m = law(EN=1e4, ES=1e4, GIC=1., GIIC=1.)
+    cc = CohesiveContact(conn + npl, conn, m, t_main=0.5, t_sec=0.5)
+    s = CrashSolver(CrashModel(X, rot=np.ones(len(X), bool), blocks=blocks + [cc], T=1e-3))
+    s.step()
+    s.next_dt()
+    d1 = cc.stable_dt_current(s)
+    cc.combine_dt = False
+    d0 = cc.stable_dt_current(s)
+    dsh = min(float(s._dt_last[i].min()) for i in range(2))
+    assert bool((d1 < d0).all())
+    assert float(d1.min()) <= min(float(d0.min()), dsh) / math.sqrt(1. + 1e-12)
