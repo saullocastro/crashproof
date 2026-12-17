@@ -44,6 +44,9 @@ latest-20260615; decks and listings in ``verif/crash/nodal_dt``):
   not applied by the engine (tube deck: 7.26e-5 estimated at two rigid-body main nodes, engine
   increment 0.9 x 2.1576e-4 at a shell node), and is left out.
 - Nodes without stiffness (no contributing element, no contact) are not checked.
+- Penalty interfaces that are element blocks (:class:`~crashproof.explicit.cohesive_contact.
+  CohesiveContact`) add their ``nodal_stiffness()`` like a contact interface (the penalty
+  ties of OpenRadioss enter its nodal time step the same way).
 
 The interface part `k^c_i` is the stiffness the interfaces gave the node in the last increment
 (:meth:`crashproof.explicit.contact._Interface.nodal_stiffness`; zero at the first increment). The
@@ -151,6 +154,10 @@ class NodalTimeStep:
         for c in solver.model.contacts:
             if hasattr(c, 'nodal_stiffness'):
                 k = k + c.nodal_stiffness().to(dt_)
+        for b in solver.model.blocks:
+            # penalty interfaces in the blocks (cohesive contact): stiffness of their pairs
+            if hasattr(b, 'nodal_stiffness'):
+                k = k + b.nodal_stiffness().to(dt_)
         return k
 
     def _candidates(self, solver, dte):

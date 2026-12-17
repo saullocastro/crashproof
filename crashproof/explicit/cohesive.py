@@ -20,7 +20,7 @@ import math
 import numpy as np
 import torch
 
-__all__ = ['BilinearTractionSeparation', 'Cohesive8']
+__all__ = ['BilinearTractionSeparation', 'Cohesive8', 'frame_forces']
 
 _G = 1. / math.sqrt(3.)
 #: Gauss points of the 2 x 2 rule on the mid-surface, (xi, eta), ordered like the nodes
@@ -565,22 +565,47 @@ class Cohesive8:
 
     def _frame_forces(self, xe, R, gap, tg):
         r"""Nodal forces of the rotation of the element axes (exact gradient; see Notes)"""
-        bot, top = xe[:, :4], xe[:, 4:]
-        mid = 0.5 * (bot + top)
-        d13 = mid[:, 2] - mid[:, 0]
-        d24 = mid[:, 3] - mid[:, 1]
-        cv = torch.linalg.cross(d13, d24)
-        cn = cv.norm(dim=1, keepdim=True)
-        e1, e2, n = R[:, 0], R[:, 1], R[:, 2]
-        a = mid[:, 1] + mid[:, 2] - mid[:, 0] - mid[:, 3]
-        an = (a * n).sum(1, keepdim=True)
-        pa = (a - an * n).norm(dim=1, keepdim=True)
+        mid = 0.5 * (xe[:, :4] + xe[:, 4:])
         m = torch.linalg.cross(tg, gap, dim=2).sum(1)              # sum_g A tau x Delta
-        m3 = (m * n).sum(1, keepdim=True)
-        u = torch.linalg.cross(m, n) - (m3 * an / pa) * e2
-        u = (u - (u * n).sum(1, keepdim=True) * n) / cn
-        g13 = 0.5 * torch.linalg.cross(d24, u)                     # on mid 3 (+), mid 1 (-)
-        g24 = 0.5 * torch.linalg.cross(u, d13)                     # on mid 4 (+), mid 2 (-)
-        ga = 0.5 * (m3 / pa) * e2                                  # on mid 2, 3 (+), 1, 4 (-)
-        fm = torch.stack((-g13 - ga, -g24 + ga, g13 + ga, g24 - ga), 1)
+        fm = 0.5 * frame_forces(mid, R, m)                         # d mid / d x = 1/2
         return torch.cat((fm, fm), 1)
+
+
+def frame_forces(P, R, m):
+    r"""Forces on the four corners of a quadrilateral from the rotation of its axes
+
+    Parameters
+    ----------
+    P : (n, 4, 3) tensor
+        Corner positions (a triangle repeats its third corner).
+    R : (n, 3, 3) tensor
+        Axes built on ``P`` as in :meth:`Cohesive8.geometry`: `\boldsymbol e_3` along
+        `(\boldsymbol P_3 - \boldsymbol P_1) \times (\boldsymbol P_4 - \boldsymbol P_2)`,
+        `\boldsymbol e_1` along the projection of `\boldsymbol P_2 + \boldsymbol P_3 -
+        \boldsymbol P_1 - \boldsymbol P_4`.
+    m : (n, 3) tensor
+        Moment `\boldsymbol m` conjugate to a rotation of the axes: the work changes by
+        `d\boldsymbol\varphi \cdot \boldsymbol m` (see the Notes of :class:`Cohesive8`).
+
+    Returns
+    -------
+    (n, 4, 3) tensor
+        `\partial W / \partial \boldsymbol P_a`: the forces of the corners (internal-force
+        sign), whose resultant is zero and whose moment about any point is `\boldsymbol m`
+        minus its component that the corners cannot carry.
+    """
+    d13 = P[:, 2] - P[:, 0]
+    d24 = P[:, 3] - P[:, 1]
+    cv = torch.linalg.cross(d13, d24)
+    cn = cv.norm(dim=1, keepdim=True)
+    e1, e2, n = R[:, 0], R[:, 1], R[:, 2]
+    a = P[:, 1] + P[:, 2] - P[:, 0] - P[:, 3]
+    an = (a * n).sum(1, keepdim=True)
+    pa = (a - an * n).norm(dim=1, keepdim=True)
+    m3 = (m * n).sum(1, keepdim=True)
+    u = torch.linalg.cross(m, n) - (m3 * an / pa) * e2
+    u = (u - (u * n).sum(1, keepdim=True) * n) / cn
+    g13 = torch.linalg.cross(d24, u)                               # on corner 3 (+), 1 (-)
+    g24 = torch.linalg.cross(u, d13)                               # on corner 4 (+), 2 (-)
+    ga = (m3 / pa) * e2                                            # on corners 2, 3 (+), 1, 4 (-)
+    return torch.stack((-g13 - ga, -g24 + ga, g13 + ga, g24 - ga), 1)

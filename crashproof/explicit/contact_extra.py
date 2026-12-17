@@ -674,6 +674,9 @@ class Type11(_Interface):
                         nx)
         K = self._stiffness(p, ip, jm)
         valid = (d < gap) & (K > 0) & ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
+        cx = self._cohesive_excl(p.sec[ip], p.main[jm])
+        if cx is not None:
+            valid = valid & ~cx
         return dict(isec=ip, jm=jm, d=d, n=n, ws=torch.stack([1. - s, s], 1),
                     wm=torch.stack([1. - t, t], 1), sec_nodes=p.sec[ip], main_nodes=p.main[jm],
                     gap=gap, K=K, valid=valid)
@@ -1081,6 +1084,8 @@ class Type24(Type25):
         ssd = torch.where(sd >= 0, d, -d)
         kept = solid & (p.hseg[ip] == jm) & (ssd < gap) & (ssd <= -p.depth[jm]) & \
             ~p.off[ip] & ~p.dsec[ip] & ~p.dmain[jm]
+        if 'cexcl' in g:
+            kept = kept & ~g['cexcl']
         if bool(kept.any()):
             pen = torch.where(kept, gap - ssd, pen)
             n = torch.where(kept[:, None], g['nseg'], n)
