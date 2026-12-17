@@ -3,7 +3,8 @@
 // one element per thread, written once for the host (OpenMP) and the device (CUDA).
 //
 // Contents: the plane-stress materials of the points through the thickness (elastic and J2
-// with Johnson-Cook hardening: PSMat, ps_update), the element geometry (shell_geometry), the
+// with Johnson-Cook hardening: PSMat, ps_update; the plies of layered sections: PlyMat,
+// ply_update, ply_fail_count), the element geometry (shell_geometry), the
 // erosion / material / resultant stage shared by both elements (resultants), the element
 // routines qeph_element (ShellQEPH, OpenRadioss Ishell 24) and bt_element (Shell4, Ishell 1
 // and 4), the time steps (qeph_dt, bt_dt) and the deterministic node gather (gather_node).
@@ -13,6 +14,9 @@
 //   crashproof/explicit/shell4.py        Shell4.forces, Shell4._resultants, Shell4._hourglass,
 //                                      ShellQEPH.forces, _bmatrix, _rigid_basis, _project,
 //                                      _hourglass_qeph, _plastic_factors, char_length
+//   crashproof/explicit/composite.py     LayeredSection.update / delete_flag, rotate_strain,
+//                                      rotate_stress, OrthotropicPlaneStress.update,
+//                                      TsaiWuCompSh.update / element_failed / delete_flag
 //   crashproof/explicit/plane_stress.py  ElasticPlaneStress.update,
 //                                      J2JohnsonCookPlaneStress.update (iplas 0 and 1,
 //                                      return_map 'converged' and 'radioss'),
@@ -39,6 +43,9 @@
 //   mdr        (ne, 4)    drilling moments                  in/out
 //   edrill     (ne,)      drilling energy                   in/out
 //   hgd        (ne, 7)    QEPH drilling stresses of Zhu and Zacharia (ShellQEPH.hgd)   in/out
+//   lc, ls     (ne, N)    layered section: cos, sin of the ply angle of each point (from the
+//                         element axis e1; LayeredSection._cs)
+//   Gts        (ne, 2, 2) layered section: transverse shear stiffness (LayeredSection.Gts)
 //   fe         (ne, 4, 6) element nodal forces and moments, global axes   out
 //   dte        (ne,)      element time step on the geometry of the call (inf if deleted)  out
 //   nlist (nb,), nptr (nb + 1,), nadj (4 ne,): the nb nodes of the block, CSR lists of the
@@ -56,11 +63,15 @@
 
 namespace fexs {
 
-constexpr int MAXN = 10;        // points through the thickness (thickness_rule: 1..10)
+constexpr int MAXN = 32;        // points through the thickness (thickness_rule: 1..10; layered
+                                // sections up to 32)
 constexpr int MAXSV = 3;        // state variables per point (J2 Johnson-Cook: 3)
+constexpr int MAXSVL = 10;      // state variables per point of a layered section (TsaiWuCompSh: 10)
+constexpr int MAXPLY = 4;       // ply materials of a layered section
 
 // Plane-stress material of the points.
-//   type     0 ElasticPlaneStress, 1 J2JohnsonCookPlaneStress
+//   type     0 ElasticPlaneStress, 1 J2JohnsonCookPlaneStress, 2 LayeredSection (the plies in
+//            ShellParams; E, nu, rho the section values of the time step and hourglass control)
 //   E, nu, rho, G, A11   elastic constants, G = E / (2 (1 + nu)), A11 = E / (1 - nu^2)
 //   a, b, n, eps_max, sig_max, c, eps_dot0, icc, vp   JohnsonCookHardening
 //   iplas    0 radial return, 1 plane-stress return
@@ -73,6 +84,28 @@ struct PSMat {
     int icc, vp, iplas, rmap, maxit;
     double tol;
 };
+
+// =======================================================================================
+// Layered sections (crashproof/explicit/composite.py: LayeredSection, OrthotropicPlaneStress,
+// TsaiWuCompSh)
+// =======================================================================================
+
+// Ply material of a layered section (one entry per material object of the section).
+//   type     0 OrthotropicPlaneStress, 1 TsaiWuCompSh (OpenRadioss /MAT/COMPSH, Iform 0)
+//   nsv      state variables of the ply (0 or 10)
+//   E1, E2, nu12, nu21, G12, Q00, Q01, Q11, Q22, nu13, nu23   elastic constants and the
+//            reduced stiffness (reduced_stiffness) of the ply
+//   F1 .. F12   Tsai-Wu coefficients; b, n, fmax, wpref, wpmax (already divided by wpref)
+//   c, eps_rate0, fcut, icc   strain-rate effect; dmax, et, em, ef   tensile damage;
+//   crf      ef - et (total tensile failure); ioff   deletion rule (its sign: stress decay)
+struct PlyMat {
+    int type, nsv;
+    double E1, E2, nu12, nu21, G12, Q00, Q01, Q11, Q22, nu13, nu23;
+    double F1, F2, F11, F22, F44, F12, b, n, fmax, wpref, wpmax, c, eps_rate0, fcut, dmax;
+    double et[2], em[2], ef[2], crf[2];
+    int ioff, icc;
+};
+
 
 // Block settings (constant over a run).
 //   kind     0 Shell4 (Belytschko-Tsay, Ishell 1/4), 1 ShellQEPH (Ishell 24)
@@ -92,6 +125,13 @@ struct PSMat {
 //            2: the same with drill_coupling = 'radioss'
 //   kdrill   factor k of the drilling stresses (ShellQEPH.kdrill)
 //   zeta, wN, wM   points and weights through the thickness (thickness_rule)
+// Layered section (m.type 2):
+//   nply, ply  ply materials; grp (N,) ply material of each point
+//   lay_rule  deletion rule of the section (LayeredSection.delete_flag): 0 weight of the failed
+//            points >= lay_thr (p_thick_fail >= 0), 1 number of failed points >= lay_nfc
+//            (p_thick_fail < 0), 2 TsaiWuCompSh.element_failed of the single ply material
+//            with n_f = lay_nf and the rule lay_io (Ioff, or -(Ioff + 1))
+//   lay_epsd  1: a ply uses the strain rate (pass the element strain rate)
 struct ShellParams {
     int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
     double hm, hf, hr, kshear, dn, dm, wave, dtdamp, drill;
@@ -99,6 +139,10 @@ struct ShellParams {
     double kdrill;
     double zeta[MAXN], wN[MAXN], wM[MAXN];
     PSMat m;
+    int nply, lay_rule, lay_nfc, lay_nf, lay_io, lay_epsd;
+    double lay_thr;
+    int grp[MAXN];
+    PlyMat ply[MAXPLY];
 };
 
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
@@ -112,6 +156,8 @@ struct ShellArrays {
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
     double *mdr, *edrill, *hgd;
+    const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point
+                                   // (ne, N), transverse shear stiffness (ne, 2, 2); else null
 };
 
 FEX_HD inline double sq(double x) { return x * x; }
@@ -309,6 +355,179 @@ FEX_HD inline void ps_update(const PSMat& M, const double* d, const double* so, 
     pw1o = pw1;
 }
 
+// NaN-propagating maximum / minimum (torch.maximum, torch.minimum, clamp)
+FEX_HD inline double tmax(double a, double b) { return (a != a || b != b) ? NAN : (a > b ? a : b); }
+FEX_HD inline double tmin(double a, double b) { return (a != a || b != b) ? NAN : (a < b ? a : b); }
+
+// tpow: x ** p of a tensor and a Python float as torch evaluates it (exact special cases of
+// the exponents 0, 1, 2, 0.5, -0.5, -1; std::pow otherwise).
+FEX_HD inline double tpow(double x, double p) {
+    if (p == 0.) return 1.;
+    if (p == 1.) return x;
+    if (p == 2.) return x * x;
+    if (p == 0.5) return sqrt(x);
+    if (p == -1.) return 1. / x;
+    if (p == -0.5) {
+#ifdef __CUDA_ARCH__
+        return rsqrt(x);
+#else
+        return 1. / sqrt(x);
+#endif
+    }
+    return pow(x, p);
+}
+
+// rotate_strain / rotate_stress of composite.py for one point, c = cos theta, s = sin theta
+// (inverse: ply to element frame).
+FEX_HD inline void rot_strain(const double* d, double c, double s, double* r) {
+    double cc = c * c, ss = s * s, cs = c * s;
+    r[0] = cc * d[0] + ss * d[1] + cs * d[2];
+    r[1] = ss * d[0] + cc * d[1] - cs * d[2];
+    r[2] = 2. * cs * (d[1] - d[0]) + (cc - ss) * d[2];
+}
+FEX_HD inline void rot_stress(const double* sg, double c, double s, bool inverse, double* r) {
+    if (inverse) s = -s;
+    double cc = c * c, ss = s * s, cs = c * s;
+    r[0] = cc * sg[0] + ss * sg[1] + 2. * cs * sg[2];
+    r[1] = ss * sg[0] + cc * sg[1] - 2. * cs * sg[2];
+    r[2] = cs * (sg[1] - sg[0]) + (cc - ss) * sg[2];
+}
+
+// tw_compliance: elastic strain of the stress sg with the damage d1, d2 active at its signs
+// (TsaiWuCompSh._compliance_strain).
+FEX_HD inline void tw_compliance(const PlyMat& M, const double* sg, double d1, double d2, double* e) {
+    double de1 = sg[0] >= 0. ? 1. - d1 : 1., de2 = sg[1] >= 0. ? 1. - d2 : 1.;
+    double sc = (de1 >= 1. && de2 >= 1.) ? 1. : 0.;
+    e[0] = (sg[0] / de1 - M.nu12 * sg[1] * sc) / M.E1;
+    e[1] = (sg[1] / de2 - M.nu21 * sg[0] * sc) / M.E2;
+    e[2] = sg[2] / (de1 * de2 * M.G12);
+}
+
+// tw_bits: failure state of a ply point (TsaiWuCompSh._fail_bits): plastic work, total
+// tensile failure 1 and 2, damage 1 and 2 at dmax.
+FEX_HD inline void tw_bits(const PlyMat& M, const double* sv, bool& wp, bool& t1, bool& t2, bool& d1,
+                           bool& d2) {
+    wp = sv[0] < 0.; t1 = sv[3] >= M.crf[0]; t2 = sv[4] >= M.crf[1];
+    d1 = sv[1] >= M.dmax; d2 = sv[2] >= M.dmax;
+}
+
+// ply_update: stress update of one point in the ply axes (OrthotropicPlaneStress.update,
+// TsaiWuCompSh.update); arguments as ps_update (sv1 may not alias sv).
+FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so, const double* sv,
+                              double dt, double epsd, double* s, double* sv1, double& dener, double& de33) {
+    if (M.type == 0) {
+        double ds[3] = {M.Q00 * d[0] + M.Q01 * d[1], M.Q01 * d[0] + M.Q11 * d[1], M.Q22 * d[2]};
+        for (int i = 0; i < 3; i++) s[i] = so[i] + ds[i];
+        dener = 0.;
+        de33 = -M.nu13 * ds[0] / M.E1 - M.nu23 * ds[1] / M.E2;
+        return;
+    }
+    bool wp, t1, t2, d1m, d2m;
+    tw_bits(M, sv, wp, t1, t2, d1m, d2m);
+    bool decay = (wp && M.ioff >= 0) || t1 || t2;
+    bool grow = !(wp || t1 || t2) || (!(t1 || t2) && M.ioff < 0);
+    double sd[3], de[3];
+    for (int i = 0; i < 3; i++) {
+        double x = decay ? 0.8 * so[i] : so[i];
+        sd[i] = fabs(x) < 1e-20 ? 0. : x;
+        de[i] = decay ? 0. : d[i];
+    }
+    double wpla = fabs(sv[0]);
+    double dd[2] = {sv[1], sv[2]}, cr[2] = {sv[3], sv[4]};
+    double ee[3];
+    tw_compliance(M, sd, dd[0], dd[1], ee);
+    for (int i = 0; i < 3; i++) ee[i] = ee[i] + de[i];
+    // growth of the damage already initiated
+    for (int i = 0; i < 2; i++) {
+        bool on = grow && (dd[i] != 0.);
+        double et = M.et[i], em = M.em[i];
+        double crn = cr[i] + de[i];
+        crn = crn != crn ? crn : (crn < 0. ? 0. : crn);
+        double dn = tmin(tmax(dd[i], crn / (em - et) * em / (crn + et)), M.dmax);
+        if (on) { cr[i] = crn; dd[i] = dn; }
+    }
+    // trial stress, damage of the end, signs of the start
+    double de1 = sd[0] >= 0. ? 1. - dd[0] : 1., de2 = sd[1] >= 0. ? 1. - dd[1] : 1.;
+    double sc = (de1 >= 1. && de2 >= 1.) ? 1. : 0.;
+    double den = 1. - M.nu12 * M.nu21 * sc;
+    double a11 = M.E1 * de1 / den, a22 = M.E2 * de2 / den;
+    double a12 = M.nu21 * a11 * sc;
+    double g = de1 * de2 * M.G12;
+    double t[3] = {a11 * ee[0] + a12 * ee[1], a12 * ee[0] + a22 * ee[1], g * ee[2]};
+    // strain rate and yield level
+    double rate, q;
+    if (M.c != 0.) {
+        double al = isinf(M.fcut) ? 1. : dmin(1., 2. * 3.141592653589793 * M.fcut * dt);
+        rate = al * epsd + (1. - al) * sv[8];
+        q = rate > M.eps_rate0 ? 1. + M.c * log((rate < 1e-300 ? 1e-300 : rate) / M.eps_rate0) : 1.;
+    } else {
+        rate = sv[8];
+        q = 1.;
+    }
+    double fmax = (M.icc == 1 || M.icc == 3) ? M.fmax * q : M.fmax;
+    double wpmax = (M.icc == 3 || M.icc == 4) ? M.wpmax * q : M.wpmax;
+    double wpc = wpla < 1e-300 ? 1e-300 : wpla;
+    double fy = wpla != 0. ? (1. + M.b * tpow(wpc, M.n)) * q : q;
+    fy = tmin(fmax, fy);
+    double F = M.F1 * t[0] + M.F2 * t[1] + M.F11 * (t[0] * t[0]) + M.F22 * (t[1] * t[1])
+               + M.F44 * (t[2] * t[2]) + 2. * M.F12 * t[0] * t[1];
+    double idx = tmax(tmin(F / fy, 1.), sv[9]);
+    bool coef = F > fy;
+    double hw = (wpla > 0. && fy < fmax) ? q * tpow(wpc, M.n - 1.) : 0.;
+    double p1 = M.F1 + 2. * M.F11 * sd[0] + 2. * M.F12 * sd[1];
+    double p2 = M.F2 + 2. * M.F22 * sd[1] + 2. * M.F12 * sd[0];
+    double p3 = 2. * M.F44 * sd[2];
+    double num = p1 * (t[0] - sd[0]) + p2 * (t[1] - sd[1]) + p3 * (t[2] - sd[2]);
+    double dnm = p1 * (a11 * p1 + a12 * p2) + p2 * (a12 * p1 + a22 * p2) + 2. * p3 * g * p3
+                 + (sd[0] * p1 + sd[1] * p2 + 2. * sd[2] * p3) * M.n * M.b * hw;
+    double lam = (coef && num != 0.) ? num / (dnm == 0. ? 1. : dnm) : 0.;
+    double m1 = lam * p1, m2 = lam * p2, m3 = lam * p3;
+    s[0] = t[0] - a11 * m1 - a12 * m2;
+    s[1] = t[1] - a12 * m1 - a22 * m2;
+    s[2] = t[2] - 2. * g * m3;
+    double w = 0.5 * (m1 * (s[0] + sd[0]) + m2 * (s[1] + sd[1]) + 2. * m3 * (s[2] + sd[2]));
+    double dwp = (w != w ? w : (w < 0. ? 0. : w)) / M.wpref;
+    wpla = wpla + dwp;
+    if (wpla >= wpmax || wp) wpla = -wpla;
+    // total strain (ply axes) and damage initiation for the next increments
+    double etot[3] = {sv[5] + d[0], sv[6] + d[1], sv[7] + d[2]};
+    for (int i = 0; i < 2; i++) {
+        double et = M.et[i], em = M.em[i];
+        bool ini = (etot[i] >= et) && (dd[i] <= 0.);
+        double dn = tmin((etot[i] - et) / (em - et) * em / etot[i], M.dmax);
+        if (ini) dd[i] = dn;
+    }
+    // dissipated energy: trapezoidal work minus the change of the elastic energy
+    double eo[3], en[3];
+    tw_compliance(M, so, sv[1], sv[2], eo);
+    tw_compliance(M, s, dd[0], dd[1], en);
+    double wk = 0.5 * (so[0] + s[0]) * d[0] + 0.5 * (so[1] + s[1]) * d[1] + 0.5 * (so[2] + s[2]) * d[2];
+    double el = (s[0] * en[0] + s[1] * en[1] + s[2] * en[2]) - (so[0] * eo[0] + so[1] * eo[1] + so[2] * eo[2]);
+    dener = wk - 0.5 * el;
+    sv1[0] = wpla; sv1[1] = dd[0]; sv1[2] = dd[1]; sv1[3] = cr[0]; sv1[4] = cr[1];
+    sv1[5] = etot[0]; sv1[6] = etot[1]; sv1[7] = etot[2]; sv1[8] = rate; sv1[9] = idx;
+    double ds0 = s[0] - so[0], ds1 = s[1] - so[1];
+    de33 = -M.nu13 * ds0 / M.E1 - M.nu23 * ds1 / M.E2;
+}
+
+// Failure counters of the points of one element for the deletion rule of the section
+// (LayeredSection.delete_flag, TsaiWuCompSh.element_failed).
+struct LayFail {
+    int nwp, nf1, nf2, nf3, npf;
+    double wpf;
+};
+
+// ply_fail_count: add the failure state of a point (state sv1 of the end, ply material M,
+// weight w) to the counters.
+FEX_HD inline void ply_fail_count(const PlyMat& M, const double* sv1, double w, LayFail& L) {
+    if (M.type != 1) return;
+    bool wp, t1, t2, d1, d2;
+    tw_bits(M, sv1, wp, t1, t2, d1, d2);
+    bool f1 = wp || d1 || t1, f2 = wp || d2 || t2;
+    L.nwp += wp; L.nf1 += f1; L.nf2 += f2; L.nf3 += (f1 || f2);
+    if (wp || f1 || f2) { L.npf += 1; L.wpf += w; }
+}
+
 // =======================================================================================
 // Geometry
 // =======================================================================================
@@ -424,8 +643,11 @@ struct PlasticFactors {
 //   Nn, Mn, Qn  out resultants at the end of the increment
 //   pf          out plastic factors (computed when qeph and the material is J2)
 //   qeph        1: add the QEPH membrane damping and compute pf
+//   LAY         layered section (P.m.type 2): LayeredSection.update at the points, the
+//               transverse shear stiffness Gts and the deletion rule of the section
 // Returns:
 //   the element activity after the erosion update
+template <bool LAY>
 FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e, double* de, double* dk,
                               double* dg, double A, double dt, double alpha, double* Nn, double* Mn,
                               double* Qn, PlasticFactors& pf, int qeph) {
@@ -440,7 +662,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     dg[0] *= fa; dg[1] *= fa;
     double t = S.thk[e];
     double epsd = 0.;
-    if (M.type == 1 && M.vp == 2) {
+    if ((M.type == 1 && M.vp == 2) || (LAY && P.lay_epsd)) {
         double em = (4. / 3.) * (de[0] * de[0] + de[1] * de[1] + de[0] * de[1] + 0.25 * (de[2] * de[2]));
         double ek = (dk[0] * dk[0] + dk[1] * dk[1] + dk[0] * dk[1] + 0.25 * (dk[2] * dk[2])) * (t * t) / 9.;
         epsd = sqrt(em + ek) / dt;
@@ -449,6 +671,48 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     double s33 = 0., sden = 0.;
     bool failed = false;
     double ps1 = 0., ps2 = 1e300, psy = 0.;
+    if constexpr (LAY) {
+        // LayeredSection.update: strain increment and stress rotated into the ply axes, the
+        // ply material, the stress rotated back; the deletion rule of the section
+        LayFail L = {0, 0, 0, 0, 0, 0.};
+        for (int k = 0; k < N; k++) {
+            double zt = P.zeta[k] * t;
+            double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
+            double* sg = S.sig + 3 * (N * e + k);
+            double* sv = S.sv + nsv * (N * e + k);
+            const double c = S.lc[N * e + k], sn_ = S.ls[N * e + k];
+            const PlyMat& Mp = P.ply[P.grp[k]];
+            double dl[3], sl[3], sp[3], sn[3], svo[MAXSVL], sv1[MAXSVL];
+            rot_strain(d, c, sn_, dl);
+            rot_stress(sg, c, sn_, false, sl);
+            for (int j = 0; j < Mp.nsv; j++) { svo[j] = sv[j]; sv1[j] = sv[j]; }
+            double dener, de33;
+            ply_update(Mp, dl, sl, svo, dt, epsd, sp, sv1, dener, de33);
+            rot_stress(sp, c, sn_, true, sn);
+            for (int i = 0; i < 3; i++) sg[i] = sn[i];
+            for (int j = 0; j < Mp.nsv; j++) sv[j] = sv1[j];
+            s33 += P.wN[k] * de33;
+            sden += P.wN[k] * dener;
+            for (int i = 0; i < 3; i++) { sN[i] += P.wN[k] * sn[i]; sM[i] += P.wM[k] * sn[i]; }
+            ply_fail_count(Mp, sv1, P.wN[k], L);
+        }
+        if (P.lay_rule == 0) {
+            failed = L.wpf >= P.lay_thr;
+        } else if (P.lay_rule == 1) {
+            failed = L.npf >= P.lay_nfc;
+        } else {
+            const int nf = P.lay_nf;
+            switch (P.lay_io) {
+                case 0: failed = L.nwp >= 1; break;
+                case 1: failed = L.nwp >= nf; break;
+                case 2: failed = L.nf1 >= nf; break;
+                case 3: failed = L.nf2 >= nf; break;
+                case 4: failed = (L.nf1 >= nf) && (L.nf2 == nf); break;
+                case 5: failed = (L.nf1 >= nf) || (L.nf2 >= nf); break;
+                default: failed = L.nf3 >= nf;
+            }
+        }
+    } else {
     for (int k = 0; k < N; k++) {
         double zt = P.zeta[k] * t;
         double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
@@ -488,14 +752,21 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
             }
         }
     }
+    }
     if (P.ithick) S.thk[e] = t + t * s33 * fa;
     S.edis[e] = S.edis[e] + t * A * sden * fa;
     if (failed && off == 1. && act) off = 0.8;
     off = off * fa;
     S.off[e] = off;
     double* tau = S.tau + 2 * e;
-    tau[0] = tau[0] + P.kshear * M.G * dg[0];
-    tau[1] = tau[1] + P.kshear * M.G * dg[1];
+    if constexpr (LAY) {
+        const double* Gt = S.Gts + 4 * e;
+        tau[0] = tau[0] + P.kshear * (Gt[0] * dg[0] + Gt[1] * dg[1]);
+        tau[1] = tau[1] + P.kshear * (Gt[2] * dg[0] + Gt[3] * dg[1]);
+    } else {
+        tau[0] = tau[0] + P.kshear * M.G * dg[0];
+        tau[1] = tau[1] + P.kshear * M.G * dg[1];
+    }
     for (int i = 0; i < 3; i++) { Nn[i] = t * sN[i]; Mn[i] = (t * t) * sM[i]; }
     Qn[0] = t * tau[0]; Qn[1] = t * tau[1];
     if (qeph && P.dm != 0.) {
@@ -1006,7 +1277,8 @@ FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e,
                               double A, double dt, double* fx, double* fy, double* mz) {
     const PSMat& M = P.m;
     double t = S.thk[e];
-    double Gm = M.E / (2. * (1. + M.nu));
+    // layered section: mean of the direct transverse shear moduli
+    double Gm = S.Gts ? 0.5 * (S.Gts[4 * e] + S.Gts[4 * e + 3]) : M.E / (2. * (1. + M.nu));
     double Kts = P.kshear * Gm * t;
     double Aa = fabs(A);
     double k = P.drill * Kts * t * t * Aa / (2. * (Aa + 10. * t * t));
@@ -1033,6 +1305,7 @@ FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e,
 
 // qeph_element: one increment of element e (ShellQEPH.forces): state update, nodal forces and
 // moments in fe, time step of the current geometry in dte.
+template <bool LAY>
 FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     double xe[4][3], ve[4][3], we[4][3];
     load_element(S, e, xe, ve, we);
@@ -1081,7 +1354,7 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     double dg[2] = {r[6] * dt, r[7] * dt};
     double Nn[3], Mn[3], Qn[2];
     PlasticFactors pf;
-    bool act = resultants(P, S, e, de, dk, dg, g.A, dt, alpha, Nn, Mn, Qn, pf, 1);
+    bool act = resultants<LAY>(P, S, e, de, dk, dg, g.A, dt, alpha, Nn, Mn, Qn, pf, 1);
     double fa = act ? 1. : 0.;
     double F[14];
     for (int i = 0; i < 3; i++) { F[i] = g.A * Nn[i]; F[3 + i] = g.A * Mn[i]; }
@@ -1162,6 +1435,7 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 }
 
 // bt_element: one increment of element e (Shell4.forces).
+template <bool LAY>
 FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     const double Gm[4] = {1., -1., 1., -1.};
     double xe[4][3], ve[4][3], we[4][3];
@@ -1229,7 +1503,7 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     }
     double Nn[3], Mn[3], Qn[2];
     PlasticFactors pf;
-    bool act = resultants(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0);
+    bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0);
     double fa = act ? 1. : 0.;
     double fx[4], fy[4], fz[4], mx[4], my[4];
     for (int a = 0; a < 4; a++) {
@@ -1339,10 +1613,11 @@ FEX_HD inline void gather_node(const ShellArrays& S, int j) {
     }
 }
 
-// shell_element: dispatch on the block kind.
+// shell_element: dispatch on the block kind (LAY: layered section, P.m.type 2).
+template <bool LAY>
 FEX_HD inline void shell_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
-    if (P.kind == 1) qeph_element(P, S, e, dt, alpha);
-    else bt_element(P, S, e, dt, alpha);
+    if (P.kind == 1) qeph_element<LAY>(P, S, e, dt, alpha);
+    else bt_element<LAY>(P, S, e, dt, alpha);
 }
 
 FEX_HD inline void shell_dt(const ShellParams& P, const ShellArrays& S, int e) {

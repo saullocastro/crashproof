@@ -90,6 +90,22 @@ Shell elements
     * -
       - ``/MAT/COMPSH`` plies through the 4-node shell
       - 2e-7 to 9e-7 (OpenRadioss)
+    * - compiled shell blocks with layered sections
+        (:mod:`~crashproof.explicit.fused_shell`)
+      - orthotropic and Tsai-Wu (``COMPSH``) plies, QEPH and ``Ishell`` 1/4:
+        single elements and plates through damage, plastic-work failure and
+        erosion by every ``Ioff`` rule and ``P_thick_fail``
+        (``verif/crash/fused/check_composite.py``, about 170 cases)
+      - 3e-13 CPU, 2e-13 CUDA (torch blocks)
+    * -
+      - ``SANDWTHICK2`` deck; crash tube of 30,744 ``SH_COMP`` shells (TYPE25
+        contact, rigid impactor), 1500 increments
+        (``check_composite_decks.py``); one increment of the layered blocks
+        from the same state along a run of a weak-ply version that damages
+        and erodes 2,730 shells (``--onestep``)
+      - 2e-13; 1e-11 CPU (on CUDA 2e-12 after 1000 increments, the level of
+        two torch runs, whose scatter additions are not ordered); 1e-15 CPU
+        and CUDA
 
 
 Solid, cohesive and line elements

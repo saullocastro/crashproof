@@ -1,0 +1,161 @@
+== weak tube, one-increment checks, v0 3 Thu Dec 17 15:30:47 CET 2026
+deck ctubew_0000.rad, device cpu, torch run, one-increment checks every 25 increments
+largest relative differences over the checks: 0.fint 5.4e-16, 0.mint 7.0e-16, 0.thk 1.9e-16, 0.sig 1.9e-16, 0.sv 8.3e-16, 0.off 0.0e+00, 0.active 0.0e+00, 0.tau 2.1e-16, 0.Nres 4.0e-16, 0.Mres 3.9e-16, 0.Qres 2.0e-16, 0.eint 3.1e-16, 0.ehg 1.4e-16, 0.edis 2.8e-16, 0.mdr 0.0e+00, 0.edrill 0.0e+00, 0.hgs 1.5e-16, 0.hgd 0.0e+00, 0.estab 3.4e-16, 1.fint 6.1e-16, 1.mint 8.0e-16, 1.thk 1.9e-16, 1.sig 2.3e-16, 1.sv 5.6e-16, 1.off 0.0e+00, 1.active 0.0e+00, 1.tau 2.4e-16, 1.Nres 3.8e-16, 1.Mres 3.7e-16, 1.Qres 2.1e-16, 1.eint 2.9e-16, 1.ehg 1.5e-16, 1.edis 1.7e-16, 1.mdr 0.0e+00, 1.edrill 0.0e+00, 1.hgs 1.5e-16, 1.hgd 0.0e+00, 1.estab 3.7e-16, 2.fint 4.9e-07, 2.mint 2.1e-07, 2.thk 0.0e+00, 2.sig 2.9e-14, 2.sv 7.6e-19, 2.off 0.0e+00, 2.active 0.0e+00, 2.tau 3.3e-14, 2.Nres 3.3e-14, 2.Mres 2.9e-27, 2.Qres 3.3e-14, 2.eint 1.6e-19, 2.ehg 7.9e-27, 2.edis 2.1e-31, 2.mdr 0.0e+00, 2.edrill 8.4e-25, 2.hgs 5.5e-15, 2.hgd 5.0e-15, 2.estab 2.8e-23
+largest relative difference: 4.85e-07
+== weak tube, histories, v0 1, 300 increments Thu Dec 17 15:39:59 CET 2026
+deck ctubew_0000.rad, device cpu, increments 300 / 300, t = 0.0351188, wall torch 550.4 s, fused 471.5 s
+  block 0: FusedShellQEPH, 22936 elements, material LayeredSection (N 8, plies TsaiWuCompSh)
+  block 1: FusedShellQEPH, 7808 elements, material LayeredSection (N 8, plies TsaiWuCompSh)
+  block 2: FusedShellQEPH, 4232 elements, material J2JohnsonCookPlaneStress
+compiled blocks: 3
+  u            1.03e-13
+  v            1.08e-11
+  w            7.89e-13
+  fint         1.22e-11
+  mint         2.80e-13
+  ALLIE        0.00e+00  (max 143.2)
+  ALLHG        0.00e+00  (max 59.05)
+  ALLKE        0.00e+00  (max 4.685e+06)
+  ALLWK        0.00e+00  (max 0.3862)
+  ALLCT        0.00e+00  (max 0)
+  dt           0.00e+00
+  np           0.00e+00
+  end 0.sig      2.91e-11
+  end 0.sv       8.54e-12
+  end 0.thk      4.84e-15
+  end 0.off      0.00e+00
+  end 0.active   0.00e+00
+  end 0.tau      4.19e-12
+  end 0.edis     1.68e-18
+  end 1.sig      1.18e-11
+  end 1.sv       4.92e-12
+  end 1.thk      5.13e-15
+  end 1.off      0.00e+00
+  end 1.active   0.00e+00
+  end 1.tau      5.14e-12
+  end 1.edis     1.25e-18
+  end 2.sig      1.72e-12
+  end 2.sv       5.71e-19
+  end 2.thk      0.00e+00
+  end 2.off      0.00e+00
+  end 2.active   0.00e+00
+  end 2.tau      5.67e-12
+  end 2.edis     3.91e-41
+  block 0 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 0.792
+  block 1 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 0.712
+deleted elements: torch 0, fused 0
+largest relative difference: 2.91e-11
+
+# From hpc12 job 1073680, before the floors of check_composite_decks.py were added: the large
+# relative numbers there (end tau, edis, block 2 sig/tau, ALLWK) are quantities at round-off
+# (no yield yet, rigid impactor block, in-plane load); with floors see job 1073712
+# (check_composite_cpu_1073712.txt) for SANDWTHICK2.
+== SANDWTHICK2 Thu Dec 17 13:18:38 CET 2026
+deck SANDWTHICK2_0000.rad, device cpu, increments 565 / 565, t = 1, wall torch 5.0 s, fused 0.6 s
+  block 0: FusedShell4, 1 elements, material LayeredSection (N 4, plies TsaiWuCompSh)
+compiled blocks: 1
+  u            1.64e-15
+  w            3.77e-14
+  fint         3.91e-15
+  mint         1.42e-13
+  ALLIE        0.00e+00  (max 0.4964)
+  ALLHG        0.00e+00  (max 9.187e-07)
+  ALLKE        0.00e+00  (max 0.0001952)
+  ALLWK        0.00e+00  (max 0.4965)
+  ALLCT        0.00e+00  (max 0)
+  dt           0.00e+00
+  np           0.00e+00
+  end 0.sig      4.79e-15
+  end 0.sv       2.13e-15
+  end 0.thk      0.00e+00
+  end 0.off      0.00e+00
+  end 0.active   0.00e+00
+  end 0.tau      7.59e-01
+  end 0.edis     1.47e-15
+  block 0 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 1.000
+deleted elements: torch 0, fused 0
+largest relative difference: 7.59e-01
+== composite tube, 300 increments, v0 2 Thu Dec 17 13:19:37 CET 2026
+deck ctube_0000.rad, device cpu, increments 300 / 300, t = 0.0351175, wall torch 635.5 s, fused 548.6 s
+  block 0: FusedShellQEPH, 22936 elements, material LayeredSection (N 8, plies TsaiWuCompSh)
+  block 1: FusedShellQEPH, 7808 elements, material LayeredSection (N 8, plies TsaiWuCompSh)
+  block 2: FusedShellQEPH, 4232 elements, material J2JohnsonCookPlaneStress
+compiled blocks: 3
+  u            7.84e-14
+  w            1.54e-12
+  fint         1.11e-11
+  mint         9.01e-13
+  ALLIE        0.00e+00  (max 573)
+  ALLHG        0.00e+00  (max 236.2)
+  ALLKE        0.00e+00  (max 4.685e+06)
+  ALLWK        0.00e+00  (max 1.545)
+  ALLCT        0.00e+00  (max 0)
+  dt           0.00e+00
+  np           0.00e+00
+  end 0.sig      1.19e-11
+  end 0.sv       5.38e-12
+  end 0.thk      5.81e-15
+  end 0.off      0.00e+00
+  end 0.active   0.00e+00
+  end 0.tau      2.54e-12
+  end 0.edis     8.19e-01
+  end 1.sig      4.69e-12
+  end 1.sv       2.12e-12
+  end 1.thk      3.61e-15
+  end 1.off      0.00e+00
+  end 1.active   0.00e+00
+  end 1.tau      3.14e-12
+  end 1.edis     5.52e-01
+  end 2.sig      9.79e-03
+  end 2.sv       5.71e-19
+  end 2.thk      0.00e+00
+  end 2.off      0.00e+00
+  end 2.active   0.00e+00
+  end 2.tau      2.17e-02
+  end 2.edis     7.96e-01
+  block 0 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 0.120
+  block 1 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 0.113
+deleted elements: torch 0, fused 0
+largest relative difference: 8.19e-01
+== composite tube, 1500 increments Thu Dec 17 13:40:59 CET 2026
+deck ctube_0000.rad, device cpu, increments 1500 / 1500, t = 0.17483, wall torch 2631.0 s, fused 1993.8 s
+  block 0: FusedShellQEPH, 22936 elements, material LayeredSection (N 8, plies TsaiWuCompSh)
+  block 1: FusedShellQEPH, 7808 elements, material LayeredSection (N 8, plies TsaiWuCompSh)
+  block 2: FusedShellQEPH, 4232 elements, material J2JohnsonCookPlaneStress
+compiled blocks: 3
+  u            5.05e-14
+  w            1.00e-11
+  fint         2.12e-12
+  mint         2.22e-12
+  ALLIE        2.52e-29  (max 1.136e+04)
+  ALLHG        4.10e-33  (max 0.5961)
+  ALLKE        0.00e+00  (max 4.685e+06)
+  ALLWK        3.28e-01  (max 1.076e-14)
+  ALLCT        0.00e+00  (max 173.7)
+  dt           0.00e+00
+  np           0.00e+00
+  end 0.sig      8.66e-13
+  end 0.sv       1.61e-12
+  end 0.thk      8.31e-15
+  end 0.off      0.00e+00
+  end 0.active   0.00e+00
+  end 0.tau      2.01e-12
+  end 0.edis     3.03e-01
+  end 1.sig      7.09e-13
+  end 1.sv       7.78e-13
+  end 1.thk      6.45e-15
+  end 1.off      0.00e+00
+  end 1.active   0.00e+00
+  end 1.tau      3.68e-12
+  end 1.edis     3.89e-01
+  end 2.sig      2.95e-02
+  end 2.sv       7.61e-19
+  end 2.thk      0.00e+00
+  end 2.off      0.00e+00
+  end 2.active   0.00e+00
+  end 2.tau      6.26e-02
+  end 2.edis     1.09e+00
+  block 0 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 0.628
+  block 1 ply state: d1 max 0.000, d2 max 0.000, points failed by plastic work 0, Tsai-Wu index max 0.582
+deleted elements: torch 0, fused 0
+largest relative difference: 1.09e+00

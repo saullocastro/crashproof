@@ -19,8 +19,13 @@ struct ShellBlock : fexs::ShellBlockBase {
                 torch::Tensor mint, double dt, double alpha) {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
         const fexs::ShellParams& P = this->P;
+        if (P.m.type == 2) {
 #pragma omp parallel for schedule(static)
-        for (int e = 0; e < P.ne; e++) fexs::shell_element(P, S, e, dt, alpha);
+            for (int e = 0; e < P.ne; e++) fexs::shell_element<true>(P, S, e, dt, alpha);
+        } else {
+#pragma omp parallel for schedule(static)
+            for (int e = 0; e < P.ne; e++) fexs::shell_element<false>(P, S, e, dt, alpha);
+        }
 #pragma omp parallel for schedule(static)
         for (int j = 0; j < S.nb; j++) fexs::gather_node(S, j);
     }

@@ -21,11 +21,31 @@ when ``solver.u`` has not changed since.
 
 Supported: the point materials :class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`
 and :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` (``iplas`` 0 and 1,
-``return_map`` ``'converged'`` and ``'radioss'``, all strain-rate options), 1 to 10 points
-through the thickness, thickness update, erosion, all options of the two blocks. Not
-supported: layered sections (:class:`~crashproof.explicit.composite.LayeredSection`) and other
-materials (:func:`fuse_model` leaves such blocks in torch). The attributes ``_sv_old`` of the
-torch blocks and ``material.last_yield`` are not maintained.
+``return_map`` ``'converged'`` and ``'radioss'``, all strain-rate options) with 1 to 10 points
+through the thickness; layered sections (:class:`~crashproof.explicit.composite.LayeredSection`,
+up to ``MAXN = 32`` points and ``MAXPLY = 4`` ply materials) of
+:class:`~crashproof.explicit.composite.OrthotropicPlaneStress` and
+:class:`~crashproof.explicit.composite.TsaiWuCompSh` plies (all options of the class: Tsai-Wu
+return, hardening, strain-rate effect and filter, tensile damage, stress decay of failed
+points, every ``Ioff`` rule, ``P_thick_fail`` by fraction and by count); thickness update,
+erosion, all options of the two blocks. Not supported: other materials and ply materials
+(e.g. :class:`~crashproof.explicit.composite.CCF3DPlaneStress`; :func:`fuse_model` leaves
+such blocks in torch). The attributes ``_sv_old`` of the torch blocks and
+``material.last_yield`` are not maintained.
+
+Notes
+-----
+Layered sections: the compiled block reads the cosines and sines of the ply angles of each
+point (``section._cs``, (ne, N)) and the transverse shear stiffness ``section.Gts`` (ne, 2, 2)
+that the torch section computed when the block was set up (``bind``), so both evaluate the
+same rotations; the ply materials and the deletion rule of the section are settings of the
+block (``_layered_params``). At each point the strain increment and the stress of the start
+are rotated into the ply axes (:func:`~crashproof.explicit.composite.rotate_strain`,
+:func:`~crashproof.explicit.composite.rotate_stress`), the ply material is updated there and the
+stress is rotated back, as :meth:`~crashproof.explicit.composite.LayeredSection.update`; the
+element deletion is decided from the state of the end of the increment of all points, as
+:meth:`~crashproof.explicit.composite.LayeredSection.delete_flag`. The CUDA kernel of layered
+blocks is a separate template instance, so the register use of the other blocks is unchanged.
 
 The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
 ``$FEX_BUILD_DIR/shell_cpu`` or ``shell_cuda`` (default ``~/.cache/crashproof_build``);
@@ -41,13 +61,17 @@ import numpy as np
 import torch
 from torch.utils.cpp_extension import load
 
+from .composite import LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
 from .plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
 from .shell4 import Shell4, ShellQEPH
 
 __all__ = ['FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported']
 
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
-MAXN = 10
+MAXN = 32          # points through the thickness of the compiled block (csrc/fex_shell.h)
+MAXN_RULE = 10     # thickness_rule (non-layered materials)
+MAXPLY = 4         # ply materials of a layered section
+NPLYPAR = 38       # settings per ply material (layout in csrc/fex_shell_bind.h)
 _EXT = {}
 
 
@@ -90,15 +114,33 @@ def _ext(device):
     return mod
 
 
+def _layered_supported(mat):
+    r"""``True`` if the compiled block supports the :class:`LayeredSection` ``mat``: at most
+    ``MAXN`` points, ``MAXPLY`` ply materials of the exact types :class:`OrthotropicPlaneStress`
+    and :class:`TsaiWuCompSh`, area characteristic length, progressive (not immediate) removal"""
+    if mat.N > MAXN or len(mat._groups) > MAXPLY or int(mat.nsv) > 10:
+        return False
+    if getattr(mat, 'charlen_source', 'area') != 'area':
+        return False
+    if mat.erosion == 'immediate':   # immediate removal (ply_damage) is torch-only
+        return False
+    return all(type(m) in (OrthotropicPlaneStress, TsaiWuCompSh) for m, _ in mat._groups)
+
+
 def supported(block):
     r"""``True`` if ``block`` is a :class:`Shell4` or :class:`ShellQEPH` (exactly, not a subclass)
-    with a material the compiled block supports"""
+    with a material the compiled block supports: :class:`ElasticPlaneStress`,
+    :class:`J2JohnsonCookPlaneStress`, or a :class:`LayeredSection` (exactly) of at most
+    ``MAXN`` points and ``MAXPLY`` ply materials of the types :class:`OrthotropicPlaneStress` and
+    :class:`TsaiWuCompSh` (exactly)"""
     if type(block) not in (Shell4, ShellQEPH, FusedShell4, FusedShellQEPH):
         return False
     mat = block.material
+    if type(mat) is LayeredSection:
+        return _layered_supported(mat)
     if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress):
         return False
-    return not hasattr(mat, 'zeta') and int(getattr(mat, 'nsv', 0)) <= 3
+    return not hasattr(mat, 'zeta') and int(getattr(mat, 'nsv', 0)) <= 3 and block.N <= MAXN_RULE
 
 
 class _FusedShellMixin:
@@ -137,9 +179,16 @@ class _FusedShellMixin:
         if self._qeph:
             self.hgd = self.hgd.contiguous()
         hgd = self.hgd if self._qeph else torch.zeros(ne, 7, **f64)
+        if isinstance(self.material, LayeredSection):
+            # the ply angles and the transverse shear stiffness of the torch section (bound to
+            # this block in setup), so that both evaluate the same rotations
+            c, sn = self.material._angles(ne, self.thk)
+            lay = [c.contiguous(), sn.contiguous(), self.material.Gts.contiguous()]
+        else:
+            lay = [torch.zeros(0, **f64)] * 3
         self._T = [i32(self.conn), i32(nodes), i32(nptr), i32(order), self.thk, self.sig, self.sv, self.off,
                    self.active, self.tau, self.Nres, self.Mres, self.Qres, hg.contiguous(), self.eint, self.ehg,
-                   self.edis, self._estab, self.fe, self.dte, self.mdr, self.edrill, hgd]
+                   self.edis, self._estab, self.fe, self.dte, self.mdr, self.edrill, hgd] + lay
         self._blk = _ext(dev).ShellBlock(self._T, self._params())
         self._u_ref, self._u_ver = None, -1
 
@@ -147,14 +196,19 @@ class _FusedShellMixin:
         r"""Settings vector of the compiled block (layout in ``csrc/fex_shell_bind.h``)"""
         m = self.material
         j2 = isinstance(m, J2JohnsonCookPlaneStress)
+        lay = isinstance(m, LayeredSection)
         h = m.h if j2 else None
+        if lay:   # section values of the time step, hourglass control and drilling
+            G, A11 = m.E / (2. * (1. + m.nu)), m.E / (1. - m.nu * m.nu)
+        else:
+            G, A11 = m.G, m.A11
         rot = {'none': 0, 'full': 1, 'normal': 2, 'radioss': 3}[self.rotation_correction]
         p = [1 if self._qeph else 0, self.ne, self.N, int(getattr(m, 'nsv', 0)), self.ishell,
              0 if self.frame == 'bisector' else 1, rot, 0 if self.hg_energy == 'trapezoid' else 1,
              1 if self.ithick else 0, 1 if getattr(self, 'projection', False) else 0,
              self.hm, self.hf, self.hr, self.kshear, getattr(self, 'dn', 0.), getattr(self, 'dm', 0.),
              self.wave_speed, getattr(self, 'dt_damping', 0.),
-             1 if j2 else 0, m.E, m.nu, m.rho, m.G, m.A11]
+             2 if lay else (1 if j2 else 0), m.E, m.nu, m.rho, G, A11]
         if j2:
             p += [h.a, h.b, h.n, h.eps_max, h.sig_max, h.c, h.eps_dot0, h.icc, h.vp, m.iplas,
                   1 if m.return_map == 'radioss' else 0, m.maxit, m.tol]
@@ -165,6 +219,7 @@ class _FusedShellMixin:
         p += [self.drilling]
         zhu = bool(getattr(self, 'zhu', False))
         p += [(2 if self.drill_coupling == 'radioss' else 1) if zhu else 0, getattr(self, 'kdrill', 0.) if zhu else 0.]
+        p += _layered_params(m) if lay else [0.] * (7 + MAXN + MAXPLY * NPLYPAR)
         return [float(x) for x in p]
 
     def forces(self, s, dt):
@@ -206,6 +261,51 @@ class _FusedShellMixin:
             self._blk.dt(solver.X0.contiguous(), u.contiguous())
             self._u_ref, self._u_ver = weakref.ref(u), u._version
         return self.dte
+
+
+def _ply_params(m):
+    r"""Settings of one ply material (layout in ``csrc/fex_shell_bind.h``)"""
+    Q = m.Q
+    p = [0 if type(m) is OrthotropicPlaneStress else 1, int(getattr(m, 'nsv', 0)), m.E1, m.E2, m.nu12, m.nu21,
+         m.G12, Q[0, 0], Q[0, 1], Q[1, 1], Q[2, 2], m.nu13, m.nu23]
+    if type(m) is TsaiWuCompSh:
+        crf = [m.ef[i] - m.et[i] for i in range(2)]
+        p += [m.F1, m.F2, m.F11, m.F22, m.F44, m.F12, m.b, m.n, m.fmax, m.wpref, m.wpmax, m.c, m.eps_rate0,
+              m.fcut, m.dmax, m.et[0], m.et[1], m.em[0], m.em[1], m.ef[0], m.ef[1], crf[0], crf[1], m.ioff,
+              m.icc]
+    else:
+        p += [0.] * (NPLYPAR - len(p))
+    assert len(p) == NPLYPAR
+    return p
+
+
+def _layered_params(sec):
+    r"""Settings of a layered section: deletion rule, ply material of each point, ply materials
+    (layout in ``csrc/fex_shell_bind.h``; the rules of :meth:`LayeredSection.delete_flag`)"""
+    groups = sec._groups
+    N = sec.N
+    grp = np.zeros(N, int)
+    for j, (m, slots) in enumerate(groups):
+        grp[slots] = j
+    nfc, nf, io, thr = 0, 0, 0, 0.
+    if len(groups) == 1 and hasattr(groups[0][0], 'element_failed'):
+        m = groups[0][0]
+        rule = 2
+        nf = N - 1 if m.ratio < 0 else N - int(round(N * (1. - m.ratio)))
+        io = m.ioff if m.ioff >= 0 else -(m.ioff + 1)
+    elif sec.p_thick_fail >= 0:
+        rule = 0
+        thr = sec.p_thick_fail * float(sec.wN.sum()) - 1e-12
+    else:
+        rule = 1
+        nfc = math.ceil(-sec.p_thick_fail * N - 1e-9)
+    epsd = any(type(m) is TsaiWuCompSh and m.c != 0. for m, _ in groups)
+    p = [len(groups), rule, nfc, nf, io, 1 if epsd else 0, thr]
+    p += list(grp) + [0] * (MAXN - N)
+    for m, _ in groups:
+        p += _ply_params(m)
+    p += [0.] * (NPLYPAR * (MAXPLY - len(groups)))
+    return p
 
 
 class FusedShell4(_FusedShellMixin, Shell4):

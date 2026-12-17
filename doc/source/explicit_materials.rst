@@ -149,6 +149,20 @@ The section reproduces classical lamination theory to round-off on
 distorted meshes. Delamination is modelled with cohesive elements between
 shell layers (:doc:`explicit_elements`).
 
+The compiled shell blocks (:mod:`~crashproof.explicit.fused_shell`,
+``csrc/fex_shell.h``, one thread per element on the CPU or the GPU) take
+layered sections of
+:class:`~crashproof.explicit.composite.OrthotropicPlaneStress` and
+:class:`~crashproof.explicit.composite.TsaiWuCompSh` plies (up to 32 points
+through the thickness and four ply materials per section), with the
+rotations into the ply axes, the transverse shear stiffness ``Gts``, the
+Tsai-Wu return, tensile damage, the stress decay of failed points and the
+deletion rules of the section (``Ioff``, ``P_thick_fail``).
+:func:`~crashproof.explicit.fused_shell.fuse_model` switches such blocks to
+the compiled ones; the results equal those of the torch blocks to round-off
+(``verif/crash/fused/check_composite.py``). Sections with
+:class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies stay in torch.
+
 
 Ply failure criteria and progressive damage
 -------------------------------------------

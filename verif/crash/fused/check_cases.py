@@ -13,7 +13,9 @@ variables, thickness, hourglass state and erosion factors.
 Stress-like quantities (resultants as stresses, point stresses, QEPH hourglass stresses) are
 divided by ``max(max |torch|, 1e-6 E)`` and the Shell4 hourglass forces by ``max(max |torch|,
 1e-6 E t sqrt(A))``, so that quantities that are zero up to round-off (stresses of a rigid
-spin, hourglass forces of a cantilever) are not reported as relative noise. ``deleted``: number
+spin, hourglass forces of a cantilever) are not reported as relative noise; the same for the
+transverse shear stresses (floor ``1e-6 E``) and the angular velocities (floor ``max|v| /
+min sqrt(A)``, the rate scale of the motion), which stay at round-off under in-plane loads. ``deleted``: number
 of eroded elements at the end, torch/fused.
 
 ``--variants`` adds option variants not in the cases (converged return, iplas 0, rate terms
@@ -77,12 +79,16 @@ def build(c, fused, opts=None):
 
 
 def rel(a, b, floor=0.):
-    r"""``max |a - b| / max(max |b|, floor)``"""
+    r"""``max |a - b| / max(max |b|, floor)``; equal entries (also equal infinities, e.g. the
+    time step of a model whose elements are all deleted) count as no difference and the scale
+    is taken over the finite entries"""
     a, b = torch.as_tensor(a).double(), torch.as_tensor(b).double()
     if b.numel() == 0:
         return 0.
-    s = max(float(b.abs().max()), floor)
-    d = float((a - b).abs().max())
+    fin = torch.isfinite(b)
+    s = max(float(b[fin].abs().max()) if bool(fin.any()) else 0., floor)
+    diff = torch.where(a == b, torch.zeros_like(a), (a - b).abs())
+    d = float(diff.max())
     return d / s if s > 0 else d
 
 
@@ -96,6 +102,7 @@ def run_pair(c, n, device='cpu', opts=None):
         H = {k: [] for k in ('u', 'w', 'rf', 'res', 'E', 'dt')}
         t0 = time.time()
         k = 0
+        vmax = 0.
         while s.t < m.T * (1 - 1e-12) and k < n:
             s.step()
             k += 1
@@ -105,6 +112,7 @@ def run_pair(c, n, device='cpu', opts=None):
             H['E'].append(torch.tensor([s.E['ALLIE'], s.E['ALLHG'], s.E['ALLKE'], s.E['ALLWK'],
                                         float(blk.edis.sum())]))
             H['dt'].append(torch.tensor([s.dt]))
+            vmax = max(vmax, float(s.v.abs().max()))
         if device == 'cuda':
             torch.cuda.synchronize()
         tm.append(time.time() - t0)
@@ -115,6 +123,11 @@ def run_pair(c, n, device='cpu', opts=None):
                   hg=1e-6 * E * (1. if qe else float((blk.thk * blk.A0.abs().sqrt()).max())))
         fl['drl'] = 1e-6 * E * float((blk.thk ** 3).max())
         fl['hgd'] = 1e-6 * E
+        # transverse shear stresses as the resultants; angular velocities against the rate scale
+        # of the motion, the largest velocity over the smallest element size (both stay at
+        # round-off in in-plane cases)
+        fl['tau'] = 1e-6 * E
+        fl['w'] = vmax / float(blk.A0.abs().sqrt().min())
         st = dict(sig=blk.sig, sv=blk.sv, thk=blk.thk, off=blk.off, tau=blk.tau,
                   hg=blk.hgs if isinstance(blk, ShellQEPH) else blk.hgf,
                   act=blk.active.double(), drl=blk.mdr,

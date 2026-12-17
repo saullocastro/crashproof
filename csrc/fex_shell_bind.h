@@ -14,8 +14,9 @@
 namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
-constexpr int NPARAM = 40 + 3 * MAXN;
-constexpr int NELEM_T = 23;
+constexpr int NPLYPAR = 38;
+constexpr int NPARAM = 47 + 4 * MAXN + MAXPLY * NPLYPAR;
+constexpr int NELEM_T = 26;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
@@ -23,6 +24,12 @@ constexpr int NELEM_T = 23;
 //   18 type 19 E 20 nu 21 rho 22 G 23 A11 24 a 25 b 26 n 27 eps_max 28 sig_max 29 c
 //   30 eps_dot0 31 icc 32 vp 33 iplas 34 rmap 35 maxit 36 tol
 //   37.. zeta (MAXN), wN (MAXN), wM (MAXN)   37 + 3 MAXN drill   38 + 3 MAXN zhu   39 + 3 MAXN kdrill
+//   layered section (type 2; zeros otherwise), from L = 40 + 3 MAXN:
+//   L nply  L+1 lay_rule  L+2 lay_nfc  L+3 lay_nf  L+4 lay_io  L+5 lay_epsd  L+6 lay_thr
+//   L+7.. grp (MAXN)   then MAXPLY ply materials of NPLYPAR entries each:
+//     0 type 1 nsv 2 E1 3 E2 4 nu12 5 nu21 6 G12 7 Q00 8 Q01 9 Q11 10 Q22 11 nu13 12 nu23
+//     13 F1 14 F2 15 F11 16 F22 17 F44 18 F12 19 b 20 n 21 fmax 22 wpref 23 wpmax 24 c
+//     25 eps_rate0 26 fcut 27 dmax 28-29 et 30-31 em 32-33 ef 34-35 crf 36 ioff 37 icc
 inline ShellParams make_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
@@ -41,18 +48,46 @@ inline ShellParams make_params(const std::vector<double>& p) {
     P.drill = p[37 + 3 * MAXN];
     P.zhu = (int)p[38 + 3 * MAXN];
     P.kdrill = p[39 + 3 * MAXN];
+    const int L = 40 + 3 * MAXN;
+    P.nply = (int)p[L]; P.lay_rule = (int)p[L + 1]; P.lay_nfc = (int)p[L + 2]; P.lay_nf = (int)p[L + 3];
+    P.lay_io = (int)p[L + 4]; P.lay_epsd = (int)p[L + 5]; P.lay_thr = p[L + 6];
+    for (int k = 0; k < MAXN; k++) P.grp[k] = (int)p[L + 7 + k];
+    for (int j = 0; j < MAXPLY; j++) {
+        const double* q = p.data() + L + 7 + MAXN + NPLYPAR * j;
+        PlyMat& Y = P.ply[j];
+        Y.type = (int)q[0]; Y.nsv = (int)q[1];
+        Y.E1 = q[2]; Y.E2 = q[3]; Y.nu12 = q[4]; Y.nu21 = q[5]; Y.G12 = q[6];
+        Y.Q00 = q[7]; Y.Q01 = q[8]; Y.Q11 = q[9]; Y.Q22 = q[10]; Y.nu13 = q[11]; Y.nu23 = q[12];
+        Y.F1 = q[13]; Y.F2 = q[14]; Y.F11 = q[15]; Y.F22 = q[16]; Y.F44 = q[17]; Y.F12 = q[18];
+        Y.b = q[19]; Y.n = q[20]; Y.fmax = q[21]; Y.wpref = q[22]; Y.wpmax = q[23]; Y.c = q[24];
+        Y.eps_rate0 = q[25]; Y.fcut = q[26]; Y.dmax = q[27];
+        for (int i = 0; i < 2; i++) {
+            Y.et[i] = q[28 + i]; Y.em[i] = q[30 + i]; Y.ef[i] = q[32 + i]; Y.crf[i] = q[34 + i];
+        }
+        Y.ioff = (int)q[36]; Y.icc = (int)q[37];
+        TORCH_CHECK(Y.nsv <= MAXSVL, "fex_shell: too many ply state variables");
+    }
     TORCH_CHECK(P.N >= 1 && P.N <= MAXN, "fex_shell: N out of range");
-    TORCH_CHECK(P.nsv <= MAXSV, "fex_shell: too many state variables");
+    if (P.m.type == 2) {
+        TORCH_CHECK(P.nply >= 1 && P.nply <= MAXPLY, "fex_shell: number of ply materials");
+        for (int k = 0; k < P.N; k++)
+            TORCH_CHECK(P.grp[k] >= 0 && P.grp[k] < P.nply && P.ply[P.grp[k]].nsv <= P.nsv, "fex_shell: ply map");
+        TORCH_CHECK(P.nsv <= MAXSVL, "fex_shell: too many state variables");
+    } else {
+        TORCH_CHECK(P.N <= 10, "fex_shell: N out of range");
+        TORCH_CHECK(P.nsv <= MAXSV, "fex_shell: too many state variables");
+    }
     return P;
 }
 
 // ShellBlockBase: the element tensors (kept alive here) and settings of one block.
-//   elem  22 contiguous tensors on the device of the module (shapes in fex_shell.h):
+//   elem  26 contiguous tensors on the device of the module (shapes in fex_shell.h):
 //          0 conn  1 nlist  2 nptr  3 nadj                         int32
 //          4 thk  5 sig  6 sv  7 off                               float64
 //          8 active                                                bool
 //          9 tau 10 Nres 11 Mres 12 Qres 13 hg 14 eint 15 ehg 16 edis 17 estab 18 fe 19 dte
 //          20 mdr 21 edrill 22 hgd                                 float64
+//          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
 //   p     settings vector (make_params)
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
@@ -73,6 +108,13 @@ struct ShellBlockBase {
         A.fe = T[18].data_ptr<double>(); A.dte = T[19].data_ptr<double>();
         A.mdr = T[20].data_ptr<double>(); A.edrill = T[21].data_ptr<double>();
         A.hgd = T[22].data_ptr<double>();
+        if (P.m.type == 2) {
+            TORCH_CHECK(T[23].numel() == P.ne * P.N && T[24].numel() == P.ne * P.N && T[25].numel() == 4 * P.ne,
+                        "fex_shell: layered section tensors");
+            A.lc = T[23].data_ptr<double>(); A.ls = T[24].data_ptr<double>(); A.Gts = T[25].data_ptr<double>();
+        } else {
+            A.lc = nullptr; A.ls = nullptr; A.Gts = nullptr;
+        }
         TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");
     }
     // nodes: pointers to the solver node tensors of this call
