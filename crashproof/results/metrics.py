@@ -1,6 +1,6 @@
 r"""
 Key metrics and quality checks of a run (:mod:`crashproof.results.metrics`)
-==========================================================================
+===========================================================================
 
 Functions of the end-of-run summary (``summary.json``), computed from the histories alone, so
 that the reader (:mod:`crashproof.results`) and the tests recompute them from ``history.h5``

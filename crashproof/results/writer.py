@@ -1,6 +1,6 @@
 r"""
 Writers of the run folder (:mod:`crashproof.results.writer`)
-===========================================================
+============================================================
 
 :class:`RunWriter` keeps the run folder of one run (layout and keys in
 :mod:`crashproof.results.schema`): ``manifest.json`` (what was run), ``status.json`` (rewritten

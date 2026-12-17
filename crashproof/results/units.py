@@ -1,6 +1,6 @@
 r"""
 Unit systems of the run folders (:mod:`crashproof.results.units`)
-================================================================
+=================================================================
 
 crashproof computes in the consistent units of its input (an OpenRadioss deck gives mass,
 length and time units in ``/BEGIN``; the coupon decks are in tonne, mm, s). Every quantity of a

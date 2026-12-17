@@ -1,6 +1,6 @@
 r"""
 Run folders for AI agents and scripts (:mod:`crashproof.results`)
-================================================================
+=================================================================
 
 A crashproof run writes a self-describing *run folder* (layout and keys:
 :mod:`crashproof.results.schema`, also written into every folder as ``schema.json``):

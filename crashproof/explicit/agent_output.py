@@ -1,6 +1,6 @@
 r"""
 Run folder of a general-solver run (:mod:`crashproof.explicit.agent_output`)
-===========================================================================
+============================================================================
 
 :class:`AgentOutput` writes the run folder of :mod:`crashproof.results` (manifest, status,
 events, summary, error, ``history.h5``, ``fields.h5``) for a
@@ -28,7 +28,7 @@ Events: ``run_start``, ``warning`` (Python warnings issued during the run), ``er
 of eroded elements grew, tested at history rows and status writes), ``sensor`` (a sensor of the
 monitors became active), ``contact_rebuilds`` (broad-phase rebuilds since the last status),
 ``dt_drop`` (the increment fell below 1/2, 1/4, ... of the initial one), ``energy_error``
-(|e| above ``energy_error_event``, then each doubling), ``nonfinite``, ``field_frame``,
+(:math:`|e|` above ``energy_error_event``, then each doubling), ``nonfinite``, ``field_frame``,
 ``stop``, ``error``, ``run_end``.
 
 Example::
@@ -260,7 +260,7 @@ class AgentOutput:
         Log Python warnings as events; turn SIGTERM/SIGINT (batch walltime, Ctrl-C) into a
         ``killed`` run folder (main thread only).
     energy_error_event : float
-        |energy error| that triggers an ``energy_error`` event (0.05).
+        Magnitude of the energy error that triggers an ``energy_error`` event (0.05).
     thresholds : dict, optional
         Quality-check thresholds (:data:`crashproof.results.metrics.DEFAULT_CHECKS`).
     run_info : dict, optional

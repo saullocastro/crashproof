@@ -1,6 +1,6 @@
 r"""
 Run folder of a coupon run (:mod:`crashproof.coupon_output`)
-===========================================================
+============================================================
 
 :class:`CouponOutput` writes the run folder of :mod:`crashproof.results` for the coupon solvers
 (:class:`crashproof.solver.Solver`, :class:`crashproof.fused.FusedSolver`) driven by

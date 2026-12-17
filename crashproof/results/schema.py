@@ -1,6 +1,6 @@
 r"""
 Schema of the run folder (:mod:`crashproof.results.schema`)
-==========================================================
+===========================================================
 
 :data:`SCHEMA` describes every file of a crashproof run folder and its keys (type, units,
 meaning). It is written into each run folder as ``schema.json`` (so a folder explains itself)

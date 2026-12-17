@@ -1,6 +1,6 @@
 r"""
 Compact summary of a run folder (:mod:`crashproof.results.cli`)
-==============================================================
+===============================================================
 
 ``python -m crashproof.results RUN_DIR`` prints at most about 40 lines: state, code version,
 input and model, solver, progress, energies and quality figures, the key results, the checks,
