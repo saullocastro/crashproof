@@ -411,7 +411,11 @@ def test_infinite_fracture_energy_mode_stays_undamaged():
     m = PlyDamage(E1, E2, 0., G12, RHO, hashin(), (12., 10., math.inf, 1.2), lc=LC)
     e_end = 3. * YT / E2
     S, V, W = drive(m, ramp(1, e_end, n=400))
-    assert torch.isfinite(S).all() and torch.isfinite(V).all()
+    assert torch.isfinite(S).all()
+    df = V[:, SV['deltaf']]
+    assert torch.isinf(df[-1, 2]) and torch.isfinite(df[:, [0, 1, 3]]).all()   # no softening: dfin = inf
+    V = torch.cat((V[:, :SV['deltaf'].start], V[:, SV['deltaf'].stop:]), 1)
+    assert torch.isfinite(V).all()
     assert float(V[-1, SV['f']][2]) >= 1.                  # initiated
     assert float(V[:, SV['d']].abs().max()) == 0.          # but never damaged
     assert abs(float(S[-1, 1]) - E2 * e_end) < 1e-9 * E2 * e_end

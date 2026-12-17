@@ -64,7 +64,24 @@ def test_viscous_regularisation(name):
 
 
 def test_infinite_fracture_energy_mode():
-    sm = _check('mt/hashin_gcinf')
+    # no dissipation: the dissipated energies (ply 'ed', element 'edis') are round-off only
+    # (|torch| ~ 3e-14 and 2e-15), so they are checked in absolute terms; the softening mt case
+    # dissipates ~1 mJ/mm^3 and ~0.06 mJ
+    case, kw = check_plydamage.CASES['mt/hashin_gcinf']
+    orig, raw = check_plydamage._Max.rel, {}
+
+    def rel(self, floors):
+        raw.update(self.d)
+        return orig(self, floors)
+    check_plydamage._Max.rel = rel
+    try:
+        d, k, _, sm = check_plydamage.run_pair(case, None, 'cpu', **kw)
+    finally:
+        check_plydamage._Max.rel = orig
+    for key in KEYS:
+        if key not in ('ed', 'edis'):
+            assert d.get(key, 0.) < TOL, (key, d.get(key))
+    assert raw['ed'] < 1e-13 and raw['edis'] < 1e-14, (raw['ed'], raw['edis'])
     assert sm['dvmax'][2] == 0. and sm['deleted'] == '0/0'
 
 
