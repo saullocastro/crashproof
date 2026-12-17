@@ -248,8 +248,12 @@ class CohesiveContact:
     `A_s \tfrac12(\boldsymbol t^n + \boldsymbol t^{n+1}) \cdot (\boldsymbol\delta^{n+1} -
     \boldsymbol\delta^n)` in :attr:`eint` (part of ``ALLIE``), elastic energy `A_s \tfrac12
     \boldsymbol t \cdot \boldsymbol\delta` in :attr:`ese` and the dissipated energy
-    :attr:`edis` (``ALLDMD``). For a pair loaded proportionally to release, :attr:`edis` is
-    `G_c A_s`.
+    :attr:`edis` ``= eint - ese`` (``ALLDMD``). When the normal opening changes sign within
+    an increment the normal work is split at `\delta_n = 0` (`\tfrac12 (t_n^{n+1}
+    \delta_n^{n+1} - t_n^n \delta_n^n)`), exact for the switch of the normal stiffness between
+    `(1 - D) E_N` and `E_N`: with the plain trapezoid a damaged pair chattering in contact
+    under impact gave a decreasing dissipation (``verif/crash/cohesive_contact/
+    impact_demo.py``). For a pair loaded proportionally to release, :attr:`edis` is `G_c A_s`.
 
     **Time step.** With `k = A_s \max(E_N, E_S)` (undamaged) and the Jacobian `\boldsymbol B
     = \partial\boldsymbol\delta / \partial\boldsymbol q` of the separation of a pair with
@@ -278,7 +282,8 @@ class CohesiveContact:
     \lambda_{max}(\boldsymbol A) + \lambda_{max}(\boldsymbol B)`, attained when the modes
     coincide). With ``combine_dt`` (default) the pair step is therefore `2 / \sqrt{\lambda +
     \lambda_e}` with `\lambda_e = \max_e (2 / \Delta t_e)^2` over the elements of the other
-    blocks at the node (their time steps of the same cycle), the additive form of the nodal
+    blocks at the node (their time steps of the same cycle) plus `2 k_I / m_I` of the nodal
+    stiffness of the penalty contacts (which take over released pairs), the additive form of the nodal
     time step of OpenRadioss, which sums element and interface stiffness at the nodes. Without
     it, a fine mesh, where the shell step (proportional to the element size) approaches the
     interface step (independent of it, both `k` and `m` scale with the area), was unstable
@@ -487,7 +492,8 @@ class CohesiveContact:
 
     def _lam_elements(self, solver):
         r"""Largest element eigenvalue bound `(2 / \Delta t_e)^2` of the other blocks at each
-        node (nn,), from their last element time steps (``solver._dt_last``); zeros if none"""
+        node (nn,), from their last element time steps (``solver._dt_last``), plus `2 k_I /
+        m_I` of the nodal stiffness of the penalty contacts (last increment); zeros if none"""
         lam = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         last = getattr(solver, '_dt_last', None)
         if not last:
@@ -504,6 +510,12 @@ class CohesiveContact:
                              torch.zeros_like(x))
             lam.scatter_reduce_(0, conn.reshape(-1).clamp_min(0),
                                 le[:, None].expand_as(conn).reshape(-1), reduce='amax')
+        # penalty contacts on the same nodes: (2 / dt_I)^2 = 2 k_I / m_I of their nodal stiffness
+        m = solver.mass
+        for c in getattr(solver.model, 'contacts', []):
+            if hasattr(c, 'nodal_stiffness'):
+                kc = c.nodal_stiffness().to(self.dtype)
+                lam = lam + torch.where(m > 0, 2. * kc / m.clamp_min(1e-300), torch.zeros_like(m))
         return lam
 
     def _dt_pairs(self, lam_e=None):
@@ -578,7 +590,14 @@ class CohesiveContact:
         a1 = act[:, None]
         t = torch.where(a1, t, torch.zeros_like(t))
         A = self.area
-        dW = A * 0.5 * ((self.trac + t) * (d - self.delta)).sum(1)
+        # trapezoidal work; the normal part is split at dn = 0 when the opening changes sign
+        # (the normal stiffness switches between (1 - D) E_N and E_N there)
+        ta, da = self.trac, self.delta
+        dW = 0.5 * ((ta[:, :2] + t[:, :2]) * (d[:, :2] - da[:, :2])).sum(1)
+        cross = da[:, 2] * d[:, 2] < 0
+        dW = dW + torch.where(cross, 0.5 * (t[:, 2] * d[:, 2] - ta[:, 2] * da[:, 2]),
+                              0.5 * (ta[:, 2] + t[:, 2]) * (d[:, 2] - da[:, 2]))
+        dW = A * dW
         self.eint = self.eint + torch.where(act, dW, torch.zeros_like(dW))
         self.ese = torch.where(act, A * 0.5 * (t * d).sum(1), self.ese)
         self.delta = torch.where(a1, d, self.delta)

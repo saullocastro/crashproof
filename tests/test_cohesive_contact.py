@@ -559,3 +559,27 @@ def test_combined_time_step():
     dsh = min(float(s._dt_last[i].min()) for i in range(2))
     assert bool((d1 < d0).all())
     assert float(d1.min()) <= min(float(d0.min()), dsh) / math.sqrt(1. + 1e-12)
+
+
+def test_dissipation_in_normal_chatter():
+    """A damaged pair oscillating across dn = 0 below its largest separation (no new damage):
+    the work split at dn = 0 keeps eint - ese (ALLDMD share) constant"""
+    m = law(EN=100., ES=100.)
+    X, cc = one_pair(m)
+    path = []
+    for a in np.linspace(0, 1.2e-3, 40):            # shear beyond initiation: D > 0
+        u = np.zeros_like(X)
+        u[4, 0] = a
+        path.append(u)
+    for k in range(20):                             # normal chatter across 0, |d| < kappa
+        u = np.zeros_like(X)
+        u[4, 2] = 2e-4 if k % 2 else -3e-4
+        path.append(u)
+    cc.setup(_State(X, 0 * X))
+    ed = []
+    for u in path:
+        cc.forces(_State(X, u), 1.)
+        ed.append(float(cc.edis.sum()))
+    assert 0 < float(cc.D[0]) < 1
+    assert np.all(np.diff(ed) >= -1e-15)
+    assert abs(ed[-1] - ed[40]) < 1e-12 * ed[40]
