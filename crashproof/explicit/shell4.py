@@ -335,7 +335,10 @@ class Shell4:
     hourglass control are scaled by it and the element is deleted (``active`` False, no forces)
     once the factor at the start of an increment is below 0.1: the progressive removal of
     OpenRadioss for ``/MAT/PLAS_JOHNS`` (``P_thick_fail`` not applied: one failed point
-    suffices), read from its source.
+    suffices), read from its source. A material (or layered section) with ``erosion =
+    'immediate'`` sets the factor to 0 at once instead: the resultants of the increment are
+    zero and the element is deleted, the removal of Abaqus/Explicit
+    (:class:`~crashproof.explicit.ply_damage.PlyDamage`).
 
     **Drilling** (``drilling = s > 0``; the drill constraint of Abaqus/Explicit S4R and S4RS).
     Abaqus documents a penalty that "acts to keep the element nodal rotations in the direction
@@ -814,7 +817,8 @@ class Shell4:
         self.sig = sig
         if hasattr(self.material, 'delete_flag'):
             failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
-            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
+            f0 = 0. if getattr(self.material, 'erosion', 'progressive') == 'immediate' else 0.8
+            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, f0), off)
         self.off = off * act
         Gts = getattr(self.material, 'Gts', None)
         if Gts is not None:   # transverse shear stiffness of a layered section, element axes

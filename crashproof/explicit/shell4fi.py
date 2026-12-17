@@ -680,7 +680,8 @@ class Shell4FI:
         self.sig = sig
         if hasattr(self.material, 'delete_flag'):
             failed = self.material.delete_flag(self.sv.reshape(npt, -1)).reshape(ne, 4 * N).any(1)
-            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
+            f0 = 0. if getattr(self.material, 'erosion', 'progressive') == 'immediate' else 0.8
+            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, f0), off)
         self.off = off * act
         Gts = getattr(self.material, 'Gts', None)
         if Gts is not None:   # layered section: transverse shear stiffness in the Gauss axes

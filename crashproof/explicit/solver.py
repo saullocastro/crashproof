@@ -32,7 +32,7 @@ import math
 import numpy as np
 import torch
 
-_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT')
+_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD')
 #: device-time mode: the increments between two host checks of the end time assume that the
 #: time increment grows by less than this factor over them
 DT_GROWTH = 4.
@@ -123,7 +123,11 @@ class CrashSolver:
         Energies: ALLWK (external work incl. reactions), ALLIE (internal, incl. hourglass),
         ALLHG (hourglass), ALLKE (kinetic, with the full-step velocity of time ``n``; with
         selective mass scaling including the kinetic energy of the added mass,
-        ``model.ams.kinetic_energy_added``), ALLCT (contact).
+        ``model.ams.kinetic_energy_added``), ALLCT (contact), ALLDMD (energy dissipated by the
+        materials, the sum of the ``edis`` of the blocks; part of ALLIE: damage, as the Abaqus
+        ALLDMD, for the damage-only materials such as
+        :class:`~crashproof.explicit.ply_damage.PlyDamage`, plus the plastic work for the
+        materials with plasticity).
 
     Notes
     -----
@@ -247,7 +251,7 @@ class CrashSolver:
             dte = [b.stable_dt() for i, b in enumerate(model.blocks) if i in self.nodal_dt.blocks]
             self.dt = model.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
             self.dt_prev = self.dt
-        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0.)
+        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0., ALLDMD=0.)
         self._wk = 0.
         # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
         # of the initial velocities (cycle 0, below)
@@ -476,6 +480,8 @@ class CrashSolver:
         self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
             if self.model.blocks else 0.
         self.E['ALLCT'] = float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.
+        self.E['ALLDMD'] = float(sum(b.edis.sum() for b in self.model.blocks if hasattr(b, 'edis'))) \
+            if any(hasattr(b, 'edis') for b in self.model.blocks) else 0.
         self.dt_prev = dt
         self.t = t1
         self.inc += 1
@@ -789,5 +795,7 @@ class CrashSolver:
         Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
             if self.model.blocks else Et['ALLHG'] * 0.
         Et['ALLCT'] = sum(c.energy_t() for c in self.model.contacts) if self.model.contacts else Et['ALLCT'] * 0.
+        Et['ALLDMD'] = sum(b.edis.sum() for b in self.model.blocks if hasattr(b, 'edis')) \
+            if any(hasattr(b, 'edis') for b in self.model.blocks) else Et['ALLDMD'] * 0.
         D['_dtp'] = dt
         D['_t'] = t1

@@ -551,7 +551,8 @@ class Shell3:
         self.sig = sig
         if hasattr(self.material, 'delete_flag'):
             failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
-            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, 0.8), off)
+            f0 = 0. if getattr(self.material, 'erosion', 'progressive') == 'immediate' else 0.8
+            off = torch.where(failed & (off == 1.) & act, torch.full_like(off, f0), off)
         self.off = off * act
         Gts = getattr(self.material, 'Gts', None)
         if Gts is not None:   # transverse shear stiffness of a layered section, element axes

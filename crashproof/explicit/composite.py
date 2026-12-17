@@ -355,6 +355,14 @@ class LayeredSection(object):
         self.Gts = None
         self._cs = None
 
+    @property
+    def erosion(self):
+        r"""Element removal of the shells: ``'immediate'`` when a ply material asks for it (its
+        ``erosion`` attribute, :class:`~crashproof.explicit.ply_damage.PlyDamage`) and none asks
+        for ``'progressive'``, else ``'progressive'`` (the OpenRadioss removal of the shells)"""
+        kinds = {getattr(m, 'erosion', None) for m, _ in self._groups} - {None}
+        return 'immediate' if kinds == {'immediate'} else 'progressive'
+
     # ---------------------------------------------------------------------------------------
     @classmethod
     def sh_comp(cls, angles, material, ref=(1., 0., 0.), p_thick_fail=0.):
