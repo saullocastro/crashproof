@@ -1727,6 +1727,42 @@ class Type25(_Interface):
             valid = torch.where(border, valid & (dist < gsec), valid)
         return pen, n, valid
 
+    diag_energy = False
+
+    def _diag_energy(self, p, isec, pen, k, vn, dt):
+        """Diagnostic split of the normal elastic energy that appears without normal work.
+
+        For each pair, ``0.5 k p^2 - 0.5 k_old p_old^2 - 0.5 (k p + k_old p_old)(-v_n dt)``
+        (stored energy change minus the trapezoid work of the normal force over the normal
+        closing displacement), summed separately for pairs without history (``fresh``, a pair
+        that appears at a depth), pairs whose stiffness the penetration-jump law changes
+        (``jump``) and the others; ``lost``: stored energy of pairs that end with a penetration.
+        Off by default (``diag_energy``); torch path only. Uses the law before the update, so
+        call it before ``pold``/``kold`` are overwritten.
+        """
+        d = self.__dict__.setdefault('ediag', dict(fresh=0., jump=0., other=0., lost=0.))
+        keep = torch.zeros(len(p.pold), dtype=torch.bool, device=p.pold.device)
+        if pen is not None:
+            keep[isec] = True
+        gone = (~keep) & (p.pold > 0)
+        d['lost'] += float((0.5 * p.kold[gone] * p.pold[gone] ** 2).sum())
+        if pen is None:
+            return
+        pold, kold = p.pold[isec], p.kold[isec]
+        fresh = pold <= 0
+        kk = k
+        if self.penetration_jump:
+            dpen = (-vn * dt).clamp_min(0.)
+            jump = (~fresh) & (pen > pold + dpen + 1e-10)
+            kj = (kold * pold + k * dpen) / pen.clamp_min(_TINY)
+            kk = torch.where(jump, kj, torch.where(fresh, k, kold))
+        else:
+            jump = torch.zeros_like(fresh)
+        de = 0.5 * kk * pen ** 2 - 0.5 * kold * pold ** 2 - 0.5 * (kk * pen + kold * pold) * (-vn * dt)
+        d['fresh'] += float(de[fresh].sum())
+        d['jump'] += float(de[jump].sum())
+        d['other'] += float(de[(~fresh) & (~jump)].sum())
+
     def _pass_forces(self, p, g, solver, dt):
         self._x = solver.X0 + solver.u
         pen, n, valid = self._penetration(p, g)
@@ -1744,6 +1780,8 @@ class Type25(_Interface):
         newp0[ip[sel]] = p0n[sel]
         p.p0 = newp0
         if len(sel) == 0:
+            if self.diag_energy:
+                self._diag_energy(p, sel, None, None, None, dt)
             p.ft.zero_()
             p.side.zero_()
             p.hseg.fill_(-1)
@@ -1763,6 +1801,8 @@ class Type25(_Interface):
         k = 0.5 * K
         vrel = self._rel_velocity(solver, g)
         vn = (vrel * n).sum(-1)
+        if self.diag_energy:
+            self._diag_energy(p, isec, pen, k, vn, dt)
         if self.penetration_jump:
             dpen = (-vn * dt).clamp_min(0.)
             pold = p.pold[isec]
