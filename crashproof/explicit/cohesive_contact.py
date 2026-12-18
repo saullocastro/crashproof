@@ -227,27 +227,38 @@ class CohesiveContact:
         \boldsymbol\delta = \boldsymbol R \, (\boldsymbol x_s + \boldsymbol p_s - \textstyle
         \sum_j H_j \boldsymbol x_j - \boldsymbol p_m) = (\delta_1, \delta_2, \delta_n),
 
+    with the arms turned with their layers (see *Shell offset*),
+
     two tangential separations and the normal opening; it is zero at time 0.
 
     **Shell offset.** The nodes of stacked shells lie on the mid-surfaces, `g_0 = (t_m +
     t_s)/2` apart, and the interface is at `t_s/2` from the secondary mid-surface: `\alpha =
-    t_s / (t_s + t_m)` (``offset='rotations'``). Each arm is the half-thickness normal of its
-    own shell and turns with the rotation of its node(s): `\boldsymbol p_s` with the rotation
-    vector of the secondary node, `\boldsymbol p_m` with the rotation interpolated with `H_j`
-    from the main nodes (updated incrementally, Rodrigues formula, with the angular
-    velocities of the solver). This is the kinematics of the shells themselves (Reissner-
-    Mindlin: the normal follows the nodal rotation, not the slope of the mid-surface), so
-    bending of the bonded laminate without slip (rotation `\theta` of both layers, axial
-    displacements `\mp\theta t/2` of the mid-surfaces) gives no tangential separation, and
-    neither does a rigid rotation of the pair; layers turning in opposite directions open in
-    shear. The tractions then apply moments `\boldsymbol p_s \times \boldsymbol\tau` and
-    `H_j\, \boldsymbol\tau \times \boldsymbol p_m` to the rotational degrees of freedom. An
-    arm whose nodes have no rotational degrees of freedom (solid or membrane) is fixed in the
-    axes of the main segment instead (enters as `\boldsymbol R^T \boldsymbol R_0 \boldsymbol
-    p`). With ``offset='main'`` the whole offset is such a rigid link along the normal of the
-    main segment (Kirchhoff normal, no moments); with layers turning differently (e.g. opposite
-    shear rotations) it gives a spurious shear separation `(t/2)(\theta_m - \theta_s)`. An
-    initial gap or overlap of the mesh is a strain-free offset in both cases (as the
+    t_s / (t_s + t_m)`. Each arm is the half-thickness normal of its own layer:
+
+    - ``offset='normals'`` (default): each arm is fixed in the local axes of the surface it
+      belongs to and turns with its geometric normal (Kirchhoff normal). The secondary arm
+      is the average of the arm turned with the axes of each secondary segment around the
+      node; the main arm is interpolated with `H_j` from the same average at each main
+      corner. Bending of the bonded laminate (both layers on one arc) gives no tangential
+      separation, also at the nodes (``test_normals_gradient_rigid_and_bending``), a rigid
+      motion none, and layers turning in opposite directions (mode I opening) open in shear
+      only by the real relative displacement of their faces. No nodal rotations are used and
+      no moments applied; the forces are the exact gradient of the work through the
+      Jacobians of `\boldsymbol\delta` (``torch.func``), and act also on the nodes of the
+      segments around the pair.
+    - ``offset='rotations'``: the arms turn with the nodal rotations of the shells (secondary
+      node, main rotations interpolated with `H_j`; Rodrigues update with the angular
+      velocities) and the tractions apply moments `\boldsymbol p_s \times \boldsymbol\tau`,
+      `H_j \boldsymbol\tau \times \boldsymbol p_m`. Kinematically the Reissner-Mindlin
+      normal, but with thick layers on one-point shells the nodal rotations are weakly
+      restrained and the layers can separate through the arms without straining the
+      interface: in the single-leg bending strip of ``verif/crash/cohesive_contact`` the load
+      was lost and the run diverged (not a time-step effect: identical at half the step).
+    - ``offset='main'``: the whole offset is a rigid link along the normal of the main
+      segment (no moments); it gives a spurious shear separation `(t/2)(\theta_m -
+      \theta_s)` when the layers turn differently, e.g. at a mode I crack front.
+
+    An initial gap or overlap of the mesh is a strain-free offset in all cases (as the
     strain-free adjustment of Abaqus).
 
     **Tractions.** `\boldsymbol t = (t_1, t_2, t_n)` from the law with the history `\kappa,
