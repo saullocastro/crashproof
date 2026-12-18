@@ -841,3 +841,28 @@ def test_dt_bound_strip_averaged(ir, off):
     dt = float(cc.stable_dt_current(_State(X, z, mass, w=z, Ir=Ir)).min())
     assert dt <= dt_exact * (1 + 1e-9)
     assert dt >= 0.3 * dt_exact
+
+
+def test_normals_closed_form():
+    """The closed-form gradient of offset='normals' equals the torch.func Jacobians to
+    round-off (separations and all four Jacobian blocks), on a distorted 3 x 3 plate pair"""
+    from crashproof.explicit.cohesive_contact import (_normals_jacobian, _normals_jac_closed,
+                                                      _normals_sep, _normals_grad)
+    n, t = 3, 0.6
+    P = np.array([(i * 1., j * 1.2, 0.) for j in range(n + 1) for i in range(n + 1)])
+    conn = np.array([[j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1,
+                      (j + 1) * (n + 1) + i] for j in range(n) for i in range(n)])
+    X = np.vstack([P, P + [0, 0, t]])
+    cc = CohesiveContact(conn + len(P), conn, elastic(), t_main=t, t_sec=t)
+    cc.setup(_State(X, 0 * X))
+    rng = np.random.default_rng(7)
+    x = torch.as_tensor(X + 0.05 * rng.standard_normal(X.shape))
+    a = cc._nargs(x)
+    J0 = _normals_jacobian(*a)
+    J1 = _normals_jac_closed(*a)
+    for A, B in zip(J0, J1):
+        assert A.shape == B.shape
+        assert float((A - B).abs().max()) < 1e-13 * float(A.abs().max())
+    d0 = _normals_sep(*a)
+    d1 = _normals_grad(*a, torch.zeros_like(a[0]))[0]
+    assert float((d0 - d1).abs().max()) < 1e-14

@@ -196,6 +196,74 @@ def _rotation_stencil(segs, X, nodes, kind):
     return tab.reshape(n, 4 * K), (w[..., None] * Pm).reshape(n, 4 * K)
 
 
+def _normals_grad(xs, P, S, H, w, q, M, wm, qm, g):
+    r"""Separation and closed-form gradient for ``offset='normals'`` (vectorised over the pairs)
+
+    Same arguments as :func:`_sep_normals` (batched) plus weights ``g`` (ne, 3). Returns the
+    separations ``(ne, 3)`` and the gradient of `\boldsymbol g \cdot \boldsymbol\delta`
+    with respect to the secondary node, the main corners, the corners of the secondary
+    segments and of the main segments around the main corners, shaped as in
+    :func:`_normals_jacobian` without the component axis.
+
+    Notes
+    -----
+    With `\boldsymbol v = \boldsymbol x_s + \boldsymbol p_s - \sum_j H_j \boldsymbol x_j -
+    \boldsymbol p_m`, `\boldsymbol\delta = \boldsymbol R \boldsymbol v` and `\boldsymbol\tau
+    = \boldsymbol R^T \boldsymbol g`. Each arm `\boldsymbol p_k = \boldsymbol R_k^T
+    \boldsymbol q_k` is fixed in the axes of its segment, so `d\boldsymbol p_k =
+    d\boldsymbol\varphi_k \times \boldsymbol p_k` with the rotation `d\boldsymbol\varphi_k`
+    of those axes, and `\boldsymbol\tau \cdot d\boldsymbol p_k = d\boldsymbol\varphi_k
+    \cdot (\boldsymbol p_k \times \boldsymbol\tau)`; likewise `\boldsymbol g \cdot
+    d\boldsymbol R \, \boldsymbol v = d\boldsymbol\varphi \cdot (\boldsymbol\tau \times
+    \boldsymbol v)` for the main axes. The corner forces of a moment conjugate to the rotation
+    of the axes of a segment are :func:`~crashproof.explicit.cohesive.frame_forces`. Hence
+
+    .. math::
+        \partial_{\boldsymbol x_s} = \boldsymbol\tau, \quad
+        \partial_{\boldsymbol P} = -H_j\boldsymbol\tau + \boldsymbol F(\boldsymbol P,
+        \boldsymbol\tau \times \boldsymbol v), \quad
+        \partial_{\boldsymbol S_k} = \boldsymbol F(\boldsymbol S_k, w_k \boldsymbol p_k
+        \times \boldsymbol\tau), \quad
+        \partial_{\boldsymbol M_{jk}} = \boldsymbol F(\boldsymbol M_{jk}, H_j w_{jk}
+        \boldsymbol\tau \times \boldsymbol p_{jk}).
+
+    Equal to the ``torch.func`` Jacobians to round-off (``test_normals_closed_form``) and about
+    an order of magnitude cheaper.
+    """
+    ne, K = S.shape[:2]
+    Km = M.shape[2]
+    R = _axes(P)
+    Rk = _axes(S.reshape(-1, 4, 3)).reshape(ne, K, 3, 3)
+    pk = torch.einsum('ekji,ekj->eki', Rk, q)                         # arms of the segments
+    Rm = _axes(M.reshape(-1, 4, 3)).reshape(ne, 4, Km, 3, 3)
+    pjk = torch.einsum('ejkli,ejkl->ejki', Rm, qm)
+    ps = (w[..., None] * pk).sum(1)
+    hw = H[:, :, None] * wm                                            # (ne, 4, Km)
+    pm = (hw[..., None] * pjk).sum((1, 2))
+    v = xs + ps - (H[:, :, None] * P).sum(1) - pm
+    d = torch.einsum('eij,ej->ei', R, v)
+    tau = torch.einsum('eji,ej->ei', R, g)
+    gP = -H[:, :, None] * tau[:, None, :] + frame_forces(P, R, torch.linalg.cross(tau, v))
+    mk = w[..., None] * torch.linalg.cross(pk, tau[:, None, :].expand_as(pk))
+    gS = frame_forces(S.reshape(-1, 4, 3), Rk.reshape(-1, 3, 3), mk.reshape(-1, 3)).reshape(ne, K, 4, 3)
+    mjk = hw[..., None] * torch.linalg.cross(tau[:, None, None, :].expand_as(pjk), pjk)
+    gM = frame_forces(M.reshape(-1, 4, 3), Rm.reshape(-1, 3, 3),
+                      mjk.reshape(-1, 3)).reshape(ne, 4, Km, 4, 3)
+    return d, tau, gP, gS, gM
+
+
+def _normals_jac_closed(*a):
+    r"""Jacobians of the separation (as :func:`_normals_jacobian`) from :func:`_normals_grad`
+    with unit weights (the separation is linear in ``g``)"""
+    xs = a[0]
+    rows = []
+    for c in range(3):
+        g = torch.zeros_like(xs)
+        g[:, c] = 1.
+        rows.append(_normals_grad(*a, g)[1:])
+    return tuple(torch.stack([r[i] for r in rows], 1) for i in range(4))
+
+
 class CohesiveContact:
     r"""Penalty node-to-surface cohesive interface (tiebreak contact) with damage
 
@@ -300,9 +368,9 @@ class CohesiveContact:
       separation, also at the nodes (``test_normals_gradient_rigid_and_bending``), a rigid
       motion none, and layers turning in opposite directions (mode I opening) open in shear
       only by the real relative displacement of their faces. No nodal rotations are used and
-      no moments applied; the forces are the exact gradient of the work through the
-      Jacobians of `\boldsymbol\delta` (``torch.func``), and act also on the nodes of the
-      segments around the pair.
+      no moments applied; the forces are the exact gradient of the work in closed form
+      (:func:`_normals_grad`, checked against ``torch.func`` Jacobians), and act also on the
+      nodes of the segments around the pair.
       Limitation: the transverse shear strain `\gamma` of Reissner-Mindlin layers turns their
       material normal away from the geometric one; the arms then miss the faces by about
       `(t/2)\gamma`. In slender strips this is small; in the impact demonstrator of
@@ -620,7 +688,7 @@ class CohesiveContact:
         lr = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
         if self.ne and self.offset == 'normals':
             k = float(self.material.kmax) * self.area * self.active
-            Bs, BP, BS, BM = _normals_jacobian(*self._nargs(x))
+            Bs, BP, BS, BM = _normals_jac_closed(*self._nargs(x))
             inv = lambda a: torch.where(a > 0, a.clamp_min(1e-300).rsqrt(), torch.zeros_like(a))
             ws, wP, wS, wM = inv(m[self.sec]), inv(m[self.seg]), inv(m[self.sseg]), inv(m[self.mseg])
             r = (Bs.abs().sum(2) * ws[:, None] + (BP.abs().sum(3) * wP[:, None, :]).sum(2)
@@ -780,7 +848,7 @@ class CohesiveContact:
         nrm = self.offset == 'normals'
         if nrm:
             args = self._nargs(x)
-            d = _normals_sep(*args)
+            d = _normals_grad(*args, torch.zeros_like(x[self.sec]))[0]
         else:
             R, v = self._frame(x)
             d = torch.einsum('eij,ej->ei', R, v) - self.cref
@@ -806,12 +874,12 @@ class CohesiveContact:
         self.failed = torch.where(act, failed, self.failed)
         if nrm:
             # exact gradient of the work A t . delta (t held), through the Jacobians
-            Js, JP, JS, JM = _normals_jacobian(*args)
             g = t * (A * act)[:, None]
-            s.fint.index_add_(0, self.sec, torch.einsum('eci,ec->ei', Js, g))
-            s.fint.index_add_(0, self.seg.reshape(-1), torch.einsum('ecji,ec->eji', JP, g).reshape(-1, 3))
-            s.fint.index_add_(0, self.sseg.reshape(-1), torch.einsum('eckji,ec->ekji', JS, g).reshape(-1, 3))
-            s.fint.index_add_(0, self.mseg.reshape(-1), torch.einsum('ecjkli,ec->ejkli', JM, g).reshape(-1, 3))
+            _, fs, fP, fS, fM = _normals_grad(*args, g)
+            s.fint.index_add_(0, self.sec, fs)
+            s.fint.index_add_(0, self.seg.reshape(-1), fP.reshape(-1, 3))
+            s.fint.index_add_(0, self.sseg.reshape(-1), fS.reshape(-1, 3))
+            s.fint.index_add_(0, self.mseg.reshape(-1), fM.reshape(-1, 3))
             self._release(act)
             return
         tau = torch.einsum('eji,ej->ei', R, t) * A[:, None]
