@@ -57,7 +57,7 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 STRENGTH = dict(XT=2000., XC=1200., YT=50., YC=200., SL=80., Gc=(80., 60., 0.5, 1.5))
 
 
-def ply(crit, eta, tw, strength=1.):
+def ply(crit, eta, tw, strength=1., **kw):
     r"""PlyDamage with the elastic constants of the COMPSH ply ``tw`` and the strengths of
     ``STRENGTH`` times ``strength``"""
     S = {k: v * strength if k != 'Gc' else v for k, v in STRENGTH.items()}
@@ -65,13 +65,16 @@ def ply(crit, eta, tw, strength=1.):
         cr = HashinCriterion(S['XT'], S['XC'], S['YT'], S['YC'], S['SL'])
     else:
         cr = PuckCriterion(S['XT'], S['XC'], S['YT'], S['YC'], S['SL'], fibre='carbon')
-    return PlyDamage(tw.E1, tw.E2, tw.nu12, tw.G12, tw.rho, cr, S['Gc'], eta=eta, erosion='immediate',
-                     G13=tw.G13, G23=tw.G23, nu13=tw.nu13, nu23=tw.nu23)
+    opt = dict(erosion='immediate')
+    opt.update(kw)
+    return PlyDamage(tw.E1, tw.E2, tw.nu12, tw.G12, tw.rho, cr, S['Gc'], eta=eta,
+                     G13=tw.G13, G23=tw.G23, nu13=tw.nu13, nu23=tw.nu23, **opt)
 
 
-def replace_plies(m, crit, eta, strength=1.):
+def replace_plies(m, crit, eta, strength=1., p_thick_fail=None, **kw):
     r"""Replace the COMPSH ply material of every layered section by a PlyDamage ply, in place;
-    returns the number of sections changed"""
+    returns the number of sections changed; ``p_thick_fail`` replaces the deletion rule of the
+    sections (e.g. -0.875: 7 of 8 points failed, the Abaqus/Explicit default for 8 plies)"""
     n = 0
     for b in m.blocks:
         sec = getattr(b, 'material', None)
@@ -82,10 +85,12 @@ def replace_plies(m, crit, eta, strength=1.):
             if isinstance(p.material, TsaiWuCompSh):
                 key = id(p.material)
                 if key not in new:
-                    new[key] = ply(crit, eta, p.material, strength)
+                    new[key] = ply(crit, eta, p.material, strength, **kw)
                 p.material = new[key]
         sec._groups = [(new.get(id(g), g), slots) for g, slots in sec._groups]
         sec.nsv = max(int(getattr(g, 'nsv', 0)) for g, _ in sec._groups)
+        if p_thick_fail is not None:
+            sec.p_thick_fail = float(p_thick_fail)
         n += 1
     return n
 
@@ -96,7 +101,11 @@ def make(a, kind):
         warnings.simplefilter('ignore')
         m = model_from_radioss(a.starter, a.engine, strict=False)
     m.rigid = [r for r in m.rigid if len(np.atleast_1d(r.slaves)) > 0]
-    replace_plies(m, a.crit, a.eta, a.strength)
+    replace_plies(m, a.crit, a.eta, a.strength, getattr(a, 'pthick', None), **getattr(a, 'ply_kw', {}))
+    if getattr(a, 'dtdel_ratio', 0.) > 0:      # time-step deletion of the shells (off by default)
+        from crashproof.explicit.shell4 import set_dt_delete
+        set_dt_delete(m, ratio=a.dtdel_ratio, blocks=[i for i, b in enumerate(m.blocks)
+                                                       if isinstance(getattr(b, 'material', None), LayeredSection)])
     if a.v0 > 0:   # seeded random initial velocities of the shell nodes (as check_tube.make)
         rng = np.random.default_rng(0)
         nodes = np.unique(np.concatenate([np.asarray(b.conn).ravel() for b in m.blocks]))
@@ -222,9 +231,19 @@ def timing(a):
 def output(a):
     from crashproof.explicit.agent_output import AgentOutput, Probe
     m, s = make(a, 'full')
-    probe = Probe('deleted_shells', lambda sv: float(deleted(m)), 'none', 'deleted layered shells')
-    out = AgentOutput(s, a.out, hist_every=a.hist_every, probes=[probe], overwrite=True,
-                      run_info=dict(note='composite tube, PlyDamage %s plies, compiled shells' % a.crit))
+    from crashproof.explicit.agent_output import node_probe
+    rb = {getattr(r, 'name', str(i)): r for i, r in enumerate(m.rigid)}
+    imp = next(r for k, r in rb.items() if 'mpactor' in k)          # /RBODY/2 Impactor_Plate_RB
+    bot = next(r for k, r in rb.items() if 'ottom' in k)            # /RBODY/1 Bottom_Clamped
+    print('rigid bodies %s; impactor master %d, bottom master %d' % (list(rb), imp.master, bot.master))
+    probes = [Probe('deleted_shells', lambda sv: float(deleted(m)), 'none', 'deleted layered shells'),
+              node_probe('impactor_u3', [imp.master], 'U', comp=2, description='impactor displacement z'),
+              node_probe('impactor_v3', [imp.master], 'V', comp=2, description='impactor velocity z'),
+              Probe('impactor_f3', lambda sv: float(imp.F[2]), 'force', 'sum of the forces on the impactor, z'),
+              Probe('bottom_rf3', lambda sv: float(bot.rf[2]), 'force', 'reaction of the clamped bottom ring, z')]
+    out = AgentOutput(s, a.out, hist_every=a.hist_every, probes=probes, overwrite=True,
+                      run_info=dict(note='composite tube, PlyDamage %s plies, compiled shells; dmax %g, failure %s, '
+                                         'dt deletion ratio %g' % (a.crit, a.dmax, a.failure, a.dtdel_ratio)))
     if a.n > 0:
         out.start()
         try:
@@ -257,8 +276,14 @@ def main(argv=None):
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--out', default='tube_plydamage_run')
     ap.add_argument('--hist-every', type=int, default=20)
+    ap.add_argument('--pthick', type=float, default=None, help='p_thick_fail of the sections')
+    ap.add_argument('--dmax', type=float, default=1.)
+    ap.add_argument('--failure', default='fibre', choices=('fibre', 'fibre+matrix'), help='PlyDamage point failure')
+    ap.add_argument('--dtdel-ratio', type=float, default=0., help='time-step deletion of the shells: fraction of '
+                    'the smallest initial element time step (0: off)')
     a = ap.parse_args(argv)
     torch.set_default_dtype(torch.float64)
+    a.ply_kw = dict(dmax=a.dmax, failure=a.failure)
     {'compare': compare, 'onestep': onestep, 'time': timing, 'output': output}[a.mode](a)
 
 

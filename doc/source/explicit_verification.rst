@@ -127,6 +127,30 @@ Shell elements
         every 5 increments
       - histories 2e-11 CPU, 5e-11 CUDA (ALLDMD equal to 6 digits); one
         increment 8e-16 CPU
+    * - time-step deletion of the four-node shells
+        (:func:`~crashproof.explicit.shell4.set_dt_delete`), torch and
+        compiled
+      - aluminium plate impulse, QEPH and Belytschko-Tsay, 150 increments,
+        threshold between the initial and the smallest element time step
+        (``tests/test_dt_delete.py``): deleted elements, increment never below
+        the threshold, histories
+      - same deleted elements; u, dt, states < 1e-12 CPU
+    * - PlyDamage ``failure = 'fibre+matrix'``, compiled
+      - single elements mt (Hashin), mc (Puck mode C), notched laminate
+        (``check_plydamage.py`` ``*_fm``): deleted at full matrix damage
+      - 3.5e-14, 1.6e-14, 7e-12 CUDA (deleted 1/1, 1/1, 8/8)
+    * - composite crash tube with PlyDamage plies (deck strengths, Hashin),
+        time-step collapse (``verif/crash/plydt``)
+      - default: a row of shells with 6 of 8 plies failed in fibre
+        compression and the 90 plies at `d_{mc} = 1` is flattened (L_c 1 %);
+        dt 1.2e-4 to 1e-6 ms at 0.29-0.33 ms. Abaqus/Explicit (S4R, built-in
+        Hashin, defaults; ``abaqus_tube.py``): no collapse (dt >= 3.6e-5 ms),
+        373 shells deleted, 2 ms in 38 min on one core
+      - to 2 ms on an A100 MIG (full device model): ``dmax = 0.99`` 106
+        deleted, 263 J absorbed; ``failure = 'fibre+matrix'`` 931, 112 J;
+        time-step deletion ratio 0.1 440, 226 J (Abaqus 373, 221 J); mean
+        force 9.5 kN (Abaqus 9.3 kN); 132-509 s wall, 5.7-6.5 ms/increment;
+        energy error < 1e-4
 
 
 Solid, cohesive and line elements

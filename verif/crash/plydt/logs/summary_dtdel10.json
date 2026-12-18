@@ -1,0 +1,278 @@
+{
+ "schema_version": "1.0",
+ "state": "finished",
+ "stop_reason": "end time reached",
+ "started_at": "2026-12-18T00:19:46Z",
+ "finished_at": "2026-12-18T00:28:15Z",
+ "time": {
+  "final": 2.0,
+  "end": 2.0,
+  "reached": true
+ },
+ "increments": 86464,
+ "wall_s": 509.23112702800427,
+ "setup_s": 1.5691052610054612,
+ "ms_per_increment": 5.8713686825383835,
+ "dt": {
+  "initial": 0.00011706665886798062,
+  "min": 1.1746764113138556e-05,
+  "max": 0.00011706665886798062,
+  "final": 1.3197508679311935e-05,
+  "note": "stable increments (before the end-time truncation)"
+ },
+ "mass": {
+  "total": 65464.484255243755,
+  "unscaled": 65464.484255243755,
+  "added_pct": 0.0
+ },
+ "eroded": {
+  "elements": 440,
+  "total": 34976,
+  "fraction": 0.012580054894784995
+ },
+ "energy": {
+  "model": {
+   "energies_final": {
+    "ALLKE": 4458783.320244858,
+    "ALLIE": 247869.2543883142,
+    "ALLWK": 1.3128445727674173e-23,
+    "ALLHG": 12336.477043794039,
+    "ALLCT": -21388.810412569783,
+    "ALLDMD": 120970.82190676045,
+    "ALLPD": 5.840381957731145e-38
+   },
+   "energy_balance": {
+    "error_final": 7.39106979492643e-05,
+    "error_max_abs": 7.425866470867071e-05
+   },
+   "ratios": {
+    "hourglass_internal_max": 0.049771742109396534,
+    "hourglass_internal_final": 0.049770097845485924,
+    "kinetic_internal_max": 1714.426889201232,
+    "kinetic_internal_final": 17.988448511890418
+   }
+  }
+ },
+ "metrics": {
+  "ALLKE": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 4458783.320244858,
+   "min": 4458783.320244858,
+   "max": 4684917.4986984385,
+   "peak": 4684917.4986984385,
+   "t_peak": 0.0
+  },
+  "ALLIE": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 247869.2543883142,
+   "min": 0.0,
+   "max": 247869.2543883142,
+   "peak": 247869.2543883142,
+   "t_peak": 2.0
+  },
+  "ALLHG": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 12336.477043794039,
+   "min": 0.0,
+   "max": 12336.477043794039,
+   "peak": 12336.477043794039,
+   "t_peak": 2.0
+  },
+  "ALLWK": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 1.3128445727674173e-23,
+   "min": -6.456104539605663e-148,
+   "max": 1.3163520930488441e-23,
+   "peak": 1.3163520930488441e-23,
+   "t_peak": 1.5541804359553362
+  },
+  "ALLCT": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": -21388.810412569783,
+   "min": -21390.273426533608,
+   "max": 14448.145930596018,
+   "peak": -21390.273426533608,
+   "t_peak": 1.9998217110197403
+  },
+  "ALLDMD": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 120970.82190676045,
+   "min": -7.264775700015615e-11,
+   "max": 120970.82190676045,
+   "peak": 120970.82190676045,
+   "t_peak": 2.0
+  },
+  "ALLPD": {
+   "units": "mJ",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 5.840381957731145e-38,
+   "min": -6.983297561583831e-38,
+   "max": 1.562902913966364e-37,
+   "peak": 1.562902913966364e-37,
+   "t_peak": 1.7553972265256423
+  },
+  "deleted_shells": {
+   "units": "",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 440.0,
+   "min": 0.0,
+   "max": 440.0,
+   "peak": 440.0,
+   "t_peak": 1.998526565409662
+  },
+  "impactor_u3": {
+   "units": "mm",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": -23.69846494565191,
+   "min": -23.69846494565191,
+   "max": 0.0,
+   "peak": -23.69846494565191,
+   "t_peak": 2.0
+  },
+  "impactor_v3": {
+   "units": "m/s",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": -11.674716641490912,
+   "min": -12.0,
+   "max": -11.674716641490912,
+   "peak": -12.0,
+   "t_peak": 0.0
+  },
+  "impactor_f3": {
+   "units": "N",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 16383.301362490529,
+   "min": -1.1955344790805478e-25,
+   "max": 33790.03771474057,
+   "peak": 33790.03771474057,
+   "t_peak": 0.2444593921587529
+  },
+  "bottom_rf3": {
+   "units": "N",
+   "n": 1731,
+   "n_nonfinite": 0,
+   "final": 15691.745895845286,
+   "min": -29924.484999746146,
+   "max": 39655.117666279664,
+   "peak": 39655.117666279664,
+   "t_peak": 0.30432936878299305
+  }
+ },
+ "energy_balance": {
+  "error_final": 7.39106979492643e-05,
+  "error_max_abs": 7.425866470867071e-05
+ },
+ "ratios": {
+  "hourglass_internal_max": 0.049771742109396534,
+  "hourglass_internal_final": 0.049770097845485924,
+  "kinetic_internal_max": 1714.426889201232,
+  "kinetic_internal_final": 17.988448511890418
+ },
+ "checks": [
+  {
+   "name": "completed",
+   "value": true,
+   "comparison": "==",
+   "threshold": true,
+   "passed": true,
+   "severity": "error",
+   "description": "the run reached its end time (state finished)"
+  },
+  {
+   "name": "finite",
+   "value": true,
+   "comparison": "==",
+   "threshold": true,
+   "passed": true,
+   "severity": "error",
+   "description": "all history values finite"
+  },
+  {
+   "name": "energy_balance",
+   "value": 7.425866470867071e-05,
+   "comparison": "<=",
+   "threshold": 0.05,
+   "passed": true,
+   "severity": "error",
+   "description": "largest |energy balance error| over the run (fraction)"
+  },
+  {
+   "name": "hourglass_ratio",
+   "value": 0.049771742109396534,
+   "comparison": "<=",
+   "threshold": 0.1,
+   "passed": true,
+   "severity": "warning",
+   "description": "largest ALLHG/ALLIE (rows with ALLIE > 1 % of its maximum)"
+  },
+  {
+   "name": "added_mass",
+   "value": 0.0,
+   "comparison": "<=",
+   "threshold": 5.0,
+   "passed": true,
+   "severity": "warning",
+   "description": "mass added by mass scaling (%)"
+  },
+  {
+   "name": "dt_drop",
+   "value": 0.10034252473529387,
+   "comparison": ">=",
+   "threshold": 0.01,
+   "passed": true,
+   "severity": "warning",
+   "description": "smallest increment / initial increment"
+  },
+  {
+   "name": "kinetic_ratio",
+   "value": 17.988448511890418,
+   "comparison": "<=",
+   "threshold": null,
+   "passed": null,
+   "severity": "info",
+   "description": "final ALLKE/ALLIE (small for quasi-static runs)"
+  },
+  {
+   "name": "eroded_fraction",
+   "value": 0.012580054894784995,
+   "comparison": "<=",
+   "threshold": null,
+   "passed": null,
+   "severity": "info",
+   "description": "eroded elements / elements"
+  }
+ ],
+ "checks_passed": true,
+ "events": {
+  "info": 364,
+  "warning": 3,
+  "error": 0,
+  "total": 367
+ },
+ "files": {
+  "events.jsonl": 78609,
+  "fields.h5": 3528000,
+  "history.h5": 543110,
+  "manifest.json": 4962,
+  "schema.json": 12511,
+  "status.json": 1279,
+  "summary.json": null
+ }
+}

@@ -1,0 +1,103 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-1a190b76-3989-59e2-b58f-fd4579324fa3)
+== build Fri Dec 18 00:27:50 CET 2026
+built in 813 s
+== PlyDamage cases fused vs torch on CUDA Fri Dec 18 00:45:09 CET 2026
+case                         incs deleted       u      rf       E      dt     sig       f      d0      df       d      dv     eps    fail      th      ed     thk     off     act    edis  dvmax(ft,fc,mt,mc)        modes  t_torch t_fused
+mt/hashin_fm                 5434     1/1 3.5e-14 1.4e-14 2.9e-15 4.1e-16 1.4e-14 6.0e-16 2.6e-16 1.7e-16 7.2e-16 7.2e-16 1.8e-16 0.0e+00 0.0e+00 2.8e-15 0.0e+00 0.0e+00 0.0e+00 2.9e-15  0.000 0.000 1.000 0.000 [0]        58.2s    6.6s
+mc/puck_fm                   5500     1/1 1.6e-14 1.2e-14 1.4e-15 6.8e-16 5.3e-15 5.7e-16 0.0e+00 2.2e-16 8.9e-16 8.9e-16 6.4e-16 0.0e+00 0.0e+00 2.0e-15 0.0e+00 0.0e+00 0.0e+00 1.4e-15  0.000 0.000 0.000 1.000 [3]        49.8s    6.6s
+lam/hashin_fm               20562     8/8 1.4e-13 2.7e-12 5.0e-13 3.8e-14 3.9e-12 1.3e-12 6.1e-13 3.5e-13 7.1e-12 7.1e-12 1.9e-12 0.0e+00 0.0e+00 7.3e-12 0.0e+00 0.0e+00 0.0e+00 2.2e-12  1.000 0.324 1.000 0.000 [0]       189.2s   25.3s
+ft/hashin                    5442     1/1 4.1e-13 3.2e-15 2.2e-15 5.4e-16 3.2e-15 5.3e-15 2.1e-16 1.6e-16 2.4e-15 2.4e-15 6.4e-15 0.0e+00 0.0e+00 2.3e-15 0.0e+00 0.0e+00 0.0e+00 2.2e-15  1.000 0.000 0.000 0.000 [0]        46.4s    6.5s
+mc/hashin                    6237     0/0 5.0e-16 1.2e-14 1.5e-15 6.8e-16 5.3e-15 7.0e-16 0.0e+00 0.0e+00 8.3e-16 8.3e-16 4.9e-16 0.0e+00 0.0e+00 1.3e-15 0.0e+00 0.0e+00 0.0e+00 1.5e-15  0.000 0.000 0.000 1.000 [0]        53.1s    7.5s
+largest relative difference over all cases and quantities: 7.26e-12
+== tube dmax99 to the end time (--dmax 0.99) Fri Dec 18 00:59:00 CET 2026
+rigid bodies ['Bottom_Clamped', 'Impactor_Plate_RB', 'Tube_Top_Joint_RB']; impactor master 30627, bottom master 30625
+run folder /scratch/saullogiovanip/cp_ply_dtcollapse_runs/tube_dmax99: t = 2 ms, ALLDMD 124154 mJ, deleted 106
+run /scratch/saullogiovanip/cp_ply_dtcollapse_runs/tube_dmax99  state FINISHED (end time reached)
+code crashproof 0.1.0.dev0 git ? | host gpu020.ethernet.delftblue pid 1657266 job 2049219
+input ctube_0000.rad (sha256 1bd88d298ecc) | units g mm ms (force N, energy mJ, stress MPa)
+model TUBE_CRASH: nodes 34999, elements 34976 (quad4 34976) | parts 3, materials 2, rigid bodies 3, contacts TYPE25
+solver CrashSolver cuda (NVIDIA A100 80GB PCIe MIG 1g.10gb) fp64 | dt0 0.0001171 (factor 0.9) | mass scaling none
+progress t 2 / 2 (100.0 %) | inc 26695 | dt 6.569e-06 | wall 154.4 s | 5.67 ms/inc | eta 0 s
+energies [mJ] ALLKE 4.422e+06 ALLIE 2.498e+05 ALLWK 5.757e-23 ALLHG 3823 ALLCT 1.374e+04 ALLDMD 1.242e+05 ALLPD -1.824e-37
+quality energy error final 0.00301 %, max 0.00301 % | HG/IE max 1.53 % | KE/IE final 1.77e+03 % | added mass 0 % | eroded 106 / 34976
+key results (peak @ t_peak | final):
+  ALLKE                  [mJ] 4.685e+06 @ 0 | 4.422e+06
+  ALLIE                  [mJ] 2.498e+05 @ 2 | 2.498e+05
+  ALLHG                  [mJ] 3823 @ 2 | 3823
+  ALLWK                  [mJ] 5.765e-23 @ 1.467 | 5.757e-23
+  ALLCT                  [mJ] 1.374e+04 @ 2 | 1.374e+04
+  ALLDMD                 [mJ] 1.242e+05 @ 2 | 1.242e+05
+  ALLPD                  [mJ] -1.929e-37 @ 1.844 | -1.824e-37
+  deleted_shells         [] 106 @ 2 | 106
+  impactor_u3            [mm] -23.64 @ 2 | -23.64
+  impactor_v3            [m/s] -12 @ 0 | -11.65
+  impactor_f3            [N] 3.4e+04 @ 0.2559 | 1.297e+04
+  bottom_rf3             [N] 3.961e+04 @ 0.3055 | 7517
+checks PASSED: completed PASS; finite PASS; energy_balance 3.01e-05 <= 0.05 PASS; hourglass_ratio 0.0153 <= 0.1 PASS
+       added_mass 0 <= 5 PASS; dt_drop 0.451 >= 0.01 PASS; kinetic_ratio 17.7 (info); eroded_fraction 0.00303 (info)
+events 1 warnings, 0 errors, 99 total
+  [warning] dt_drop t=1.752: stable increment 5.776e-05 is below 0.5 of the initial 0.0001171
+files events.jsonl 21.0 kB, fields.h5 3.5 MB, history.h5 169.0 kB, manifest.json 5.0 kB, schema.json 12.5 kB, status.json 1.1 kB, summary.json 6.2 kB
+== tube fm to the end time (--failure fibre+matrix) Fri Dec 18 01:07:15 CET 2026
+rigid bodies ['Bottom_Clamped', 'Impactor_Plate_RB', 'Tube_Top_Joint_RB']; impactor master 30627, bottom master 30625
+run folder /scratch/saullogiovanip/cp_ply_dtcollapse_runs/tube_fm: t = 2 ms, ALLDMD 29680.8 mJ, deleted 931
+run /scratch/saullogiovanip/cp_ply_dtcollapse_runs/tube_fm  state FINISHED (end time reached)
+code crashproof 0.1.0.dev0 git ? | host gpu020.ethernet.delftblue pid 1657618 job 2049219
+input ctube_0000.rad (sha256 1bd88d298ecc) | units g mm ms (force N, energy mJ, stress MPa)
+model TUBE_CRASH: nodes 34999, elements 34976 (quad4 34976) | parts 3, materials 2, rigid bodies 3, contacts TYPE25
+solver CrashSolver cuda (NVIDIA A100 80GB PCIe MIG 1g.10gb) fp64 | dt0 0.0001171 (factor 0.9) | mass scaling none
+progress t 2 / 2 (100.0 %) | inc 19889 | dt 5.389e-05 | wall 132.1 s | 6.47 ms/inc | eta 0 s
+energies [mJ] ALLKE 4.573e+06 ALLIE 8.791e+04 ALLWK 8.271e-24 ALLHG 5066 ALLCT 2.427e+04 ALLDMD 2.968e+04 ALLPD -8.477e-38
+quality energy error final 0.00279 %, max 0.00279 % | HG/IE max 6.45 % | KE/IE final 5.2e+03 % | added mass 0 % | eroded 931 / 34976
+key results (peak @ t_peak | final):
+  ALLKE                  [mJ] 4.685e+06 @ 0 | 4.573e+06
+  ALLIE                  [mJ] 8.791e+04 @ 2 | 8.791e+04
+  ALLHG                  [mJ] 5066 @ 2 | 5066
+  ALLWK                  [mJ] 9.52e-24 @ 1.262 | 8.271e-24
+  ALLCT                  [mJ] 2.427e+04 @ 2 | 2.427e+04
+  ALLDMD                 [mJ] 2.968e+04 @ 2 | 2.968e+04
+  ALLPD                  [mJ] -9.309e-38 @ 1.992 | -8.477e-38
+  deleted_shells         [] 931 @ 2 | 931
+  impactor_u3            [mm] -23.84 @ 2 | -23.84
+  impactor_v3            [m/s] -12 @ 0 | -11.84
+  impactor_f3            [N] 3.379e+04 @ 0.2445 | 1.619e+04
+  bottom_rf3             [N] 3.962e+04 @ 0.3049 | 3.584e+04
+checks PASSED: completed PASS; finite PASS; energy_balance 2.79e-05 <= 0.05 PASS; hourglass_ratio 0.0645 <= 0.1 PASS
+       added_mass 0 <= 5 PASS; dt_drop 0.203 >= 0.01 PASS; kinetic_ratio 52 (info); eroded_fraction 0.0266 (info)
+events 2 warnings, 0 errors, 254 total
+  [warning] dt_drop t=0.9189: stable increment 5.738e-05 is below 0.5 of the initial 0.0001171
+  [warning] dt_drop t=1.053: stable increment 2.848e-05 is below 0.25 of the initial 0.0001171
+files events.jsonl 53.1 kB, fields.h5 3.5 MB, history.h5 137.7 kB, manifest.json 5.0 kB, schema.json 12.5 kB, status.json 1.2 kB, summary.json 6.2 kB
+== tube dtdel10 to the end time (--dtdel-ratio 0.1) Fri Dec 18 01:15:16 CET 2026
+rigid bodies ['Bottom_Clamped', 'Impactor_Plate_RB', 'Tube_Top_Joint_RB']; impactor master 30627, bottom master 30625
+run folder /scratch/saullogiovanip/cp_ply_dtcollapse_runs/tube_dtdel10: t = 2 ms, ALLDMD 120971 mJ, deleted 440
+run /scratch/saullogiovanip/cp_ply_dtcollapse_runs/tube_dtdel10  state FINISHED (end time reached)
+code crashproof 0.1.0.dev0 git ? | host gpu020.ethernet.delftblue pid 1657900 job 2049219
+input ctube_0000.rad (sha256 1bd88d298ecc) | units g mm ms (force N, energy mJ, stress MPa)
+model TUBE_CRASH: nodes 34999, elements 34976 (quad4 34976) | parts 3, materials 2, rigid bodies 3, contacts TYPE25
+solver CrashSolver cuda (NVIDIA A100 80GB PCIe MIG 1g.10gb) fp64 | dt0 0.0001171 (factor 0.9) | mass scaling none
+progress t 2 / 2 (100.0 %) | inc 86464 | dt 6.673e-06 | wall 509.2 s | 5.87 ms/inc | eta 0 s
+energies [mJ] ALLKE 4.459e+06 ALLIE 2.479e+05 ALLWK 1.313e-23 ALLHG 1.234e+04 ALLCT -2.139e+04 ALLDMD 1.21e+05 ALLPD 5.84e-38
+quality energy error final 0.00739 %, max 0.00743 % | HG/IE max 4.98 % | KE/IE final 1.8e+03 % | added mass 0 % | eroded 440 / 34976
+key results (peak @ t_peak | final):
+  ALLKE                  [mJ] 4.685e+06 @ 0 | 4.459e+06
+  ALLIE                  [mJ] 2.479e+05 @ 2 | 2.479e+05
+  ALLHG                  [mJ] 1.234e+04 @ 2 | 1.234e+04
+  ALLWK                  [mJ] 1.316e-23 @ 1.554 | 1.313e-23
+  ALLCT                  [mJ] -2.139e+04 @ 2 | -2.139e+04
+  ALLDMD                 [mJ] 1.21e+05 @ 2 | 1.21e+05
+  ALLPD                  [mJ] 1.563e-37 @ 1.755 | 5.84e-38
+  deleted_shells         [] 440 @ 1.999 | 440
+  impactor_u3            [mm] -23.7 @ 2 | -23.7
+  impactor_v3            [m/s] -12 @ 0 | -11.67
+  impactor_f3            [N] 3.379e+04 @ 0.2445 | 1.638e+04
+  bottom_rf3             [N] 3.966e+04 @ 0.3043 | 1.569e+04
+checks PASSED: completed PASS; finite PASS; energy_balance 7.43e-05 <= 0.05 PASS; hourglass_ratio 0.0498 <= 0.1 PASS
+       added_mass 0 <= 5 PASS; dt_drop 0.1 >= 0.01 PASS; kinetic_ratio 18 (info); eroded_fraction 0.0126 (info)
+events 3 warnings, 0 errors, 367 total
+  [warning] dt_drop t=0.2774: stable increment 5.406e-05 is below 0.5 of the initial 0.0001171
+  [warning] dt_drop t=0.2831: stable increment 2.754e-05 is below 0.25 of the initial 0.0001171
+  [warning] dt_drop t=0.2861: stable increment 1.283e-05 is below 0.125 of the initial 0.0001171
+files events.jsonl 78.6 kB, fields.h5 3.5 MB, history.h5 543.1 kB, manifest.json 5.0 kB, schema.json 12.5 kB, status.json 1.3 kB, summary.json 6.3 kB
+== done Fri Dec 18 01:29:13 CET 2026
