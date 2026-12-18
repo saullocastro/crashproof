@@ -104,8 +104,13 @@ def make(a, kind):
     replace_plies(m, a.crit, a.eta, a.strength, getattr(a, 'pthick', None), **getattr(a, 'ply_kw', {}))
     if getattr(a, 'dtdel_ratio', 0.) > 0:      # time-step deletion of the shells (off by default)
         from crashproof.explicit.shell4 import set_dt_delete
-        set_dt_delete(m, ratio=a.dtdel_ratio, blocks=[i for i, b in enumerate(m.blocks)
-                                                       if isinstance(getattr(b, 'material', None), LayeredSection)])
+        set_dt_delete(m, ratio=a.dtdel_ratio, per_element=getattr(a, 'dtdel_element', False),
+                      blocks=[i for i, b in enumerate(m.blocks)
+                              if isinstance(getattr(b, 'material', None), LayeredSection)])
+    if getattr(a, 'dt_damaged', False):        # element time step on the damaged moduli (off by default)
+        from crashproof.explicit.shell4 import set_dt_damaged
+        set_dt_damaged(m, blocks=[i for i, b in enumerate(m.blocks)
+                                  if isinstance(getattr(b, 'material', None), LayeredSection)])
     if a.v0 > 0:   # seeded random initial velocities of the shell nodes (as check_tube.make)
         rng = np.random.default_rng(0)
         nodes = np.unique(np.concatenate([np.asarray(b.conn).ravel() for b in m.blocks]))
@@ -281,6 +286,9 @@ def main(argv=None):
     ap.add_argument('--failure', default='fibre', choices=('fibre', 'fibre+matrix'), help='PlyDamage point failure')
     ap.add_argument('--dtdel-ratio', type=float, default=0., help='time-step deletion of the shells: fraction of '
                     'the smallest initial element time step (0: off)')
+    ap.add_argument('--dtdel-element', action='store_true',
+                    help='time-step deletion against the initial time step of each element (Abaqus)')
+    ap.add_argument('--dt-damaged', action='store_true', help='element time step on the damaged moduli')
     a = ap.parse_args(argv)
     torch.set_default_dtype(torch.float64)
     a.ply_kw = dict(dmax=a.dmax, failure=a.failure)
