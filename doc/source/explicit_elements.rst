@@ -209,10 +209,19 @@ deck read from OpenRadioss runs with nearly the same increment.
 on the current geometry (before the safety factor) falls below it is deleted
 at the end of the increment and no longer limits the time step. It is the
 distortion-based deletion of Abaqus/Explicit on the stable time increment
-(``*SECTION CONTROLS, DELETE DISTORTED ELEMENT``; Abaqus applies the ratio to
-each element's own initial increment, crashproof to the smallest of the
-block) and the minimum shell time step with deletion of OpenRadioss
-(``/DT/SHELL/DEL``, Radioss Reference Guide). Both manuals warn that it can
+(``*SECTION CONTROLS, DELETE DISTORTED ELEMENT``) and the minimum shell time
+step with deletion of OpenRadioss (``/DT/SHELL/DEL``, Radioss Reference
+Guide). By default the ratio applies to the smallest initial time step of
+the block; with ``per_element=True`` each element is compared with its own
+initial time step, `\Delta t_{del,e} = \max(\Delta t_{abs}, r\,\Delta
+t^0_e)`, as Abaqus does: its deletion criteria are "the ratio of the
+deletion measure over the original value of the element" (Abaqus Analysis
+User's Guide 2021, "Controlling distortion-based element deletion in
+Abaqus/Explicit"; the first data line of ``DELETE DISTORTED ELEMENT`` is the
+stable time increment ratio). ``Shell3`` and ``Shell4FI`` (torch) carry both
+variants and the time step on the damaged moduli
+(:func:`~crashproof.explicit.shell4.set_dt_damaged`, see
+:doc:`explicit_materials`). Both manuals warn that it can
 remove elements that carry load; it is meant for elements that have lost
 their stiffness, e.g. crushed composite shells (:doc:`explicit_materials`).
 

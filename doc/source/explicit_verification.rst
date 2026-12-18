@@ -135,6 +135,24 @@ Shell elements
         (``tests/test_dt_delete.py``): deleted elements, increment never below
         the threshold, histories
       - same deleted elements; u, dt, states < 1e-12 CPU
+    * - per-element time-step deletion (``set_dt_delete(per_element=True)``),
+        torch and compiled; ``Shell3`` and ``Shell4FI`` deletion
+      - plate impulse QEPH and Belytschko-Tsay, ratio between the smallest
+        and the initial element time step; a crushed element whose width
+        closes (``tests/test_dt_damaged.py``)
+      - threshold `r\Delta t^0_e` to 1e-15; same deleted elements, u, dt
+        < 1e-12 CPU; the closing elements are deleted
+    * - time step on the damaged moduli
+        (:func:`~crashproof.explicit.shell4.set_dt_damaged`), torch and
+        compiled
+      - ratio against a NumPy evaluation; single crushed elements (Shell4,
+        ShellQEPH, Shell4FI, Shell3), 3,000 increments; PlyDamage single
+        elements and laminate of ``check_plydamage.py``; element-alone
+        stable increment from the measured tangent stiffness, 5 layups, 4
+        damage states, 3 aspect ratios (``dt_damaged_eigen.py``)
+      - ratio to 1e-10; no energy growth; compiled = torch < 1e-12 (single
+        elements); option / exact limit at most 1.00 Shell4, 0.88 ShellQEPH,
+        0.87 Shell4FI
     * - PlyDamage ``failure = 'fibre+matrix'``, compiled
       - single elements mt (Hashin), mc (Puck mode C), notched laminate
         (``check_plydamage.py`` ``*_fm``): deleted at full matrix damage

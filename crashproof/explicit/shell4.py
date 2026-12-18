@@ -639,8 +639,13 @@ class Shell4:
     of the time step to `1/\sqrt{r_{min}}` for the parts of the element that keep their
     undamaged moduli (hourglass control, drilling penalty). An undamaged element keeps exactly
     its default time step. The bending stiffness is not used (as for the default time step,
-    the rotary inertia keeps the bending modes below the membrane ones). Element-alone checks
-    with the measured tangent stiffness: ``verif/crash/plydt/dt_damaged_eigen.py``.
+    the rotary inertia keeps the bending modes below the membrane ones). :class:`ShellQEPH`
+    uses `r_{min} \ge 0.5` (growth at most `\sqrt 2`): its physical hourglass stabilisation keeps
+    the undamaged section modulus, and with the full growth a crushed, flattened QEPH element
+    was unstable (2.3 to 2.7 times its exact limit). Element-alone checks with the measured
+    tangent stiffness (``verif/crash/plydt/dt_damaged_eigen.py``; five layups, intact, crushed,
+    matrix-damaged and fully damaged, three aspect ratios): the option stays at or below 1.00
+    (Shell4), 0.88 (ShellQEPH) and 0.87 (Shell4FI) of the exact stable increment of the element.
 
     **Drilling** (``drilling = s > 0``; the drill constraint of Abaqus/Explicit S4R and S4RS).
     Abaqus documents a penalty that "acts to keep the element nodal rotations in the direction

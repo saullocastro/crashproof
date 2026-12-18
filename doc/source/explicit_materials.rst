@@ -232,6 +232,24 @@ avoid it in crashproof:
   of the initial one are deleted (Abaqus ``DELETE DISTORTED ELEMENT``,
   OpenRadioss ``/DT/SHELL/DEL``).
 
+A fourth option, the element time step on the damaged moduli
+(:func:`~crashproof.explicit.shell4.set_dt_damaged`, off by default; torch and
+compiled ``Shell4``/``ShellQEPH``, torch ``Shell3``/``Shell4FI``), follows the
+Abaqus wave speed: the default time step is divided by the square root of
+`r = \lambda_{max}(\boldsymbol{G}\boldsymbol{C})/\lambda_{max}(\boldsymbol{G}
+\boldsymbol{C}_0)`, the ratio of the largest membrane eigenvalue of the
+element with the current secant (damaged) section stiffness
+`\boldsymbol{C}` to the undamaged one, bounded below by the transverse shear
+mode (not damaged by PlyDamage) and by a floor `r_{min}` (0.01; 0.5 for
+``ShellQEPH``, whose physical stabilisation keeps the undamaged modulus);
+formula and checks in the Notes of :class:`~crashproof.explicit.shell4.Shell4`.
+A single crushed element stays stable through the full softening (no energy
+growth over 3,000 increments, ``tests/test_dt_damaged.py``), and the option
+stays below the exact stable increment of the element alone
+(``verif/crash/plydt/dt_damaged_eigen.py``). Because of the ``ShellQEPH``
+floor it can enlarge the time step of the tube's crushed rows by at most
+`\sqrt 2`, so on its own it does not avoid the collapse there.
+
 On the tube to its end time (2 ms) all three run without a collapse; the
 time-step deletion with ``ratio = 0.1`` is closest to Abaqus/Explicit
 (absorbed energy 226 J against 221 J, 440 against 373 deleted shells),
