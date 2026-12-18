@@ -100,6 +100,9 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100):
                     E['ALLDMD'], ply_dis, h[0]['edis'], h[1]['edis'], h[0]['area_released'],
                     h[1]['area_released'], h[0]['area_damaged'], h[1]['area_damaged'],
                     float(wall.energy) if hasattr(wall, 'energy') else 0.])
+        if len(rec) % 50 == 0:                         # partial history (long runs)
+            np.savetxt(os.path.join(HERE, 'results', 'impact_h%g_%s_partial.csv' % (hx, device)),
+                       np.array(rec), delimiter=',')
     s.run(every=every, callback=cb)
     wall_s = time.time() - t0
     o = np.array(rec)

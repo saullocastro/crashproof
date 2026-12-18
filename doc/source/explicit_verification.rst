@@ -233,20 +233,21 @@ Constraints, walls, loads and contact
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
-      - single pair, patch and rotation tests (``tests/test_cohesive_contact.py``): tractions
-        of the law, exact gradient of forces and moments, rigid rotation, no shear in bending
-        without slip, ``G_c`` per area, time-step bounds against eigenvalues
+      - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
+        tractions of the law, exact gradient (finite differences), rigid motion, no slip in
+        bending of the bonded pair, ``G_c`` per area, time-step bounds against eigenvalues
       - 1e-12 to 2e-3
     * -
-      - DCB on two Shell4 strips, against Cohesive8 and LEFM (Williams), 0.5 and 1 mm meshes
-        (``verif/crash/cohesive_contact/strips.py``)
-      - peak 0.90 / 0.93 of LEFM (Cohesive8 0.89 / 0.90); ALLDMD within 1 % of Cohesive8;
-        dissipated energy per released area ``G_IC``
+      - DCB, ENF and SLB on two Shell4 strips (h = 3 mm, 0.5 and 1 mm meshes) against
+        Cohesive8 and LEFM (``verif/crash/cohesive_contact/strips.py``)
+      - peak / LEFM: DCB 0.90, 0.96 (Cohesive8 0.89, 0.90); ENF 0.91, 0.91; SLB 0.95, 0.97
+        (Cohesive8 0.91, 0.92). ALLDMD within 2 % (DCB, SLB) and 4 % (ENF) of Cohesive8;
+        dissipated energy per released area ``G_c`` within 2 %
     * -
       - DCB and ENF, h = 1.5 mm, against Abaqus/Explicit 2023 (S4R, surface-based cohesive
         behavior in general contact; ``compare_abaqus.py``)
-      - ALLDMD -4 % (DCB and ENF); ENF peak 0.1 %; DCB peak -28 % (Abaqus 25 % above LEFM,
-        crashproof -10 %); pre-peak force -15 % / -9.5 %
+      - ALLDMD -3 % (DCB), -16 % (ENF; Cohesive8 -14 %); ENF peak -2 %; DCB peak -28 %
+        (Abaqus 25 % above LEFM, crashproof 10 % below); pre-peak force -15 % / -7 %
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)
