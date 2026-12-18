@@ -12,7 +12,8 @@ centre with 3 m/s (9 J). Units N, mm, s, tonne.
 
 Reports: delaminated (released) and damaged areas of each interface, dissipated energies (ply
 damage and interface damage, the ALLDMD split), energy balance, impactor force and
-displacement. ``python impact_demo.py [h] [T] [device]``.
+displacement. ``python impact_demo.py [h] [T] [device] [offset]`` (results tagged with the
+offset if given).
 """
 import json
 import os
@@ -47,7 +48,7 @@ def ply_material():
                      G13=m['G13'], G23=m['G23'])
 
 
-def build(hx=1.6, T=3e-3):
+def build(hx=1.6, T=3e-3, offset=None):
     n = int(round(LW / hx))
     xs = np.linspace(-LW / 2, LW / 2, n + 1)
     P = np.array([[x, y, 0.] for y in xs for x in xs])
@@ -66,8 +67,9 @@ def build(hx=1.6, T=3e-3):
         layers.append(c)
         blocks.append(Shell4(c, t[k], sec, N=sec.N, drilling=1.))
     law = BilinearTractionSeparation(**COH)
+    kw = {} if offset is None else dict(offset=offset)
     itfs = [CohesiveContact(layers[k + 1], layers[k], law, t_main=t[k], t_sec=t[k + 1],
-                            name='interface %d' % k) for k in range(2)]
+                            name='interface %d' % k, **kw) for k in range(2)]
     blocks += itfs
     # wall node: impactor centre, just above the top layer
     ztop = z[2] + 0.5 * t[2]
@@ -85,9 +87,10 @@ def build(hx=1.6, T=3e-3):
     return m, itfs, wall, wn, npl
 
 
-def run(hx=1.6, T=3e-3, device='cpu', every=100):
+def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None):
     torch.set_default_dtype(torch.float64)
-    m, itfs, wall, wn, npl = build(hx, T)
+    m, itfs, wall, wn, npl = build(hx, T, offset)
+    sfx = '' if offset is None else '_' + offset
     t0 = time.time()
     s = CrashSolver(m, device=device)
     rec = []
@@ -101,12 +104,12 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100):
                     h[1]['area_released'], h[0]['area_damaged'], h[1]['area_damaged'],
                     float(wall.energy) if hasattr(wall, 'energy') else 0.])
         if len(rec) % 50 == 0:                         # partial history (long runs)
-            np.savetxt(os.path.join(HERE, 'results', 'impact_h%g_%s_partial.csv' % (hx, device)),
+            np.savetxt(os.path.join(HERE, 'results', 'impact_h%g_%s%s_partial.csv' % (hx, device, sfx)),
                        np.array(rec), delimiter=',')
     s.run(every=every, callback=cb)
     wall_s = time.time() - t0
     o = np.array(rec)
-    tag = 'impact_h%g_%s' % (hx, device)
+    tag = 'impact_h%g_%s%s' % (hx, device, sfx)
     out = os.path.join(HERE, 'results')
     os.makedirs(out, exist_ok=True)
     np.savetxt(os.path.join(out, tag + '.csv'), o, delimiter=',',
@@ -140,4 +143,5 @@ if __name__ == '__main__':
     hx = float(sys.argv[1]) if len(sys.argv) > 1 else 1.6
     T = float(sys.argv[2]) if len(sys.argv) > 2 else 3e-3
     dev = sys.argv[3] if len(sys.argv) > 3 else 'cpu'
-    run(hx, T, dev)
+    off = sys.argv[4] if len(sys.argv) > 4 else None
+    run(hx, T, dev, offset=off)

@@ -57,13 +57,13 @@ def smooth(D, P, w=0.25, n=3000):
     return g[h:n - h], pf[h:n - h]
 
 
-def compare(run, dx=DX):
+def compare(run, dx=DX, kind='cc'):
     out = {}
     curves = {}
     for case in ('dcb', 'enf'):
         Da, Pa, E = abaqus(run, case, case + ABQ, dx)
         Ea = Da.copy()
-        Dc, Pc, o = crashproof(case, dx)
+        Dc, Pc, o = crashproof(case, dx, kind)
         try:
             D8, P8, o8 = crashproof(case, dx, 'coh8')
         except OSError:
@@ -94,7 +94,8 @@ def compare(run, dx=DX):
             r.update(Pmax_coh8=float(P8[k8]), ALLDMD_coh8=float(o8[-1, 6]))
         out[case] = r
         curves[case] = (Da, Pa, Dc, Pc, D8, P8 if D8 is not None else None)
-    fn = os.path.join(HERE, 'results', 'abaqus_compare.json')
+    sfx = '' if kind == 'cc' else '_' + kind
+    fn = os.path.join(HERE, 'results', 'abaqus_compare%s.json' % sfx)
     with open(fn, 'w') as f:
         json.dump(out, f, indent=1)
     print(json.dumps(out, indent=1))
@@ -106,7 +107,7 @@ def compare(run, dx=DX):
         for a, case in zip(ax, ('dcb', 'enf')):
             Da, Pa, Dc, Pc, D8, P8 = curves[case]
             a.plot(Da, Pa, label='Abaqus/Explicit S4R, cohesive surfaces (0.25 mm moving average)')
-            a.plot(Dc, Pc, '--', label='crashproof CohesiveContact')
+            a.plot(Dc, Pc, '--', label='crashproof CohesiveContact (%s)' % kind)
             if D8 is not None:
                 a.plot(D8, P8, ':', label='crashproof Cohesive8')
             a.set_xlabel('opening / deflection, mm')
@@ -114,11 +115,12 @@ def compare(run, dx=DX):
             a.set_title(case.upper())
         ax[0].legend(fontsize=8)
         fig.tight_layout()
-        fig.savefig(os.path.join(HERE, 'results', 'abaqus_compare.png'), dpi=120)
+        fig.savefig(os.path.join(HERE, 'results', 'abaqus_compare%s.png' % sfx), dpi=120)
     except ImportError:
         pass
     return out
 
 
 if __name__ == '__main__':
-    compare(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else DX)
+    compare(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else DX,
+            sys.argv[3] if len(sys.argv) > 3 else 'cc')
