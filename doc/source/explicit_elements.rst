@@ -199,6 +199,20 @@ The element time steps follow those of the corresponding OpenRadioss
 elements, checked against its runs for the shells and the hexahedron, so a
 deck read from OpenRadioss runs with nearly the same increment.
 
+**Time-step deletion of the four-node shells** (off by default).
+:func:`~crashproof.explicit.shell4.set_dt_delete` gives the ``Shell4`` and
+``ShellQEPH`` blocks (torch and compiled) a threshold `\Delta t_{del} =
+\max(\Delta t_{abs}, r \min_e \Delta t^0_e)`: a live element whose time step
+on the current geometry (before the safety factor) falls below it is deleted
+at the end of the increment and no longer limits the time step. It is the
+distortion-based deletion of Abaqus/Explicit on the stable time increment
+(``*SECTION CONTROLS, DELETE DISTORTED ELEMENT``; Abaqus applies the ratio to
+each element's own initial increment, crashproof to the smallest of the
+block) and the minimum shell time step with deletion of OpenRadioss
+(``/DT/SHELL/DEL``, Radioss Reference Guide). Both manuals warn that it can
+remove elements that carry load; it is meant for elements that have lost
+their stiffness, e.g. crushed composite shells (:doc:`explicit_materials`).
+
 
 References
 ----------

@@ -139,3 +139,20 @@ def test_ply_parameters_layout():
     assert p[0] == 2 and p[1] == 27 and p[27] == 0.9
     assert p[38:41] == [1, 1, 1]
     assert p[58:62] == [12., 10., 0.6, 1.2] and p[62:66] == [1e-6, 0., 2e-6, 0.]
+
+
+@pytest.mark.parametrize('name, k', [('mt/hashin_fm', 2), ('mc/puck_fm', 3)])
+def test_matrix_failure_option(name, k):
+    # failure = 'fibre+matrix': full matrix damage fails the point; the single element is
+    # deleted (immediate erosion), torch and compiled equal; the default keeps it (test_matrix_modes)
+    sm = _check(name)
+    assert sm['dvmax'][k] == 1.
+    assert sm['deleted'] == '1/1'
+
+
+def test_matrix_failure_option_argument():
+    with pytest.raises(ValueError):
+        PlyDamage(1e5, 8e3, 0.3, 4.5e3, 1.5e-9, HashinCriterion(2000., 1200., 50., 200., 80.), (1., 1., 1., 1.),
+                  failure='matrix')
+    assert PlyDamage(1e5, 8e3, 0.3, 4.5e3, 1.5e-9, HashinCriterion(2000., 1200., 50., 200., 80.),
+                     (1., 1., 1., 1.)).failure == 'fibre'

@@ -119,6 +119,7 @@ struct PlyMat {
     int crit, tshear, visc;
     double XT, XC, YT, YC, SL, alpha, ST2, kmc, ppt, ppc, pppc, RppA, tau21c, kA, cC, c2, alft;
     double Gc[4], eta[4];
+    int failm;   // PlyDamage failure = 'fibre+matrix'
 };
 
 
@@ -160,6 +161,7 @@ struct ShellParams {
     double lay_thr;
     int grp[MAXN];
     PlyMat ply[MAXPLY];
+    double dtdel;   // time-step deletion threshold (Shell4.dt_delete_threshold; 0: off)
 };
 
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
@@ -572,6 +574,7 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
     pd_select(M, dv, t1, t2, df, dm, ds);
     pd_stress(M, e, df, dm, ds, s);
     bool failed = (sv[23] > 0.5) || (tmax(dv[0], dv[1]) >= M.dmax);
+    if (M.failm) failed = failed || (tmax(dv[2], dv[3]) >= M.dmax);   // failure = 'fibre+matrix'
     dener = (0.5 * (so[0] + s[0]) * d[0] + 0.5 * (so[1] + s[1]) * d[1] + 0.5 * (so[2] + s[2]) * d[2])
             - 0.5 * ((s[0] * e[0] + s[1] * e[1] + s[2] * e[2]) - (so[0] * e_old[0] + so[1] * e_old[1] + so[2] * e_old[2]));
     if (M.crit == 1 && (newm[2] || newm[3])) { th = thn; md = mdn; }
@@ -1027,6 +1030,17 @@ FEX_HD inline double qeph_charlen(const QGeom& g) {
     double s = sqrt(2. * f1 * f2 * (1.25 + hs) * ll);
     s = s < 1e-10 ? 1e-10 : s;
     return g.A / s;
+}
+
+// del_small_dt: time-step deletion at the end of the forces (Shell4._delete_small_dt): a live
+// element whose time step dte on the geometry of the increment is below P.dtdel is deleted
+// (off 0, inactive) and no longer limits the time step.
+FEX_HD inline void del_small_dt(const ShellParams& P, const ShellArrays& S, int e, bool act, double& dte) {
+    if (act && dte < P.dtdel) {
+        S.off[e] = 0.;
+        S.active[e] = false;
+        dte = INFINITY;
+    }
 }
 
 FEX_HD inline double qeph_dt_of(const ShellParams& P, const QGeom& g) {
@@ -1582,7 +1596,9 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     for (int a = 0; a < 4; a++)
         for (int i = 0; i < 3; i++) { f3[a][i] = fl[a][i]; m3[a][i] = fl[a][3 + i]; }
     store_forces(S, e, g.R, f3, m3);
-    S.dte[e] = act ? qeph_dt_of(P, g) : INFINITY;
+    double dte = act ? qeph_dt_of(P, g) : INFINITY;
+    del_small_dt(P, S, e, act, dte);
+    S.dte[e] = dte;
 }
 
 // qeph_dt: time step of element e on the current geometry (ShellQEPH.stable_dt_current).
@@ -1765,7 +1781,9 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
         ml[a][0] = mx[a] * fa; ml[a][1] = my[a] * fa; ml[a][2] = mz[a] * fa;
     }
     store_forces(S, e, R, fl, ml);
-    S.dte[e] = act ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+    double dte = act ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+    del_small_dt(P, S, e, act, dte);
+    S.dte[e] = dte;
 }
 
 // bt_dt: time step of element e on the current geometry (Shell4.stable_dt_current).

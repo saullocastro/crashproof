@@ -23,10 +23,53 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 
-__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress']
+__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete']
 
 
 # ---------------------------------------------------------------------------------------------
+def set_dt_delete(model, dt=0., ratio=0., blocks=None):
+    r"""Switch on the time-step deletion of the four-node shell blocks (off by default)
+
+    Parameters
+    ----------
+    model : Model
+        Its :class:`Shell4` / :class:`ShellQEPH` blocks (also the compiled ones) get the
+        attributes; call before the solver is created (the threshold is fixed in ``setup``).
+    dt : float, optional
+        Absolute threshold, model time units, before the safety factor (``dt_delete``).
+    ratio : float, optional
+        Threshold as a fraction of the smallest initial element time step of each block
+        (``dt_delete_ratio``).
+    blocks : sequence of int, optional
+        Indices of the blocks; default all four-node shell blocks.
+
+    Returns
+    -------
+    list of int
+        Indices of the blocks changed.
+
+    Notes
+    -----
+    A live element whose time step on the current geometry falls below
+    `\max(dt,\ ratio\,\min_e \Delta t_e^0)` is deleted; see the Notes of :class:`Shell4`
+    (time-step deletion). Other element types are not changed (a ``ValueError`` if one is
+    named in ``blocks``).
+    """
+    if dt < 0 or ratio < 0 or ratio >= 1:
+        raise ValueError('dt >= 0 and 0 <= ratio < 1')
+    idx = range(len(model.blocks)) if blocks is None else blocks
+    out = []
+    for i in idx:
+        b = model.blocks[i]
+        if not isinstance(b, Shell4):
+            if blocks is not None:
+                raise ValueError('block %d (%s) has no time-step deletion' % (i, type(b).__name__))
+            continue
+        b.dt_delete, b.dt_delete_ratio = float(dt), float(ratio)
+        out.append(i)
+    return out
+
+
 def thickness_rule(N):
     r"""Positions and weights of the points through the thickness
 
@@ -340,6 +383,21 @@ class Shell4:
     zero and the element is deleted, the removal of Abaqus/Explicit
     (:class:`~crashproof.explicit.ply_damage.PlyDamage`).
 
+    **Time-step deletion** (off by default; :func:`set_dt_delete`). With a threshold
+    `\Delta t_{del} = \max(\Delta t_{abs},\ r\,\min_e \Delta t_e^0) > 0` (attributes
+    ``dt_delete`` `= \Delta t_{abs}` and ``dt_delete_ratio`` `= r`, `\Delta t_e^0` the element
+    time steps on the initial geometry, before the safety factor), a live element whose time
+    step on the geometry of the increment (:meth:`stable_dt_of`, evaluated at the end of
+    :meth:`forces`) is below `\Delta t_{del}` is deleted at once (``off`` 0, ``active`` False):
+    its forces of that increment are kept, it contributes no forces from the next increment on
+    and no longer limits the time step. This is the distortion-based deletion of
+    Abaqus/Explicit on the stable time increment (``*SECTION CONTROLS, DELETE DISTORTED
+    ELEMENT``, "Controlling distortion-based element deletion in Abaqus/Explicit", Abaqus
+    Analysis User's Guide, Section controls; Abaqus applies its ratio to each element's own
+    initial increment, here to the smallest of the block) and of the minimum shell time step of
+    OpenRadioss with element deletion (``/DT/SHELL/DEL``, Radioss Reference Guide). Its internal
+    energy stays in ``eint`` (the energy balance is unchanged); its mass stays on the nodes.
+
     **Drilling** (``drilling = s > 0``; the drill constraint of Abaqus/Explicit S4R and S4RS).
     Abaqus documents a penalty that "acts to keep the element nodal rotations in the direction
     of the shell normal consistent with the average in-plane rotation of the element", with a
@@ -437,6 +495,11 @@ class Shell4:
             raise ValueError('drilling must be >= 0')
 
     # -----------------------------------------------------------------------------------------
+    #: time-step deletion (see Notes): absolute threshold, model time units (0: off)
+    dt_delete = 0.
+    #: time-step deletion: fraction of the smallest initial element time step (0: off)
+    dt_delete_ratio = 0.
+
     def setup(self, solver):
         r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
         dev, dt = solver.dev, solver.dtype
@@ -473,6 +536,7 @@ class Shell4:
         R0, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
         self.A0 = A0
         self._xl0, self._yl0 = xl0, yl0
+        self._dt_del = self.dt_delete_threshold()
         if hasattr(self.material, 'bind'):
             # ply axes fixed in the corotational frame of the initial geometry
             self.material.bind(R0)
@@ -611,6 +675,20 @@ class Shell4:
         r"""Element time steps `L_c / c` of the nodal positions ``xe`` (ne, 4, 3)"""
         return self.char_length(xe) / self.wave_speed
 
+    def dt_delete_threshold(self):
+        r"""Time-step deletion threshold `\Delta t_{del}` of the block (0: off); see the Notes"""
+        d = float(self.dt_delete)
+        if self.dt_delete_ratio > 0:
+            d = max(d, float(self.dt_delete_ratio) * float(self.stable_dt().min()))
+        return d
+
+    def _delete_small_dt(self, xe):
+        r"""Time-step deletion at the end of :meth:`forces` (positions ``xe`` of the increment)"""
+        if self._dt_del > 0:
+            kill = self.active & (self.stable_dt_of(xe) < self._dt_del)
+            self.off = torch.where(kill, torch.zeros_like(self.off), self.off)
+            self.active = self.active & ~kill
+
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
         r"""Internal forces and moments at the end of the increment
@@ -704,6 +782,7 @@ class Shell4:
         mg = torch.einsum('eji,eaj->eai', R, ml)
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        self._delete_small_dt(xe)
 
     def drilling_stiffness(self, A):
         r"""Drilling penalty `k` of each node (moment per radian about the element normal) for
@@ -1557,6 +1636,7 @@ class ShellQEPH(Shell4):
         mg = torch.einsum('eji,eaj->eai', R, fl[..., 3:6])
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        self._delete_small_dt(xe)
 
     def _hourglass_qeph(self, g, q, dt, Nn, Mn, rz=None):
         r"""Update of the hourglass stresses and the generalised hourglass forces (ne, 6)

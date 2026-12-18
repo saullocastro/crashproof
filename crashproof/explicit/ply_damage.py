@@ -455,6 +455,10 @@ class PlyDamage(OrthotropicPlaneStress):
     erosion : {'immediate', 'progressive'}, optional
         Element removal when all its points have failed: at once (``'immediate'``, default, as
         Abaqus/Explicit) or by the progressive removal of the shells (OpenRadioss).
+    failure : {'fibre', 'fibre+matrix'}, optional
+        Point failure: when a regularised fibre damage reaches ``dmax`` (``'fibre'``, default,
+        Abaqus/Explicit), or also when a regularised matrix damage `d^v_{mt}`, `d^v_{mc}` reaches
+        ``dmax`` (``'fibre+matrix'``); see Notes.
     G13, G23, nu13, nu23 : float, optional
         As :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`.
 
@@ -539,7 +543,22 @@ class PlyDamage(OrthotropicPlaneStress):
     :class:`~crashproof.explicit.composite.LayeredSection` (all points) the element is deleted
     when all its points through the thickness have failed (Abaqus: "all through-the-thickness
     section points at any one integration location"), at once with ``erosion =
-    'immediate'``. Points with full matrix damage only do not fail.
+    'immediate'``. Points with full matrix damage only do not fail (default ``failure =
+    'fibre'``).
+
+    *Matrix failure option* (``failure = 'fibre+matrix'``, off by default). With ``dmax = 1`` a
+    point whose matrix damage is complete has `d_m = d_s = 1` and keeps only the stiffness
+    `E_1` along the fibres (`\boldsymbol{C}_d` above); a laminate whose plies are all in
+    this state or failed has an in-plane stiffness with a zero eigenvalue, e.g. a
+    [0/45/-45/90]s shell under axial compression with the 0 and ±45 plies failed in fibre
+    compression and the 90 plies (hoop fibres, unloaded) at `d_{mc} = 1`: such a live element
+    offers no resistance to being flattened and its time step (on the undamaged wave speed
+    of the shells) goes to zero (``verif/crash/plydt``). With ``'fibre+matrix'`` a point also
+    fails when `\max(d^v_{mt}, d^v_{mc}) \ge d_{max}`, so that the section rule deletes such
+    elements. Abaqus/Standard fails a point "once all failure modes reach" `d_{max}`;
+    Abaqus/Explicit only on the fibre modes (Abaqus Analysis User's Guide, "Damage evolution
+    and element removal for fiber-reinforced composites"); this option is neither, a
+    crash-modelling choice.
 
     *Dissipated energy* (``dener``, the ``edis`` of the shells and the ``ALLDMD`` of the solver):
     the trapezoidal stress work of the increment minus the change of the elastic energy
@@ -577,7 +596,7 @@ class PlyDamage(OrthotropicPlaneStress):
 
     def __init__(self, E1, E2, nu12, G12, rho, criterion, Gc, eta=0., dmax=1., lc=None,
                  shear='engineering', erosion='immediate', G13=None, G23=None, nu13=None,
-                 nu23=None):
+                 nu23=None, failure='fibre'):
         super().__init__(E1, E2, nu12, G12, rho, G13=G13, G23=G23, nu13=nu13, nu23=nu23)
         self.criterion = criterion
         Gc = [float(g) for g in Gc]
@@ -598,13 +617,17 @@ class PlyDamage(OrthotropicPlaneStress):
         if erosion not in ('immediate', 'progressive'):
             raise ValueError("erosion must be 'immediate' or 'progressive'")
         self.erosion = erosion
+        if failure not in ('fibre', 'fibre+matrix'):
+            raise ValueError("failure must be 'fibre' or 'fibre+matrix'")
+        self.failure = failure
 
     def sv0(self, n=None):
         r"""Initial state variables (27,) or (n, 27): zeros"""
         return _sv0([0.] * self.nsv, n)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: fibre damage at ``dmax``"""
+        r"""Failed points (n,) bool: fibre damage at ``dmax`` (also matrix damage with
+        ``failure = 'fibre+matrix'``)"""
         return sv[:, SV['failed']] > 0.5
 
     # -----------------------------------------------------------------------------------------
@@ -704,6 +727,8 @@ class PlyDamage(OrthotropicPlaneStress):
         t1, t2, _ = self.signs(e, dv)
         sig = self.stress(e, *self._select(dv, t1, t2))
         failed = (sv[:, SV['failed']] > 0.5) | (torch.maximum(dv[:, 0], dv[:, 1]) >= self.dmax)
+        if self.failure == 'fibre+matrix':
+            failed = failed | (torch.maximum(dv[:, 2], dv[:, 3]) >= self.dmax)
         dener = (0.5 * (sig_old + sig) * deps).sum(1) - 0.5 * ((sig * e).sum(1) - (sig_old * e_old).sum(1))
         theta, mode = sv[:, SV['theta']], sv[:, SV['iff_mode']]
         if extra is not None:

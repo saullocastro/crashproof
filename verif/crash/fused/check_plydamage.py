@@ -196,6 +196,10 @@ CASES['mt/hashin_gcinf'] = ('mt', dict(Gc=(12., 10., float('inf'), 1.2)))   # mo
 CASES['lam/hashin'] = ('lam', dict())
 CASES['lam/puck'] = ('lam', dict(crit='puck'))
 CASES['lam/hashin_mixed_visc'] = ('lam', dict(mixed=True, eta=1e-7))
+# point failure also at full matrix damage (PlyDamage failure = 'fibre+matrix', verif/crash/plydt)
+CASES['mt/hashin_fm'] = ('mt', dict(failure='fibre+matrix'))
+CASES['mc/puck_fm'] = ('mc', dict(crit='puck', failure='fibre+matrix'))
+CASES['lam/hashin_fm'] = ('lam', dict(failure='fibre+matrix'))
 
 
 def run_onestep(case, every, device='cpu', n=None, **kw):

@@ -56,7 +56,7 @@ the other materials. PlyDamage plies receive the characteristic length `\sqrt{|A
 element and keep the 27 state variables of :data:`~crashproof.explicit.ply_damage.SV` in the
 same layout, so torch and compiled states are interchangeable; the constants of the criteria
 are evaluated in Python as in the torch expressions (:func:`_ply_damage_params`). The kernel
-parameter block (``ShellParams``, ``ShellArrays`` and two doubles) is 3,496 bytes, under the
+parameter block (``ShellParams``, ``ShellArrays`` and two doubles) is 3,536 bytes, under the
 4 KB limit of kernel arguments (a ``static_assert`` in ``csrc/fex_shell_cuda.cu``). The CUDA kernel of layered
 blocks is a separate template instance, so the register use of the other blocks is unchanged.
 
@@ -86,7 +86,7 @@ MAXN = 32          # points through the thickness of the compiled block (csrc/fe
 MAXN_RULE = 10     # thickness_rule (non-layered materials)
 MAXPLY = 4         # ply materials of a layered section
 MAXSVL = 27        # state variables per point of a layered section
-NPLYPAR = 66       # settings per ply material (layout in csrc/fex_shell_bind.h)
+NPLYPAR = 67       # settings per ply material (layout in csrc/fex_shell_bind.h)
 _EXT = {}
 
 
@@ -249,6 +249,7 @@ class _FusedShellMixin:
         zhu = bool(getattr(self, 'zhu', False))
         p += [(2 if self.drill_coupling == 'radioss' else 1) if zhu else 0, getattr(self, 'kdrill', 0.) if zhu else 0.]
         p += _layered_params(m) if lay else [0.] * (8 + MAXN + MAXPLY * NPLYPAR)
+        p += [self._dt_del]        # time-step deletion threshold (Shell4.dt_delete_threshold)
         return [float(x) for x in p]
 
     def forces(self, s, dt):
@@ -306,12 +307,13 @@ def _ply_params(m):
     else:
         p += [0.] * 14 + [m.dmax if kind == 2 else 0.] + [0.] * 10
     p += _ply_damage_params(m) if kind == 2 else [0.] * 28
+    p += [1 if kind == 2 and m.failure == 'fibre+matrix' else 0]
     assert len(p) == NPLYPAR
     return p
 
 
 def _ply_damage_params(m):
-    r"""Settings of a :class:`PlyDamage` ply (entries 38-65 of a ply material, layout in
+    r"""Settings of a :class:`PlyDamage` ply (entries 38-65 of a ply material; 66 is the failure rule, layout in
     ``csrc/fex_shell_bind.h``); the constants are the Python floats of the torch expressions
     (:meth:`HashinCriterion.exposure`, :meth:`PuckCriterion.iff_closed`), so both evaluate the
     same numbers"""

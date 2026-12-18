@@ -197,9 +197,50 @@ composites (Lapczyk and Hurtado, 2007; Matzenmiller, Lubliner and Taylor,
   (``LayeredSection`` default rule), at once as in Abaqus/Explicit
   (``erosion = 'immediate'``; the shells otherwise use the progressive
   removal of OpenRadioss); points with full matrix damage only stay;
+* optional (``failure = 'fibre+matrix'``, off by default): a point also
+  fails when a matrix damage variable reaches ``dmax``, see *Crushed
+  composite shells and the time step* below;
 * the dissipated energy is the material dissipation ``edis`` of the shells
   and the solver energy ``ALLDMD`` (the sum of ``edis`` over the blocks; it is
   part of ``ALLIE``, so the balance ``ALLWK = ALLIE + ALLKE`` is unchanged).
+
+**Crushed composite shells and the time step.** With the defaults
+(``dmax = 1``, point failure on the fibre modes only) a live shell can lose
+all in-plane stiffness in one direction: in the [0/45/-45/90]s composite
+crash tube (``verif/crash/plydt``) a circumferential row of shells has its 0
+and ±45 plies failed in fibre compression while the 90 plies (hoop fibres,
+not loaded) only reach `d_{mc} = 1`. The element is not deleted (2 of 8
+points stay), its laminate stiffness has a zero eigenvalue, and the row is
+flattened axially to 1 % of its length (area 0.8 %). The time step of the
+shells uses the undamaged wave speed and the current geometry, so it falls
+by a factor 100 (1.2e-4 to 1e-6 ms) until the row is pushed apart again.
+Abaqus/Explicit does not show this: its element time estimate uses the
+current dilatational wave speed from the effective moduli of the constitutive
+response, integrated through the shell section (Abaqus Analysis User's Guide,
+"Explicit dynamic analysis", Dilatational wave speed), so an element without
+stiffness does not limit the increment. Three options, all off by default,
+avoid it in crashproof:
+
+* ``dmax < 1`` (e.g. 0.99, Abaqus ``*SECTION CONTROLS, MAX DEGRADATION``):
+  the residual stiffness keeps the row from being flattened; points fail at
+  ``dmax``;
+* ``failure = 'fibre+matrix'`` on the plies: the matrix-failed hoop plies
+  fail, the element is deleted by the section rule;
+* time-step deletion of the shells
+  (:func:`~crashproof.explicit.shell4.set_dt_delete`, see
+  :doc:`explicit_elements`): elements whose time step falls below a fraction
+  of the initial one are deleted (Abaqus ``DELETE DISTORTED ELEMENT``,
+  OpenRadioss ``/DT/SHELL/DEL``).
+
+On the tube to its end time (2 ms) all three run without a collapse; the
+time-step deletion with ``ratio = 0.1`` is closest to Abaqus/Explicit
+(absorbed energy 226 J against 221 J, 440 against 373 deleted shells),
+``dmax = 0.99`` absorbs 19 % more (106 deleted) and ``'fibre+matrix'`` half
+(931 deleted).
+
+The deletion rule of Abaqus/Explicit for shells (deleted when at most one
+section point is active, ``SHELL DELETION NUMBER = 1``; ``p_thick_fail =
+-0.875`` for 8 plies) does not help here (6 of 8 points failed).
 
 The initiation criteria are
 
