@@ -15,7 +15,7 @@ namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
 constexpr int NPLYPAR = 67;
-constexpr int NPARAM = 49 + 4 * MAXN + MAXPLY * NPLYPAR;
+constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR;
 constexpr int NELEM_T = 26;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
@@ -33,7 +33,8 @@ constexpr int NELEM_T = 26;
 //     PlyDamage: 38 crit 39 tshear 40 visc 41 XT 42 XC 43 YT 44 YC 45 SL 46 alpha 47 ST2
 //     48 kmc 49 ppt 50 ppc 51 pppc 52 RppA 53 tau21c 54 kA 55 cC 56 c2 57 alft 58-61 Gc
 //     (ft, fc, mt, mc) 62-65 eta 66 failm (failure = 'fibre+matrix')
-//   last (NPARAM - 1): dtdel, the time-step deletion threshold (0: off)
+//   last four (NPARAM - 4 .. NPARAM - 1): dtdel, the time-step deletion threshold (0: off);
+//   dtdam (1: time step on the damaged moduli); dtfloor; dtrel (per-element deletion ratio)
 inline ShellParams make_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
@@ -77,7 +78,10 @@ inline ShellParams make_params(const std::vector<double>& p) {
         Y.failm = (int)q[66];
         TORCH_CHECK(Y.nsv <= MAXSVL, "fex_shell: too many ply state variables");
     }
-    P.dtdel = p[NPARAM - 1];
+    P.dtdel = p[NPARAM - 4];
+    P.dtdam = (int)p[NPARAM - 3];
+    P.dtfloor = p[NPARAM - 2];
+    P.dtrel = p[NPARAM - 1];
     TORCH_CHECK(P.N >= 1 && P.N <= MAXN, "fex_shell: N out of range");
     if (P.m.type == 2) {
         TORCH_CHECK(P.nply >= 1 && P.nply <= MAXPLY, "fex_shell: number of ply materials");

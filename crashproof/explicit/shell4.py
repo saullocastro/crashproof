@@ -27,21 +27,48 @@ __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPl
 
 
 # ---------------------------------------------------------------------------------------------
-def set_dt_delete(model, dt=0., ratio=0., blocks=None):
-    r"""Switch on the time-step deletion of the four-node shell blocks (off by default)
+def _blocks_of(model, blocks, ok, what):
+    r"""Indices of the blocks of ``model`` (all or ``blocks``) for which ``ok(block)``; a named
+    block that fails ``ok`` raises ``ValueError`` (``what``: the option)"""
+    idx = range(len(model.blocks)) if blocks is None else blocks
+    out = []
+    for i in idx:
+        b = model.blocks[i]
+        if not ok(b):
+            if blocks is not None:
+                raise ValueError('block %d (%s) has no %s' % (i, type(b).__name__, what))
+            continue
+        out.append(i)
+    return out
+
+
+def _dt_shell_types():
+    from .shell3 import Shell3
+    from .shell4fi import Shell4FI
+    return (Shell4, Shell3, Shell4FI)
+
+
+def set_dt_delete(model, dt=0., ratio=0., blocks=None, per_element=False):
+    r"""Switch on the time-step deletion of the shell blocks (off by default)
 
     Parameters
     ----------
     model : Model
-        Its :class:`Shell4` / :class:`ShellQEPH` blocks (also the compiled ones) get the
-        attributes; call before the solver is created (the threshold is fixed in ``setup``).
+        Its :class:`Shell4` / :class:`ShellQEPH` blocks (also the compiled ones),
+        :class:`~crashproof.explicit.shell3.Shell3` and
+        :class:`~crashproof.explicit.shell4fi.Shell4FI` blocks get the attributes; call before
+        the solver is created (the thresholds are fixed in ``setup``).
     dt : float, optional
         Absolute threshold, model time units, before the safety factor (``dt_delete``).
     ratio : float, optional
-        Threshold as a fraction of the smallest initial element time step of each block
-        (``dt_delete_ratio``).
+        Threshold as a fraction of the initial element time step (``dt_delete_ratio``): of the
+        smallest one of each block by default, of each element's own with ``per_element``.
     blocks : sequence of int, optional
-        Indices of the blocks; default all four-node shell blocks.
+        Indices of the blocks; default all shell blocks of the types above.
+    per_element : bool, optional
+        Compare each element's time step with ``ratio`` times its own initial time step (the
+        stable time increment ratio of Abaqus/Explicit) instead of the smallest of the block
+        (``dt_delete_per_element``). Default False.
 
     Returns
     -------
@@ -51,23 +78,190 @@ def set_dt_delete(model, dt=0., ratio=0., blocks=None):
     Notes
     -----
     A live element whose time step on the current geometry falls below
-    `\max(dt,\ ratio\,\min_e \Delta t_e^0)` is deleted; see the Notes of :class:`Shell4`
-    (time-step deletion). Other element types are not changed (a ``ValueError`` if one is
-    named in ``blocks``).
+    `\max(dt,\ ratio\,\min_e \Delta t_e^0)` (block ratio) or `\max(dt,\ ratio\,\Delta
+    t_e^0)` (``per_element``) is deleted; see the Notes of :class:`Shell4` (time-step deletion).
+    Other element types are not changed (a ``ValueError`` if one is named in ``blocks``).
     """
     if dt < 0 or ratio < 0 or ratio >= 1:
         raise ValueError('dt >= 0 and 0 <= ratio < 1')
-    idx = range(len(model.blocks)) if blocks is None else blocks
-    out = []
-    for i in idx:
+    out = _blocks_of(model, blocks, lambda b: isinstance(b, _dt_shell_types()), 'time-step deletion')
+    for i in out:
         b = model.blocks[i]
-        if not isinstance(b, Shell4):
-            if blocks is not None:
-                raise ValueError('block %d (%s) has no time-step deletion' % (i, type(b).__name__))
-            continue
         b.dt_delete, b.dt_delete_ratio = float(dt), float(ratio)
-        out.append(i)
+        b.dt_delete_per_element = bool(per_element)
     return out
+
+
+def set_dt_damaged(model, on=True, floor=0.01, blocks=None):
+    r"""Time step of the shells on the current damaged moduli (off by default)
+
+    Parameters
+    ----------
+    model : Model
+        Its shell blocks (:class:`Shell4`, :class:`ShellQEPH`, also compiled,
+        :class:`~crashproof.explicit.shell3.Shell3`,
+        :class:`~crashproof.explicit.shell4fi.Shell4FI`) with a layered section whose plies are
+        all :class:`~crashproof.explicit.ply_damage.PlyDamage` or elastic
+        :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`; call before the solver
+        is created.
+    on : bool, optional
+        Switch on (default) or off (``dt_damaged``).
+    floor : float, optional
+        Smallest stiffness ratio `r_{min}` (``dt_damaged_floor``): the time step grows at most
+        by `1/\sqrt{r_{min}}` (default 0.01: 10 times).
+    blocks : sequence of int, optional
+        Indices of the blocks; default all the blocks above.
+
+    Returns
+    -------
+    list of int
+        Indices of the blocks changed.
+
+    Raises
+    ------
+    ValueError
+        If a named block is of another type or has another material, or ``floor`` is not in
+        (0, 1].
+
+    Notes
+    -----
+    See the Notes of :class:`Shell4` (time step on the damaged moduli).
+    """
+    if not 0. < floor <= 1.:
+        raise ValueError('floor must be in (0, 1]')
+    out = _blocks_of(model, blocks, lambda b: isinstance(b, _dt_shell_types()) and _dmg_section_ok(b.material),
+                     'layered section of PlyDamage / OrthotropicPlaneStress plies (time step on the damaged moduli)')
+    for i in out:
+        b = model.blocks[i]
+        b.dt_damaged, b.dt_damaged_floor = bool(on), float(floor)
+    return out
+
+
+def _dmg_section_ok(sec):
+    r"""True for a layered section whose plies are all PlyDamage or elastic orthotropic"""
+    from .composite import LayeredSection, OrthotropicPlaneStress
+    from .ply_damage import PlyDamage
+    return isinstance(sec, LayeredSection) and all(type(m) in (PlyDamage, OrthotropicPlaneStress)
+                                                   for m, _ in sec._groups)
+
+
+def _ply_q(m, sv):
+    r"""In-plane stiffness `Q_{11}, Q_{12}, Q_{22}, Q_{66}` (n, 4) of points of the ply material
+    ``m`` in the ply axes, with the damage and signs of the states ``sv`` (n, nsv) and undamaged
+    (PlyDamage, as :meth:`PlyDamage.stress`); the elastic orthotropic ply gives its ``Q`` twice"""
+    from .ply_damage import SV, PlyDamage
+    n = sv.shape[0]
+    if isinstance(m, PlyDamage):
+        e, dv = sv[:, SV['eps']], sv[:, SV['dv']]
+        t1, t2, _ = m.signs(e, dv)
+        out = []
+        for df, dm, ds in (m._select(dv, t1, t2), (torch.zeros_like(e[:, 0]),) * 3):
+            D = 1. - (1. - df) * (1. - dm) * m.nu12 * m.nu21
+            out.append(torch.stack(((1. - df) * m.E1 / D, (1. - df) * (1. - dm) * m.nu21 * m.E1 / D,
+                                    (1. - dm) * m.E2 / D, (1. - ds) * m.G12), 1))
+        return out
+    Q = m.Q
+    q = torch.tensor([Q[0, 0], Q[0, 1], Q[1, 1], Q[2, 2]], dtype=sv.dtype, device=sv.device).expand(n, 4)
+    return q, q
+
+
+def _section_stiffness(sec, sv, c, s, wN):
+    r"""Damaged and undamaged membrane stiffness (ne, 3, 3) of a layered section in the element
+    axes, `\sum_k w_k T_k^T Q_k T_k` over the points (states ``sv`` (ne, N, nsv), ply-angle
+    cosines and sines ``c``, ``s`` (ne, N), weights ``wN`` (N,))"""
+    ne, N = sv.shape[0], sv.shape[1]
+    q = torch.zeros(ne, N, 4, dtype=sv.dtype, device=sv.device)
+    q0 = torch.zeros_like(q)
+    for m, slots in sec._groups:
+        sl = torch.as_tensor(slots, device=sv.device)
+        a, b = _ply_q(m, sv[:, sl].reshape(ne * len(slots), -1))
+        q[:, sl], q0[:, sl] = a.reshape(ne, len(slots), 4), b.reshape(ne, len(slots), 4)
+    cc, ss, cs = c * c, s * s, c * s
+    z = torch.zeros_like(c)
+    T = torch.stack((torch.stack((cc, ss, cs), -1), torch.stack((ss, cc, -cs), -1),
+                     torch.stack((-2. * cs, 2. * cs, cc - ss), -1)), -2)          # (ne, N, 3, 3)
+    out = []
+    for x in (q, q0):
+        Q = torch.stack((torch.stack((x[..., 0], x[..., 1], z), -1), torch.stack((x[..., 1], x[..., 2], z), -1),
+                         torch.stack((z, z, x[..., 3]), -1)), -2)
+        out.append(torch.einsum('n,enai,enab,enbj->eij', wN, T, Q, T))
+    return out
+
+
+def _cubic_max(I1, I2, I3):
+    r"""Largest root of `\lambda^3 - I_1\lambda^2 + I_2\lambda - I_3` (three real roots),
+    trigonometric form (``cubic_max`` of ``csrc/fex_shell.h``)"""
+    a = I1 / 3.
+    p = I2 - I1 * a
+    q = -2. * a * a * a + a * I2 - I3
+    neg = p < 0.
+    ps = torch.where(neg, p, -torch.ones_like(p))
+    m = 2. * torch.sqrt(-ps / 3.)
+    x = torch.clamp(3. * q / (ps * m), -1., 1.)
+    trig = a + m * torch.cos(torch.acos(x) / 3.)
+    cb = a + torch.sign(-q) * (-q).abs() ** (1. / 3.)
+    return torch.where(neg, trig, cb)
+
+
+def _lam_gc(gxx, gyy, gxy, C):
+    r"""Largest eigenvalue (ne,) of `G C` with `G` of the centre derivatives (normalised) and the
+    section stiffness ``C`` (ne, 3, 3) (``lam_gc`` of ``csrc/fex_shell.h``)"""
+    z = torch.zeros_like(gxx)
+    G = torch.stack((torch.stack((gxx, z, gxy), -1), torch.stack((z, gyy, gxy), -1),
+                     torch.stack((gxy, gxy, gxx + gyy), -1)), -2)
+    P = G @ C
+    I1 = P[:, 0, 0] + P[:, 1, 1] + P[:, 2, 2]
+    I2 = (P[:, 0, 0] * P[:, 1, 1] - P[:, 0, 1] * P[:, 1, 0]) + (P[:, 0, 0] * P[:, 2, 2] - P[:, 0, 2] * P[:, 2, 0]) \
+        + (P[:, 1, 1] * P[:, 2, 2] - P[:, 1, 2] * P[:, 2, 1])
+    I3 = torch.linalg.det(P)
+    return _cubic_max(I1, I2, I3)
+
+
+def dmg_dt_factor(sec, sv, c, s, wN, G, Gts, kshear, rot):
+    r"""Factor of the element time step on the damaged moduli, see the Notes of :class:`Shell4`
+
+    Parameters
+    ----------
+    sec : LayeredSection
+        Section (PlyDamage or elastic orthotropic plies).
+    sv : (ne, N, nsv) tensor
+        States of the points.
+    c, s : (ne, N) tensors
+        Cosine and sine of the ply angle of each point in the element axes.
+    wN : (N,) tensor
+        Weights of the points (sum 1).
+    G : tuple of three (ne,) tensors
+        `G_{xx} = \sum_I m_I^{-1} b_{xI}^2`, `G_{yy}`, `G_{xy}` of the centre strain operator
+        of the current geometry with the nodal masses `m_I` relative to their mean.
+    Gts : (ne, 2, 2) tensor
+        Transverse shear stiffness of the section (element axes).
+    kshear : float
+        Transverse shear factor.
+    rot : (ne,) tensor
+        `m_I / I_I` of the nodes (mass over rotary inertia), for the transverse shear bound.
+
+    Returns
+    -------
+    (ne,) tensor
+        `1/\sqrt{r}`, 1 where the geometry is degenerate.
+    """
+    gxx, gyy, gxy = G
+    sg = gxx + gyy
+    ok = (sg > 0) & torch.isfinite(sg)
+    sg1 = torch.where(ok, sg, torch.ones_like(sg))
+    gxx, gyy, gxy = gxx / sg1, gyy / sg1, gxy / sg1
+    C, C0 = _section_stiffness(sec, sv, c, s, wN)
+    l0 = _lam_gc(gxx, gyy, gxy, C0)
+    ok = ok & (l0 > 0)
+    l0 = torch.where(ok, l0, torch.ones_like(l0))
+    r = _lam_gc(gxx, gyy, gxy, C) / l0
+    h = 0.5 * (Gts[:, 0, 0] - Gts[:, 1, 1])
+    gts = 0.5 * (Gts[:, 0, 0] + Gts[:, 1, 1]) + torch.sqrt(h * h + Gts[:, 0, 1] * Gts[:, 0, 1])
+    hg = 0.5 * (gxx - gyy)
+    g2 = 0.5 * (gxx + gyy) + torch.sqrt(hg * hg + gxy * gxy)
+    rts = kshear * gts * (g2 + rot / (4. * sg1)) / l0
+    r = torch.where(r >= rts, r, rts)
+    return r, ok, l0
 
 
 def thickness_rule(N):
@@ -397,6 +591,56 @@ class Shell4:
     initial increment, here to the smallest of the block) and of the minimum shell time step of
     OpenRadioss with element deletion (``/DT/SHELL/DEL``, Radioss Reference Guide). Its internal
     energy stays in ``eint`` (the energy balance is unchanged); its mass stays on the nodes.
+    With ``dt_delete_per_element`` (:func:`set_dt_delete` ``per_element=True``) the threshold of
+    element `e` is `\max(\Delta t_{abs},\ r\,\Delta t_e^0)`, its own initial time step: Abaqus
+    bases the deletion criteria on "a ratio of the deletion measure over the original value"
+    of the element (Abaqus Analysis User's Guide 2021, Section controls, "Controlling
+    distortion-based element deletion in Abaqus/Explicit", first data line of ``DELETE
+    DISTORTED ELEMENT``: stable time increment ratio).
+
+    **Time step on the damaged moduli** (off by default; :func:`set_dt_damaged`, attributes
+    ``dt_damaged`` and ``dt_damaged_floor`` `= r_{min}`; layered sections of
+    :class:`~crashproof.explicit.ply_damage.PlyDamage` and elastic orthotropic plies).
+    Abaqus/Explicit computes the element time step with the current dilatational wave speed
+    from effective moduli of the constitutive response, and for shells with a section
+    integrated during the analysis "by integrating the effective moduli at the section points
+    through the thickness" (Abaqus Analysis User's Guide 2021, "Explicit dynamic analysis",
+    Dilatational wave speed and Stability), so that a damaged element does not limit the
+    increment. Abaqus measures isotropic effective moduli from the stress and strain
+    increments; here the current secant stiffness of the plies is used, the stiffness the
+    damage model gives the next increment while the damage does not grow:
+    `\boldsymbol{Q}_k(d_f, d_m, d_s)` of :meth:`PlyDamage.stress` with the damage variables
+    selected by the current signs (as the stress update), rotated to the element axes and
+    summed over the points, `\boldsymbol{C} = \sum_k w^N_k \boldsymbol{T}_k^T \boldsymbol{Q}_k
+    \boldsymbol{T}_k`, and `\boldsymbol{C}_0` the same undamaged. The damage of a ply is
+    directional (a crushed [0/45/-45/90]s shell keeps its hoop stiffness and loses the axial
+    and shear stiffness), so a scalar modulus does not describe it: with the centre
+    derivatives `\boldsymbol{b}_x, \boldsymbol{b}_y` of the current geometry and `\boldsymbol{G}
+    = \boldsymbol{B}\boldsymbol{B}^T` of the one-point strain operator (`G_{11} = \sum_I
+    b_{xI}^2`, `G_{22} = \sum_I b_{yI}^2`, `G_{13} = G_{23} = \sum_I b_{xI} b_{yI}`, `G_{33} =
+    G_{11} + G_{22}`, `G_{12} = 0`), the largest membrane eigenvalue of the element with equal
+    nodal masses is proportional to `\lambda(\boldsymbol{C}) = \lambda_{max}(\boldsymbol{G}
+    \boldsymbol{C})` (cubic in closed form), and the time step is
+
+    .. math::
+        \Delta t_e = \frac{\Delta t_e^{def}}{\sqrt{r_e}}, \qquad
+        r_e = \min\Big(1,\ \max\Big(\frac{\lambda(\boldsymbol{C})}{\lambda(\boldsymbol{C}_0)},\
+        r_{ts},\ r_{min}\Big)\Big), \qquad
+        r_{ts} = \frac{k\, g_{ts}\,\big(\lambda_{max}(\boldsymbol{G}_2) + m/(4 I)\big)}
+        {\lambda(\boldsymbol{C}_0)}
+
+    with `\Delta t_e^{def}` the default time step of the current geometry (`L_c/c`),
+    `\boldsymbol{G}_2` the upper 2x2 block of `\boldsymbol{G}`, `g_{ts}` the largest eigenvalue
+    of the transverse shear stiffness ``Gts`` of the section, `k` the shear factor and
+    `m/I = 1/(A_0/9 + t^2/12)` of the lumped masses: `r_{ts}` bounds the transverse shear mode
+    with the nodal rotations, which PlyDamage does not damage (the Abaqus manual: "When the
+    transverse shear stiffness is defined for shell elements, the stable time increment will
+    also be based on the transverse shear behavior"); `r_{min}` (default 0.01) bounds the growth
+    of the time step to `1/\sqrt{r_{min}}` for the parts of the element that keep their
+    undamaged moduli (hourglass control, drilling penalty). An undamaged element keeps exactly
+    its default time step. The bending stiffness is not used (as for the default time step,
+    the rotary inertia keeps the bending modes below the membrane ones). Element-alone checks
+    with the measured tangent stiffness: ``verif/crash/plydt/dt_damaged_eigen.py``.
 
     **Drilling** (``drilling = s > 0``; the drill constraint of Abaqus/Explicit S4R and S4RS).
     Abaqus documents a penalty that "acts to keep the element nodal rotations in the direction
@@ -499,6 +743,12 @@ class Shell4:
     dt_delete = 0.
     #: time-step deletion: fraction of the smallest initial element time step (0: off)
     dt_delete_ratio = 0.
+    #: time-step deletion: ratio applied to each element's own initial time step
+    dt_delete_per_element = False
+    #: time step on the damaged moduli (see Notes; :func:`set_dt_damaged`)
+    dt_damaged = False
+    #: smallest stiffness ratio of the time step on the damaged moduli
+    dt_damaged_floor = 0.01
 
     def setup(self, solver):
         r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
@@ -536,10 +786,10 @@ class Shell4:
         R0, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
         self.A0 = A0
         self._xl0, self._yl0 = xl0, yl0
-        self._dt_del = self.dt_delete_threshold()
         if hasattr(self.material, 'bind'):
             # ply axes fixed in the corotational frame of the initial geometry
             self.material.bind(R0)
+        self._setup_dt_options()
 
     # -----------------------------------------------------------------------------------------
     def local_frame(self, xe):
@@ -667,8 +917,8 @@ class Shell4:
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
         safety factor), as OpenRadioss recomputes them at every cycle; eroded elements give
-        `+\infty`"""
-        dte = self.stable_dt_of((solver.X0 + solver.u)[self.c])
+        `+\infty`. With :attr:`dt_damaged`, on the damaged moduli (see Notes)."""
+        dte = self._dt_now((solver.X0 + solver.u)[self.c])
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
     def stable_dt_of(self, xe):
@@ -676,16 +926,70 @@ class Shell4:
         return self.char_length(xe) / self.wave_speed
 
     def dt_delete_threshold(self):
-        r"""Time-step deletion threshold `\Delta t_{del}` of the block (0: off); see the Notes"""
+        r"""Time-step deletion threshold `\Delta t_{del}` of the block (0: off); see the Notes.
+        With :attr:`dt_delete_per_element` the absolute part only (the ratio applies per
+        element)"""
         d = float(self.dt_delete)
-        if self.dt_delete_ratio > 0:
+        if self.dt_delete_ratio > 0 and not self.dt_delete_per_element:
             d = max(d, float(self.dt_delete_ratio) * float(self.stable_dt().min()))
         return d
 
+    def _setup_dt_options(self):
+        r"""Thresholds of the time-step deletion and checks of the damaged time step (end of
+        ``setup``)"""
+        self._dt_del = self.dt_delete_threshold()
+        self._dt_rel = float(self.dt_delete_ratio) if self.dt_delete_per_element else 0.
+        self._dte0 = self.stable_dt().clone() if self._dt_rel > 0 else None
+        if self.dt_damaged and not _dmg_section_ok(self.material):
+            raise ValueError('%s: dt_damaged needs a layered section of PlyDamage / OrthotropicPlaneStress plies'
+                             % type(self).__name__)
+
+    def _dt_threshold(self):
+        r"""Deletion threshold, a float or (ne,) tensor (per element)"""
+        if self._dt_rel > 0:
+            return torch.clamp(self._dt_rel * self._dte0, min=self._dt_del)
+        return self._dt_del
+
+    def _dt_now(self, xe):
+        r"""Element time steps of the positions ``xe`` with the options (damaged moduli)"""
+        dte = self.stable_dt_of(xe)
+        if self.dt_damaged:
+            dte = dte * self._dmg_factor(xe)
+        return dte
+
+    def _dmg_factor(self, xe):
+        r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli (see Notes)"""
+        _, bx, by, _, _, _, _ = Shell4.geometry(self, xe)
+        G = ((bx * bx).sum(1), (by * by).sum(1), (bx * by).sum(1))
+        t = self.thk
+        rot = 1. / (self.A0 / 9. + t * t / 12.)
+        sec = self.material
+        c, s = sec._angles(self.ne, self.thk)
+        r, ok, _ = dmg_dt_factor(sec, self.sv, c, s, self.wN, G, sec.Gts, self.kshear, rot)
+        fl = self._dmg_floor()
+        r = torch.clamp(torch.where(r >= fl, r, torch.full_like(r, fl)), max=1.)
+        return torch.where(ok, 1. / torch.sqrt(r), torch.ones_like(r))
+
+    #: smallest stiffness ratio of the damaged time step set by the element (ShellQEPH: 0.5)
+    _DMG_FLOOR = 0.
+
+    def _dmg_floor(self):
+        r"""Floor of the stiffness ratio: ``dt_damaged_floor``, at least that of the element"""
+        return max(float(self.dt_damaged_floor), self._DMG_FLOOR)
+
+    def _l0n(self, xe):
+        r"""Undamaged `\lambda(\boldsymbol{C}_0)` of the normalised `\boldsymbol{G}` (diagnostics)"""
+        _, bx, by, _, _, _, _ = Shell4.geometry(self, xe)
+        G = ((bx * bx).sum(1), (by * by).sum(1), (bx * by).sum(1))
+        sec = self.material
+        c, s = sec._angles(self.ne, self.thk)
+        rot = 1. / (self.A0 / 9. + self.thk ** 2 / 12.)
+        return float(dmg_dt_factor(sec, self.sv, c, s, self.wN, G, sec.Gts, self.kshear, rot)[2][0])
+
     def _delete_small_dt(self, xe):
         r"""Time-step deletion at the end of :meth:`forces` (positions ``xe`` of the increment)"""
-        if self._dt_del > 0:
-            kill = self.active & (self.stable_dt_of(xe) < self._dt_del)
+        if self._dt_del > 0 or self._dt_rel > 0:
+            kill = self.active & (self._dt_now(xe) < self._dt_threshold())
             self.off = torch.where(kill, torch.zeros_like(self.off), self.off)
             self.active = self.active & ~kill
 
@@ -1224,6 +1528,10 @@ class ShellQEPH(Shell4):
       Quadrature Shell Element, Advanced Elasto-plastic Hourglass Control), release 2026,
       https://help.altair.com/hwsolvers/rad/
     """
+
+    #: the physical stabilisation keeps the undamaged moduli: the time step on the damaged
+    #: moduli grows at most by 1/sqrt(0.5) (Notes of Shell4, verif/crash/plydt/dt_damaged_eigen.py)
+    _DMG_FLOOR = 0.5
 
     def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
                  ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.,

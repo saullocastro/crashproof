@@ -19,7 +19,7 @@ import numpy as np
 import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
-from .shell4 import _accepts, section_points
+from .shell4 import Shell4, _accepts, _section_stiffness, section_points
 
 __all__ = ['Shell3', 'ElasticPlaneStress']
 
@@ -271,6 +271,14 @@ class Shell3:
         if hasattr(self.material, 'bind'):
             # ply axes fixed in the corotational frame of the initial geometry
             self.material.bind(g0[0])
+        self.__dict__.pop('stable_dt_current', None)
+        if self.dt_delete > 0 or self.dt_delete_ratio > 0 or self.dt_damaged:
+            # time-step options: the time step follows the current geometry (instance method;
+            # without options the block keeps its time step of the initial geometry)
+            self._req = self.reference_ratio()
+            self._p0 = self._node_fractions(solver.X0[self.c])
+            self.stable_dt_current = self._stable_dt_current_opt
+        self._setup_dt_options()
 
     # -----------------------------------------------------------------------------------------
     @staticmethod
@@ -475,6 +483,59 @@ class Shell3:
         return self.char_length() / self.wave_speed * f
 
     # -----------------------------------------------------------------------------------------
+    # time-step options, as Shell4 (Notes of Shell4: time-step deletion, damaged moduli); with
+    # one of them on, the time step of the block follows the current geometry (stable_dt_of)
+    dt_delete = 0.
+    dt_delete_ratio = 0.
+    dt_delete_per_element = False
+    dt_damaged = False
+    dt_damaged_floor = 0.01
+    dt_delete_threshold = Shell4.dt_delete_threshold
+    _setup_dt_options = Shell4._setup_dt_options
+    _dt_threshold = Shell4._dt_threshold
+    _dt_now = Shell4._dt_now
+    _delete_small_dt = Shell4._delete_small_dt
+
+    def stable_dt_of(self, xe):
+        r"""Element time steps of the nodal positions ``xe`` (ne, 3, 3): :meth:`stable_dt` on that
+        geometry (used with the time-step options)"""
+        req = getattr(self, '_req', None)
+        req = self.reference_ratio() if req is None else req
+        return self.char_length(xe) / self.wave_speed * (req / self.frequency_ratio(xe)).clamp(max=1.)
+
+    def _stable_dt_current_opt(self, solver):
+        r"""Element time steps on the current geometry with the time-step options (before the
+        safety factor); eroded elements give `+\infty`"""
+        dte = self._dt_now((solver.X0 + solver.u)[self.c])
+        return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+
+    def _dmg_factor(self, xe):
+        r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli: `r_e` from the highest
+        natural frequencies of the element alone (lumped masses and rotary inertias of
+        :meth:`masses`): membrane with the damaged section stiffness, or the transverse shear
+        with the rotations (undamaged), over the membrane with the undamaged section stiffness;
+        floor ``dt_damaged_floor``, at most 1 (Notes of :class:`~crashproof.explicit.shell4.Shell4`)"""
+        R, bx, by, xl, yl, A = self.geometry(xe)
+        cxx, cxy, cyx, cyy = self.shear_operator(bx, by, xl, yl)
+        sec = self.material
+        c, sn = sec._angles(self.ne, self.thk)
+        C, C0 = _section_stiffness(sec, self.sv, c, sn, self.wN)
+        p, t = self._p0, self.thk
+        z = torch.zeros_like(bx)
+        Bm = torch.stack((torch.cat((bx, z), 1), torch.cat((z, by), 1), torch.cat((by, bx), 1)), 1)
+        im = 1. / p.sqrt()
+        sm = torch.cat((im, im), 1)
+        lmax = lambda K, sc: torch.linalg.eigvalsh(sc[:, :, None] * K * sc[:, None, :])[:, -1]
+        lm = lmax(Bm.transpose(1, 2) @ C @ Bm, sm)
+        lm0 = lmax(Bm.transpose(1, 2) @ C0 @ Bm, sm)
+        Bs = torch.stack((torch.cat((bx, cxx, cxy), 1), torch.cat((by, cyx, cyy), 1)), 1)
+        ir = 1. / (p * (2. * self.A0 / 9. + t * t / 12.)[:, None]).sqrt()
+        lts = self.kshear * lmax(Bs.transpose(1, 2) @ sec.Gts @ Bs, torch.cat((im, ir, ir), 1))
+        ok = torch.isfinite(lm0) & (lm0 > 0)
+        r = torch.maximum(lm, lts) / torch.where(ok, lm0, torch.ones_like(lm0))
+        r = torch.clamp(torch.where(r >= self.dt_damaged_floor, r, torch.full_like(r, self.dt_damaged_floor)), max=1.)
+        return torch.where(ok & torch.isfinite(r), 1. / torch.sqrt(r), torch.ones_like(r))
+
     def forces(self, s, dt):
         r"""Internal forces and moments at the end of the increment
 
@@ -584,3 +645,4 @@ class Shell3:
         mg = torch.einsum('eji,eaj->eai', R, ml)
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        self._delete_small_dt(xe)

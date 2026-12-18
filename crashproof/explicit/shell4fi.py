@@ -21,7 +21,7 @@ import numpy as np
 import torch
 
 from .plane_stress import shell_equivalent_strain_rate
-from .shell4 import Shell4, section_points, _accepts
+from .shell4 import Shell4, section_points, _accepts, dmg_dt_factor
 
 __all__ = ['Shell4FI']
 
@@ -359,6 +359,7 @@ class Shell4FI:
             # ply axes fixed in the corotational axes of the Gauss points (initial geometry)
             Rg = torch.einsum('epij,ejk->epik', g['Q'][:, :4], g['R'])
             self.material.bind(Rg.reshape(ne * 4, 3, 3))
+        self._setup_dt_options()
 
     # -----------------------------------------------------------------------------------------
     def _kinematics(self, xe):
@@ -462,9 +463,42 @@ class Shell4FI:
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
-        safety factor); eroded elements give `+\infty`"""
-        dte = self.stable_dt_of((solver.X0 + solver.u)[self.c])
+        safety factor); eroded elements give `+\infty`. With ``dt_damaged``, on the damaged
+        moduli (as :class:`~crashproof.explicit.shell4.Shell4`)."""
+        dte = self._dt_now((solver.X0 + solver.u)[self.c])
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+
+    # time-step options, as Shell4 (Notes of Shell4: time-step deletion, damaged moduli)
+    dt_delete = 0.
+    dt_delete_ratio = 0.
+    dt_delete_per_element = False
+    dt_damaged = False
+    dt_damaged_floor = 0.01
+    dt_delete_threshold = Shell4.dt_delete_threshold
+    _setup_dt_options = Shell4._setup_dt_options
+    _dt_threshold = Shell4._dt_threshold
+    _dt_now = Shell4._dt_now
+    _delete_small_dt = Shell4._delete_small_dt
+    local_frame = Shell4.local_frame
+
+    def _dmg_factor(self, xe):
+        r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli (Notes of
+        :class:`~crashproof.explicit.shell4.Shell4`): the section stiffness is the mean over the
+        four Gauss points (ply axes of each), the derivatives those of the centre, the rotary
+        inertia `m (A_0/f + t^2/12)` of :meth:`masses`"""
+        _, bx, by, _, _, _, _ = Shell4.geometry(self, xe)
+        G = ((bx * bx).sum(1), (by * by).sum(1), (bx * by).sum(1))
+        t = self.thk
+        rot = 1. / (self.A0 / self.inertia_factor + t * t / 12.)
+        sec, ne, N = self.material, self.ne, self.N
+        c, s = sec._angles(ne * 4, self.thk)
+        sv = self.sv.reshape(ne, 4 * N, -1)
+        c, s = c.reshape(ne, 4 * N), s.reshape(ne, 4 * N)
+        wN = torch.cat([self.wN] * 4) / 4.
+        Gts = sec.Gts.reshape(ne, 4, 2, 2).mean(1)
+        r, ok, _ = dmg_dt_factor(_Rep4(sec, N), sv, c, s, wN, G, Gts, self.kshear, rot)
+        r = torch.clamp(torch.where(r >= self.dt_damaged_floor, r, torch.full_like(r, self.dt_damaged_floor)), max=1.)
+        return torch.where(ok, 1. / torch.sqrt(r), torch.ones_like(r))
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
@@ -569,6 +603,7 @@ class Shell4FI:
         mg = torch.einsum('eji,eaj->eai', R, mI)
         s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
         s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        self._delete_small_dt(xe)
 
     def _constant(self, x, j, A):
         r"""Constant in-plane shear (ne, 4) from its values ``x`` (ne, 5) at the Gauss points and
@@ -715,3 +750,11 @@ class Shell4FI:
         self.Mres = (wj[..., None] * self.Mg).sum(1)
         self.Qres = (wj[..., None] * self.Qg).sum(1)
         return Nn, Mn, Qn
+
+
+class _Rep4(object):
+    r"""A layered section seen with its points repeated at the four Gauss points (the point
+    groups of :func:`~crashproof.explicit.shell4.dmg_dt_factor`)"""
+
+    def __init__(self, sec, N):
+        self._groups = [(m, np.concatenate([np.asarray(sl) + g * N for g in range(4)])) for m, sl in sec._groups]

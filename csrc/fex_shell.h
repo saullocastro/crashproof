@@ -162,6 +162,9 @@ struct ShellParams {
     int grp[MAXN];
     PlyMat ply[MAXPLY];
     double dtdel;   // time-step deletion threshold (Shell4.dt_delete_threshold; 0: off)
+    int dtdam;      // 1: time step on the damaged moduli (Shell4.dt_damaged)
+    double dtfloor; // floor of the stiffness ratio of the damaged time step (Shell4.dt_damaged_floor)
+    double dtrel;   // per-element time-step deletion ratio (Shell4.dt_delete_per_element; 0: off)
 };
 
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
@@ -1033,19 +1036,161 @@ FEX_HD inline double qeph_charlen(const QGeom& g) {
 }
 
 // del_small_dt: time-step deletion at the end of the forces (Shell4._delete_small_dt): a live
-// element whose time step dte on the geometry of the increment is below P.dtdel is deleted
-// (off 0, inactive) and no longer limits the time step.
-FEX_HD inline void del_small_dt(const ShellParams& P, const ShellArrays& S, int e, bool act, double& dte) {
-    if (act && dte < P.dtdel) {
+// element whose time step dte on the geometry of the increment is below the threshold thr
+// (P.dtdel, or the per-element threshold of dt_options) is deleted (off 0, inactive) and no
+// longer limits the time step.
+FEX_HD inline void del_small_dt(const ShellArrays& S, int e, bool act, double thr, double& dte) {
+    if (act && dte < thr) {
         S.off[e] = 0.;
         S.active[e] = false;
         dte = INFINITY;
     }
 }
 
+// ---------------------------------------------------------------------------------------
+// Time step on the damaged moduli (Shell4._dmg_factor, set_dt_damaged); layered sections with
+// PlyDamage (type 2) or elastic orthotropic (type 0) plies only.
+// ply_qd: in-plane stiffness Q11, Q12, Q22, Q66 of a point in the ply axes with the damage and
+// the signs of its state sv (PlyDamage.stress), q, and undamaged, q0 (type 0: Q in both).
+FEX_HD inline void ply_qd(const PlyMat& M, const double* sv, double* q, double* q0) {
+    if (M.type == 2) {
+        bool t1, t2;
+        double se[3], df, dm, ds;
+        pd_signs(M, sv + 20, sv + 16, t1, t2, se);
+        pd_select(M, sv + 16, t1, t2, df, dm, ds);
+        double D = 1. - (1. - df) * (1. - dm) * M.nu12 * M.nu21;
+        q[0] = (1. - df) * M.E1 / D;
+        q[1] = (1. - df) * (1. - dm) * M.nu21 * M.E1 / D;
+        q[2] = (1. - dm) * M.E2 / D;
+        q[3] = (1. - ds) * M.G12;
+        double D0 = 1. - M.nu12 * M.nu21;
+        q0[0] = M.E1 / D0;
+        q0[1] = M.nu21 * M.E1 / D0;
+        q0[2] = M.E2 / D0;
+        q0[3] = M.G12;
+    } else {
+        q[0] = q0[0] = M.Q00; q[1] = q0[1] = M.Q01; q[2] = q0[2] = M.Q11; q[3] = q0[3] = M.Q22;
+    }
+}
+
+// rot_add_q: C += w T^T Q T, T the strain rotation of rot_strain (ply angle cos c, sin s), Q of
+// ply_qd; C the symmetric section stiffness in the element axes (11 12 13 22 23 33).
+FEX_HD inline void rot_add_q(const double* q, double c, double s, double w, double* C) {
+    const double cc = c * c, ss = s * s, cs = c * s;
+    const double T[3][3] = {{cc, ss, cs}, {ss, cc, -cs}, {-2. * cs, 2. * cs, cc - ss}};
+    const double Q[3][3] = {{q[0], q[1], 0.}, {q[1], q[2], 0.}, {0., 0., q[3]}};
+    double QT[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) QT[i][j] = Q[i][0] * T[0][j] + Q[i][1] * T[1][j] + Q[i][2] * T[2][j];
+    const int I[6] = {0, 0, 0, 1, 1, 2}, J[6] = {0, 1, 2, 1, 2, 2};
+    for (int k = 0; k < 6; k++)
+        C[k] += w * (T[0][I[k]] * QT[0][J[k]] + T[1][I[k]] * QT[1][J[k]] + T[2][I[k]] * QT[2][J[k]]);
+}
+
+// cubic_max: largest root of l^3 - I1 l^2 + I2 l - I3 (three real roots), trigonometric form.
+FEX_HD inline double cubic_max(double I1, double I2, double I3) {
+    double a = I1 / 3.;
+    double p = I2 - I1 * a;
+    double q = -2. * a * a * a + a * I2 - I3;
+    if (!(p < 0.)) return a + cbrt(-q);
+    double m = 2. * sqrt(-p / 3.);
+    double x = 3. * q / (p * m);
+    x = x > 1. ? 1. : (x < -1. ? -1. : x);
+    return a + m * cos(acos(x) / 3.);
+}
+
+// lam_gc: largest eigenvalue of G C, G = [[gxx, 0, gxy], [0, gyy, gxy], [gxy, gxy, gxx + gyy]]
+// (B B^T of the centre strain operator), C (6) symmetric.
+FEX_HD inline double lam_gc(double gxx, double gyy, double gxy, const double* C) {
+    const double G[3][3] = {{gxx, 0., gxy}, {0., gyy, gxy}, {gxy, gxy, gxx + gyy}};
+    const double Cm[3][3] = {{C[0], C[1], C[2]}, {C[1], C[3], C[4]}, {C[2], C[4], C[5]}};
+    double P[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) P[i][j] = G[i][0] * Cm[0][j] + G[i][1] * Cm[1][j] + G[i][2] * Cm[2][j];
+    double I1 = P[0][0] + P[1][1] + P[2][2];
+    double I2 = (P[0][0] * P[1][1] - P[0][1] * P[1][0]) + (P[0][0] * P[2][2] - P[0][2] * P[2][0])
+                + (P[1][1] * P[2][2] - P[1][2] * P[2][1]);
+    double I3 = P[0][0] * (P[1][1] * P[2][2] - P[1][2] * P[2][1]) - P[0][1] * (P[1][0] * P[2][2] - P[1][2] * P[2][0])
+                + P[0][2] * (P[1][0] * P[2][1] - P[1][1] * P[2][0]);
+    return cubic_max(I1, I2, I3);
+}
+
+// dmg_dt_factor: factor 1 / sqrt(r) of the element time step on the damaged moduli
+// (Shell4._dmg_factor): r the ratio of the largest membrane eigenvalue of the element (centre
+// derivatives bx, by of the current geometry) with the damaged and the undamaged section
+// stiffness, bounded below by the undamaged transverse shear (initial area A0, current
+// thickness) and by P.dtfloor, at most 1.
+FEX_HD inline double dmg_dt_factor(const ShellParams& P, const ShellArrays& S, int e, const double* bx,
+                                   const double* by, double A0) {
+    double gxx = 0., gyy = 0., gxy = 0.;
+    for (int a = 0; a < 4; a++) {
+        gxx += bx[a] * bx[a];
+        gyy += by[a] * by[a];
+        gxy += bx[a] * by[a];
+    }
+    double s = gxx + gyy;
+    if (!(s > 0. && s < INFINITY)) return 1.;
+    gxx /= s; gyy /= s; gxy /= s;
+    double C[6] = {0., 0., 0., 0., 0., 0.}, C0[6] = {0., 0., 0., 0., 0., 0.};
+    const int N = P.N, nsv = P.nsv;
+    for (int k = 0; k < N; k++) {
+        double q[4], q0[4];
+        ply_qd(P.ply[P.grp[k]], S.sv + nsv * (N * e + k), q, q0);
+        const double c = S.lc[N * e + k], sn = S.ls[N * e + k];
+        rot_add_q(q, c, sn, P.wN[k], C);
+        rot_add_q(q0, c, sn, P.wN[k], C0);
+    }
+    double l0 = lam_gc(gxx, gyy, gxy, C0);
+    if (!(l0 > 0.)) return 1.;
+    double r = lam_gc(gxx, gyy, gxy, C) / l0;
+    const double* Gt = S.Gts + 4 * e;
+    double h = 0.5 * (Gt[0] - Gt[3]);
+    double gts = 0.5 * (Gt[0] + Gt[3]) + sqrt(h * h + Gt[1] * Gt[1]);
+    double hg = 0.5 * (gxx - gyy);
+    double g2 = 0.5 * (gxx + gyy) + sqrt(hg * hg + gxy * gxy);
+    double t = S.thk[e];
+    double rts = P.kshear * gts * (g2 + 1. / (4. * s * (A0 / 9. + t * t / 12.))) / l0;
+    if (!(r >= rts)) r = rts;
+    if (!(r >= P.dtfloor)) r = P.dtfloor;
+    if (!(r <= 1.)) r = 1.;
+    return 1. / sqrt(r);
+}
+
 FEX_HD inline double qeph_dt_of(const ShellParams& P, const QGeom& g) {
     double mu = P.dtdamp;
     return qeph_charlen(g) * (sqrt(1. + mu * mu) - mu) / P.wave;
+}
+
+// bt_charlen is defined with Shell4 below
+FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const double* yl, double A);
+
+// dt_options: the options of the element time step dte (current geometry, live element e;
+// centre derivatives bx, by): with P.dtdam the factor of the damaged moduli (dmg_dt_factor);
+// returns the threshold of the time-step deletion, P.dtdel or, with the per-element ratio
+// P.dtrel, max(P.dtdel, P.dtrel dte0) with dte0 the time step of the element on X0.
+// (LAY false: blocks without a layered section, no damaged moduli.)
+template <bool LAY>
+FEX_HD inline double dt_options(const ShellParams& P, const ShellArrays& S, int e, const double* bx,
+                                const double* by, double& dte) {
+    if (!(P.dtdam || P.dtrel > 0.)) return P.dtdel;
+    double x0[4][3];
+    for (int a = 0; a < 4; a++) {
+        int nd = S.conn[4 * e + a];
+        for (int i = 0; i < 3; i++) x0[a][i] = S.X0[3 * nd + i];
+    }
+    double A0, dte0;
+    if (P.kind == 1) {
+        QGeom g0;
+        qeph_geom(x0, P.N, g0);
+        A0 = g0.A;
+        dte0 = qeph_dt_of(P, g0);
+    } else {
+        double R[3][3], b0x[4], b0y[4], xl[4], yl[4], zl[4];
+        A0 = shell_geometry(x0, P.frame, R, b0x, b0y, xl, yl, zl);
+        dte0 = bt_charlen(P, xl, yl, A0) / P.wave;
+    }
+    if (LAY && P.dtdam) dte = dte * dmg_dt_factor(P, S, e, bx, by, A0);
+    return P.dtrel > 0. ? dmax(P.dtdel, P.dtrel * dte0) : P.dtdel;
 }
 
 // Coefficients of the operator B (ShellQEPH._bmatrix) at the four nodes: the 14 rates are
@@ -1597,7 +1742,9 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
         for (int i = 0; i < 3; i++) { f3[a][i] = fl[a][i]; m3[a][i] = fl[a][3 + i]; }
     store_forces(S, e, g.R, f3, m3);
     double dte = act ? qeph_dt_of(P, g) : INFINITY;
-    del_small_dt(P, S, e, act, dte);
+    double thr = P.dtdel;
+    if (act) thr = dt_options<LAY>(P, S, e, g.bx, g.by, dte);
+    del_small_dt(S, e, act, thr, dte);
     S.dte[e] = dte;
 }
 
@@ -1610,7 +1757,9 @@ FEX_HD inline void qeph_dt(const ShellParams& P, const ShellArrays& S, int e) {
     }
     QGeom g;
     qeph_geom(xe, P.N, g);
-    S.dte[e] = S.active[e] ? qeph_dt_of(P, g) : INFINITY;
+    double dte = S.active[e] ? qeph_dt_of(P, g) : INFINITY;
+    if (P.dtdam && S.active[e]) dt_options<true>(P, S, e, g.bx, g.by, dte);
+    S.dte[e] = dte;
 }
 
 // =======================================================================================
@@ -1782,7 +1931,9 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     }
     store_forces(S, e, R, fl, ml);
     double dte = act ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
-    del_small_dt(P, S, e, act, dte);
+    double thr = P.dtdel;
+    if (act) thr = dt_options<LAY>(P, S, e, bx, by, dte);
+    del_small_dt(S, e, act, thr, dte);
     S.dte[e] = dte;
 }
 
@@ -1795,7 +1946,9 @@ FEX_HD inline void bt_dt(const ShellParams& P, const ShellArrays& S, int e) {
     }
     double R[3][3], bx[4], by[4], xl[4], yl[4], zl[4];
     double A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
-    S.dte[e] = S.active[e] ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+    double dte = S.active[e] ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+    if (P.dtdam && S.active[e]) dt_options<true>(P, S, e, bx, by, dte);
+    S.dte[e] = dte;
 }
 
 // =======================================================================================

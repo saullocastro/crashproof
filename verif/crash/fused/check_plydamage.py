@@ -133,10 +133,14 @@ class _Max(object):
         return out
 
 
-def run_pair(case, n=None, device='cpu', **kw):
+def run_pair(case, n=None, device='cpu', hook=None, **kw):
     r"""Run the torch and compiled models of a case in lockstep; return (relative differences,
-    increments, times (torch, fused), summary dict)"""
+    increments, times (torch, fused), summary dict); ``hook(model)`` is applied to both models
+    before the solvers are created (e.g. :func:`~crashproof.explicit.shell4.set_dt_damaged`)"""
     (m0, B0), (m1, B1) = build(case, False, **kw), build(case, True, **kw)
+    if hook is not None:
+        hook(m0)
+        hook(m1)
     s0, s1 = CrashSolver(m0, device=device), CrashSolver(m1, device=device)
     assert all(type(b).__name__.startswith('Fused') for b in B1), [type(b).__name__ for b in B1]
     mx = _Max()

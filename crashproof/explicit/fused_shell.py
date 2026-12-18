@@ -56,7 +56,7 @@ the other materials. PlyDamage plies receive the characteristic length `\sqrt{|A
 element and keep the 27 state variables of :data:`~crashproof.explicit.ply_damage.SV` in the
 same layout, so torch and compiled states are interchangeable; the constants of the criteria
 are evaluated in Python as in the torch expressions (:func:`_ply_damage_params`). The kernel
-parameter block (``ShellParams``, ``ShellArrays`` and two doubles) is 3,536 bytes, under the
+parameter block (``ShellParams``, ``ShellArrays`` and two doubles) is 3,560 bytes, under the
 4 KB limit of kernel arguments (a ``static_assert`` in ``csrc/fex_shell_cuda.cu``). The CUDA kernel of layered
 blocks is a separate template instance, so the register use of the other blocks is unchanged.
 
@@ -249,7 +249,9 @@ class _FusedShellMixin:
         zhu = bool(getattr(self, 'zhu', False))
         p += [(2 if self.drill_coupling == 'radioss' else 1) if zhu else 0, getattr(self, 'kdrill', 0.) if zhu else 0.]
         p += _layered_params(m) if lay else [0.] * (8 + MAXN + MAXPLY * NPLYPAR)
-        p += [self._dt_del]        # time-step deletion threshold (Shell4.dt_delete_threshold)
+        # time-step options (Shell4._setup_dt_options): deletion threshold, damaged moduli, floor,
+        # per-element deletion ratio
+        p += [self._dt_del, 1 if (self.dt_damaged and lay) else 0, self._dmg_floor(), self._dt_rel]
         return [float(x) for x in p]
 
     def forces(self, s, dt):
