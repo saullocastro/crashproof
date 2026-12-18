@@ -166,7 +166,11 @@ to the tiebreak contacts of other codes.
   tractions (it allowed a mechanism through the weakly restrained rotations
   of thick one-point shells in the single-leg bending strip), and
   ``offset='main'`` a rigid link along the main normal (spurious shear
-  `(t/2)(\theta_m - \theta_s)` when the layers turn differently).
+  `(t/2)(\theta_m - \theta_s)` when the layers turn differently). No option is
+  right in all cases: ``'normals'`` ignores the transverse shear rotation of
+  the layers (error about `(t/2)\gamma`, which damaged both interfaces of
+  the impact demonstrator everywhere), while ``'rotations'`` gave localised
+  damage there but failed the single-leg bending strip. The choice is open.
 * Tractions from the law with the tributary area of the secondary node;
   equal and opposite forces go to the main nodes with the shape functions,
   plus the forces of the rotation of the segment axes and of the normals that

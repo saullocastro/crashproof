@@ -246,6 +246,11 @@ class CohesiveContact:
       no moments applied; the forces are the exact gradient of the work through the
       Jacobians of `\boldsymbol\delta` (``torch.func``), and act also on the nodes of the
       segments around the pair.
+      Limitation: the transverse shear strain `\gamma` of Reissner-Mindlin layers turns their
+      material normal away from the geometric one; the arms then miss the faces by about
+      `(t/2)\gamma`. In slender strips this is small; in the impact demonstrator of
+      ``verif/crash/cohesive_contact`` it is of the order of ten onset separations and both
+      interfaces were damaged everywhere (the ``'rotations'`` run gave localised damage).
     - ``offset='rotations'``: the arms turn with the nodal rotations of the shells (secondary
       node, main rotations interpolated with `H_j`; Rodrigues update with the angular
       velocities) and the tractions apply moments `\boldsymbol p_s \times \boldsymbol\tau`,
