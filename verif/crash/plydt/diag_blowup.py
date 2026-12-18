@@ -44,24 +44,27 @@ def main(argv=None):
     a.crit, a.eta, a.strength, a.v0, a.pthick = 'hashin', 0., 1., 0., None
     a.ply_kw = dict(dmax=1., failure='fibre')
     m, s = tp.make(a, 'full')
-    lay = tp.layered(m)
+    lay = [i for i, b in enumerate(m.blocks) if any(b is c for c in tp.layered(m))]
     while float(s.t) < a.ta:
         s.step()
     print('at t %.5f inc %d dt %.3e ALLHG %.4e' % (float(s.t), s.inc, float(s.dt), float(s.E['ALLHG'])), flush=True)
-    hist = []
+    def snap():
+        return (float(s.E['ALLHG']), dict(u=s.u.clone(), v=s.v.clone(), t=float(s.t), inc=s.inc,
+                blocks=[(m.blocks[i].sv.clone(), m.blocks[i].active.clone()) for i in lay]))
+    # two snapshots, renewed every win increments: the older one is win to 2 win before the jump
+    old, new, k = None, snap(), 0
     while float(s.t) < a.tmax:
-        v_prev = s.v.clone()
-        state = dict(u=s.u.clone(), v=s.v.clone(), t=float(s.t), inc=s.inc,
-                     blocks=[(b.sv.clone(), b.active.clone()) for b in (m.blocks[i] for i in lay)])
-        hist.append((float(s.E['ALLHG']), state))
-        hist = hist[-a.win:]
         s.step()
+        k += 1
         hg = float(s.E['ALLHG'])
-        if not np.isfinite(hg) or hg > a.jump * max(hist[0][0], 1.):
+        ref = old if old is not None else new
+        if not np.isfinite(hg) or hg > a.jump * max(ref[0], 1.):
             break
-    st = hist[0][1]
+        if k % a.win == 0:
+            old, new = new, snap()
+    hg0, st = old if old is not None else new
     print('blow-up: t %.5f inc %d ALLHG %.4e -> %.4e at t %.5f inc %d, dt %.3e' % (
-        st['t'], st['inc'], hist[0][0], hg, float(s.t), s.inc, float(s.dt)), flush=True)
+        st['t'], st['inc'], hg0, hg, float(s.t), s.inc, float(s.dt)), flush=True)
     dv = (s.v - st['v']).norm(dim=1)
     dv = torch.nan_to_num(dv, nan=1e300)
     nodes = torch.argsort(dv, descending=True)[:a.top]
@@ -82,6 +85,7 @@ def main(argv=None):
         A0, _, _, _ = shape(xe0)
         # time steps at the start of the window
         s.u.copy_(st['u'])
+        b.sv.copy_(st['blocks'][bi][0])
         dte = b.stable_dt_current(s)[els]
         thr = b._dt_threshold() if hasattr(b, '_dt_threshold') else None
         thr = thr[els] if torch.is_tensor(thr) and thr.dim() > 0 else thr
