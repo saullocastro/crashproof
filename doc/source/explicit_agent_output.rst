@@ -106,7 +106,15 @@ Rules that a reader can rely on:
   ``updated_at`` grows old; the reader reports the state ``stale`` when the
   status is older than three update intervals plus a minute. SIGTERM (the
   batch walltime) and Ctrl-C are caught: ``error.json`` and a summary with
-  state ``killed`` are written before the process ends.
+  state ``killed`` are written before the process ends. Under Slurm,
+  ``scancel`` and the walltime send SIGTERM to job steps and to the batch
+  shell only, not to a program the batch script started directly; that
+  program is killed with SIGKILL after ``KillWait`` (120 s on DelftBlue) and
+  its folder stays ``running`` (``stale`` later). Start the run as a job
+  step, ``srun python run.py``, (or ``exec python run.py``) so that it gets
+  the SIGTERM (verif/crash/plydt/sigterm_gpu.slurm: without ``srun`` the
+  folder stayed ``running``; with ``srun`` it was ``killed`` 0.7 s after the
+  signal).
 - **One folder per run.** A folder that holds a run is not overwritten unless
   asked (``overwrite=True``, ``--overwrite``), and then only the files of the
   layout are removed.

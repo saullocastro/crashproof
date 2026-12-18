@@ -31,7 +31,7 @@ IFS=';' read -ra RS <<< "${RUNS:-dmax99|--dmax 0.99}"
 for v in "${RS[@]}"; do
   TAG=${v%%|*}; OPT=${v#*|}
   echo "== tube $TAG to the end time ($OPT) $(date)"
-  python verif/crash/fused/tube_plydamage.py $TUBE --mode output --crit hashin --device cuda --n 0 --hist-every 50 \
+  srun python verif/crash/fused/tube_plydamage.py $TUBE --mode output --crit hashin --device cuda --n 0 --hist-every 50 \
       --out $R/tube_$TAG $OPT
   python -m crashproof.results $R/tube_$TAG
 done
