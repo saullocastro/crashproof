@@ -103,7 +103,7 @@ def test_tributary_areas():
 def test_single_pair_tractions(dirn):
     """Tractions of the law, force A t at the secondary node and -H_j A t at the main nodes"""
     m = law()
-    X, cc = one_pair(m, frame_terms=False)     # with E_N != E_S the frame forces load the main
+    X, cc = one_pair(m, frame_terms=False, offset='main')   # E_N != E_S: frame forces load the main
     d = 1.5e-4 * np.asarray(dirn, float) / np.linalg.norm(dirn)       # beyond initiation
     u = np.zeros_like(X)
     u[4] = d
@@ -121,6 +121,7 @@ def test_single_pair_tractions(dirn):
 def test_gradient_offset_and_rigid_motion():
     """Exact gradient of the work (finite differences), zero resultant and moment; a large
     rigid motion gives no separation"""
+    one_pair = lambda *a, **k: globals()['one_pair'](*a, offset='main', **k)   # 5 nodes only
     X, _ = one_pair(elastic(), h=0.3)
     X[1] += [0.2, 0.1, 0.05]                                        # distorted segment
     rng = np.random.default_rng(0)
@@ -403,6 +404,7 @@ def test_dt_bound_strip(frame_terms):
 # ---------------------------------------------------------------------------------------------
 # rotational degrees of freedom (offset='rotations')
 def _rot_pair(h=0.3, **kw):
+    kw.setdefault('offset', 'rotations')
     X, cc = one_pair(elastic(), h=h, t_main=h, t_sec=h, **kw)
     return X, cc
 
@@ -421,7 +423,7 @@ def test_bending_without_slip_no_shear():
     the spurious shear g0 theta"""
     th, h = 1e-3, 0.3
     res = {}
-    for off in ('rotations', 'main'):
+    for off in ('rotations', 'main', 'normals'):
         X, cc = _rot_pair(h, offset=off)
         z = np.zeros_like(X)
         cc.setup(_State(X, z, w=z))
@@ -436,6 +438,7 @@ def test_bending_without_slip_no_shear():
     assert np.abs(d[:2]).max() < h * th ** 3            # (sin theta - theta), second-order normal
     assert math.isclose(d[2], 0.5 * h * th * th, rel_tol=1e-3)
     assert math.isclose(res['main'][0], h * th, rel_tol=1e-6)
+    assert math.isclose(res['normals'][0], h * th, rel_tol=1e-2)   # nodal rotations not used
 
 
 def test_rotations_gradient_and_rigid_rotation():
@@ -501,7 +504,7 @@ def test_dt_bound_strip_rotations(ir):
     mass = np.full(nn, 3e-5)
     Ir = ir * mass
     z = np.zeros_like(X)
-    new = lambda: CohesiveContact(conn + npl, conn, m, t_main=t, t_sec=t)
+    new = lambda: CohesiveContact(conn + npl, conn, m, t_main=t, t_sec=t, offset='rotations')
     cc = new()
     cc.setup(_State(X, z, mass, w=z, Ir=Ir))
 
@@ -583,3 +586,95 @@ def test_dissipation_in_normal_chatter():
     assert 0 < float(cc.D[0]) < 1
     assert np.all(np.diff(ed) >= -1e-15)
     assert abs(ed[-1] - ed[40]) < 1e-12 * ed[40]
+
+
+# ---------------------------------------------------------------------------------------------
+# offset='normals' (default): arms on the geometric normals of both surfaces
+def _strip_pair(nx=4, dx=1., t=0.6, offset='normals', mat=None):
+    xs = np.arange(nx + 1) * dx
+    P = np.array([(x, y, 0.) for y in (0., 1.) for x in xs])
+    conn = np.array([[i, i + 1, nx + 2 + i, nx + 1 + i] for i in range(nx)])
+    npl = len(P)
+    X = np.vstack([P, P + [0, 0, t]])
+    cc = CohesiveContact(conn + npl, conn, mat or elastic(), t_main=t, t_sec=t, offset=offset)
+    return X, cc, npl, nx
+
+
+def test_normals_gradient_rigid_and_bending():
+    """Exact gradient (finite differences), zero resultant and moment, zero separation in a
+    large rigid motion, and no tangential separation when the bonded pair bends as a Kirchhoff
+    laminate (both layers on one arc, mid-surfaces at +-t/2 from the interface)"""
+    X, cc, npl, nx = _strip_pair()
+    rng = np.random.default_rng(3)
+    u0 = 0.01 * rng.standard_normal(X.shape)
+
+    def work(u):
+        _, c2, _, _ = _strip_pair()
+        c2.setup(_State(X, 0 * X))
+        s = _State(X, u)
+        c2.forces(s, 1.)
+        return float(c2.ese.sum()), s.fint.numpy()
+
+    W, f = work(u0)
+    eps = 1e-7
+    fd = np.zeros_like(u0)
+    for i in range(len(X)):
+        for j in range(3):
+            up, um = u0.copy(), u0.copy()
+            up[i, j] += eps
+            um[i, j] -= eps
+            fd[i, j] = (work(up)[0] - work(um)[0]) / (2 * eps)
+    sc = np.abs(f).max()
+    assert np.abs(fd - f).max() < 1e-7 * sc
+    assert np.abs(f.sum(0)).max() < 1e-13 * sc
+    assert np.abs(np.cross(X + u0, f).sum(0)).max() < 1e-12 * sc
+    # rigid motion
+    ax = np.array([1., -2., 0.5]) / np.linalg.norm([1., -2., 0.5])
+    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+    Q = np.eye(3) + math.sin(0.9) * K + (1 - math.cos(0.9)) * K @ K
+    cc.setup(_State(X, 0 * X))
+    s = _State(X, X @ Q.T - X + [1., 2., 3.])
+    cc.forces(s, 1.)
+    assert float(cc.delta.abs().max()) < 1e-13
+    # bending on an arc of radius Rc about the y axis through the interface plane z = t/2
+    t, Rc = 0.6, 40.
+    zi = 0.5 * t
+    xb = X.copy()
+    phi = X[:, 0] / Rc
+    r = Rc - (X[:, 2] - zi)
+    xb[:, 0] = r * np.sin(phi)
+    xb[:, 2] = zi + Rc - r * np.cos(phi)
+    cc.setup(_State(X, 0 * X))
+    cc.forces(_State(X, xb - X), 1.)
+    d = cc.delta.numpy()
+    inner = [k for k, n in enumerate(cc.sec.numpy()) if 0 < X[n, 0] < nx]
+    assert np.abs(d[inner, :2]).max() < 1e-3 * t * (nx / Rc)
+
+
+def test_normals_dt_bound_strip():
+    """Pair time step against the exact critical step of the interface stiffness (offset 1.5 on
+    3.125 mm segments)"""
+    m = elastic()
+    X, cc, npl, nx = _strip_pair(nx=5, dx=3.125, t=1.5)
+    mass = np.full(len(X), 3e-5)
+    cc.setup(_State(X, 0 * X, mass))
+
+    def force(u):
+        _, c2, _, _ = _strip_pair(nx=5, dx=3.125, t=1.5)
+        c2.setup(_State(X, 0 * X, mass))
+        s = _State(X, u, mass)
+        c2.forces(s, 1.)
+        return s.fint.numpy().reshape(-1)
+
+    n = 3 * len(X)
+    K = np.zeros((n, n))
+    eps = 1e-7
+    for a in range(n):
+        up, um = np.zeros(n), np.zeros(n)
+        up[a], um[a] = eps, -eps
+        K[:, a] = (force(up.reshape(-1, 3)) - force(um.reshape(-1, 3))) / (2 * eps)
+    lam = np.abs(np.linalg.eigvals(K / np.repeat(mass, 3)[:, None])).max()
+    dt_exact = 2. / math.sqrt(lam)
+    dt = float(cc.stable_dt_current(_State(X, 0 * X, mass)).min())
+    assert dt <= dt_exact * (1 + 1e-9)
+    assert dt >= 0.3 * dt_exact
