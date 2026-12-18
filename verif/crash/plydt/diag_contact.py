@@ -71,7 +71,7 @@ def make(a):
     else:
         fuse_contacts(m)
     fuse_rigid(m)
-    s = CrashSolver(m, device=a.device, device_time=a.device == 'cuda', cuda_graph=False)
+    s = CrashSolver(m, device=a.device, device_time=a.device == 'cuda' and not a.torch_contact, cuda_graph=False)
     return m, s
 
 
