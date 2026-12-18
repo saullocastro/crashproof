@@ -682,22 +682,24 @@ def test_normals_dt_bound_strip():
 
 # ---------------------------------------------------------------------------------------------
 # offset='averaged': arms turned with the mean rotation of the segments around the nodes
-def _avg_strip(nx=4, dx=1., t=0.6, mat=None):
-    return _strip_pair(nx, dx, t, offset='averaged', mat=mat)
+def _avg_strip(nx=4, dx=1., t=0.6, mat=None, offset='averaged'):
+    return _strip_pair(nx, dx, t, offset=offset, mat=mat)
 
 
-def test_averaged_gradient_and_rigid_rotation():
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+def test_averaged_gradient_and_rigid_rotation(off):
     """Forces and moments are the exact gradient of the work with respect to translations and
     spatial rotation increments (finite differences), at a rotated and displaced state; zero
     resultant and moment; a large rigid rotation gives no separation"""
-    X, cc, npl, nx = _avg_strip()
+    X, cc, npl, nx = _avg_strip(offset=off)
+    X[npl + 2] += [0.1, -0.05, 0.02]             # a distorted secondary segment
     rng = np.random.default_rng(5)
     u0 = 0.01 * rng.standard_normal(X.shape)
     w0 = 0.05 * rng.standard_normal(X.shape)
     z = np.zeros_like(X)
 
     def work(du, dw):
-        _, c2, _, _ = _avg_strip()
+        _, c2, _, _ = _avg_strip(offset=off)
         c2.setup(_State(X, z, w=z))
         _step(X, c2, u0, w0)
         s = _step(X, c2, u0 + du, dw)
@@ -724,7 +726,7 @@ def test_averaged_gradient_and_rigid_rotation():
     phi = 0.8
     K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
     Q = np.eye(3) + math.sin(phi) * K + (1 - math.cos(phi)) * K @ K
-    _, cc, _, _ = _avg_strip()
+    _, cc, _, _ = _avg_strip(offset=off)
     cc.setup(_State(X, z, w=z))
     s = _step(X, cc, X @ Q.T - X + [1., 2., 3.], np.tile(phi * ax, (len(X), 1)))
     assert float(cc.delta.abs().max()) < 1e-13
@@ -738,7 +740,7 @@ def test_averaged_transverse_shear_no_slip():
     separation; 'normals' (geometric normals) gives the tangential error t gamma"""
     t, sl, th = 0.6, 2e-3, 3e-3
     res = {}
-    for off in ('averaged', 'rotations', 'normals'):
+    for off in ('averaged', 'filtered', 'rotations', 'normals'):
         X, cc, npl, nx = _strip_pair(t=t, offset=off)
         z = np.zeros_like(X)
         cc.setup(_State(X, z, w=z))
@@ -750,16 +752,19 @@ def test_averaged_transverse_shear_no_slip():
         w[:, 1] = th
         _step(X, cc, u, w)
         res[off] = cc.delta.numpy()
-    for off in ('averaged', 'rotations'):
+    for off in ('averaged', 'filtered', 'rotations'):
         assert np.abs(res[off][:, :2]).max() < 1e-3 * t * (sl + th)
     assert np.allclose(res['normals'][:, 0], t * (sl + th), rtol=2e-2)
 
 
-def test_averaged_kirchhoff_bending():
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+def test_averaged_kirchhoff_bending(off):
     """Bending on an arc (both layers, mid-surfaces at -+t/2 from the interface) with nodal
-    rotations equal to the slope: no tangential separation at the interior nodes"""
+    rotations equal to the slope: no tangential separation at the interior nodes; 'filtered'
+    (exact for linear rotation fields) also none at the end nodes, where 'averaged' (one-sided
+    mean) gives about t/2 times the rotation over half a segment"""
     t, Rc = 0.6, 40.
-    X, cc, npl, nx = _avg_strip(t=t)
+    X, cc, npl, nx = _avg_strip(t=t, offset=off)
     zi = 0.5 * t
     xb = X.copy()
     phi = X[:, 0] / Rc
@@ -773,20 +778,46 @@ def test_averaged_kirchhoff_bending():
     _step(X, cc, xb - X, w)
     d = cc.delta.numpy()
     inner = [k for k, n in enumerate(cc.sec.numpy()) if 0 < X[n, 0] < nx]
+    ends = [k for k, n in enumerate(cc.sec.numpy()) if not 0 < X[n, 0] < nx]
     assert np.abs(d[inner, :2]).max() < 1e-3 * t * (nx / Rc)
+    if off == 'filtered':
+        assert np.abs(d[ends, :2]).max() < 1e-3 * t * (nx / Rc)
+    else:
+        assert np.abs(d[ends, :2]).max() > 0.2 * t * (0.5 / Rc)
 
 
+def test_filtered_ignores_hourglass_rotations():
+    """A checkerboard of nodal rotations (the rotational hourglass mode of the one-point
+    shell, restrained only by the hourglass control) turns the arms of 'rotations' but not
+    those of 'filtered' or 'averaged'"""
+    t, th = 0.6, 1e-3
+    res = {}
+    for off in ('rotations', 'filtered', 'averaged'):
+        X, cc, npl, nx = _strip_pair(t=t, offset=off)
+        z = np.zeros_like(X)
+        cc.setup(_State(X, z, w=z))
+        i = np.rint(X[:, 0]).astype(int)
+        j = np.rint(X[:, 1]).astype(int)
+        w = np.zeros_like(X)
+        w[:, 1] = th * (-1.) ** (i + j)
+        _step(X, cc, z, w)
+        res[off] = np.abs(cc.delta.numpy()[:, :2]).max()
+    assert res['rotations'] > 0.4 * t * th
+    assert res['filtered'] < 1e-12 and res['averaged'] < 1e-12
+
+
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
 @pytest.mark.parametrize('ir', [1.0, 0.05])
-def test_dt_bound_strip_averaged(ir):
+def test_dt_bound_strip_averaged(ir, off):
     """Pair time step against the exact critical step of the interface stiffness with
     rotational degrees of freedom (rotary inertia ir x mass), offset='averaged'"""
     m = elastic()
-    X, cc, npl, nx = _strip_pair(nx=4, dx=3.125, t=1.5, offset='averaged', mat=m)
+    X, cc, npl, nx = _strip_pair(nx=4, dx=3.125, t=1.5, offset=off, mat=m)
     nn = len(X)
     mass = np.full(nn, 3e-5)
     Ir = ir * mass
     z = np.zeros_like(X)
-    new = lambda: _strip_pair(nx=4, dx=3.125, t=1.5, offset='averaged', mat=m)[1]
+    new = lambda: _strip_pair(nx=4, dx=3.125, t=1.5, offset=off, mat=m)[1]
     cc.setup(_State(X, z, mass, w=z, Ir=Ir))
 
     def force(q):
