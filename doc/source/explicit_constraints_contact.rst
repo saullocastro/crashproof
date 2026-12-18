@@ -131,6 +131,90 @@ increment through the contact time step; the stiffness scale factor of the
 card is the first thing to check when it does.
 
 
+Cohesive (tiebreak) contact between stacked shells
+--------------------------------------------------
+
+:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` bonds the
+nodes of a secondary surface to a main surface with the penalty
+traction-separation law of the cohesive elements
+(:class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`), so that
+a laminate modelled as one shell layer per ply group can delaminate without
+matching meshes or a layer of cohesive elements. It corresponds to Abaqus
+``*Cohesive Behavior`` with ``*Damage Initiation, criterion=QUADS`` and
+``*Damage Evolution, type=ENERGY`` in general contact (node to surface), and
+to the tiebreak contacts of other codes.
+
+* Each secondary node is projected once, at time 0, on its closest main
+  segment (the search of :class:`~crashproof.explicit.tied.TiedType2`); the
+  bonded point keeps its parametric coordinates (small sliding).
+* The initial offset `\boldsymbol\Delta_0` of the secondary node from its
+  projection (the half thicknesses `(t_m + t_s)/2` of two shell layers
+  modelled at their mid-surfaces) is split into two arms, `t_s/(t_m+t_s)`
+  of it carried by the secondary layer and the rest by the main layer, so
+  that both bonded points sit on the interface. By default
+  (``offset='normals'``) each arm turns with the geometric normal of its own
+  surface (axes of the segments around the node, averaged; the Kirchhoff
+  normal of each layer). The separation `\boldsymbol\delta = \boldsymbol R
+  (\boldsymbol x_s + \boldsymbol p_s - \sum_j H_j \boldsymbol x_j -
+  \boldsymbol p_m)` is taken in the axes `\boldsymbol R` of the main segment,
+  rebuilt every increment (large rotations); it is zero at time 0 (an
+  initial gap or overlap is strain-free, like the strain-free adjustment of
+  Abaqus). Bending of the bonded laminate gives no tangential separation and
+  layers that turn differently open in shear only by the relative motion of
+  their faces. Two alternatives are kept: ``offset='rotations'`` turns the
+  arms with the nodal rotations of the shells and applies the moments of the
+  tractions (it allowed a mechanism through the weakly restrained rotations
+  of thick one-point shells in the single-leg bending strip), and
+  ``offset='main'`` a rigid link along the main normal (spurious shear
+  `(t/2)(\theta_m - \theta_s)` when the layers turn differently). No option is
+  right in all cases: ``'normals'`` ignores the transverse shear rotation of
+  the layers (error about `(t/2)\gamma`, which damaged both interfaces of
+  the impact demonstrator everywhere), while ``'rotations'`` gave localised
+  damage there but failed the single-leg bending strip. The choice is open.
+* Tractions from the law with the tributary area of the secondary node;
+  equal and opposite forces go to the main nodes with the shape functions,
+  plus the forces of the rotation of the segment axes and of the normals that
+  carry the arms (exact gradient of the work, through the Jacobians of the
+  separation: force and moment equilibrium of each pair). In compression the normal penalty acts undamaged and adds no
+  damage. A pair is released at full damage and gives no force afterwards.
+* The interface is an element block of the solver (``model.blocks``): the
+  work of its tractions is in ``ALLIE`` and the dissipated part in
+  ``ALLDMD``, as for :class:`~crashproof.explicit.cohesive.Cohesive8` (the
+  normal work is split at `\delta_n = 0` when the opening changes sign, exact
+  for the switch between the damaged and the undamaged normal stiffness). The
+  penalty stiffness `k = A_s \max(E_N, E_S)` of a pair enters the element
+  time step through a Gershgorin bound of the mass-scaled stiffness
+  `\boldsymbol M^{-1/2}\boldsymbol K\boldsymbol M^{-1/2}`: with the Jacobian
+  `\boldsymbol B` of the separation with respect to the nodes it depends on
+  (``torch.func``), the row sum at a degree of
+  freedom `a` is at most `\lambda_a = k\sum_c |B_{ca}| \sum_b |B_{cb}| /
+  \sqrt{m_a m_b}` (masses and rotary inertias), and the pair step is `2 /
+  \sqrt{\max\lambda}` over its nodes. For a node between two equal masses it
+  is the exact `\sqrt{2m/k}`; on a bonded two-layer strip it is 0.7 of the
+  exact critical step. The shells and the penalty contacts act on the same nodes with the
+  same masses, so the pair step is `2/\sqrt{\lambda + \lambda_e}` with
+  `\lambda_e` the largest element bound `(2/\Delta t_e)^2` of the shells at
+  the node plus `2k_I/m_I` of the contacts (``combine_dt``): taking only the
+  smaller of the separate steps was unstable on the 1.6 mm impact mesh. With ``dt_nodal`` the nodal time step `\sqrt{2 m_I /
+  k_I}` uses `k_I = m_I \lambda_I / 2` (the penalty ties of OpenRadioss enter
+  its nodal time step the same way). An earlier estimate that scaled `k` by
+  `1 + |\boldsymbol\Delta|^2/l^2` for the lever of the offset was 20 % above
+  the exact step on a fine DCB and unstable.
+
+**With a penalty contact.** The layers sit at the contact distance of shell
+contacts, so a contact between them would act in compression together with
+the cohesive penalty. Pass the contact in ``contacts=``: it then skips the
+pairs whose secondary entity has a bonded node of one side of the interface
+and whose main entity has a bonded node of the other side, and takes over
+when they are released. Contacts with other parts are unaffected. Not
+available in the compiled TYPE25 (it falls back to torch when coupled).
+
+**Not done.** Large sliding of bonded pairs (the projection is fixed), rate
+effects, the OpenRadioss rupture
+formulations of ``/INTER/TYPE2`` (``Spotflag`` 20-22, whose softening laws
+are only partly defined in the public documentation) and a compiled path.
+
+
 References
 ----------
 

@@ -663,6 +663,22 @@ class _Interface:
                 a = mm.seg_alive() if km == 'seg' else mm.edge_alive()
                 p.dmain = ~a if midx is None else ~a[midx]
 
+    def _cohesive_excl(self, sec_nodes, main_nodes):
+        r"""Pairs bonded by a cohesive interface of :attr:`cohesive_links` (skipped), or ``None``
+
+        Set by :class:`crashproof.explicit.cohesive_contact.CohesiveContact` (``contacts``): a
+        pair is skipped while one of its entities has a bonded secondary node and the other a
+        bonded main node of the interface.
+        """
+        links = getattr(self, 'cohesive_links', None)
+        if not links:
+            return None
+        cx = None
+        for L in links:
+            e = L.exclude(sec_nodes, main_nodes)
+            cx = e if cx is None else cx | e
+        return cx
+
     # --- stiffness combination ---
     def _combine(self, km, ks, scale_ks):
         r"""Pair stiffness ``K`` from the main and secondary stiffnesses (``Istf`` rules)"""
@@ -867,6 +883,10 @@ class _Interface:
                  sec_nodes=sec_nodes, main_nodes=main_nodes, gap=gap, r=r, xc=xc, nA=nA,
                  border=border, wm_force=wmf)
         valid = (d < gap) & ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
+        cx = self._cohesive_excl(sec_nodes, main_nodes)
+        if cx is not None:
+            valid = valid & ~cx
+            g['cexcl'] = cx
         if p.kind == 'ee':
             valid = valid & inner
         g['valid'] = valid
@@ -1666,6 +1686,8 @@ class Type25(_Interface):
             depth = p.depth[jm]
             ssd = torch.where(sd >= 0, d, -d)
             v_sol = (ssd < gap) & (ssd > -depth) & ~p.off[ip] & ~p.dsec[ip] & ~p.dmain[jm]
+            if 'cexcl' in g:
+                v_sol = v_sol & ~g['cexcl']
             pen = torch.where(solid, gap - ssd, pen)
             n = torch.where((solid & (ssd <= 0))[:, None], nseg, n)
             valid = torch.where(solid, v_sol, valid)

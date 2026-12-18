@@ -293,6 +293,22 @@ Constraints, walls, loads and contact
     * - TYPE2 tied interface
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
+    * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
+      - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
+        tractions of the law, exact gradient (finite differences), rigid motion, no slip in
+        bending of the bonded pair, ``G_c`` per area, time-step bounds against eigenvalues
+      - 1e-12 to 2e-3
+    * -
+      - DCB, ENF and SLB on two Shell4 strips (h = 3 mm, 0.5 and 1 mm meshes) against
+        Cohesive8 and LEFM (``verif/crash/cohesive_contact/strips.py``)
+      - peak / LEFM: DCB 0.90, 0.96 (Cohesive8 0.89, 0.90); ENF 0.91, 0.91; SLB 0.95, 0.97
+        (Cohesive8 0.91, 0.92). ALLDMD within 2 % (DCB, SLB) and 4 % (ENF) of Cohesive8;
+        dissipated energy per released area ``G_c`` within 2 %
+    * -
+      - DCB and ENF, h = 1.5 mm, against Abaqus/Explicit 2023 (S4R, surface-based cohesive
+        behavior in general contact; ``compare_abaqus.py``)
+      - ALLDMD -3 % (DCB), -16 % (ENF; Cohesive8 -14 %); ENF peak -2 %; DCB peak -28 %
+        (Abaqus 25 % above LEFM, crashproof 10 % below); pre-peak force -15 % / -7 %
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)

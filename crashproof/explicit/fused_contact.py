@@ -494,8 +494,8 @@ class FusedType25(Type25):
 
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont`` (compiled;
-        see :meth:`Type25.forces`)"""
-        if getattr(self, '_kz', None) is None:
+        see :meth:`Type25.forces`; the torch path with a coupled cohesive interface)"""
+        if getattr(self, '_kz', None) is None or getattr(self, 'cohesive_links', None):
             return super().forces(solver, dt)
         t = solver.t + dt
         self.inc += 1
