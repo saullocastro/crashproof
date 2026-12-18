@@ -678,3 +678,135 @@ def test_normals_dt_bound_strip():
     dt = float(cc.stable_dt_current(_State(X, 0 * X, mass)).min())
     assert dt <= dt_exact * (1 + 1e-9)
     assert dt >= 0.3 * dt_exact
+
+
+# ---------------------------------------------------------------------------------------------
+# offset='averaged': arms turned with the mean rotation of the segments around the nodes
+def _avg_strip(nx=4, dx=1., t=0.6, mat=None):
+    return _strip_pair(nx, dx, t, offset='averaged', mat=mat)
+
+
+def test_averaged_gradient_and_rigid_rotation():
+    """Forces and moments are the exact gradient of the work with respect to translations and
+    spatial rotation increments (finite differences), at a rotated and displaced state; zero
+    resultant and moment; a large rigid rotation gives no separation"""
+    X, cc, npl, nx = _avg_strip()
+    rng = np.random.default_rng(5)
+    u0 = 0.01 * rng.standard_normal(X.shape)
+    w0 = 0.05 * rng.standard_normal(X.shape)
+    z = np.zeros_like(X)
+
+    def work(du, dw):
+        _, c2, _, _ = _avg_strip()
+        c2.setup(_State(X, z, w=z))
+        _step(X, c2, u0, w0)
+        s = _step(X, c2, u0 + du, dw)
+        return float(c2.ese.sum()), s.fint.numpy(), s.mint.numpy()
+
+    W, f, mo = work(z, z)
+    eps = 1e-7
+    fd, md = np.zeros_like(X), np.zeros_like(X)
+    for i in range(len(X)):
+        for j in range(3):
+            for arr, out in ((0, fd), (1, md)):
+                dp, dm = np.zeros_like(X), np.zeros_like(X)
+                dp[i, j], dm[i, j] = eps, -eps
+                a = (dp, z) if arr == 0 else (z, dp)
+                b = (dm, z) if arr == 0 else (z, dm)
+                out[i, j] = (work(*a)[0] - work(*b)[0]) / (2 * eps)
+    sc = max(np.abs(f).max(), np.abs(mo).max())
+    assert np.abs(fd - f).max() < 1e-7 * sc
+    assert np.abs(md - mo).max() < 1e-7 * sc
+    x = X + u0
+    assert np.abs(f.sum(0)).max() < 1e-13 * sc
+    assert np.abs((np.cross(x, f) + mo).sum(0)).max() < 1e-12 * sc
+    ax = np.array([1., -2., 0.5]) / np.linalg.norm([1., -2., 0.5])
+    phi = 0.8
+    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+    Q = np.eye(3) + math.sin(phi) * K + (1 - math.cos(phi)) * K @ K
+    _, cc, _, _ = _avg_strip()
+    cc.setup(_State(X, z, w=z))
+    s = _step(X, cc, X @ Q.T - X + [1., 2., 3.], np.tile(phi * ax, (len(X), 1)))
+    assert float(cc.delta.abs().max()) < 1e-13
+    assert np.abs(s.fint.numpy()).max() < 1e-11 and np.abs(s.mint.numpy()).max() < 1e-11
+
+
+def test_averaged_transverse_shear_no_slip():
+    """Bonded layers in a uniform transverse-shear state (Mindlin): slope s of both mid-surfaces,
+    nodal rotation theta about y (shear strain gamma = s + theta), mid-surfaces shifted by
+    -+t theta/2 so that the faces stay together. 'averaged' and 'rotations' give no
+    separation; 'normals' (geometric normals) gives the tangential error t gamma"""
+    t, sl, th = 0.6, 2e-3, 3e-3
+    res = {}
+    for off in ('averaged', 'rotations', 'normals'):
+        X, cc, npl, nx = _strip_pair(t=t, offset=off)
+        z = np.zeros_like(X)
+        cc.setup(_State(X, z, w=z))
+        u = np.zeros_like(X)
+        u[:, 2] = sl * X[:, 0]
+        u[:npl, 0] = -0.5 * t * th
+        u[npl:, 0] = 0.5 * t * th
+        w = np.zeros_like(X)
+        w[:, 1] = th
+        _step(X, cc, u, w)
+        res[off] = cc.delta.numpy()
+    for off in ('averaged', 'rotations'):
+        assert np.abs(res[off][:, :2]).max() < 1e-3 * t * (sl + th)
+    assert np.allclose(res['normals'][:, 0], t * (sl + th), rtol=2e-2)
+
+
+def test_averaged_kirchhoff_bending():
+    """Bending on an arc (both layers, mid-surfaces at -+t/2 from the interface) with nodal
+    rotations equal to the slope: no tangential separation at the interior nodes"""
+    t, Rc = 0.6, 40.
+    X, cc, npl, nx = _avg_strip(t=t)
+    zi = 0.5 * t
+    xb = X.copy()
+    phi = X[:, 0] / Rc
+    r = Rc - (X[:, 2] - zi)
+    xb[:, 0] = r * np.sin(phi)
+    xb[:, 2] = zi + Rc - r * np.cos(phi)
+    w = np.zeros_like(X)
+    w[:, 1] = -phi
+    z = np.zeros_like(X)
+    cc.setup(_State(X, z, w=z))
+    _step(X, cc, xb - X, w)
+    d = cc.delta.numpy()
+    inner = [k for k, n in enumerate(cc.sec.numpy()) if 0 < X[n, 0] < nx]
+    assert np.abs(d[inner, :2]).max() < 1e-3 * t * (nx / Rc)
+
+
+@pytest.mark.parametrize('ir', [1.0, 0.05])
+def test_dt_bound_strip_averaged(ir):
+    """Pair time step against the exact critical step of the interface stiffness with
+    rotational degrees of freedom (rotary inertia ir x mass), offset='averaged'"""
+    m = elastic()
+    X, cc, npl, nx = _strip_pair(nx=4, dx=3.125, t=1.5, offset='averaged', mat=m)
+    nn = len(X)
+    mass = np.full(nn, 3e-5)
+    Ir = ir * mass
+    z = np.zeros_like(X)
+    new = lambda: _strip_pair(nx=4, dx=3.125, t=1.5, offset='averaged', mat=m)[1]
+    cc.setup(_State(X, z, mass, w=z, Ir=Ir))
+
+    def force(q):
+        c2 = new()
+        c2.setup(_State(X, z, mass, w=z, Ir=Ir))
+        s = _step(X, c2, q[:nn], q[nn:], mass, Ir)
+        return np.concatenate((s.fint.numpy(), s.mint.numpy())).reshape(-1)
+
+    n = 6 * nn
+    K = np.zeros((n, n))
+    eps = 1e-7
+    for a in range(n):
+        q = np.zeros(n)
+        q[a] = eps
+        fp = force(q.reshape(-1, 3))
+        q[a] = -eps
+        K[:, a] = (fp - force(q.reshape(-1, 3))) / (2 * eps)
+    Mi = 1. / np.concatenate((np.repeat(mass, 3), np.repeat(Ir, 3)))
+    lam = np.abs(np.linalg.eigvals(np.sqrt(Mi)[:, None] * K * np.sqrt(Mi)[None, :])).max()
+    dt_exact = 2. / math.sqrt(lam)
+    dt = float(cc.stable_dt_current(_State(X, z, mass, w=z, Ir=Ir)).min())
+    assert dt <= dt_exact * (1 + 1e-9)
+    assert dt >= 0.3 * dt_exact

@@ -141,6 +141,21 @@ def _normals_jacobian(*a):
     return vmap(jacrev(_sep_normals, argnums=(0, 1, 2, 6)))(*a)
 
 
+def _adjacent(segs, nodes):
+    r"""Segments around each node: ``(n, K, 4)`` node table of the segments of ``segs`` that
+    contain each of ``nodes`` (padded by repeating the first), weights ``(n, K)`` ``1 / count``
+    (0 for the padding) and ``K``"""
+    adj = {}
+    for k, sg in enumerate(segs):
+        for n in set(sg.tolist()):
+            adj.setdefault(n, []).append(k)
+    lst = [adj.get(int(n), [0]) for n in nodes]
+    K = max([len(v) for v in lst] + [1])
+    tab = np.array([v + [v[0]] * (K - len(v)) for v in lst], np.int64).reshape(-1, K)
+    wts = np.array([[1. / len(v)] * len(v) + [0.] * (K - len(v)) for v in lst])
+    return segs[tab], wts.reshape(-1, K), K
+
+
 class CohesiveContact:
     r"""Penalty node-to-surface cohesive interface (tiebreak contact) with damage
 
@@ -369,7 +384,7 @@ class CohesiveContact:
         self.ignore = bool(ignore)
         self.contacts = list(contacts)
         self.frame_terms = bool(frame_terms)
-        if offset not in ('normals', 'rotations', 'main'):
+        if offset not in ('normals', 'rotations', 'main', 'averaged'):
             raise ValueError(offset)
         self.offset = offset
         self.combine_dt = bool(combine_dt)
@@ -418,6 +433,26 @@ class CohesiveContact:
         if self.offset == 'rotations':
             self.rs = rot[self.sec].clone()
             self.rm = (rot[self.seg] | (self.H == 0)).all(1)
+            # rotation stencils: secondary node; main corners weighted with H
+            self.rn_s, self.rw_s = self.sec[:, None], self.rs.to(dt_)[:, None]
+            self.rn_m, self.rw_m = self.seg, self.H * self.rm.to(dt_)[:, None]
+        elif self.offset == 'averaged':
+            # arms turned with the mean rotation of the segments around the node (the
+            # rotation of the one-point shell's director, transverse shear included):
+            # secondary node -> its segments (weights 1/count) -> their 4 corners (1/4); main
+            # side: the same average at each main corner, interpolated with H
+            ss, ws, K = _adjacent(self.secondary, sec)
+            ms, wm, Km = _adjacent(self.main, seg.reshape(-1))
+            ne = len(sec)
+            rn_s = torch.as_tensor(ss.reshape(ne, -1), device=dev)
+            rw_s = tt(np.repeat(ws, 4, axis=1) / 4.)
+            rn_m = torch.as_tensor(ms.reshape(ne, -1), device=dev)
+            rw_m = (self.H[:, :, None] * tt(wm).reshape(ne, 4, Km))[..., None] / 4.
+            rw_m = rw_m.expand(ne, 4, Km, 4).reshape(ne, -1)
+            self.rs = (rot[rn_s] | (rw_s == 0)).all(1)
+            self.rm = (rot[rn_m] | (rw_m == 0)).all(1)
+            self.rn_s, self.rw_s = rn_s, rw_s * self.rs.to(dt_)[:, None]
+            self.rn_m, self.rw_m = rn_m, rw_m * self.rm.to(dt_)[:, None]
         else:
             self.rs = torch.zeros(self.ne, dtype=torch.bool, device=dev)
             self.rm = torch.zeros(self.ne, dtype=torch.bool, device=dev)
@@ -425,18 +460,8 @@ class CohesiveContact:
             # arms on the normals: secondary arm from the axes of the secondary segments around
             # the node, main arm from those of the main segments around each main corner,
             # interpolated with H (padded tables, weights 1/count)
-            def table(segs, nodes):
-                adj = {}
-                for k, sg in enumerate(segs):
-                    for n in set(sg.tolist()):
-                        adj.setdefault(n, []).append(k)
-                lst = [adj.get(int(n), [0]) for n in nodes]
-                K = max([len(v) for v in lst] + [1])
-                tab = np.array([v + [v[0]] * (K - len(v)) for v in lst], np.int64).reshape(-1, K)
-                wts = np.array([[1. / len(v)] * len(v) + [0.] * (K - len(v)) for v in lst])
-                return segs[tab], wts.reshape(-1, K), K
-            ss, ws, K = table(self.secondary, sec)
-            ms, wm, Km = table(self.main, seg.reshape(-1))
+            ss, ws, K = _adjacent(self.secondary, sec)
+            ms, wm, Km = _adjacent(self.main, seg.reshape(-1))
             ne = self.ne
             self.sseg = torch.as_tensor(ss, device=dev)                        # (ne, K, 4)
             self.mseg = torch.as_tensor(ms, device=dev).reshape(ne, 4, Km, 4)  # (ne, 4, Km, 4)
@@ -449,7 +474,7 @@ class CohesiveContact:
             self.p_s, self.p_m = torch.zeros_like(D0), torch.zeros_like(D0)
             self.cref = torch.zeros_like(D0)
         else:
-            a_s = (alpha if self.offset == 'rotations' else 0.) * self.rs.to(dt_)
+            a_s = (alpha if self.offset in ('rotations', 'averaged') else 0.) * self.rs.to(dt_)
             self.p_s = -a_s[:, None] * D0
             pm0 = (1. - a_s)[:, None] * D0
             rm1 = self.rm[:, None]
@@ -552,10 +577,19 @@ class CohesiveContact:
             P = x[self.seg]
             Bs, BP = _sep_jacobian(x[self.sec], P, self.H, self.p_s, self.p_m, self.cref)
             R = _axes(P)
-            # rotations: d p_s = dphi_s x p_s, d p_m = (sum_j H_j dphi_j) x p_m
-            Bws = -torch.einsum('eij,ejk->eik', R, _skew(self.p_s)) * self.rs[:, None, None]
-            Bwm = torch.einsum('eij,ejk->eik', R, _skew(self.p_m)) * self.rm[:, None, None]
-            BwP = self.H[:, None, :, None] * Bwm[:, :, None, :]
+            # rotations: d p_s = (sum_n W_n dphi_n) x p_s, d p_m = (sum_n W_n dphi_n) x p_m over
+            # the rotation stencils (secondary node and H_j at the main corners for
+            # 'rotations', segment means for 'averaged'); zero for 'main'
+            Bws = -torch.einsum('eij,ejk->eik', R, _skew(self.p_s))
+            Bwm = torch.einsum('eij,ejk->eik', R, _skew(self.p_m))
+            if self.offset in ('rotations', 'averaged'):
+                rn_s, rn_m = self.rn_s, self.rn_m
+                BwS = self.rw_s[:, None, :, None] * Bws[:, :, None, :]
+                BwP = self.rw_m[:, None, :, None] * Bwm[:, :, None, :]
+            else:
+                rn_s, rn_m = self.sec[:, None], self.seg
+                BwS = torch.zeros_like(Bws)[:, :, None, :]
+                BwP = torch.zeros_like(BP)
             if self.frame_terms:
                 Fs, FP = Bs, BP
             else:
@@ -563,15 +597,17 @@ class CohesiveContact:
                 FP = -self.H[:, None, :, None] * R[:, :, None, :]
             inv = lambda a: torch.where(a > 0, a.clamp_min(1e-300).rsqrt(), torch.zeros_like(a))
             ws, wP = inv(m[self.sec]), inv(m[self.seg])                 # 1/sqrt(mass)
-            ws_r, wP_r = inv(Ir[self.sec]), inv(Ir[self.seg])
+            ws_r, wP_r = inv(Ir[rn_s]), inv(Ir[rn_m])
             r = (Bs.abs().sum(2) * ws[:, None] + (BP.abs().sum(3) * wP[:, None, :]).sum(2)
-                 + Bws.abs().sum(2) * ws_r[:, None] + (BwP.abs().sum(3) * wP_r[:, None, :]).sum(2))
+                 + (BwS.abs().sum(3) * ws_r[:, None, :]).sum(2)
+                 + (BwP.abs().sum(3) * wP_r[:, None, :]).sum(2))
             kr = k[:, None] * r                                          # (ne, 3)
             lt.index_add_(0, self.sec, torch.einsum('eca,ec->ea', Fs.abs(), kr) * ws[:, None])
             lt.index_add_(0, self.seg.reshape(-1),
                           (torch.einsum('ecja,ec->eja', FP.abs(), kr) * wP[:, :, None]).reshape(-1, 3))
-            lr.index_add_(0, self.sec, torch.einsum('eca,ec->ea', Bws.abs(), kr) * ws_r[:, None])
-            lr.index_add_(0, self.seg.reshape(-1),
+            lr.index_add_(0, rn_s.reshape(-1),
+                          (torch.einsum('ecja,ec->eja', BwS.abs(), kr) * ws_r[:, :, None]).reshape(-1, 3))
+            lr.index_add_(0, rn_m.reshape(-1),
                           (torch.einsum('ecja,ec->eja', BwP.abs(), kr) * wP_r[:, :, None]).reshape(-1, 3))
         self.lam_t, self.lam_r = lt.max(1).values, lr.max(1).values
         self._m = m
@@ -614,6 +650,8 @@ class CohesiveContact:
         nodes = torch.cat((self.sec[:, None], self.seg), 1)
         if self.offset == 'normals':
             nodes = torch.cat((nodes, self.sseg.reshape(self.ne, -1), self.mseg.reshape(self.ne, -1)), 1)
+        elif self.offset == 'averaged':
+            nodes = torch.cat((nodes, self.rn_s, self.rn_m), 1)
         lt, lr = self.lam_t, self.lam_r
         if lam_e is not None:
             lt, lr = lt + lam_e, lr + lam_e
@@ -670,10 +708,10 @@ class CohesiveContact:
             Increment (unused: the law is rate-independent and the separations are total).
         """
         w = getattr(s, 'w', None)
-        if w is not None and dt > 0:
-            # arms of the offset turned with the nodal rotations over the increment
-            ws_ = w[self.sec] * self.rs[:, None]
-            wm_ = (self.H[:, :, None] * w[self.seg]).sum(1) * self.rm[:, None]
+        if w is not None and dt > 0 and self.offset in ('rotations', 'averaged'):
+            # arms of the offset turned with the (stencil-weighted) nodal rotations
+            ws_ = (self.rw_s[:, :, None] * w[self.rn_s]).sum(1)
+            wm_ = (self.rw_m[:, :, None] * w[self.rn_m]).sum(1)
             self.p_s = _rotate(self.p_s, dt * ws_)
             self.p_m = _rotate(self.p_m, dt * wm_)
         x = s.X0 + s.u
@@ -722,11 +760,11 @@ class CohesiveContact:
         s.fint.index_add_(0, self.sec, tau * a1)
         s.fint.index_add_(0, self.seg.reshape(-1), fm.reshape(-1, 3))
         mint = getattr(s, 'mint', None)
-        if mint is not None:
-            ms = torch.linalg.cross(self.p_s, tau) * (a1 & self.rs[:, None])
-            mm = torch.linalg.cross(tau, self.p_m) * (a1 & self.rm[:, None])
-            mint.index_add_(0, self.sec, ms)
-            mint.index_add_(0, self.seg.reshape(-1), (self.H[:, :, None] * mm[:, None, :]).reshape(-1, 3))
+        if mint is not None and self.offset in ('rotations', 'averaged'):
+            ms = torch.linalg.cross(self.p_s, tau) * a1
+            mm = torch.linalg.cross(tau, self.p_m) * a1
+            mint.index_add_(0, self.rn_s.reshape(-1), (self.rw_s[:, :, None] * ms[:, None, :]).reshape(-1, 3))
+            mint.index_add_(0, self.rn_m.reshape(-1), (self.rw_m[:, :, None] * mm[:, None, :]).reshape(-1, 3))
         self._release(act)
 
     def _release(self, act):
