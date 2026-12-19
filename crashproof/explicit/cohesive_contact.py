@@ -514,8 +514,20 @@ class CohesiveContact:
     bonded secondary node and a node of the other a bonded main node of this interface (a
     main node is bonded while one of its secondary nodes is); after release the contact
     takes over. No contact force and no cohesive force thus act on the same pair at the same
-    time. Contacts with other parts are not affected. Not available in the compiled contact
-    (:mod:`crashproof.explicit.fused_contact`).
+    time (a bonded stack gives the same result with or without the coupled contact, bit for
+    bit: ``tests/test_layer_contact.py``). Contacts with other parts are not affected. Not
+    available in the compiled contact (:mod:`crashproof.explicit.fused_contact`).
+
+    A pair is released where the bonded geometry puts the secondary node, which may already
+    lie within the contact gap: the arms of the offset follow the shell rotations and the
+    transverse shear, the contact gap the main segment (in the impact demonstrator of
+    ``verif/crash/cohesive_contact`` released nodes were up to 0.05 mm inside the 1.5 mm gap).
+    A :class:`~crashproof.explicit.contact.Type7` coupled to the interface therefore starts the
+    contact of a released node from its penetration at release (release offset, Notes of
+    ``Type7``), so that it neither pushes the layers apart nor gives back energy it never
+    stored. Without it the layer contact of the demonstrator created 147 mJ (1.6 % of the
+    impact energy) by 1.6 ms at h = 2 mm, more on finer meshes; it appeared as a positive
+    energy balance when ``ALLCT`` (then negative) was left out.
 
     References
     ----------

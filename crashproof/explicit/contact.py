@@ -1210,6 +1210,20 @@ class Type7(_Interface):
 
     **Initial penetrations** are measured in :meth:`setup` on the initial configuration.
 
+    **Coupling with a cohesive interface** (:class:`~crashproof.explicit.cohesive_contact.
+    CohesiveContact` ``contacts``): pairs still bonded by the interface are skipped. A node is
+    released while its layers may already lie within the contact gap (the bonded geometry
+    follows the offset arms of the interface, not the contact gap, e.g. under transverse shear
+    or at a kink of the main surface). Its contact would then start with a finite force and
+    give back the elastic energy `E_{el}(p)` that it never stored: in the impact demonstrator
+    of ``verif/crash/cohesive_contact`` (h = 4 mm) the work of the layer contact fell 49 mJ
+    below its stored energy. Each released node therefore gets a penetration offset `p_c`
+    (:meth:`_release_offset`): at release the largest penetration of its pairs, afterwards
+    `p_c \leftarrow \min(p_c, \max_j p_j)`; the force acts on `p - p_c` with the gap `g -
+    p_c` (as the initial penetrations of ``Inacti`` 5). The force starts at zero, and `p_c`
+    changes only when no pair of the node carries a force, so the contact stores what it
+    gives back (``tests/test_layer_contact.py``). ``release_offset = False`` switches it off.
+
     References
     ----------
     Hallquist, J. O., Goudreau, G. L. and Benson, D. J. (1985). Sliding interfaces with
@@ -1349,10 +1363,45 @@ class Type7(_Interface):
         elif self.inacti in (5, 6):
             p.p0[isec] = pen
 
+    def _release_offset(self, p, ip, pen, gap, valid):
+        r"""Penetration offset of the secondary nodes released by a coupled cohesive interface
+        (:attr:`cohesive_links`); see the Notes, *Coupling with a cohesive interface*
+
+        Returns the penetrations and gaps reduced by the offset `p_c` of each node, and the
+        pairs with a positive reduced penetration. `p_c` is set when the node stops being
+        bonded, to the largest penetration of its pairs at that increment, and afterwards
+        follows the largest penetration down, never up: `p_c \leftarrow \min(p_c, \max_j
+        p_j)` (0 out of contact).
+        """
+        links = getattr(self, 'cohesive_links', None)
+        if not links:
+            return pen, gap, valid
+        nsec = len(p.sec)
+        bonded = torch.zeros(nsec, dtype=torch.bool, device=self.dev)
+        for L in links:
+            bonded = bonded | (L.bond & (L.side != 0))[p.sec]
+        prev = getattr(p, 'cbond', None)
+        if prev is None:
+            prev = bonded
+            p.pc = torch.zeros(nsec, dtype=pen.dtype, device=self.dev)
+        pmax = torch.zeros(nsec, dtype=pen.dtype, device=self.dev)
+        if len(ip):
+            pmax = pmax.scatter_reduce(0, ip, torch.where(valid, pen, torch.zeros_like(pen)), 'amax')
+        fresh = prev & ~bonded
+        pc = torch.where(fresh, pmax, torch.minimum(p.pc, pmax))
+        p.pc, p.cbond = pc, bonded
+        self.n_release_offset = getattr(self, 'n_release_offset', 0) + int(fresh.sum())
+        self.max_release_offset = max(getattr(self, 'max_release_offset', 0.),
+                                      float(pmax[fresh].max()) if bool(fresh.any()) else 0.)
+        pci = pc[ip]
+        return pen - pci, gap - pci, valid & (pen - pci > 0)
+
     def _pass_forces(self, p, g, solver, dt):
         ip, valid = g['isec'], g['valid'].clone()
         gap, d = g['gap'], g['d']
         pen = gap - d
+        if getattr(self, 'release_offset', True):
+            pen, gap, valid = self._release_offset(p, ip, pen, gap, valid)
         # initial penetrations (Inacti 5, 6): reduce P0 towards the penetration, subtract it
         if self.inacti in (5, 6):
             p0 = p.p0[ip]

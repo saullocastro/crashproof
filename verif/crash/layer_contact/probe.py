@@ -33,11 +33,16 @@ def main(argv=None):
     ap.add_argument('--strong', action='store_true', help='interface that never damages')
     ap.add_argument('--every', type=int, default=200)
     ap.add_argument('--save', default='')
+    ap.add_argument('--no-release-offset', action='store_true')
+    ap.add_argument('--projection', default='radioss')
     a = ap.parse_args(argv)
     torch.set_default_dtype(torch.float64)
     if a.strong:
         demo.COH.update(TN=1e4, TS=1e4, GIC=1e4, GIIC=1e4)
     m, itfs, wall, wn, npl = demo.build(a.hx, a.T, a.offset, bool(a.contact))
+    for c in m.contacts:
+        c.release_offset = not a.no_release_offset
+        c.projection = a.projection
     s = CrashSolver(m)
     rows = []
     while s.t < a.T and not s.stop:
@@ -63,7 +68,9 @@ def main(argv=None):
                   'Arel %6.1f %6.1f pairs %4d bonded %4d bal %+8.2f (%+.2f %%) dt %.2e ctres %s'
                   % (s.t, s.inc, r[1], r[2], r[3], r[4], r[5], ' '.join('%.2f' % e for e in ct),
                      h[0]['edis'], h[1]['edis'], h[0]['area_released'], h[1]['area_released'],
-                     npair, nb, bal, 100 * bal / demo.ke0, float(s.dt), ' '.join('%.2f' % e for e in res)), flush=True)
+                     npair, nb, bal, 100 * bal / demo.ke0, float(s.dt), ' '.join('%.2f' % e for e in res)) + ' released-in-gap %s max pc %s' % (
+                      [getattr(c, 'n_release_offset', 0) for c in m.contacts],
+                      ['%.3g' % getattr(c, 'max_release_offset', 0.) for c in m.contacts]), flush=True)
     if a.save:
         np.save(a.save, np.array(rows))
 

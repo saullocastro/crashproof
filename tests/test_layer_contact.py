@@ -1,0 +1,141 @@
+"""Penalty contact between stacked shell layers coupled to a cohesive interface
+(:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` ``contacts``, Type7).
+
+Units kg, mm, ms (kN, GPa, J). Two plates of Shell4 at the contact distance, the lower one
+clamped at its edges, bonded by the interface; a Type7 contact of the upper nodes on the lower
+segments with the gap of the shells, coupled to the interface:
+
+- before any release the coupled contact changes nothing (bitwise equal to cohesive only);
+- pairs released inside the contact gap: no force and no energy from the contact at release
+  (release offset); without it the contact pushes the layers apart;
+- impact of the upper plate, pairs released in shear under compression: energy balance with
+  the contact energy and contact work = stored elastic energy.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from crashproof.explicit.cohesive import BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
+from crashproof.explicit.contact import Surface, Type7  # noqa: E402
+from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
+from crashproof.explicit.shell4 import Shell4  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+
+T = 0.5
+
+
+def stack(n=8, L=8., contact=True, law=None, g0=T, gap=T, v=(0., 0., 0.), offset=True, centre=2.):
+    xs = np.linspace(0, L, n + 1)
+    P = np.array([[x, y, 0.] for y in xs for x in xs])
+    conn = np.array([[j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1,
+                      (j + 1) * (n + 1) + i] for j in range(n) for i in range(n)])
+    npl = len(P)
+    X = np.vstack([P, P + [0, 0, g0]])
+    mat = ElasticPlaneStress(70., 0.3, 2.7e-6)
+    law = law or BilinearTractionSeparation(EN=1e3, ES=1e3, TN=1e3, TS=1e3, GIC=1e3, GIIC=1e3)
+    ct = Type7(np.arange(npl, 2 * npl), Surface(conn, thick=T, kseg=35.), igap=1000, gap_min=gap,
+               vis_s=0.)
+    ct.release_offset = offset
+    cc = CohesiveContact(conn + npl, conn, law, t_main=T, t_sec=T, contacts=[ct] if contact else [])
+    edge = np.where((P[:, 0] < 1e-9) | (P[:, 0] > L - 1e-9) | (P[:, 1] < 1e-9) | (P[:, 1] > L - 1e-9))[0]
+    v0 = np.zeros((len(X), 3))
+    near = np.hypot(P[:, 0] - L / 2, P[:, 1] - L / 2) < centre
+    v0[npl + np.where(near)[0]] = v
+    model = CrashModel(X, rot=np.ones(len(X), bool), blocks=[Shell4(conn, T, mat), Shell4(conn + npl, T, mat), cc],
+                       contacts=[ct] if contact else [], prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))],
+                       v0=v0, T=1e3)
+    return CrashSolver(model), cc, ct
+
+
+def balance(s):
+    E = s.E
+    return E['ALLWK'] + s.ke0 - E['ALLIE'] - E['ALLKE'] - E['ALLCT']
+
+
+def _release_all(cc):
+    cc.active[:] = False
+    cc._update_bond()
+
+
+def test_bonded_contact_changes_nothing():
+    """While every pair is bonded the coupled contact gives no force: the histories equal those
+    of the interface alone bit for bit (upper plate pushed down and sideways in its centre)"""
+    H = {}
+    for contact in (False, True):
+        s, cc, ct = stack(contact=contact, v=(2., 0., -4.))
+        h = []
+        for _ in range(300):
+            s.step()
+            h += [s.u.clone(), s.fint.clone()]
+        H[contact] = h
+        if contact:
+            assert float(s.fcont.abs().max()) == 0. and ct.energy == 0.
+    assert all(torch.equal(a, b) for a, b in zip(H[False], H[True]))
+
+
+@pytest.mark.parametrize('offset', [True, False])
+def test_release_inside_gap(offset):
+    """Layers bonded 0.05 inside the contact gap (as the offset arms of a bent or sheared
+    laminate can hold them) and released at rest: with the release offset the contact starts
+    without force and nothing moves; without it the contact pushes the layers apart, its work
+    exceeds its stored energy by E_el(p) at release (energy created)"""
+    s, cc, ct = stack(g0=T, gap=T + 0.05, offset=offset)
+    for _ in range(5):
+        s.step()
+    _release_all(cc)
+    for _ in range(400):
+        s.step()
+    ke = s.E['ALLKE']
+    if offset:
+        assert float(s.fcont.abs().max()) == 0. and ke == 0. and ct.energy == 0.
+        assert ct.n_release_offset == len(cc.sec)
+        assert math.isclose(ct.max_release_offset, 0.05, rel_tol=1e-9)
+    else:
+        k0, g, p = 0.5 * 35., T + 0.05, 0.05
+        sg = (g - p) / g
+        e_rel = k0 * g * g * (sg - 1. - math.log(sg))    # stored energy of one pair at release
+        assert ke > 0.05 * e_rel
+        assert ct.energy - ct.eelastic < -0.05 * e_rel
+
+
+def _patch(contact, projection='closest', offset=True):
+    """Stack with a central patch of upper nodes pushed down and sideways at 1 mm/ms (the
+    interface releases in shear under compression, the contact then carries the patch)"""
+    s0, cc, ct = stack(contact=contact, offset=offset)
+    m = s0.model
+    npl = len(m.X0) // 2
+    P = m.X0[:npl]
+    patch = np.where(np.hypot(P[:, 0] - 4, P[:, 1] - 4) < 2.1)[0] + npl
+    cc.material = BilinearTractionSeparation(EN=1e3, ES=1e3, TN=0.2, TS=0.02, GIC=2e-3, GIIC=2e-4)
+    m.prescribed.append(Prescribed(patch, (0, 1, 2), kind='velocity', value=np.array([1., 0., -1.])))
+    if contact:
+        ct.projection = projection
+    return CrashSolver(m), cc, ct
+
+
+def test_patch_release_energy():
+    """Release in shear under compression, then contact of the released layers (closest
+    projection, release offset): energy balance with the contact energy within 0.1 % of the
+    external work, contact work = stored elastic energy within 1 %; the interface alone gives
+    the same dissipation (the contact acts on released pairs only)"""
+    res = {}
+    for contact in (False, True):
+        s, cc, ct = _patch(contact)
+        for _ in range(2400):
+            s.step()
+        E = s.E
+        assert not bool(cc.active.any())
+        assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE'] - E['ALLCT']) < 2e-3 * E['ALLWK']
+        res[contact] = E['ALLDMD']
+        if contact:
+            assert E['ALLCT'] > 0.02 * E['ALLWK']
+            assert abs(ct.energy - ct.eelastic) < 1e-2 * ct.eelastic
+            assert ct.n_release_offset == len(cc.sec)
+    assert math.isclose(res[True], res[False], rel_tol=5e-2)

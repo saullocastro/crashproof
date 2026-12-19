@@ -17,8 +17,10 @@ the offset if given, ``default`` for the default, and the suffix; ``contact`` 1 
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
 on released pairs only: without it released layers can pass through each other and, once the
 top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
-The contact option is not verified: with it both 'filtered' and 'rotations' gave an energy
-balance of +4 to +5 % and a large interface-0 dissipation by 1.6 ms (open).
+The balance must include the contact energy ALLCT (column ``ALLCT``). Before the release
+offset of the coupled Type7 (2026-12) the contact created energy at each release inside its
+gap (h = 1.6 mm: 495 mJ by 1.6 ms, the +4 to +5 % balance reported without ALLCT; diagnosis
+in ``verif/crash/layer_contact``).
 """
 import json
 import os
@@ -115,7 +117,8 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
         rec.append([s.t, float(s.u[wn, 2]), float(s.v[wn, 2]), E['ALLWK'], E['ALLIE'], E['ALLKE'],
                     E['ALLDMD'], ply_dis, h[0]['edis'], h[1]['edis'], h[0]['area_released'],
                     h[1]['area_released'], h[0]['area_damaged'], h[1]['area_damaged'],
-                    float(wall.energy) if hasattr(wall, 'energy') else 0.])
+                    float(wall.energy) if hasattr(wall, 'energy') else 0., E['ALLCT']]
+                   + [c.energy - c.eelastic for c in m.contacts])
         # end of the impact: impactor moving up and its velocity unchanged over 0.2 ms
         # (no contact force any more)
         k = [i for i in range(len(rec)) if rec[i][0] >= s.t - 2e-4]
@@ -133,7 +136,8 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
     os.makedirs(out, exist_ok=True)
     np.savetxt(os.path.join(out, tag + '.csv'), o, delimiter=',',
                header='t,u_imp,v_imp,ALLWK,ALLIE,ALLKE,ALLDMD,ply_edis,itf0_edis,itf1_edis,'
-                      'itf0_A_rel,itf1_A_rel,itf0_A_dmg,itf1_A_dmg,wall_energy')
+                      'itf0_A_rel,itf1_A_rel,itf0_A_dmg,itf1_A_dmg,wall_energy,ALLCT'
+                      + ''.join(',ct%d_residual' % k for k in range(len(m.contacts))))
     ke_imp0 = 0.5 * MASS * V0 ** 2
     v_end = float(s.v[wn, 2])
     ke_imp = 0.5 * MASS * v_end ** 2
@@ -141,7 +145,10 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
     res = dict(h=hx, T=T, device=device, inc=s.inc, wall_s=wall_s, impact_energy=ke_imp0,
                impactor_v_end=v_end, impactor_ke_end=ke_imp, u_imp_min=float(o[:, 1].min()),
                ALLWK=float(o[-1, 3]), ALLIE=float(o[-1, 4]), ALLKE=float(o[-1, 5]),
-               ALLDMD=float(o[-1, 6]), ALLDMD_ply=float(o[-1, 7]),
+               ALLDMD=float(o[-1, 6]), ALLDMD_ply=float(o[-1, 7]), ALLCT=float(o[-1, 15]),
+               energy_balance=float((ke_imp0 + o[-1, 3] - o[-1, 4] - o[-1, 5] - o[-1, 15]) / ke_imp0),
+               contact_residual=[float(v) for v in o[-1, 16:]],
+               v_imp_min=float(o[:, 2].min()), v_imp_max=float(o[:, 2].max()),
                ALLDMD_itf=[float(o[-1, 8]), float(o[-1, 9])],
                area_released=[float(o[-1, 10]), float(o[-1, 11])],
                area_damaged=[float(o[-1, 12]), float(o[-1, 13])],
