@@ -121,6 +121,13 @@ def make(a, kind):
         v0[nodes] += a.v0 * rng.standard_normal((len(nodes), 3))
         w0[nodes] += 0.2 * a.v0 * rng.standard_normal((len(nodes), 3))
         m.v0, m.w0 = v0, w0
+    if getattr(a, 'jump', 'stiffness') == 'shift':   # energy-conserving penetration jumps (off by default)
+        for c in m.contacts:
+            if hasattr(c, 'jump_shift'):
+                c.penetration_jump, c.jump_shift = True, True
+    if getattr(a, 'deterministic', False):     # reproducible scatter sums on CUDA (off by default)
+        from crashproof.explicit.determinism import set_deterministic
+        set_deterministic(True)
     if kind != 'torch':
         fuse_model(m)
     if kind == 'full':
@@ -245,10 +252,20 @@ def output(a):
               node_probe('impactor_u3', [imp.master], 'U', comp=2, description='impactor displacement z'),
               node_probe('impactor_v3', [imp.master], 'V', comp=2, description='impactor velocity z'),
               Probe('impactor_f3', lambda sv: float(imp.F[2]), 'force', 'sum of the forces on the impactor, z'),
-              Probe('bottom_rf3', lambda sv: float(bot.rf[2]), 'force', 'reaction of the clamped bottom ring, z')]
+              Probe('bottom_rf3', lambda sv: float(bot.rf[2]), 'force', 'reaction of the clamped bottom ring, z'),
+              Probe('contact_eel', lambda sv: sum(float(c.eelastic) for c in m.contacts), 'energy',
+                    'elastic energy stored in the contact penalty'),
+              Probe('contact_edamp', lambda sv: sum(float(c.edamp) for c in m.contacts), 'energy',
+                    'contact damping dissipation'),
+              Probe('contact_efric', lambda sv: sum(float(c.efric) for c in m.contacts), 'energy',
+                    'contact friction dissipation'),
+              Probe('contact_resid', lambda sv: sum(float(c.energy) - float(c.eelastic) - float(c.edamp) - float(c.efric)
+                                                    for c in m.contacts), 'energy',
+                    'ALLCT minus (stored elastic + damping + friction): energy the contact law creates (<0) or loses')]
     out = AgentOutput(s, a.out, hist_every=a.hist_every, probes=probes, overwrite=True,
                       run_info=dict(note='composite tube, PlyDamage %s plies, compiled shells; dmax %g, failure %s, '
-                                         'dt deletion ratio %g' % (a.crit, a.dmax, a.failure, a.dtdel_ratio)))
+                                         'dt deletion ratio %g, jump %s, deterministic %s'
+                                         % (a.crit, a.dmax, a.failure, a.dtdel_ratio, a.jump, a.deterministic)))
     if a.n > 0:
         out.start()
         try:
@@ -289,6 +306,9 @@ def main(argv=None):
     ap.add_argument('--dtdel-element', action='store_true',
                     help='time-step deletion against the initial time step of each element (Abaqus)')
     ap.add_argument('--dt-damaged', action='store_true', help='element time step on the damaged moduli')
+    ap.add_argument('--jump', default='stiffness', choices=('stiffness', 'shift'),
+                    help="TYPE25 penetration_jump law ('shift': energy-conserving)")
+    ap.add_argument('--deterministic', action='store_true', help='reproducible scatter sums on CUDA')
     a = ap.parse_args(argv)
     torch.set_default_dtype(torch.float64)
     a.ply_kw = dict(dmax=a.dmax, failure=a.failure)

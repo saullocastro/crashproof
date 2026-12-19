@@ -106,8 +106,8 @@ Coulomb friction and a contact time step that enters the increment.
   a linear penalty, optional edge-to-edge contact, a side memory per node
   (a node that crossed a shell mid-surface in one increment is pushed back,
   not through) and a stiffness blend after a sudden deep penetration, so
-  that such an event creates no energy. The automatic self-contact of a
-  crush analysis.
+  that such an event creates no force jump (it does create or lose stored
+  energy, see below). The automatic self-contact of a crush analysis.
 * :class:`~crashproof.explicit.contact_extra.Type11` (``/INTER/TYPE11``):
   edge-to-edge contact between line sets (beams, springs, shell edges).
 * :class:`~crashproof.explicit.contact_extra.Type24` (``/INTER/TYPE24``):
@@ -120,6 +120,27 @@ node is a scatter minimum and the nodal forces are summed by sorting the
 contributions and a segmented sum, so the result does not depend on the
 order of the operations (:func:`~crashproof.explicit.contact.box_candidates`,
 :func:`~crashproof.explicit.contact.segmented_sum`).
+
+**Penetration jumps of TYPE25.** When the selected segment of a node changes
+(another segment of a fold, a thicker or thinner shell, a deleted segment),
+its penetration can grow or fall by more than the normal motion of the
+increment. The default law (``penetration_jump=True``, as OpenRadioss)
+blends the stiffness so that the force does not jump; the stored energy
+`\tfrac12 k p^2` still grows at a jump without normal work and is lost at a
+drop. On the composite crash tube with time-step deletion the two did not
+cancel (contact residual ALLCT minus stored, damping and friction energy
+about -1.7e4 mJ at 1 ms). ``penetration_jump='shift'`` (off by default,
+torch and compiled) moves the part of a jump or drop that is not normal
+motion into a shift ``s`` of the penetration reference: the force acts on
+``e = p - s``, which changes only with the normal motion, and the stiffness
+keeps its value, so a jump neither stores nor loses energy (to an error of
+order `F v_n \Delta t` at the increment of the switch). After a drop the
+candidate gap of a node in contact is extended (at most by the largest gap
+of the interface, which the candidate search adds to its reach) so that the
+pair is kept until ``e`` returns to zero by normal motion
+(:meth:`~crashproof.explicit.contact.Type25._jump_shift`,
+``tests/test_contact_jump_shift.py``). This rule was derived for this
+solver; OpenRadioss has no such option.
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a

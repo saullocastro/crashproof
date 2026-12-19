@@ -126,7 +126,8 @@ default of the builder) selects them where a block offers them.
     * - TYPE25 penetration jump
       - stiffness blended after a penetration larger than the closing
         displacement
-      - ``penetration_jump``
+      - ``penetration_jump`` (``True``); ``'shift'``: energy-conserving
+        shift of the penetration reference instead
     * - start of the run
       - a cycle 0 with a zero increment gives the viscous forces of the
         initial velocities
