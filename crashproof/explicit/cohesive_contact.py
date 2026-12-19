@@ -548,9 +548,9 @@ class CohesiveContact:
         self.ignore = bool(ignore)
         self.contacts = list(contacts)
         self.frame_terms = bool(frame_terms)
-        if offset not in ('normals', 'rotations', 'main', 'averaged', 'filtered'):
+        if offset not in ('auto', 'normals', 'rotations', 'main', 'averaged', 'filtered'):
             raise ValueError(offset)
-        self.offset = offset
+        self.offset_requested = self.offset = offset
         self.combine_dt = bool(combine_dt)
         self.name = name
 
@@ -592,6 +592,12 @@ class CohesiveContact:
         # side without rotational degrees of freedom with the axes of the main segment
         rot = getattr(solver, 'rot', None)
         rot = torch.zeros(self.nn, dtype=torch.bool, device=dev) if rot is None else rot
+        if self.offset_requested == 'auto':
+            # 'filtered' if all nodes of both surfaces have rotational degrees of freedom
+            allnodes = torch.as_tensor(np.unique(np.concatenate((self.secondary.reshape(-1),
+                                                                 self.main.reshape(-1)))),
+                                       device=dev)
+            self.offset = 'filtered' if bool(rot[allnodes].all()) else 'normals'
         both = self.t_sec > 0 and self.t_main > 0
         alpha = self.t_sec / (self.t_sec + self.t_main) if both else 0.5
         if self.offset == 'rotations':

@@ -894,3 +894,14 @@ def test_smoothed_rotations_at_held_nodes(off):
         res[held] = np.abs(cc.delta.numpy()[k, :2]).max()
     assert res[True] < 1e-15
     assert res[False] > 0.05 * t * th
+
+
+def test_auto_offset():
+    """offset='auto' takes 'filtered' when every node of both surfaces has rotational degrees
+    of freedom, 'normals' otherwise"""
+    X, cc, npl, nx = _strip_pair(offset='auto')
+    cc.setup(_State(X, 0 * X, w=0 * X))
+    assert cc.offset == 'filtered'
+    X, cc, npl, nx = _strip_pair(offset='auto')
+    cc.setup(_State(X, 0 * X))
+    assert cc.offset == 'normals'
