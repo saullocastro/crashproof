@@ -1512,8 +1512,14 @@ class Type25(_Interface):
     point mass ``sum h_i m_i``). With ``penetration_jump``, when the penetration grows more than
     the normal closing displacement of the increment, ``p > p_old + max(0, -v_n dt)``, the
     stiffness becomes ``(k_old p_old + k max(0, -v_n dt)) / p``, and it keeps its previous value
-    otherwise, so that a sudden deep penetration does not create energy (the principle and the
-    blend as in OpenRadioss, confirmed by reading its source).
+    otherwise, so that a sudden deep penetration does not create a force jump (the principle and
+    the blend as in OpenRadioss, confirmed by reading its source). The law limits the force, not
+    the energy: at a jump the stored elastic energy grows by about `\tfrac12 F (p - p_{old})`
+    without normal work, and it is given back when the node is pushed out; drops of the
+    penetration that are not normal motion (another segment selected) lose stored energy. On the
+    composite crash tube with time-step deletion the two do not cancel: to 1 ms the jumps store
+    1.8e5 mJ, the drops lose 1.5e5 mJ, net 3e4 mJ created (``diag_energy``,
+    ``verif/crash/plydt/diag_contact.py --torch-contact``).
 
     **Friction**: incremental formulation of :class:`Type7` ``iform`` 2 with the tangential
     stiffness ``K``.

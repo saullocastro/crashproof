@@ -250,6 +250,21 @@ stays below the exact stable increment of the element alone
 floor it can enlarge the time step of the tube's crushed rows by at most
 `\sqrt 2`, so on its own it does not avoid the collapse there.
 
+On the tube (A100 MIG, ``verif/crash/plydt/fig/tube_fd_dtdam.png``) the option
+alone collapses at 0.29 ms as the default and ended once in an hourglass
+blow-up (1.9 ms), once at 2 ms without one. With the time-step deletion
+(``ratio = 0.1``) it runs to 2 ms with 56,000 increments instead of
+76,000-79,000 (6.7 against 5.6-5.8 ms per increment, 16 % less wall time),
+smallest increment 1.17e-5 ms as with the deletion alone, energy error
+1e-5, 404 deleted shells, 234 J absorbed (Abaqus 221 J, 373 deleted), mean
+force 9.9 kN (Abaqus 9.3 kN). The per-element deletion ratio gave 240,
+242 and 204 J (379, 382, 555 deleted), but one run of four blew up through
+the hourglass energy at 0.99 ms and one ended with 30 % hourglass energy;
+the block ratio gave 242-248 J (346-384 deleted) in three runs. The compiled
+GPU runs are not bit-reproducible (contact), so repeated runs differ by
+about 10 % in the absorbed energy and the deleted shells, and the blow-ups
+did not recur when rerun.
+
 On the tube to its end time (2 ms) all three run without a collapse; the
 time-step deletion with ``ratio = 0.1`` is closest to Abaqus/Explicit
 (absorbed energy 226 J against 221 J, 440 against 373 deleted shells),
