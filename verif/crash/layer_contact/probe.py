@@ -20,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'cohesive_contact'))
 import impact_demo as demo  # noqa: E402
+demo.ke0 = 0.5 * demo.MASS * demo.V0 ** 2
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
@@ -35,7 +36,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     torch.set_default_dtype(torch.float64)
     if a.strong:
-        demo.COH.update(TN=1e6, TS=1e6, GIC=1e6, GIIC=1e6)
+        demo.COH.update(TN=1e4, TS=1e4, GIC=1e4, GIIC=1e4)
     m, itfs, wall, wn, npl = demo.build(a.hx, a.T, a.offset, bool(a.contact))
     s = CrashSolver(m)
     rows = []
@@ -52,16 +53,17 @@ def main(argv=None):
                 on = st[secn] > 0
                 npair += int(on.sum())
                 nb += int((on & itfs[k].bond[secn]).sum())
-            bal = E['ALLWK'] - E['ALLIE'] - E['ALLKE'] - E['ALLCT']
+            bal = demo.ke0 + E['ALLWK'] - E['ALLIE'] - E['ALLKE'] - E['ALLCT']
+            res = [c.energy - c.eelastic - c.edamp - c.efric for c in m.contacts]
             h = [it.history() for it in itfs]
-            r = [s.t, float(s.v[wn, 2]), E['ALLWK'], E['ALLIE'], E['ALLKE'], E['ALLCT']] + ct + \
+            r = [s.t, float(s.v[wn, 2]), E['ALLWK'], E['ALLIE'], E['ALLKE'], E['ALLCT']] + ct + res + \
                 [h[0]['edis'], h[1]['edis'], h[0]['area_released'], h[1]['area_released'], npair, nb, bal]
             rows.append(r)
             print('t %.3e inc %6d v %8.1f WK %8.1f IE %8.1f KE %8.1f CT %8.2f (%s) edis %7.1f %7.1f '
-                  'Arel %6.1f %6.1f pairs %4d bonded %4d bal %+8.2f (%+.2f %%) dt %.2e'
+                  'Arel %6.1f %6.1f pairs %4d bonded %4d bal %+8.2f (%+.2f %%) dt %.2e ctres %s'
                   % (s.t, s.inc, r[1], r[2], r[3], r[4], r[5], ' '.join('%.2f' % e for e in ct),
                      h[0]['edis'], h[1]['edis'], h[0]['area_released'], h[1]['area_released'],
-                     npair, nb, bal, 100 * bal / 9000., float(s.dt)), flush=True)
+                     npair, nb, bal, 100 * bal / demo.ke0, float(s.dt), ' '.join('%.2f' % e for e in res)), flush=True)
     if a.save:
         np.save(a.save, np.array(rows))
 

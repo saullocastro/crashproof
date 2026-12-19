@@ -182,7 +182,12 @@ and in a crash run (damage, deletion, contact) the difference grows (on the
 composite tube, about 10 % in absorbed energy and deleted shells).
 :func:`~crashproof.explicit.determinism.set_deterministic` (or
 ``FEX_DETERMINISTIC=1``; off by default) replaces these sums on CUDA tensors
-by sorted segmented sums; it changes nothing on the CPU. The restart files
+by sorted segmented sums; it changes nothing on the CPU. It stays off by
+default because of its cost with torch blocks on CUDA (A100 MIG 1g.10gb,
+``verif/crash/layer_contact/det_cost.py``): torch Shell4 plates with Type7
+contact +12 % (3,200 shells) and +5 % (9,800), with a cohesive contact +28 %
+and +36 % per increment; torch composite tube +1.4 %, compiled tube 0 %.
+The cohesive contact, tied interface and mass scaling are covered. The restart files
 are exact on a given device (:doc:`explicit_output_control`).
 
 The vectorised torch code is the reference implementation. On a crash-tube

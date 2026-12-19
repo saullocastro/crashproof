@@ -15,7 +15,12 @@ element blocks, the nodal stiffness of the torch contact) to the sorted segmente
 
 Off by default (environment variable ``FEX_DETERMINISTIC=1`` switches it on at import). On the
 CPU nothing changes: ``index_add_`` adds the contributions one after the other in their order
-and is reproducible as it is.
+and is reproducible as it is. Also covered: the cohesive contact, the tied interface and the
+selective mass scaling. Cost per increment with the option on (A100 MIG 1g.10gb,
+``verif/crash/layer_contact/det_cost.py``): torch Shell4 plates with a torch Type7 contact
++12 % (3,200 shells) and +5 % (9,800), with a cohesive contact +28 % and +36 % (a sort per
+scatter, 12 scatters per increment in the interface); torch composite tube +1.4 %, compiled
+tube 0 %. Hence off by default.
 
 Notes
 -----

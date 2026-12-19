@@ -171,6 +171,12 @@ Shell elements
         (``tests/test_determinism.py``, ``repro_probe.py``)
       - bitwise equal histories (without the option the nodal masses differ
         at set-up); CPU unchanged; no cost per increment on the tube
+    * - reproducible sums in the cohesive contact (``'filtered'``, ``'normals'``),
+        two bonded plates pulled apart to release; cost per increment with
+        torch blocks (``det_cost.py``, A100 MIG)
+      - CPU on = off bitwise, two CUDA runs bitwise equal, CUDA = CPU to 1e-9;
+        +12 %/+5 % (Type7 plates 3,200/9,800 shells), +28 %/+36 % (cohesive
+        plates), +1.4 % torch tube, 0 % compiled tube: option stays off
     * - PlyDamage ``failure = 'fibre+matrix'``, compiled
       - single elements mt (Hashin), mc (Puck mode C), notched laminate
         (``check_plydamage.py`` ``*_fm``): deleted at full matrix damage
