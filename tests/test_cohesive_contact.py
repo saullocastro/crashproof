@@ -589,7 +589,7 @@ def test_dissipation_in_normal_chatter():
 
 
 # ---------------------------------------------------------------------------------------------
-# offset='normals' (default): arms on the geometric normals of both surfaces
+# offset='normals' (default without rotations): arms on the geometric normals of both surfaces
 def _strip_pair(nx=4, dx=1., t=0.6, offset='normals', mat=None):
     xs = np.arange(nx + 1) * dx
     P = np.array([(x, y, 0.) for y in (0., 1.) for x in xs])
@@ -678,3 +678,230 @@ def test_normals_dt_bound_strip():
     dt = float(cc.stable_dt_current(_State(X, 0 * X, mass)).min())
     assert dt <= dt_exact * (1 + 1e-9)
     assert dt >= 0.3 * dt_exact
+
+
+# ---------------------------------------------------------------------------------------------
+# offset='averaged': arms turned with the mean rotation of the segments around the nodes
+def _avg_strip(nx=4, dx=1., t=0.6, mat=None, offset='averaged'):
+    return _strip_pair(nx, dx, t, offset=offset, mat=mat)
+
+
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+def test_averaged_gradient_and_rigid_rotation(off):
+    """Forces and moments are the exact gradient of the work with respect to translations and
+    spatial rotation increments (finite differences), at a rotated and displaced state; zero
+    resultant and moment; a large rigid rotation gives no separation"""
+    X, cc, npl, nx = _avg_strip(offset=off)
+    X[npl + 2] += [0.1, -0.05, 0.02]             # a distorted secondary segment
+    rng = np.random.default_rng(5)
+    u0 = 0.01 * rng.standard_normal(X.shape)
+    w0 = 0.05 * rng.standard_normal(X.shape)
+    z = np.zeros_like(X)
+
+    def work(du, dw):
+        _, c2, _, _ = _avg_strip(offset=off)
+        c2.setup(_State(X, z, w=z))
+        _step(X, c2, u0, w0)
+        s = _step(X, c2, u0 + du, dw)
+        return float(c2.ese.sum()), s.fint.numpy(), s.mint.numpy()
+
+    W, f, mo = work(z, z)
+    eps = 1e-7
+    fd, md = np.zeros_like(X), np.zeros_like(X)
+    for i in range(len(X)):
+        for j in range(3):
+            for arr, out in ((0, fd), (1, md)):
+                dp, dm = np.zeros_like(X), np.zeros_like(X)
+                dp[i, j], dm[i, j] = eps, -eps
+                a = (dp, z) if arr == 0 else (z, dp)
+                b = (dm, z) if arr == 0 else (z, dm)
+                out[i, j] = (work(*a)[0] - work(*b)[0]) / (2 * eps)
+    sc = max(np.abs(f).max(), np.abs(mo).max())
+    assert np.abs(fd - f).max() < 1e-7 * sc
+    assert np.abs(md - mo).max() < 1e-7 * sc
+    x = X + u0
+    assert np.abs(f.sum(0)).max() < 1e-13 * sc
+    assert np.abs((np.cross(x, f) + mo).sum(0)).max() < 1e-12 * sc
+    ax = np.array([1., -2., 0.5]) / np.linalg.norm([1., -2., 0.5])
+    phi = 0.8
+    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+    Q = np.eye(3) + math.sin(phi) * K + (1 - math.cos(phi)) * K @ K
+    _, cc, _, _ = _avg_strip(offset=off)
+    cc.setup(_State(X, z, w=z))
+    s = _step(X, cc, X @ Q.T - X + [1., 2., 3.], np.tile(phi * ax, (len(X), 1)))
+    assert float(cc.delta.abs().max()) < 1e-13
+    assert np.abs(s.fint.numpy()).max() < 1e-11 and np.abs(s.mint.numpy()).max() < 1e-11
+
+
+def test_averaged_transverse_shear_no_slip():
+    """Bonded layers in a uniform transverse-shear state (Mindlin): slope s of both mid-surfaces,
+    nodal rotation theta about y (shear strain gamma = s + theta), mid-surfaces shifted by
+    -+t theta/2 so that the faces stay together. 'averaged' and 'rotations' give no
+    separation; 'normals' (geometric normals) gives the tangential error t gamma"""
+    t, sl, th = 0.6, 2e-3, 3e-3
+    res = {}
+    for off in ('averaged', 'filtered', 'rotations', 'normals'):
+        X, cc, npl, nx = _strip_pair(t=t, offset=off)
+        z = np.zeros_like(X)
+        cc.setup(_State(X, z, w=z))
+        u = np.zeros_like(X)
+        u[:, 2] = sl * X[:, 0]
+        u[:npl, 0] = -0.5 * t * th
+        u[npl:, 0] = 0.5 * t * th
+        w = np.zeros_like(X)
+        w[:, 1] = th
+        _step(X, cc, u, w)
+        res[off] = cc.delta.numpy()
+    for off in ('averaged', 'filtered', 'rotations'):
+        assert np.abs(res[off][:, :2]).max() < 1e-3 * t * (sl + th)
+    assert np.allclose(res['normals'][:, 0], t * (sl + th), rtol=2e-2)
+
+
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+def test_averaged_kirchhoff_bending(off):
+    """Bending on an arc (both layers, mid-surfaces at -+t/2 from the interface) with nodal
+    rotations equal to the slope: no tangential separation at the interior nodes; 'filtered'
+    (exact for linear rotation fields) also none at the end nodes, where 'averaged' (one-sided
+    mean) gives about t/2 times the rotation over half a segment"""
+    t, Rc = 0.6, 40.
+    X, cc, npl, nx = _avg_strip(t=t, offset=off)
+    zi = 0.5 * t
+    xb = X.copy()
+    phi = X[:, 0] / Rc
+    r = Rc - (X[:, 2] - zi)
+    xb[:, 0] = r * np.sin(phi)
+    xb[:, 2] = zi + Rc - r * np.cos(phi)
+    w = np.zeros_like(X)
+    w[:, 1] = -phi
+    z = np.zeros_like(X)
+    cc.setup(_State(X, z, w=z))
+    _step(X, cc, xb - X, w)
+    d = cc.delta.numpy()
+    inner = [k for k, n in enumerate(cc.sec.numpy()) if 0 < X[n, 0] < nx]
+    ends = [k for k, n in enumerate(cc.sec.numpy()) if not 0 < X[n, 0] < nx]
+    assert np.abs(d[inner, :2]).max() < 1e-3 * t * (nx / Rc)
+    if off == 'filtered':
+        assert np.abs(d[ends, :2]).max() < 1e-3 * t * (nx / Rc)
+    else:
+        assert np.abs(d[ends, :2]).max() > 0.2 * t * (0.5 / Rc)
+
+
+def test_filtered_ignores_hourglass_rotations():
+    """A checkerboard of nodal rotations (the rotational hourglass mode of the one-point
+    shell, restrained only by the hourglass control) turns the arms of 'rotations' but not
+    those of 'filtered' or 'averaged'"""
+    t, th = 0.6, 1e-3
+    res = {}
+    for off in ('rotations', 'filtered', 'averaged'):
+        X, cc, npl, nx = _strip_pair(t=t, offset=off)
+        z = np.zeros_like(X)
+        cc.setup(_State(X, z, w=z))
+        i = np.rint(X[:, 0]).astype(int)
+        j = np.rint(X[:, 1]).astype(int)
+        w = np.zeros_like(X)
+        w[:, 1] = th * (-1.) ** (i + j)
+        _step(X, cc, z, w)
+        res[off] = np.abs(cc.delta.numpy()[:, :2]).max()
+    assert res['rotations'] > 0.4 * t * th
+    assert res['filtered'] < 1e-12 and res['averaged'] < 1e-12
+
+
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+@pytest.mark.parametrize('ir', [1.0, 0.05])
+def test_dt_bound_strip_averaged(ir, off):
+    """Pair time step against the exact critical step of the interface stiffness with
+    rotational degrees of freedom (rotary inertia ir x mass), offset='averaged'"""
+    m = elastic()
+    X, cc, npl, nx = _strip_pair(nx=4, dx=3.125, t=1.5, offset=off, mat=m)
+    nn = len(X)
+    mass = np.full(nn, 3e-5)
+    Ir = ir * mass
+    z = np.zeros_like(X)
+    new = lambda: _strip_pair(nx=4, dx=3.125, t=1.5, offset=off, mat=m)[1]
+    cc.setup(_State(X, z, mass, w=z, Ir=Ir))
+
+    def force(q):
+        c2 = new()
+        c2.setup(_State(X, z, mass, w=z, Ir=Ir))
+        s = _step(X, c2, q[:nn], q[nn:], mass, Ir)
+        return np.concatenate((s.fint.numpy(), s.mint.numpy())).reshape(-1)
+
+    n = 6 * nn
+    K = np.zeros((n, n))
+    eps = 1e-7
+    for a in range(n):
+        q = np.zeros(n)
+        q[a] = eps
+        fp = force(q.reshape(-1, 3))
+        q[a] = -eps
+        K[:, a] = (fp - force(q.reshape(-1, 3))) / (2 * eps)
+    Mi = 1. / np.concatenate((np.repeat(mass, 3), np.repeat(Ir, 3)))
+    lam = np.abs(np.linalg.eigvals(np.sqrt(Mi)[:, None] * K * np.sqrt(Mi)[None, :])).max()
+    dt_exact = 2. / math.sqrt(lam)
+    dt = float(cc.stable_dt_current(_State(X, z, mass, w=z, Ir=Ir)).min())
+    assert dt <= dt_exact * (1 + 1e-9)
+    assert dt >= 0.3 * dt_exact
+
+
+def test_normals_closed_form():
+    """The closed-form gradient of offset='normals' equals the torch.func Jacobians to
+    round-off (separations and all four Jacobian blocks), on a distorted 3 x 3 plate pair"""
+    from crashproof.explicit.cohesive_contact import (_normals_jacobian, _normals_jac_closed,
+                                                      _normals_sep, _normals_grad)
+    n, t = 3, 0.6
+    P = np.array([(i * 1., j * 1.2, 0.) for j in range(n + 1) for i in range(n + 1)])
+    conn = np.array([[j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1,
+                      (j + 1) * (n + 1) + i] for j in range(n) for i in range(n)])
+    X = np.vstack([P, P + [0, 0, t]])
+    cc = CohesiveContact(conn + len(P), conn, elastic(), t_main=t, t_sec=t)
+    cc.setup(_State(X, 0 * X))
+    rng = np.random.default_rng(7)
+    x = torch.as_tensor(X + 0.05 * rng.standard_normal(X.shape))
+    a = cc._nargs(x)
+    J0 = _normals_jacobian(*a)
+    J1 = _normals_jac_closed(*a)
+    for A, B in zip(J0, J1):
+        assert A.shape == B.shape
+        assert float((A - B).abs().max()) < 1e-13 * float(A.abs().max())
+    d0 = _normals_sep(*a)
+    d1 = _normals_grad(*a, torch.zeros_like(a[0]))[0]
+    assert float((d0 - d1).abs().max()) < 1e-14
+
+
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+def test_smoothed_rotations_at_held_nodes(off):
+    """Nodes whose rotations are prescribed (a clamped end) keep their own rotation: a
+    rotation field zero at the end nodes would otherwise turn their arms through the smoothing
+    and open the held pairs ('filtered': a twist, end corner values (0, -a, a, 0) not linear;
+    'averaged': any field, the mean of the end segment)"""
+    from crashproof.explicit.model import Prescribed
+    t, th = 0.6, 1e-3
+    res = {}
+    for held in (False, True):
+        X, cc, npl, nx = _strip_pair(t=t, offset=off)
+        z = np.zeros_like(X)
+        st = _State(X, z, w=z)
+        end = np.where(X[:, 0] < 1e-9)[0]
+        if held:
+            st.model.prescribed = [Prescribed(end, (0, 1, 2, 3, 4, 5))]
+        cc.setup(st)
+        w = np.zeros_like(X)
+        # 'filtered': twist (exact for linear fields); 'averaged': a linear field (its
+        # one-sided mean at the end node is half a segment's rotation)
+        w[:, 1] = th * X[:, 0] * ((2 * X[:, 1] - 1) if off == 'filtered' else 1.)
+        _step(X, cc, z, w)
+        k = [i for i, n in enumerate(cc.sec.numpy()) if X[n, 0] < 1e-9]
+        res[held] = np.abs(cc.delta.numpy()[k, :2]).max()
+    assert res[True] < 1e-15
+    assert res[False] > 0.05 * t * th
+
+
+def test_auto_offset():
+    """offset='auto' takes 'filtered' when every node of both surfaces has rotational degrees
+    of freedom, 'normals' otherwise"""
+    X, cc, npl, nx = _strip_pair(offset='auto')
+    cc.setup(_State(X, 0 * X, w=0 * X))
+    assert cc.offset == 'filtered'
+    X, cc, npl, nx = _strip_pair(offset='auto')
+    cc.setup(_State(X, 0 * X))
+    assert cc.offset == 'normals'

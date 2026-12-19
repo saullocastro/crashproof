@@ -31,6 +31,9 @@ beam theory adds the crack-length correction chi h, printed as well); ENF C = (3
 (8 E b h^3) + (a + 2 L)/(8 k G b h); G = P^2/(2 b) dC/da = G_c. Units kg, mm, ms (kN, GPa, J).
 
     ~/bin/pyfex verif/crash/cohesive_contact/strips.py <case> <kind> [dx] [T] [h TN TS]
+
+``kind`` ``cc`` uses the default offset of CohesiveContact, ``cc_<offset>`` (e.g. ``cc_averaged``)
+a given one.
 """
 import json
 import os
@@ -74,14 +77,15 @@ def build(case, kind, dx=1.0, T=10.):
     blocks = [Shell4(sh, h, ElasticPlaneStress(E, NU, RHO), N=3)]
     contacts = []
     need_ct = case in ('enf', 'slb')
-    if kind == 'cc':
+    if kind.startswith('cc'):
         ct = None
         if need_ct:
             ct = Type7(np.unique(up), Surface(low, thick=h, kseg=E * h), igap=1000, gap_min=h,
                        vis_s=0.)
             contacts.append(ct)
+        kw = dict(offset=kind.split('_', 1)[1]) if '_' in kind else {}   # e.g. cc_averaged
         itf = CohesiveContact(up[bonded], low[bonded], law(), t_main=h, t_sec=h,
-                              contacts=[ct] if ct is not None else [])
+                              contacts=[ct] if ct is not None else [], **kw)
     else:
         itf = Cohesive8(np.hstack([low[bonded], up[bonded]]), law(), rho=0.)
         if need_ct:
@@ -191,7 +195,7 @@ def run(case, kind, dx=1.0, T=10., every=50, outdir=None):
     S = CrashSolver(m)
     out = []
     t0 = time.time()
-    if kind == 'cc':
+    if kind.startswith('cc'):
         rel = lambda: ~itf.active
         Ael = lambda r: float((itf.area * r).sum())
     else:

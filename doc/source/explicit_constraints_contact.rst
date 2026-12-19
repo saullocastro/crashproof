@@ -173,31 +173,45 @@ to the tiebreak contacts of other codes.
   projection (the half thicknesses `(t_m + t_s)/2` of two shell layers
   modelled at their mid-surfaces) is split into two arms, `t_s/(t_m+t_s)`
   of it carried by the secondary layer and the rest by the main layer, so
-  that both bonded points sit on the interface. By default
-  (``offset='normals'``) each arm turns with the geometric normal of its own
-  surface (axes of the segments around the node, averaged; the Kirchhoff
-  normal of each layer). The separation `\boldsymbol\delta = \boldsymbol R
-  (\boldsymbol x_s + \boldsymbol p_s - \sum_j H_j \boldsymbol x_j -
-  \boldsymbol p_m)` is taken in the axes `\boldsymbol R` of the main segment,
-  rebuilt every increment (large rotations); it is zero at time 0 (an
-  initial gap or overlap is strain-free, like the strain-free adjustment of
-  Abaqus). Bending of the bonded laminate gives no tangential separation and
-  layers that turn differently open in shear only by the relative motion of
-  their faces. Two alternatives are kept: ``offset='rotations'`` turns the
-  arms with the nodal rotations of the shells and applies the moments of the
-  tractions (it allowed a mechanism through the weakly restrained rotations
-  of thick one-point shells in the single-leg bending strip), and
-  ``offset='main'`` a rigid link along the main normal (spurious shear
-  `(t/2)(\theta_m - \theta_s)` when the layers turn differently). No option is
-  right in all cases: ``'normals'`` ignores the transverse shear rotation of
-  the layers (error about `(t/2)\gamma`, which damaged both interfaces of
-  the impact demonstrator everywhere), while ``'rotations'`` gave localised
-  damage there but failed the single-leg bending strip. The choice is open.
+  that both bonded points sit on the interface. The arms turn with their
+  layers (``offset``):
+
+  - ``'normals'`` (the default when the nodes have no rotational degrees of
+    freedom): with the geometric normal of the segments around
+    the node (Kirchhoff normal; forces in closed form). Bonds the Kirchhoff
+    faces: under transverse shear the faces of Reissner-Mindlin layers slip by
+    `(t_s\gamma_s + t_m\gamma_m)/2` without separation. In the impact
+    demonstrator this exceeded the shear onset over the whole plate and the
+    arms at the clamped edges tilted although the nodes are held; both
+    interfaces were damaged everywhere
+    (``verif/crash/cohesive_contact/shear_diag.py``).
+  - ``'filtered'`` (the default, ``offset='auto'``, when all nodes of both
+    surfaces have rotational degrees of freedom): with the nodal rotations of the
+    shells without their
+    hourglass part (per segment, Flanagan-Belytschko projector, exact for
+    linear rotation fields), averaged over the segments around the node; the
+    tractions apply moments. Carries bending, transverse shear and rigid
+    rotations like the shell director, and is blind to the rotational
+    hourglass pattern that the one-point shell restrains only by hourglass
+    control. Nodes with prescribed rotations keep their own.
+  - ``'rotations'``: with the nodal rotations themselves (the hourglass
+    pattern let the layers of the single-leg bending strip separate through the
+    arms: load lost).
+  - ``'averaged'``: with the mean rotation of the segments (passes the strips,
+    damaged the whole plate in the impact demonstrator).
+  - ``'main'``: a rigid link along the main normal (spurious shear
+    `(t/2)(\theta_m - \theta_s)` when the layers turn differently).
+
+  The separation `\boldsymbol\delta = \boldsymbol R (\boldsymbol x_s +
+  \boldsymbol p_s - \sum_j H_j \boldsymbol x_j - \boldsymbol p_m)` is taken
+  in the axes `\boldsymbol R` of the main segment, rebuilt every increment
+  (large rotations); it is zero at time 0 (an initial gap or overlap is
+  strain-free, like the strain-free adjustment of Abaqus).
 * Tractions from the law with the tributary area of the secondary node;
   equal and opposite forces go to the main nodes with the shape functions,
-  plus the forces of the rotation of the segment axes and of the normals that
-  carry the arms (exact gradient of the work, through the Jacobians of the
-  separation: force and moment equilibrium of each pair). In compression the normal penalty acts undamaged and adds no
+  plus the forces of the rotation of the segment axes and of the normals or the
+  moments of the rotations that carry the arms (exact gradient of the work:
+  force and moment equilibrium of each pair). In compression the normal penalty acts undamaged and adds no
   damage. A pair is released at full damage and gives no force afterwards.
 * The interface is an element block of the solver (``model.blocks``): the
   work of its tractions is in ``ALLIE`` and the dissipated part in
