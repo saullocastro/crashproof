@@ -155,6 +155,22 @@ Shell elements
         (round-off grown through the damage thresholds; one failure flag
         flips an increment apart), same deleted elements; option / exact limit at
         most 1.00 Shell4, 0.88 ShellQEPH, 0.87 Shell4FI
+    * - TYPE25 ``penetration_jump='shift'`` (energy-conserving jumps), torch
+        and compiled
+      - square shell bouncing on a plate while it slides across a thickness
+        step (jump and drop, ``tests/test_contact_jump_shift.py``); compiled
+        = torch on crumpled sheets and a folding strip
+        (``test_fused_contact.py`` ``*_shift``, ``check_cuda.py``)
+      - ALLCT = stored energy to 5e-3 of the peak at every increment, initial
+        kinetic energy given back (the default law: error > 0.1 of the peak);
+        compiled = torch < 1e-12 CPU, 2.7e-12 CUDA
+    * - reproducible scatter sums on CUDA
+        (:func:`~crashproof.explicit.determinism.set_deterministic`)
+      - two identical runs of the plate impulse (torch shells) and of the
+        composite tube (compiled, 86,000 increments) on an A100 MIG
+        (``tests/test_determinism.py``, ``repro_probe.py``)
+      - bitwise equal histories (without the option the nodal masses differ
+        at set-up); CPU unchanged; no cost per increment on the tube
     * - PlyDamage ``failure = 'fibre+matrix'``, compiled
       - single elements mt (Hashin), mc (Puck mode C), notched laminate
         (``check_plydamage.py`` ``*_fm``): deleted at full matrix damage
