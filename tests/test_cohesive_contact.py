@@ -866,3 +866,31 @@ def test_normals_closed_form():
     d0 = _normals_sep(*a)
     d1 = _normals_grad(*a, torch.zeros_like(a[0]))[0]
     assert float((d0 - d1).abs().max()) < 1e-14
+
+
+@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+def test_smoothed_rotations_at_held_nodes(off):
+    """Nodes whose rotations are prescribed (a clamped end) keep their own rotation: a
+    rotation field zero at the end nodes would otherwise turn their arms through the smoothing
+    and open the held pairs ('filtered': a twist, end corner values (0, -a, a, 0) not linear;
+    'averaged': any field, the mean of the end segment)"""
+    from crashproof.explicit.model import Prescribed
+    t, th = 0.6, 1e-3
+    res = {}
+    for held in (False, True):
+        X, cc, npl, nx = _strip_pair(t=t, offset=off)
+        z = np.zeros_like(X)
+        st = _State(X, z, w=z)
+        end = np.where(X[:, 0] < 1e-9)[0]
+        if held:
+            st.model.prescribed = [Prescribed(end, (0, 1, 2, 3, 4, 5))]
+        cc.setup(st)
+        w = np.zeros_like(X)
+        # 'filtered': twist (exact for linear fields); 'averaged': a linear field (its
+        # one-sided mean at the end node is half a segment's rotation)
+        w[:, 1] = th * X[:, 0] * ((2 * X[:, 1] - 1) if off == 'filtered' else 1.)
+        _step(X, cc, z, w)
+        k = [i for i, n in enumerate(cc.sec.numpy()) if X[n, 0] < 1e-9]
+        res[held] = np.abs(cc.delta.numpy()[k, :2]).max()
+    assert res[True] < 1e-15
+    assert res[False] > 0.05 * t * th

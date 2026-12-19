@@ -178,11 +178,12 @@ def _hourglass_projector(P):
     return Pm
 
 
-def _rotation_stencil(segs, X, nodes, kind):
+def _rotation_stencil(segs, X, nodes, kind, own=None):
     r"""Nodes ``(n, 4K)`` and weights ``(n, 4K)`` of the smoothed rotation of each of ``nodes``:
     `\sum_k w_k \sum_b P^k_{a b}` over the segments `k` of ``segs`` around the node (`a` its
     corner in `k`, `w_k = 1/n_k`), `P^k_{ab} = 1/4` (``'averaged'``) or the hourglass
-    projector of :func:`_hourglass_projector` (``'filtered'``)"""
+    projector of :func:`_hourglass_projector` (``'filtered'``). Nodes flagged in ``own``
+    (nn,) bool (rotations prescribed) take their own rotation (weight 1 on the node)."""
     tab, w, K = _adjacent(segs, nodes)                          # (n, K, 4), (n, K)
     n = len(nodes)
     if kind == 'averaged':
@@ -193,7 +194,12 @@ def _rotation_stencil(segs, X, nodes, kind):
         Pk[tri] = np.eye(4)
         a = (tab == np.asarray(nodes)[:, None, None]).argmax(2)  # corner of the node in k
         Pm = np.take_along_axis(Pk, a[..., None, None], 2)[:, :, 0]
-    return tab.reshape(n, 4 * K), (w[..., None] * Pm).reshape(n, 4 * K)
+    tab, W = tab.reshape(n, 4 * K), (w[..., None] * Pm).reshape(n, 4 * K)
+    if own is not None:
+        o = np.asarray(own)[np.asarray(nodes)]
+        tab[o, 0], W[o] = np.asarray(nodes)[o], 0.
+        W[o, 0] = 1.
+    return tab, W
 
 
 def _normals_grad(xs, P, S, H, w, q, M, wm, qm, g):
@@ -573,8 +579,15 @@ class CohesiveContact:
             # (mean of the corners for 'averaged', hourglass-free part for 'filtered'); main
             # side: the same at each main corner, interpolated with H (Notes)
             ne = len(sec)
-            rn_s, rw_s = _rotation_stencil(self.secondary, X0, sec, self.offset)
-            rn_m, rw_m = _rotation_stencil(self.main, X0, seg.reshape(-1), self.offset)
+            # nodes with prescribed rotations (e.g. clamped edges) keep their own rotation:
+            # the smoothing would turn their arms although the nodes are held (Notes)
+            own = np.zeros(self.nn, bool)
+            for pr in getattr(getattr(solver, 'model', None), 'prescribed', []) or []:
+                dofs = set(np.atleast_1d(getattr(pr, 'dofs', ())).tolist())
+                if {3, 4, 5} <= dofs:
+                    own[np.asarray(pr.nodes, np.int64)] = True
+            rn_s, rw_s = _rotation_stencil(self.secondary, X0, sec, self.offset, own)
+            rn_m, rw_m = _rotation_stencil(self.main, X0, seg.reshape(-1), self.offset, own)
             L = rn_m.shape[1]
             rn_s, rw_s = torch.as_tensor(rn_s, device=dev), tt(rw_s)
             rn_m = torch.as_tensor(rn_m.reshape(ne, 4 * L), device=dev)
