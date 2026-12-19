@@ -300,10 +300,12 @@ class CohesiveContact:
     frame_terms : bool, optional
         Include the forces of the rotation of the main-segment axes (exact gradient of the work;
         needed for moment equilibrium when the layers are apart). Default ``True``.
-    offset : {'normals', 'filtered', 'averaged', 'rotations', 'main'}, optional
-        Treatment of the initial offset of the bonded points (Notes, *Shell offset*). Each
-        layer carries its part of the offset, turned with: ``'normals'`` (default) the
-        geometric normals of its segments; ``'filtered'`` its nodal rotations without their
+    offset : {'auto', 'filtered', 'normals', 'averaged', 'rotations', 'main'}, optional
+        Treatment of the initial offset of the bonded points (Notes, *Shell offset*).
+        ``'auto'`` (default): ``'filtered'`` if every node of both surfaces has rotational
+        degrees of freedom (shells), else ``'normals'``. Each layer carries its part of the
+        offset, turned with: ``'normals'`` the geometric normals of its segments (needs no
+        rotations); ``'filtered'`` its nodal rotations without their
         hourglass part (transverse shear included); ``'averaged'`` the mean rotation of its
         segments around the node; ``'rotations'`` its own nodal rotations. ``'main'``: the
         whole offset is a rigid link turning with the axes of the main segment (no moments on
@@ -367,7 +369,8 @@ class CohesiveContact:
     t_s)/2` apart, and the interface is at `t_s/2` from the secondary mid-surface: `\alpha =
     t_s / (t_s + t_m)`. Each arm is the half-thickness normal of its own layer:
 
-    - ``offset='normals'`` (default): each arm is fixed in the local axes of the surface it
+    - ``offset='normals'`` (default without rotational degrees of freedom): each arm is fixed
+      in the local axes of the surface it
       belongs to and turns with its geometric normal (Kirchhoff normal). The secondary arm
       is the average of the arm turned with the axes of each secondary segment around the
       node; the main arm is interpolated with `H_j` from the same average at each main
@@ -411,7 +414,8 @@ class CohesiveContact:
       No ``torch.func`` Jacobians are needed for the forces. Passes the strips, but in the
       impact demonstrator the mean of the segments (a first-order smoothing of the rotation
       gradient, one-sided at boundaries) damaged both interfaces over the whole plate.
-    - ``offset='filtered'``: as ``'averaged'`` with the per-segment value at the node `a` the
+    - ``offset='filtered'`` (default with rotational degrees of freedom, ``'auto'``): as
+      ``'averaged'`` with the per-segment value at the node `a` the
       corner rotation without its hourglass part, `\boldsymbol\theta^k_a = \sum_b (\delta_{ab}
       - \Gamma_a \gamma^k_b)\boldsymbol\theta_b` (`\boldsymbol\Gamma = (1, -1, 1, -1)`,
       `\boldsymbol\gamma^k` the Flanagan-Belytschko hourglass vector of the segment at time 0,
@@ -539,7 +543,7 @@ class CohesiveContact:
     """
 
     def __init__(self, secondary, main, law, dsearch=0., t_main=0., t_sec=0., ignore=False,
-                 contacts=(), frame_terms=True, offset='normals', combine_dt=True,
+                 contacts=(), frame_terms=True, offset='auto', combine_dt=True,
                  name='cohesive contact'):
         self.secondary = np.asarray(secondary, np.int64).reshape(-1, 4)
         self.main = np.asarray(main, np.int64).reshape(-1, 4)

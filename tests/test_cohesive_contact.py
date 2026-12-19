@@ -589,7 +589,7 @@ def test_dissipation_in_normal_chatter():
 
 
 # ---------------------------------------------------------------------------------------------
-# offset='normals' (default): arms on the geometric normals of both surfaces
+# offset='normals' (default without rotations): arms on the geometric normals of both surfaces
 def _strip_pair(nx=4, dx=1., t=0.6, offset='normals', mat=None):
     xs = np.arange(nx + 1) * dx
     P = np.array([(x, y, 0.) for y in (0., 1.) for x in xs])

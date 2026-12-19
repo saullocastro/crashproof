@@ -154,7 +154,8 @@ to the tiebreak contacts of other codes.
   that both bonded points sit on the interface. The arms turn with their
   layers (``offset``):
 
-  - ``'normals'`` (default): with the geometric normal of the segments around
+  - ``'normals'`` (the default when the nodes have no rotational degrees of
+    freedom): with the geometric normal of the segments around
     the node (Kirchhoff normal; forces in closed form). Bonds the Kirchhoff
     faces: under transverse shear the faces of Reissner-Mindlin layers slip by
     `(t_s\gamma_s + t_m\gamma_m)/2` without separation. In the impact
@@ -162,7 +163,9 @@ to the tiebreak contacts of other codes.
     arms at the clamped edges tilted although the nodes are held; both
     interfaces were damaged everywhere
     (``verif/crash/cohesive_contact/shear_diag.py``).
-  - ``'filtered'``: with the nodal rotations of the shells without their
+  - ``'filtered'`` (the default, ``offset='auto'``, when all nodes of both
+    surfaces have rotational degrees of freedom): with the nodal rotations of the
+    shells without their
     hourglass part (per segment, Flanagan-Belytschko projector, exact for
     linear rotation fields), averaged over the segments around the node; the
     tractions apply moments. Carries bending, transverse shear and rigid

@@ -309,6 +309,21 @@ Constraints, walls, loads and contact
         behavior in general contact; ``compare_abaqus.py``)
       - ALLDMD -3 % (DCB), -16 % (ENF; Cohesive8 -14 %); ENF peak -2 %; DCB peak -28 %
         (Abaqus 25 % above LEFM, crashproof 10 % below); pre-peak force -15 % / -7 %
+    * -
+      - offsets ``'filtered'`` and ``'averaged'`` (arms on smoothed shell rotations): same
+        strips and Abaqus comparison
+      - ``'filtered'``: peak / LEFM DCB 0.95, 0.90; ENF 0.92, 0.91; SLB 0.94, 0.93; ``G_c``
+        per area within 1.6 %; Abaqus ALLDMD -4 % (DCB), -16 % (ENF), ENF peak -2 %
+    * -
+      - transverse-shear error of ``'normals'`` in the impact demonstrator
+        (``shear_diag.py``): separation against Mindlin arms
+      - difference equal to the shells' own `(t/2)\gamma` terms to 3 digits; above the
+        shear onset over the whole plate by 0.3 ms
+    * -
+      - impact demonstrator [0/90]s, 9 J, 1.6 mm mesh, 10 ms (``impact_demo.py``)
+      - ``'filtered'`` (default): released 77 and 1298 mm2 under the impactor
+        (``'rotations'`` 90 and 1280), energy balance -0.8 %; ``'normals'``: interfaces
+        damaged everywhere
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)
