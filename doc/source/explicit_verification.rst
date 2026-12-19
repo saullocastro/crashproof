@@ -152,7 +152,7 @@ Shell elements
         damage states, 3 aspect ratios (``dt_damaged_eigen.py``)
       - ratio to 1e-10; no energy growth; compiled = torch < 1e-12 (single
         elements), laminate u 1.5e-9, energies 8e-8 (round-off grown
-        through the damage thresholds, dt equal); option / exact limit at
+        through the damage thresholds, dt 9e-11); option / exact limit at
         most 1.00 Shell4, 0.88 ShellQEPH, 0.87 Shell4FI
     * - PlyDamage ``failure = 'fibre+matrix'``, compiled
       - single elements mt (Hashin), mc (Puck mode C), notched laminate
