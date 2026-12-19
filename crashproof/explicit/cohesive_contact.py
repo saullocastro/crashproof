@@ -300,13 +300,14 @@ class CohesiveContact:
     frame_terms : bool, optional
         Include the forces of the rotation of the main-segment axes (exact gradient of the work;
         needed for moment equilibrium when the layers are apart). Default ``True``.
-    offset : {'normals', 'averaged', 'rotations', 'main'}, optional
+    offset : {'normals', 'filtered', 'averaged', 'rotations', 'main'}, optional
         Treatment of the initial offset of the bonded points (Notes, *Shell offset*). Each
         layer carries its part of the offset, turned with: ``'normals'`` (default) the
-        geometric normals of its segments; ``'averaged'`` the mean rotation of its segments
-        around the node (shell director, transverse shear included); ``'rotations'`` its own
-        nodal rotations. ``'main'``: the whole offset is a rigid link turning with the axes of
-        the main segment (no moments on the nodes).
+        geometric normals of its segments; ``'filtered'`` its nodal rotations without their
+        hourglass part (transverse shear included); ``'averaged'`` the mean rotation of its
+        segments around the node; ``'rotations'`` its own nodal rotations. ``'main'``: the
+        whole offset is a rigid link turning with the axes of the main segment (no moments on
+        the nodes).
     combine_dt : bool, optional
         Add the element eigenvalue bounds of the other blocks at the nodes of a pair to its
         time step (Notes, *Time step*). Default ``True``.
@@ -378,10 +379,15 @@ class CohesiveContact:
       (:func:`_normals_grad`, checked against ``torch.func`` Jacobians), and act also on the
       nodes of the segments around the pair.
       Limitation: the transverse shear strain `\gamma` of Reissner-Mindlin layers turns their
-      material normal away from the geometric one; the arms then miss the faces by about
-      `(t/2)\gamma`. In slender strips this is small; in the impact demonstrator of
-      ``verif/crash/cohesive_contact`` it is of the order of ten onset separations and both
-      interfaces were damaged everywhere (the ``'rotations'`` run gave localised damage).
+      material normal away from the geometric one, so the arms bond the Kirchhoff faces, not
+      the faces of the layers: the separation differs from that of Mindlin arms by `-\boldsymbol
+      R(\tfrac{t_s}{2}\boldsymbol\gamma_s + \tfrac{t_m}{2}\boldsymbol\gamma_m)`. In slender
+      strips this is small. In the impact demonstrator of ``verif/crash/cohesive_contact``
+      (``shear_diag.py``) the difference equals the shells' own `(t/2)\gamma` terms to three
+      digits and exceeds the shear onset separation over the whole plate by 0.3 ms: the
+      interface holds the Kirchhoff faces together while the faces of the layers slip; at the
+      clamped edges, where the nodes are held, the arms tilt with the adjacent segments and
+      the edge pairs were damaged by 0.4 ms; both interfaces were damaged everywhere by 1 ms.
     - ``offset='averaged'``: the arms turn with the mean rotation of the segments around the
       node. With `\boldsymbol\omega_a` the angular velocities of the nodes, the secondary arm
       turns with `\bar{\boldsymbol\omega}_s = \sum_k w_k \tfrac14 \sum_{a \in k}
@@ -402,7 +408,28 @@ class CohesiveContact:
       resisted by the transverse shear stiffness of the shell. The moments `\boldsymbol p_s
       \times \boldsymbol\tau` and `\boldsymbol\tau \times \boldsymbol p_m` are distributed
       to the nodes of the stencils with the same weights (exact gradient of the work).
-      No ``torch.func`` Jacobians are needed for the forces.
+      No ``torch.func`` Jacobians are needed for the forces. Passes the strips, but in the
+      impact demonstrator the mean of the segments (a first-order smoothing of the rotation
+      gradient, one-sided at boundaries) damaged both interfaces over the whole plate.
+    - ``offset='filtered'``: as ``'averaged'`` with the per-segment value at the node `a` the
+      corner rotation without its hourglass part, `\boldsymbol\theta^k_a = \sum_b (\delta_{ab}
+      - \Gamma_a \gamma^k_b)\boldsymbol\theta_b` (`\boldsymbol\Gamma = (1, -1, 1, -1)`,
+      `\boldsymbol\gamma^k` the Flanagan-Belytschko hourglass vector of the segment at time 0,
+      :func:`_hourglass_projector`), averaged over the segments around the node. Exact for
+      rotation fields linear over a segment (also at boundaries), so bending, transverse shear
+      and rigid rotations are carried as by ``'rotations'``
+      (``test_averaged_transverse_shear_no_slip``, ``test_averaged_kirchhoff_bending``); the
+      rotational hourglass pattern, restrained only by the hourglass control of the one-point
+      shell and the mechanism of ``'rotations'`` in the single-leg bending strip, does not turn
+      the arms (``test_filtered_ignores_hourglass_rotations``). The bilinear (twist) part of the
+      rotation within a segment is the same pattern and is removed too; in the interior the
+      removed parts of the segments around a node cancel to second order, at a boundary they do
+      not.
+    - With ``'averaged'`` and ``'filtered'`` a node whose three rotations are prescribed
+      (``model.prescribed``, e.g. a clamped edge) keeps its own rotation: next to a clamped
+      edge the rotation field is not linear over the edge segment and the smoothing turned the
+      arms of the held nodes (impact demonstrator: all edge pairs damaged, delamination run to
+      the edges; ``test_smoothed_rotations_at_held_nodes``).
     - ``offset='rotations'``: the arms turn with the nodal rotations of the shells (secondary
       node, main rotations interpolated with `H_j`; Rodrigues update with the angular
       velocities) and the tractions apply moments `\boldsymbol p_s \times \boldsymbol\tau`,
