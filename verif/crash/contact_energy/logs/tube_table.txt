@@ -1,0 +1,38 @@
+run                         state          t       incr         ms      dtmin    deleted     Eabs_J   Fmean_kN        err      hg_ie   resid_mJ  resid_min
+tube_rep1                finished          2  7.474e+04      5.539  1.179e-05        324      254.1      11.28  6.166e-06    0.03624 -7.811e+04 -8.593e+04
+tube_rep2                finished          2  8.193e+04      5.714  1.175e-05        449      229.7      11.18   0.007238     0.1453 -1.654e+05 -1.657e+05
+tube_rep3                finished          2  7.963e+04       5.59  1.179e-05        406      239.2      10.78  9.263e-06    0.04186 -1.095e+05 -1.095e+05
+tube_rep4                finished          2  8.443e+04       5.78  1.176e-05        315      257.9      11.49  5.952e-06    0.03627 -1.056e+05 -1.056e+05
+tube_rep5                finished          2  8.128e+04      5.638  1.174e-05        377      236.7      10.67  0.0006961    0.05939 -1.302e+05 -1.302e+05
+tube_det1                finished          2  8.635e+04      5.611  1.174e-05        405      241.1      11.21   0.005886     0.1348 -1.116e+05 -1.116e+05
+tube_det2                finished          2  8.635e+04      5.604  1.174e-05        405      241.1      11.21   0.005886     0.1348 -1.116e+05 -1.116e+05
+tube_det_dtdam             killed       1.12  2.087e+05      6.002  1.951e-08        209      115.6      9.946   0.003047     0.1419  -9.36e+04 -9.746e+04
+tube_det_dtdam_dtdel     finished          2  7.549e+04      6.065  1.175e-05        281      248.8       11.1  0.0005114    0.04472  -4.74e+04  -4.93e+04
+tube_det_el              finished          2  8.606e+04       8.01  1.176e-05        402      197.5      11.25    0.02251      0.116 -7.105e+04 -7.118e+04
+tube_shift_det           finished          2   7.49e+04       6.32  1.176e-05        237      252.7      11.12  2.787e-05     0.1029 -5.053e+04 -5.053e+04
+tube_shift_dtdam         finished          2  5.761e+04      6.733  1.175e-05        260      245.9      10.85  2.984e-05    0.09328 -4.622e+04 -4.622e+04
+tube_sv4                 finished          2  7.533e+04      6.776  1.178e-05        236      229.9       10.1    0.00335     0.1905 -8.656e+04 -8.656e+04
+tube_sv5                 finished          2   7.49e+04      6.365  1.176e-05        237      252.7      11.12  2.787e-05     0.1029 -5.053e+04 -5.053e+04
+tube_sv7                 finished          2  7.021e+04      6.422  1.175e-05        243      253.7       11.1    3.3e-05     0.1197 -8.094e+04 -8.094e+04
+group tube_rep (5 runs) Eabs_J   mean 243.5 min 229.7 max 257.9
+group tube_rep (5 runs) deleted  mean 374.2 min 315 max 449
+group tube_rep (5 runs) Fmean_kN mean 11.08 min 10.67 max 11.49
+group tube_rep (5 runs) incr     mean 8.04e+04 min 7.474e+04 max 8.443e+04
+group tube_rep (5 runs) hg_ie    mean 0.0638 min 0.03624 max 0.1453
+tube_det1 vs tube_det2: bitwise equal histories (22)
+tube_rep1 vs tube_rep2: differ in ['time', 'increment', 'dt', 'ALLKE', 'ALLIE', 'ALLHG', 'ALLWK', 'ALLCT', 'ALLDMD', 'ALLPD', 'energy_error', 'eroded_elements', 'deleted_shells', 'impactor_u3', 'impactor_v3', 'impactor_f3', 'bottom_rf3', 'contact_eel', 'contact_edamp', 'contact_efric', 'contact_resid']
+setup mass  equal: False
+setup Ir    equal: False
+setup X0    equal: True
+increment 1: first difference in ['u', 'v', 'fint'] (t = 0.000117067 ms)
+after 201 increments: max |u0 - u1| = 1.749e-14
+setup mass  equal: True
+setup Ir    equal: True
+setup X0    equal: True
+all equal up to increment 3000 (t = 0.289043 ms)
+# Notes. A100 MIG 1g.10gb, composite tube ctube_000*.rad, Hashin PlyDamage, 2 ms. Eabs = KE0 - KE_end;
+# Fmean = time mean of the impactor force (not the earlier reports' definition). resid = ALLCT - (eel + damp + fric).
+# rep*: no option (dtdel 0.1). det*: --deterministic. shift_*: final shift law (e8124d8). sv4/sv5/sv7: experiment
+# variants of the shift law (4: extension xcap for pairs in contact; 5: = final law without the 1e-10 g on/off
+# tolerance; 7: no negative shift); the first shift version (89ce9f2) blew up: resid -1.3e6 mJ, OOM at 1.0 ms.
+# det_dtdam: dt_damaged alone, cancelled at 1.12 ms (dt 2e-8 ms, ETA 70 h). Last block: repro_probe without/with option.

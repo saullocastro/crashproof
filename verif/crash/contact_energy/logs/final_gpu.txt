@@ -1,0 +1,19 @@
+built in 6 s
+.....                                                                    [100%]
+5 passed in 22.10s
+sheets_shift                 increments  250 with contact  250  max rel diff 2.41e-12 (pshift0)
+sheets_shift_inacti5_idel    increments  250 with contact  250  max rel diff 2.67e-12 (fcont)
+fold_shift                   increments 16558 with contact  439  max rel diff 2.59e-12 (pshift0)
+sheets                       increments  250 with contact  250  max rel diff 2.52e-12 (kold1)
+fold                         increments 16558 with contact  439  max rel diff 1.33e-12 (v)
+== done Sat Dec 19 12:21:22 CET 2026
+run                         state          t       incr         ms      dtmin    deleted     Eabs_J   Fmean_kN        err      hg_ie   resid_mJ  resid_min
+tube_det1                finished          2  8.635e+04      5.611  1.174e-05        405      241.1      11.21   0.005886     0.1348 -1.116e+05 -1.116e+05
+tube_det_dtdam_dtdel     finished          2  7.549e+04      6.065  1.175e-05        281      248.8       11.1  0.0005114    0.04472  -4.74e+04  -4.93e+04
+tube_shift_det           finished          2   7.49e+04       6.32  1.176e-05        237      252.7      11.12  2.787e-05     0.1029 -5.053e+04 -5.053e+04
+tube_shift_dtdam         finished          2  5.761e+04      6.733  1.175e-05        260      245.9      10.85  2.984e-05    0.09328 -4.622e+04 -4.622e+04
+tube_det_el              finished          2  8.606e+04       8.01  1.176e-05        402      197.5      11.25    0.02251      0.116 -7.105e+04 -7.118e+04
+tube_det_dtdam             killed       1.12  2.087e+05      6.002  1.951e-08        209      115.6      9.946   0.003047     0.1419  -9.36e+04 -9.746e+04
+tube_sv5                 finished          2   7.49e+04      6.365  1.176e-05        237      252.7      11.12  2.787e-05     0.1029 -5.053e+04 -5.053e+04
+
+[exited with code 0]

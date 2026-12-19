@@ -261,9 +261,15 @@ force 9.9 kN (Abaqus 9.3 kN). The per-element deletion ratio gave 240,
 242 and 204 J (379, 382, 555 deleted), but one run of four blew up through
 the hourglass energy at 0.99 ms and one ended with 30 % hourglass energy;
 the block ratio gave 242-248 J (346-384 deleted) in three runs. The compiled
-GPU runs are not bit-reproducible (contact), so repeated runs differ by
-about 10 % in the absorbed energy and the deleted shells, and the blow-ups
-did not recur when rerun.
+GPU runs were not bit-reproducible (the nodal masses are summed with
+atomics), so repeated runs differ by about 10 % in the absorbed energy and
+the deleted shells (five runs: 230-258 J, 315-449 deleted), and the
+blow-ups did not recur when rerun. With
+:func:`~crashproof.explicit.determinism.set_deterministic` two runs are
+bitwise equal; then the per-element ratio ran to 2 ms (198 J, 402 deleted,
+hourglass 12 %) and the damaged-modulus time step alone collapsed again
+(2e-8 ms at 1.12 ms): that collapse is a property of the option, the
+per-element blow-up was one trajectory among many.
 
 On the tube to its end time (2 ms) all three run without a collapse; the
 time-step deletion with ``ratio = 0.1`` is closest to Abaqus/Explicit
