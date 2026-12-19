@@ -1,5 +1,5 @@
 """Figure of shear_diag.py: tangential separations of offset='normals' in the impact demonstrator
-against those of Mindlin arms (shadow 'averaged') and the shells' own (t/2)*gamma terms.
+against those of Mindlin arms (shadow 'filtered'; 'averaged' in the recorded results) and the shells' own (t/2)*gamma terms.
 
     ~/bin/pyfex verif/crash/cohesive_contact/plot_shear_diag.py [npz]
 """

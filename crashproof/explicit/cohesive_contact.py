@@ -179,22 +179,19 @@ def _hourglass_projector(P):
     return Pm
 
 
-def _rotation_stencil(segs, X, nodes, kind, own=None):
+def _rotation_stencil(segs, X, nodes, own=None):
     r"""Nodes ``(n, 4K)`` and weights ``(n, 4K)`` of the smoothed rotation of each of ``nodes``:
     `\sum_k w_k \sum_b P^k_{a b}` over the segments `k` of ``segs`` around the node (`a` its
-    corner in `k`, `w_k = 1/n_k`), `P^k_{ab} = 1/4` (``'averaged'``) or the hourglass
-    projector of :func:`_hourglass_projector` (``'filtered'``). Nodes flagged in ``own``
+    corner in `k`, `w_k = 1/n_k`), `P^k_{ab}` the hourglass projector of
+    :func:`_hourglass_projector` (``offset='filtered'``). Nodes flagged in ``own``
     (nn,) bool (rotations prescribed) take their own rotation (weight 1 on the node)."""
     tab, w, K = _adjacent(segs, nodes)                          # (n, K, 4), (n, K)
     n = len(nodes)
-    if kind == 'averaged':
-        Pm = np.full((n, K, 4), 0.25)
-    else:
-        Pk = _hourglass_projector(X[tab.reshape(-1, 4)]).numpy().reshape(n, K, 4, 4)
-        tri = (tab[..., 2] == tab[..., 3])
-        Pk[tri] = np.eye(4)
-        a = (tab == np.asarray(nodes)[:, None, None]).argmax(2)  # corner of the node in k
-        Pm = np.take_along_axis(Pk, a[..., None, None], 2)[:, :, 0]
+    Pk = _hourglass_projector(X[tab.reshape(-1, 4)]).numpy().reshape(n, K, 4, 4)
+    tri = (tab[..., 2] == tab[..., 3])
+    Pk[tri] = np.eye(4)
+    a = (tab == np.asarray(nodes)[:, None, None]).argmax(2)      # corner of the node in k
+    Pm = np.take_along_axis(Pk, a[..., None, None], 2)[:, :, 0]
     tab, W = tab.reshape(n, 4 * K), (w[..., None] * Pm).reshape(n, 4 * K)
     if own is not None:
         o = np.asarray(own)[np.asarray(nodes)]
@@ -301,14 +298,14 @@ class CohesiveContact:
     frame_terms : bool, optional
         Include the forces of the rotation of the main-segment axes (exact gradient of the work;
         needed for moment equilibrium when the layers are apart). Default ``True``.
-    offset : {'auto', 'filtered', 'normals', 'averaged', 'rotations', 'main'}, optional
+    offset : {'auto', 'filtered', 'normals', 'rotations', 'main'}, optional
         Treatment of the initial offset of the bonded points (Notes, *Shell offset*).
         ``'auto'`` (default): ``'filtered'`` if every node of both surfaces has rotational
         degrees of freedom (shells), else ``'normals'``. Each layer carries its part of the
         offset, turned with: ``'normals'`` the geometric normals of its segments (needs no
         rotations); ``'filtered'`` its nodal rotations without their
-        hourglass part (transverse shear included); ``'averaged'`` the mean rotation of its
-        segments around the node; ``'rotations'`` its own nodal rotations. ``'main'``: the
+        hourglass part (transverse shear included); ``'rotations'`` its own nodal
+        rotations. ``'main'``: the
         whole offset is a rigid link turning with the axes of the main segment (no moments on
         the nodes).
     combine_dt : bool, optional
@@ -392,45 +389,36 @@ class CohesiveContact:
       interface holds the Kirchhoff faces together while the faces of the layers slip; at the
       clamped edges, where the nodes are held, the arms tilt with the adjacent segments and
       the edge pairs were damaged by 0.4 ms; both interfaces were damaged everywhere by 1 ms.
-    - ``offset='averaged'``: the arms turn with the mean rotation of the segments around the
-      node. With `\boldsymbol\omega_a` the angular velocities of the nodes, the secondary arm
-      turns with `\bar{\boldsymbol\omega}_s = \sum_k w_k \tfrac14 \sum_{a \in k}
-      \boldsymbol\omega_a` (segments `k` around the node, `w_k = 1/n_k`), the main arm with
-      `\bar{\boldsymbol\omega}_m = \sum_j H_j \sum_k w_{jk} \tfrac14 \sum_{a \in k}
-      \boldsymbol\omega_a` (Rodrigues update over the increment). For the one-point shell
-      (:class:`~crashproof.explicit.shell4.Shell4`) the mean rotation of an element is the
-      rotation of its director: the transverse shear rate is `\dot\gamma_{xz} =
-      \boldsymbol b_x \cdot \boldsymbol v_z + \bar\omega_y` (``Shell4`` Notes), so the
-      director differs from the geometric normal by `\gamma_{xz}\boldsymbol e_1 +
-      \gamma_{yz}\boldsymbol e_2` and the arms follow the Reissner-Mindlin faces (the
-      ``'normals'`` arms plus the shell's own transverse shear correction, to first order). A
-      bonded pair in a uniform transverse-shear state has no separation
-      (``test_averaged_transverse_shear_no_slip``; ``'normals'`` gives `t\gamma`). Patterns of
-      nodal rotations with zero mean over each element (the rotational hourglass modes,
-      restrained only by the hourglass control) do not move the arms, so the mechanism of
-      ``'rotations'`` cannot form: an arm rotation is a rotation of the element director,
-      resisted by the transverse shear stiffness of the shell. The moments `\boldsymbol p_s
-      \times \boldsymbol\tau` and `\boldsymbol\tau \times \boldsymbol p_m` are distributed
-      to the nodes of the stencils with the same weights (exact gradient of the work).
-      No ``torch.func`` Jacobians are needed for the forces. Passes the strips, but in the
-      impact demonstrator the mean of the segments (a first-order smoothing of the rotation
-      gradient, one-sided at boundaries) damaged both interfaces over the whole plate.
-    - ``offset='filtered'`` (default with rotational degrees of freedom, ``'auto'``): as
-      ``'averaged'`` with the per-segment value at the node `a` the
-      corner rotation without its hourglass part, `\boldsymbol\theta^k_a = \sum_b (\delta_{ab}
-      - \Gamma_a \gamma^k_b)\boldsymbol\theta_b` (`\boldsymbol\Gamma = (1, -1, 1, -1)`,
+    - ``offset='filtered'`` (default with rotational degrees of freedom, ``'auto'``): the arms
+      turn with a smoothed rotation of the node. With `\boldsymbol\omega_b` the angular
+      velocities of the nodes, the per-segment value at the node `a` is the corner rotation
+      without its hourglass part, `\boldsymbol\omega^k_a = \sum_b (\delta_{ab} - \Gamma_a
+      \gamma^k_b)\boldsymbol\omega_b` (`\boldsymbol\Gamma = (1, -1, 1, -1)`,
       `\boldsymbol\gamma^k` the Flanagan-Belytschko hourglass vector of the segment at time 0,
-      :func:`_hourglass_projector`), averaged over the segments around the node. Exact for
-      rotation fields linear over a segment (also at boundaries), so bending, transverse shear
-      and rigid rotations are carried as by ``'rotations'``
-      (``test_averaged_transverse_shear_no_slip``, ``test_averaged_kirchhoff_bending``); the
-      rotational hourglass pattern, restrained only by the hourglass control of the one-point
-      shell and the mechanism of ``'rotations'`` in the single-leg bending strip, does not turn
-      the arms (``test_filtered_ignores_hourglass_rotations``). The bilinear (twist) part of the
+      :func:`_hourglass_projector`); the secondary arm turns with `\bar{\boldsymbol\omega}_s =
+      \sum_k w_k \boldsymbol\omega^k_s` (segments `k` around the node, `w_k = 1/n_k`), the
+      main arm with `\bar{\boldsymbol\omega}_m = \sum_j H_j \sum_k w_{jk}
+      \boldsymbol\omega^k_j` (Rodrigues update over the increment). The linear part of the
+      rotation over a segment of the one-point shell (:class:`~crashproof.explicit.shell4.
+      Shell4`) is that of its director, which differs from the geometric normal by the
+      transverse shear `\gamma_{xz}\boldsymbol e_1 + \gamma_{yz}\boldsymbol e_2` (``Shell4``
+      Notes), so the arms follow the Reissner-Mindlin faces. Exact for rotation fields linear
+      over a segment (also at boundaries): bending, transverse shear and rigid rotations are
+      carried as by ``'rotations'``; a bonded pair in a uniform transverse-shear state has no
+      separation (``test_filtered_transverse_shear_no_slip``; ``'normals'`` gives `t\gamma`),
+      nor one in Kirchhoff bending (``test_filtered_kirchhoff_bending``). The rotational
+      hourglass pattern, restrained only by the hourglass control of the one-point shell and
+      the mechanism of ``'rotations'`` in the single-leg bending strip, does not turn the
+      arms (``test_filtered_ignores_hourglass_rotations``). The bilinear (twist) part of the
       rotation within a segment is the same pattern and is removed too; in the interior the
-      removed parts of the segments around a node cancel to second order, at a boundary they do
-      not.
-    - With ``'averaged'`` and ``'filtered'`` a node whose three rotations are prescribed
+      removed parts of the segments around a node cancel to second order, at a boundary they
+      do not. The moments `\boldsymbol p_s \times \boldsymbol\tau` and `\boldsymbol\tau
+      \times \boldsymbol p_m` are distributed to the nodes of the stencils with the same
+      weights (exact gradient of the work; no ``torch.func`` Jacobians for the forces). An
+      option ``'averaged'`` (plain mean of the corner rotations of the segments, a
+      first-order smoothing, one-sided at boundaries) passed the strips but damaged both
+      interfaces over the whole plate of the impact demonstrator; it was removed (2026-12).
+    - With ``'filtered'`` a node whose three rotations are prescribed
       (``model.prescribed``, e.g. a clamped edge) keeps its own rotation: next to a clamped
       edge the rotation field is not linear over the edge segment and the smoothing turned the
       arms of the held nodes (impact demonstrator: all edge pairs damaged, delamination run to
@@ -553,7 +541,7 @@ class CohesiveContact:
         self.ignore = bool(ignore)
         self.contacts = list(contacts)
         self.frame_terms = bool(frame_terms)
-        if offset not in ('auto', 'normals', 'rotations', 'main', 'averaged', 'filtered'):
+        if offset not in ('auto', 'normals', 'rotations', 'main', 'filtered'):
             raise ValueError(offset)
         self.offset_requested = self.offset = offset
         self.combine_dt = bool(combine_dt)
@@ -611,10 +599,10 @@ class CohesiveContact:
             # rotation stencils: secondary node; main corners weighted with H
             self.rn_s, self.rw_s = self.sec[:, None], self.rs.to(dt_)[:, None]
             self.rn_m, self.rw_m = self.seg, self.H * self.rm.to(dt_)[:, None]
-        elif self.offset in ('averaged', 'filtered'):
+        elif self.offset == 'filtered':
             # arms turned with a smoothed rotation of the node: the average over the segments
             # around it (weights 1/count) of a per-segment value at the node, P^k_ab theta_b
-            # (mean of the corners for 'averaged', hourglass-free part for 'filtered'); main
+            # (its hourglass-free part); main
             # side: the same at each main corner, interpolated with H (Notes)
             ne = len(sec)
             # nodes with prescribed rotations (e.g. clamped edges) keep their own rotation:
@@ -624,8 +612,8 @@ class CohesiveContact:
                 dofs = set(np.atleast_1d(getattr(pr, 'dofs', ())).tolist())
                 if {3, 4, 5} <= dofs:
                     own[np.asarray(pr.nodes, np.int64)] = True
-            rn_s, rw_s = _rotation_stencil(self.secondary, X0, sec, self.offset, own)
-            rn_m, rw_m = _rotation_stencil(self.main, X0, seg.reshape(-1), self.offset, own)
+            rn_s, rw_s = _rotation_stencil(self.secondary, X0, sec, own)
+            rn_m, rw_m = _rotation_stencil(self.main, X0, seg.reshape(-1), own)
             L = rn_m.shape[1]
             rn_s, rw_s = torch.as_tensor(rn_s, device=dev), tt(rw_s)
             rn_m = torch.as_tensor(rn_m.reshape(ne, 4 * L), device=dev)
@@ -655,7 +643,7 @@ class CohesiveContact:
             self.p_s, self.p_m = torch.zeros_like(D0), torch.zeros_like(D0)
             self.cref = torch.zeros_like(D0)
         else:
-            a_s = (alpha if self.offset in ('rotations', 'averaged', 'filtered') else 0.) * self.rs.to(dt_)
+            a_s = (alpha if self.offset in ('rotations', 'filtered') else 0.) * self.rs.to(dt_)
             self.p_s = -a_s[:, None] * D0
             pm0 = (1. - a_s)[:, None] * D0
             rm1 = self.rm[:, None]
@@ -760,10 +748,10 @@ class CohesiveContact:
             R = _axes(P)
             # rotations: d p_s = (sum_n W_n dphi_n) x p_s, d p_m = (sum_n W_n dphi_n) x p_m over
             # the rotation stencils (secondary node and H_j at the main corners for
-            # 'rotations', segment means for 'averaged'); zero for 'main'
+            # 'rotations', hourglass-free segment values for 'filtered'); zero for 'main'
             Bws = -torch.einsum('eij,ejk->eik', R, _skew(self.p_s))
             Bwm = torch.einsum('eij,ejk->eik', R, _skew(self.p_m))
-            if self.offset in ('rotations', 'averaged', 'filtered'):
+            if self.offset in ('rotations', 'filtered'):
                 rn_s, rn_m = self.rn_s, self.rn_m
                 BwS = self.rw_s[:, None, :, None] * Bws[:, :, None, :]
                 BwP = self.rw_m[:, None, :, None] * Bwm[:, :, None, :]
@@ -831,7 +819,7 @@ class CohesiveContact:
         nodes = torch.cat((self.sec[:, None], self.seg), 1)
         if self.offset == 'normals':
             nodes = torch.cat((nodes, self.sseg.reshape(self.ne, -1), self.mseg.reshape(self.ne, -1)), 1)
-        elif self.offset in ('averaged', 'filtered'):
+        elif self.offset == 'filtered':
             nodes = torch.cat((nodes, self.rn_s, self.rn_m), 1)
         lt, lr = self.lam_t, self.lam_r
         if lam_e is not None:
@@ -889,7 +877,7 @@ class CohesiveContact:
             Increment (unused: the law is rate-independent and the separations are total).
         """
         w = getattr(s, 'w', None)
-        if w is not None and dt > 0 and self.offset in ('rotations', 'averaged', 'filtered'):
+        if w is not None and dt > 0 and self.offset in ('rotations', 'filtered'):
             # arms of the offset turned with the (stencil-weighted) nodal rotations
             ws_ = (self.rw_s[:, :, None] * w[self.rn_s]).sum(1)
             wm_ = (self.rw_m[:, :, None] * w[self.rn_m]).sum(1)
@@ -941,7 +929,7 @@ class CohesiveContact:
         index_add(s.fint, self.sec, tau * a1)
         index_add(s.fint, self.seg.reshape(-1), fm.reshape(-1, 3))
         mint = getattr(s, 'mint', None)
-        if mint is not None and self.offset in ('rotations', 'averaged', 'filtered'):
+        if mint is not None and self.offset in ('rotations', 'filtered'):
             ms = torch.linalg.cross(self.p_s, tau) * a1
             mm = torch.linalg.cross(tau, self.p_m) * a1
             index_add(mint, self.rn_s.reshape(-1), (self.rw_s[:, :, None] * ms[:, None, :]).reshape(-1, 3))

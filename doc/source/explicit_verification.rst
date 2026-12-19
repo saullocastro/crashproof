@@ -346,8 +346,8 @@ Constraints, walls, loads and contact
       - ALLDMD -3 % (DCB), -16 % (ENF; Cohesive8 -14 %); ENF peak -2 %; DCB peak -28 %
         (Abaqus 25 % above LEFM, crashproof 10 % below); pre-peak force -15 % / -7 %
     * -
-      - offsets ``'filtered'`` and ``'averaged'`` (arms on smoothed shell rotations): same
-        strips and Abaqus comparison
+      - offset ``'filtered'`` (arms on smoothed shell rotations): same strips and Abaqus
+        comparison (the removed offset ``'averaged'`` was checked the same way; historical)
       - ``'filtered'``: peak / LEFM DCB 0.95, 0.90; ENF 0.92, 0.91; SLB 0.94, 0.93; ``G_c``
         per area within 1.6 %; Abaqus ALLDMD -4 % (DCB), -16 % (ENF), ENF peak -2 %
     * -

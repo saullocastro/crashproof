@@ -197,10 +197,13 @@ to the tiebreak contacts of other codes.
   - ``'rotations'``: with the nodal rotations themselves (the hourglass
     pattern let the layers of the single-leg bending strip separate through the
     arms: load lost).
-  - ``'averaged'``: with the mean rotation of the segments (passes the strips,
-    damaged the whole plate in the impact demonstrator).
   - ``'main'``: a rigid link along the main normal (spurious shear
     `(t/2)(\theta_m - \theta_s)` when the layers turn differently).
+
+  An earlier option ``'averaged'`` (mean rotation of the segments) passed the
+  strips but damaged the whole plate in the impact demonstrator; it was removed
+  (2026-12) and its result files (``*_averaged*`` in
+  ``verif/crash/cohesive_contact/results``) are historical.
 
   The separation `\boldsymbol\delta = \boldsymbol R (\boldsymbol x_s +
   \boldsymbol p_s - \sum_j H_j \boldsymbol x_j - \boldsymbol p_m)` is taken

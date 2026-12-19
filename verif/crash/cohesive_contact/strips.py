@@ -32,8 +32,8 @@ beam theory adds the crack-length correction chi h, printed as well); ENF C = (3
 
     ~/bin/pyfex verif/crash/cohesive_contact/strips.py <case> <kind> [dx] [T] [h TN TS]
 
-``kind`` ``cc`` uses the default offset of CohesiveContact, ``cc_<offset>`` (e.g. ``cc_averaged``)
-a given one.
+``kind`` ``cc`` uses the default offset of CohesiveContact, ``cc_<offset>`` (e.g. ``cc_filtered``)
+a given one. Result files ``*_cc_averaged*`` are historical (offset removed in 2026-12).
 """
 import json
 import os
@@ -83,7 +83,7 @@ def build(case, kind, dx=1.0, T=10.):
             ct = Type7(np.unique(up), Surface(low, thick=h, kseg=E * h), igap=1000, gap_min=h,
                        vis_s=0.)
             contacts.append(ct)
-        kw = dict(offset=kind.split('_', 1)[1]) if '_' in kind else {}   # e.g. cc_averaged
+        kw = dict(offset=kind.split('_', 1)[1]) if '_' in kind else {}   # e.g. cc_filtered
         itf = CohesiveContact(up[bonded], low[bonded], law(), t_main=h, t_sec=h,
                               contacts=[ct] if ct is not None else [], **kw)
     else:

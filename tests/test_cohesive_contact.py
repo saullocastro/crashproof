@@ -681,17 +681,17 @@ def test_normals_dt_bound_strip():
 
 
 # ---------------------------------------------------------------------------------------------
-# offset='averaged': arms turned with the mean rotation of the segments around the nodes
-def _avg_strip(nx=4, dx=1., t=0.6, mat=None, offset='averaged'):
+# offset='filtered': arms turned with the hourglass-free rotation of the segments around the nodes
+def _filt_strip(nx=4, dx=1., t=0.6, mat=None, offset='filtered'):
     return _strip_pair(nx, dx, t, offset=offset, mat=mat)
 
 
-@pytest.mark.parametrize('off', ['averaged', 'filtered'])
-def test_averaged_gradient_and_rigid_rotation(off):
+@pytest.mark.parametrize('off', ['filtered'])
+def test_filtered_gradient_and_rigid_rotation(off):
     """Forces and moments are the exact gradient of the work with respect to translations and
     spatial rotation increments (finite differences), at a rotated and displaced state; zero
     resultant and moment; a large rigid rotation gives no separation"""
-    X, cc, npl, nx = _avg_strip(offset=off)
+    X, cc, npl, nx = _filt_strip(offset=off)
     X[npl + 2] += [0.1, -0.05, 0.02]             # a distorted secondary segment
     rng = np.random.default_rng(5)
     u0 = 0.01 * rng.standard_normal(X.shape)
@@ -699,7 +699,7 @@ def test_averaged_gradient_and_rigid_rotation(off):
     z = np.zeros_like(X)
 
     def work(du, dw):
-        _, c2, _, _ = _avg_strip(offset=off)
+        _, c2, _, _ = _filt_strip(offset=off)
         c2.setup(_State(X, z, w=z))
         _step(X, c2, u0, w0)
         s = _step(X, c2, u0 + du, dw)
@@ -726,21 +726,21 @@ def test_averaged_gradient_and_rigid_rotation(off):
     phi = 0.8
     K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
     Q = np.eye(3) + math.sin(phi) * K + (1 - math.cos(phi)) * K @ K
-    _, cc, _, _ = _avg_strip(offset=off)
+    _, cc, _, _ = _filt_strip(offset=off)
     cc.setup(_State(X, z, w=z))
     s = _step(X, cc, X @ Q.T - X + [1., 2., 3.], np.tile(phi * ax, (len(X), 1)))
     assert float(cc.delta.abs().max()) < 1e-13
     assert np.abs(s.fint.numpy()).max() < 1e-11 and np.abs(s.mint.numpy()).max() < 1e-11
 
 
-def test_averaged_transverse_shear_no_slip():
+def test_filtered_transverse_shear_no_slip():
     """Bonded layers in a uniform transverse-shear state (Mindlin): slope s of both mid-surfaces,
     nodal rotation theta about y (shear strain gamma = s + theta), mid-surfaces shifted by
-    -+t theta/2 so that the faces stay together. 'averaged' and 'rotations' give no
+    -+t theta/2 so that the faces stay together. 'filtered' and 'rotations' give no
     separation; 'normals' (geometric normals) gives the tangential error t gamma"""
     t, sl, th = 0.6, 2e-3, 3e-3
     res = {}
-    for off in ('averaged', 'filtered', 'rotations', 'normals'):
+    for off in ('filtered', 'rotations', 'normals'):
         X, cc, npl, nx = _strip_pair(t=t, offset=off)
         z = np.zeros_like(X)
         cc.setup(_State(X, z, w=z))
@@ -752,19 +752,18 @@ def test_averaged_transverse_shear_no_slip():
         w[:, 1] = th
         _step(X, cc, u, w)
         res[off] = cc.delta.numpy()
-    for off in ('averaged', 'filtered', 'rotations'):
+    for off in ('filtered', 'rotations'):
         assert np.abs(res[off][:, :2]).max() < 1e-3 * t * (sl + th)
     assert np.allclose(res['normals'][:, 0], t * (sl + th), rtol=2e-2)
 
 
-@pytest.mark.parametrize('off', ['averaged', 'filtered'])
-def test_averaged_kirchhoff_bending(off):
+@pytest.mark.parametrize('off', ['filtered'])
+def test_filtered_kirchhoff_bending(off):
     """Bending on an arc (both layers, mid-surfaces at -+t/2 from the interface) with nodal
-    rotations equal to the slope: no tangential separation at the interior nodes; 'filtered'
-    (exact for linear rotation fields) also none at the end nodes, where 'averaged' (one-sided
-    mean) gives about t/2 times the rotation over half a segment"""
+    rotations equal to the slope: no tangential separation at the interior nodes and, since
+    'filtered' is exact for linear rotation fields, none at the end nodes either"""
     t, Rc = 0.6, 40.
-    X, cc, npl, nx = _avg_strip(t=t, offset=off)
+    X, cc, npl, nx = _filt_strip(t=t, offset=off)
     zi = 0.5 * t
     xb = X.copy()
     phi = X[:, 0] / Rc
@@ -780,19 +779,16 @@ def test_averaged_kirchhoff_bending(off):
     inner = [k for k, n in enumerate(cc.sec.numpy()) if 0 < X[n, 0] < nx]
     ends = [k for k, n in enumerate(cc.sec.numpy()) if not 0 < X[n, 0] < nx]
     assert np.abs(d[inner, :2]).max() < 1e-3 * t * (nx / Rc)
-    if off == 'filtered':
-        assert np.abs(d[ends, :2]).max() < 1e-3 * t * (nx / Rc)
-    else:
-        assert np.abs(d[ends, :2]).max() > 0.2 * t * (0.5 / Rc)
+    assert np.abs(d[ends, :2]).max() < 1e-3 * t * (nx / Rc)
 
 
 def test_filtered_ignores_hourglass_rotations():
     """A checkerboard of nodal rotations (the rotational hourglass mode of the one-point
     shell, restrained only by the hourglass control) turns the arms of 'rotations' but not
-    those of 'filtered' or 'averaged'"""
+    those of 'filtered'"""
     t, th = 0.6, 1e-3
     res = {}
-    for off in ('rotations', 'filtered', 'averaged'):
+    for off in ('rotations', 'filtered'):
         X, cc, npl, nx = _strip_pair(t=t, offset=off)
         z = np.zeros_like(X)
         cc.setup(_State(X, z, w=z))
@@ -803,14 +799,14 @@ def test_filtered_ignores_hourglass_rotations():
         _step(X, cc, z, w)
         res[off] = np.abs(cc.delta.numpy()[:, :2]).max()
     assert res['rotations'] > 0.4 * t * th
-    assert res['filtered'] < 1e-12 and res['averaged'] < 1e-12
+    assert res['filtered'] < 1e-12
 
 
-@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+@pytest.mark.parametrize('off', ['filtered'])
 @pytest.mark.parametrize('ir', [1.0, 0.05])
-def test_dt_bound_strip_averaged(ir, off):
+def test_dt_bound_strip_filtered(ir, off):
     """Pair time step against the exact critical step of the interface stiffness with
-    rotational degrees of freedom (rotary inertia ir x mass), offset='averaged'"""
+    rotational degrees of freedom (rotary inertia ir x mass), offset='filtered'"""
     m = elastic()
     X, cc, npl, nx = _strip_pair(nx=4, dx=3.125, t=1.5, offset=off, mat=m)
     nn = len(X)
@@ -868,12 +864,11 @@ def test_normals_closed_form():
     assert float((d0 - d1).abs().max()) < 1e-14
 
 
-@pytest.mark.parametrize('off', ['averaged', 'filtered'])
+@pytest.mark.parametrize('off', ['filtered'])
 def test_smoothed_rotations_at_held_nodes(off):
     """Nodes whose rotations are prescribed (a clamped end) keep their own rotation: a
     rotation field zero at the end nodes would otherwise turn their arms through the smoothing
-    and open the held pairs ('filtered': a twist, end corner values (0, -a, a, 0) not linear;
-    'averaged': any field, the mean of the end segment)"""
+    and open the held pairs (a twist: end corner values (0, -a, a, 0), not linear)"""
     from crashproof.explicit.model import Prescribed
     t, th = 0.6, 1e-3
     res = {}
@@ -886,9 +881,8 @@ def test_smoothed_rotations_at_held_nodes(off):
             st.model.prescribed = [Prescribed(end, (0, 1, 2, 3, 4, 5))]
         cc.setup(st)
         w = np.zeros_like(X)
-        # 'filtered': twist (exact for linear fields); 'averaged': a linear field (its
-        # one-sided mean at the end node is half a segment's rotation)
-        w[:, 1] = th * X[:, 0] * ((2 * X[:, 1] - 1) if off == 'filtered' else 1.)
+        # a twist ('filtered' is exact for linear fields)
+        w[:, 1] = th * X[:, 0] * (2 * X[:, 1] - 1)
         _step(X, cc, z, w)
         k = [i for i, n in enumerate(cc.sec.numpy()) if X[n, 0] < 1e-9]
         res[held] = np.abs(cc.delta.numpy()[k, :2]).max()
@@ -905,3 +899,9 @@ def test_auto_offset():
     X, cc, npl, nx = _strip_pair(offset='auto')
     cc.setup(_State(X, 0 * X))
     assert cc.offset == 'normals'
+
+
+def test_averaged_offset_removed():
+    """offset='averaged' was removed (2026-12): it raises ValueError"""
+    with pytest.raises(ValueError):
+        CohesiveContact(SEG[None, :0].reshape(-1, 4), SEG[None, :0].reshape(-1, 4), law(), offset='averaged')

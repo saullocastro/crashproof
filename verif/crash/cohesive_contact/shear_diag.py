@@ -3,9 +3,11 @@ transverse shear of the Reissner-Mindlin layers?
 
 Runs the demonstrator of :mod:`impact_demo` (offset given on the command line, default
 ``'normals'``) to a short time and, every increment, carries along each interface a shadow
-:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` with ``offset='averaged'`` (arms
-turned with the mean rotation of the segments around the node, i.e. the director of the
-one-point shell, transverse shear included) on the same nodes. The shadow adds no force; it
+:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` with ``offset='filtered'`` (arms
+turned with the hourglass-free rotation of the segments around the node, i.e. the director of
+the one-point shell, transverse shear included) on the same nodes. The recorded results
+(``results/shear_diag_normals_h1.6*``) were made with the shadow offset ``'averaged'`` (mean
+rotation of the segments), removed in 2026-12; they are historical. The shadow adds no force; it
 gives the separation of the same pair with Mindlin arms. Also computed: the prediction of the
 difference from the shells' own transverse shear strains, `\boldsymbol\delta_{avg} -
 \boldsymbol\delta_{nrm} \approx -\boldsymbol R (\tfrac{t_s}{2}\bar{\boldsymbol\gamma}_s +
@@ -80,7 +82,7 @@ def main(offset='normals', hx=1.6, T=4e-4):
     shadows = []
     for k, it in enumerate(itfs):
         sh = CohesiveContact(it.secondary, it.main, big, t_main=tk[k], t_sec=tk[k + 1],
-                             offset='averaged', name='shadow %d' % k)
+                             offset='filtered', name='shadow %d' % k)
         sh.setup(s)
         assert torch.equal(sh.sec, it.sec)
         shadows.append(sh)
