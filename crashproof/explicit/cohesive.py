@@ -20,6 +20,8 @@ import math
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 __all__ = ['BilinearTractionSeparation', 'Cohesive8', 'frame_forces']
 
 _G = 1. / math.sqrt(3.)
@@ -476,7 +478,7 @@ class Cohesive8:
         """
         me = self.rho * self.hm * self.A0 * scale / 8.
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
         return m, torch.zeros_like(m)
 
     def _row_sums(self, xe):
@@ -489,7 +491,7 @@ class Cohesive8:
         if hasattr(self, 'active'):
             fac = fac * self.active
         S = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        S.index_add_(0, self.c.flatten(), (self._wa * fac[:, None]).flatten())
+        index_add(S, self.c.flatten(), (self._wa * fac[:, None]).flatten())
         return S
 
     def _dt_of_mass(self, m):
@@ -560,7 +562,7 @@ class Cohesive8:
         if self.frame_terms:
             f = f + self._frame_forces(xe, R, gap, tg)
         f = f * act[:, None, None]
-        s.fint.index_add_(0, c.flatten(), f.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), f.reshape(-1, 3))
         # deletion
         newdel = act & (self.failed.sum(1) >= self.ndel)
         if bool(newdel.any()):

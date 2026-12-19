@@ -172,10 +172,18 @@ Devices and precision
 
 All tensors are float64. A model runs on the CPU or, with
 ``CrashSolver(model, device='cuda')``, on a GPU; the results agree to
-round-off. The contact search and every scatter of element forces to the
-nodes are deterministic (sorts and segmented sums, no floating-point
-atomics), so a run on a given device and build is reproducible bit for bit,
-which also makes the restart files exact (:doc:`explicit_output_control`).
+round-off. The compiled shells, contact and rigid bodies, the torch contact
+forces, the nodal time step and the pressure loads sum without floating-point
+atomics (sorts and segmented sums, or gathers). The scatter additions of the
+torch element blocks and of the nodal masses use ``index_add_``, which on a
+GPU adds with atomics: on the CPU a run is reproducible bit for bit, on a
+GPU two identical runs differ in the last bits of the nodal masses already,
+and in a crash run (damage, deletion, contact) the difference grows (on the
+composite tube, about 10 % in absorbed energy and deleted shells).
+:func:`~crashproof.explicit.determinism.set_deterministic` (or
+``FEX_DETERMINISTIC=1``; off by default) replaces these sums on CUDA tensors
+by sorted segmented sums; it changes nothing on the CPU. The restart files
+are exact on a given device (:doc:`explicit_output_control`).
 
 The vectorised torch code is the reference implementation. On a crash-tube
 model of 30,744 shells with self-contact it runs at about 240 ms per

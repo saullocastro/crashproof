@@ -18,6 +18,8 @@ import math
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 __all__ = ['Beam', 'beam_y_axis']
 
 
@@ -360,8 +362,8 @@ class Beam:
         me, Ie = me * scale, Ie * scale
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
-        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 2).flatten())
-        Ir.index_add_(0, self.c.flatten(), Ie[:, None].expand(-1, 2).flatten())
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 2).flatten())
+        index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 2).flatten())
         return m, Ir
 
     def _dt(self, L):
@@ -484,5 +486,5 @@ class Beam:
         ml = torch.stack((m1, m2), 1) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', Q, fl)
         mg = torch.einsum('eji,eaj->eai', Q, ml)
-        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
-        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fg.reshape(-1, 3))
+        index_add(s.mint, c.flatten(), mg.reshape(-1, 3))

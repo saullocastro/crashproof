@@ -22,6 +22,7 @@ import numpy as np
 import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
+from .determinism import index_add
 
 __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete']
 
@@ -892,8 +893,8 @@ class Shell4:
         Ie = me * (self.A0 / 9. + t * t / 12.)
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
-        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
-        Ir.index_add_(0, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
+        index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
         return m, Ir
 
     def char_length(self, xe=None):
@@ -1089,8 +1090,8 @@ class Shell4:
         ml = torch.stack((mx, my, mz), 2) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', R, fl)
         mg = torch.einsum('eji,eaj->eai', R, ml)
-        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
-        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fg.reshape(-1, 3))
+        index_add(s.mint, c.flatten(), mg.reshape(-1, 3))
         self._delete_small_dt(xe)
 
     def drilling_stiffness(self, A):
@@ -1588,8 +1589,8 @@ class ShellQEPH(Shell4):
         Ie = me * (self.A0 + t * t) / 12.
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
-        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
-        Ir.index_add_(0, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
+        index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
         return m, Ir
 
     def _geom(self, xe):
@@ -1947,8 +1948,8 @@ class ShellQEPH(Shell4):
                                    torch.zeros_like(dfx), mz), 2) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', R, fl[..., 0:3])
         mg = torch.einsum('eji,eaj->eai', R, fl[..., 3:6])
-        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
-        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fg.reshape(-1, 3))
+        index_add(s.mint, c.flatten(), mg.reshape(-1, 3))
         self._delete_small_dt(xe)
 
     def _hourglass_qeph(self, g, q, dt, Nn, Mn, rz=None):

@@ -25,6 +25,7 @@ import numpy as np
 import torch
 
 from ..hex8 import NXI, NETA, NZETA, FACES, shape_tables, det3, polar_rotation
+from .determinism import index_add
 
 __all__ = ['ElasticSolid', 'Hex8R', 'hourglass_vectors']
 
@@ -486,7 +487,7 @@ class Hex8R:
         inertia"""
         me = self.material.rho * self.V0 * scale / 8.
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
         return m, torch.zeros_like(m)
 
     def stable_dt(self):
@@ -588,7 +589,7 @@ class Hex8R:
         self.eint = self.eint + dW + dvd + dEh
         self.V = torch.where(act, V1, self.V)
         fe = fe * act[:, None, None]
-        s.fint.index_add_(0, c.flatten(), fe.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fe.reshape(-1, 3))
         self.active = act & ~failed
 
     def _hourglass(self, x1, b1, V1, ve, E1, rho, dt, act):

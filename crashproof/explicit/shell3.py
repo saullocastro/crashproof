@@ -20,6 +20,7 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .shell4 import Shell4, _accepts, _section_stiffness, section_points
+from .determinism import index_add
 
 __all__ = ['Shell3', 'ElasticPlaneStress']
 
@@ -383,8 +384,8 @@ class Shell3:
         p = self._node_fractions(self.X0[self.c])
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
-        m.index_add_(0, self.c.flatten(), (me[:, None] * p).flatten())
-        Ir.index_add_(0, self.c.flatten(), (Ie[:, None] * p).flatten())
+        index_add(m, self.c.flatten(), (me[:, None] * p).flatten())
+        index_add(Ir, self.c.flatten(), (Ie[:, None] * p).flatten())
         return m, Ir
 
     def char_length(self, xe=None):
@@ -643,6 +644,6 @@ class Shell3:
         ml = torch.stack((mx, my, torch.zeros_like(mx)), 2) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', R, fl)
         mg = torch.einsum('eji,eaj->eai', R, ml)
-        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
-        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fg.reshape(-1, 3))
+        index_add(s.mint, c.flatten(), mg.reshape(-1, 3))
         self._delete_small_dt(xe)

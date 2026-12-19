@@ -57,6 +57,7 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.contact
     crashproof.explicit.contact_extra
     crashproof.explicit.pressure
+    crashproof.explicit.determinism
     crashproof.explicit.admas
     crashproof.explicit.ams
     crashproof.explicit.initial_state

@@ -32,6 +32,7 @@ import numpy as np
 import torch
 
 from .rigid import expso3
+from .determinism import index_add
 
 __all__ = ['KJoint2', 'JOINT_BLOCKED']
 
@@ -377,10 +378,10 @@ class KJoint2:
         m1 = (Et @ (M + h)[:, :, None])[:, :, 0]
         m2 = (Et @ (M - h)[:, :, None])[:, :, 0]
         # forces acting on the nodes: node 1 +fg, m1; node 2 -fg, -m2 (fint is minus these)
-        solver.fint.index_add_(0, n1, -fg)
-        solver.fint.index_add_(0, n2, fg)
-        solver.mint.index_add_(0, n1, -m1)
-        solver.mint.index_add_(0, n2, m2)
+        index_add(solver.fint, n1, -fg)
+        index_add(solver.fint, n2, fg)
+        index_add(solver.mint, n1, -m1)
+        index_add(solver.mint, n2, m2)
 
     def history(self):
         r"""Local relative displacements, rotations, forces and moments (dict of ndarrays)"""

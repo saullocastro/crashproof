@@ -22,6 +22,7 @@ import torch
 
 from .plane_stress import shell_equivalent_strain_rate
 from .shell4 import Shell4, section_points, _accepts, dmg_dt_factor
+from .determinism import index_add
 
 __all__ = ['Shell4FI']
 
@@ -423,8 +424,8 @@ class Shell4FI:
         Ie = me * (self.A0 / self.inertia_factor + t * t / 12.)[:, None]
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
-        m.index_add_(0, self.c.flatten(), me.flatten())
-        Ir.index_add_(0, self.c.flatten(), Ie.flatten())
+        index_add(m, self.c.flatten(), me.flatten())
+        index_add(Ir, self.c.flatten(), Ie.flatten())
         return m, Ir
 
     def char_length(self, xe=None):
@@ -601,8 +602,8 @@ class Shell4FI:
             mI = mI + self._drilling(g, vl, wl, L0, jw, dt, fv)
         fg = torch.einsum('eji,eaj->eai', R, fv)
         mg = torch.einsum('eji,eaj->eai', R, mI)
-        s.fint.index_add_(0, c.flatten(), fg.reshape(-1, 3))
-        s.mint.index_add_(0, c.flatten(), mg.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fg.reshape(-1, 3))
+        index_add(s.mint, c.flatten(), mg.reshape(-1, 3))
         self._delete_small_dt(xe)
 
     def _constant(self, x, j, A):

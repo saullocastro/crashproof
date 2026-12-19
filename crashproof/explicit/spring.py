@@ -25,6 +25,8 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 __all__ = ['SpringLaw', 'Spring4', 'Spring13', 'springs_from_deck']
 
 
@@ -313,8 +315,8 @@ class Spring4:
         r"""Lumped masses (half of the spring mass at each node) and zero rotary inertias"""
         me = 0.5 * self.mass * self.xl0 * scale
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        m.index_add_(0, self.c[:, 0], me)
-        m.index_add_(0, self.c[:, 1], me)
+        index_add(m, self.c[:, 0], me)
+        index_add(m, self.c[:, 1], me)
         return m, torch.zeros_like(m)
 
     def stable_dt(self):
@@ -349,8 +351,8 @@ class Spring4:
         p = self._law.p
         self.active = self.active & (dl <= p.dmax) & (dl >= p.dmin)
         fe = f[:, None] * e
-        s.fint.index_add_(0, c1, -fe)
-        s.fint.index_add_(0, c2, fe)
+        index_add(s.fint, c1, -fe)
+        index_add(s.fint, c2, fe)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -499,8 +501,8 @@ class Spring13:
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
         for k in (0, 1):
-            m.index_add_(0, self.c[:, k], me)
-            Ir.index_add_(0, self.c[:, k], ie)
+            index_add(m, self.c[:, k], me)
+            index_add(Ir, self.c[:, k], ie)
         return m, Ir
 
     def _dt(self, L):
@@ -578,10 +580,10 @@ class Spring13:
         h = 0.5 * L
         M1 = Mx[:, None] * ex + (My - h * Fz)[:, None] * ey + (Mz + h * Fy)[:, None] * ez
         M2 = Mx[:, None] * ex + (My + h * Fz)[:, None] * ey + (Mz - h * Fy)[:, None] * ez
-        s.fint.index_add_(0, c1, -F)
-        s.fint.index_add_(0, c2, F)
-        s.mint.index_add_(0, c1, -M1)
-        s.mint.index_add_(0, c2, M2)
+        index_add(s.fint, c1, -F)
+        index_add(s.fint, c2, F)
+        index_add(s.mint, c1, -M1)
+        index_add(s.mint, c2, M2)
 
 
 # ---------------------------------------------------------------------------------------------

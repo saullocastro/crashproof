@@ -28,6 +28,7 @@ import torch
 from ..hex8 import NXI, NETA, NZETA, polar_rotation, det3, shape_tables
 from .hex8r import hourglass_vectors, _adjugate, _tensor, _stress_voigt
 from .hex8r import Hex8R
+from .determinism import index_add
 
 __all__ = ['TShell8', 'thickness_points']
 
@@ -388,7 +389,7 @@ class TShell8:
         inertia"""
         me = self.material.rho * self.V0 * scale / 8.
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
-        m.index_add_(0, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
         return m, torch.zeros_like(m)
 
     def stable_dt(self):
@@ -500,7 +501,7 @@ class TShell8:
         self.eint = self.eint + dW + dvd + dEh
         self.V = torch.where(act, g1['V'], self.V)
         fe = fe * actf[:, None, None]
-        s.fint.index_add_(0, c.flatten(), fe.reshape(-1, 3))
+        index_add(s.fint, c.flatten(), fe.reshape(-1, 3))
         dead = fl.any(1) if self.erosion == 'any' else fl.all(1)
         self.active = act & ~dead
 

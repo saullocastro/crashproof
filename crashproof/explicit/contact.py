@@ -25,6 +25,8 @@ import math
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 _TINY = 1e-30
 
 # Sub-triangles of a segment as weights of the 4 segment nodes: (4 sub-triangles, 3 vertices, 4 nodes).
@@ -1017,7 +1019,7 @@ class _Interface:
         ``|ws|``, main times ``|wm|``)"""
         idx = torch.cat([g['sec_nodes'], g['main_nodes']], 1).reshape(-1)
         w = torch.cat([g['ws'], g.get('wm_force', g['wm'])], 1).abs()
-        self.stifn.index_add_(0, idx, (w * kn[:, None]).reshape(-1))
+        index_add(self.stifn, idx, (w * kn[:, None]).reshape(-1))
 
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont``

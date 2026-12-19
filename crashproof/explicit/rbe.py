@@ -29,6 +29,8 @@ module (the OpenRadioss hierarchy ``/RBODY > /RBE3 > /RBE2 > /INTER/TYPE2`` is n
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 __all__ = ['RBE2', 'RBE3', 'parse_trarot']
 
 
@@ -599,7 +601,7 @@ class RBE3(_NoAMS):
         wtt = torch.diagonal(self.Wt, dim1=1, dim2=2).sum(1)
         if mr > 0:
             add = torch.zeros(solver.nn, dtype=dt_, device=dev)
-            add.index_add_(0, nd, mr * wtt / wtt.sum())
+            index_add(add, nd, mr * wtt / wtt.sum())
             solver.mass += add
             solver.mass[r] = 0.
             solver.ke_mask[r] = False
@@ -608,7 +610,7 @@ class RBE3(_NoAMS):
             base = wrr if float(wrr.sum()) > 0 else wtt * rotn
             if float(base.sum()) > 0:
                 add = torch.zeros(solver.nn, dtype=dt_, device=dev)
-                add.index_add_(0, nd, Irr * base / base.sum())
+                index_add(add, nd, Irr * base / base.sum())
                 solver.Ir += add
             solver.Ir[r] = 0.
         mtr = wtt > 0
@@ -703,8 +705,8 @@ class RBE3(_NoAMS):
         self.p = p
         Ft = torch.zeros_like(self._Ft)
         Mt = torch.zeros_like(self._Mt)
-        Ft.index_add_(0, nd, p[:, :3])
-        Mt.index_add_(0, nd, p[:, 3:] * solver.rot[nd, None])
+        index_add(Ft, nd, p[:, :3])
+        index_add(Mt, nd, p[:, 3:] * solver.rot[nd, None])
         un = torch.unique(nd)
         msafe = torch.where(solver.mass[un] > 0, solver.mass[un], torch.ones_like(solver.mass[un]))
         Isafe = torch.where(solver.Ir[un] > 0, solver.Ir[un], torch.ones_like(solver.Ir[un]))
