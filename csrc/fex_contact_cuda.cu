@@ -83,6 +83,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())
         .def("add_pass", &Type25Kernels::add_pass)
+        .def("set_xcap", &Type25Kernels::set_xcap)
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
         .def("broad", &Type25Kernels::broad)

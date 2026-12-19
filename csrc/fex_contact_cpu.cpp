@@ -5,6 +5,7 @@
 // with torch.utils.cpp_extension.load: g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached
 // in $FEX_BUILD_DIR/contact_cpu. Python class Type25Kernels(params) with
 //   add_pass(tensors, flags) -> int            register a pass (layout in fex_contact_bind.h)
+//   set_xcap(pass, xcap)                       largest gap extension of the 'shift' jump law
 //   set_candidates(pass, cptr, cj, ci)         candidate lists of a pass (CSR, int32)
 //   set_gather(nptr, ent_a, ent_b)             node gather lists (int32)
 //   broad(pass, mode, X0, u, skeys, sidx, large, cnt, cptr, cj, lo, h, dims, margin, slack)
@@ -61,6 +62,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())
         .def("add_pass", &Type25Kernels::add_pass)
+        .def("set_xcap", &Type25Kernels::set_xcap)
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
         .def("broad", &Type25Kernels::broad)

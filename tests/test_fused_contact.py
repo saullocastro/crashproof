@@ -181,7 +181,7 @@ def case_oblique():
     return model, ct, 10 ** 6
 
 
-def case_fold():
+def case_fold(penetration_jump=True):
     nx, L, w, t, m = 6, 1.2, 0.4, 0.04, 0.05
     xs = np.linspace(-L, L, 2 * nx + 1)
     X = np.array([[x, y, 0.] for x in xs for y in (0., w)])
@@ -199,7 +199,7 @@ def case_fold():
     omega = 6.
     v = np.zeros_like(X)
     v[flap] = omega * np.cross(np.array([0., -1., 0.]), X[flap])
-    ct = Type25(Surface(segs, thick=t, kseg=E * t), vis_s=0.)
+    ct = Type25(Surface(segs, thick=t, kseg=E * t), vis_s=0., penetration_jump=penetration_jump)
     model = CrashModel(X0=X, blocks=[Masses(m * np.ones(len(X)), dt / 0.9), Truss(conn, k_spr, dt / 0.9)],
                        contacts=[ct], v0=v, prescribed=[Prescribed(fixed, (0, 1, 2))], T=1.25 * math.pi / omega)
     return model, ct, 10 ** 6
@@ -299,6 +299,11 @@ CASES = {
     'sheets_istf7_ishape2_nojump': lambda: case_sheets(istf=7, ishape=2, penetration_jump=False, seed=3),
     'sheets_istf3_frictionless_iedge13': lambda: case_sheets(fric=0., istf=3, iedge=13, vis_s=0.1, seed=4),
     'sheets_idel_window': lambda: case_sheets(idel=2, tstart=0.002, tstop=0.02, istf=4, seed=5),
+    # energy-conserving jump law (penetration_jump='shift')
+    'sheets_shift': lambda: case_sheets(penetration_jump='shift', seed=6),
+    'sheets_shift_inacti5_idel': lambda: case_sheets(penetration_jump='shift', inacti=5, idel=2, istf=2,
+                                                     fric=0., seed=7),
+    'fold_shift': lambda: case_fold(penetration_jump='shift'),
 }
 
 
@@ -356,7 +361,7 @@ def run_pair(name, nmax=None, direct=False, device='cpu', kinds=(False, True)):
             acc(key, getattr(ct1, key), getattr(ct0, key))
         acc('dt', s1.dt, s0.dt)
         for ip, (p0, p1) in enumerate(zip(ct0.passes, ct1.passes)):
-            for key in ('ft', 'side', 'p0', 'pold', 'kold'):
+            for key in ('ft', 'side', 'p0', 'pold', 'kold', 'pshift'):
                 acc('%s%d' % (key, ip), getattr(p1, key), getattr(p0, key))
             if str(device) == 'cpu':
                 assert torch.equal(p1.hseg, p0.hseg), (name, k, ip)

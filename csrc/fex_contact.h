@@ -44,7 +44,7 @@
 //   off, dsec (nsec,), moff, dmain (nm,)       switched-off entities (bool)
 //   excl (nsec,), piece (nn,)          self-contact exclusion radius and connected piece
 //   skey, mkey (nsec,), (nm,), s_in_m, m_in_s  ee self-contact: each unordered pair once
-//   p0, pold, kold, side (nsec,) ft (nsec, 3) hseg (nsec,) int64   history, in/out
+//   p0, pold, kold, side, pshift (nsec,) ft (nsec, 3) hseg (nsec,) int64   history, in/out
 //   cptr (nsec + 1,), cj, ci (ncand,)  candidates: main index and secondary index of each
 //   sel (nsec,) int32                  selected candidate of each secondary (-1: none), out
 //   out (nsec, NOUT)                   per-secondary results of the increment, out (layout
@@ -81,7 +81,8 @@ constexpr int NOUT = 22;
 // Interface settings (constant over a run), Type25 attributes of the same names.
 //   istf 0/1000 main stiffness, 1 Stfac, 2 mean, 3 max, 4 min, 5 series, 7 stability based
 //   ifric 0 Coulomb, 1 generalised viscous, 4 exponential decay; has_fric: fric > 0 or ifric != 0
-//   inacti 0 or 5; ishape 1 square, 2 round; pen_jump: penetration_jump
+//   inacti 0 or 5; ishape 1 square, 2 round; pen_jump: penetration_jump (0 off, 1 the stiffness
+//   law, 2 'shift': energy-conserving shift of the penetration reference, Type25._jump_shift)
 struct T25Params {
     int istf;
     double stfac, stmin, stmax, stfac_mdt;
@@ -107,7 +108,8 @@ struct PassArrays {
     const int32_t* piece;
     const int32_t *skey, *mkey;
     const bool *s_in_m, *m_in_s;
-    double *p0, *pold, *kold, *ft, *side;
+    double *p0, *pold, *kold, *ft, *side, *pshift;
+    double xcap;                       // largest gap extension of pen_jump 2
     int64_t* hseg;
     const int32_t *cptr, *cj, *ci;
     int32_t* sel;
@@ -290,6 +292,18 @@ FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, dou
             double x = N.X0[3 * nd[q] + c] + N.u[3 * nd[q] + c];
             lo[c] = dmin(lo[c], x); hi[c] = dmax(hi[c], x);
         }
+}
+
+// gap extension of secondary entity i with pen_jump 2 (Type25._shift_ext)
+FEX_HD inline double shift_ext(const PassArrays& A, int i) {
+    return A.pold[i] > 0 ? A.xcap : dmin(dmax(-A.pshift[i], 0.), A.xcap);
+}
+
+// gap of a pair (Type25._pair_gap): gs + gm, extended by shift_ext with pen_jump 2
+FEX_HD inline double pair_gap(const T25Params& P, const PassArrays& A, int i, int j) {
+    double g = A.gs[i] + A.gm[j];
+    if (P.pen_jump == 2) g = g + shift_ext(A, i);
+    return g;
 }
 
 // reach of a pair: the largest distance at which it can be valid (shell: gap; solid face:
@@ -476,7 +490,7 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
     else
         border = (B[2] <= eps && sef[kk]) || (B[0] >= 1 - eps && sef[(kk + 3) % 4]) ||
                  (B[1] >= 1 - eps && sef[(kk + 1) % 4]);
-    double gap = A.gs[i] + A.gm[j];
+    double gap = pair_gap(P, A, i, j);
     g.gap = gap;
     g.d = d;
     double nrm[3];
@@ -545,7 +559,7 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
     cross3(ba, dc, nseg);
     double l = dmax(norm3(nseg), TINY);
     nseg[0] /= l; nseg[1] /= l; nseg[2] /= l;
-    double gap = A.gs[i] + A.gm[j];
+    double gap = pair_gap(P, A, i, j);
     g.gap = gap;
     g.d = d;
     if (d > 1e-12 * dmax(gap, TINY)) {
@@ -591,7 +605,44 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     double K = pair_K(P, A.km[j], A.ks[i], ms, mm, dtK);
     double k = 0.5 * K;
     double vn = dot3(vrel, n);
-    if (P.pen_jump) {
+    if (P.pen_jump == 2) {
+        // Type25._jump_shift: the elastic penetration e = q - s moves only by normal motion
+        double s = A.pshift[i];
+        double qr = pen - shift_ext(A, i);
+        double pold = A.pold[i], kold = A.kold[i];
+        bool fresh = pold <= 0;
+        double e = qr - s;
+        if (!fresh) {
+            double dk = -vn * dt;
+            double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
+            double tol = 1e-10 * dmax(g.gap, TINY);
+            e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
+            k = kold;
+        }
+        double sn = qr - e;
+        bool cap = sn < -A.xcap;
+        if (cap) {
+            e = qr + A.xcap;
+            sn = -A.xcap;
+        }
+        if (A.kind == 0) {
+            A.side[i] = g.side;
+            A.hseg[i] = j;
+        }
+        if (!(e > 0.)) {
+            // selected pair without elastic penetration: no force, reference at q
+            A.pshift[i] = dmax(qr, 0.);
+            A.sel[i] = -1;
+            A.pold[i] = 0.;
+            A.kold[i] = 0.;
+            for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;
+            for (int q = 0; q < NOUT; q++) o[q] = 0.;
+            o[O_DTC] = INFINITY;
+            return;
+        }
+        A.pshift[i] = sn;
+        pen = e;
+    } else if (P.pen_jump) {
         double dpen = dmax(-vn * dt, 0.);
         double pold = A.pold[i], kold = A.kold[i];
         bool fresh = pold <= 0;
@@ -654,6 +705,7 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
     A.p0[i] = 0.;
     A.pold[i] = 0.;
     A.kold[i] = 0.;
+    A.pshift[i] = 0.;
     A.side[i] = 0.;
     A.hseg[i] = -1;
     for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;

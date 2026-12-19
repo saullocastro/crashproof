@@ -193,7 +193,8 @@ class FusedType25(Type25):
         C = self.C
         has_fric = 1 if (self.fric > 0 or self.ifric != 0) else 0
         p = [self.istf, self.stfac, self.stmin, self.stmax, self.stfac_mdt, self.ifric, has_fric, self.fric,
-             C[0], C[1], C[2], C[3], C[4], self.vis_s, self.inacti, self.ishape, 1 if self.penetration_jump else 0]
+             C[0], C[1], C[2], C[3], C[4], self.vis_s, self.inacti, self.ishape,
+             (2 if getattr(self, 'jump_shift', False) else 1) if self.penetration_jump else 0]
         return [float(x) for x in p]
 
     def _fsetup(self, solver):
@@ -207,7 +208,7 @@ class FusedType25(Type25):
         for p in self.passes:
             ns = p.kind == 'ns'
             nsec = len(p.sec)
-            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain'):
+            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain', 'pshift'):
                 setattr(p, name, getattr(p, name).contiguous().clone())
             p.sel = torch.full((nsec,), -1, dtype=torch.int32, device=dev)
             p.out = torch.zeros(nsec, NOUT, **f64)
@@ -222,10 +223,11 @@ class FusedType25(Type25):
                  i32(p.piece) if p.piece is not None else ei,
                  i32(p.sec_key) if dedupe else ei, i32(p.main_key) if dedupe else ei,
                  p.sec_in_main.contiguous() if dedupe else eb, p.main_in_sec.contiguous() if dedupe else eb,
-                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out]
+                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift]
             p._ftensors = T
             p._kidx = self._kz.add_pass(T, [0 if ns else 1, 1 if p.excl_dist is not None else 0,
                                             1 if p.piece is not None else 0, 1 if dedupe else 0])
+            self._kz.set_xcap(p._kidx, float(getattr(p, 'xcap', 0.)))
             # largest reach of a pair (gap, or depth of solid faces)
             r = (float(p.gs.max()) if nsec else 0.) + (float(p.gm.max()) if len(p.main) else 0.)
             if ns and bool(p.solid.any()):
@@ -335,7 +337,8 @@ class FusedType25(Type25):
         else:
             slo, shi = xs.amin(1), xs.amax(1)
             sc, se = 0.5 * (slo + shi), (0.5 * (shi - slo)).amax(1)
-        R = p._rmax + self.margin
+        xcap = float(getattr(p, 'xcap', 0.))       # gap extension of the 'shift' jump law
+        R = p._rmax + self.margin + xcap
         thr = LARGE * me.median()
         large = (me > thr) & (thr > 0)
         small = ~large
@@ -361,7 +364,8 @@ class FusedType25(Type25):
         skeys = skeys.contiguous()
         cnt = torch.zeros(nsec, dtype=torch.int32, device=dev)
         none = torch.zeros(0, dtype=torch.int32, device=dev)
-        self._kz.broad(p._kidx, 0, X0, u, skeys, sidx, lidx, cnt, none, none, lo_l, h, dims, self.margin, SLACK)
+        self._kz.broad(p._kidx, 0, X0, u, skeys, sidx, lidx, cnt, none, none, lo_l, h, dims, self.margin + xcap,
+                       SLACK)
         cptr = self._buf(p, 'cptr', nsec + 1)
         cptr[0] = 0
         cptr[1:] = torch.cumsum(cnt, 0)
@@ -369,7 +373,7 @@ class FusedType25(Type25):
         cj = self._buf(p, 'cj', total)
         cj.zero_()
         if total:
-            self._kz.broad(p._kidx, 1, X0, u, skeys, sidx, lidx, none, cptr, cj, lo_l, h, dims, self.margin,
+            self._kz.broad(p._kidx, 1, X0, u, skeys, sidx, lidx, none, cptr, cj, lo_l, h, dims, self.margin + xcap,
                            SLACK)
         self._set_cand(p, cnt, cj, cptr)
 
@@ -508,6 +512,7 @@ class FusedType25(Type25):
                 p.side.zero_()
                 p.hseg.fill_(-1)
                 p.pold.zero_()
+                p.pshift.zero_()
             self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
             self._assemble_fused(solver, torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev))
             return
