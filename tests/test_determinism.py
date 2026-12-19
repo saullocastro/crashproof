@@ -69,3 +69,53 @@ def test_index_add_matches(option, device):
 def test_cuda_runs_bitwise_equal(option):
     a, b = _run('cuda', True), _run('cuda', True)
     assert all(torch.equal(x, y) for x, y in zip(a, b))
+
+
+def _run_cohesive(device, on, n=200, offset='auto'):
+    """Two stacked Shell4 plates bonded by a CohesiveContact, upper plate pulled up (damage and
+    release): histories of u, fint and the interface state"""
+    import numpy as np
+    from crashproof.explicit.cohesive import BilinearTractionSeparation
+    from crashproof.explicit.cohesive_contact import CohesiveContact
+    from crashproof.explicit.model import CrashModel, Prescribed
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import Shell4
+    set_deterministic(on)
+    nx = ny = 6
+    xs, ys = np.linspace(0, 3., nx + 1), np.linspace(0, 3., ny + 1)
+    P = np.array([[x, y, 0.] for y in ys for x in xs])
+    conn = np.array([[j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1,
+                      (j + 1) * (nx + 1) + i] for j in range(ny) for i in range(nx)])
+    npl = len(P)
+    X = np.vstack([P, P + [0, 0, 0.2]])
+    mat = ElasticPlaneStress(70., 0.3, 0.1)
+    law = BilinearTractionSeparation(EN=100., ES=40., TN=0.03, TS=0.04, GIC=0.5e-3, GIIC=1e-3, eta=2.)
+    cc = CohesiveContact(conn + npl, conn, law, t_main=0.2, t_sec=0.2, offset=offset)
+    edge = np.where(P[:, 0] > 2.9)[0] + npl
+    v = np.array([2e-3, 0., 5e-3])
+    model = CrashModel(X, rot=np.ones(len(X), bool),
+                       blocks=[Shell4(conn, 0.2, mat), Shell4(conn + npl, 0.2, mat), cc],
+                       prescribed=[Prescribed(np.arange(npl), (0, 1, 2, 3, 4, 5)),
+                                   Prescribed(edge, (0, 1, 2), kind='velocity', value=v)],
+                       T=1e3)
+    s = CrashSolver(model, device=device)
+    H = [s.mass.clone()]
+    for _ in range(n):
+        s.step()
+        H += [s.u.clone(), s.fint.clone(), cc.D.clone(), cc.eint.clone(), cc.lam_t.clone()]
+    return H
+
+
+@pytest.mark.parametrize('offset', ['filtered', 'normals'])
+def test_cohesive_cpu_unchanged(option, offset):
+    a, b = _run_cohesive('cpu', False, 60, offset), _run_cohesive('cpu', True, 60, offset)
+    assert all(torch.equal(x, y) for x, y in zip(a, b))
+
+
+@pytest.mark.skipif(not CUDA, reason='needs CUDA')
+@pytest.mark.parametrize('offset', ['filtered', 'normals'])
+def test_cohesive_cuda_runs_bitwise_equal(option, offset):
+    a, b = _run_cohesive('cuda', True, 200, offset), _run_cohesive('cuda', True, 200, offset)
+    assert all(torch.equal(x, y) for x, y in zip(a, b))
+    c = _run_cohesive('cpu', False, 200, offset)
+    assert max(float((x.cpu() - y).abs().max() / (y.abs().max() + 1e-300)) for x, y in zip(a, c)) < 1e-9

@@ -26,6 +26,7 @@ import torch
 
 from crashproof.explicit.cohesive import GAUSS, _shape, frame_forces
 from crashproof.explicit.tied import TiedType2, project_nodes
+from crashproof.explicit.determinism import index_add
 
 __all__ = ['CohesiveContact', 'tributary_areas']
 
@@ -745,12 +746,12 @@ class CohesiveContact:
                  + (BS.abs().sum(4) * wS[:, None]).sum((2, 3))
                  + (BM.abs().sum(5) * wM[:, None]).sum((2, 3, 4)))
             kr = k[:, None] * r
-            lt.index_add_(0, self.sec, torch.einsum('eca,ec->ea', Bs.abs(), kr) * ws[:, None])
-            lt.index_add_(0, self.seg.reshape(-1),
+            index_add(lt, self.sec, torch.einsum('eca,ec->ea', Bs.abs(), kr) * ws[:, None])
+            index_add(lt, self.seg.reshape(-1),
                           (torch.einsum('ecja,ec->eja', BP.abs(), kr) * wP[:, :, None]).reshape(-1, 3))
-            lt.index_add_(0, self.sseg.reshape(-1),
+            index_add(lt, self.sseg.reshape(-1),
                           (torch.einsum('eckja,ec->ekja', BS.abs(), kr) * wS[..., None]).reshape(-1, 3))
-            lt.index_add_(0, self.mseg.reshape(-1),
+            index_add(lt, self.mseg.reshape(-1),
                           (torch.einsum('ecjkla,ec->ejkla', BM.abs(), kr) * wM[..., None]).reshape(-1, 3))
         elif self.ne:
             k = float(self.material.kmax) * self.area * self.active
@@ -782,12 +783,12 @@ class CohesiveContact:
                  + (BwS.abs().sum(3) * ws_r[:, None, :]).sum(2)
                  + (BwP.abs().sum(3) * wP_r[:, None, :]).sum(2))
             kr = k[:, None] * r                                          # (ne, 3)
-            lt.index_add_(0, self.sec, torch.einsum('eca,ec->ea', Fs.abs(), kr) * ws[:, None])
-            lt.index_add_(0, self.seg.reshape(-1),
+            index_add(lt, self.sec, torch.einsum('eca,ec->ea', Fs.abs(), kr) * ws[:, None])
+            index_add(lt, self.seg.reshape(-1),
                           (torch.einsum('ecja,ec->eja', FP.abs(), kr) * wP[:, :, None]).reshape(-1, 3))
-            lr.index_add_(0, rn_s.reshape(-1),
+            index_add(lr, rn_s.reshape(-1),
                           (torch.einsum('ecja,ec->eja', BwS.abs(), kr) * ws_r[:, :, None]).reshape(-1, 3))
-            lr.index_add_(0, rn_m.reshape(-1),
+            index_add(lr, rn_m.reshape(-1),
                           (torch.einsum('ecja,ec->eja', BwP.abs(), kr) * wP_r[:, :, None]).reshape(-1, 3))
         self.lam_t, self.lam_r = lt.max(1).values, lr.max(1).values
         self._m = m
@@ -926,10 +927,10 @@ class CohesiveContact:
             # exact gradient of the work A t . delta (t held), through the Jacobians
             g = t * (A * act)[:, None]
             _, fs, fP, fS, fM = _normals_grad(*args, g)
-            s.fint.index_add_(0, self.sec, fs)
-            s.fint.index_add_(0, self.seg.reshape(-1), fP.reshape(-1, 3))
-            s.fint.index_add_(0, self.sseg.reshape(-1), fS.reshape(-1, 3))
-            s.fint.index_add_(0, self.mseg.reshape(-1), fM.reshape(-1, 3))
+            index_add(s.fint, self.sec, fs)
+            index_add(s.fint, self.seg.reshape(-1), fP.reshape(-1, 3))
+            index_add(s.fint, self.sseg.reshape(-1), fS.reshape(-1, 3))
+            index_add(s.fint, self.mseg.reshape(-1), fM.reshape(-1, 3))
             self._release(act)
             return
         tau = torch.einsum('eji,ej->ei', R, t) * A[:, None]
@@ -937,14 +938,14 @@ class CohesiveContact:
         if self.frame_terms:
             fm = fm + frame_forces(x[self.seg], R, torch.linalg.cross(tau, v))
         fm = fm * a1[:, :, None]
-        s.fint.index_add_(0, self.sec, tau * a1)
-        s.fint.index_add_(0, self.seg.reshape(-1), fm.reshape(-1, 3))
+        index_add(s.fint, self.sec, tau * a1)
+        index_add(s.fint, self.seg.reshape(-1), fm.reshape(-1, 3))
         mint = getattr(s, 'mint', None)
         if mint is not None and self.offset in ('rotations', 'averaged', 'filtered'):
             ms = torch.linalg.cross(self.p_s, tau) * a1
             mm = torch.linalg.cross(tau, self.p_m) * a1
-            mint.index_add_(0, self.rn_s.reshape(-1), (self.rw_s[:, :, None] * ms[:, None, :]).reshape(-1, 3))
-            mint.index_add_(0, self.rn_m.reshape(-1), (self.rw_m[:, :, None] * mm[:, None, :]).reshape(-1, 3))
+            index_add(mint, self.rn_s.reshape(-1), (self.rw_s[:, :, None] * ms[:, None, :]).reshape(-1, 3))
+            index_add(mint, self.rn_m.reshape(-1), (self.rw_m[:, :, None] * mm[:, None, :]).reshape(-1, 3))
         self._release(act)
 
     def _release(self, act):

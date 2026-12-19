@@ -20,6 +20,8 @@ cubic-curvature one (30), node deletion (``Idel2``), the hierarchy level and the
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 #: parametric coordinates (s, t) of the corners of a quadrilateral segment
 _CORNERS = np.array([[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]])
 
@@ -313,7 +315,7 @@ class TiedType2:
         # mass transfer (constant) and inertia transfer (updated with the offset each increment)
         self.ms = solver.mass[self.sec].clone()
         self.Is = solver.Ir[self.sec].clone()
-        solver.mass.index_add_(0, self.seg.reshape(-1), (self.H2 * self.ms[:, None]).reshape(-1))
+        index_add(solver.mass, self.seg.reshape(-1), (self.H2 * self.ms[:, None]).reshape(-1))
         solver.mass[self.sec] = 0.
         if self.rotc:
             self.Ir_base = solver.Ir.clone()
@@ -343,7 +345,7 @@ class TiedType2:
         Ins = self.Is + (d * d).sum(1) * self.ms
         Ir = self.Ir_base[self.mn].clone()
         add = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
-        add.index_add_(0, self.seg.reshape(-1), (self.H2 * self.rmask * Ins[:, None]).reshape(-1))
+        index_add(add, self.seg.reshape(-1), (self.H2 * self.rmask * Ins[:, None]).reshape(-1))
         solver.Ir[self.mn] = Ir + add[self.mn]
 
     def _interp(self, f):
@@ -383,7 +385,7 @@ class TiedType2:
         ms_ = (solver.mext + solver.mcont - solver.mint)[s]
         self.fsec, self.msec = fs, ms_
         Fm = torch.zeros_like(self._Fm)
-        Fm.index_add_(0, self.seg.reshape(-1), (self.H[:, :, None] * fs[:, None, :]).reshape(-1, 3))
+        index_add(Fm, self.seg.reshape(-1), (self.H[:, :, None] * fs[:, None, :]).reshape(-1, 3))
         mn = self.mn
         msafe = torch.where(solver.mass[mn] > 0, solver.mass[mn], torch.ones_like(solver.mass[mn]))
         a[mn] += Fm[mn] / msafe[:, None]
@@ -391,7 +393,7 @@ class TiedType2:
         if self.rotc:
             d = self._offset(solver)
             mom = ms_ + torch.linalg.cross(d, fs)
-            Mm.index_add_(0, self.seg.reshape(-1),
+            index_add(Mm, self.seg.reshape(-1),
                           ((self.H * self.rmask)[:, :, None] * mom[:, None, :]).reshape(-1, 3))
             self._update_inertia(solver)
             mnet = (solver.mext + solver.mcont - solver.mint)[mn]

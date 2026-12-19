@@ -31,6 +31,8 @@ import math
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 
 def _cross(a, b):
     return torch.linalg.cross(a, b)
@@ -352,7 +354,7 @@ class AMS:
             if self.rotary and d.get('shell', False):
                 kre = 2. * m / dte ** 2 * d['rot_factor'] * on
                 kre = torch.where(sel, kre, torch.zeros_like(kre))
-                kr.index_add_(0, self.conn[k].flatten(),
+                index_add(kr, self.conn[k].flatten(),
                               kre[:, None].expand(-1, self.conn[k].shape[1]).flatten())
         # diagonal of the scaled mass
         self.diag = solver.mass + self._scatter(
@@ -486,8 +488,8 @@ class AMS:
         nodes"""
         yb = y[self._bidx]
         out = torch.zeros(self._nb, 6, dtype=self.dtype, device=self.dev)
-        out[:, :3].index_add_(0, self._bown, yb)
-        out[:, 3:].index_add_(0, self._bown, _cross(r_, yb))
+        index_add(out[:, :3], self._bown, yb)
+        index_add(out[:, 3:], self._bown, _cross(r_, yb))
         return out
 
     # ---------------------------------------------------------------------------------------
@@ -553,7 +555,7 @@ class AMS:
             # body force and moment about the master, gyroscopic term
             Fb = self._reduce(fnet, r_)
             mo = (mnet * solver.rot[:, None])
-            Fb[:, 3:].index_add_(0, self._bown, mo[self._bidx])
+            index_add(Fb[:, 3:], self._bown, mo[self._bidx])
             Fb[:, 3:] -= _cross(w, torch.einsum('bij,bj->bi', Ig, w))
             Iginv = torch.linalg.inv(Ig)
 
