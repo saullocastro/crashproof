@@ -114,6 +114,12 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
                     E['ALLDMD'], ply_dis, h[0]['edis'], h[1]['edis'], h[0]['area_released'],
                     h[1]['area_released'], h[0]['area_damaged'], h[1]['area_damaged'],
                     float(wall.energy) if hasattr(wall, 'energy') else 0.])
+        # end of the impact: impactor moving up and its velocity unchanged over 0.2 ms
+        # (no contact force any more)
+        k = [i for i in range(len(rec)) if rec[i][0] >= s.t - 2e-4]
+        if rec[-1][2] > 0 and k and rec[k[0]][2] > 0 and k[0] < len(rec) - 1 and \
+                abs(rec[-1][2] - rec[k[0]][2]) < 1e-3 * abs(rec[-1][2]):
+            s.stop = True
         if len(rec) % 50 == 0:                         # partial history (long runs)
             np.savetxt(os.path.join(HERE, 'results', 'impact_h%g_%s%s_partial.csv' % (hx, device, sfx)),
                        np.array(rec), delimiter=',')
