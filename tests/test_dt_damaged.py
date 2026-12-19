@@ -229,8 +229,9 @@ def test_plydamage_cases_compiled(name):
     # laminate: torch and compiled first part at the damage onset (increment ~7560 of 20,500,
     # 1e-12, with and without the option) and the round-off grows through the damage
     # thresholds (u: 1.8e-11 without, 8e-10 with the option; energies with ALLDMD 6e-8 and
-    # 8e-8, without the option ~1e-8; dt 0 to 9e-11, depending on the controlling element)
-    tol = 1e-7 if name.startswith('lam') else TOL
+    # 8e-8, without the option ~1e-8; dt 0 to 9e-11, damage df up to 2.4e-7, varying from run
+    # to run with the thread order); the kernel itself is checked to TOL on the single elements
+    tol = 1e-5 if name.startswith('lam') else TOL
     for key in check_plydamage.KEYS:
         assert d.get(key, 0.) < tol, (name, key, d.get(key))
     n0, n1 = sm['deleted'].split('/')
