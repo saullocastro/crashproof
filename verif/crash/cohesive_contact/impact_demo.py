@@ -12,8 +12,11 @@ centre with 3 m/s (9 J). Units N, mm, s, tonne.
 
 Reports: delaminated (released) and damaged areas of each interface, dissipated energies (ply
 damage and interface damage, the ALLDMD split), energy balance, impactor force and
-displacement. ``python impact_demo.py [h] [T] [device] [offset]`` (results tagged with the
-offset if given).
+displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact]`` (results tagged with
+the offset if given, ``default`` for the default, and the suffix; ``contact`` 1 adds a
+frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
+on released pairs only: without it released layers can pass through each other and, once the
+top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
 """
 import json
 import os
@@ -28,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 from crashproof.explicit.cohesive import BilinearTractionSeparation  # noqa: E402
 from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
 from crashproof.explicit.composite import LayeredSection, Ply  # noqa: E402
+from crashproof.explicit.contact import Surface, Type7  # noqa: E402
 from crashproof.explicit.model import CrashModel, Prescribed  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
 from crashproof.explicit.rwall_shapes import RigidWallSphere  # noqa: E402
@@ -48,7 +52,7 @@ def ply_material():
                      G13=m['G13'], G23=m['G23'])
 
 
-def build(hx=1.6, T=3e-3, offset=None):
+def build(hx=1.6, T=3e-3, offset=None, contact=False):
     n = int(round(LW / hx))
     xs = np.linspace(-LW / 2, LW / 2, n + 1)
     P = np.array([[x, y, 0.] for y in xs for x in xs])
@@ -68,8 +72,14 @@ def build(hx=1.6, T=3e-3, offset=None):
         blocks.append(Shell4(c, t[k], sec, N=sec.N, drilling=1.))
     law = BilinearTractionSeparation(**COH)
     kw = {} if offset is None else dict(offset=offset)
+    # optional frictionless Type7 contact between adjacent layers (gap (t_k + t_k+1)/2),
+    # coupled to the interface: it acts on released pairs only
+    cts = [Type7(np.unique(layers[k + 1]), Surface(layers[k], thick=t[k], kseg=MAT['E2'] * t[k]),
+                 igap=1000, gap_min=0.5 * (t[k] + t[k + 1]), vis_s=0.) for k in range(2)] \
+        if contact else [None, None]
     itfs = [CohesiveContact(layers[k + 1], layers[k], law, t_main=t[k], t_sec=t[k + 1],
-                            name='interface %d' % k, **kw) for k in range(2)]
+                            name='interface %d' % k, contacts=[cts[k]] if contact else [], **kw)
+            for k in range(2)]
     blocks += itfs
     # wall node: impactor centre, just above the top layer
     ztop = z[2] + 0.5 * t[2]
@@ -83,14 +93,15 @@ def build(hx=1.6, T=3e-3, offset=None):
     edge = np.where((np.abs(P[:, 0]) > LW / 2 - 1e-9) | (np.abs(P[:, 1]) > LW / 2 - 1e-9))[0]
     clamp = np.concatenate([edge + k * npl for k in range(3)])
     pres = [Prescribed(clamp, (0, 1, 2, 3, 4, 5)), Prescribed(np.array([wn]), (0, 1))]
-    m = CrashModel(X0=X, rot=rot, blocks=blocks, walls=[wall], prescribed=pres, T=T)
+    m = CrashModel(X0=X, rot=rot, blocks=blocks, walls=[wall], prescribed=pres, T=T,
+                   contacts=[c for c in cts if c is not None])
     return m, itfs, wall, wn, npl
 
 
-def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None):
+def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False):
     torch.set_default_dtype(torch.float64)
-    m, itfs, wall, wn, npl = build(hx, T, offset)
-    sfx = '' if offset is None else '_' + offset
+    m, itfs, wall, wn, npl = build(hx, T, offset, contact)
+    sfx = ('' if offset is None else '_' + offset) + extra
     t0 = time.time()
     s = CrashSolver(m, device=device)
     rec = []
@@ -143,5 +154,6 @@ if __name__ == '__main__':
     hx = float(sys.argv[1]) if len(sys.argv) > 1 else 1.6
     T = float(sys.argv[2]) if len(sys.argv) > 2 else 3e-3
     dev = sys.argv[3] if len(sys.argv) > 3 else 'cpu'
-    off = sys.argv[4] if len(sys.argv) > 4 else None
-    run(hx, T, dev, offset=off)
+    off = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != 'default' else None
+    run(hx, T, dev, offset=off, extra=sys.argv[5] if len(sys.argv) > 5 else '',
+        contact=len(sys.argv) > 6 and sys.argv[6] == '1')
