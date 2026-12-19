@@ -17,6 +17,8 @@ the offset if given, ``default`` for the default, and the suffix; ``contact`` 1 
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
 on released pairs only: without it released layers can pass through each other and, once the
 top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
+The contact option is not verified: with it both 'filtered' and 'rotations' gave an energy
+balance of +4 to +5 % and a large interface-0 dissipation by 1.6 ms (open).
 """
 import json
 import os
