@@ -1536,14 +1536,14 @@ class Type25(_Interface):
     ``e_old + min(0, -v_n dt) <= e <= e_old + max(0, -v_n dt)``: what ``p`` gains beyond the
     closing displacement (a jump) or loses beyond the opening one (a drop) goes into ``s``,
     and ``k`` keeps its value. The stored energy `\tfrac12 k e^2` then changes only by the
-    work of the normal force, to the time-integration error. A drop makes ``s`` negative; the
-    candidate pairs of an entity in force contact see its gap extended by ``xcap`` (the largest
-    gap of the pass, added to the reach of the candidate search) so that the pair is kept
-    after a drop onto a segment whose own gap the node has already left, until ``e`` falls to
-    zero by normal motion. Remaining losses: a drop by more than ``xcap``, a pair whose
-    segment is deleted or that leaves the candidates while ``e > 0``. A selected pair with
-    ``e <= 0`` carries no force and moves its reference to the current penetration (not
-    below zero); a fresh pair starts as with the default law. The force at a jump is that of the stiffness law
+    work of the normal force, to the time-integration error. A drop makes ``s`` negative and
+    extends the gap of the entity by ``-s`` (at most ``xcap``, the largest gap of the pass,
+    added to the reach of the candidate search) so that the pair is kept until ``e`` falls to
+    zero by normal motion. Remaining losses: a drop by more than ``xcap`` or onto a segment
+    whose own gap the node has left, a pair whose segment is deleted or that leaves the
+    candidates while ``e > 0``. A selected pair with ``e <= 0`` carries no force, keeps no side
+    memory and moves its reference to the current penetration (not below zero); a fresh pair
+    starts as with the default law. The force at a jump is that of the stiffness law
     (``k_old e_old + k max(0, -v_n dt)`` when ``k = k_old``); afterwards the stiffness is
     ``k`` instead of the blended value, so the contact time step is that of the pair.
     Derived for this solver; OpenRadioss has no such option.
@@ -1718,10 +1718,8 @@ class Type25(_Interface):
     @staticmethod
     def _shift_ext(p, ip):
         r"""Gap extension of the secondary entities ``ip`` with ``penetration_jump='shift'``:
-        ``xcap`` in force contact (``pold > 0``), else ``min(xcap, max(0, -s))`` (see
-        :meth:`_jump_shift`)"""
-        x = (-p.pshift[ip]).clamp_min(0.).clamp_max(p.xcap)
-        return torch.where(p.pold[ip] > 0, torch.full_like(x, p.xcap), x)
+        ``min(xcap, max(0, -s))`` (see :meth:`_jump_shift`)"""
+        return (-p.pshift[ip]).clamp_min(0.).clamp_max(p.xcap)
 
     def _penetration(self, p, g):
         r"""Penetration, normal and validity of the candidate pairs (side logic)"""
@@ -1841,7 +1839,7 @@ class Type25(_Interface):
             Stiffness: ``K / 2`` for a fresh pair, the stiffness of the previous increment
             otherwise.
         on : (m,) bool tensor
-            Pairs with ``e > 0`` (carrying a force).
+            Pairs with ``e > 1e-10 g`` (carrying a force).
 
         Notes
         -----
@@ -1858,17 +1856,21 @@ class Type25(_Interface):
         found deeper after a change of segment, a thicker segment) or a fall below the opening
         one (a drop) is moved into ``s``, so ``e`` and the stored energy `\tfrac12 k e^2`
         change only through normal motion, and the stiffness keeps its value of the previous
-        increment. The candidate pairs of an entity see its gap extended by ``x``: ``xcap``
-        (the largest gap of the pass, which the candidate search adds to its reach) for an
-        entity in force contact, ``min(xcap, max(0, -s))`` otherwise (``q`` above includes
-        ``x``, which :meth:`_jump_shift` subtracts). So a node in contact whose closest segment
-        changes to one whose own gap it has already left (a drop onto a thinner segment) keeps
-        the pair, with ``s < 0``, until ``e`` falls to zero by normal motion. A drop by more
-        than ``xcap`` loses the part of `\tfrac12 k e^2` beyond it. A fresh pair
+        increment. After a drop ``s < 0`` and the gap of the entity is extended by
+        ``x = min(xcap, -s)`` (``xcap`` the largest gap of the pass, which the candidate search
+        adds to its reach; ``q`` above includes ``x``, which :meth:`_jump_shift` subtracts), so
+        the pair stays in contact until ``e`` falls to zero by normal motion. A drop by more
+        than ``xcap``, or onto a segment whose own gap the node has already left (that pair is
+        not a candidate), loses the stored energy as the default law. (Extending the gap of
+        every entity in force contact by ``xcap`` to catch the second case was tried: on the
+        composite tube it left a larger contact residual.) A fresh pair
         (``pold = 0``) starts from ``e = q - s`` with the shift it kept. A selected pair with
         ``e <= 0`` carries no force and takes ``s = max(q, 0)``, so contact resumes from zero
         elastic penetration; a negative shift never outlives the force contact (with another
-        segment it would become a penetration). ``s`` is reset to 0 when the entity has no selected pair (its pair left
+        segment it would become a penetration). Such a pair keeps no side memory (sides are
+        remembered only under force, as with the default law): otherwise a node could pass the
+        mid-surface unopposed and then be taken as crossed, with a deep penetration (this blew
+        up the composite tube). ``s`` is reset to 0 when the entity has no selected pair (its pair left
         the extended gap, a deleted segment, another segment out of reach).
         """
         s = p.pshift[isec]
@@ -1885,7 +1887,7 @@ class Type25(_Interface):
         sn = qr - e
         cap = sn < -p.xcap
         e = torch.where(cap, qr + p.xcap, e)
-        on = e > 0
+        on = e > tol                        # tolerance: no on/off flips at round-off
         sh = torch.zeros_like(p.pshift)
         sh[isec] = torch.where(on, torch.where(cap, torch.full_like(sn, -p.xcap), sn), qr.clamp_min(0.))
         p.pshift = sh
@@ -1952,6 +1954,11 @@ class Type25(_Interface):
             hseg = torch.full_like(p.hseg, -1)
             hseg[isec] = jm
             p.side, p.hseg = side, hseg
+        if on is not None and p.kind == 'ns':
+            # 'shift': no side memory without force (a node could pass the mid-surface
+            # unopposed and then be taken as crossed, with a deep penetration)
+            p.side[isec[~on]] = 0.
+            p.hseg[isec[~on]] = -1
         if on is not None and not bool(on.all()):
             # 'shift': selected pairs without elastic penetration carry no force (their
             # reference, side and segment are kept)

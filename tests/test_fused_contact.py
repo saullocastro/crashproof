@@ -300,7 +300,9 @@ CASES = {
     'sheets_istf3_frictionless_iedge13': lambda: case_sheets(fric=0., istf=3, iedge=13, vis_s=0.1, seed=4),
     'sheets_idel_window': lambda: case_sheets(idel=2, tstart=0.002, tstop=0.02, istf=4, seed=5),
     # energy-conserving jump law (penetration_jump='shift')
-    'sheets_shift': lambda: case_sheets(penetration_jump='shift', seed=6),
+    # seed 8: seed 6 meets an exact distance tie of two segments sharing the closest edge, broken
+    # differently by the torch and compiled round-off (same force)
+    'sheets_shift': lambda: case_sheets(penetration_jump='shift', seed=8),
     'sheets_shift_inacti5_idel': lambda: case_sheets(penetration_jump='shift', inacti=5, idel=2, istf=2,
                                                      fric=0., seed=7),
     'fold_shift': lambda: case_fold(penetration_jump='shift'),

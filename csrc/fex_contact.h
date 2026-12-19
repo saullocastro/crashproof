@@ -296,7 +296,7 @@ FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, dou
 
 // gap extension of secondary entity i with pen_jump 2 (Type25._shift_ext)
 FEX_HD inline double shift_ext(const PassArrays& A, int i) {
-    return A.pold[i] > 0 ? A.xcap : dmin(dmax(-A.pshift[i], 0.), A.xcap);
+    return dmin(dmax(-A.pshift[i], 0.), A.xcap);
 }
 
 // gap of a pair (Type25._pair_gap): gs + gm, extended by shift_ext with pen_jump 2
@@ -612,10 +612,10 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         double pold = A.pold[i], kold = A.kold[i];
         bool fresh = pold <= 0;
         double e = qr - s;
+        double tol = 1e-10 * dmax(g.gap, TINY);
         if (!fresh) {
             double dk = -vn * dt;
             double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
-            double tol = 1e-10 * dmax(g.gap, TINY);
             e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
             k = kold;
         }
@@ -629,10 +629,14 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
             A.side[i] = g.side;
             A.hseg[i] = j;
         }
-        if (!(e > 0.)) {
+        if (!(e > tol)) {
             // selected pair without elastic penetration: no force, reference at q
             A.pshift[i] = dmax(qr, 0.);
             A.sel[i] = -1;
+            if (A.kind == 0) {          // no side memory without force
+                A.side[i] = 0.;
+                A.hseg[i] = -1;
+            }
             A.pold[i] = 0.;
             A.kold[i] = 0.;
             for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;

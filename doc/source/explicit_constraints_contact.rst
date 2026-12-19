@@ -135,9 +135,10 @@ motion into a shift ``s`` of the penetration reference: the force acts on
 ``e = p - s``, which changes only with the normal motion, and the stiffness
 keeps its value, so a jump neither stores nor loses energy (to an error of
 order `F v_n \Delta t` at the increment of the switch). After a drop the
-candidate gap of a node in contact is extended (at most by the largest gap
-of the interface, which the candidate search adds to its reach) so that the
-pair is kept until ``e`` returns to zero by normal motion
+gap of the node is extended by the drop (at most by the largest gap of the
+interface, which the candidate search adds to its reach) so that the pair
+is kept until ``e`` returns to zero by normal motion; a pair without force
+keeps no side memory
 (:meth:`~crashproof.explicit.contact.Type25._jump_shift`,
 ``tests/test_contact_jump_shift.py``). This rule was derived for this
 solver; OpenRadioss has no such option.
