@@ -247,6 +247,15 @@ pairs whose secondary entity has a bonded node of one side of the interface
 and whose main entity has a bonded node of the other side, and takes over
 when they are released. Contacts with other parts are unaffected. Not
 available in the compiled TYPE25 (it falls back to torch when coupled).
+A coupled TYPE7 starts the contact of a released node from its penetration
+at release (release offset `p_c`, which afterwards only follows the
+penetration down; the force acts on `p - p_c`). A pair is released where the
+bonded geometry puts its node, which the offset arms can hold up to a tenth of
+a millimetre inside the contact gap; without the offset the contact started
+there with a finite force and gave back energy it never stored (impact
+demonstrator, 1.6 mm mesh: 495 mJ, 5.5 % of the impact energy, by 1.6 ms).
+While every pair is bonded the coupled contact changes nothing (bitwise).
+Energy balances of such models must include ``ALLCT``.
 
 **Not done.** Large sliding of bonded pairs (the projection is fixed), rate
 effects, the OpenRadioss rupture

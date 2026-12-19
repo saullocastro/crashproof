@@ -366,6 +366,15 @@ Constraints, walls, loads and contact
       - ``'filtered'`` (default): released 77 and 1298 mm2 under the impactor
         (``'rotations'`` 90 and 1280), energy balance -0.8 %; ``'normals'``: interfaces
         damaged everywhere
+    * -
+      - layer contact (TYPE7 coupled to the interface): stacked plates
+        (``tests/test_layer_contact.py``) and the impact demonstrator to 1.6 ms,
+        h = 4, 2.667, 2, 1.6 mm (``verif/crash/layer_contact/probe.py``)
+      - bonded stack bitwise equal to the interface alone; release in shear under
+        compression: balance < 0.2 %, contact work = stored energy within 1 %;
+        demonstrator h = 2: contact residual -1.2 / -6.3 mJ with the release
+        offset (-155 / -17 without; h = 1.6 without: -465 / -30, the reported
+        +4-5 % balance that left out ALLCT)
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)
