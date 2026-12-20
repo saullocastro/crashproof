@@ -16,7 +16,8 @@ full state of watched elements), `plot_elem.py`.
   rate form with k on the current area: k falls ~1000x and the spring gives back k0/k1 times what it stored.
   Element fault (drilling penalty), not a stability limit (the undamaged dt on the current geometry is
   conservative: damaged ratio r = 0.68-0.95) and not a material fault (d never decreases; stresses bounded until
-  the inversion).
+  the inversion). Its nodes are on released cohesive pairs (D = 1 before 2.060 ms) and carry no contact force
+  from 2.060 ms to the inversion.
 - Fix: `Shell4.drill_geometry = 'initial'` (k on A0, t0), default since efa0cc8; test
   `test_drilling_closed_cycle_with_crushing`.
 
