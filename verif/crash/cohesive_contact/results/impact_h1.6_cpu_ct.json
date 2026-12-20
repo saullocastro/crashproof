@@ -1,0 +1,64 @@
+{
+ "h": 1.6,
+ "T": 0.01,
+ "device": "cpu",
+ "inc": 31272,
+ "wall_s": 12250.252696752548,
+ "impact_energy": 9000.0,
+ "impactor_v_end": NaN,
+ "impactor_ke_end": NaN,
+ "u_imp_min": -3.683992700069817,
+ "ALLWK": -522.1995012477547,
+ "ALLIE": -81835.81078232071,
+ "ALLKE": 94213.81168925404,
+ "ALLDMD": 872454.8586437914,
+ "ALLDMD_ply": 867998.7060578507,
+ "ALLCT": -149.20520758329081,
+ "energy_balance": -0.4167772445108664,
+ "contact_residual": [
+  -6.2882022852867,
+  -165.83182522398806
+ ],
+ "v_imp_min": -3000.0,
+ "v_imp_max": 366.3096153763506,
+ "ALLDMD_itf": [
+  2064.438075464549,
+  2391.714510476071
+ ],
+ "area_released": [
+  2787.8399999999997,
+  2644.4799999999996
+ ],
+ "area_damaged": [
+  2849.279999999999,
+  3266.5599999999995
+ ],
+ "eroded_shells": [
+  0,
+  0,
+  0
+ ],
+ "history": [
+  {
+   "n_bonded": 1499,
+   "n_damaged": 1160,
+   "n_released": 1102,
+   "area_damaged": 2969.599999999999,
+   "area_released": 2821.12,
+   "eint": NaN,
+   "ese": NaN,
+   "edis": NaN
+  },
+  {
+   "n_bonded": 1527,
+   "n_damaged": 1267,
+   "n_released": 1074,
+   "area_damaged": 3243.519999999999,
+   "area_released": 2749.4399999999996,
+   "eint": NaN,
+   "ese": NaN,
+   "edis": NaN
+  }
+ ],
+ "dt_end": Infinity
+}

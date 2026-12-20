@@ -375,6 +375,12 @@ Constraints, walls, loads and contact
         demonstrator h = 2: contact residual -1.2 / -6.3 mJ with the release
         offset (-155 / -17 without; h = 1.6 without: -465 / -30, the reported
         +4-5 % balance that left out ALLCT)
+    * -
+      - impact demonstrator with layer contact, 1.6 mm mesh, ``'auto'``, plies with
+        ``dt_damaged`` (``impact_demo.py 1.6 10e-3 cpu default _ct_dtdam 1 dtdam``)
+      - rebound (v = 0 at 1.85 ms, impactor leaves at +771 mm/s at 6.6 ms; none without
+        layer contact); released 2747 / 2138 mm2 (77 / 1298 without); balance with ALLCT
+        +0.25 %; without ``dt_damaged`` a PlyDamage element diverged at 2.07 ms
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)

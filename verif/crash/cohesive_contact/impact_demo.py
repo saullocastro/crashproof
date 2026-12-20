@@ -12,8 +12,9 @@ centre with 3 m/s (9 J). Units N, mm, s, tonne.
 
 Reports: delaminated (released) and damaged areas of each interface, dissipated energies (ply
 damage and interface damage, the ALLDMD split), energy balance, impactor force and
-displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact]`` (results tagged with
-the offset if given, ``default`` for the default, and the suffix; ``contact`` 1 adds a
+displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact] [dtdam]`` (results tagged with
+the offset if given, ``default`` for the default, and the suffix; ``dtdam`` after ``contact``
+switches on the time step of the plies on their damaged moduli; ``contact`` 1 adds a
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
 on released pairs only: without it released layers can pass through each other and, once the
 top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
@@ -56,7 +57,7 @@ def ply_material():
                      G13=m['G13'], G23=m['G23'])
 
 
-def build(hx=1.6, T=3e-3, offset=None, contact=False):
+def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False):
     n = int(round(LW / hx))
     xs = np.linspace(-LW / 2, LW / 2, n + 1)
     P = np.array([[x, y, 0.] for y in xs for x in xs])
@@ -99,12 +100,15 @@ def build(hx=1.6, T=3e-3, offset=None, contact=False):
     pres = [Prescribed(clamp, (0, 1, 2, 3, 4, 5)), Prescribed(np.array([wn]), (0, 1))]
     m = CrashModel(X0=X, rot=rot, blocks=blocks, walls=[wall], prescribed=pres, T=T,
                    contacts=[c for c in cts if c is not None])
+    if dt_damaged:        # time step of the plies on their damaged moduli (off by default)
+        from crashproof.explicit.shell4 import set_dt_damaged
+        set_dt_damaged(m, blocks=[0, 1, 2])
     return m, itfs, wall, wn, npl
 
 
-def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False):
+def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False, dt_damaged=False):
     torch.set_default_dtype(torch.float64)
-    m, itfs, wall, wn, npl = build(hx, T, offset, contact)
+    m, itfs, wall, wn, npl = build(hx, T, offset, contact, dt_damaged)
     sfx = ('' if offset is None else '_' + offset) + extra
     t0 = time.time()
     s = CrashSolver(m, device=device)
@@ -171,4 +175,5 @@ if __name__ == '__main__':
     dev = sys.argv[3] if len(sys.argv) > 3 else 'cpu'
     off = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != 'default' else None
     run(hx, T, dev, offset=off, extra=sys.argv[5] if len(sys.argv) > 5 else '',
-        contact=len(sys.argv) > 6 and sys.argv[6] == '1')
+        contact=len(sys.argv) > 6 and sys.argv[6] == '1',
+        dt_damaged=len(sys.argv) > 7 and sys.argv[7] == 'dtdam')
