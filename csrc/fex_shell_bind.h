@@ -16,7 +16,7 @@ namespace fexs {
 // Number of entries of the settings vector of make_params and of the element tensor list.
 constexpr int NPLYPAR = 67;
 constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR;
-constexpr int NELEM_T = 26;
+constexpr int NELEM_T = 27;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
@@ -103,6 +103,7 @@ inline ShellParams make_params(const std::vector<double>& p) {
 //          9 tau 10 Nres 11 Mres 12 Qres 13 hg 14 eint 15 ehg 16 edis 17 estab 18 fe 19 dte
 //          20 mdr 21 edrill 22 hgd                                 float64
 //          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
+//          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current)
 //   p     settings vector (make_params)
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
@@ -130,6 +131,8 @@ struct ShellBlockBase {
         } else {
             A.lc = nullptr; A.ls = nullptr; A.Gts = nullptr;
         }
+        TORCH_CHECK(T[26].numel() == 0 || T[26].numel() == P.ne, "fex_shell: drilling stiffness tensor");
+        A.kdr = T[26].numel() ? T[26].data_ptr<double>() : nullptr;
         TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");
     }
     // nodes: pointers to the solver node tensors of this call

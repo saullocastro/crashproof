@@ -398,6 +398,11 @@ class Shell4:
         of ``*SECTION CONTROLS``): 0 (default) no stiffness about the normal, as OpenRadioss
         ``Idrill = 0``; 1 the default drill stiffness of Abaqus/Explicit S4R and S4RS. See Notes
         (drilling).
+    drill_geometry : {None, 'initial', 'current'}
+        Area and thickness of the drilling stiffness: ``'initial'`` (constant, energy-conserving)
+        or ``'current'`` (the formulation before 2026-12, which creates energy in crushed
+        elements). Default ``None``: the class attribute ``drill_geometry``, ``'initial'``.
+        See Notes (drilling).
 
     Attributes
     ----------
@@ -687,6 +692,21 @@ class Shell4:
     0.0652 with, exact 0.1081; twisted beam 0.106 / 5.21e-3, exact 5.424e-3); with
     :class:`ShellQEPH` it stiffens the in-plane bending (0.0977 without, 0.0402 with).
 
+    *Geometry of the drilling stiffness* (``drill_geometry``). The moments are updated in rate
+    form, `m_I \mathrel{+}= k\,\Delta\phi_I`; this stores the energy `\tfrac12 k\phi^2` and gives
+    it back only if `k` stays constant. With ``'initial'`` (default) `k` is evaluated once, on
+    the initial area `A_0` and thickness `t_0` of the element, so `m_I = k\phi_I` and the
+    penalty is exactly elastic for any motion (a closed drilling cycle returns the energy and
+    the moments to zero). With ``'current'`` (the formulation before 2026-12) `k` follows the
+    current area and thickness. A spring loaded at `k_0` and unloaded at `k_1 < k_0` then gives
+    back `k_0/k_1` times what it stored. In an element crushed across its width, `k` falls with
+    the area and the penalty becomes a source of energy. Example: a ply with complete matrix
+    damage, `d_{mc} = 1`, has no transverse or shear stiffness and is flattened in the impact
+    demonstrator with layer contact; `A` fell from 2.56 to 0.003 mm², the drilling energy of
+    the element went from -0.5 to -60 mJ in 5 µs, and the run blew up (``verif/crash/ply_blowup``).
+    The identification on Abaqus single elements (above) does not distinguish the two settings:
+    it used undeformed elements.
+
     Limits: no offset, no membrane damping ``dm``, small
     strain options of OpenRadioss (``Ismstr = 1, 3``) not reproduced (``Ismstr = 4``).
 
@@ -715,7 +735,7 @@ class Shell4:
 
     def __init__(self, conn, t, material, N=5, ishell=1, hm=0.01, hf=0.01, hr=0.01,
                  shear_factor=5. / 6., ithick=False, frame='bisector', rotation_correction='full',
-                 hg_energy='trapezoid', wave_speed=None, drilling=0.):
+                 hg_energy='trapezoid', wave_speed=None, drilling=0., drill_geometry=None):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -743,6 +763,10 @@ class Shell4:
         self.drilling = float(drilling)
         if self.drilling < 0.:
             raise ValueError('drilling must be >= 0')
+        if drill_geometry is not None:
+            if drill_geometry not in ('initial', 'current'):
+                raise ValueError("drill_geometry must be 'initial' or 'current'")
+            self.drill_geometry = drill_geometry
 
     # -----------------------------------------------------------------------------------------
     #: time-step deletion (see Notes): absolute threshold, model time units (0: off)
@@ -755,6 +779,9 @@ class Shell4:
     dt_damaged = False
     #: smallest stiffness ratio of the time step on the damaged moduli
     dt_damaged_floor = 0.01
+    #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
+    #: stiffness, energy-conserving) or ``'current'`` (before 2026-12; see Notes, drilling)
+    drill_geometry = 'initial'
 
     def setup(self, solver):
         r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
@@ -1096,8 +1123,12 @@ class Shell4:
 
     def drilling_stiffness(self, A):
         r"""Drilling penalty `k` of each node (moment per radian about the element normal) for
-        the areas ``A`` (ne,); see the Notes (drilling)"""
+        the areas ``A`` (ne,); see the Notes (drilling). With ``drill_geometry = 'initial'``
+        the initial area and thickness are used (``A`` ignored)"""
         t = self.thk
+        if self.drill_geometry == 'initial':
+            t = torch.as_tensor(self.t0, dtype=self.dtype, device=self.dev)
+            A = self.A0
         Gts = getattr(self.material, 'Gts', None)
         if Gts is not None:      # layered section: mean of the direct transverse shear moduli
             Gm = 0.5 * (Gts[:, 0, 0] + Gts[:, 1, 1])
@@ -1310,6 +1341,8 @@ class ShellQEPH(Shell4):
     drilling : float
         Factor of the drilling penalty of Abaqus/Explicit (see :class:`Shell4`), default 0;
         not the ``Idrill = 1`` formulation of OpenRadioss.
+    drill_geometry : {None, 'initial', 'current'}
+        Geometry of the drilling penalty stiffness, as for :class:`Shell4`.
     drilling_model : {None, 'zhu'}
         ``'zhu'``: drilling rotations of Zhu and Zacharia (1996), the formulation of
         ``Idrill = 1`` of OpenRadioss (see Notes, drilling). Default ``None`` (no drilling
@@ -1541,10 +1574,11 @@ class ShellQEPH(Shell4):
 
     def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
                  ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.,
-                 drilling_model=None, kdrill=1e-3, drill_coupling='none'):
+                 drilling_model=None, kdrill=1e-3, drill_coupling='none', drill_geometry=None):
         super().__init__(conn, t, material, N=N, ishell=1, hm=0., hf=0., hr=0.,
                          shear_factor=shear_factor, ithick=ithick, frame='bisector',
-                         rotation_correction='none', wave_speed=wave_speed, drilling=drilling)
+                         rotation_correction='none', wave_speed=wave_speed, drilling=drilling,
+                         drill_geometry=drill_geometry)
         self.dn = float(dn)
         self.dm = float(dm)
         self.dt_damping = max(self.dn, self.dm)

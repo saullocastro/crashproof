@@ -178,6 +178,8 @@ struct ShellArrays {
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
     double *mdr, *edrill, *hgd;
+    const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
+                                   // null: on the current area and thickness
     const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point
                                    // (ne, N), transverse shear stiffness (ne, 2, 2); else null
 };
@@ -1628,7 +1630,7 @@ FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e,
     double Gm = S.Gts ? 0.5 * (S.Gts[4 * e] + S.Gts[4 * e + 3]) : M.E / (2. * (1. + M.nu));
     double Kts = P.kshear * Gm * t;
     double Aa = fabs(A);
-    double k = P.drill * Kts * t * t * Aa / (2. * (Aa + 10. * t * t));
+    double k = S.kdr ? S.kdr[e] : P.drill * Kts * t * t * Aa / (2. * (Aa + 10. * t * t));
     double fa = act ? 1. : 0.;
     double sb = 0., sa = 0.;
     for (int a = 0; a < 4; a++) { sb += bx[a] * vy[a]; sa += by[a] * vx[a]; }

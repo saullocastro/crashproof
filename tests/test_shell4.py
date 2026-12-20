@@ -703,3 +703,54 @@ def test_drilling_energy_balance_free_element(cls):
     assert res[0.][0] == 0. and res[1.][0] > 1e-3 * res[1.][3]
     assert abs(res[1.][1] - res[0.][1]) < 1e-4
     assert res[0.][2] == res[1.][2]
+
+
+def _drill_crush_cycle(cls, geometry, n=200, squash=0.02):
+    """Drilling cycle of a single square element (no material stiffness acts on the drilling
+    rotation): (1) rotate node 0 about the normal by phi with the element fixed, (2) squash the
+    element across y to ``squash`` of its height with no drilling rate (wz = spin = 0), (3) rotate
+    node 0 back by phi, (4) restore the height. Returns the drilling energy and moment at the end
+    and the energy stored after (1)."""
+    X = SQ.astype(float)
+    b = _block([[0, 1, 2, 3]], X, cls=cls, drilling=1.)
+    b.drill_geometry = geometry
+    phi, T = 0.02, 1e-3
+    dt = T / n
+    u = 0 * X
+    zero = 0 * X
+    w = np.zeros((4, 3))
+    for _ in range(n):                                   # (1)
+        w[0, 2] = phi / T
+        _forces(b, X, u, zero, w, dt)
+    e1 = float(b.edrill[0])
+    w[0, 2] = 0.
+    vy = np.zeros((4, 3))
+    vy[2:, 1] = -(1. - squash) * 10. / T                 # top nodes down: uniform y squash
+    for _ in range(n):                                   # (2)
+        u = u + dt * vy
+        _forces(b, X, u, vy, w, dt)
+    for _ in range(n):                                   # (3)
+        w[0, 2] = -phi / T
+        _forces(b, X, u, zero, w, dt)
+    w[0, 2] = 0.
+    for _ in range(n):                                   # (4)
+        u = u - dt * vy
+        _forces(b, X, u, -vy, w, dt)
+    return float(b.edrill[0]), float(b.mdr.abs().max()), e1
+
+
+@pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
+def test_drilling_closed_cycle_with_crushing(cls):
+    """A closed drilling cycle through a crushed geometry (element squashed to 2 % of its height
+    while the drilling spring is loaded, unloaded there, then restored) must return the
+    drilling energy and moments to zero. With the stiffness on the current area
+    (``drill_geometry = 'current'``, the incremental moment of the original formulation) the
+    spring loaded at k(A0) and unloaded at k(A) gives back more than it stored: the cycle ends
+    with a negative drilling energy and a residual moment (the source of the PlyDamage blow-up
+    of the impact demonstrator, ``verif/crash/ply_blowup``). With the stiffness on the initial
+    geometry (the default since 2026-12) the energy and moment return to zero (round-off)."""
+    e, m, e1 = _drill_crush_cycle(cls, 'initial')
+    assert e1 > 0.
+    assert abs(e) < 1e-10 * e1 and m < 1e-10 * _kdrill(SQ, 1.) * 0.02
+    e, m, e1 = _drill_crush_cycle(cls, 'current')
+    assert e < -0.5 * e1 and m > 0.5 * _kdrill(SQ, 1.) * 0.02

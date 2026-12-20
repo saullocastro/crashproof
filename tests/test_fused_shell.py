@@ -77,7 +77,9 @@ def test_fuse_model_and_unsupported():
 
 
 @pytest.mark.parametrize('name', ['q_free_hourglass_warp_wz+drill', 'free_hourglass_dist_wz+drill',
-                                  'qal_plate_impulse+drill', 'bend_warp4+drill', 'al_plate_impulse+erosion+drill'])
+                                  'qal_plate_impulse+drill', 'bend_warp4+drill', 'al_plate_impulse+erosion+drill',
+                                  'qal_plate_impulse+drill_init', 'al_plate_impulse+drill_init',
+                                  'al_plate_impulse+drill_cur'])
 def test_drilling(name):
     # the drilling penalty (Shell4.drilling) in the compiled blocks: QEPH (warped, projection)
     # and Shell4 with rotation rates about the normal, Ishell 4, erosion

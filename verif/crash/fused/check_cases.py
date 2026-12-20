@@ -167,6 +167,9 @@ def _variants():
     V['qal_plate_impulse+drill'] = ('qal_plate_impulse_dist', dict(drilling=1.))
     V['al_plate_impulse+drill'] = ('al_plate_impulse_dist', dict(drilling=1.))
     V['bend_warp4+drill'] = ('bend_warp4', dict(drilling=1.))
+    V['qal_plate_impulse+drill_init'] = ('qal_plate_impulse_dist', dict(drilling=1., drill_geometry='initial'))
+    V['al_plate_impulse+drill_init'] = ('al_plate_impulse_dist', dict(drilling=1., drill_geometry='initial'))
+    V['al_plate_impulse+drill_cur'] = ('al_plate_impulse_dist', dict(drilling=1., drill_geometry='current'))
     for base in ('qal_plate_impulse', 'al_plate_impulse'):
         V[base + '+erosion+drill'] = (base, dict(mat=jc(iplas=1, eps_max=0.004), drilling=1.))
     for nm in DRILL_CASES:

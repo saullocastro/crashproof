@@ -218,6 +218,10 @@ class _FusedShellMixin:
         self._T = [i32(self.conn), i32(nodes), i32(nptr), i32(order), self.thk, self.sig, self.sv, self.off,
                    self.active, self.tau, self.Nres, self.Mres, self.Qres, hg.contiguous(), self.eint, self.ehg,
                    self.edis, self._estab, self.fe, self.dte, self.mdr, self.edrill, hgd] + lay
+        # drilling stiffness on the initial geometry (constant per element; empty: current)
+        kdr = self.drilling_stiffness(self.A0).contiguous() \
+            if self.drilling > 0. and self.drill_geometry == 'initial' else torch.zeros(0, **f64)
+        self._T.append(kdr)
         self._blk = _ext(dev).ShellBlock(self._T, self._params())
         self._u_ref, self._u_ver = None, -1
 
