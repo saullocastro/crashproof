@@ -1,0 +1,29 @@
+{
+ "t": 0.002082597822758422,
+ "inc": 31264,
+ "wall": 12346.657270669937,
+ "E": {
+  "ALLWK": NaN,
+  "ALLIE": NaN,
+  "ALLHG": NaN,
+  "ALLKE": NaN,
+  "ALLCT": NaN,
+  "ALLDMD": NaN,
+  "ALLPD": 0.0
+ },
+ "ndel": [
+  0,
+  0,
+  0
+ ],
+ "v_imp": NaN,
+ "ply_dis": [
+  NaN,
+  NaN,
+  NaN
+ ],
+ "area_released": [
+  2821.12,
+  2744.3199999999997
+ ]
+}

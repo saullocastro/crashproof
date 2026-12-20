@@ -26,7 +26,11 @@ Without them the rotation of a node about the shell normal has no stiffness:
 it is a free degree of freedom that only beams, rigid bodies or kinks in the
 surface load. The penalty of Abaqus/Explicit (``drilling=s``) ties the nodal
 rotation to the rotation of the element, which is cheap but over-stiffens the
-in-plane bending of a one-point element. Zhu and Zacharia instead make the
+in-plane bending of a one-point element. Its stiffness is evaluated on the
+initial area and thickness of the element (``drill_geometry='initial'``, the
+default since 2026-12): on the current geometry, as before, the rate-form
+spring creates energy when an element is crushed (Notes of
+:class:`~crashproof.explicit.shell4.Shell4`). Zhu and Zacharia instead make the
 drilling rotation a variable of the in-plane displacement field (Allman's
 interpolation), so that it carries in-plane bending, and determine it by the
 skew-symmetric part of the velocity gradient (Hughes and Brezzi). In a

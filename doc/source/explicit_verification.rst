@@ -380,7 +380,20 @@ Constraints, walls, loads and contact
         ``dt_damaged`` (``impact_demo.py 1.6 10e-3 cpu default _ct_dtdam 1 dtdam``)
       - rebound (v = 0 at 1.85 ms, impactor leaves at +771 mm/s at 6.6 ms; none without
         layer contact); released 2747 / 2138 mm2 (77 / 1298 without); balance with ALLCT
-        +0.25 %; without ``dt_damaged`` a PlyDamage element diverged at 2.07 ms
+        +0.25 %; without ``dt_damaged`` a PlyDamage element diverged at 2.07 ms (cause: the
+        drilling penalty on the current area, fixed 2026-12, next row)
+    * - drilling penalty on the initial geometry (``Shell4.drill_geometry =
+        'initial'``, default since 2026-12), torch and compiled
+      - closed drilling cycle through a geometry squashed to 2 % of its height
+        (``test_drilling_closed_cycle_with_crushing``); compiled = torch
+        (``test_fused_shell.py`` ``*+drill_init``, ``*+drill_cur``); impact
+        demonstrator with layer contact from the 1.9 ms restart
+        (``verif/crash/ply_blowup``); Hashin strips and notched laminate rerun
+      - cycle ends at 0 (round-off; ``'current'``: stored 6.1e-3, ends at -5.0e-3 with a
+        residual moment); compiled = torch < 1e-12; demonstrator passes 2.065 ms (element
+        1315, d_mc = 1, flattened to 0.003 mm2: drilling energy -60 mJ with ``'current'``);
+        strips unchanged to 1e-6, laminate force to fibre-failure onset unchanged (2047 N at
+        0.100 mm, Abaqus 2042), peak 2158 -> 2176 N (Abaqus 2256), ALLDMD +0.09 %
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)
