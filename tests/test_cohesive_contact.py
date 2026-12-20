@@ -313,7 +313,8 @@ def test_nodal_time_step_uses_interface():
 
 
 def test_contact_skips_bonded_pairs():
-    """A Type7 between the layers gives no force on bonded pairs and acts after release"""
+    """A Type7 between the layers gives no force on bonded pairs and acts after release (from
+    the penetration at release on)"""
     X, conn, npl, blocks = two_plates(nx=2, ny=1, L=2., W=1.)
     m = law(EN=10., ES=10.)
     res = {}
@@ -337,8 +338,12 @@ def test_contact_skips_bonded_pairs():
             cc.active[:] = False                           # release all pairs
             cc._update_bond()
             s.step()
+            res['at_release'] = float(s.fcont.abs().max())
+            for _ in range(10):                            # layers still pressed together
+                s.step()
             res['released'] = float(s.fcont.abs().max())
-    assert res[False] > 0 and res[True] == 0. and res['released'] > 0
+    # the contact of released pairs starts from their penetration (release offset of Type7)
+    assert res[False] > 0 and res[True] == 0. and res['at_release'] == 0. and res['released'] > 0
 
 
 def test_solver_mode_I_energy_balance():
