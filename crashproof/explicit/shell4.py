@@ -139,6 +139,46 @@ def set_dt_damaged(model, on=True, floor=0.01, blocks=None):
     return out
 
 
+def set_hg_damaged(model, on=True, floor=0.01, blocks=None):
+    r"""Elastic membrane hourglass stiffness of :class:`Shell4` on the current damaged moduli
+    (off by default)
+
+    Parameters
+    ----------
+    model : Model
+        Its :class:`Shell4` blocks (not :class:`ShellQEPH`, whose physical stabilisation has its
+        own moduli) with a layered section whose plies are all
+        :class:`~crashproof.explicit.ply_damage.PlyDamage` or elastic
+        :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`; call before the solver
+        is created. Such blocks stay on the torch path (``fuse_model`` leaves them).
+    on : bool, optional
+        Switch on (default) or off (``hg_damaged``).
+    floor : float, optional
+        Smallest stiffness ratio `r_{min}` (``hg_damaged_floor``, default 0.01).
+    blocks : sequence of int, optional
+        Indices of the blocks; default all the blocks above.
+
+    Returns
+    -------
+    list of int
+        Indices of the blocks changed.
+
+    Notes
+    -----
+    See the Notes of :class:`Shell4` (hourglass stiffness and damage).
+    """
+    if not 0. <= floor <= 1.:
+        raise ValueError('floor must be in [0, 1]')
+    out = _blocks_of(model, blocks, lambda b: isinstance(b, Shell4) and not isinstance(b, ShellQEPH)
+                     and _dmg_section_ok(b.material),
+                     'Shell4 with a layered section of PlyDamage / OrthotropicPlaneStress plies '
+                     '(hourglass on the damaged moduli)')
+    for i in out:
+        b = model.blocks[i]
+        b.hg_damaged, b.hg_damaged_floor = bool(on), float(floor)
+    return out
+
+
 def _dmg_section_ok(sec):
     r"""True for a layered section whose plies are all PlyDamage or elastic orthotropic"""
     from .composite import LayeredSection, OrthotropicPlaneStress
@@ -565,7 +605,22 @@ class Shell4:
     and Poisson's ratio of the material (for a layered section the thickness-weighted
     `A_{11}` of the plies, :class:`~crashproof.explicit.composite.LayeredSection`), the
     undamaged values, as the material modulus of the OpenRadioss hourglass control: a damaged
-    or softened element keeps its hourglass stiffness. An eroded or deleted element contributes
+    or softened element keeps its hourglass stiffness. Option (off by default; :func:`set_hg_damaged`, attributes
+    ``hg_damaged``, ``hg_damaged_floor`` `= r_{min}`; layered sections of PlyDamage and elastic
+    orthotropic plies): the elastic membrane hourglass forces are scaled, secant-wise, by the
+    ratios of the current to the undamaged section stiffness in the element axes,
+    `H_x = \max(r_{min}, C_{11}/C^0_{11})\,\hat H_x`, `H_y = \max(r_{min}, C_{22}/C^0_{22})\,
+    \hat H_y`, with `\hat H` accumulated with the undamaged stiffness and `\boldsymbol C` the
+    section stiffness of the time step on the damaged moduli (below). The in-plane hourglass
+    mode `x` (`y`) of the one-point quadrilateral carries a normal strain `\varepsilon_{xx}`
+    (`\varepsilon_{yy}`) linear across the element, the mode of the physical stabilisation of
+    Belytschko and Bindeman (1991) without its shear part, so `C_{11}` (`C_{22}`) is its modulus.
+    Secant scaling (not a rate form with a falling stiffness) keeps the stored energy
+    `\tfrac12 r K q^2`: the part lost when `r` falls is not given back (see the drilling
+    penalty, ``drill_geometry``). The out-of-plane mode is not scaled (PlyDamage leaves the
+    transverse shear undamaged). In the 1.6 mm impact demonstrator the elastic membrane
+    hourglass of fully damaged top-ply elements (`d_{mc} = 1`, fibres intact) took 390 of the
+    580 mJ of ALLHG gained between 2.0 and 2.3 ms (``verif/crash/hourglass``). An eroded or deleted element contributes
     no hourglass force; its hourglass energy stays in ``ehg`` and ``eint`` (ALLHG, ALLIE), so
     the energy balance is unchanged by the deletion
     (``test_hourglass_energy_kept_after_deletion``).
@@ -750,6 +805,9 @@ class Shell4:
     - Belytschko, T., Wong, B. L. and Chiang, H.-Y., Advances in one-point quadrature shell
       elements, Computer Methods in Applied Mechanics and Engineering, 96(1), 93-107, 1992.
       https://doi.org/10.1016/0045-7825(92)90100-X
+    - Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the 4-node
+      quadrilateral with 1-point quadrature for nonlinear problems, Computer Methods in Applied
+      Mechanics and Engineering, 88(3), 311-340, 1991.
     - Altair Engineering, Radioss Theory Manual and Reference Guide (/PROP/TYPE1 (SHELL)),
       release 2026, https://help.altair.com/hwsolvers/rad/ (sections cited above).
     """
@@ -802,6 +860,10 @@ class Shell4:
     dt_damaged = False
     #: smallest stiffness ratio of the time step on the damaged moduli
     dt_damaged_floor = 0.01
+    #: membrane hourglass stiffness on the damaged moduli (see Notes; :func:`set_hg_damaged`)
+    hg_damaged = False
+    #: smallest stiffness ratio of the damaged hourglass stiffness
+    hg_damaged_floor = 0.01
     #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
     #: stiffness, energy-conserving) or ``'current'`` (before 2026-12; see Notes, drilling)
     drill_geometry = 'initial'
@@ -839,6 +901,7 @@ class Shell4:
         self.Mres = torch.zeros(ne, 3, dtype=dt, device=dev)
         self.Qres = torch.zeros(ne, 2, dtype=dt, device=dev)
         self.hgf = torch.zeros(ne, 3, dtype=dt, device=dev)
+        self._hg_scale = torch.ones(ne, 3, dtype=dt, device=dev)
         self.eint = torch.zeros(ne, dtype=dt, device=dev)
         self.ehg = torch.zeros(ne, dtype=dt, device=dev)
         self.edis = torch.zeros(ne, dtype=dt, device=dev)
@@ -1004,6 +1067,9 @@ class Shell4:
         self._dt_del = self.dt_delete_threshold()
         self._dt_rel = float(self.dt_delete_ratio) if self.dt_delete_per_element else 0.
         self._dte0 = self.stable_dt().clone() if self._dt_rel > 0 else None
+        if self.hg_damaged and not _dmg_section_ok(self.material):
+            raise ValueError('%s: hg_damaged needs a layered section of PlyDamage / OrthotropicPlaneStress plies'
+                             % type(self).__name__)
         if self.dt_damaged and not _dmg_section_ok(self.material):
             raise ValueError('%s: dt_damaged needs a layered section of PlyDamage / OrthotropicPlaneStress plies'
                              % type(self).__name__)
@@ -1310,19 +1376,37 @@ class Shell4:
         kf = self.hf * self.kshear * G * t ** 3 / (3. * d2)
         hold = self.hgf
         self.hgf = self.hgf + torch.stack((km * qx, km * qy, kf * qz), 1) * dt * on[:, None]
-        hel = 0.5 * (hold + self.hgf) if self.hg_energy == 'trapezoid' else self.hgf
+        # elastic hourglass forces: the accumulated ones, secant-scaled on the damaged moduli
+        Hold, H = hold, self.hgf
+        if self.hg_damaged:
+            sold = self._hg_scale
+            self._hg_scale = self._hg_damage_scale()
+            Hold, H = hold * sold, self.hgf * self._hg_scale
+        hel = 0.5 * (Hold + H) if self.hg_energy == 'trapezoid' else H
         cm = 12.5 * rho * self.hm * t * A.abs().sqrt()
         cf = 12.5 * rho * self.hf * t * t * math.sqrt(self.kshear / (3. * (1. + nu)))
         cr = 25. * math.sqrt(3.) / 48. * rho * self.hr * t * t * A
-        Fx = self.hgf[:, 0] + cm * qx.abs() * qx
-        Fy = self.hgf[:, 1] + cm * qy.abs() * qy
-        Fz = self.hgf[:, 2] + cf * qz.abs() * qz
+        Fx = H[:, 0] + cm * qx.abs() * qx
+        Fy = H[:, 1] + cm * qy.abs() * qy
+        Fz = H[:, 2] + cf * qz.abs() * qz
         Rx = cr * rx.abs() * rx
         Ry = cr * ry.abs() * ry
-        e = dt * ((hel[:, 0] + Fx - self.hgf[:, 0]) * qx + (hel[:, 1] + Fy - self.hgf[:, 1]) * qy
-                  + (hel[:, 2] + Fz - self.hgf[:, 2]) * qz + Rx * rx + Ry * ry)
+        e = dt * ((hel[:, 0] + Fx - H[:, 0]) * qx + (hel[:, 1] + Fy - H[:, 1]) * qy
+                  + (hel[:, 2] + Fz - H[:, 2]) * qz + Rx * rx + Ry * ry)
         return (Fx[:, None] * gam, Fy[:, None] * gam, Fz[:, None] * gam,
                 Rx[:, None] * Gm, Ry[:, None] * Gm, e)
+
+    def _hg_damage_scale(self):
+        r"""Factors (ne, 3) of the elastic hourglass forces on the damaged moduli: `C_{11}/C^0_{11}`,
+        `C_{22}/C^0_{22}` of the section membrane stiffness in the element axes (states of the end
+        of the increment), at least ``hg_damaged_floor``, and 1 for the out-of-plane mode (the
+        transverse shear is not damaged); see the Notes"""
+        sec = self.material
+        c, s = sec._angles(self.ne, self.thk)
+        C, C0 = _section_stiffness(sec, self.sv, c, s, self.wN)
+        r = torch.stack((C[:, 0, 0] / C0[:, 0, 0], C[:, 1, 1] / C0[:, 1, 1]), 1)
+        r = torch.clamp(r, min=float(self.hg_damaged_floor), max=1.)
+        return torch.cat((r, torch.ones_like(r[:, :1])), 1)
 
 
 # ---------------------------------------------------------------------------------------------

@@ -13,8 +13,8 @@ and, at every record, per block into intact / partly damaged / fully damaged ele
 damage variable of the element's points < 0.01, < 0.99, >= 0.99) and deleted ones.
 Element maps of ``ehg`` and of the components with the damage are written at ``--snap`` times.
 
-``python hg_probe.py --h 2.667 --T 2.6e-3 --out DIR --tag TAG [--npt 1,2,1] [--hm .01 --hf .01
---hr .01] [--qeph] [--dtdel 0.1] [--snap 1e-3,2e-3,2.6e-3]``
+``python hg_probe.py --h 2.667 --T 2.6e-3 --out DIR --tag TAG [--npt 1,2,1] [--rule gauss]
+[--hm .01 --hf .01 --hr .01] [--qeph] [--hgdmg] [--dtdel 0.1] [--snap 1e-3,2e-3,2.6e-3]``
 """
 import argparse
 import json
@@ -32,7 +32,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'cohesive_contact'))
 import impact_demo  # noqa: E402
 from crashproof.explicit.ply_damage import SV  # noqa: E402
-from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_delete  # noqa: E402
+from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_delete, set_hg_damaged  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 
@@ -53,12 +53,17 @@ def hourglass_split(self, vx, vy, vz, wx, wy, xl, yl, bx, by, A, dt):
     kf = self.hf * self.kshear * G * t ** 3 / (3. * d2)
     hold = self.hgf
     self.hgf = self.hgf + torch.stack((km * qx, km * qy, kf * qz), 1) * dt * on[:, None]
-    hel = 0.5 * (hold + self.hgf) if self.hg_energy == 'trapezoid' else self.hgf
+    Hold, H = hold, self.hgf
+    if self.hg_damaged:
+        sold = self._hg_scale
+        self._hg_scale = self._hg_damage_scale()
+        Hold, H = hold * sold, self.hgf * self._hg_scale
+    hel = 0.5 * (Hold + H) if self.hg_energy == 'trapezoid' else H
     cm = 12.5 * rho * self.hm * t * A.abs().sqrt()
     cf = 12.5 * rho * self.hf * t * t * math.sqrt(self.kshear / (3. * (1. + nu)))
     cr = 25. * math.sqrt(3.) / 48. * rho * self.hr * t * t * A
     vxx, vyy, vzz = cm * qx.abs() * qx, cm * qy.abs() * qy, cf * qz.abs() * qz
-    Fx, Fy, Fz = self.hgf[:, 0] + vxx, self.hgf[:, 1] + vyy, self.hgf[:, 2] + vzz
+    Fx, Fy, Fz = H[:, 0] + vxx, H[:, 1] + vyy, H[:, 2] + vzz
     Rx = cr * rx.abs() * rx
     Ry = cr * ry.abs() * ry
     comp = dt * torch.stack((hel[:, 0] * qx + hel[:, 1] * qy, vxx * qx + vyy * qy, hel[:, 2] * qz,
@@ -84,6 +89,7 @@ def main():
     ap.add_argument('--hr', type=float, default=None)
     ap.add_argument('--qeph', action='store_true')
     ap.add_argument('--rule', default='midpoint')
+    ap.add_argument('--hgdmg', action='store_true', help='set_hg_damaged on the plies')
     ap.add_argument('--dtdel', type=float, default=0.1)
     ap.add_argument('--every', type=int, default=50)
     ap.add_argument('--snap', default='')
@@ -102,6 +108,8 @@ def main():
                                                rule=a.rule)
     if a.dtdel > 0:
         set_dt_delete(m, ratio=a.dtdel, blocks=[0, 1, 2])
+    if a.hgdmg:
+        set_hg_damaged(m, blocks=[0, 1, 2])
     split = not a.qeph
     if split:
         Shell4._hourglass = hourglass_split
@@ -151,7 +159,7 @@ def main():
     np.save(os.path.join(a.out, a.tag + '.npy'), o)
     ke0 = 0.5 * impact_demo.MASS * V0 ** 2
     i26 = int(np.searchsorted(o[:, 0], min(2.6e-3, o[-1, 0]) - 1e-12))
-    res = dict(tag=a.tag, h=a.h, T=a.T, npt=npt, rule=a.rule, hg=kw, qeph=a.qeph, dtdel=a.dtdel, inc=s.inc,
+    res = dict(tag=a.tag, h=a.h, T=a.T, npt=npt, rule=a.rule, hgdmg=a.hgdmg, hg=kw, qeph=a.qeph, dtdel=a.dtdel, inc=s.inc,
                wall_s=time.time() - t0, t=s.t,
                ALLIE=float(o[-1, 6]), ALLHG=float(o[-1, 10]), hg_ratio=float(o[-1, 10] / o[-1, 6]),
                hg_ratio_2p6=float(o[i26, 10] / o[i26, 6]),

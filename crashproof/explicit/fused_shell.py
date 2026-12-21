@@ -164,6 +164,8 @@ def supported(block):
     :class:`TsaiWuCompSh` and :class:`PlyDamage` (exactly; see :func:`_ply_supported`)"""
     if type(block) not in (Shell4, ShellQEPH, FusedShell4, FusedShellQEPH):
         return False
+    if getattr(block, 'hg_damaged', False):      # damaged hourglass stiffness: torch only
+        return False
     mat = block.material
     if type(mat) is LayeredSection:
         return _layered_supported(mat)

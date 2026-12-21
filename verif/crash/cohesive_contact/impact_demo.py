@@ -13,7 +13,7 @@ centre with 3 m/s (9 J). Units N, mm, s, tonne.
 Reports: delaminated (released) and damaged areas of each interface, dissipated energies (ply
 damage and interface damage, the ALLDMD split), energy balance, impactor force and
 displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact] [dtdam] [npt=a,b,c]
-[rule=gauss]`` (``npt`` the points of the plies of the three layers, default ``1,2,1``; results tagged with
+[rule=gauss] [hgdmg=1]`` (``hgdmg=1``: ``set_hg_damaged`` on the plies; ``npt`` the points of the plies of the three layers, default ``1,2,1``; results tagged with
 the offset if given, ``default`` for the default, and the suffix; ``dtdam`` after ``contact``
 switches on the time step of the plies on their damaged moduli; ``contact`` 1 adds a
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
@@ -115,9 +115,12 @@ def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False, npt=(1, 
 
 
 def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False, dt_damaged=False,
-        npt=(1, 2, 1), rule='midpoint'):
+        npt=(1, 2, 1), rule='midpoint', hg_damaged=False):
     torch.set_default_dtype(torch.float64)
     m, itfs, wall, wn, npl = build(hx, T, offset, contact, dt_damaged, npt=npt, rule=rule)
+    if hg_damaged:        # membrane hourglass stiffness of the plies on their damaged moduli
+        from crashproof.explicit.shell4 import set_hg_damaged
+        set_hg_damaged(m, blocks=[0, 1, 2])
     sfx = ('' if offset is None else '_' + offset) + extra
     t0 = time.time()
     s = CrashSolver(m, device=device)
@@ -163,7 +166,7 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
                ALLDMD=float(o[-1, 6]), ALLDMD_ply=float(o[-1, 7]), ALLCT=float(o[-1, 15]),
                energy_balance=float((ke_imp0 + o[-1, 3] - o[-1, 4] - o[-1, 5] - o[-1, 15]) / ke_imp0),
                contact_residual=[float(v) for v in o[-1, 16:-1]], ALLHG=float(o[-1, -1]),
-               npt=list(npt), rule=rule, F_peak=fpk[0],
+               npt=list(npt), rule=rule, hg_damaged=hg_damaged, F_peak=fpk[0],
                v_imp_min=float(o[:, 2].min()), v_imp_max=float(o[:, 2].max()),
                ALLDMD_itf=[float(o[-1, 8]), float(o[-1, 9])],
                area_released=[float(o[-1, 10]), float(o[-1, 11])],
@@ -183,7 +186,7 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
 
 if __name__ == '__main__':
     # options key=value anywhere after the script name: npt=3,2,3 (points per ply of the three
-    # layers, default 1,2,1) and rule=gauss (default midpoint)
+    # layers, default 1,2,1), rule=gauss (default midpoint), hgdmg=1 (set_hg_damaged on the plies)
     kv = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x)
     sys.argv = [x for x in sys.argv if '=' not in x]
     hx = float(sys.argv[1]) if len(sys.argv) > 1 else 1.6
@@ -193,4 +196,5 @@ if __name__ == '__main__':
     run(hx, T, dev, offset=off, extra=sys.argv[5] if len(sys.argv) > 5 else '',
         contact=len(sys.argv) > 6 and sys.argv[6] == '1',
         dt_damaged=len(sys.argv) > 7 and sys.argv[7] == 'dtdam',
-        npt=tuple(int(x) for x in kv.get('npt', '1,2,1').split(',')), rule=kv.get('rule', 'midpoint'))
+        npt=tuple(int(x) for x in kv.get('npt', '1,2,1').split(',')), rule=kv.get('rule', 'midpoint'),
+        hg_damaged=kv.get('hgdmg', '0') == '1')
