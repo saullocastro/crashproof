@@ -31,7 +31,7 @@ Results: `results/*.json` (one per run, 2.6 ms), `results/hg_study.png`.
 
 ## Candidate causes, one at a time (h 2.667 unless noted; v = impactor velocity at 2.6 ms)
 | run | ALLHG/ALLIE | ALLHG | rot. visc. outer plies | F_peak (N) | v (mm/s) | released (mm2) | ply ALLDMD 0/90/0 (mJ) | balance |
-|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|---|
 | h 1.6, npt 1,2,1 (demo) | 21.4 % | 1529 | 959 | 5839 | +1139 | 2642 / 1672 | 63 / 237 / 1314 | +0.45 % |
 | h 2, npt 1,2,1 | 12.2 % | 712 | 539 | 5906 | +1743 | 2404 / 596 | 72 / 295 / 182 | +0.27 % |
 | npt 1,2,1 (demo) | 14.8 % | 893 | 611 | 5763 | +1644 | 2517 / 519 | 74 / 329 / 172 | +0.02 % |
@@ -65,17 +65,19 @@ Shell4 warns at setup for a section without bending stiffness. Keep the undamage
 10 ms demo, h 1.6, Gauss 2,2,2 (`impact_demo.py 1.6 10e-3 cpu default _g222 1 npt=2,2,2 rule=gauss`,
 like the D191 run otherwise: layer contact, no dt option; `../cohesive_contact/results/impact_h1.6_cpu_g222.*`):
 
-| | npt 1,2,1 (D191, `_ct_drill0`) | Gauss 2,2,2 |
+| | npt 1,2,1 (D191, `_ct_drill0`) | Gauss 2,2,2 | midpoint 3,2,3 |
 |---|---|---|
-| ALLHG / ALLIE at the stop | 2141 / 6957 mJ = 31 % (p10 run at 4.5 ms; 34 % at 10 ms) | 86 / 4087 mJ = 2.1 % |
-| balance (with ALLCT) | within +0.51 % | +0.09 % |
-| impactor v = 0 / free | 1.86 / 4.50 ms | 1.70 / 3.54 ms |
-| rebound speed | +1363 mm/s (21 % of 9 J) | +2210 mm/s (54 % of 9 J) |
-| released area itf 0 / 1 | 2657 / 1779 mm2 | 2734 / 1065 mm2 |
-| ALLDMD plies / interfaces | 1621 / 1925 + 979 mJ | 914 / 2488 + 589 mJ |
-| impactor force peak (sampled) | - | 5647 N |
-| increments, wall time (4 cores) | 61,400, 6.3 h | 44,400, 4.3 h |
+| ALLHG / ALLIE at the stop | 2141 / 6957 mJ = 31 % (p10 run at 4.5 ms; 34 % at 10 ms) | 86 / 4087 mJ = 2.1 % | 38 / 3545 mJ = 1.1 % |
+| balance (with ALLCT) | within +0.51 % | +0.09 % | +0.07 % |
+| impactor v = 0 / free | 1.86 / 4.50 ms | 1.70 / 3.54 ms | 1.75 / 3.59 ms |
+| rebound speed | +1363 mm/s (21 % of 9 J) | +2210 mm/s (54 % of 9 J) | +2333 mm/s (60 %) |
+| released area itf 0 / 1 | 2657 / 1779 mm2 | 2734 / 1065 mm2 | 2652 / 712 mm2 |
+| ALLDMD plies / interfaces | 1621 / 1925 + 979 mJ | 914 / 2488 + 589 mJ | 673 / 2420 + 420 mJ |
+| impactor force peak (sampled) | - | 5647 N | 5561 N |
+| increments, wall time (4 cores) | 61,400, 6.3 h | 44,400, 4.3 h | 45,100, 5.1 h |
 
+The two sections with bending stiffness agree on ALLHG, rebound and the interface 0 delamination; the
+interface 1 delamination and the ply damage depend on the points (1065 vs 712 mm2, 914 vs 673 mJ).
 The 2.4 J that the 1-point plies dissipated in the viscous rotational hourglass now goes back to the
 impactor: the response is more elastic. No test or reference decides the rebound; the result with the
 hourglass share below 5 % is the one to trust by the usual criterion.
