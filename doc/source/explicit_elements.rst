@@ -55,7 +55,9 @@ the thickness for shells that bend, in particular for plies modelled as
 separate shell layers (:doc:`explicit_constraints_contact`, stacked shells).
 The elastic hourglass stiffness uses the undamaged modulus of the section
 (as the material modulus of the OpenRadioss control); a deleted element keeps
-its hourglass energy in ``ALLHG`` and ``ALLIE``.
+its hourglass energy in ``ALLHG`` and ``ALLIE``. Scaling the hourglass
+stiffness with the damage was tried and rejected: crushed ply elements then
+collapse in the hourglass modes (``verif/crash/hourglass``).
 
 The increment of a rigid rotation computed on the end configuration carries
 a spurious strain of the order of the square of the rotation increment; the
