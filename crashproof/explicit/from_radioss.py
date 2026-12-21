@@ -1432,7 +1432,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         if not kinds:
             continue
         if len(kinds) > 1:
-            raise NotImplementedError('/PART/%d: several element types in one part' % pid)
+            raise NotImplementedError('/PART/%d: several element types in one part (%s)'
+                                      % (pid, ', '.join('/' + k.upper() for k in kinds)))
         kind = kinds[0]
         el = getattr(deck, kind)
         sel = np.nonzero(el['part'] == pid)[0]
