@@ -1,0 +1,20 @@
+#!/bin/bash
+# OpenRadioss and crashproof runs of verif/crash/tetpenta/or_tetpenta.py (1 core)
+#PBS -N tetpenta_or
+#PBS -l nodes=1:ppn=1,walltime=03:00:00
+#PBS -j oe
+D=${RUNDIR:-$HOME/work/runs_cp_tetpenta/or}
+SRC=${SRC:-$HOME/work/cp_tetpenta}
+export OMP_NUM_THREADS=1
+W=~/opt/OpenRadioss_20260615/wrap
+for C in ${CASES:-T4 T4N T10}; do
+  cd $D/$C || continue
+  $W/starter_linux64_gf -i ${C}_0000.rad -np 1 > starter.log 2>&1
+  /usr/bin/time -f "%e s" $W/engine_linux64_gf -i ${C}_0001.rad -nt 1 > engine.log 2>&1
+  $W/th_to_csv_linux64_gf ${C}T01 > th.log 2>&1
+  echo "$C OpenRadioss: $(tail -1 engine.log)"
+  ~/bin/pyfex $SRC/verif/crash/run_rad.py ${C}_0000.rad ${C}_0001.rad --no-strict > fex.log 2>&1
+  echo "$C crashproof exit $?"
+done
+~/bin/pyfex $SRC/verif/crash/tetpenta/or_tetpenta.py compare $D
+echo ALL_DONE
