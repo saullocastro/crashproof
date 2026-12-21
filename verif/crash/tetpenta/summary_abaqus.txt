@@ -1,0 +1,17 @@
+se_c3d4    max|S_fex - S_abq|/max|S_abq| 9.66e-05 (end S12 abq 32057.3 fex 32056.5)
+se_c3d10m  max|S_fex - S_abq|/max|S_abq| 7.41e-05 (end S12 abq 32054.6 fex 32053.3)
+sp_c3d10m  max|S_fex - S_abq|/max|S_abq| 7.61e-05 (end S12 abq 230.708 fex 230.715), end PEEQ abq 0.302871 fex 0.302883
+se_c3d6    max|S_fex - S_abq|/max|S_abq| 1.45e-04 (end S12 abq 32058.8 fex 32056.7)
+cantilever static tip deflection (Timoshenko) 1.91962 mm
+st2_c3d4     static tip: Abaqus/Standard 0.67440, fex 0.67440 (cg 0), fex/abq 1.0000, fex/beam 0.3513, abq/beam 0.3513
+cant2_c3d4   explicit tip U3 mean(t>=ramp): abq 0.67433 fex 0.67433 (ratio 1.0000), max|diff|/max 3.316e-06; abq ALLAE/ALLIE 0.000; fex dt 3.329e-07, 240360 increments
+st4_c3d4     static tip: Abaqus/Standard 1.28648, fex 1.28648 (cg 0), fex/abq 1.0000, fex/beam 0.6702, abq/beam 0.6702
+cant4_c3d4   explicit tip U3 mean(t>=ramp): abq 1.28623 (abq explicit/standard 0.9998); no crashproof explicit run (fex_cant4_c3d4.npz)
+st2_c3d10m   static tip: Abaqus/Standard 1.90224, fex 1.76938 (cg 0), fex/abq 0.9302, fex/beam 0.9217, abq/beam 0.9909
+cant2_c3d10m explicit tip U3 mean(t>=ramp): abq 1.90113 fex 1.76883 (ratio 0.9304), max|diff|/max 6.960e-02; abq ALLAE/ALLIE 0.005; fex dt 1.302e-07, 614632 increments
+st4_c3d10m   static tip: Abaqus/Standard 1.90442, fex 1.86872 (cg 0), fex/abq 0.9813, fex/beam 0.9735, abq/beam 0.9921
+cant4_c3d10m explicit tip U3 mean(t>=ramp): abq 1.90363 (abq explicit/standard 0.9996); no crashproof explicit run (fex_cant4_c3d10m.npz)
+st2_c3d6     static tip: Abaqus/Standard 1.63820, fex 1.46739 (cg 0), fex/abq 0.8957, fex/beam 0.7644, abq/beam 0.8534
+cant2_c3d6   explicit tip U3 mean(t>=ramp): abq 2.09095 fex 1.46707 (ratio 0.7016), max|diff|/max 2.984e-01; abq ALLAE/ALLIE 0.048; fex dt 3.531e-07, 226612 increments
+st4_c3d6     static tip: Abaqus/Standard 1.81924, fex 1.75633 (cg 0), fex/abq 0.9654, fex/beam 0.9149, abq/beam 0.9477
+cant4_c3d6   explicit tip U3 mean(t>=ramp): abq 1.93338 (abq explicit/standard 1.0627); no crashproof explicit run (fex_cant4_c3d6.npz)

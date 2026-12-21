@@ -245,9 +245,11 @@ Solid, cohesive and line elements
     * -
       - cantilever 100 x 10 x 10, static tip deflection, ``n`` = 2, 4
         elements through the depth
-      - Tet4 equal to C3D4 to 1e-5 (Abaqus/Standard and /Explicit);
+      - Tet4 equal to C3D4 to 1e-5 (Abaqus/Standard; Abaqus/Explicit tip
+        history 3.3e-6 with ``n = 2``);
         Tet10M 0.922, 0.974 of beam theory (C3D10M 0.991, 0.992);
-        Penta6 0.764, 0.915 (C3D6 0.853, 0.948)
+        Penta6 0.764, 0.915 (C3D6 0.853, 0.948; C3D6R of Abaqus/Explicit
+        1.089, 1.007); explicit runs equal to the static values
     * -
       - the same cantilever, ``/TETRA4`` with ``Itetra4`` 1000 and 3
       - tip history 3.3e-5 and 1.8e-5 (OpenRadioss)
