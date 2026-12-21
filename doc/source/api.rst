@@ -13,6 +13,7 @@ documented in :doc:`implementation`.
     :toctree: _autosummary
 
     crashproof.deck
+    crashproof.abaqus
     crashproof.build
     crashproof.hex8
     crashproof.solver
@@ -23,7 +24,7 @@ documented in :doc:`implementation`.
     crashproof.materials.ccf3d_mat
 
 The general explicit solver of thin-walled and crash models, see
-:doc:`explicit_overview`, and the reader of OpenRadioss decks:
+:doc:`explicit_overview`, and the readers of OpenRadioss and Abaqus decks:
 
 .. autosummary::
     :toctree: _autosummary
@@ -69,6 +70,7 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.vtk_out
     crashproof.explicit.agent_output
     crashproof.explicit.from_radioss
+    crashproof.explicit.from_abaqus
 
 Run folders for AI agents and scripts (:doc:`explicit_agent_output`):
 

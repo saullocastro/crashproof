@@ -101,6 +101,7 @@ General explicit solver
     explicit_output_control.rst
     explicit_agent_output.rst
     explicit_radioss_decks.rst
+    explicit_abaqus_decks.rst
     explicit_verification.rst
 
 

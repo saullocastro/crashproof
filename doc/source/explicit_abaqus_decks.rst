@@ -1,0 +1,189 @@
+Reading Abaqus/Explicit decks
+=============================
+
+Abaqus/Explicit is the reference of the coupon work and of most composite
+checks of the general solver. :func:`crashproof.explicit.from_abaqus.model_from_abaqus`
+runs an Abaqus/Explicit input deck (``.inp``, written by Abaqus/CAE or by
+hand) unchanged in the general solver, for the features crashproof has, and
+says exactly what it did with every keyword of the deck.
+
+
+Two layers: parser and builder
+------------------------------
+
+:class:`crashproof.abaqus.AbaqusInput` knows the keyword language, not the
+mechanics: ``*INCLUDE``, comment lines, keyword and element continuation
+lines, keywords, parameters and names in any case, quoted names, flat decks
+and part/assembly decks (``*PART``, ``*ASSEMBLY``, ``*INSTANCE`` with its
+translation and rotation, mesh data inside instances, assembly nodes and
+elements), ``*NODE``, ``*ELEMENT``, ``*NSET``/``*ELSET`` (lists, set names,
+``GENERATE``, ``ELSET=``, ``INSTANCE=``), instance-qualified names
+(``INSTANCE.NAME`` for a set or surface of a part, ``INSTANCE.label`` for a
+node or element), ``*SURFACE`` (element faces ``S1``-``S6``, ``SPOS``,
+``SNEG``; node-based surfaces) and ``*ORIENTATION``. The instance
+transformation follows the Abaqus Keywords Reference Guide: the translation
+first, then the rotation by the angle given about the axis through the points
+`a` and `b` (right-handed about `b - a`), in global coordinates; Abaqus/Explicit
+writes the same node coordinates (``impact_steel`` below, 9 digits). It keeps
+materials, interactions, sections, constraints and steps as
+:class:`~crashproof.abaqus.Keyword` objects, each with the options that
+belong to it.
+
+:func:`~crashproof.explicit.from_abaqus.model_from_abaqus` maps them onto a
+:class:`~crashproof.explicit.model.CrashModel` with the blocks, materials and
+constraints of the general solver, as
+:func:`~crashproof.explicit.from_radioss.model_from_radioss` does for OpenRadioss
+decks. Its Notes are the authoritative list of the mapping. A run::
+
+    from crashproof.explicit.from_abaqus import model_from_abaqus, agent_output_from_abaqus
+    from crashproof.explicit.solver import CrashSolver
+
+    model = model_from_abaqus('plate.inp')               # raises if something is not reproduced
+    solver = CrashSolver(model, device='cuda')
+    out = agent_output_from_abaqus(solver, 'run_plate')  # *OUTPUT requests -> run folder
+    solver.run()
+
+The coupon solver can use the same parser:
+``crashproof.build.model_from_deck(path, reader='input')`` builds the coupon
+model through :func:`crashproof.abaqus.coupon_deck`; the coupon decks give the
+same model and the same run, bitwise, as with :class:`crashproof.deck.AbaqusDeck`.
+
+
+Report of unsupported keywords
+------------------------------
+
+Every keyword of the deck ends with one or more actions in
+``model.abaqus.report``: ``mapped``, ``approximated`` (a warning
+:class:`~crashproof.explicit.from_abaqus.AbaqusWarning`: the keyword is used
+with a documented difference, e.g. Simpson integration replaced by the
+crashproof rule), ``ignored`` (a warning, for keywords without effect on the
+mechanics: ``*HEADING``, ``*PREPRINT``, ``*RESTART``, output variables that
+are not written) or ``error`` (not reproduced). A keyword that no rule
+handles, and every parameter that its rule does not know, is an error: nothing
+is dropped silently. With ``strict=True`` (default) errors raise
+:class:`NotImplementedError` listing them; ``strict=False`` builds the model
+without them. Each entry has ``keyword``, ``file``, ``line``, ``parameters``,
+``action`` and ``message``; ``model.abaqus.to_json(path, all_keywords=True)``
+writes all of them.
+
+From the command line::
+
+    python -m crashproof.explicit.from_abaqus deck.inp --check [--json report.json]
+
+prints the counts and the non-mapped entries and exits with status 1 if the
+deck has errors (2 if it cannot be read).
+
+
+Supported keywords
+------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 32 68
+
+    * - Keyword
+      - Mapping
+    * - ``*SHELL SECTION`` on ``S4R``, ``S4RS``
+      - :class:`~crashproof.explicit.shell4.Shell4` (Belytschko-Tsay), drill
+        penalty 1 (S4R), thickness update (``ithick``); homogeneous: ``n``
+        equally spaced points (the Simpson positions; trapezoidal weights,
+        approximated); ``COMPOSITE``: :class:`~crashproof.explicit.composite.LayeredSection`,
+        ``(n + 1) // 2`` Gauss points per ply of ``n`` Abaqus points (1:
+        midpoint), ply angles about the local 1 axis of ``ORIENTATION``
+        (default the projection of global X)
+    * - ``S4``, ``S3R``, ``S3``
+      - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
+        :class:`~crashproof.explicit.shell3.Shell3` (approximated)
+    * - ``*SHELL SECTION`` on ``SC8R``
+      - :class:`~crashproof.explicit.tshell.TShell8`, homogeneous only
+    * - ``*SOLID SECTION`` on ``C3D8R``
+      - :class:`~crashproof.explicit.hex8r.Hex8R`, Jaumann rate, Abaqus bulk
+        viscosity; ``HOURGLASS=ENHANCED`` -> physical stabilisation; relax
+        stiffness (default), stiffness, combined -> ``'stiffness'``
+        (approximated); viscous -> ``'viscous'``
+    * - ``C3D8``
+      - :class:`~crashproof.explicit.hex8r.Hex8R` with physical stabilisation
+        (approximated; ``c3d8='error'`` refuses it)
+    * - ``*COHESIVE SECTION`` on ``COH3D8``
+      - :class:`~crashproof.explicit.cohesive.Cohesive8`, ``RESPONSE=TRACTION
+        SEPARATION``, constitutive thickness `T_0` (stiffness `E/T_0`)
+    * - ``R3D4``, ``R3D3``, ``*RIGID BODY`` (``REF NODE``, ``ELSET``,
+        ``PIN NSET``, ``TIE NSET``), ``MASS``/``*MASS``,
+        ``ROTARYI``/``*ROTARY INERTIA``
+      - :class:`~crashproof.explicit.rigid.RigidBody` (inertia as computed,
+        reference node moved to the centre of mass), deformable elements of
+        the body lumped to its nodes; point masses. A point mass on the
+        reference node of a body whose nodes carry no mass is spread equally
+        over those nodes (approximated), because the contact time step of a
+        pair uses the nodal masses: the total mass and the rotary inertia
+        about the centroid are kept
+    * - ``*DENSITY``, ``*ELASTIC`` (``ISOTROPIC``, ``LAMINA``,
+        ``ENGINEERING CONSTANTS`` on shells, ``TRACTION``)
+      - plane-stress, solid, orthotropic ply and cohesive materials
+    * - ``*PLASTIC`` (tabular, rate column; ``HARDENING=JOHNSON COOK``),
+        ``*RATE DEPENDENT, TYPE=JOHNSON COOK``
+      - J2 plasticity, held flat after the last point; rate term with the
+        plastic strain rate of the previous increment (approximated)
+    * - ``*DAMAGE INITIATION, CRITERION=HASHIN``, ``*DAMAGE EVOLUTION,
+        TYPE=ENERGY``, ``*DAMAGE STABILIZATION``, ``MAX DEGRADATION``
+      - :class:`~crashproof.explicit.ply_damage.PlyDamage`
+    * - ``*DAMAGE INITIATION, CRITERION=QUADS`` + ``*DAMAGE EVOLUTION``
+        (``BK``, ``POWER LAW``, mode independent)
+      - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
+    * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
+        SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
+      - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``), bulk viscosity of
+        the solids, ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
+        increment
+    * - ``*BOUNDARY`` (dofs, ``ENCASTRE``, ``PINNED``, ``X/Y/ZSYMM``,
+        ``X/Y/ZASYMM``; ``TYPE=DISPLACEMENT``, ``VELOCITY``), ``*AMPLITUDE``
+        (``TABULAR``, ``SMOOTH STEP``)
+      - :class:`~crashproof.explicit.model.Prescribed`; a displacement
+        without amplitude is held (Abaqus/Explicit ignores the jump, with a
+        warning; checked)
+    * - ``*INITIAL CONDITIONS`` (``VELOCITY``, ``ROTATING VELOCITY``),
+        ``*CLOAD``, ``*DSLOAD``/``*DLOAD`` ``P``
+      - ``v0``, ``w0``, :class:`~crashproof.explicit.model.Load`,
+        :class:`~crashproof.explicit.pressure.Pressure`
+    * - ``*COUPLING`` + ``*KINEMATIC`` / ``*DISTRIBUTING``, ``*MPC`` (``BEAM``,
+        ``TIE``), ``*TIE``
+      - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
+        :class:`~crashproof.explicit.tied.TiedType2`
+    * - ``*CONTACT`` (``ALL EXTERIOR`` or surface pairs, ``*CONTACT PROPERTY
+        ASSIGNMENT``), ``*CONTACT PAIR``, ``*SURFACE INTERACTION``,
+        ``*FRICTION``, ``*COHESIVE BEHAVIOR``
+      - :class:`~crashproof.explicit.contact.Type25`,
+        :class:`~crashproof.explicit.contact.Type7`,
+        :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
+        (penalty contact for Abaqus' kinematic or penalty contact:
+        approximated)
+    * - ``*OUTPUT`` with ``*NODE OUTPUT``, ``*ENERGY OUTPUT``, ``*ELEMENT
+        OUTPUT`` (fields)
+      - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:
+        history interval, node probes (``U``, ``V``, ``RF`` per node set),
+        field interval
+
+
+Limits
+------
+
+Errors (not reproduced): user materials (``*USER MATERIAL``; the coupon
+solver runs ccf3d), anisotropic or orthotropic solid materials, composite
+``SC8R`` sections, ``*SHEAR FAILURE``, ``*DUCTILE``/``*SHEAR`` damage
+initiation, ``MAXS`` cohesive initiation, viscous regularisation of cohesive
+laws, analytical rigid surfaces, ``*CONTACT EXCLUSIONS``, cohesive behaviour
+without stiffnesses, more than one step, ``*ADIABATIC``, ``*TRANSFORM``,
+``*PARAMETER``, springs and dashpots, beams, connectors, tetrahedra and
+pentahedra (being added), and every keyword not listed above.
+
+Approximations to keep in mind when comparing with Abaqus: the hourglass
+controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
+coefficients), Simpson integration through the thickness, penalty contact
+instead of the kinematic contact pairs and the Abaqus penalty stiffness of
+general contact, the increment (element-by-element estimate times 0.9, not
+Abaqus' estimate), the per-element form of the mass scaling, the rate term
+of Johnson-Cook (previous increment's plastic strain rate), shell bulk
+viscosity (none in crashproof).
+
+Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
+codes), :doc:`explicit_verification`.

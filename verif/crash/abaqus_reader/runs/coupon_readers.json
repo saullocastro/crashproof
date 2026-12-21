@@ -1,0 +1,84 @@
+{
+ "se_ccf_shear.inp": {
+  "read_s_deck": 0.01372528076171875,
+  "read_s_input": 0.007506370544433594,
+  "nodes": [
+   8,
+   8
+  ],
+  "elements": [
+   1,
+   1
+  ],
+  "materials": [
+   1,
+   1
+  ],
+  "material_names": [
+   "MAT"
+  ],
+  "equal": {
+   "nodes": true,
+   "conn": true,
+   "emat": true,
+   "orient": true,
+   "presc": true,
+   "presc_val": true,
+   "node_map": true,
+   "groups": true,
+   "T": true,
+   "T_amp": true,
+   "bulk": true,
+   "mass_scaling_dt": true,
+   "material_props": true
+  },
+  "n_inc": 20,
+  "run_max_abs_diff_u": 0.0,
+  "run_max_abs_diff_rf": 0.0,
+  "run_t": [
+   1.3898517772208362e-06,
+   1.3898517772208362e-06
+  ]
+ },
+ "se_ny_shear.inp": {
+  "read_s_deck": 0.0010302066802978516,
+  "read_s_input": 0.0011985301971435547,
+  "nodes": [
+   8,
+   8
+  ],
+  "elements": [
+   1,
+   1
+  ],
+  "materials": [
+   1,
+   1
+  ],
+  "material_names": [
+   "MAT"
+  ],
+  "equal": {
+   "nodes": true,
+   "conn": true,
+   "emat": true,
+   "orient": true,
+   "presc": true,
+   "presc_val": true,
+   "node_map": true,
+   "groups": true,
+   "T": true,
+   "T_amp": true,
+   "bulk": true,
+   "mass_scaling_dt": true,
+   "material_props": true
+  },
+  "n_inc": 20,
+  "run_max_abs_diff_u": 0.0,
+  "run_max_abs_diff_rf": 0.0,
+  "run_t": [
+   7.900312248098374e-06,
+   7.900312248098374e-06
+  ]
+ }
+}

@@ -44,4 +44,5 @@ reference of the fused kernels in ``csrc/``. The coupon solver :mod:`crashproof.
     crashproof.explicit.anisotropic
     crashproof.explicit.solid_materials
     crashproof.explicit.from_radioss
+    crashproof.explicit.from_abaqus
 """
