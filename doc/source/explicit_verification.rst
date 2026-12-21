@@ -231,6 +231,41 @@ Solid, cohesive and line elements
       - clamped plates
       - 0.21 (OpenRadioss; stabilisation factors not reproduced, see
         :ref:`explicit-not-supported`)
+    * - :class:`~crashproof.explicit.tetpenta.Tet4`,
+        :class:`~crashproof.explicit.tetpenta.Tet10M`,
+        :class:`~crashproof.explicit.tetpenta.Penta6`
+      - patch test on distorted meshes, rigid rotation, zero-energy modes,
+        energy in free vibration (``tests/test_tetpenta.py``)
+      - uniform stress to round-off; six zero modes; energy 5e-3
+    * -
+      - single element, stretch and shear, Jaumann
+        (``verif/crash/tetpenta``)
+      - 9.7e-5, 7.4e-5, 1.5e-4 (Abaqus C3D4, C3D10M, C3D6); J2 7.6e-5,
+        PEEQ 4e-5 (C3D10M)
+    * -
+      - cantilever 100 x 10 x 10, static tip deflection, ``n`` = 2, 4
+        elements through the depth
+      - Tet4 equal to C3D4 to 1e-5 (Abaqus/Standard; Abaqus/Explicit tip
+        history 3.3e-6 with ``n = 2``);
+        Tet10M 0.922, 0.974 of beam theory (C3D10M 0.991, 0.992);
+        Penta6 0.764, 0.915 (C3D6 0.853, 0.948; C3D6R of Abaqus/Explicit
+        1.089, 1.007); explicit runs equal to the static values
+    * -
+      - the same cantilever, ``/TETRA4`` with ``Itetra4`` 1000 and 3
+      - tip history 3.3e-5 and 1.8e-5 (OpenRadioss)
+    * -
+      - the same cantilever, ``/TETRA10`` (quadratic tetrahedron in
+        OpenRadioss, Tet10M here)
+      - tip deflection 0.938 of OpenRadioss (expected: the composite
+        element is stiffer in coarse bending, as against C3D10M)
+    * -
+      - mesh convergence of the static tip deflection, ``n`` = 1 to 8
+      - n = 8: Tet4 0.88 (nodal pressure 0.91), Tet10M 0.988, Penta6 0.970
+        of Timoshenko, monotone
+    * -
+      - rigid ball (10 m/s) on a block, Type25 contact, elastic and J2
+      - energy balance 5e-4 or better; penetration < 2 % of the element
+        size; restitution 0.97-0.98 elastic
     * - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - single elements in all modes
       - 1e-13 (closed form); 2-3e-7 (OpenRadioss ``LAW117``); 5-7e-8

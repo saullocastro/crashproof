@@ -166,6 +166,20 @@ source, it is left out, and its effect is measured with OpenRadioss alone:
   distorted element in bending by 6e-2, and a free hourglass element by
   67-80 %. For crush results the effect is small; decks with ``Idrill = 1``
   are compared with OpenRadioss reruns with ``Idrill = 0``.
+* **The ten-node tetrahedron** (``/TETRA10``). The Theory Manual describes
+  it as the quadratic tetrahedron with four points and a lumped mass on the
+  corner tetrahedron; it is read as the composite tetrahedron
+  :class:`~crashproof.explicit.tetpenta.Tet10M` with a note (results close
+  to the quadratic element in smooth fields, not identical). The node order
+  of the card (corners, then the mid-edge nodes of edges 1-2, 2-3, 3-1, 1-4,
+  2-4, 3-4, the Abaqus C3D10 order) and its two lines (identifier, then
+  ten nodes) were established with probe runs of OpenRadioss
+  (``verif/crash/tetpenta/README.md``). ``/TETRA4`` maps to
+  :class:`~crashproof.explicit.tetpenta.Tet4` (``Itetra4`` 1000, and 3 with
+  the average nodal pressure), ``/PENTA6`` with ``/PROP/SOLID`` to
+  :class:`~crashproof.explicit.tetpenta.Penta6`; a part made only of
+  degenerated ``/BRICK`` tetrahedra or wedges is split onto them with
+  ``degenerated_bricks='split'`` (default: kept as ``Hex8R``, with a note).
 * **Stabilisation factors of the HSEPH solid-shell** (``Isolid 15``).
   OpenRadioss scales the stabilisation of this element with factors found
   only in its source. The solid-shell of this solver is verified against
@@ -175,7 +189,8 @@ source, it is left out, and its effect is measured with OpenRadioss alone:
 
 Further limits, of scope rather than of licence: element formulations
 without a block (``Ishell`` 2 and 3, ``Ish3n`` 30 and 31, fully integrated
-and other solids, pentahedra and tetrahedra), the temperature terms of the
+and other solids, ``Itetra4 = 1``, the thick-shell ``/PENTA6``), the
+temperature terms of the
 material laws, laws and failure models not listed in
 :doc:`explicit_materials`, the universal joint, the penalty and rupture
 formulations of TYPE2, the OpenRadioss hierarchy of kinematic constraints,

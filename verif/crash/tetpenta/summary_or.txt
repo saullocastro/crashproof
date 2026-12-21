@@ -1,0 +1,3 @@
+T4   tip DZ mean(t>=ramp): OpenRadioss 0.67432 crashproof 0.67432 (ratio 1.0000), max|diff|/max 3.267e-05; IE end 337 / 337; dt 5.044e-07 / 3.363e-07
+T4N  tip DZ mean(t>=ramp): OpenRadioss 0.81701 crashproof 0.81703 (ratio 1.0000), max|diff|/max 1.800e-05; IE end 390.9 / 408.5; dt 5.044e-07 / 3.363e-07
+T10  tip DZ mean(t>=ramp): OpenRadioss 1.88569 crashproof 1.76883 (ratio 0.9380), max|diff|/max 6.236e-02; IE end 942.3 / 884.3; dt 1.628e-07 / 1.315e-07

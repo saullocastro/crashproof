@@ -334,7 +334,7 @@ class HistoryWriter:
 # HDF5 fields
 # ------------------------------------------------------------------------------------------------
 #: element type names of fields.h5 (``mesh/element_type`` indexes this list)
-ELEMENT_TYPES = ['line2', 'tria3', 'quad4', 'hex8', 'other']
+ELEMENT_TYPES = ['line2', 'tria3', 'quad4', 'hex8', 'other', 'tet4', 'tet10', 'wedge6']
 
 
 class FieldsWriter:
@@ -354,8 +354,8 @@ class FieldsWriter:
 
     Notes
     -----
-    Layout: ``mesh/`` (written once by :meth:`write_mesh`: ``X0`` (nn, 3), ``conn`` (ne, 8)
-    node indices padded with -1, ``nen`` nodes per element, ``element_type`` (index into the
+    Layout: ``mesh/`` (written once by :meth:`write_mesh`: ``X0`` (nn, 3), ``conn`` (ne, 8),
+    or (ne, 10) with ten-node tetrahedra, node indices padded with -1, ``nen`` nodes per element, ``element_type`` (index into the
     file attribute ``element_types``), ``block``, ``part``, ``material`` (ids, -1 unknown),
     ``element_id``, ``node_id`` (deck identifiers when known)), ``frames/time`` and
     ``frames/increment`` (nf,), ``node/<name>`` (nf, nn[, k]) and ``element/<name>``

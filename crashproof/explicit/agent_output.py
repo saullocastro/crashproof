@@ -113,7 +113,9 @@ class _Killed(SystemExit):
 
 
 # ------------------------------------------------------------------------------------------------
-def _elem_type(nen, c):
+def _elem_type(nen, c, kind=None):
+    if kind in ('tet4', 'tet10', 'wedge6'):
+        return np.full(len(c), ELEMENT_TYPES.index(kind))
     if nen == 4:
         return np.where(c[:, 2] == c[:, 3], ELEMENT_TYPES.index('tria3'), ELEMENT_TYPES.index('quad4'))
     k = {2: 'line2', 3: 'tria3', 8: 'hex8'}.get(nen, 'other')
@@ -137,7 +139,7 @@ def model_summary(model, solver=None):
     for ib, b in enumerate(model.blocks):
         c = _conn(b)
         ne, nen = c.shape
-        et = _elem_type(nen, c)
+        et = _elem_type(nen, c, getattr(b, 'elem_type', None))
         names = [ELEMENT_TYPES[k] for k in np.unique(et)]
         for k in np.unique(et):
             counts[ELEMENT_TYPES[k]] = counts.get(ELEMENT_TYPES[k], 0) + int((et == k).sum())
@@ -341,14 +343,17 @@ class AgentOutput:
         info = getattr(m, 'radioss', None)
         conns, nen, et, blk, part, mat, eid = [], [], [], [], [], [], []
         deck = getattr(info, 'deck', None)
+        width = max([8] + [_conn(b).shape[1] for b in m.blocks])
         for ib, b in enumerate(m.blocks):
             c = _conn(b)
             ne, k = c.shape
-            pad = np.full((ne, 8), -1, np.int64)
-            pad[:, :min(k, 8)] = c[:, :8]
+            pad = np.full((ne, width), -1, np.int64)
+            pad[:, :k] = c
             conns.append(pad)
-            et.append(_elem_type(k, c))
-            nen.append(np.where(et[-1] == ELEMENT_TYPES.index('tria3'), 3, k) if k == 4 else np.full(ne, k))
+            kind = getattr(b, 'elem_type', None)
+            et.append(_elem_type(k, c, kind))
+            nen.append(np.where(et[-1] == ELEMENT_TYPES.index('tria3'), 3, k) if k == 4 and kind is None
+                       else np.full(ne, k))
             blk.append(np.full(ne, ib))
             pid = getattr(b, 'part_id', None)
             part.append(np.full(ne, -1 if pid is None else int(pid)))
