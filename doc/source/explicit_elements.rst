@@ -151,7 +151,11 @@ zero energy (checked by finite differences on distorted elements).
   Burton (1998), which removes the volumetric locking (tip deflection of a
   coarse cantilever at `\nu = 0.4995`: 0.05 of the beam value with the
   element pressure, 0.28 with the nodal pressure); it does not cure the
-  shear locking of the linear field.
+  shear locking of the linear field. The tip history of a cantilever agrees
+  with OpenRadioss ``Itetra4 = 3`` to 2e-5; the internal energy of
+  OpenRadioss is 4 % lower than the work of the load there, that of this
+  block equal to it (the energy is computed with the averaged pressure that
+  makes the forces).
 * :class:`~crashproof.explicit.tetpenta.Tet10M` (``/TETRA10``, in the place of
   Abaqus C3D10M): the composite ten-node tetrahedron of Thoutireddy et al.
   (2002), after Guo, Ortiz, Belytschko and Repetto (2000). The element is
@@ -166,7 +170,11 @@ zero energy (checked by finite differences on distorted elements).
   formulation is not published, so this block is a modified ten-node
   tetrahedron of the same kind, *not* C3D10M. OpenRadioss runs ``/TETRA10``
   as the quadratic tetrahedron with four points, which this block does not
-  reproduce (a note is written when a deck is read).
+  reproduce (a note is written when a deck is read). In bending it is
+  stiffer than C3D10M on coarse meshes (cantilever tip deflection with two
+  elements through the depth 0.92 of beam theory, C3D10M 0.99; with four
+  0.97 and 0.99), because the projected linear strain of the sub-tetrahedra
+  is not the exact strain of a quadratic field.
 * :class:`~crashproof.explicit.tetpenta.Penta6` (``/PENTA6`` with
   ``/PROP/SOLID``, Abaqus C3D6): the six-node wedge with six points (three in
   the triangle times two along the axis) and the mean dilatation (B-bar) of
@@ -187,7 +195,9 @@ step `\Delta t = (L/c)(\sqrt{1+b_1^2} - b_1)` with the linear bulk viscosity
 `b_1`. It is never above the exact stable step: 0.65-1.0 of it for ``Tet4``
 (1.0 as `\nu \to 0.5`), 0.4-0.97 for ``Tet10M``. The OpenRadioss length of
 the tetrahedron, an altitude, overestimates the exact step of the element by
-up to 35 %, so it is not used. For undistorted shapes the composite
+up to 35 %, so it is not used; on the tetrahedral cantilever of the
+verification the increment is 0.67 of that of OpenRadioss. For undistorted
+shapes the composite
 tetrahedron has 0.64 of the step of the four-node tetrahedron on the same
 corners.
 

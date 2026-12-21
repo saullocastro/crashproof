@@ -96,7 +96,8 @@ def compare(rundir):
         except OSError as e:
             out.append('%s: missing (%s)' % (name, e))
             continue
-        dz = lambda h, a: a[:, [i for i, c in enumerate(h) if c.endswith('DZ')]].mean(1)
+        # /TH/NODE 'tip' with DZ only: one column per tip node, named 'tip <id> var <k>'
+        dz = lambda h, a: a[:, [i for i, c in enumerate(h) if c.startswith('tip')]].mean(1)
         uo, uf = dz(ho, ao), dz(hf, af)
         t = ao[:, 0]
         ufi = np.interp(t, af[:, 0], uf)

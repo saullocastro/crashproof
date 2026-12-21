@@ -20,6 +20,7 @@ Usage::
 
     ~/bin/pyfex verif/crash/tetpenta/abaqus_tetpenta.py write   RUNDIR
     qsub -v RUNDIR=RUNDIR verif/crash/tetpenta/run_abaqus.sub          # 1 core, 5 tokens
+    ~/bin/pyfex verif/crash/tetpenta/abaqus_tetpenta.py cant RUNDIR cant2_c3d4   # and others
     ~/bin/pyfex verif/crash/tetpenta/abaqus_tetpenta.py compare RUNDIR
     ~/bin/pyfex verif/crash/tetpenta/abaqus_tetpenta.py convergence RUNDIR  # static, beam theory
     ~/bin/pyfex verif/crash/tetpenta/impact.py RUNDIR                       # rigid ball impact
@@ -60,16 +61,21 @@ for k, h in sorted(st.historyRegions.items()):
     lab = k.split('.')[-1].replace(' ', '')
     for v in sorted(h.historyOutputs.keys()):
         cols.append(('%s_%s' % (v, lab), h.historyOutputs[v].data))
-n = min(len(c[1]) for c in cols)
-f = open(base + '_hist.csv', 'w')
-f.write('time,' + ','.join(c[0] for c in cols) + '\n')
-for i in range(n):
-    f.write('%.10e,' % cols[0][1][i][0] + ','.join('%.12e' % c[1][i][1] for c in cols) + '\n')
-f.close()
-# static: tip displacements of the last frame
+if cols:
+    n = min(len(c[1]) for c in cols)
+    f = open(base + '_hist.csv', 'w')
+    f.write('time,' + ','.join(c[0] for c in cols) + '\n')
+    for i in range(n):
+        f.write('%.10e,' % cols[0][1][i][0] + ','.join('%.12e' % c[1][i][1] for c in cols)
+                + '\n')
+    f.close()
+# static: tip displacements of the last frame (node set of the assembly or of the instance)
 fr = st.frames[-1]
-if 'U' in fr.fieldOutputs and 'TIP' in odb.rootAssembly.nodeSets.keys():
-    u = fr.fieldOutputs['U'].getSubset(region=odb.rootAssembly.nodeSets['TIP']).values
+sets = dict(odb.rootAssembly.nodeSets.items())
+for inst in odb.rootAssembly.instances.values():
+    sets.update(inst.nodeSets.items())
+if 'U' in fr.fieldOutputs and 'TIP' in sets:
+    u = fr.fieldOutputs['U'].getSubset(region=sets['TIP']).values
     f = open(base + '_tip.csv', 'w')
     f.write('node,U1,U2,U3\n')
     for v in u:
@@ -313,23 +319,29 @@ def compare(rundir):
                                                           ua / ex))
             name = 'cant%d_%s' % (n, key)
             p = os.path.join(rundir, name, name + '_hist.csv')
-            f, s, dt0 = fex_cant(key, n)
+            pf = os.path.join(rundir, 'fex_%s.npz' % name)
             if not os.path.exists(p):
-                lines.append('%s: no Abaqus result; fex mean tip U3 (t >= ramp) %.5f'
-                             % (name, f[f[:, 0] >= T_RAMP, 1].mean()))
+                lines.append('%s: no Abaqus result' % name)
                 continue
             h, a = read_hist(p)
             t = a[:, 0]
             u3 = a[:, [i for i, c in enumerate(h) if c.startswith('U3_')]].mean(1)
             ie = a[:, [i for i, c in enumerate(h) if c.startswith('ALLIE')][0]]
             ae = a[:, [i for i, c in enumerate(h) if c.startswith('ALLAE')][0]]
-            fu = np.interp(t, f[:, 0], f[:, 1])
             m = t >= T_RAMP
+            if not os.path.exists(pf):
+                lines.append('%-12s explicit tip U3 mean(t>=ramp): abq %.5f (abq explicit/standard '
+                             '%.4f); no crashproof explicit run (fex_%s.npz)'
+                             % (name, u3[m].mean(), u3[m].mean() / ua, name))
+                continue
+            z = np.load(pf)
+            f, dt0, inc = z['hist'], float(z['dt0']), int(z['inc'])
+            fu = np.interp(t, f[:, 0], f[:, 1])
             err = np.abs(fu - u3).max() / np.abs(u3).max()
             lines.append('%-12s explicit tip U3 mean(t>=ramp): abq %.5f fex %.5f (ratio %.4f), '
                          'max|diff|/max %.3e; abq ALLAE/ALLIE %.3f; fex dt %.3e, %d increments'
                          % (name, u3[m].mean(), fu[m].mean(), fu[m].mean() / u3[m].mean(), err,
-                            ae[-1] / max(ie[-1], 1e-30), dt0, s.inc))
+                            ae[-1] / max(ie[-1], 1e-30), dt0, inc))
             with open(os.path.join(rundir, 'compare_%s.csv' % name), 'w', newline='') as fh:
                 w = csv.writer(fh)
                 w.writerow(['time', 'U3_abq', 'U3_fex', 'ALLIE_abq', 'ALLAE_abq'])
@@ -338,6 +350,14 @@ def compare(rundir):
     txt = '\n'.join(lines)
     open(os.path.join(rundir, 'summary_abaqus.txt'), 'w').write(txt + '\n')
     print(txt)
+
+
+def run_cant(rundir, name):
+    r"""crashproof explicit cantilever ``cant<n>_<el>`` to ``fex_<name>.npz`` (for compare)"""
+    n, key = int(name[4]), name.split('_')[1]
+    f, s, dt0 = fex_cant(key, n)
+    np.savez(os.path.join(rundir, 'fex_%s.npz' % name), hist=f, dt0=dt0, inc=s.inc)
+    print(name, 'dt0 %.3e' % dt0, s.inc, 'increments', flush=True)
 
 
 def convergence(rundir, ns=(1, 2, 4, 8)):
@@ -365,4 +385,7 @@ if __name__ == '__main__':
     cmd = sys.argv[1]
     rundir = sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser(
         '~/work/runs_cp_tetpenta/abaqus')
-    {'write': write, 'compare': compare, 'convergence': convergence}[cmd](rundir)
+    if cmd == 'cant':
+        run_cant(rundir, sys.argv[3])
+    else:
+        {'write': write, 'compare': compare, 'convergence': convergence}[cmd](rundir)
