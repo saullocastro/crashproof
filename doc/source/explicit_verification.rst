@@ -254,6 +254,11 @@ Solid, cohesive and line elements
       - the same cantilever, ``/TETRA4`` with ``Itetra4`` 1000 and 3
       - tip history 3.3e-5 and 1.8e-5 (OpenRadioss)
     * -
+      - the same cantilever, ``/TETRA10`` (quadratic tetrahedron in
+        OpenRadioss, Tet10M here)
+      - tip deflection 0.938 of OpenRadioss (expected: the composite
+        element is stiffer in coarse bending, as against C3D10M)
+    * -
       - mesh convergence of the static tip deflection, ``n`` = 1 to 8
       - n = 8: Tet4 0.88 (nodal pressure 0.91), Tet10M 0.988, Penta6 0.970
         of Timoshenko, monotone
