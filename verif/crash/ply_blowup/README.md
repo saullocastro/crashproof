@@ -29,3 +29,14 @@ full state of watched elements), `plot_elem.py`.
 | r_dtdam | current | dt_damaged | yes | 14,940 | 0 | 5013 | +0.44 % |
 | r_dtdel | current | set_dt_delete(ratio=0.1) | yes | 17,878 | 5 (top ply) | 4918 | +0.44 % |
 | r_doff | none | drilling = 0 | yes | 10,516 | 0 | 4846 | +0.30 % (ALLHG 2377) |
+
+## Demo with all defaults after the fix (efa0cc8), from t = 0
+- `impact_demo.py 1.6 10e-3 cpu default _ct_drill0 1` (layer contact, default dt, no dt option): no blow-up;
+  impactor v = 0 at 1.86 ms, stops free at 4.50 ms with +1363 mm/s (1857 mJ, 21 % of 9 J); balance with ALLCT
+  within +0.51 % (end +0.44 %); released 2657 / 1779 mm2; ALLDMD ply 1621, interfaces 1925 / 979 mJ; contact
+  residual -1.0 / -26.6 mJ; 61,400 increments, 6.3 h on 4 CPU cores.
+- `probe.py` to 10 ms without the stop criterion (`results/p10_default.*`): no blow-up, balance -0.12 % at 10 ms,
+  130,224 increments; ALLHG 2446 mJ.
+- The old run with `dt_damaged` and the old drilling (`impact_h1.6_cpu_ct_dtdam.*`) rebounded at +771 mm/s
+  with ALLDMD ply 1944 mJ, released 2747 / 2138 mm2; probably part of the energy the old
+  drilling created in crushed elements went into ply damage (not measured). No reference decides between the two.

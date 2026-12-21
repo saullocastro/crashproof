@@ -382,6 +382,12 @@ Constraints, walls, loads and contact
         layer contact); released 2747 / 2138 mm2 (77 / 1298 without); balance with ALLCT
         +0.25 %; without ``dt_damaged`` a PlyDamage element diverged at 2.07 ms (cause: the
         drilling penalty on the current area, fixed 2026-12, next row)
+    * -
+      - impact demonstrator with layer contact, 1.6 mm mesh, all defaults (drilling on
+        the initial geometry, no dt option; ``impact_demo.py 1.6 10e-3 cpu default
+        _ct_drill0 1``; ``verif/crash/ply_blowup/probe.py`` to 10 ms)
+      - no divergence; rebound (v = 0 at 1.86 ms, impactor free at 4.5 ms with +1363 mm/s);
+        released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %)
     * - drilling penalty on the initial geometry (``Shell4.drill_geometry =
         'initial'``, default since 2026-12), torch and compiled
       - closed drilling cycle through a geometry squashed to 2 % of its height
