@@ -493,6 +493,79 @@ Whole decks, output and control
 
 .. _explicit-verification-output:
 
+Abaqus decks read by the reader
+-------------------------------
+
+:doc:`explicit_abaqus_decks`: the same ``.inp`` run by Abaqus/Explicit 2023
+(one core, double precision) and read by
+:func:`~crashproof.explicit.from_abaqus.model_from_abaqus` into the general
+solver (CPU, double precision). Script and decks:
+``verif/crash/abaqus_reader`` (``decks.py`` writes the decks,
+``compare.py run``/``table`` runs and compares them; results in
+``runs/results.json`` and ``runs/table.md``). A number is the largest
+difference over the history divided by the largest absolute Abaqus value.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 46 30
+
+    * - Case
+      - Quantities
+      - Agreement
+    * - ``se_s4r``: one S4R, tabular J2, prescribed stretch and shear
+      - reaction forces; ALLIE, ALLWK, ALLPD
+      - 7e-3 to 4e-2; 2e-4 to 2e-3
+    * - ``se_c3d8r``: one C3D8R, Johnson-Cook with ``*RATE DEPENDENT``,
+        ENHANCED hourglass
+      - reaction forces; ALLIE, ALLWK; ALLPD
+      - 2e-4 to 3e-3; 3e-4; 7e-3
+    * - ``se_noamp``: ``*BOUNDARY`` without amplitude
+      - top displacement held, as Abaqus does
+      - equal (0)
+    * - ``impact_steel``: rigid cap (``*RIGID BODY``, instance translated
+        and turned) on a Johnson-Cook plate, general contact with friction
+      - impactor displacement, velocity; ALLIE, ALLKE; ALLPD
+      - 1.1e-2, 1.9e-2; 1.8e-2, 2.0e-2; 0.13 (5 Simpson points in Abaqus,
+        5 trapezoidal points here); with 9 points 7.5e-3, 9.8e-3; 1.1e-2,
+        9.2e-3; 4.6e-2
+    * - ``plate_hashin``: [0/90/90/0] composite plate, Hashin with energy
+        evolution, struck by a rigid cap
+      - impactor displacement, velocity; ALLIE, ALLKE; ALLDMD (end 258
+        and 263 mJ)
+      - 5.9e-2, 5.5e-2 (rebound velocity 1.8 % higher); 6.0e-2, 6.7e-2;
+        9.9e-2 (1.7 % at the end)
+    * - ``dcb_coh``: double cantilever beam, C3D8R arms, COH3D8 (QUADS, BK)
+      - tip force (peak 18.21 and 18.26 N); ALLIE, ALLDMD; deleted cohesive
+        elements
+      - 0.17 over the history (oscillations after the peak shifted in time),
+        peak 3e-3; 6e-3, 1e-2; 104 and 104
+    * - ``mode1`` (COH3D8 mode-I element of the cohesive verification)
+      - reaction force; ALLIE, ALLDMD
+      - 1.8e-2 (peak 4e-3); 5e-5, 5e-3
+    * - ``cant2_enhanced`` (C3D8R cantilever of the hexahedron verification)
+      - tip displacements; ALLIE, ALLWK
+      - 1.0e-3 to 1.8e-3; 1.0e-3
+    * - ``cant10_enhanced`` (SC8R cantilever of the thick-shell verification)
+      - load-point displacement; ALLIE, ALLWK
+      - 3.1e-4; 3.9e-4, 4.2e-4
+    * - ``ft`` (one S4R, Hashin fibre tension of the ply-damage verification)
+      - reaction force (peak 216.1 and 217.5); ALLIE, ALLWK; ALLDMD
+      - 2.0e-2; 4.6e-3, 4.5e-3; 1.1e-2
+
+The general contact of Abaqus/Explicit scales the contact thickness of the
+shells back to 0.3 times the facet diagonal on these 1 mm meshes (factor
+0.42426 in the status files); without that cap the impactor touched the
+plate 0.25 mm early and the impact histories differed by 12-35 %.
+
+The decks of the coupon solver (:func:`crashproof.build.model_from_deck`,
+``reader='input'``) give the same model through the new parser as through
+the coupon reader: nodes, connectivity, materials, orientations, prescribed
+nodes and values, groups, step time and amplitude, bulk viscosity and mass
+scaling all equal, and 20 increments of the coupon solver bit for bit equal,
+on the two single-element decks of ``tests/data`` and three full coupon
+decks (12,925 to 53,559 nodes; ``coupon_readers.py``).
+
+
 Run folders for AI agents
 -------------------------
 

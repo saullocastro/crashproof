@@ -34,7 +34,7 @@ EXTRA = {
     'x_sc8r_cant': os.path.join(F, 'tshell/abaqus/cant10_enhanced/cant10_enhanced.inp'),
     'x_hashin_ft': os.path.expanduser('~/work/runs_cp_composite_damage/abaqus/ft/ft.inp'),
 }
-CASES = ['se_s4r', 'se_c3d8r', 'se_noamp', 'plate_hashin', 'impact_steel', 'dcb_coh']
+CASES = ['se_s4r', 'se_c3d8r', 'se_noamp', 'plate_hashin', 'impact_steel', 'impact_n9', 'dcb_coh']
 EKEYS = ('ALLIE', 'ALLKE', 'ALLWK', 'ALLPD', 'ALLDMD', 'ALLHG', 'ALLCT')
 
 

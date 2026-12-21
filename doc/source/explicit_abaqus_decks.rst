@@ -183,7 +183,18 @@ instead of the kinematic contact pairs and the Abaqus penalty stiffness of
 general contact, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
 of Johnson-Cook (previous increment's plastic strain rate), shell bulk
-viscosity (none in crashproof).
+viscosity (none in crashproof), the contact thickness of shells in general
+contact (Abaqus scales it back where it is large compared with the facet, to
+20-60 % of the facet edge or diagonal lengths depending on the element; the
+reader caps quadrilateral facets at 0.3 times the shorter diagonal, the factor
+Abaqus reported on square facets, and leaves triangles alone).
 
 Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
-codes), :doc:`explicit_verification`.
+codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with
+Abaqus within 4e-2 on forces and 7e-3 on energies; the cantilevers and the
+cohesive and Hashin elements of the earlier verifications within 2e-2; the
+rigid-cap impacts within 2e-2 (steel) and 7e-2 (composite with damage) on
+the impactor and the energies, except the plastic dissipation of the steel
+plate (0.13 with 5 points, 4.6e-2 with 9: the through-thickness rule); the
+DCB within 1e-2 on the energies and 3e-3 on the peak force. The coupon decks
+give the same model through both readers, bit for bit over 20 increments.

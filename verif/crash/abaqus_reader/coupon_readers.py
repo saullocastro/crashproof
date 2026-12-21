@@ -22,7 +22,8 @@ FE = os.path.expanduser('~/2026_paper_Humberto_graph_NN/runs/fe')
 DECKS = [os.path.join(ROOT, 'tests/data/se_ccf_shear.inp'),
          os.path.join(ROOT, 'tests/data/se_ny_shear.inp'),
          os.path.join(FE, 'smokex_UNC_F/smokex_UNC_F.inp'),
-         os.path.join(FE, 'smoke_OHC_F_eta1em4/smoke_OHC_F_eta1em4.inp')]
+         os.path.join(FE, 'f_OHC_S_XC420_G12p5/f_OHC_S_XC420_G12p5.inp'),
+         os.path.join(FE, 'blind_NC_M_XC425_G40/blind_NC_M_XC425_G40.inp')]
 
 
 def same_model(path, n_inc=50):

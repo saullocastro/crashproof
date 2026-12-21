@@ -1,7 +1,7 @@
 {
  "se_ccf_shear.inp": {
-  "read_s_deck": 0.01372528076171875,
-  "read_s_input": 0.007506370544433594,
+  "read_s_deck": 0.7160861492156982,
+  "read_s_input": 0.1413431167602539,
   "nodes": [
    8,
    8
@@ -41,8 +41,8 @@
   ]
  },
  "se_ny_shear.inp": {
-  "read_s_deck": 0.0010302066802978516,
-  "read_s_input": 0.0011985301971435547,
+  "read_s_deck": 0.06893444061279297,
+  "read_s_input": 0.04136848449707031,
   "nodes": [
    8,
    8
@@ -79,6 +79,132 @@
   "run_t": [
    7.900312248098374e-06,
    7.900312248098374e-06
+  ]
+ },
+ "smokex_UNC_F.inp": {
+  "read_s_deck": 0.3427400588989258,
+  "read_s_input": 0.5500662326812744,
+  "nodes": [
+   12925,
+   12925
+  ],
+  "elements": [
+   11040,
+   11040
+  ],
+  "materials": [
+   2,
+   2
+  ],
+  "material_names": [
+   "NYLON",
+   "CCF"
+  ],
+  "equal": {
+   "nodes": true,
+   "conn": true,
+   "emat": true,
+   "orient": true,
+   "presc": true,
+   "presc_val": true,
+   "node_map": true,
+   "groups": true,
+   "T": true,
+   "T_amp": true,
+   "bulk": true,
+   "mass_scaling_dt": true,
+   "material_props": true
+  },
+  "n_inc": 20,
+  "run_max_abs_diff_u": 0.0,
+  "run_max_abs_diff_rf": 0.0,
+  "run_t": [
+   1.0851393830696052e-06,
+   1.0851393830696052e-06
+  ]
+ },
+ "f_OHC_S_XC420_G12p5.inp": {
+  "read_s_deck": 2.3942103385925293,
+  "read_s_input": 2.03475022315979,
+  "nodes": [
+   52250,
+   52250
+  ],
+  "elements": [
+   45780,
+   45780
+  ],
+  "materials": [
+   2,
+   2
+  ],
+  "material_names": [
+   "NYLON",
+   "CCF"
+  ],
+  "equal": {
+   "nodes": true,
+   "conn": true,
+   "emat": true,
+   "orient": true,
+   "presc": true,
+   "presc_val": true,
+   "node_map": true,
+   "groups": true,
+   "T": true,
+   "T_amp": true,
+   "bulk": true,
+   "mass_scaling_dt": true,
+   "material_props": true
+  },
+  "n_inc": 20,
+  "run_max_abs_diff_u": 0.0,
+  "run_max_abs_diff_rf": 0.0,
+  "run_t": [
+   8.183490234440012e-07,
+   8.183490234440012e-07
+  ]
+ },
+ "blind_NC_M_XC425_G40.inp": {
+  "read_s_deck": 1.1515052318572998,
+  "read_s_input": 1.9702603816986084,
+  "nodes": [
+   53559,
+   53559
+  ],
+  "elements": [
+   47200,
+   47200
+  ],
+  "materials": [
+   2,
+   2
+  ],
+  "material_names": [
+   "NYLON",
+   "CCF"
+  ],
+  "equal": {
+   "nodes": true,
+   "conn": true,
+   "emat": true,
+   "orient": true,
+   "presc": true,
+   "presc_val": true,
+   "node_map": true,
+   "groups": true,
+   "T": true,
+   "T_amp": true,
+   "bulk": true,
+   "mass_scaling_dt": true,
+   "material_props": true
+  },
+  "n_inc": 20,
+  "run_max_abs_diff_u": 0.0,
+  "run_max_abs_diff_rf": 0.0,
+  "run_t": [
+   1.0851393830696052e-06,
+   1.0851393830696052e-06
   ]
  }
 }

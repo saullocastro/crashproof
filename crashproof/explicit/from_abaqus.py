@@ -1251,6 +1251,9 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
             rep.approx(kw, 'orthotropic homogeneous section as one ply, %d %s points' % (npt, rule))
         else:
             material, N = m, n
+            if n > 10:
+                rep.error(kw, '%d section points: Shell4 takes at most 10' % n)
+                return None
             if integ == 'SIMPSON' and n > 1:
                 rep.approx(kw, '%d equally spaced points (Simpson positions) with the trapezoidal '
                            'weights of crashproof (exact for elastic resultants)' % n)
@@ -1608,7 +1611,36 @@ def _surface(inp, name, scope, elem_seg_k, elem_block, rep, kw, X, rigid_k=None)
     return _surface_from(segs, els, elem_seg_k, elem_block, X, name, rigid_k)
 
 
-def _surface_from(segs, els, elem_seg_k, elem_block, X, name, rigid_k=None):
+def _general_contact_thickness(segs, th, X):
+    r"""Contact thickness of shell facets in Abaqus/Explicit general contact
+
+    Notes
+    -----
+    General contact scales the contact thickness back where it is large compared with the
+    facet, to a fraction of the facet edge or diagonal lengths that the Abaqus manual gives as
+    20 % to 60 % depending on the element geometry (*Surface properties for general contact*);
+    the element thickness is not changed. The verification deck ``impact_steel`` (1 mm square
+    S4R facets, thickness 1) reports a scaling factor 0.42426 = 0.3 sqrt(2) in the status
+    file, i.e. 0.3 times the diagonal, and the first contact time then matches. The rule used
+    here caps the thickness of a quadrilateral facet at 0.3 times its shorter diagonal;
+    triangles are not capped (rule unknown). Returns the capped thicknesses and the smallest
+    scale factor applied (1 if none).
+    """
+    th = th.copy()
+    q = (th > 0) & (segs[:, 2] != segs[:, 3])
+    if not q.any():
+        return th, 1.
+    xs = X[segs[q]]
+    dmin = np.minimum(np.linalg.norm(xs[:, 2] - xs[:, 0], axis=1),
+                      np.linalg.norm(xs[:, 3] - xs[:, 1], axis=1))
+    cap = 0.3 * dmin
+    tq = th[q]
+    fac = np.where(tq > cap, cap / tq, 1.)
+    th[q] = tq * fac
+    return th, float(fac.min())
+
+
+def _surface_from(segs, els, elem_seg_k, elem_block, X, name, rigid_k=None, gc_scale=None):
     from crashproof.explicit.contact import Surface
     th = np.zeros(len(segs))
     ks = np.zeros(len(segs))
@@ -1626,6 +1658,9 @@ def _surface_from(segs, els, elem_seg_k, elem_block, X, name, rigid_k=None):
             ks[i] = k
     if (ks < 0).any():
         ks[ks < 0] = rigid_k if rigid_k else (ks[ks > 0].max() if (ks > 0).any() else 0.)
+    if gc_scale is not None:
+        th, fmin = _general_contact_thickness(np.asarray(segs), th, X)
+        gc_scale.append(fmin)
     return Surface(segs, thick=th, kseg=ks, name=name,
                    elements=_segment_elements(els, elem_block))
 
@@ -1843,8 +1878,13 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                 rep.error(kw, 'no faces in %s' % nm)
                 surfs = None
                 break
+            gcs = []
             surfs.append(_surface_from(segs, els, elem_seg_k, elem_block, X,
-                                       'all exterior' if nm == '*ALL' else nm))
+                                       'all exterior' if nm == '*ALL' else nm, gc_scale=gcs))
+            if gcs[0] < 1.:
+                rep.approx(kw, 'contact thickness of the shell facets of %s scaled back as Abaqus '
+                           'does, to 0.3 times the shorter facet diagonal (smallest factor %.5g)'
+                           % (nm, gcs[0]))
         if surfs is None:
             continue
         ct = Type25(surfs[0], surfs[1], fric=fric)

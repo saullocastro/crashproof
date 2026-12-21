@@ -20,6 +20,8 @@ Cases
 - ``impact_steel``: Johnson-Cook steel plate 50 x 50 x 1 mm (S4R), clamped, rigid cap at
   10 m/s; the cap part points up and its instance is translated and then turned by 180 degrees
   about an axis through its centre (checks the order of the instance transformations).
+- ``impact_n9``: ``impact_steel`` with 9 section points instead of 5 (the through-thickness
+  rule: Simpson weights in Abaqus, trapezoidal in crashproof).
 - ``dcb_coh``: double cantilever beam, C3D8R arms 60 x 4 x 1.5 mm (2 elements through each
   arm), zero-thickness COH3D8 layer from x = 20 to 60 mm (QUADS, BK), opened by tip
   displacements (smooth step), ``*FIXED MASS SCALING``.
@@ -139,7 +141,7 @@ def cap(R, n, a=0.7, up=False):
     return V, Q
 
 
-def impact(case):
+def impact(case, npt=5):
     hashin = case == 'plate_hashin'
     L = 40. if hashin else 50.
     h = 1.
@@ -170,7 +172,7 @@ def impact(case):
         s += ['*Shell Section, elset=ALL, composite, controls=SC']
         s += ['%g, 3, CFRP, %g, P%d' % (t / 4, a, k + 1) for k, a in enumerate([0., 90., 90., 0.])]
     else:
-        s += ['*Shell Section, elset=ALL, material=STEELJC', '%g, 5' % t]
+        s += ['*Shell Section, elset=ALL, material=STEELJC', '%g, %d' % (t, npt)]
     s += ['*End Part']
     V, C = cap(R, 8, up=not hashin)
     s += ['*Part, name=IMP', '*Node'] + ['%d, %.9g, %.9g, %.9g' % (i + 1, *x)
@@ -282,7 +284,8 @@ def dcb_coh():
 
 CASES = {'se_s4r': se_s4r, 'se_c3d8r': se_c3d8r, 'se_noamp': se_noamp,
          'plate_hashin': lambda: impact('plate_hashin'),
-         'impact_steel': lambda: impact('impact_steel'), 'dcb_coh': dcb_coh}
+         'impact_steel': lambda: impact('impact_steel'),
+         'impact_n9': lambda: impact('impact_n9', npt=9), 'dcb_coh': dcb_coh}
 
 EXTRACT = r'''# abaqus python extract.py <job>.odb : history outputs -> <job>_hist.csv, deleted elements
 import sys, os
