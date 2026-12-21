@@ -40,3 +40,9 @@ full state of watched elements), `plot_elem.py`.
 - The old run with `dt_damaged` and the old drilling (`impact_h1.6_cpu_ct_dtdam.*`) rebounded at +771 mm/s
   with ALLDMD ply 1944 mJ, released 2747 / 2138 mm2; probably part of the energy the old
   drilling created in crushed elements went into ply damage (not measured). No reference decides between the two.
+
+## Hourglass energy (2026-12, `verif/crash/hourglass`)
+The ALLHG of these runs (21 % of ALLIE at 2.6 ms, 34 % at 10 ms) is the viscous rotational hourglass of the
+1-point outer plies (no bending stiffness), plus, at h 1.6, the elastic membrane hourglass of crushed top-ply
+elements. With two Gauss points per ply (`impact_demo.py ... npt=2,2,2 rule=gauss`) ALLHG/ALLIE is 2.1 % and
+the impactor rebounds at +2210 mm/s (results/impact_h1.6_cpu_g222.* in `../cohesive_contact`).

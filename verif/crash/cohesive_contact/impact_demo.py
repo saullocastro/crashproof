@@ -21,7 +21,10 @@ on released pairs only: without it released layers can pass through each other a
 top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
 The contact built here is the one that ``CohesiveContact(layer_contact='auto')``, the default
 since 2026-12, builds by itself; ``contact`` 0 switches it off (``layer_contact=False``).
-The balance must include the contact energy ALLCT (column ``ALLCT``). Before the release
+The balance must include the contact energy ALLCT (column ``ALLCT``). The default
+sections (``npt`` 1, 2, 1) are those of the committed results; the 1-point outer plies have no
+bending stiffness and put 21-34 % of ALLIE into hourglass energy. For stacked-shell crash decks use
+two Gauss points per ply (``npt=2,2,2 rule=gauss``: ALLHG/ALLIE 2.1 %; ``verif/crash/hourglass``). Before the release
 offset of the coupled Type7 (2026-12) the contact created energy at each release inside its
 gap (h = 1.6 mm: 495 mJ by 1.6 ms, the +4 to +5 % balance reported without ALLCT; diagnosis
 in ``verif/crash/layer_contact``).

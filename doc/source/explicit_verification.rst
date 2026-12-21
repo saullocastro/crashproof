@@ -405,6 +405,18 @@ Constraints, walls, loads and contact
         1315, d_mc = 1, flattened to 0.003 mm2: drilling energy -60 mJ with ``'current'``);
         strips unchanged to 1e-6, laminate force to fibre-failure onset unchanged (2047 N at
         0.100 mm, Abaqus 2042), peak 2158 -> 2176 N (Abaqus 2256), ALLDMD +0.09 %
+    * - hourglass energy of stacked shells (``verif/crash/hourglass``): split of ALLHG per
+        ply, mode and damage state in the impact demonstrator, h = 1.6, 2, 2.667 mm to
+        2.6 ms; points per ply, hourglass coefficients, ShellQEPH; warning for sections
+        without bending stiffness; deleted element keeps its ALLHG
+        (``test_bending_free_section_warns``, ``test_hourglass_energy_kept_after_deletion``)
+      - 1-point outer plies: ALLHG/ALLIE 21 / 12 / 15 % (h 1.6 / 2 / 2.667), 63-76 % of it
+        the viscous rotational hourglass of the outer plies; 2-3 points per ply: 3.1-3.9 %
+        (h 2.667); hm, hf: 12-16 %; hr 0.001: 7 %; damaged-stiffness hourglass (rejected):
+        32 %. Demo h 1.6 with Gauss 2,2,2 plies (``impact_demo.py 1.6 10e-3 cpu default
+        _g222 1 npt=2,2,2 rule=gauss``): ALLHG/ALLIE 2.1 % (1-point outer plies 31 % at
+        the stop), balance +0.09 %, impactor free at 3.5 ms with +2210 mm/s (+1363),
+        released 2734 / 1065 mm2 (2657 / 1779), ply ALLDMD 914 mJ (1621), 4.3 h (6.3 h)
     * - planar rigid wall
       - wall deck
       - 7 digits (OpenRadioss)
