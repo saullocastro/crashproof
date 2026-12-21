@@ -313,6 +313,16 @@ class CohesiveContact:
         time step (Notes, *Time step*). Default ``True``.
     name : str, optional
         Label used in messages.
+    layer_contact : {'auto', False}, optional
+        ``'auto'`` (default): when the model is built (:class:`~crashproof.explicit.model.CrashModel`)
+        and ``contacts`` is empty, both surfaces are shells (all their nodes have rotational
+        degrees of freedom) and ``t_main`` and ``t_sec`` are given, add a frictionless
+        :class:`~crashproof.explicit.contact.Type7` between the layers, coupled to this
+        interface, so that released layers cannot pass through each other (Notes, *Layer
+        contact*); :attr:`auto_contact`. ``False``: none.
+    layer_modulus : float, optional
+        Modulus `E_c` of the stiffness ``kseg = E_c t_main`` of that contact. Default: the
+        smallest transverse modulus of the main layer (``E2`` of its plies, else ``E``).
 
     Attributes
     ----------
@@ -529,6 +539,19 @@ class CohesiveContact:
     impact energy) by 1.6 ms at h = 2 mm, more on finer meshes; it appeared as a positive
     energy balance when ``ALLCT`` (then negative) was left out.
 
+    *Layer contact* (``layer_contact = 'auto'``). After a pair is released nothing but a
+    contact keeps the layers apart. With shells on both sides the model gets a frictionless
+    TYPE7: secondary nodes those of ``secondary``, main surface ``main`` with thickness
+    ``t_main`` and stiffness `E_c t_{main}`, constant gap `(t_{main} + t_{sec})/2` (``igap =
+    1000``), no damping, coupled to this interface (it skips the bonded pairs and starts each
+    released pair at its penetration, the release offset of
+    :class:`~crashproof.explicit.contact.Type7`). It is built once, by
+    :class:`~crashproof.explicit.model.CrashModel`, and appended to ``model.contacts`` (torch,
+    not converted by a ``fuse_model`` call made before). Abaqus/Explicit does the same for
+    surface-based cohesive behaviour: the surfaces stay in contact after full damage. Impact
+    demonstrator with layer contact (``verif/crash/cohesive_contact/impact_demo.py``): the
+    automatic contact equals the one built by hand there.
+
     References
     ----------
     P. P. Camanho, C. G. Davila and M. F. de Moura (2003). Numerical simulation of mixed-mode
@@ -545,7 +568,7 @@ class CohesiveContact:
 
     def __init__(self, secondary, main, law, dsearch=0., t_main=0., t_sec=0., ignore=False,
                  contacts=(), frame_terms=True, offset='auto', combine_dt=True,
-                 name='cohesive contact'):
+                 name='cohesive contact', layer_contact='auto', layer_modulus=None):
         self.secondary = np.asarray(secondary, np.int64).reshape(-1, 4)
         self.main = np.asarray(main, np.int64).reshape(-1, 4)
         self.material = law
@@ -558,8 +581,38 @@ class CohesiveContact:
         self.offset_requested = self.offset = offset
         self.combine_dt = bool(combine_dt)
         self.name = name
+        if layer_contact not in ('auto', False):
+            raise ValueError("layer_contact must be 'auto' or False")
+        self.layer_contact = layer_contact
+        self.layer_modulus = None if layer_modulus is None else float(layer_modulus)
+        self.auto_contact = None
 
     # -----------------------------------------------------------------------------------------
+    def layer_contacts(self, model):
+        r"""Contacts that the model should hold for this interface: the automatic layer contact
+        (see ``layer_contact`` and the Notes, *Layer contact*), created on the first call;
+        ``[]`` when it does not apply"""
+        if self.auto_contact is not None:
+            return [self.auto_contact]
+        if self.layer_contact is False or self.contacts or not (self.t_main > 0 and self.t_sec > 0):
+            return []
+        rot = getattr(model, 'rot', None)
+        if rot is None:
+            return []
+        rot = np.asarray(rot, bool)
+        ns, nm = np.unique(self.secondary), np.unique(self.main)
+        if not (rot[ns].all() and rot[nm].all()):
+            return []
+        E = self.layer_modulus if self.layer_modulus is not None else _transverse_modulus(model, self.main)
+        if E is None:
+            return []
+        from crashproof.explicit.contact import Surface, Type7
+        c = Type7(ns, Surface(self.main, thick=self.t_main, kseg=E * self.t_main), igap=1000,
+                  gap_min=0.5 * (self.t_main + self.t_sec), vis_s=0., name='%s: layer contact' % self.name)
+        self.contacts.append(c)
+        self.auto_contact = c
+        return [c]
+
     def setup(self, solver):
         r"""Project the secondary nodes, compute the tributary areas, create the state"""
         dev, dt_ = solver.dev, solver.dtype
@@ -968,3 +1021,20 @@ class CohesiveContact:
                     n_released=int(rel.sum()), area_damaged=float((A * dmg).sum()),
                     area_released=float((A * rel).sum()), eint=float(self.eint.sum()),
                     ese=float(self.ese.sum()), edis=float(self.edis.sum()))
+
+
+def _transverse_modulus(model, main):
+    r"""Smallest transverse modulus (``E2`` of the plies, else ``E``) of the material of the shell
+    block whose connectivity holds the segments ``main``; ``None`` if no such block"""
+    rows = set(map(tuple, np.asarray(main).reshape(-1, 4).tolist()))
+    for b in getattr(model, 'blocks', []):
+        conn = getattr(b, 'conn', None)
+        if conn is None or getattr(b, 'material', None) is None or np.ndim(conn) != 2 or np.shape(conn)[1] != 4:
+            continue
+        if rows <= set(map(tuple, np.asarray(conn).tolist())):
+            m = b.material
+            mats = [g[0] for g in m._groups] if hasattr(m, '_groups') else [m]
+            vals = [float(getattr(x, 'E2', getattr(x, 'E', 0.))) for x in mats]
+            vals = [v for v in vals if v > 0]
+            return min(vals) if vals else None
+    return None

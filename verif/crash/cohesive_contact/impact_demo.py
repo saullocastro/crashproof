@@ -18,6 +18,8 @@ switches on the time step of the plies on their damaged moduli; ``contact`` 1 ad
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
 on released pairs only: without it released layers can pass through each other and, once the
 top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
+The contact built here is the one that ``CohesiveContact(layer_contact='auto')``, the default
+since 2026-12, builds by itself; ``contact`` 0 switches it off (``layer_contact=False``).
 The balance must include the contact energy ALLCT (column ``ALLCT``). Before the release
 offset of the coupled Type7 (2026-12) the contact created energy at each release inside its
 gap (h = 1.6 mm: 495 mJ by 1.6 ms, the +4 to +5 % balance reported without ALLCT; diagnosis
@@ -83,7 +85,8 @@ def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False):
                  igap=1000, gap_min=0.5 * (t[k] + t[k + 1]), vis_s=0.) for k in range(2)] \
         if contact else [None, None]
     itfs = [CohesiveContact(layers[k + 1], layers[k], law, t_main=t[k], t_sec=t[k + 1],
-                            name='interface %d' % k, contacts=[cts[k]] if contact else [], **kw)
+                            name='interface %d' % k, contacts=[cts[k]] if contact else [],
+                            layer_contact='auto' if contact else False, **kw)
             for k in range(2)]
     blocks += itfs
     # wall node: impactor centre, just above the top layer

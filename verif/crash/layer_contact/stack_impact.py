@@ -19,7 +19,8 @@ def impact(contact, offset, projection, n=8, L=16., V=10., law=None):
     law = law or BilinearTractionSeparation(EN=1e3, ES=1e3, TN=0.01, TS=0.015, GIC=0.05e-3, GIIC=0.1e-3, mixed='bk', eta=2.)
     ct = Type7(np.arange(npl, 2 * npl), Surface(conn, thick=T, kseg=35.), igap=1000, gap_min=T, vis_s=0., projection=projection)
     ct.release_offset = offset
-    cc = CohesiveContact(conn + npl, conn, law, t_main=T, t_sec=T, contacts=[ct] if contact else [])
+    cc = CohesiveContact(conn + npl, conn, law, t_main=T, t_sec=T, contacts=[ct] if contact else [],
+                         layer_contact='auto' if contact else False)
     edge = np.where((P[:, 0] < 1e-9) | (P[:, 0] > L - 1e-9) | (P[:, 1] < 1e-9) | (P[:, 1] > L - 1e-9))[0]
     wall = RigidWallSphere(6., M=X[wn], nodes=np.arange(npl, 2*npl), node=wn, mass=2e-3, v0=(0., 0., -V))
     rot = np.ones(len(X), bool); rot[wn] = False

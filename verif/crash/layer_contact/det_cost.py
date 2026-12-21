@@ -66,7 +66,7 @@ def make(case, a):
     from crashproof.explicit.cohesive import BilinearTractionSeparation
     from crashproof.explicit.cohesive_contact import CohesiveContact
     law = BilinearTractionSeparation(EN=1e3, ES=4e2, TN=0.03, TS=0.04, GIC=0.5e-3, GIIC=1e-3, eta=2.)
-    cc = CohesiveContact(conn + npl, conn, law, t_main=1., t_sec=1.)
+    cc = CohesiveContact(conn + npl, conn, law, t_main=1., t_sec=1., layer_contact=False)
     v0[npl + centre, 2] = 20.
     return CrashSolver(CrashModel(X, rot=np.ones(len(X), bool), blocks=blocks + [cc],
                                   prescribed=pres, v0=v0, T=1e3), device=a.device)

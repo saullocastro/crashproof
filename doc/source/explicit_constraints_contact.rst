@@ -257,6 +257,22 @@ demonstrator, 1.6 mm mesh: 495 mJ, 5.5 % of the impact energy, by 1.6 ms).
 While every pair is bonded the coupled contact changes nothing (bitwise).
 Energy balances of such models must include ``ALLCT``.
 
+**Automatic layer contact** (``layer_contact='auto'``, the default since
+2026-12; ``layer_contact=False`` switches it off). When the model is built,
+an interface between two shell layers (all nodes with rotational degrees of
+freedom) with ``t_main`` and ``t_sec`` given and no ``contacts=`` gets this
+coupled TYPE7 by itself: secondary nodes of ``secondary`` on the segments of
+``main``, constant gap `(t_{main} + t_{sec})/2`, stiffness `E_c t_{main}`
+with `E_c` the smallest transverse modulus of the main layer (``E2`` of its
+plies, ``layer_modulus=`` to set it), no damping. It is in
+``model.contacts`` and ``interface.auto_contact``. Without it released
+layers pass through each other and an impactor that touches the top layer
+only is no longer stopped once that layer gives way. Abaqus keeps contact
+between cohesive surfaces after full damage in the same way. Impact
+demonstrator with layer contact and all defaults: rebound, balance within
+0.5 % (:doc:`explicit_verification`). Interfaces between solids, or without
+the thicknesses, get no automatic contact.
+
 **Not done.** Large sliding of bonded pairs (the projection is fixed), rate
 effects, the OpenRadioss rupture
 formulations of ``/INTER/TYPE2`` (``Spotflag`` 20-22, whose softening laws

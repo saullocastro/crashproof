@@ -85,7 +85,8 @@ def build(case, kind, dx=1.0, T=10.):
             contacts.append(ct)
         kw = dict(offset=kind.split('_', 1)[1]) if '_' in kind else {}   # e.g. cc_filtered
         itf = CohesiveContact(up[bonded], low[bonded], law(), t_main=h, t_sec=h,
-                              contacts=[ct] if ct is not None else [], **kw)
+                              contacts=[ct] if ct is not None else [],
+                              layer_contact='auto' if ct is not None else False, **kw)
     else:
         itf = Cohesive8(np.hstack([low[bonded], up[bonded]]), law(), rho=0.)
         if need_ct:

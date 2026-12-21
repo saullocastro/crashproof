@@ -105,7 +105,9 @@ class CrashModel:
     rigid : list
         Rigid bodies (:mod:`crashproof.explicit.rigid`).
     contacts : list
-        Contact interfaces (:mod:`crashproof.explicit.contact`).
+        Contact interfaces (:mod:`crashproof.explicit.contact`). Blocks with a
+        ``layer_contacts(model)`` method add theirs here on construction (the automatic layer
+        contact of :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`).
     monitors : list
         Objects with ``after_step(solver)`` called at the end of every increment (sensors, stop
         criteria, output: :mod:`crashproof.explicit.sensors`); a monitor with ``stop`` true ends
@@ -156,6 +158,16 @@ class CrashModel:
     dt_min_target: float = 0.
     dt_nodal: str = None
     node_groups: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.contacts = list(self.contacts)
+        # contacts that blocks ask for (e.g. the automatic layer contact of a CohesiveContact)
+        for b in self.blocks:
+            f = getattr(b, 'layer_contacts', None)
+            if f is not None:
+                for c in f(self):
+                    if not any(c is x for x in self.contacts):
+                        self.contacts.append(c)
 
     @property
     def nn(self):

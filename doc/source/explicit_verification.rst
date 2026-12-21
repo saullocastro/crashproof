@@ -388,6 +388,11 @@ Constraints, walls, loads and contact
         _ct_drill0 1``; ``verif/crash/ply_blowup/probe.py`` to 10 ms)
       - no divergence; rebound (v = 0 at 1.86 ms, impactor free at 4.5 ms with +1363 mm/s);
         released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %)
+    * - automatic layer contact (``CohesiveContact(layer_contact='auto')``, default)
+      - stacked shell plates, release in shear under compression
+        (``tests/test_layer_contact.py``); switches (off, contacts given, no
+        thicknesses, solids)
+      - bitwise equal to the TYPE7 built by hand; no contact when it does not apply
     * - drilling penalty on the initial geometry (``Shell4.drill_geometry =
         'initial'``, default since 2026-12), torch and compiled
       - closed drilling cycle through a geometry squashed to 2 % of its height

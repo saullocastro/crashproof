@@ -90,7 +90,7 @@ def _run_cohesive(device, on, n=200, offset='auto'):
     X = np.vstack([P, P + [0, 0, 0.2]])
     mat = ElasticPlaneStress(70., 0.3, 0.1)
     law = BilinearTractionSeparation(EN=100., ES=40., TN=0.03, TS=0.04, GIC=0.5e-3, GIIC=1e-3, eta=2.)
-    cc = CohesiveContact(conn + npl, conn, law, t_main=0.2, t_sec=0.2, offset=offset)
+    cc = CohesiveContact(conn + npl, conn, law, t_main=0.2, t_sec=0.2, offset=offset, layer_contact=False)
     edge = np.where(P[:, 0] > 2.9)[0] + npl
     v = np.array([2e-3, 0., 5e-3])
     model = CrashModel(X, rot=np.ones(len(X), bool),
