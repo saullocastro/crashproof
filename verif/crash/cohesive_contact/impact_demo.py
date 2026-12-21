@@ -13,7 +13,9 @@ centre with 3 m/s (9 J). Units N, mm, s, tonne.
 Reports: delaminated (released) and damaged areas of each interface, dissipated energies (ply
 damage and interface damage, the ALLDMD split), energy balance, impactor force and
 displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact] [dtdam] [npt=a,b,c]
-[rule=gauss]`` (``npt`` the points of the plies of the three layers, default ``1,2,1``; results tagged with
+[rule=midpoint] [sections=onepoint]`` (``npt`` the points of the plies of the three layers and ``rule``
+their rule, default two Gauss points per ply, ``2,2,2`` and ``gauss``; ``sections=onepoint`` gives back
+the sections before 2026-12-21, ``npt=1,2,1 rule=midpoint``; results tagged with
 the offset if given, ``default`` for the default, and the suffix; ``dtdam`` after ``contact``
 switches on the time step of the plies on their damaged moduli; ``contact`` 1 adds a
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
@@ -21,10 +23,12 @@ on released pairs only: without it released layers can pass through each other a
 top layer gives way, the impactor, which touches the top layer only, is no longer stopped).
 The contact built here is the one that ``CohesiveContact(layer_contact='auto')``, the default
 since 2026-12, builds by itself; ``contact`` 0 switches it off (``layer_contact=False``).
-The balance must include the contact energy ALLCT (column ``ALLCT``). The default
-sections (``npt`` 1, 2, 1) are those of the committed results; the 1-point outer plies have no
-bending stiffness and put 21-34 % of ALLIE into hourglass energy. For stacked-shell crash decks use
-two Gauss points per ply (``npt=2,2,2 rule=gauss``: ALLHG/ALLIE 2.1 %; ``verif/crash/hourglass``). Before the release
+The balance must include the contact energy ALLCT (column ``ALLCT``). Default sections (since
+2026-12-21): two Gauss points per ply, the stacked-shell crash recipe (ALLHG/ALLIE 2.1 % at h 1.6).
+The former sections (:data:`ONEPOINT`, 1-point outer plies, used by the results before that date and
+by the probes of ``verif/crash/ply_blowup``, ``layer_contact`` and ``shear_diag.py``) have no bending
+stiffness in the outer plies and put 21-34 % of ALLIE into hourglass energy
+(``verif/crash/hourglass``). Before the release
 offset of the coupled Type7 (2026-12) the contact created energy at each release inside its
 gap (h = 1.6 mm: 495 mJ by 1.6 ms, the +4 to +5 % balance reported without ALLCT; diagnosis
 in ``verif/crash/layer_contact``).
@@ -49,6 +53,10 @@ from crashproof.explicit.rwall_shapes import RigidWallSphere  # noqa: E402
 from crashproof.explicit.shell4 import Shell4  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
+#: sections of the three layers (points per ply, rule): default, two Gauss points per ply
+GAUSS2 = dict(npt=(2, 2, 2), rule='gauss')
+#: former sections (before 2026-12-21): 1-point outer plies, two midpoint points in the middle layer
+ONEPOINT = dict(npt=(1, 2, 1), rule='midpoint')
 MAT = dict(E1=135000., E2=9000., nu12=0.3, G12=5000., G13=5000., G23=3500., rho=1.6e-9,
            XT=2200., XC=1200., YT=60., YC=150., SL=80., ST=75., Gc=(12., 10., 0.6, 1.2))
 #: interface: K = 1e5 N/mm^3 (about 50 E3 / t of the sublaminate), strengths 20/40 MPa
@@ -63,11 +71,12 @@ def ply_material():
                      G13=m['G13'], G23=m['G23'])
 
 
-def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False, npt=(1, 2, 1),
-          shell=None, shell_kw=None, rule='midpoint'):
+def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False, npt=(2, 2, 2),
+          shell=None, shell_kw=None, rule='gauss'):
     r"""Model of the demonstrator; ``npt`` points per ply of the three layers, ``shell`` the shell
     class (default :class:`Shell4`), ``shell_kw`` its extra options (hourglass coefficients) and
-    ``rule`` the rule of the points of the plies (:class:`LayeredSection`)"""
+    ``rule`` the rule of the points of the plies (:class:`LayeredSection`); default
+    :data:`GAUSS2`, ``**ONEPOINT`` for the former sections"""
     n = int(round(LW / hx))
     xs = np.linspace(-LW / 2, LW / 2, n + 1)
     P = np.array([[x, y, 0.] for y in xs for x in xs])
@@ -118,7 +127,7 @@ def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False, npt=(1, 
 
 
 def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False, dt_damaged=False,
-        npt=(1, 2, 1), rule='midpoint'):
+        npt=(2, 2, 2), rule='gauss'):
     torch.set_default_dtype(torch.float64)
     m, itfs, wall, wn, npl = build(hx, T, offset, contact, dt_damaged, npt=npt, rule=rule)
     sfx = ('' if offset is None else '_' + offset) + extra
@@ -186,8 +195,12 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
 
 if __name__ == '__main__':
     # options key=value anywhere after the script name: npt=3,2,3 (points per ply of the three
-    # layers, default 1,2,1) and rule=gauss (default midpoint)
+    # layers, default 2,2,2), rule=midpoint (default gauss), sections=onepoint (former 1,2,1 midpoint)
     kv = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x)
+    sec = dict(ONEPOINT if kv.get('sections') == 'onepoint' else GAUSS2)
+    if 'npt' in kv:
+        sec['npt'] = tuple(int(x) for x in kv['npt'].split(','))
+    sec['rule'] = kv.get('rule', sec['rule'])
     sys.argv = [x for x in sys.argv if '=' not in x]
     hx = float(sys.argv[1]) if len(sys.argv) > 1 else 1.6
     T = float(sys.argv[2]) if len(sys.argv) > 2 else 3e-3
@@ -196,4 +209,4 @@ if __name__ == '__main__':
     run(hx, T, dev, offset=off, extra=sys.argv[5] if len(sys.argv) > 5 else '',
         contact=len(sys.argv) > 6 and sys.argv[6] == '1',
         dt_damaged=len(sys.argv) > 7 and sys.argv[7] == 'dtdam',
-        npt=tuple(int(x) for x in kv.get('npt', '1,2,1').split(',')), rule=kv.get('rule', 'midpoint'))
+        **sec)

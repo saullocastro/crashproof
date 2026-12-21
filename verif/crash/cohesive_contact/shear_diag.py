@@ -72,7 +72,7 @@ def main(offset='normals', hx=1.6, T=4e-4):
         k.setdefault('offset', offset)
         orig(self, *a, **k)
     CohesiveContact.__init__ = init
-    m, itfs, wall, wn, npl = impact_demo.build(hx, T)
+    m, itfs, wall, wn, npl = impact_demo.build(hx, T, **impact_demo.ONEPOINT)
     CohesiveContact.__init__ = orig
     shells = m.blocks[:3]
     s = CrashSolver(m)

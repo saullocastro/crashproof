@@ -1,9 +1,10 @@
 # Hourglass energy of the stacked-shell impact demonstrator (2026-12)
 
 Model: `verif/crash/cohesive_contact/impact_demo.py` ([0/90]s as three Shell4 layers 0 | 90 90 | 0 of
-PlyDamage plies, two cohesive interfaces with automatic layer contact, 9 J impactor). With the demo's
+PlyDamage plies, two cohesive interfaces with automatic layer contact, 9 J impactor). With the demo's former
 sections (`npt` 1, 2, 1: the 1 mm outer plies have ONE point through the thickness) ALLHG/ALLIE was
-21 % at 2.6 ms and 34 % at 10 ms (h 1.6, `../ply_blowup/results/p10_default.*`).
+21 % at 2.6 ms and 34 % at 10 ms (h 1.6, `../ply_blowup/results/p10_default.*`). Since 2026-12-21 the demo uses two Gauss points per ply
+by default (`sections=onepoint` for the former ones).
 
 Tools: `hg_probe.py` (demo + crash recipe `set_dt_delete(ratio=0.1)`; splits the hourglass work of each
 ply per element into membrane / out-of-plane elastic and viscous and the viscous rotational part, and into
@@ -31,7 +32,7 @@ Results: `results/*.json` (one per run, 2.6 ms), `results/hg_study.png`.
 
 ## Candidate causes, one at a time (h 2.667 unless noted; v = impactor velocity at 2.6 ms)
 | run | ALLHG/ALLIE | ALLHG | rot. visc. outer plies | F_peak (N) | v (mm/s) | released (mm2) | ply ALLDMD 0/90/0 (mJ) | balance |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | h 1.6, npt 1,2,1 (demo) | 21.4 % | 1529 | 959 | 5839 | +1139 | 2642 / 1672 | 63 / 237 / 1314 | +0.45 % |
 | h 2, npt 1,2,1 | 12.2 % | 712 | 539 | 5906 | +1743 | 2404 / 596 | 72 / 295 / 182 | +0.27 % |
 | npt 1,2,1 (demo) | 14.8 % | 893 | 611 | 5763 | +1644 | 2517 / 519 | 74 / 329 / 172 | +0.02 % |
@@ -62,11 +63,14 @@ Give every shell layer at least two points through the thickness; preferred: two
 cheapest choice), with the rest of the crash recipe unchanged (defaults + `set_dt_delete(ratio=0.1)`).
 Shell4 warns at setup for a section without bending stiffness. Keep the undamaged hourglass stiffness.
 
-10 ms demo, h 1.6, Gauss 2,2,2 (`impact_demo.py 1.6 10e-3 cpu default _g222 1 npt=2,2,2 rule=gauss`,
-like the D191 run otherwise: layer contact, no dt option; `../cohesive_contact/results/impact_h1.6_cpu_g222.*`):
+10 ms demo, h 1.6, Gauss 2,2,2, the demo's default sections since 2026-12-21 (`impact_demo.py 1.6 10e-3 cpu
+default _ct_gauss2 1`, like the D191 run otherwise: layer contact, no dt option;
+`../cohesive_contact/results/impact_h1.6_cpu_ct_gauss2.*`); D191 run: `sections=onepoint`, results
+`impact_h1.6_cpu_ct_onepoint.*` (named `_ct_drill0` before); midpoint 3,2,3: `npt=3,2,3 rule=midpoint`,
+`impact_h1.6_cpu_npt323.*`. `hg_probe.py` keeps the 1-point sections as its default (`--npt 1,2,1`, midpoint):
 
-| | npt 1,2,1 (D191, `_ct_drill0`) | Gauss 2,2,2 | midpoint 3,2,3 |
-|---|---|---|
+| | npt 1,2,1 (D191, `_ct_onepoint`) | Gauss 2,2,2 (default) | midpoint 3,2,3 |
+|---|---|---|---|
 | ALLHG / ALLIE at the stop | 2141 / 6957 mJ = 31 % (p10 run at 4.5 ms; 34 % at 10 ms) | 86 / 4087 mJ = 2.1 % | 38 / 3545 mJ = 1.1 % |
 | balance (with ALLCT) | within +0.51 % | +0.09 % | +0.07 % |
 | impactor v = 0 / free | 1.86 / 4.50 ms | 1.70 / 3.54 ms | 1.75 / 3.59 ms |

@@ -383,11 +383,13 @@ Constraints, walls, loads and contact
         +0.25 %; without ``dt_damaged`` a PlyDamage element diverged at 2.07 ms (cause: the
         drilling penalty on the current area, fixed 2026-12, next row)
     * -
-      - impact demonstrator with layer contact, 1.6 mm mesh, all defaults (drilling on
-        the initial geometry, no dt option; ``impact_demo.py 1.6 10e-3 cpu default
-        _ct_drill0 1``; ``verif/crash/ply_blowup/probe.py`` to 10 ms)
+      - impact demonstrator with layer contact, 1.6 mm mesh, all solver defaults (drilling on
+        the initial geometry, no dt option) and the former sections, 1-point outer plies
+        (``impact_demo.py 1.6 10e-3 cpu default _ct_onepoint 1 sections=onepoint``, results
+        ``impact_h1.6_cpu_ct_onepoint.*``; ``verif/crash/ply_blowup/probe.py`` to 10 ms)
       - no divergence; rebound (v = 0 at 1.86 ms, impactor free at 4.5 ms with +1363 mm/s);
-        released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %)
+        released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %);
+        ALLHG/ALLIE 31 % at 4.5 ms (34 % at 10 ms), see the hourglass row
     * - automatic layer contact (``CohesiveContact(layer_contact='auto')``, default)
       - stacked shell plates, release in shear under compression
         (``tests/test_layer_contact.py``); switches (off, contacts given, no
@@ -413,8 +415,9 @@ Constraints, walls, loads and contact
       - 1-point outer plies: ALLHG/ALLIE 21 / 12 / 15 % (h 1.6 / 2 / 2.667), 63-76 % of it
         the viscous rotational hourglass of the outer plies; 2-3 points per ply: 3.1-3.9 %
         (h 2.667); hm, hf: 12-16 %; hr 0.001: 7 %; damaged-stiffness hourglass (rejected):
-        32 %. Demo h 1.6 with Gauss 2,2,2 plies (``impact_demo.py 1.6 10e-3 cpu default
-        _g222 1 npt=2,2,2 rule=gauss``): ALLHG/ALLIE 2.1 % (1-point outer plies 31 % at
+        32 %. Demo h 1.6 with its default sections since 2026-12-21, two Gauss points per
+        ply (``impact_demo.py 1.6 10e-3 cpu default _ct_gauss2 1``, results
+        ``impact_h1.6_cpu_ct_gauss2.*``): ALLHG/ALLIE 2.1 % (1-point outer plies 31 % at
         the stop), balance +0.09 %, impactor free at 3.5 ms with +2210 mm/s (+1363),
         released 2734 / 1065 mm2 (2657 / 1779), ply ALLDMD 914 mJ (1621), 4.3 h (6.3 h)
     * - planar rigid wall

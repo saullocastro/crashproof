@@ -39,7 +39,7 @@ def main(argv=None):
     torch.set_default_dtype(torch.float64)
     if a.strong:
         demo.COH.update(TN=1e4, TS=1e4, GIC=1e4, GIIC=1e4)
-    m, itfs, wall, wn, npl = demo.build(a.hx, a.T, a.offset, bool(a.contact))
+    m, itfs, wall, wn, npl = demo.build(a.hx, a.T, a.offset, bool(a.contact), **demo.ONEPOINT)
     for c in m.contacts:
         c.release_offset = not a.no_release_offset
         c.projection = a.projection

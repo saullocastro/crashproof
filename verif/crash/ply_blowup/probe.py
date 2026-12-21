@@ -123,7 +123,7 @@ def main():
         from crashproof.explicit.determinism import set_deterministic
         set_deterministic(True)
     os.makedirs(a.out, exist_ok=True)
-    m, itfs, wall, wn, npl = impact_demo.build(a.h, a.T, None, bool(a.contact), a.dtdam)
+    m, itfs, wall, wn, npl = impact_demo.build(a.h, a.T, None, bool(a.contact), a.dtdam, **impact_demo.ONEPOINT)
     if a.dtdel > 0:
         set_dt_delete(m, ratio=a.dtdel, blocks=[0, 1, 2], per_element=a.perel)
     s = CrashSolver(m, device=a.device)

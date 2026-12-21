@@ -31,7 +31,9 @@ full state of watched elements), `plot_elem.py`.
 | r_doff | none | drilling = 0 | yes | 10,516 | 0 | 4846 | +0.30 % (ALLHG 2377) |
 
 ## Demo with all defaults after the fix (efa0cc8), from t = 0
-- `impact_demo.py 1.6 10e-3 cpu default _ct_drill0 1` (layer contact, default dt, no dt option): no blow-up;
+- `impact_demo.py 1.6 10e-3 cpu default _ct_onepoint 1 sections=onepoint` (layer contact, default dt, no dt
+  option, the demo's former sections with 1-point outer plies; results `impact_h1.6_cpu_ct_onepoint.*`, named
+  `_ct_drill0` before 2026-12-21; all runs and probes of this folder use these sections): no blow-up;
   impactor v = 0 at 1.86 ms, stops free at 4.50 ms with +1363 mm/s (1857 mJ, 21 % of 9 J); balance with ALLCT
   within +0.51 % (end +0.44 %); released 2657 / 1779 mm2; ALLDMD ply 1621, interfaces 1925 / 979 mJ; contact
   residual -1.0 / -26.6 mJ; 61,400 increments, 6.3 h on 4 CPU cores.
@@ -44,5 +46,6 @@ full state of watched elements), `plot_elem.py`.
 ## Hourglass energy (2026-12, `verif/crash/hourglass`)
 The ALLHG of these runs (21 % of ALLIE at 2.6 ms, 34 % at 10 ms) is the viscous rotational hourglass of the
 1-point outer plies (no bending stiffness), plus, at h 1.6, the elastic membrane hourglass of crushed top-ply
-elements. With two Gauss points per ply (`impact_demo.py ... npt=2,2,2 rule=gauss`) ALLHG/ALLIE is 2.1 % and
-the impactor rebounds at +2210 mm/s (results/impact_h1.6_cpu_g222.* in `../cohesive_contact`).
+elements. With two Gauss points per ply, the demo's default sections since 2026-12-21
+(`impact_demo.py 1.6 10e-3 cpu default _ct_gauss2 1`), ALLHG/ALLIE is 2.1 % and the impactor rebounds at
++2210 mm/s (released 2734 / 1065 mm2, ply ALLDMD 914 mJ, 4.3 h; `../cohesive_contact/results/impact_h1.6_cpu_ct_gauss2.*`).
