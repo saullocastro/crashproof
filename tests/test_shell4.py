@@ -754,3 +754,40 @@ def test_drilling_closed_cycle_with_crushing(cls):
     assert abs(e) < 1e-10 * e1 and m < 1e-10 * _kdrill(SQ, 1.) * 0.02
     e, m, e1 = _drill_crush_cycle(cls, 'current')
     assert e < -0.5 * e1 and m > 0.5 * _kdrill(SQ, 1.) * 0.02
+
+
+# ---------------------------------------------------------------------------------------------
+def test_bending_free_section_warns():
+    """A section with all points on the mid-surface (N = 1) has no bending stiffness: setup
+    warns; N = 2 does not."""
+    with pytest.warns(UserWarning, match='no bending stiffness'):
+        _block([[0, 1, 2, 3]], SQ, N=1)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        _block([[0, 1, 2, 3]], SQ, N=2)
+
+
+def test_hourglass_energy_kept_after_deletion():
+    """Free element in the membrane and out-of-plane hourglass patterns: once deleted
+    (``active`` False, ``off`` 0) it gives no force and its hourglass energy stays in ``ehg``
+    and ``eint`` (the stored elastic part is not lost from the balance)."""
+    G = np.array([1., -1., 1., -1.])
+    v = np.zeros((4, 3))
+    v[:, 0] = 0.05 * G
+    v[:, 2] = 0.05 * G
+    b = _block([[0, 1, 2, 3]], SQ, N=3)
+    u = np.zeros((4, 3))
+    dt = 1e-3
+    for _ in range(20):
+        u = u + v * dt
+        f, m = _forces(b, SQ, u, v, 0 * v, dt)
+    ehg, eint = float(b.ehg[0]), float(b.eint[0])
+    assert ehg > 0 and np.abs(f).max() > 0
+    b.active[:] = False
+    b.off[:] = 0.
+    for _ in range(5):
+        u = u + v * dt
+        f, m = _forces(b, SQ, u, v, 0 * v, dt)
+        assert np.abs(f).max() == 0. and np.abs(m).max() == 0.
+    assert float(b.ehg[0]) == ehg and float(b.eint[0]) == eint

@@ -46,6 +46,17 @@ blocks differ in how they control them:
   default for crash and crush of thin walls; it is the element of the
   crash-tube studies that motivated this solver.
 
+A section with all its points on the mid-surface (``N = 1``, or one ply with
+``npt = 1``) is a membrane: its curvature modes have no stiffness and the
+nodal rotations are held only by the transverse shear and, in
+:class:`~crashproof.explicit.shell4.Shell4`, by the viscous rotational
+hourglass control. The block warns at setup. Use at least two points through
+the thickness for shells that bend, in particular for plies modelled as
+separate shell layers (:doc:`explicit_constraints_contact`, stacked shells).
+The elastic hourglass stiffness uses the undamaged modulus of the section
+(as the material modulus of the OpenRadioss control); a deleted element keeps
+its hourglass energy in ``ALLHG`` and ``ALLIE``.
+
 The increment of a rigid rotation computed on the end configuration carries
 a spurious strain of the order of the square of the rotation increment; the
 ``rotation_correction`` option of :class:`~crashproof.explicit.shell4.Shell4`

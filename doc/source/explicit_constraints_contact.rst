@@ -273,6 +273,23 @@ demonstrator with layer contact and all defaults: rebound, balance within
 0.5 % (:doc:`explicit_verification`). Interfaces between solids, or without
 the thicknesses, get no automatic contact.
 
+**Points through the thickness of the layers.** Give every shell layer of a
+stack at least two points through the thickness (``Ply(..., npt=2)``, with
+``LayeredSection(..., rule='gauss')`` the exact elastic bending stiffness of
+the ply; or ``npt=3`` with the midpoint rule). A layer of one ply with one
+point (``npt=1``) has no bending stiffness: its nodal rotations are held only
+by the transverse shear (mean rotation of each element) and the viscous
+rotational hourglass control, while the offset arms of the interface turn
+with them and load them with moments. In the impact demonstrator (1-point
+outer plies) the hourglass energy reached 21 % of ``ALLIE`` at 2.6 ms and
+34 % at 10 ms (1.6 mm mesh); on the 2.667 mm mesh (15 % at 2.6 ms) 68 % of it
+was the viscous rotational hourglass of intact elements of the two outer
+plies, and with two or three points per ply it fell to 3-4 %
+(``verif/crash/hourglass``). The one-point layers also
+miss the bending stresses at the ply surfaces: the ply damage changes with
+the number of points. :class:`~crashproof.explicit.shell4.Shell4` warns at
+setup when a section has no bending stiffness.
+
 **Not done.** Large sliding of bonded pairs (the projection is fixed), rate
 effects, the OpenRadioss rupture
 formulations of ``/INTER/TYPE2`` (``Spotflag`` 20-22, whose softening laws

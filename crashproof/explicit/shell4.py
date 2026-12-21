@@ -17,6 +17,7 @@ Units are those of the model (e.g. kg, mm, ms with forces in kN and stresses in 
 import math
 
 import inspect
+import warnings
 
 import numpy as np
 import torch
@@ -560,6 +561,28 @@ class Shell4:
     `\tfrac12 K \Delta q^2` per increment, e.g. +45 % of the energy of a free membrane hourglass
     oscillation after two periods at `\omega \Delta t = 0.07`.
 
+    *Hourglass stiffness and damage.* The elastic hourglass stiffnesses use the modulus ``E``
+    and Poisson's ratio of the material (for a layered section the thickness-weighted
+    `A_{11}` of the plies, :class:`~crashproof.explicit.composite.LayeredSection`), the
+    undamaged values, as the material modulus of the OpenRadioss hourglass control: a damaged
+    or softened element keeps its hourglass stiffness. An eroded or deleted element contributes
+    no hourglass force; its hourglass energy stays in ``ehg`` and ``eint`` (ALLHG, ALLIE), so
+    the energy balance is unchanged by the deletion
+    (``test_hourglass_energy_kept_after_deletion``).
+
+    *Bending-free sections* (a warning at :meth:`setup`). With all points on the mid-surface
+    (``N = 1``, or a layered section of one ply with ``npt = 1``) `\boldsymbol M = 0`: the
+    curvature modes of the nodal rotations have no stiffness, the transverse shear holds only
+    the mean rotation of each element and the rotational hourglass control is viscous only.
+    The rotations are then mechanisms. In the stacked-shell impact demonstrator
+    (``verif/crash/hourglass``: plies as separate shells, cohesive interfaces whose arms turn
+    with the nodal rotations) ALLHG reached 21 % of ALLIE at 2.6 ms (34 % at 10 ms; h = 1.6
+    mm); at h = 2.667 mm (15 % at 2.6 ms) the viscous rotational hourglass of intact elements
+    of the two 1-point outer plies was 68 % of it, and 2 or 3 points per ply brought ALLHG to
+    3 to 4 % of ALLIE. Use at least two points per layer for shells that bend
+    (``Ply(..., npt=2)`` with ``rule='gauss'`` gives the exact elastic bending stiffness of
+    the ply).
+
     **Masses** (:meth:`masses`): lumped, `m_I = \rho t A_0 / 4` and the isotropic rotary
     inertia `I_I = m_I (A_0/9 + t^2/12)`, the "inertia stability" choice of the Radioss Theory
     Manual (Mechanical Properties: `f = 9` for the four-node shells other than QBAT), equal for
@@ -791,6 +814,14 @@ class Shell4:
         self.c = torch.as_tensor(self.conn, device=dev)
         self.tri = self.c[:, 2] == self.c[:, 3]
         z, wN, wM = section_points(self.material, N)
+        if not np.any(np.asarray(wM) != 0.):
+            warnings.warn(
+                '%s: the section has no bending stiffness (all points on the mid-surface, e.g. '
+                'N = 1 or a single ply with npt = 1): the nodal rotations are held only by the '
+                'transverse shear and the viscous rotational hourglass control. In stacked-shell '
+                'models (cohesive interfaces with offsets) this feeds large hourglass energy; use '
+                'at least 2 points per layer (see the Notes, Bending-free sections).'
+                % type(self).__name__, stacklevel=2)
         self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
         self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
         self.wM = torch.as_tensor(wM, dtype=dt, device=dev)
