@@ -12,7 +12,8 @@ centre with 3 m/s (9 J). Units N, mm, s, tonne.
 
 Reports: delaminated (released) and damaged areas of each interface, dissipated energies (ply
 damage and interface damage, the ALLDMD split), energy balance, impactor force and
-displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact] [dtdam]`` (results tagged with
+displacement. ``python impact_demo.py [h] [T] [device] [offset] [suffix] [contact] [dtdam] [npt=a,b,c]
+[rule=gauss]`` (``npt`` the points of the plies of the three layers, default ``1,2,1``; results tagged with
 the offset if given, ``default`` for the default, and the suffix; ``dtdam`` after ``contact``
 switches on the time step of the plies on their damaged moduli; ``contact`` 1 adds a
 frictionless Type7 contact between adjacent layers, coupled to the interfaces so that it acts
@@ -59,7 +60,11 @@ def ply_material():
                      G13=m['G13'], G23=m['G23'])
 
 
-def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False):
+def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False, npt=(1, 2, 1),
+          shell=None, shell_kw=None, rule='midpoint'):
+    r"""Model of the demonstrator; ``npt`` points per ply of the three layers, ``shell`` the shell
+    class (default :class:`Shell4`), ``shell_kw`` its extra options (hourglass coefficients) and
+    ``rule`` the rule of the points of the plies (:class:`LayeredSection`)"""
     n = int(round(LW / hx))
     xs = np.linspace(-LW / 2, LW / 2, n + 1)
     P = np.array([[x, y, 0.] for y in xs for x in xs])
@@ -73,10 +78,10 @@ def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False):
     mat = ply_material()
     blocks, layers = [], []
     for k in range(3):
-        sec = LayeredSection([Ply(t[k], ang[k], mat, npt=2 if k == 1 else 1)], ref=(1., 0., 0.))
+        sec = LayeredSection([Ply(t[k], ang[k], mat, npt=npt[k])], ref=(1., 0., 0.), rule=rule)
         c = conn + k * npl
         layers.append(c)
-        blocks.append(Shell4(c, t[k], sec, N=sec.N, drilling=1.))
+        blocks.append((shell or Shell4)(c, t[k], sec, N=sec.N, **dict(dict(drilling=1.), **(shell_kw or {}))))
     law = BilinearTractionSeparation(**COH)
     kw = {} if offset is None else dict(offset=offset)
     # optional frictionless Type7 contact between adjacent layers (gap (t_k + t_k+1)/2),
@@ -109,23 +114,26 @@ def build(hx=1.6, T=3e-3, offset=None, contact=False, dt_damaged=False):
     return m, itfs, wall, wn, npl
 
 
-def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False, dt_damaged=False):
+def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=False, dt_damaged=False,
+        npt=(1, 2, 1), rule='midpoint'):
     torch.set_default_dtype(torch.float64)
-    m, itfs, wall, wn, npl = build(hx, T, offset, contact, dt_damaged)
+    m, itfs, wall, wn, npl = build(hx, T, offset, contact, dt_damaged, npt=npt, rule=rule)
     sfx = ('' if offset is None else '_' + offset) + extra
     t0 = time.time()
     s = CrashSolver(m, device=device)
     rec = []
+    fpk = [0.]
 
     def cb(s):
         E = s.E
+        fpk[0] = max(fpk[0], float(wall.fn.norm()))      # impactor force (sampled at the records)
         ply_dis = sum(float(b.edis.sum()) for b in m.blocks[:3] if hasattr(b, 'edis'))
         h = [it.history() for it in itfs]
         rec.append([s.t, float(s.u[wn, 2]), float(s.v[wn, 2]), E['ALLWK'], E['ALLIE'], E['ALLKE'],
                     E['ALLDMD'], ply_dis, h[0]['edis'], h[1]['edis'], h[0]['area_released'],
                     h[1]['area_released'], h[0]['area_damaged'], h[1]['area_damaged'],
                     float(wall.energy) if hasattr(wall, 'energy') else 0., E['ALLCT']]
-                   + [c.energy - c.eelastic for c in m.contacts])
+                   + [c.energy - c.eelastic for c in m.contacts] + [E['ALLHG']])
         # end of the impact: impactor moving up and its velocity unchanged over 0.2 ms
         # (no contact force any more)
         k = [i for i in range(len(rec)) if rec[i][0] >= s.t - 2e-4]
@@ -144,7 +152,7 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
     np.savetxt(os.path.join(out, tag + '.csv'), o, delimiter=',',
                header='t,u_imp,v_imp,ALLWK,ALLIE,ALLKE,ALLDMD,ply_edis,itf0_edis,itf1_edis,'
                       'itf0_A_rel,itf1_A_rel,itf0_A_dmg,itf1_A_dmg,wall_energy,ALLCT'
-                      + ''.join(',ct%d_residual' % k for k in range(len(m.contacts))))
+                      + ''.join(',ct%d_residual' % k for k in range(len(m.contacts))) + ',ALLHG')
     ke_imp0 = 0.5 * MASS * V0 ** 2
     v_end = float(s.v[wn, 2])
     ke_imp = 0.5 * MASS * v_end ** 2
@@ -154,7 +162,8 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
                ALLWK=float(o[-1, 3]), ALLIE=float(o[-1, 4]), ALLKE=float(o[-1, 5]),
                ALLDMD=float(o[-1, 6]), ALLDMD_ply=float(o[-1, 7]), ALLCT=float(o[-1, 15]),
                energy_balance=float((ke_imp0 + o[-1, 3] - o[-1, 4] - o[-1, 5] - o[-1, 15]) / ke_imp0),
-               contact_residual=[float(v) for v in o[-1, 16:]],
+               contact_residual=[float(v) for v in o[-1, 16:-1]], ALLHG=float(o[-1, -1]),
+               npt=list(npt), rule=rule, F_peak=fpk[0],
                v_imp_min=float(o[:, 2].min()), v_imp_max=float(o[:, 2].max()),
                ALLDMD_itf=[float(o[-1, 8]), float(o[-1, 9])],
                area_released=[float(o[-1, 10]), float(o[-1, 11])],
@@ -173,10 +182,15 @@ def run(hx=1.6, T=3e-3, device='cpu', every=100, offset=None, extra='', contact=
 
 
 if __name__ == '__main__':
+    # options key=value anywhere after the script name: npt=3,2,3 (points per ply of the three
+    # layers, default 1,2,1) and rule=gauss (default midpoint)
+    kv = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x)
+    sys.argv = [x for x in sys.argv if '=' not in x]
     hx = float(sys.argv[1]) if len(sys.argv) > 1 else 1.6
     T = float(sys.argv[2]) if len(sys.argv) > 2 else 3e-3
     dev = sys.argv[3] if len(sys.argv) > 3 else 'cpu'
     off = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != 'default' else None
     run(hx, T, dev, offset=off, extra=sys.argv[5] if len(sys.argv) > 5 else '',
         contact=len(sys.argv) > 6 and sys.argv[6] == '1',
-        dt_damaged=len(sys.argv) > 7 and sys.argv[7] == 'dtdam')
+        dt_damaged=len(sys.argv) > 7 and sys.argv[7] == 'dtdam',
+        npt=tuple(int(x) for x in kv.get('npt', '1,2,1').split(',')), rule=kv.get('rule', 'midpoint'))
