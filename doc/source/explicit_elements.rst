@@ -127,6 +127,88 @@ physical stabilisation, or the fully integrated C3D8 of the coupon solver.
 element frames to an orthotropic material.
 
 
+Tetrahedra and wedges
+---------------------
+
+The blocks of :mod:`crashproof.explicit.tetpenta` mesh solids that cannot
+be meshed with bricks (free-meshed parts, fillers, impact targets). They share
+the kinematics of :class:`~crashproof.explicit.hex8r.Hex8R`: strain
+increments on the mid-increment geometry, forces on the end geometry, the
+Jaumann or corotational stress update, the bulk viscosity of Abaqus or
+OpenRadioss, the solid materials and the failure and deletion machinery
+(:class:`~crashproof.explicit.failure.FailureMaterial`, with ``npts`` the
+number of points of the block). Several points are kept per element: the
+element is deleted when any point (``erosion='any'``, default) or all points
+fail. None of them has hourglass modes; only the six rigid motions have
+zero energy (checked by finite differences on distorted elements).
+
+* :class:`~crashproof.explicit.tetpenta.Tet4` (``/TETRA4``, Abaqus C3D4): the
+  constant-strain tetrahedron, one point, the gradient vectors
+  `\boldsymbol b_I = \partial V / \partial\boldsymbol x_I`, a quarter of the
+  mass at each node. It locks in bending and for nearly incompressible
+  material. ``pressure='nodal'`` (OpenRadioss ``Itetra4 = 3``) replaces the
+  element pressure by the volume average of the nodal pressures of Bonet and
+  Burton (1998), which removes the volumetric locking (tip deflection of a
+  coarse cantilever at `\nu = 0.4995`: 0.05 of the beam value with the
+  element pressure, 0.28 with the nodal pressure); it does not cure the
+  shear locking of the linear field.
+* :class:`~crashproof.explicit.tetpenta.Tet10M` (``/TETRA10``, in the place of
+  Abaqus C3D10M): the composite ten-node tetrahedron of Thoutireddy et al.
+  (2002), after Guo, Ortiz, Belytschko and Repetto (2000). The element is
+  split into twelve linear sub-tetrahedra about a centre node (the mean of the
+  mid-edge nodes); the sub-tetrahedron strains are projected in `L^2` onto a
+  linear field, evaluated at four points. The point weights are those of the
+  projection metric, so the patch test holds also on curved elements. The
+  lumped masses are those of the sub-tetrahedra: `\rho V/32` at the corners
+  and `7\rho V/48` at the mid-edge nodes, positive, where the row sum of the
+  quadratic tetrahedron gives negative corner masses. Abaqus describes C3D10M
+  only by its properties (four points, lumped mass, robust in contact); its
+  formulation is not published, so this block is a modified ten-node
+  tetrahedron of the same kind, *not* C3D10M. OpenRadioss runs ``/TETRA10``
+  as the quadratic tetrahedron with four points, which this block does not
+  reproduce (a note is written when a deck is read).
+* :class:`~crashproof.explicit.tetpenta.Penta6` (``/PENTA6`` with
+  ``/PROP/SOLID``, Abaqus C3D6): the six-node wedge with six points (three in
+  the triangle times two along the axis) and the mean dilatation (B-bar) of
+  Hughes (1980). The two points on the axis of the Abaqus/Standard C3D6 leave
+  a spurious mode (the two triangles twisted in opposite directions give no
+  strain on the axis), and the one point of Abaqus/Explicit (where C3D6 runs
+  as C3D6R) needs hourglass coefficients that are not published; full
+  integration needs neither. It is stiff in bending through the extrusion
+  direction, as every fully integrated linear element; use wedges as
+  fillers. OpenRadioss has ``/PENTA6`` only as a thick shell (``Isolid 15``,
+  ``/PROP/TSHELL``); such parts are read as this solid with an issue.
+
+**Time step.** For the multi-point blocks the bound `\omega^2 \le c^2\rho_0
+\sum_g \sum_I |\boldsymbol B_{gI}|^2/(W_g m_I)` (Cauchy-Schwarz on the
+Rayleigh quotient, with `c` the dilatational wave speed) gives the length
+`L = 2(\rho_0\sum_g\sum_I|\boldsymbol B_{gI}|^2/(W_g m_I))^{-1/2}` and the
+step `\Delta t = (L/c)(\sqrt{1+b_1^2} - b_1)` with the linear bulk viscosity
+`b_1`. It is never above the exact stable step: 0.65-1.0 of it for ``Tet4``
+(1.0 as `\nu \to 0.5`), 0.4-0.97 for ``Tet10M``. The OpenRadioss length of
+the tetrahedron, an altitude, overestimates the exact step of the element by
+up to 35 %, so it is not used. For undistorted shapes the composite
+tetrahedron has 0.64 of the step of the four-node tetrahedron on the same
+corners.
+
+**Contact and output.**
+:func:`~crashproof.explicit.tetpenta.external_faces` gives the outer faces
+(triangles with the third node repeated, quadrilaterals of the wedges, each
+ten-node face as its four flat triangles) as contact segments with their
+elements, for :class:`~crashproof.explicit.contact.Surface` (deleted
+elements remove their segments). The blocks write ``tet4``, ``tet10`` and
+``wedge6`` cells to VTK, the result files and the agent output.
+:func:`~crashproof.explicit.tetpenta.box_mesh` meshes a box with any of the
+three elements, :func:`~crashproof.explicit.tetpenta.brick_to_tet_penta`
+splits degenerated eight-node bricks (the reader does it for a part of
+degenerated ``/BRICK`` with ``degenerated_bricks='split'``; the default
+keeps them as ``Hex8R``, as before).
+
+Not yet available for these blocks: fused C++/CUDA kernels (the torch path
+runs on CPU and GPU), selective mass scaling
+(:mod:`~crashproof.explicit.ams`) and the ``/INIBRI`` initial state.
+
+
 Cohesive elements
 -----------------
 
@@ -202,6 +284,15 @@ Choosing an element
     * - cores, fillers, impactors
       - :class:`~crashproof.explicit.hex8r.Hex8R`
       - physical stabilisation for bending
+    * - free-meshed solids, impact targets
+      - :class:`~crashproof.explicit.tetpenta.Tet10M`
+      - positive masses, no hourglass; step about 0.64 of ``Tet4``
+    * - tetrahedral meshes, coarse or cheap
+      - :class:`~crashproof.explicit.tetpenta.Tet4`
+      - stiff in bending; ``pressure='nodal'`` near incompressibility
+    * - wedge fillers in brick meshes
+      - :class:`~crashproof.explicit.tetpenta.Penta6`
+      - six points, mean dilatation
     * - adhesive joints, delamination
       - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - fracture energies in force per length
@@ -273,6 +364,21 @@ References
   the eight node hexahedral element. Computer Methods in Applied Mechanics
   and Engineering, 105(2), 225-260.
   https://doi.org/10.1016/0045-7825(93)90124-G
+- Bonet, J. and Burton, A. J. (1998). A simple average nodal pressure
+  tetrahedral element for incompressible and nearly incompressible dynamic
+  explicit applications. Communications in Numerical Methods in Engineering,
+  14(5), 437-449.
+- Guo, Y., Ortiz, M., Belytschko, T. and Repetto, E. A. (2000). Triangular
+  composite finite elements. International Journal for Numerical Methods in
+  Engineering, 47(1-3), 287-316.
+- Thoutireddy, P., Molinari, J. F., Repetto, E. A. and Ortiz, M. (2002).
+  Tetrahedral composite finite elements. International Journal for
+  Numerical Methods in Engineering, 53(6), 1337-1351.
+  https://doi.org/10.1002/nme.338
+- Hughes, T. J. R. (1980). Generalization of selective integration
+  procedures to anisotropic and nonlinear media. International Journal for
+  Numerical Methods in Engineering, 15(9), 1413-1418.
+  https://doi.org/10.1002/nme.1620150914
 - Benzeggagh, M. L. and Kenane, M. (1996). Measurement of mixed-mode
   delamination fracture toughness of unidirectional glass/epoxy composites
   with mixed-mode bending apparatus. Composites Science and Technology,
