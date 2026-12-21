@@ -77,7 +77,7 @@ def make_material(md, user_factory=None):
     raise NotImplementedError(kind)
 
 
-def model_from_deck(path, user_factory=None, ms_factor=None):
+def model_from_deck(path, user_factory=None, ms_factor=None, reader='deck'):
     r"""Model of an Abaqus/Explicit deck of the coupon type
 
     Parameters
@@ -92,6 +92,10 @@ def model_from_deck(path, user_factory=None, ms_factor=None):
         replace the estimate of :meth:`crashproof.solver.Model.mass_scale_factors`,
         e.g. the factors EMSF exported from an Abaqus data check of the same
         deck. Default ``None``.
+    reader : {'deck', 'input'}
+        Reader of the deck: :class:`crashproof.deck.AbaqusDeck` (default) or
+        :class:`crashproof.abaqus.AbaqusInput` through :func:`crashproof.abaqus.coupon_deck`
+        (the reader of the general solver; the same model, ``tests/test_abaqus_reader.py``).
 
     Returns
     -------
@@ -143,7 +147,11 @@ def model_from_deck(path, user_factory=None, ms_factor=None):
     prescribe their translational dofs; rotational dofs are ignored.
 
     """
-    d = AbaqusDeck(path)
+    if reader == 'input':
+        from .abaqus import AbaqusInput, coupon_deck
+        d = coupon_deck(AbaqusInput(path))
+    else:
+        d = AbaqusDeck(path)
     used = np.unique(d.elements)
     remap = -np.ones(len(d.nodes), dtype=np.int64)
     remap[used] = np.arange(len(used))
