@@ -1040,7 +1040,8 @@ def _layered_section(prop, pname, part_mat, mat_of, plane, issue):
 
 
 def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='radioss',
-                       n0_points=None, radioss_conventions=True, drilling=None):
+                       n0_points=None, radioss_conventions=True, drilling=None,
+                       degenerated_bricks='hex'):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an OpenRadioss deck
 
     Parameters
@@ -1080,6 +1081,14 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         free (an issue: an error with ``strict``, a note otherwise). OpenRadioss itself ignores
         ``Idrill`` for ``Ishell`` 1 and 4 (starter warning 854).
 
+    degenerated_bricks : {'hex', 'split'}
+        ``/BRICK`` elements with repeated nodes: ``'hex'`` (default) run them as the one-point
+        hexahedron with collapsed nodes (as OpenRadioss does; a note gives their number);
+        ``'split'`` maps a ``/PROP/SOLID`` part made only of degenerated tetrahedra (four
+        distinct nodes) or only of wedges (two parallel edges of one face collapsed) to
+        :class:`~crashproof.explicit.tetpenta.Tet4` or :class:`~crashproof.explicit.tetpenta.Penta6`
+        (:func:`~crashproof.explicit.tetpenta.brick_to_tet_penta`); mixed parts stay
+        hexahedra (a note).
     Returns
     -------
     CrashModel
@@ -1091,7 +1100,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         For keywords and options that are not reproduced (``strict``), among them element
         formulations without a block
         (``Ishell`` 2, 3, 12; ``Ish3n`` 30, 31; ``Isolid`` other than 1, 24, and 15 for thick
-        shells; ``/PENTA6``), degenerate ``/SHELL`` elements (a repeated node), material laws
+        shells; ``Itetra4 = 1``; ``/PENTA6`` with ``/PROP/TSHELL``), degenerate ``/SHELL`` elements (a repeated node), material laws
         other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB`` and ``COMPSH``, ``/FAIL`` options
         other than ``JOHNSON``, ``TAB1``, ``TAB``, ``BIQUAD``, ``COCKCROFT``, ``FLD``,
         interfaces other than ``TYPE7`` and ``TYPE25``, sensors, moving skews, time windows of
@@ -1109,9 +1118,15 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     24 (:meth:`crashproof.explicit.hex8r.Hex8R.radioss`) or with ``/PROP/TSHELL`` (``TYPE20``)
     ``Isolid`` 15, also for 0 unless ``/DEF_SOLID`` sets another value
     (:meth:`crashproof.explicit.tshell.TShell8.radioss`, the Johnson-Cook material with the
-    linearised return mapping); a missing element module raises
+    linearised return mapping); ``/TETRA4``, ``/TETRA10`` and ``/PENTA6`` with ``/PROP/SOLID``
+    -> :class:`~crashproof.explicit.tetpenta.Tet4` (``Itetra4`` 1000, 3),
+    :class:`~crashproof.explicit.tetpenta.Tet10M` (the composite tetrahedron, a note: not the
+    quadratic tetrahedron of OpenRadioss), :class:`~crashproof.explicit.tetpenta.Penta6` (a note:
+    OpenRadioss accepts ``/PENTA6`` only as a thick shell), see :func:`_tet_penta_block`;
+    degenerated ``/BRICK``: the ``degenerated_bricks`` parameter; a missing element module raises
     :class:`NotImplementedError`. Each block carries ``part_id``, ``elem_id`` (the element
-    identifiers in its row order) and ``elem_kind`` (``'SHELL'``, ``'SH3N'``, ``'BRICK'``). Flags left 0 take the value of
+    identifiers in its row order) and ``elem_kind`` (``'SHELL'``, ``'SH3N'``, ``'BRICK'``, ``'TETRA4'``, ``'TETRA10'``,
+    ``'PENTA6'``). Flags left 0 take the value of
     ``/DEF_SHELL`` or ``/DEF_SOLID``, else the default of the OpenRadioss release
     latest-20260615 as printed by its starter (checked with input versions 2019 and 2026):
     ``Ishell`` 1, ``Ish3n`` 2, ``Ithick`` constant thickness, ``Iplas`` radial return
@@ -1237,8 +1252,6 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         elif (name not in _HARMLESS and name not in _INITIAL_STATE and not name.startswith('GR')
               and name != 'SURF'):
             unknown_names.add('/' + name)
-    if '/PENTA6' in unknown_names:
-        raise NotImplementedError('/PENTA6: 6-node solids and thick shells not supported')
     for kw in sorted(unknown_names):
         if kw.startswith(('/MAT', '/PROP')):
             continue            # checked when a part uses it
@@ -1411,7 +1424,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             issue('/PART/%d: rigid part (Irigid)' % pid)
         prop = deck.props.get(part['prop_ID'])
         kinds = []
-        for kind, el in (('shell', deck.shell), ('sh3n', deck.sh3n), ('brick', deck.brick)):
+        for kind, el in (('shell', deck.shell), ('sh3n', deck.sh3n), ('brick', deck.brick),
+                         ('tetra4', deck.tetra4), ('tetra10', deck.tetra10),
+                         ('penta6', deck.penta6)):
             if el and np.any(el['part'] == pid):
                 kinds.append(kind)
         if not kinds:
@@ -1421,7 +1436,33 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         kind = kinds[0]
         el = getattr(deck, kind)
         sel = np.nonzero(el['part'] == pid)[0]
+        if kind in ('tetra4', 'tetra10', 'penta6') and (el['nodes'][sel] == 0).any():
+            raise NotImplementedError('/PART/%d: degenerated /%s elements (missing nodes)'
+                                      % (pid, kind.upper()))
         conn = deck.node_index(el['nodes'][sel])
+        deg_brick = False
+        if kind == 'brick':
+            ndeg = int(sum(len(set(c)) < 8 for c in conn.tolist()))
+            if ndeg and degenerated_bricks == 'split' and prop is not None \
+                    and prop['type'] == 'SOLID':
+                from crashproof.explicit.tetpenta import brick_to_tet_penta
+                sp = brick_to_tet_penta(conn, X)
+                got = [k for k in ('hex', 'penta', 'tet', 'other') if len(sp[k][0])]
+                if got in (['tet'], ['penta']):
+                    kind = 'tetra4' if got == ['tet'] else 'penta6'
+                    conn = sp[got[0]][1]
+                    deg_brick = True
+                    issue.note('/PART/%d: %d degenerated /BRICK elements mapped to %s'
+                               % (pid, ndeg, 'Tet4' if kind == 'tetra4' else 'Penta6'))
+                else:
+                    issue.note('/PART/%d: %d degenerated /BRICK elements in a part with other '
+                               'kinds of elements (%s) run as hexahedra' % (pid, ndeg, got))
+            elif ndeg:
+                issue.note('/PART/%d: %d degenerated /BRICK elements (repeated nodes) run as '
+                           'one-point hexahedra with collapsed nodes, as OpenRadioss; '
+                           "degenerated_bricks='split' maps tetrahedra and wedges" % (pid, ndeg))
+            if degenerated_bricks not in ('hex', 'split'):
+                raise ValueError(degenerated_bricks)
         part_nodes[pid] = np.unique(conn)
         if prop is None:
             raise NotImplementedError('/PART/%d: property %d not supported' % (pid, part['prop_ID']))
@@ -1571,6 +1612,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             rot[np.unique(conn)] = True
             ctx['shell_segs'][pid] = (segs, t.astype(float), mat.E * t, blk, np.arange(len(sel)))
             ctx['shell_eid'][pid] = el['id'][sel]
+        elif kind in ('tetra4', 'tetra10', 'penta6'):
+            blk = _tet_penta_block(kind, pid, part, prop, conn, X, defsol, _mat, _with_failure,
+                                   issue, ctx)
         else:
             if prop['type'] not in ('SOLID', 'TSHELL', 'SOL_ORTH'):
                 raise NotImplementedError('/PART/%d: bricks with /PROP/%s' % (pid, prop['type']))
@@ -1687,7 +1731,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             blk._pass_charlen = _accepts(blk.material.update, 'charlen')
         blk.part_id = pid
         blk.elem_id = el['id'][sel]
-        blk.elem_kind = {'shell': 'SHELL', 'sh3n': 'SH3N', 'brick': 'BRICK'}[kind]
+        blk.elem_kind = 'BRICK' if deg_brick else {
+            'shell': 'SHELL', 'sh3n': 'SH3N', 'brick': 'BRICK', 'tetra4': 'TETRA4',
+            'tetra10': 'TETRA10', 'penta6': 'PENTA6'}[kind]
         info.parts[pid] = blk
         blocks.append(blk)
 
@@ -1860,7 +1906,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         if pid not in part_mass and pid in part_nodes:
             conn = blk.conn
             m = np.zeros(nn)
-            np.add.at(m, conn.reshape(-1), np.repeat(blk.material.rho * _hex_volume(X[conn]) / 8., 8))
+            if conn.shape[1] == 8:
+                np.add.at(m, conn.reshape(-1), np.repeat(blk.material.rho * _hex_volume(X[conn]) / 8., 8))
+            else:                                   # tetrahedra, wedges: their lumped masses
+                np.add.at(m, conn.reshape(-1), blk.material.rho * _solid_mass_fractions(blk, X)
+                          .reshape(-1))
             part_mass[pid] = m
     added = admas_to_added_mass(deck, part_mass) if unknown_blocks(deck, '/ADMAS') else None
 
@@ -2066,6 +2116,95 @@ def _ams_from_deck(deck, dt_ams, info, blocks, issue):
         return None
     return AMS(dtmin=dt_ams['tmin'], tsca=dt_ams['tsca'], tol=dt_ams['tol'] or 1e-3,
                niter=dt_ams['niter'] or 1000, blocks=sel, contact_dt=False)
+
+
+def _solid_geometry(blk, X):
+    r"""Element volumes and lumped mass fractions (per unit density) of a block of
+    :mod:`crashproof.explicit.tetpenta` on the coordinates ``X``, before the solver set-up"""
+    import torch
+    blk._tables(torch.device('cpu'), torch.float64)
+    x = torch.as_tensor(np.asarray(X, float)[blk.conn])
+    g = blk._geom(x)
+    V = g['W'].sum(1)
+    blk.V0 = V
+    mf = blk._mass_fractions(x)
+    return V.numpy(), mf.numpy()
+
+
+def _solid_mass_fractions(blk, X):
+    return _solid_geometry(blk, X)[1]
+
+
+def _tet_penta_block(kind, pid, part, prop, conn, X, defsol, _mat, _with_failure, issue, ctx):
+    r"""Block of a ``/TETRA4``, ``/TETRA10`` or ``/PENTA6`` part (:mod:`crashproof.explicit.
+    tetpenta`) and its external faces in ``ctx['brick_faces']``
+
+    ``/PROP/SOLID`` only. ``/TETRA4``: ``Itetra4`` 1000 (or 0 without ``/DEF_SOLID``) constant
+    strain, 3 average nodal pressure (:class:`~crashproof.explicit.tetpenta.Tet4`); 1 (six
+    degrees of freedom per node) raises. ``/TETRA10``: the composite tetrahedron
+    :class:`~crashproof.explicit.tetpenta.Tet10M` for every ``Itetra10`` (a note: OpenRadioss
+    uses the quadratic tetrahedron); missing mid-edge nodes raise. ``/PENTA6`` (a thick shell
+    ``Isolid 15`` in OpenRadioss, with ``/PROP/TSHELL``): the solid wedge
+    :class:`~crashproof.explicit.tetpenta.Penta6`, an issue with ``/PROP/TSHELL`` (the PA6 thick
+    shell is not reproduced) and a note with ``/PROP/SOLID`` (OpenRadioss refuses it). ``Iframe``
+    2: corotational update; ``qa``, ``qb``: bulk viscosity; ``Ismstr`` 1, 3, 11 (small strain)
+    are issues; ``Isolid``, ``Icpre``, ``h``, ``dn`` do not apply to these elements (Radioss
+    Reference Guide, /PROP/TYPE14: "The Isolid flag is not used with 4-node (/TETRA4) or
+    10-node (/TETRA10) tetrahedron elements").
+    """
+    from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6, external_faces
+    pname = '/PROP/%s/%d' % (prop['type'], part['prop_ID'])
+    kw = '/' + kind.upper()
+    if prop['type'] == 'TSHELL' and kind == 'penta6':
+        issue('%s: /PENTA6 with /PROP/TSHELL (PA6 thick shell, Isolid 15) is run as the solid '
+              'wedge Penta6' % pname)
+    elif prop['type'] != 'SOLID':
+        raise NotImplementedError('/PART/%d: %s with /PROP/%s' % (pid, kw, prop['type']))
+    elif kind == 'penta6':
+        issue.note('%s: /PENTA6 with /PROP/SOLID (not accepted by OpenRadioss, which meshes solid '
+                   'wedges as degenerated /BRICK) run as the solid wedge Penta6' % pname)
+    if (conn < 0).any():
+        raise NotImplementedError('/PART/%d: %s with missing (zero) nodes' % (pid, kw))
+    mat, law = _mat(part['mat_ID'], 'solid')
+    if isinstance(mat, tuple) and mat[0] in ('foam', 'aniso'):
+        raise NotImplementedError('/PART/%d: %s with /MAT/%s' % (pid, kw, law))
+    if isinstance(mat, tuple):
+        k, E, nu, rho, f = mat
+        if k == 'tab':
+            from crashproof.explicit.tabulated import TabulatedJ2Solid
+            mat = TabulatedJ2Solid.from_radioss(E, nu, rho, return_mapping='linearised', **f)
+        else:
+            from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+            mat = J2JohnsonCookSolid.from_radioss(E, nu, rho, **f)
+    npts = {'tetra4': 1, 'tetra10': 4, 'penta6': 6}[kind]
+    mat = _with_failure(mat, part['mat_ID'], npts, 0., 'solid')
+    ism = prop.get('Ismstr') or defsol.get('Ismstr', 0)
+    if ism in (1, 3, 11):
+        issue('%s: small-strain formulation Ismstr = %d' % (pname, ism))
+    iframe = prop.get('Iframe') or defsol.get('Iframe', 0) or 1
+    qa, qb = prop.get('qa') or 1.1, prop.get('qb') or 0.05
+    if kind == 'tetra4':
+        it4 = prop.get('Itetra4') or defsol.get('Itetra4', 0) or 1000
+        if it4 not in (1000, 3):
+            raise NotImplementedError('%s: Itetra4 = %d (only 1000 and 3)' % (pname, it4))
+        blk = Tet4.radioss(conn, mat, itetra4=it4, qa=qa, qb=qb, iframe=iframe)
+    elif kind == 'tetra10':
+        it10 = prop.get('Itetra10') or defsol.get('Itetra10', 0) or 1000
+        issue.note('%s: /TETRA10 (Itetra10 = %d, the quadratic tetrahedron of OpenRadioss) run as '
+                   'the composite tetrahedron Tet10M' % (pname, it10))
+        blk = Tet10M.radioss(conn, mat, qa=qa, qb=qb, iframe=iframe)
+    else:
+        blk = Penta6.radioss(conn, mat, qa=qa, qb=qb, iframe=iframe)
+    vol, _ = _solid_geometry(blk, X)
+    if (vol <= 0).any():
+        raise ValueError('/PART/%d: %s elements with non-positive volume (node order): %s'
+                         % (pid, kw, np.nonzero(vol <= 0)[0][:10].tolist()))
+    fx, eidx = external_faces(conn, X)
+    xf = X[fx]
+    area = 0.5 * np.linalg.norm(np.cross(xf[:, 2] - xf[:, 0], xf[:, 3] - xf[:, 1]), axis=1)
+    K = mat.E / (3. * (1. - 2. * mat.nu)) if hasattr(mat, 'E') else mat.wave_modulus
+    ctx['brick_faces'][pid] = (fx, np.zeros(len(fx)), K * area ** 2 / vol[eidx], blk, eidx)
+    return blk
 
 
 def _hex_volume(xe):

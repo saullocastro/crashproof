@@ -13,7 +13,7 @@ conversion). :func:`read_engine` reads an engine deck (``*_0001.rad``) into a
 dictionary.
 
 Starter keywords read: ``/BEGIN``, ``/TITLE``, ``/END``, ``/NODE``, ``/SHELL``,
-``/SH3N``, ``/BRICK``, ``/PART``, ``/PROP/SHELL`` (``/PROP/TYPE1``),
+``/SH3N``, ``/BRICK``, ``/TETRA4``, ``/TETRA10``, ``/PENTA6``, ``/PART``, ``/PROP/SHELL`` (``/PROP/TYPE1``),
 ``/PROP/SOLID`` (``/PROP/TYPE14``), ``/PROP/SOL_ORTH`` (``/PROP/TYPE6``),
 ``/PROP/SH_COMP`` (``/PROP/TYPE10``), ``/PROP/SH_SANDW`` (``/PROP/TYPE11``),
 ``/PROP/SH_ORTH`` (``/PROP/TYPE9``), ``/PROP/TSHELL`` (``/PROP/TYPE20``),
@@ -182,6 +182,12 @@ _NODE = L('%10d%20lg%20lg%20lg', 'id x y z')
 _SHELL = L('%10d%10d%10d%10d%10d%10s%20lg%20lg', 'id n1 n2 n3 n4 _ phi thick')
 _SH3N = L('%10d%10d%10d%10d%30s%20lg%20lg', 'id n1 n2 n3 _ phi thick')
 _BRICK = L('%10d' * 9, 'id n1 n2 n3 n4 n5 n6 n7 n8')
+_TETRA4 = L('%10d' * 5, 'id n1 n2 n3 n4')
+_PENTA6 = L('%10d' * 7, 'id n1 n2 n3 n4 n5 n6')
+# /TETRA10: tetra_ID alone on the first line, the ten nodes on the second (hm_cfg ELEM/tetra10.cfg);
+# node order that of Abaqus C3D10 (corners, then the mid-edge nodes of 1-2, 2-3, 3-1, 1-4, 2-4,
+# 3-4), found with the starter and engine of latest-20260615 (verif/crash/tetpenta/README.md)
+_TETRA10 = (L('%10d', 'id'), L('%10d' * 10, 'n1 n2 n3 n4 n5 n6 n7 n8 n9 n10'))
 _BEGIN_VER = L('%10d%10d', 'Invers Irun')
 _UNITS = L('%20s%20s%20s', 'mass length time')
 _PART = L('%10d%10d%10d%20lg%10d', 'prop_ID mat_ID subset_ID Thick Irigid')
@@ -348,10 +354,10 @@ class RadiossDeck:
         Node identifiers, in the order of the deck.
     xyz : numpy.ndarray of float64, shape (nn, 3)
         Node coordinates.
-    shell, sh3n, brick : dict of numpy.ndarray
-        Elements of ``/SHELL``, ``/SH3N`` and ``/BRICK``: ``'id'`` (ne,),
-        ``'part'`` (ne,), ``'nodes'`` (ne, 4), (ne, 3) or (ne, 8) node
-        identifiers; for shells also ``'phi'`` (ne,) orthotropy angle in
+    shell, sh3n, brick, tetra4, tetra10, penta6 : dict of numpy.ndarray
+        Elements of ``/SHELL``, ``/SH3N``, ``/BRICK``, ``/TETRA4``,
+        ``/TETRA10`` and ``/PENTA6``: ``'id'`` (ne,), ``'part'`` (ne,),
+        ``'nodes'`` (ne, nen) node identifiers (0 for a missing node); for shells also ``'phi'`` (ne,) orthotropy angle in
         degrees and ``'thick'`` (ne,) element thickness (0: thickness of the
         property).
     parts : dict
@@ -413,6 +419,9 @@ class RadiossDeck:
     shell: dict = field(default_factory=dict)
     sh3n: dict = field(default_factory=dict)
     brick: dict = field(default_factory=dict)
+    tetra4: dict = field(default_factory=dict)
+    tetra10: dict = field(default_factory=dict)
+    penta6: dict = field(default_factory=dict)
     parts: dict = field(default_factory=dict)
     props: dict = field(default_factory=dict)
     mats: dict = field(default_factory=dict)
@@ -464,9 +473,10 @@ class RadiossDeck:
         def n(d):
             return len(d.get('id', ()))
         lines = ['%s (version %d)' % (self.runname or self.path, self.version),
-                 'nodes %d, shells %d, sh3n %d, bricks %d'
+                 'nodes %d, shells %d, sh3n %d, bricks %d, tetra4 %d, tetra10 %d, '
+                 'penta6 %d'
                  % (len(self.node_id), n(self.shell), n(self.sh3n),
-                    n(self.brick)),
+                    n(self.brick), n(self.tetra4), n(self.tetra10), n(self.penta6)),
                  'parts %d, props %d, mats %d, rbodies %d, interfaces %d'
                  % (len(self.parts), len(self.props), len(self.mats),
                     len(self.rbodies), len(self.interfaces))]
@@ -569,7 +579,8 @@ class _Reader:
     def __init__(self, deck):
         self.deck = deck
         self.nodes = []
-        self.elems = {'SHELL': [], 'SH3N': [], 'BRICK': []}
+        self.elems = {'SHELL': [], 'SH3N': [], 'BRICK': [], 'TETRA4': [], 'TETRA10': [],
+                      'PENTA6': []}
 
     # --- model and mesh ---
     def BEGIN(self, parts, data):
@@ -597,6 +608,21 @@ class _Reader:
 
     def BRICK(self, parts, data):
         self._elements('BRICK', _BRICK, parts, data)
+
+    def TETRA4(self, parts, data):
+        self._elements('TETRA4', _TETRA4, parts, data)
+
+    def PENTA6(self, parts, data):
+        self._elements('PENTA6', _PENTA6, parts, data)
+
+    def TETRA10(self, parts, data):
+        lines = [ln for ln in data if ln.strip()]
+        if len(lines) % 2:
+            raise ValueError('/TETRA10/%d: odd number of card lines (two per element)'
+                             % _id(parts, 1))
+        rows = [_fields(lines[k], _TETRA10[0]) + _fields(lines[k + 1], _TETRA10[1])
+                for k in range(0, len(lines), 2)]
+        self.elems['TETRA10'].append((_id(parts, 1), rows))
 
     def PART(self, parts, data):
         p = {'title': (_get(data, 0) or '').strip()}
@@ -866,7 +892,8 @@ class _Reader:
             d.node_id = a[:, 0].astype(np.int64)
             d.xyz = a[:, 1:4].copy()
         for kind, nn, attr in (('SHELL', 4, 'shell'), ('SH3N', 3, 'sh3n'),
-                               ('BRICK', 8, 'brick')):
+                               ('BRICK', 8, 'brick'), ('TETRA4', 4, 'tetra4'),
+                               ('TETRA10', 10, 'tetra10'), ('PENTA6', 6, 'penta6')):
             blocks = self.elems[kind]
             if not blocks:
                 continue
@@ -876,13 +903,13 @@ class _Reader:
                     ids.append(r[0])
                     conn.append(r[1:1 + nn])
                     part.append(pid)
-                    if kind != 'BRICK':
+                    if kind in ('SHELL', 'SH3N'):
                         phi.append(r[1 + nn])
                         thick.append(r[2 + nn])
             out = {'id': np.array(ids, dtype=np.int64),
                    'part': np.array(part, dtype=np.int64),
                    'nodes': np.array(conn, dtype=np.int64).reshape(-1, nn)}
-            if kind != 'BRICK':
+            if kind in ('SHELL', 'SH3N'):
                 out['phi'] = np.array(phi, dtype=float)
                 out['thick'] = np.array(thick, dtype=float)
             setattr(d, attr, out)
