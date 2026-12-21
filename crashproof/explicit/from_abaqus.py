@@ -1,0 +1,2067 @@
+r"""
+Model of the general explicit solver from an Abaqus/Explicit deck (:mod:`crashproof.explicit.from_abaqus`)
+=======================================================================================================
+
+:func:`model_from_abaqus` reads an Abaqus/Explicit input deck (``.inp``, written by Abaqus/CAE
+or by hand) with :class:`crashproof.abaqus.AbaqusInput` and builds a
+:class:`crashproof.explicit.model.CrashModel` for :class:`crashproof.explicit.solver.CrashSolver`,
+in the units of the deck. Every keyword of the deck ends in the report of the reader
+(``model.abaqus.report``, :class:`AbaqusInfo`) with what was done with it: ``mapped``,
+``approximated`` (with a warning), ``ignored`` (with a warning, for keywords without effect on
+the mechanics of the model) or ``error`` (not reproduced; :class:`NotImplementedError` unless
+``strict=False``). Nothing is dropped silently: a keyword or parameter that no rule handles is
+an error.
+
+Command line::
+
+    python -m crashproof.explicit.from_abaqus deck.inp --check [--json report.json]
+
+prints the report and exits with status 1 if the deck has errors.
+
+The mapping of each keyword is listed in the Notes of :func:`model_from_abaqus` and in
+``doc/source/explicit_abaqus_decks.rst``.
+"""
+import json
+import math
+import os
+import sys
+import warnings
+from dataclasses import dataclass, field
+
+import numpy as np
+import torch
+
+from crashproof.abaqus import AbaqusInput, _float, _trim, element_face
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
+
+__all__ = ['model_from_abaqus', 'solver_from_abaqus', 'AbaqusInfo', 'AbaqusWarning',
+           'SmoothStepAmplitude', 'agent_output_from_abaqus', 'check']
+
+
+class AbaqusWarning(UserWarning):
+    r"""Warning for keywords or parameters of an Abaqus deck that are approximated or ignored"""
+
+
+@dataclass
+class SmoothStepAmplitude(Amplitude):
+    r"""``*AMPLITUDE, DEFINITION=SMOOTH STEP`` through several points
+
+    Between two points `(t_i, a_i)` and `(t_{i+1}, a_{i+1})` the value is
+    `a_i + (a_{i+1} - a_i)\,\xi^3 (10 - 15\xi + 6\xi^2)`, `\xi = (t - t_i)/(t_{i+1} - t_i)`;
+    `a_0` before the first point, the last value after the last point (Abaqus Analysis User's
+    Guide, "Amplitude curves", smooth step).
+    """
+    kind: str = 'smooth_table'
+
+    def __call__(self, time):
+        t, f = self.t, self.f
+        if time <= t[0]:
+            return float(f[0])
+        if time >= t[-1]:
+            return float(f[-1])
+        i = int(np.searchsorted(t, time, side='right')) - 1
+        xi = (time - t[i]) / (t[i + 1] - t[i])
+        return float(f[i] + (f[i + 1] - f[i]) * xi ** 3 * (10. - 15. * xi + 6. * xi * xi))
+
+
+@dataclass
+class AbaqusInfo:
+    r"""What the model keeps of its Abaqus deck (``model.abaqus``)
+
+    Attributes
+    ----------
+    input : crashproof.abaqus.AbaqusInput
+        The deck as read.
+    report : list of dict
+        One entry per keyword action other than ``mapped``: ``keyword``, ``file``, ``line``,
+        ``parameters``, ``action`` (``'approximated'``, ``'ignored'``, ``'error'``),
+        ``message``. :meth:`report_all` also lists the mapped keywords.
+    blocks : dict
+        Section label -> element block.
+    element_block : dict
+        Element index of the deck -> ``(block, row)``.
+    rigid_bodies : dict
+        Reference node index -> :class:`~crashproof.explicit.rigid.RigidBody`.
+    output : dict
+        Output requests of the step (``hist_dt``, ``fields_dt``, ``node_history``: list of
+        ``(nset name, node indices, variables)``, ``energy``), see
+        :func:`agent_output_from_abaqus`.
+    node_sets : dict
+        Node sets of the deck (name -> indices into ``model.X0``).
+    """
+    input: object = None
+    report: list = field(default_factory=list)
+    blocks: dict = field(default_factory=dict)
+    element_block: dict = field(default_factory=dict)
+    rigid_bodies: dict = field(default_factory=dict)
+    output: dict = field(default_factory=dict)
+    node_sets: dict = field(default_factory=dict)
+
+    def errors(self):
+        r"""Report entries with ``action == 'error'``"""
+        return [r for r in self.report if r['action'] == 'error']
+
+    def report_all(self):
+        r"""Every keyword of the deck with every action taken (``mapped`` included)"""
+        out = []
+        for kw in self.input.keywords:
+            for a, msg in kw.actions:
+                out.append(_entry(kw, a, msg))
+        return out
+
+    def to_json(self, path=None, all_keywords=False):
+        r"""The report as JSON text (written to ``path`` if given)"""
+        rows = self.report_all() if all_keywords else self.report
+        d = dict(deck=os.path.abspath(self.input.path), n_nodes=int(self.input.nn),
+                 n_elements=int(self.input.ne),
+                 counts={a: sum(r['action'] == a for r in self.report_all())
+                         for a in ('mapped', 'approximated', 'ignored', 'error')},
+                 report=rows)
+        txt = json.dumps(d, indent=1)
+        if path:
+            with open(path, 'w') as fh:
+                fh.write(txt + '\n')
+        return txt
+
+
+def _entry(kw, action, msg):
+    return dict(keyword='*' + kw.name, file=kw.file, line=kw.line,
+                parameters={k: (v if v is not True else True) for k, v in kw.params.items()},
+                action=action, message=msg)
+
+
+class _Rep:
+    r"""Records the actions on the keywords"""
+
+    def __init__(self, info):
+        self.info = info
+
+    def mapped(self, kw, msg='mapped'):
+        kw.actions.append(('mapped', msg))
+
+    def approx(self, kw, msg):
+        kw.actions.append(('approximated', msg))
+        warnings.warn('*%s (%s): %s' % (kw.name, kw.where(), msg), AbaqusWarning, stacklevel=3)
+
+    def ignored(self, kw, msg):
+        kw.actions.append(('ignored', msg))
+        warnings.warn('*%s (%s): %s (ignored)' % (kw.name, kw.where(), msg), AbaqusWarning,
+                      stacklevel=3)
+
+    def error(self, kw, msg):
+        kw.actions.append(('error', msg))
+
+    def params(self, kw, allowed, harmless=()):
+        r"""Parameters of ``kw`` outside ``allowed``: errors (``harmless``: ignored)"""
+        for k in kw.params:
+            if k in allowed:
+                continue
+            if k in harmless:
+                self.ignored(kw, 'parameter %s' % k)
+            else:
+                self.error(kw, 'parameter %s not supported' % k)
+
+
+# keywords without effect on the mechanics of the model
+_HARMLESS = {'HEADING': 'title', 'PREPRINT': 'printout control', 'RESTART': 'restart output',
+             'MONITOR': 'monitor output', 'FILE FORMAT': 'results file format',
+             'DIAGNOSTICS': 'diagnostics', 'PRINT': 'printout control',
+             'FILE OUTPUT': 'results file output', 'NODE FILE': 'results file output',
+             'EL FILE': 'results file output', 'NODE PRINT': 'printout', 'EL PRINT': 'printout',
+             'PHYSICAL CONSTANTS': 'physical constants (no thermal analysis)'}
+_SHELL_TYPES = {'S4R', 'S4RS', 'S4', 'S3R', 'S3', 'S3RS'}
+_RIGID_TYPES = {'R3D4', 'R3D3'}
+_SYM = {'ENCASTRE': (1, 2, 3, 4, 5, 6), 'PINNED': (1, 2, 3), 'XSYMM': (1, 5, 6),
+        'YSYMM': (2, 4, 6), 'ZSYMM': (3, 4, 5), 'XASYMM': (2, 3, 4), 'YASYMM': (1, 3, 5),
+        'ZASYMM': (1, 2, 6)}
+
+
+def _hex_volume(xe):
+    r"""Volumes of hexahedra (8 points each), by the 1-point rule of the trilinear map"""
+    from crashproof.explicit.from_radioss import _hex_volume as hv
+    return hv(xe)
+
+
+# ------------------------------------------------------------------------------------------
+# materials
+# ------------------------------------------------------------------------------------------
+class _Materials:
+    r"""Point materials of the deck's ``*MATERIAL`` keywords, built on demand per use"""
+
+    def __init__(self, inp, rep):
+        self.inp, self.rep = inp, rep
+        self.cache = {}
+
+    def get(self, name, use, controls=None, where=None):
+        r"""Material ``name`` for ``use`` in ``('shell', 'solid', 'cohesive')``; ``None`` if
+        it cannot be built (error recorded)"""
+        key = (name, use, id(controls))
+        if key in self.cache:
+            return self.cache[key]
+        kw = self.inp.materials.get(name)
+        if kw is None:
+            if where is not None:
+                self.rep.error(where, 'material %s not defined' % name)
+            self.cache[key] = None
+            return None
+        try:
+            m = getattr(self, '_' + use)(kw, controls)
+        except _MatError as e:
+            self.rep.error(e.kw or kw, str(e))
+            m = None
+        self.cache[key] = m
+        return m
+
+    # helpers
+    def _density(self, kw):
+        d = kw.option('DENSITY')
+        if d is None:
+            raise _MatError('no *DENSITY', kw)
+        self.rep.params(d, ('DEPENDENCIES',))
+        if len([r for r in d.data if _trim(r)]) > 1:
+            self.rep.approx(d, 'temperature-dependent density: first value used')
+        else:
+            self.rep.mapped(d)
+        return d.floats(0)[0]
+
+    def _check_options(self, kw, used):
+        if kw.option('USER MATERIAL') is not None:
+            raise _MatError('*USER MATERIAL (VUMAT) is not available in the general solver '
+                            '(the coupon solver runs ccf3d: crashproof.build)', kw)
+        for o in kw.options:
+            if o.name not in used and not o.actions:
+                self.rep.error(o, 'material option not supported')
+
+    def _elastic(self, kw):
+        e = kw.option('ELASTIC')
+        if e is None:
+            raise _MatError('no *ELASTIC', kw)
+        self.rep.params(e, ('TYPE', 'MODULI'), harmless=('DEPENDENCIES',))
+        if len([r for r in e.data if _trim(r)]) > 1 and e.pname('TYPE') not in (
+                'ENGINEERING CONSTANTS', 'ORTHOTROPIC', 'ANISOTROPIC'):
+            self.rep.approx(e, 'temperature-dependent data: first line used')
+        if e.has('MODULI') and e.pname('MODULI') != 'INSTANTANEOUS':
+            self.rep.error(e, 'MODULI=%s' % e.p('MODULI'))
+        return e, (e.pname('TYPE') or 'ISOTROPIC'), e.floats()
+
+    def _hardening(self, kw, mat):
+        r"""``(kind, hardening)`` of ``*PLASTIC`` (+ ``*RATE DEPENDENT``), or ``(None, None)``"""
+        from crashproof.explicit.plane_stress import JohnsonCookHardening
+        from crashproof.explicit.tabulated import TabulatedHardening
+        p = kw.option('PLASTIC')
+        rd = kw.option('RATE DEPENDENT')
+        if p is None:
+            if rd is not None:
+                self.rep.error(rd, '*RATE DEPENDENT without *PLASTIC')
+            return None, None
+        self.rep.params(p, ('HARDENING', 'RATE'), harmless=('DEPENDENCIES',))
+        hard = p.pname('HARDENING') or 'ISOTROPIC'
+        if hard == 'JOHNSON COOK':
+            v = p.floats() + [0.] * 6
+            A, B, n, m, Tm, Tt = v[:6]
+            c, e0 = 0., 1.
+            if rd is not None:
+                self.rep.params(rd, ('TYPE',))
+                if rd.pname('TYPE') != 'JOHNSON COOK':
+                    self.rep.error(rd, 'TYPE=%s with Johnson-Cook hardening' % rd.p('TYPE'))
+                else:
+                    c, e0 = (rd.floats() + [0., 1.])[:2]
+                    self.rep.approx(rd, 'rate term 1 + C ln(epsp_dot/eps_dot0) evaluated with the '
+                                    'equivalent plastic strain rate of the previous increment '
+                                    '(Abaqus: within the return mapping)')
+            if m != 0.:
+                self.rep.mapped(p, 'Johnson-Cook; temperature term inactive (no temperature '
+                                'field: T = 0 below the transition temperature)')
+            else:
+                self.rep.mapped(p, 'Johnson-Cook')
+            h = JohnsonCookHardening(A, B, n if B else 1., c=c, eps_dot0=e0 or 1., vp=1,
+                                     fcut=math.inf)
+            return 'jc', h
+        if hard != 'ISOTROPIC':
+            raise _MatError('*PLASTIC, HARDENING=%s' % hard, p)
+        rows = [[_float(s) for s in _trim(r)] for r in p.data if _trim(r)]
+        ncol = max(len(r) for r in rows)
+        if ncol > 3:
+            raise _MatError('*PLASTIC with temperature or field columns', p)
+        rows = [r + [0.] * (ncol - len(r)) for r in rows]
+        arr = np.array(rows)
+        if ncol == 3 and np.unique(arr[:, 2]).size > 1:
+            rates = np.unique(arr[:, 2])
+            curves = []
+            for r in rates:
+                sel = arr[arr[:, 2] == r]
+                curves.append(self._flat_curve(sel[:, 1], sel[:, 0]))
+            h = TabulatedHardening(curves, rates=list(rates), vp=1)
+            self.rep.approx(p, 'rate-dependent table: curves interpolated linearly in the '
+                            'filtered plastic strain rate and extrapolated beyond the last rate')
+        else:
+            h = TabulatedHardening([self._flat_curve(arr[:, 1], arr[:, 0])])
+            self.rep.mapped(p, 'isotropic tabular hardening')
+        if rd is not None:
+            self.rep.error(rd, '*RATE DEPENDENT with tabular hardening')
+        return 'tab', h
+
+    @staticmethod
+    def _flat_curve(ep, sy):
+        r"""Yield curve held constant after the last point (Abaqus), as tabulated points"""
+        ep, sy = np.asarray(ep, float), np.asarray(sy, float)
+        last = ep[-1]
+        ext = max(10., 10. * abs(last)) + last
+        return (np.r_[ep, ext], np.r_[sy, sy[-1]])
+
+    # uses
+    def _shell(self, kw, controls):
+        from crashproof.explicit.plane_stress import (ElasticPlaneStress,
+                                                      J2JohnsonCookPlaneStress)
+        from crashproof.explicit.tabulated import TabulatedJ2PlaneStress
+        from crashproof.explicit.composite import OrthotropicPlaneStress
+        rho = self._density(kw)
+        self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
+        e, typ, v = self._elastic(kw)
+        used = {'DENSITY', 'ELASTIC'}
+        if typ == 'ISOTROPIC':
+            E, nu = (v + [0., 0.])[:2]
+            kind, h = self._hardening(kw, None)
+            used |= {'PLASTIC', 'RATE DEPENDENT'}
+            self.rep.mapped(e, 'isotropic')
+            if kind is None:
+                m = ElasticPlaneStress(E, nu, rho)
+            elif kind == 'jc':
+                m = J2JohnsonCookPlaneStress(E, nu, rho, h, iplas=1, return_map='converged')
+            else:
+                m = TabulatedJ2PlaneStress(E, nu, rho, h, iplas=1, return_map='converged')
+            self._damage(kw, None, used, controls)
+        elif typ in ('LAMINA', 'ENGINEERING CONSTANTS'):
+            if typ == 'LAMINA':
+                E1, E2, nu12, G12, G13, G23 = (v + [0.] * 6)[:6]
+                nu13 = nu23 = None
+            else:
+                E1, E2, E3, nu12, nu13, nu23, G12, G13, G23 = (v + [0.] * 9)[:9]
+            self.rep.mapped(e, typ.lower() + ' (plane stress)')
+            if kw.option('PLASTIC') is not None:
+                raise _MatError('*PLASTIC with orthotropic elasticity', kw.option('PLASTIC'))
+            dam = self._damage(kw, (E1, E2, nu12, G12, rho, G13 or None, G23 or None, nu13, nu23),
+                               used, controls)
+            m = dam if dam is not None else OrthotropicPlaneStress(
+                E1, E2, nu12, G12, rho, G13=G13 or None, G23=G23 or None, nu13=nu13, nu23=nu23)
+        else:
+            raise _MatError('*ELASTIC, TYPE=%s for shells' % typ, e)
+        used |= {'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION'}
+        self._check_options(kw, used)
+        m.abaqus_name = kw.pname('NAME')
+        return m
+
+    def _damage(self, kw, ortho, used, controls):
+        r"""Hashin ply damage of an orthotropic material (``ortho``) or ``None``"""
+        di = kw.options_named('DAMAGE INITIATION')
+        de = kw.options_named('DAMAGE EVOLUTION')
+        ds = kw.options_named('DAMAGE STABILIZATION')
+        if not di:
+            for o in de + ds:
+                self.rep.error(o, 'without *DAMAGE INITIATION')
+            return None
+        if len(di) > 1:
+            for o in di[1:]:
+                self.rep.error(o, 'more than one damage initiation criterion')
+        d0 = di[0]
+        crit = d0.pname('CRITERION')
+        if crit != 'HASHIN' or ortho is None:
+            self.rep.error(d0, 'CRITERION=%s for this material (only HASHIN with LAMINA or '
+                           'ENGINEERING CONSTANTS elasticity on shells)' % crit)
+            for o in de + ds:
+                self.rep.error(o, 'evolution of an unsupported criterion')
+            return None
+        from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage
+        self.rep.params(d0, ('CRITERION', 'ALPHA'))
+        XT, XC, YT, YC, SL, ST = (d0.floats() + [0.] * 6)[:6]
+        alpha = float(d0.p('ALPHA', 0.) or 0.)
+        cr = HashinCriterion(XT, XC, YT, YC, SL, ST or None, alpha=alpha)
+        E1, E2, nu12, G12, rho, G13, G23, nu13, nu23 = ortho
+        if not de:
+            self.rep.approx(d0, 'Hashin initiation without *DAMAGE EVOLUTION: no damage '
+                            '(Abaqus outputs the criteria only); orthotropic elastic ply')
+            return None
+        e = de[0]
+        for o in de[1:]:
+            self.rep.error(o, 'more than one damage evolution')
+        self.rep.params(e, ('TYPE', 'SOFTENING'))
+        if e.pname('TYPE') != 'ENERGY' or (e.pname('SOFTENING') or 'LINEAR') != 'LINEAR':
+            self.rep.error(e, 'TYPE=%s, SOFTENING=%s (only ENERGY, LINEAR)'
+                           % (e.p('TYPE'), e.p('SOFTENING')))
+            return None
+        Gc = tuple((e.floats() + [0.] * 4)[:4])
+        eta = 0.
+        if ds:
+            s = ds[0]
+            self.rep.params(s, ())
+            vals = s.floats()
+            eta = tuple((vals + [vals[0]] * 4)[:4]) if len(vals) > 1 else (vals[0] if vals else 0.)
+            self.rep.mapped(s, 'viscous regularisation')
+        dmax = 1.
+        if controls is not None and controls.has('MAX DEGRADATION'):
+            dmax = float(controls.p('MAX DEGRADATION'))
+        self.rep.mapped(d0, 'Hashin (PlyDamage)')
+        self.rep.mapped(e, 'linear softening, fracture energies Gft, Gfc, Gmt, Gmc')
+        return PlyDamage(E1, E2, nu12, G12, rho, cr, Gc, eta=eta, dmax=dmax, G13=G13, G23=G23,
+                         nu13=nu13, nu23=nu23)
+
+    def _solid(self, kw, controls):
+        from crashproof.explicit.hex8r import ElasticSolid
+        from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+        from crashproof.explicit.tabulated import TabulatedJ2Solid
+        rho = self._density(kw)
+        self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
+        e, typ, v = self._elastic(kw)
+        if typ != 'ISOTROPIC':
+            raise _MatError('*ELASTIC, TYPE=%s on solid elements (no anisotropic solid '
+                            'material in the general solver)' % typ, e)
+        E, nu = (v + [0., 0.])[:2]
+        self.rep.mapped(e, 'isotropic')
+        kind, h = self._hardening(kw, None)
+        if kind is None:
+            m = ElasticSolid(E, nu, rho)
+        elif kind == 'jc':
+            m = J2JohnsonCookSolid(E, nu, rho, h, pressure='hypo', return_mapping='newton')
+        else:
+            m = TabulatedJ2Solid(E, nu, rho, h, pressure='hypo', return_mapping='newton')
+        self._damage(kw, None, set(), controls)
+        self._check_options(kw, {'DENSITY', 'ELASTIC', 'PLASTIC', 'RATE DEPENDENT',
+                                 'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION'})
+        m.abaqus_name = kw.pname('NAME')
+        return m
+
+    def _cohesive(self, kw, controls, T0=1.):
+        e = kw.option('ELASTIC')
+        if e is None or (e.pname('TYPE') or 'ISOTROPIC') != 'TRACTION':
+            raise _MatError('cohesive elements need *ELASTIC, TYPE=TRACTION', e or kw)
+        self.rep.params(e, ('TYPE',))
+        law = traction_separation(kw, e, self.rep, T0)
+        rho = 0.
+        d = kw.option('DENSITY')
+        if d is not None:
+            rho = self._density(kw)
+        self._check_options(kw, {'DENSITY', 'ELASTIC', 'DAMAGE INITIATION', 'DAMAGE EVOLUTION',
+                                 'DAMAGE STABILIZATION'})
+        law.rho = rho
+        return law
+
+
+class _MatError(Exception):
+    def __init__(self, msg, kw=None):
+        super().__init__(msg)
+        self.kw = kw
+
+
+def traction_separation(owner, elastic, rep, T0=1., Kvals=None):
+    r"""Bilinear traction-separation law of a cohesive material or a ``*COHESIVE BEHAVIOR``
+
+    Parameters
+    ----------
+    owner : Keyword
+        ``*MATERIAL`` or ``*SURFACE INTERACTION`` with the ``*DAMAGE INITIATION`` (``QUADS``),
+        ``*DAMAGE EVOLUTION`` (``TYPE=ENERGY``, ``MIXED MODE BEHAVIOR=BK`` or ``POWER LAW``)
+        and ``*DAMAGE STABILIZATION`` options.
+    elastic : Keyword
+        ``*ELASTIC, TYPE=TRACTION`` or ``*COHESIVE BEHAVIOR`` (stiffnesses `K_{nn}, K_{ss},
+        K_{tt}`).
+    rep : _Rep
+    T0 : float
+        Constitutive thickness: the separation is `T_0` times the nominal strain, so the
+        penalty stiffness per separation is `E/T_0`.
+
+    Returns
+    -------
+    crashproof.explicit.cohesive.BilinearTractionSeparation
+    """
+    from crashproof.explicit.cohesive import BilinearTractionSeparation
+    K = elastic.floats() if Kvals is None else Kvals
+    Kn, Ks, Kt = (K + [0.] * 3)[:3]
+    if Kt and Ks and abs(Kt - Ks) > 1e-12 * abs(Ks):
+        rep.approx(elastic, 'Ktt != Kss: Kss used for both shear directions')
+    di = owner.options_named('DAMAGE INITIATION')
+    de = owner.options_named('DAMAGE EVOLUTION')
+    if not di:
+        raise _MatError('cohesive law without *DAMAGE INITIATION', owner)
+    d0 = di[0]
+    rep.params(d0, ('CRITERION',))
+    if d0.pname('CRITERION') != 'QUADS':
+        raise _MatError('*DAMAGE INITIATION, CRITERION=%s (only QUADS)' % d0.p('CRITERION'), d0)
+    tn, ts, tt = (d0.floats() + [0.] * 3)[:3]
+    if tt and abs(tt - ts) > 1e-12 * abs(ts):
+        rep.approx(d0, 'tt != ts: ts used for both shear directions')
+    if not de:
+        raise _MatError('cohesive law without *DAMAGE EVOLUTION', owner)
+    e = de[0]
+    rep.params(e, ('TYPE', 'MIXED MODE BEHAVIOR', 'POWER', 'SOFTENING', 'MODE MIX RATIO'))
+    if e.pname('TYPE') != 'ENERGY' or (e.pname('SOFTENING') or 'LINEAR') != 'LINEAR':
+        raise _MatError('*DAMAGE EVOLUTION TYPE=%s SOFTENING=%s (only ENERGY, LINEAR)'
+                        % (e.p('TYPE'), e.p('SOFTENING')), e)
+    if (e.pname('MODE MIX RATIO') or 'ENERGY') != 'ENERGY':
+        raise _MatError('MODE MIX RATIO=%s' % e.p('MODE MIX RATIO'), e)
+    mm = e.pname('MIXED MODE BEHAVIOR') or 'MODE INDEPENDENT'
+    v = e.floats()
+    if mm == 'BK':
+        Gn, Gs, Gt = (v + [0.] * 3)[:3]
+        mixed, kwx = 'bk', dict(eta=float(e.p('POWER', 1.)))
+    elif mm == 'POWER LAW':
+        Gn, Gs, Gt = (v + [0.] * 3)[:3]
+        mixed, kwx = 'power', dict(alpha=float(e.p('POWER', 1.)))
+    elif mm == 'MODE INDEPENDENT':
+        Gn = Gs = Gt = v[0]
+        mixed, kwx = 'bk', dict(eta=1.)
+        rep.approx(e, 'mode-independent energy: BK law with GIC = GIIC (exact) used')
+    else:
+        raise _MatError('MIXED MODE BEHAVIOR=%s' % mm, e)
+    if Gt and abs(Gt - Gs) > 1e-12 * abs(Gs):
+        rep.approx(e, 'Gt != Gs: Gs used for both shear modes')
+    for s in owner.options_named('DAMAGE STABILIZATION'):
+        rep.error(s, 'viscous regularisation of the cohesive law not available')
+    rep.mapped(d0, 'QUADS initiation')
+    rep.mapped(e, 'linear softening, %s mixed mode' % mm)
+    rep.mapped(elastic, 'penalty stiffnesses')
+    return BilinearTractionSeparation(Kn / T0, tn, ts, Gn, Gs, ES=(Ks or Kn) / T0, mixed=mixed,
+                                      **kwx)
+
+
+# ------------------------------------------------------------------------------------------
+# model
+# ------------------------------------------------------------------------------------------
+def _amplitude(inp, name, rep, where):
+    r"""Amplitude of an ``AMPLITUDE=`` parameter (``None`` name: constant)"""
+    if not name:
+        return Amplitude('const')
+    kw = inp.amplitudes.get(name.upper())
+    if kw is None:
+        rep.error(where, 'amplitude %s not defined' % name)
+        return Amplitude('const')
+    if getattr(kw, '_amp', None) is not None:
+        return kw._amp
+    kw.actions[:] = [a for a in kw.actions if a[1] != 'read']
+    rep.params(kw, ('NAME', 'DEFINITION', 'TIME', 'VALUE', 'SMOOTH'))
+    d = kw.pname('DEFINITION') or 'TABULAR'
+    if (kw.pname('TIME') or 'STEP TIME') not in ('STEP TIME', 'TOTAL TIME'):
+        rep.error(kw, 'TIME=%s' % kw.p('TIME'))
+    if (kw.pname('VALUE') or 'RELATIVE') not in ('RELATIVE', 'ABSOLUTE'):
+        rep.error(kw, 'VALUE=%s' % kw.p('VALUE'))
+    v = np.array(kw.floats())
+    if d in ('TABULAR', 'SMOOTH STEP'):
+        if len(v) % 2 or len(v) < 2:
+            rep.error(kw, 'odd number of values')
+            amp = Amplitude('const')
+        else:
+            t, f = v[0::2], v[1::2]
+            if d == 'TABULAR':
+                amp = Amplitude('table', t=t, f=f)
+                if kw.has('SMOOTH') and float(kw.p('SMOOTH')) > 0.:
+                    rep.approx(kw, 'SMOOTH=%s: piecewise linear without smoothing'
+                               % kw.p('SMOOTH'))
+                else:
+                    rep.mapped(kw, 'tabular')
+            else:
+                amp = SmoothStepAmplitude(t=t, f=f)
+                rep.mapped(kw, 'smooth step')
+    else:
+        rep.error(kw, 'DEFINITION=%s' % d)
+        amp = Amplitude('const')
+    kw._amp = amp
+    return amp
+
+
+def _thickness_points(n, rule):
+    r"""Points of the crashproof layered rule for ``n`` Abaqus points of a ply"""
+    if n <= 1:
+        return 1, 'midpoint'
+    return (n + 1) // 2, 'gauss'
+
+
+def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r'):
+    r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        The ``.inp`` file.
+    strict : bool
+        Raise :class:`NotImplementedError` if the deck has keywords or parameters that are not
+        reproduced (report entries with ``action = 'error'``; default). ``False``: build the
+        model without them (see ``model.abaqus.errors()``).
+    shell_ithick : bool
+        Update the shell thickness from the thickness strain of the points (``ithick`` of
+        :class:`~crashproof.explicit.shell4.Shell4`), as S4R does under ``NLGEOM``. Default
+        ``True`` (single S4R in plastic membrane strain: forces within 0.7 % of Abaqus with
+        it, 9 % above without it).
+    c3d8 : {'hex8r', 'error'}
+        ``C3D8`` (full integration): ``'hex8r'`` approximates it by the one-point hexahedron
+        with physical hourglass stabilisation (default, reported as approximated);
+        ``'error'`` refuses it (the coupon solver :mod:`crashproof.solver` has the fully
+        integrated C3D8 for coupon decks).
+
+    Returns
+    -------
+    CrashModel
+        With ``model.abaqus`` (:class:`AbaqusInfo`).
+
+    Raises
+    ------
+    NotImplementedError
+        With ``strict``, listing the errors of the report.
+
+    Notes
+    -----
+    **Mesh.** :class:`crashproof.abaqus.AbaqusInput` (flat and part/assembly decks, instance
+    translation and rotation, ``*INCLUDE``). One block per section and element type:
+
+    - ``*SHELL SECTION`` on ``S4R``/``S4RS`` -> :class:`~crashproof.explicit.shell4.Shell4`
+      (Belytschko-Tsay, ``drilling = 1``: the drill penalty of Abaqus S4R), ``S4`` ->
+      :class:`~crashproof.explicit.shell4fi.Shell4FI` (approximated), ``S3R``/``S3`` ->
+      :class:`~crashproof.explicit.shell3.Shell3` (approximated). Homogeneous sections:
+      ``N`` equally spaced points (the positions of Abaqus' Simpson rule; trapezoidal weights,
+      exact for elastic resultants: approximated for ``SIMPSON``, the default). ``COMPOSITE``:
+      :class:`~crashproof.explicit.composite.LayeredSection` with one ply per data line
+      (thickness, points, material, angle); `n` Abaqus points per ply give `(n + 1) // 2`
+      Gauss points (one midpoint for `n = 1`); the reference direction of the ply angles is
+      the local 1 axis of ``ORIENTATION`` (default global X, the Abaqus default projection).
+    - ``*SHELL SECTION`` on ``SC8R`` -> :class:`~crashproof.explicit.tshell.TShell8` with
+      `(n + 1) // 2` Gauss points (homogeneous only).
+    - ``*SOLID SECTION`` on ``C3D8R`` -> :class:`~crashproof.explicit.hex8r.Hex8R`
+      (Jaumann stress rate, Abaqus bulk viscosity form; ``*SECTION CONTROLS, HOURGLASS``
+      ``ENHANCED`` -> ``'physical'`` (verified, 1e-3), ``RELAX STIFFNESS`` (default),
+      ``STIFFNESS``, ``COMBINED`` -> ``'stiffness'`` (approximated), ``VISCOUS`` ->
+      ``'viscous'``); ``C3D8`` see ``c3d8``.
+    - ``*COHESIVE SECTION, RESPONSE=TRACTION SEPARATION`` on ``COH3D8`` ->
+      :class:`~crashproof.explicit.cohesive.Cohesive8` (constitutive thickness `T_0`, first
+      data field, default 1; penalty stiffness `E/T_0`; mass density times `T_0` times the
+      area).
+    - ``R3D4``/``R3D3`` with ``*RIGID BODY``: no block (segments for contact). ``MASS``
+      elements with ``*MASS``: concentrated masses; ``ROTARYI`` with ``*ROTARY INERTIA`` on a
+      rigid-body reference node: inertia of the body.
+
+    **Materials.** ``*DENSITY``; ``*ELASTIC`` ``ISOTROPIC`` (shells:
+    :class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`, solids:
+    :class:`~crashproof.explicit.hex8r.ElasticSolid`), ``LAMINA`` and ``ENGINEERING CONSTANTS``
+    on shells (:class:`~crashproof.explicit.composite.OrthotropicPlaneStress`), ``TRACTION``
+    on cohesive elements; ``*PLASTIC`` isotropic tabular (flat after the last point, as Abaqus;
+    a strain-rate column gives one curve per rate) and ``HARDENING=JOHNSON COOK`` with
+    ``*RATE DEPENDENT, TYPE=JOHNSON COOK`` (J2 plasticity of
+    :mod:`~crashproof.explicit.plane_stress`, :mod:`~crashproof.explicit.tabulated`,
+    :mod:`~crashproof.explicit.solid_materials`; hypoelastic pressure for solids);
+    ``*DAMAGE INITIATION, CRITERION=HASHIN`` + ``*DAMAGE EVOLUTION, TYPE=ENERGY`` +
+    ``*DAMAGE STABILIZATION`` -> :class:`~crashproof.explicit.ply_damage.PlyDamage` (``MAX
+    DEGRADATION`` of the section controls -> ``dmax``); ``*DAMAGE INITIATION,
+    CRITERION=QUADS`` + ``*DAMAGE EVOLUTION, TYPE=ENERGY`` (``BK``, ``POWER LAW``) ->
+    :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`.
+
+    **Step.** One ``*STEP`` with ``*DYNAMIC, EXPLICIT``: time period -> ``T``; ``SCALE
+    FACTOR`` times 0.9 -> ``dt_factor``; ``DIRECT USER CONTROL`` and ``FIXED TIME
+    INCREMENTATION`` cap the increment (approximated); ``*FIXED MASS SCALING`` or ``*VARIABLE
+    MASS SCALING`` with ``DT`` and ``TYPE=BELOW MIN`` (whole model) -> ``dt_min_target``;
+    ``*BULK VISCOSITY`` -> the bulk viscosity of the solid and thick-shell blocks.
+
+    **Kinematics and loads.** ``*BOUNDARY`` (model data and step; dofs, ``ENCASTRE``,
+    ``PINNED``, ``XSYMM``..., ``TYPE=DISPLACEMENT`` and ``VELOCITY`` with ``AMPLITUDE``; the
+    step's ``AMPLITUDE`` parameter for those without one, default ``STEP``), ``*INITIAL
+    CONDITIONS, TYPE=VELOCITY`` and ``ROTATING VELOCITY``, ``*CLOAD``, ``*DSLOAD``/``*DLOAD``
+    ``P`` (:class:`~crashproof.explicit.pressure.Pressure`), ``*AMPLITUDE`` ``TABULAR`` and
+    ``SMOOTH STEP`` (:class:`SmoothStepAmplitude`). ``*RIGID BODY, REF NODE, ELSET, PIN NSET,
+    TIE NSET`` -> :class:`~crashproof.explicit.rigid.RigidBody` (inertia as computed, the
+    reference node moved to the centre of mass, element masses lumped to the nodes);
+    ``*COUPLING`` + ``*KINEMATIC`` -> :class:`~crashproof.explicit.rbe.RBE2`, + ``*DISTRIBUTING``
+    -> :class:`~crashproof.explicit.rbe.RBE3` (equal weights); ``*TIE`` ->
+    :class:`~crashproof.explicit.tied.TiedType2`; ``*MPC`` ``BEAM``, ``TIE`` ->
+    :class:`~crashproof.explicit.rbe.RBE2`.
+
+    **Contact.** ``*CONTACT`` (general contact) with ``*CONTACT INCLUSIONS, ALL EXTERIOR``
+    -> one self-contact :class:`~crashproof.explicit.contact.Type25` over all shell, rigid and
+    exterior brick faces; ``*CONTACT PROPERTY ASSIGNMENT`` (global) -> friction.
+    ``*CONTACT PAIR`` -> :class:`~crashproof.explicit.contact.Type7` (nodes of the first
+    surface on the segments of the second), or with ``*COHESIVE BEHAVIOR`` ->
+    :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`. ``*FRICTION`` (Coulomb
+    coefficient). Penalty contact replaces the kinematic contact pairs and the Abaqus penalty
+    stiffness (approximated).
+    """
+    info = AbaqusInfo()
+    rep = _Rep(info)
+    inp = AbaqusInput(str(path))
+    info.input = inp
+    mats = _Materials(inp, rep)
+    X = inp.nodes.copy()
+    nn = len(X)
+    rot = np.zeros(nn, bool)
+    blocks = []
+    added = np.zeros(nn)
+    elem_block = info.element_block
+    elem_seg_k = {}               # element -> (thickness, kseg) for contact
+    controls_used = set()
+
+    # ---------------------------------------------------------------- harmless keywords
+    for kw in inp.keywords:
+        if kw.name in _HARMLESS:
+            rep.ignored(kw, _HARMLESS[kw.name])
+
+    # ---------------------------------------------------------------- step
+    step = inp.steps[0] if inp.steps else None
+    for s in inp.steps[1:]:
+        rep.error(s['kw'], 'more than one step (only the first is read)')
+        for kw in s['keywords']:
+            rep.error(kw, 'in step %s, not read' % s['name'])
+    step_kw = {}
+    if step is not None:
+        rep.params(step['kw'], ('NAME', 'NLGEOM', 'AMPLITUDE'), harmless=('INC', 'DESCRIPTION'))
+        if str(step['kw'].p('NLGEOM', 'YES')).upper() in ('NO',):
+            rep.approx(step['kw'], 'NLGEOM=NO: the solver is always geometrically nonlinear')
+    bulk = (0.06, 1.2)
+    T = 1.
+    dt_factor = 0.9
+    dt_cap = None
+    dt_min_target = 0.
+    if step is not None:
+        dyn = [k for k in step['keywords'] if k.name == 'DYNAMIC']
+        if not dyn or not dyn[0].has('EXPLICIT'):
+            rep.error(step['kw'], 'not a *DYNAMIC, EXPLICIT step')
+        for k in dyn:
+            rep.params(k, ('EXPLICIT', 'ELEMENT BY ELEMENT', 'DIRECT USER CONTROL',
+                           'FIXED TIME INCREMENTATION', 'SCALE FACTOR', 'GLOBAL'),
+                       harmless=('IMPROVED DT METHOD',))
+            v = [_float(s) for s in (k.data[0] if k.data else [])] + [0.] * 4
+            T = v[1] if v[1] > 0 else T
+            if k.has('SCALE FACTOR'):
+                dt_factor = 0.9 * float(k.p('SCALE FACTOR'))
+            if k.has('DIRECT USER CONTROL') and v[0] > 0:
+                dt_cap = v[0]
+                rep.approx(k, 'DIRECT USER CONTROL: increment %g used as an upper bound' % v[0])
+            elif k.has('FIXED TIME INCREMENTATION'):
+                rep.approx(k, 'FIXED TIME INCREMENTATION: element-by-element increment of every '
+                           'step')
+            elif k.has('GLOBAL'):
+                rep.approx(k, 'GLOBAL estimate replaced by the element-by-element estimate')
+            else:
+                rep.mapped(k, 'time period %g, element-by-element increment (dt factor %.3g)'
+                           % (T, dt_factor))
+        for k in step['keywords']:
+            if k.name == 'BULK VISCOSITY':
+                rep.params(k, ())
+                b = k.floats() + [0.06, 1.2][len(k.floats()):]
+                bulk = (b[0], b[1])
+                rep.mapped(k, 'solid and thick-shell blocks (shells have none)')
+            elif k.name in ('FIXED MASS SCALING', 'VARIABLE MASS SCALING'):
+                rep.params(k, ('DT', 'TYPE', 'FREQUENCY', 'NUMBER INTERVAL'))
+                typ = k.pname('TYPE') or 'BELOW MIN'
+                if k.has('ELSET'):
+                    rep.error(k, 'mass scaling of an element set')
+                elif k.has('FACTOR'):
+                    rep.error(k, 'FACTOR')
+                elif not k.has('DT'):
+                    rep.error(k, 'mass scaling without DT')
+                elif typ != 'BELOW MIN':
+                    rep.error(k, 'TYPE=%s (only BELOW MIN)' % typ)
+                else:
+                    dt_min_target = float(k.p('DT'))
+                    if k.name == 'VARIABLE MASS SCALING':
+                        rep.approx(k, 'variable mass scaling applied as conventional scaling '
+                                   'below DT at every increment')
+                    else:
+                        rep.approx(k, 'per-element mass scaling to DT %g (the crashproof form: '
+                                   'mass added per element at every increment where the element '
+                                   'time step is below DT)' % dt_min_target)
+
+    # ---------------------------------------------------------------- sections -> blocks
+    rigid_elems = set()
+    for kw, scope in inp.model_data:
+        if kw.name == 'RIGID BODY' and kw.has('ELSET'):
+            try:
+                rigid_elems.update(inp.elset(kw.pname('ELSET'), scope).tolist())
+            except KeyError:
+                pass
+    has_section = np.zeros(inp.ne, bool)
+    for si, sec in enumerate(inp.sections):
+        kw = sec['kw']
+        els = np.asarray(sec['elements'], np.int64)
+        if kw.name in ('MASS', 'ROTARY INERTIA', 'SPRING', 'DASHPOT'):
+            has_section[els] = True
+            continue
+        has_section[els] = True
+        els = np.array([e for e in els if e not in rigid_elems], np.int64)
+        ctl = None
+        if kw.has('CONTROLS'):
+            ctl = inp.section_controls.get(kw.pname('CONTROLS'))
+            if ctl is None:
+                rep.error(kw, 'section controls %s not defined' % kw.p('CONTROLS'))
+            else:
+                controls_used.add(id(ctl))
+        if not len(els):
+            rep.mapped(kw, 'elements of a rigid body')
+            continue
+        types = sorted(set(inp.etype[e] for e in els))
+        for et in types:
+            sel = np.array([e for e in els if inp.etype[e] == et], np.int64)
+            conn = np.array([inp.conn[e] for e in sel], np.int64)
+            label = '%s%s:%s' % (sec['prefix'], kw.pname('ELSET'), et)
+            blk = _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk,
+                                 shell_ithick, c3d8, elem_seg_k, X)
+            if blk is None:
+                if not any(a[0] == 'error' for a in kw.actions):
+                    rep.error(kw, 'no block: material %s not mapped' % sec['material'])
+                continue
+            blk.abaqus_label = label
+            blk.elem_id = np.array([inp.elem_ids[e][1] for e in sel])
+            blk.abaqus_elements = sel
+            blocks.append(blk)
+            info.blocks[label] = blk
+            for r, e in enumerate(sel):
+                elem_block[int(e)] = (blk, r)
+            if et in _SHELL_TYPES:
+                rot[np.unique(conn)] = True
+    for ctl in inp.section_controls.values():
+        if id(ctl) in controls_used:
+            continue
+        rep.ignored(ctl, 'section controls not used by any section')
+
+    # elements without section
+    for e in range(inp.ne):
+        et = inp.etype[e]
+        if has_section[e] or et in _RIGID_TYPES or e in rigid_elems:
+            continue
+        kwe = inp.elem_kw[e]
+        if not any(a[0] == 'error' and 'section' in a[1] for a in kwe.actions):
+            rep.error(kwe, '%s elements without a section (e.g. %s.%d)'
+                      % (et, inp.elem_ids[e][0], inp.elem_ids[e][1]))
+    for kwe in set(inp.elem_kw):
+        et = kwe.pname('TYPE')
+        if et not in _SHELL_TYPES | _RIGID_TYPES | {'C3D8R', 'C3D8', 'SC8R', 'COH3D8', 'MASS',
+                                                     'ROTARYI'}:
+            rep.error(kwe, 'element type %s not supported%s' % (
+                et, ' yet (tetrahedra and pentahedra are being added)'
+                if et in ('C3D4', 'C3D10M', 'C3D10', 'C3D6') else ''))
+
+    # point masses and inertias
+    rot_inertia = {}
+    for sec in inp.sections:
+        kw = sec['kw']
+        if kw.name == 'MASS':
+            rep.params(kw, ('ELSET',), harmless=('ALPHA',))
+            m = kw.floats()[0] if kw.data else 0.
+            for e in sec['elements']:
+                for n in inp.conn[e]:
+                    added[n] += m
+            rep.mapped(kw, 'concentrated mass %g per node' % m)
+        elif kw.name == 'ROTARY INERTIA':
+            rep.params(kw, ('ELSET',), harmless=('ALPHA',))
+            v = (kw.floats() + [0.] * 6)[:6]
+            for e in sec['elements']:
+                for n in inp.conn[e]:
+                    rot_inertia[n] = v
+            kw._rot_nodes = [n for e in sec['elements'] for n in inp.conn[e]]
+        elif kw.name in ('SPRING', 'DASHPOT'):
+            rep.error(kw, '*%s not supported' % kw.name)
+
+    # ---------------------------------------------------------------- model data & step keywords
+    presc, loads, rigid, contacts_ = [], [], [], []
+    v0 = np.zeros((nn, 3))
+    w0 = np.zeros((nn, 3))
+    have_w0 = False
+    rigid_slaves = set()
+    rigid_by_ref = info.rigid_bodies
+    surf_cache = {}
+    interactions_used = set()
+    out = dict(hist_dt=None, fields_dt=None, node_history=[], energy=False, field_nodes=[],
+               field_elements=[])
+    info.output = out
+    default_amp = (step['kw'].pname('AMPLITUDE') if step is not None else None) or 'STEP'
+
+    model_kws = [(k, s, False) for k, s in inp.model_data]
+    if step is not None:
+        model_kws += [(k, '', True) for k in step['keywords']
+                      if k.name not in ('DYNAMIC', 'BULK VISCOSITY', 'FIXED MASS SCALING',
+                                        'VARIABLE MASS SCALING')]
+    # rigid bodies first (boundary conditions need to know the slaves)
+    for kw, scope, in_step in model_kws:
+        if kw.name != 'RIGID BODY':
+            continue
+        rb = _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X)
+        if rb is not None:
+            rigid.append(rb)
+            rigid_by_ref[rb.master] = rb
+            rigid_slaves.update(int(s) for s in rb.slaves)
+    for sec in inp.sections:
+        kw = sec['kw']
+        if kw.name == 'ROTARY INERTIA':
+            if all(n in rigid_by_ref for n in getattr(kw, '_rot_nodes', [])):
+                rep.mapped(kw, 'inertia of the rigid body')
+            else:
+                rep.error(kw, 'rotary inertia on a node that is not a rigid-body reference node')
+
+    def nodes_of(ref, scope, kw):
+        try:
+            return inp.node_ref(ref, scope)
+        except KeyError as e:
+            rep.error(kw, str(e))
+            return np.zeros(0, np.int64)
+
+    for kw, scope, in_step in model_kws:
+        nm = kw.name
+        if nm == 'RIGID BODY' or nm in _HARMLESS:
+            continue
+        if nm == 'BOUNDARY':
+            _boundary(inp, kw, scope, in_step, rep, presc, rigid_slaves, rot, rigid_by_ref,
+                      default_amp, nodes_of)
+        elif nm == 'INITIAL CONDITIONS':
+            typ = kw.pname('TYPE')
+            rep.params(kw, ('TYPE',))
+            if typ == 'VELOCITY':
+                for row in kw.data:
+                    r = _trim(row)
+                    if not r:
+                        continue
+                    nodes = nodes_of(r[0], scope, kw)
+                    d = int(_float(r[1]))
+                    val = _float(r[2]) if len(r) > 2 else 0.
+                    if 1 <= d <= 3:
+                        v0[nodes, d - 1] = val
+                    else:
+                        rep.error(kw, 'dof %d (translations 1-3 only)' % d)
+                rep.mapped(kw, 'initial translational velocities')
+            elif typ == 'ROTATING VELOCITY':
+                for row in kw.data:
+                    r = [_float(s) if i else s for i, s in enumerate(_trim(row))]
+                    if not r:
+                        continue
+                    nodes = nodes_of(r[0], scope, kw)
+                    w, a, b = r[1], np.array(r[2:5]), np.array(r[5:8])
+                    k = (b - a) / np.linalg.norm(b - a)
+                    v0[nodes] += np.cross(w * k, X[nodes] - a)
+                    w0[nodes] = w * k
+                    have_w0 = True
+                rep.mapped(kw, 'rotating velocity (no translational part on the line)')
+            else:
+                rep.error(kw, 'TYPE=%s' % typ)
+        elif nm == 'CLOAD':
+            rep.params(kw, ('AMPLITUDE', 'OP'))
+            if (kw.pname('OP') or 'MOD') != 'MOD':
+                rep.approx(kw, 'OP=NEW: earlier loads kept')
+            amp = _amplitude(inp, kw.pname('AMPLITUDE'), rep, kw) if kw.has('AMPLITUDE') \
+                else _default_amp(default_amp, T)
+            for row in kw.data:
+                r = _trim(row)
+                if not r:
+                    continue
+                nodes = nodes_of(r[0], scope, kw)
+                d = int(_float(r[1]))
+                loads.append(Load(nodes, d - 1, _float(r[2]) if len(r) > 2 else 0., amp))
+            rep.mapped(kw, 'concentrated loads')
+            if not in_step:
+                rep.error(kw, '*CLOAD outside the step')
+        elif nm in ('DSLOAD', 'DLOAD'):
+            _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block)
+        elif nm == 'COUPLING':
+            _coupling(inp, kw, scope, rep, rigid)
+        elif nm == 'TIE':
+            _tie(inp, kw, scope, rep, rigid, elem_seg_k)
+        elif nm == 'MPC':
+            from crashproof.explicit.rbe import RBE2
+            rep.params(kw, ())
+            for row in kw.data:
+                r = _trim(row)
+                if not r:
+                    continue
+                typ = r[0].upper()
+                nodes = [nodes_of(x, scope, kw) for x in r[1:]]
+                if typ not in ('BEAM', 'TIE') or len(nodes) != 2:
+                    rep.error(kw, 'MPC type %s' % typ)
+                    continue
+                for a, b in zip(nodes[0], nodes[1]):
+                    rigid.append(RBE2(int(b), [int(a)], trarot='111111', name='MPC %s' % typ))
+                    rot[[a, b]] = True
+                if typ == 'TIE':
+                    rep.approx(kw, 'MPC TIE as a rigid link (equal motions only for coincident '
+                               'nodes)')
+            if not any(a[0] in ('error', 'approximated') for a in kw.actions):
+                rep.mapped(kw, 'rigid links (RBE2)')
+        elif nm in ('CONTACT PAIR', 'CONTACT'):
+            continue        # after the loop (needs all surfaces and blocks)
+        elif nm == 'OUTPUT':
+            _output(inp, kw, rep, out, T)
+        elif nm in ('SURFACE BEHAVIOR', 'FRICTION'):
+            rep.error(kw, 'outside *SURFACE INTERACTION')
+        elif nm == 'ORIENTATION':
+            continue
+        elif nm == 'ADIABATIC':
+            rep.error(kw, 'adiabatic heating not modelled')
+        elif nm == 'TRANSFORM':
+            rep.error(kw, 'nodal transformations not supported')
+        elif nm == 'PARAMETER':
+            rep.error(kw, 'parametrised decks not supported')
+        elif not kw.actions:
+            rep.error(kw, 'keyword not supported')
+
+    # ---------------------------------------------------------------- contact
+    for kw, scope, in_step in model_kws:
+        if kw.name == 'CONTACT PAIR':
+            _contact_pair(inp, kw, scope, rep, contacts_, blocks, elem_seg_k, elem_block,
+                          interactions_used, X)
+        elif kw.name == 'CONTACT':
+            _general_contact(inp, kw, rep, contacts_, blocks, elem_seg_k, elem_block,
+                             interactions_used, X, rigid_elems)
+    for name, ikw in inp.interactions.items():
+        if id(ikw) not in interactions_used:
+            rep.ignored(ikw, 'surface interaction not used')
+            for o in ikw.options:
+                if not o.actions:
+                    rep.ignored(o, 'option of an unused interaction')
+
+    # cohesive contacts are blocks
+    contacts = []
+    for c in contacts_:
+        if getattr(c, '_is_block', False):
+            blocks.append(c)
+        else:
+            contacts.append(c)
+
+    if dt_cap is not None:
+        from crashproof.explicit.from_radioss import _FixedStep
+        blocks.append(_FixedStep(dt_cap, dt_factor))
+    walls = []
+    if rigid_by_ref:
+        from crashproof.explicit.rigid import RigidPredictor
+        walls.insert(0, RigidPredictor([r for r in rigid if hasattr(r, 'icog')]))
+
+    # node sets for output
+    info.node_sets = dict(inp.nsets)
+    model = CrashModel(X0=X, rot=rot, blocks=blocks, rigid=rigid, contacts=contacts, walls=walls,
+                       prescribed=presc, loads=loads, v0=v0, w0=w0 if have_w0 else None,
+                       added_mass=added if added.any() else None, T=T, dt_factor=dt_factor,
+                       dt_min_target=dt_min_target)
+    model.abaqus = info
+    model.node_groups = {k: v for k, v in inp.nsets.items()}
+
+    # ---------------------------------------------------------------- report
+    for kw in inp.keywords:
+        if not kw.actions:
+            if kw.owner is not None:
+                rep.error(kw, 'option of *%s not supported' % kw.owner.name)
+            else:
+                rep.error(kw, 'keyword not supported')
+    info.report = [_entry(kw, a, m) for kw in inp.keywords for a, m in kw.actions
+                   if a != 'mapped']
+    errs = info.errors()
+    if errs and strict:
+        lines = ['%s (%s:%d): %s' % (r['keyword'], os.path.basename(r['file']), r['line'],
+                                     r['message']) for r in errs]
+        raise NotImplementedError('%d unsupported keywords or parameters in %s:\n  %s'
+                                  % (len(errs), path, '\n  '.join(lines[:40])))
+    return model
+
+
+def _default_amp(kind, T):
+    r"""Amplitude of a load or boundary without ``AMPLITUDE`` (the step's ``AMPLITUDE``)"""
+    if kind == 'RAMP':
+        return Amplitude('table', t=np.array([0., T]), f=np.array([0., 1.]))
+    return Amplitude('const')
+
+
+def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithick, c3d8,
+                   elem_seg_k, X):
+    r"""Element block of one section and element type (``None`` if not supported)"""
+    nm = kw.name
+    mat_name = sec['material']
+    Q = inp.orientations.get(sec['orientation']) if sec['orientation'] else None
+    if sec['orientation'] and Q is None:
+        rep.error(kw, 'orientation %s not defined' % sec['orientation'])
+    hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
+    if ctl is not None:
+        rep.params(ctl, ('NAME', 'HOURGLASS', 'ELEMENT DELETION', 'MAX DEGRADATION',
+                         'DISTORTION CONTROL', 'DRILL STIFFNESS'),
+                   harmless=('KINEMATIC SPLIT', 'SECOND ORDER ACCURACY', 'LENGTH RATIO'))
+        if any(_trim(r) for r in ctl.data):
+            rep.approx(ctl, 'hourglass scale factors not used')
+        if (ctl.pname('DISTORTION CONTROL') or 'NO') == 'YES':
+            rep.approx(ctl, 'DISTORTION CONTROL not reproduced')
+        if (ctl.pname('ELEMENT DELETION') or 'YES') == 'NO':
+            rep.approx(ctl, 'ELEMENT DELETION=NO: failed elements are still deleted')
+        if not any(a[0] == 'mapped' for a in ctl.actions):
+            rep.mapped(ctl, 'hourglass %s' % hg)
+    if nm == 'SHELL SECTION':
+        if et in _SHELL_TYPES:
+            return _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
+                                elem_seg_k, Q, X)
+        if et == 'SC8R':
+            rep.params(kw, ('ELSET', 'MATERIAL', 'SECTION INTEGRATION', 'CONTROLS'),
+                       harmless=('THICKNESS MODULUS', 'STACK DIRECTION'))
+            if kw.has('COMPOSITE') or kw.has('ORIENTATION'):
+                rep.error(kw, 'composite or oriented SC8R sections not supported')
+                return None
+            if kw.has('STACK DIRECTION') and kw.pname('STACK DIRECTION') != '3':
+                rep.error(kw, 'STACK DIRECTION=%s' % kw.p('STACK DIRECTION'))
+            m = mats.get(mat_name, 'solid', ctl, kw)
+            if m is None:
+                return None
+            v = kw.floats(0) + [0., 5.]
+            n = int(v[1]) if len(v) > 1 and v[1] else 5
+            npt, _ = _thickness_points(n, 'gauss')
+            from crashproof.explicit.tshell import TShell8
+            blk = TShell8(conn, m, N=max(npt, 2), bulk_viscosity=bulk)
+            rep.approx(kw, 'SC8R -> TShell8 with %d Gauss points (Abaqus %d %s points); '
+                       'hourglass %s not reproduced' % (max(npt, 2), n,
+                                                        kw.pname('SECTION INTEGRATION')
+                                                        or 'SIMPSON', hg))
+            _solid_segs(conn, sel, m, X, elem_seg_k)
+            return blk
+        rep.error(kw, 'shell section on %s' % et)
+        return None
+    if nm == 'SOLID SECTION':
+        rep.params(kw, ('ELSET', 'MATERIAL', 'ORIENTATION', 'CONTROLS'))
+        if et not in ('C3D8R', 'C3D8'):
+            rep.error(kw, 'solid section on %s' % et)
+            return None
+        m = mats.get(mat_name, 'solid', ctl, kw)
+        if m is None:
+            return None
+        from crashproof.explicit.hex8r import Hex8R
+        hgmap = {'ENHANCED': 'physical', 'RELAX STIFFNESS': 'stiffness', 'STIFFNESS': 'stiffness',
+                 'COMBINED': 'stiffness', 'VISCOUS': 'viscous', 'DEFAULT': 'stiffness'}
+        if et == 'C3D8':
+            if c3d8 != 'hex8r':
+                rep.error(kw, 'C3D8 (full integration) not in the general solver')
+                return None
+            h = 'physical'
+            rep.approx(kw, 'C3D8 (full integration) approximated by the one-point hexahedron '
+                       'with physical hourglass stabilisation')
+        else:
+            if hg not in hgmap:
+                rep.error(ctl or kw, 'HOURGLASS=%s' % hg)
+                return None
+            h = hgmap[hg]
+            if hg == 'ENHANCED':
+                rep.mapped(kw, 'C3D8R -> Hex8R, physical hourglass stabilisation (= ENHANCED)')
+            else:
+                rep.approx(kw, 'C3D8R hourglass %s -> Hex8R %r (own coefficients)' % (hg, h))
+        if Q is not None and not np.allclose(Q, np.eye(3)):
+            rep.approx(kw, 'orientation not used (isotropic material)')
+        blk = Hex8R(conn, m, hourglass=h, stress_update='jaumann', bulk_viscosity=bulk,
+                    bv_form='abaqus')
+        _solid_segs(conn, sel, m, X, elem_seg_k)
+        return blk
+    if nm == 'COHESIVE SECTION':
+        rep.params(kw, ('ELSET', 'MATERIAL', 'RESPONSE', 'THICKNESS', 'CONTROLS'))
+        if et != 'COH3D8':
+            rep.error(kw, 'cohesive section on %s' % et)
+            return None
+        if (kw.pname('RESPONSE') or '') != 'TRACTION SEPARATION':
+            rep.error(kw, 'RESPONSE=%s (only TRACTION SEPARATION)' % kw.p('RESPONSE'))
+            return None
+        th = kw.pname('THICKNESS') or 'GEOMETRIC'
+        v = kw.floats(0) if kw.data else []
+        if th == 'SPECIFIED':
+            T0 = v[0] if v and v[0] else 1.
+        else:
+            # geometric thickness: distance between the faces
+            xe = X[conn]
+            d = np.linalg.norm(xe[:, 4:].mean(1) - xe[:, :4].mean(1), axis=1)
+            if np.any(d <= 0.):
+                rep.error(kw, 'THICKNESS=GEOMETRIC with zero-thickness elements')
+                return None
+            T0 = float(d.mean())
+            if np.ptp(d) > 1e-6 * T0:
+                rep.approx(kw, 'geometric thickness varies: mean %g used' % T0)
+        kwm = inp.materials.get(mat_name)
+        if kwm is None:
+            rep.error(kw, 'material %s not defined' % mat_name)
+            return None
+        try:
+            law = mats._cohesive(kwm, ctl, T0=T0)
+        except _MatError as e:
+            rep.error(e.kw or kwm, str(e))
+            return None
+        from crashproof.explicit.cohesive import Cohesive8
+        blk = Cohesive8(conn, law, rho=law.rho, mass_thickness=T0)
+        rep.mapped(kw, 'COH3D8 -> Cohesive8, constitutive thickness %g' % T0)
+        return blk
+    rep.error(kw, '*%s not supported' % nm)
+    return None
+
+
+def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem_seg_k, Q, X):
+    from crashproof.explicit.composite import LayeredSection, Ply
+    rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
+                    'CONTROLS', 'OFFSET'),
+               harmless=('LAYUP', 'SYMMETRIC', 'NODAL THICKNESS', 'POISSON',
+                         'THICKNESS MODULUS', 'DENSITY'))
+    if kw.has('OFFSET') and str(kw.p('OFFSET')).upper() not in ('0', '0.', '0.0', 'SMID'):
+        rep.error(kw, 'shell offset %s' % kw.p('OFFSET'))
+    if kw.has('SYMMETRIC'):
+        rep.error(kw, 'SYMMETRIC layup')
+        return None
+    if kw.has('NODAL THICKNESS'):
+        rep.error(kw, 'NODAL THICKNESS')
+    for o in kw.options:
+        rep.error(o, 'transverse shear stiffness not used')
+    integ = kw.pname('SECTION INTEGRATION') or 'SIMPSON'
+    ref = Q[:, 0] if Q is not None else (1., 0., 0.)
+    if kw.has('COMPOSITE'):
+        plies = []
+        for row in kw.data:
+            r = _trim(row)
+            if not r:
+                continue
+            t = _float(r[0])
+            n = int(_float(r[1])) if len(r) > 1 and r[1] else 3
+            mname = r[2].upper() if len(r) > 2 else sec['material']
+            ang = r[3] if len(r) > 3 else '0'
+            try:
+                angle = float(ang)
+            except ValueError:
+                Qp = inp.orientations.get(sec['prefix'] + ang.upper())
+                if Qp is None:
+                    rep.error(kw, 'ply orientation %s' % ang)
+                    return None
+                angle = _ply_angle(Qp, ref)
+                rep.approx(kw, 'ply orientation %s as an angle of %.4g degrees about the '
+                           'section reference' % (ang, angle))
+            m = mats.get(mname, 'shell', ctl, kw)
+            if m is None:
+                return None
+            npt, rule = _thickness_points(n, integ)
+            plies.append((t, angle, m, npt, rule, n))
+        rules = set(p[4] for p in plies)
+        rule = 'gauss' if 'gauss' in rules else 'midpoint'
+        if len(rules) > 1:
+            rep.approx(kw, 'one point in some plies, more in others: Gauss rule for all')
+        material = LayeredSection([Ply(t, a, m, npt=max(npt, 1) if rule == 'gauss' or npt == 1
+                                       else npt) for t, a, m, npt, _, _ in plies],
+                                  ref=ref, rule=rule)
+        t_total = sum(p[0] for p in plies)
+        N = material.N
+        rep.approx(kw, 'composite: %d plies, Abaqus %s points per ply %s -> %s rule with %s '
+                   'points' % (len(plies), integ, sorted(set(p[5] for p in plies)), rule,
+                               sorted(set(p[3] for p in plies))))
+        Emax = max(_E_of(p[2]) for p in plies)
+    else:
+        v = kw.floats(0) if kw.data else [0.]
+        t_total = v[0]
+        n = int(v[1]) if len(v) > 1 and v[1] else 5
+        m = mats.get(sec['material'], 'shell', ctl, kw)
+        if m is None:
+            return None
+        if hasattr(m, 'E1'):        # orthotropic: one ply with the orientation
+            npt, rule = _thickness_points(n, integ)
+            material = LayeredSection([Ply(t_total, 0., m, npt=npt)], ref=ref, rule=rule)
+            N = material.N
+            rep.approx(kw, 'orthotropic homogeneous section as one ply, %d %s points' % (npt, rule))
+        else:
+            material, N = m, n
+            if integ == 'SIMPSON' and n > 1:
+                rep.approx(kw, '%d equally spaced points (Simpson positions) with the trapezoidal '
+                           'weights of crashproof (exact for elastic resultants)' % n)
+            elif integ == 'GAUSS' and n > 1:
+                rep.approx(kw, 'Gauss integration replaced by %d equally spaced points' % n)
+            else:
+                rep.mapped(kw, 'homogeneous, %d points' % n)
+        Emax = _E_of(m)
+    drill = 1.
+    if ctl is not None and ctl.has('DRILL STIFFNESS'):
+        drill = float(ctl.p('DRILL STIFFNESS'))
+    if et in ('S4R', 'S4RS'):
+        from crashproof.explicit.shell4 import Shell4
+        blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick)
+        hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
+        rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); hourglass %s by the '
+                   'Shell4 coefficients' % (et, drill, hg))
+    elif et == 'S4':
+        from crashproof.explicit.shell4fi import Shell4FI
+        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick)
+        rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated)')
+    else:
+        from crashproof.explicit.shell3 import Shell3
+        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick)
+        rep.approx(kw, '%s -> Shell3 (C0 triangle)' % et)
+    for r, e in enumerate(sel):
+        elem_seg_k[int(e)] = (t_total, Emax * t_total)
+    return blk
+
+
+def _E_of(m):
+    for k in ('E', 'E1', 'EN'):
+        v = getattr(m, k, None)
+        if v is not None and np.ndim(v) == 0:
+            return max(float(v), float(getattr(m, 'E2', 0.) or 0.))
+    return 0.
+
+
+def _ply_angle(Qp, ref):
+    r"""Angle (degrees) of the local 1 axis of a ply orientation about its local 3 axis from
+    the projection of ``ref``"""
+    n = Qp[:, 2]
+    r = np.asarray(ref, float) - np.dot(ref, n) * n
+    r /= np.linalg.norm(r)
+    a1 = Qp[:, 0]
+    return math.degrees(math.atan2(np.dot(np.cross(r, a1), n), np.dot(r, a1)))
+
+
+def _solid_segs(conn, sel, m, X, elem_seg_k):
+    xe = X[conn]
+    vol = _hex_volume(xe)
+    E = float(getattr(m, 'E', 0.))
+    nu = float(getattr(m, 'nu', 0.3))
+    K = E / (3. * (1. - 2. * nu))
+    for r, e in enumerate(sel):
+        elem_seg_k[int(e)] = (0., ('solid', K, float(vol[r])))
+
+
+def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
+    from crashproof.explicit.rigid import RigidBody
+    rep.params(kw, ('REF NODE', 'ELSET', 'PIN NSET', 'TIE NSET', 'POSITION'),
+               harmless=('ISOTHERMAL',))
+    if kw.has('ANALYTICAL SURFACE'):
+        rep.error(kw, 'analytical rigid surfaces not supported')
+        return None
+    if not kw.has('REF NODE'):
+        rep.error(kw, 'no REF NODE')
+        return None
+    try:
+        ref = int(inp.node_ref(kw.pname('REF NODE'), scope)[0])
+    except KeyError as e:
+        rep.error(kw, str(e))
+        return None
+    slaves = set()
+    if kw.has('ELSET'):
+        try:
+            els = inp.elset(kw.pname('ELSET'), scope)
+        except KeyError as e:
+            rep.error(kw, str(e))
+            return None
+        for e in els:
+            slaves.update(inp.conn[e])
+            et = inp.etype[e]
+            if et in _RIGID_TYPES:
+                xe = X[list(inp.conn[e])]
+                if len(xe) == 3:
+                    xe = np.vstack([xe, xe[2:3]])
+                area = 0.5 * np.linalg.norm(np.cross(xe[2] - xe[0], xe[3] - xe[1]))
+                elem_seg_k[int(e)] = (0., ('rigid', area))
+        # mass of deformable elements made rigid
+        mass_el = _rigid_element_masses(inp, els, X, rep, kw)
+        for n, m in mass_el.items():
+            added[n] += m
+    for key in ('PIN NSET', 'TIE NSET'):
+        if kw.has(key):
+            try:
+                slaves.update(inp.nset(kw.pname(key), scope).tolist())
+            except KeyError as e:
+                rep.error(kw, str(e))
+            if key == 'PIN NSET':
+                rep.approx(kw, 'PIN NSET: rotations of the pinned nodes follow the body')
+    slaves.discard(ref)
+    J = rot_inertia.get(ref, [0.] * 6)
+    # Abaqus order I11, I22, I33, I12, I13, I23 -> crashproof (Jxx, Jyy, Jzz, Jxy, Jyz, Jxz)
+    J = (J[0], J[1], J[2], J[3], J[5], J[4])
+    rb = RigidBody(ref, sorted(slaves), mass=0., J=J, ispher=3, icog=1,
+                   name='rigid body %s' % kw.p('REF NODE'))
+    if (kw.pname('POSITION') or '') == 'CENTER OF MASS':
+        rep.mapped(kw, 'rigid body, reference node at the centre of mass')
+    else:
+        rep.mapped(kw, 'rigid body with %d nodes (reference node moved to the centre of mass; '
+                   'the same motion while rotations are fixed or free)' % len(slaves))
+    return rb
+
+
+def _rigid_element_masses(inp, els, X, rep, kw):
+    r"""Lumped masses of deformable elements made rigid by ``*RIGID BODY, ELSET``"""
+    out = {}
+    sec_of = {}
+    for sec in inp.sections:
+        for e in sec['elements']:
+            sec_of[int(e)] = sec
+    for e in els:
+        e = int(e)
+        et = inp.etype[e]
+        if et in _RIGID_TYPES or e not in sec_of:
+            continue
+        sec = sec_of[e]
+        mk = inp.materials.get(sec['material'])
+        d = mk.option('DENSITY') if mk is not None else None
+        if d is None:
+            continue
+        rho = d.floats(0)[0]
+        c = list(inp.conn[e])
+        xe = X[c]
+        if et in _SHELL_TYPES:
+            if sec['kw'].has('COMPOSITE'):
+                t = sum(_float(r[0]) for r in sec['kw'].data if _trim(r))
+            else:
+                t = sec['kw'].floats(0)[0]
+            if len(c) == 3:
+                area = 0.5 * np.linalg.norm(np.cross(xe[1] - xe[0], xe[2] - xe[0]))
+            else:
+                area = 0.5 * np.linalg.norm(np.cross(xe[2] - xe[0], xe[3] - xe[1]))
+            m = rho * t * area
+        else:
+            m = rho * float(_hex_volume(xe[None])[0])
+        for n in c:
+            out[n] = out.get(n, 0.) + m / len(c)
+        if not getattr(kw, '_mass_note', False):
+            kw._mass_note = True
+            rep.mapped(kw, 'deformable elements in the rigid body: their masses lumped to the '
+                       'nodes')
+    return out
+
+
+def _boundary(inp, kw, scope, in_step, rep, presc, rigid_slaves, rot, rigid_by_ref, default_amp,
+              nodes_of):
+    rep.params(kw, ('AMPLITUDE', 'TYPE', 'OP'), harmless=('REGION TYPE',))
+    typ = kw.pname('TYPE') or 'DISPLACEMENT'
+    if typ not in ('DISPLACEMENT', 'VELOCITY'):
+        rep.error(kw, 'TYPE=%s' % typ)
+        return
+    if (kw.pname('OP') or 'MOD') == 'NEW' and in_step:
+        rep.approx(kw, 'OP=NEW: boundary conditions of the model data kept')
+    amp = None
+    if kw.has('AMPLITUDE'):
+        amp = _amplitude(inp, kw.pname('AMPLITUDE'), rep, kw)
+    for row in kw.data:
+        r = _trim(row)
+        if not r:
+            continue
+        nodes = nodes_of(r[0], scope, kw)
+        if not len(nodes):
+            continue
+        bad = [n for n in nodes if int(n) in rigid_slaves]
+        if bad:
+            rep.error(kw, 'boundary condition on %d rigid-body slave nodes' % len(bad))
+            nodes = np.array([n for n in nodes if int(n) not in rigid_slaves], np.int64)
+        if len(r) > 1 and r[1].upper() in _SYM:
+            dofs = _SYM[r[1].upper()]
+            val = 0.
+        else:
+            d1 = int(_float(r[1]))
+            d2 = int(_float(r[2])) if len(r) > 2 and r[2] else d1
+            dofs = tuple(range(d1, d2 + 1))
+            val = _float(r[3]) if len(r) > 3 else 0.
+        if any(d > 6 for d in dofs):
+            rep.error(kw, 'dofs above 6')
+            dofs = tuple(d for d in dofs if d <= 6)
+        has_rot = rot[nodes] | np.array([int(n) in rigid_by_ref for n in nodes], bool)
+        if any(d > 3 for d in dofs) and not has_rot.all():
+            if any(d <= 3 for d in dofs):
+                rep.mapped(kw, 'rotations of nodes without rotational dofs dropped')
+            nodes_r = nodes[has_rot]
+        else:
+            nodes_r = nodes
+        dt_ = tuple(d - 1 for d in dofs if d <= 3)
+        dr_ = tuple(d - 1 for d in dofs if d > 3)
+        for nd, dd in ((nodes, dt_), (nodes_r, dr_)):
+            if not dd or not len(nd):
+                continue
+            if typ == 'DISPLACEMENT' and val == 0. and (amp is None or not in_step):
+                presc.append(Prescribed(nd, dd, 'fixed'))
+            else:
+                if not in_step:
+                    if val != 0.:
+                        rep.error(kw, 'nonzero boundary value in the model data')
+                    presc.append(Prescribed(nd, dd, 'fixed'))
+                    continue
+                if amp is None and typ == 'DISPLACEMENT' and default_amp == 'STEP':
+                    # Abaqus/Explicit ignores a displacement jump (step amplitude) with a
+                    # warning and holds the dof (checked: verif/crash/abaqus_reader se_noamp)
+                    presc.append(Prescribed(nd, dd, 'fixed'))
+                    rep.approx(kw, 'nonzero displacement %g without amplitude: the jump is '
+                               'ignored and the dof held, as Abaqus/Explicit does (it warns)'
+                               % val)
+                    continue
+                a = amp if amp is not None else _default_amp(default_amp, 1.)
+                presc.append(Prescribed(nd, dd, typ.lower(), val, a))
+    if not any(a[0] == 'mapped' for a in kw.actions):
+        rep.mapped(kw, 'boundary conditions')
+
+
+def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block):
+    from crashproof.explicit.pressure import Pressure
+    rep.params(kw, ('AMPLITUDE', 'OP'))
+    amp = _amplitude(inp, kw.pname('AMPLITUDE'), rep, kw) if kw.has('AMPLITUDE') \
+        else _default_amp(default_amp, T)
+    for row in kw.data:
+        r = _trim(row)
+        if not r:
+            continue
+        lt = r[1].upper()
+        val = _float(r[2]) if len(r) > 2 else 0.
+        if kw.name == 'DSLOAD':
+            if lt != 'P':
+                rep.error(kw, 'load type %s' % lt)
+                continue
+            try:
+                segs, els = inp.surface_segments(r[0], scope)
+            except (KeyError, NotImplementedError) as e:
+                rep.error(kw, str(e))
+                continue
+        else:
+            # *DLOAD: element set and face load label P (shells) or P1-P6 (bricks)
+            try:
+                els = inp.elem_ref(r[0], scope)
+            except KeyError as e:
+                rep.error(kw, str(e))
+                continue
+            if lt == 'P':
+                face = 'SPOS'
+            elif lt in ('P1', 'P2', 'P3', 'P4', 'P5', 'P6'):
+                face = 'S' + lt[1]
+            else:
+                rep.error(kw, 'load type %s' % lt)
+                continue
+            segs = np.array([element_face(inp.etype[e], inp.conn[e], face) for e in els],
+                            np.int64)
+        # Abaqus: a positive pressure pushes against the outward (brick) or positive (shell)
+        # normal; Pressure pushes along the segment normal
+        elements = _segment_elements(els, elem_block)
+        loads.append(Pressure(segs, value=-val, amplitude=amp, elements=elements,
+                              name='*%s %s' % (kw.name, r[0])))
+    rep.mapped(kw, 'pressure (follower load)')
+
+
+def _segment_elements(els, elem_block):
+    by = {}
+    for i, e in enumerate(els):
+        if int(e) in elem_block:
+            b, r = elem_block[int(e)]
+            by.setdefault(id(b), [b, [], []])
+            by[id(b)][1].append(r)
+            by[id(b)][2].append(i)
+    return [(b, np.array(r), np.array(s)) for b, r, s in by.values()] or None
+
+
+def _coupling(inp, kw, scope, rep, rigid):
+    from crashproof.explicit.rbe import RBE2, RBE3
+    rep.params(kw, ('CONSTRAINT NAME', 'REF NODE', 'SURFACE', 'ORIENTATION'),
+               harmless=())
+    if kw.has('INFLUENCE RADIUS'):
+        rep.error(kw, 'INFLUENCE RADIUS')
+    try:
+        ref = int(inp.node_ref(kw.pname('REF NODE'), scope)[0])
+        s = inp.surface(kw.pname('SURFACE'), scope)
+    except (KeyError, TypeError) as e:
+        rep.error(kw, str(e))
+        return
+    if s['type'] == 'NODE':
+        nodes = s['nodes']
+    else:
+        segs, _ = inp.surface_segments(kw.pname('SURFACE'), scope)
+        nodes = np.unique(segs)
+    nodes = np.array([n for n in nodes if n != ref], np.int64)
+    if kw.has('ORIENTATION'):
+        rep.error(kw, 'local coupling orientation')
+    if not kw.options:
+        rep.error(kw, '*COUPLING without *KINEMATIC or *DISTRIBUTING')
+        return
+    o = kw.options[0]
+    for extra in kw.options[1:]:
+        rep.error(extra, 'second coupling definition')
+    if o.name == 'KINEMATIC':
+        rep.params(o, ())
+        dofs = []
+        for row in o.data:
+            r = [int(_float(x)) for x in _trim(row) if x != '']
+            if r:
+                dofs.extend(range(r[0], (r[1] if len(r) > 1 and r[1] else r[0]) + 1))
+        dofs = sorted(set(dofs)) or [1, 2, 3, 4, 5, 6]
+        tr = ''.join('1' if d in dofs else '0' for d in range(1, 7))
+        rigid.append(RBE2(ref, nodes, trarot=tr, name=kw.p('CONSTRAINT NAME', 'coupling')))
+        rep.mapped(kw, 'kinematic coupling (RBE2 %s)' % tr)
+        rep.mapped(o)
+    else:
+        rep.params(o, ('WEIGHTING METHOD',))
+        if (o.pname('WEIGHTING METHOD') or 'UNIFORM') != 'UNIFORM':
+            rep.error(o, 'WEIGHTING METHOD=%s' % o.p('WEIGHTING METHOD'))
+        if any(_trim(r) for r in o.data):
+            rep.approx(o, 'distributing coupling of all dofs (dof lines not used)')
+        rigid.append(RBE3(ref, [(1., nodes)], name=kw.p('CONSTRAINT NAME', 'coupling')))
+        rep.mapped(kw, 'distributing coupling (RBE3, uniform weights)')
+        rep.mapped(o)
+
+
+def _surface(inp, name, scope, elem_seg_k, elem_block, rep, kw, X, rigid_k=None):
+    r"""Contact :class:`~crashproof.explicit.contact.Surface` of an element-based surface"""
+    from crashproof.explicit.contact import Surface
+    segs, els = inp.surface_segments(name, scope)
+    return _surface_from(segs, els, elem_seg_k, elem_block, X, name, rigid_k)
+
+
+def _surface_from(segs, els, elem_seg_k, elem_block, X, name, rigid_k=None):
+    from crashproof.explicit.contact import Surface
+    th = np.zeros(len(segs))
+    ks = np.zeros(len(segs))
+    for i, e in enumerate(els):
+        t, k = elem_seg_k.get(int(e), (0., 0.))
+        th[i] = t
+        if isinstance(k, tuple):
+            if k[0] == 'solid':
+                xf = X[segs[i]]
+                area = 0.5 * np.linalg.norm(np.cross(xf[2] - xf[0], xf[3] - xf[1]))
+                ks[i] = k[1] * area ** 2 / k[2]
+            else:
+                ks[i] = -1.          # rigid: filled below
+        else:
+            ks[i] = k
+    if (ks < 0).any():
+        ks[ks < 0] = rigid_k if rigid_k else (ks[ks > 0].max() if (ks > 0).any() else 0.)
+    return Surface(segs, thick=th, kseg=ks, name=name,
+                   elements=_segment_elements(els, elem_block))
+
+
+def _interaction(inp, name, rep, where, used):
+    r"""``(fric, cohesive law or None)`` of a ``*SURFACE INTERACTION``"""
+    ikw = inp.interactions.get(name.upper()) if name else None
+    if name and ikw is None:
+        rep.error(where, 'surface interaction %s not defined' % name)
+        return 0., None
+    if ikw is None:
+        return 0., None
+    used.add(id(ikw))
+    rep.params(ikw, ('NAME',))
+    fric = 0.
+    law = None
+    for o in ikw.options:
+        if o.actions:
+            continue
+        if o.name == 'FRICTION':
+            rep.params(o, (), harmless=('SLIP TOLERANCE',))
+            if o.has('ROUGH'):
+                rep.approx(o, 'ROUGH friction as Coulomb mu = 10')
+                fric = 10.
+            elif any(k in o.params for k in ('EXPONENTIAL DECAY', 'TAUMAX', 'ELASTIC SLIP',
+                                             'ANISOTROPIC', 'DEPENDENCIES')):
+                rep.error(o, 'friction options %s' % list(o.params))
+            else:
+                v = o.floats()
+                fric = v[0] if v else 0.
+                rep.mapped(o, 'Coulomb friction %g' % fric)
+        elif o.name == 'SURFACE BEHAVIOR':
+            po = o.pname('PRESSURE-OVERCLOSURE') or 'HARD'
+            rep.params(o, ('PRESSURE-OVERCLOSURE', 'PENALTY'), harmless=('NO SEPARATION',))
+            if po != 'HARD':
+                rep.error(o, 'PRESSURE-OVERCLOSURE=%s' % po)
+            else:
+                rep.approx(o, 'hard contact by penalty contact')
+        elif o.name == 'COHESIVE BEHAVIOR':
+            rep.params(o, ('ELIGIBILITY',), harmless=('REPEATED CONTACTS',))
+            if (o.pname('ELIGIBILITY') or 'ORIGINAL CONTACTS') != 'ORIGINAL CONTACTS':
+                rep.error(o, 'ELIGIBILITY=%s' % o.p('ELIGIBILITY'))
+            K = o.floats()
+            if len(K) < 1 or not K[0]:
+                rep.error(o, 'cohesive behavior without stiffnesses (default contact '
+                          'stiffness not reproduced)')
+                continue
+            try:
+                law = traction_separation(ikw, o, rep, 1., Kvals=K)
+            except _MatError as e:
+                rep.error(e.kw or o, str(e))
+        elif o.name == 'CONTACT DAMPING':
+            rep.approx(o, 'contact damping not reproduced')
+        elif o.name in ('DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION'):
+            continue
+        else:
+            rep.error(o, 'interaction option not supported')
+    for o in ikw.options:
+        if o.name in ('DAMAGE INITIATION', 'DAMAGE EVOLUTION') and not o.actions:
+            rep.error(o, 'damage without *COHESIVE BEHAVIOR')
+    return fric, law
+
+
+def _contact_pair(inp, kw, scope, rep, contacts, blocks, elem_seg_k, elem_block, used, X):
+    from crashproof.explicit.contact import Type7
+    rep.params(kw, ('INTERACTION', 'MECHANICAL CONSTRAINT', 'CPSET'),
+               harmless=('WEIGHT', 'SMALL SLIDING'))
+    fric, law = _interaction(inp, kw.pname('INTERACTION'), rep, kw, used)
+    mc = kw.pname('MECHANICAL CONSTRAINT') or 'KINEMATIC'
+    for row in kw.data:
+        r = _trim(row)
+        if len(r) < 2:
+            continue
+        try:
+            s2 = _surface(inp, r[1], scope, elem_seg_k, elem_block, rep, kw, X)
+            sd = inp.surface(r[0], scope)
+        except (KeyError, NotImplementedError) as e:
+            rep.error(kw, str(e))
+            continue
+        if law is not None:
+            from crashproof.explicit.cohesive_contact import CohesiveContact
+            if sd['type'] != 'ELEMENT':
+                rep.error(kw, 'cohesive contact needs an element-based first surface')
+                continue
+            s1segs, s1els = inp.surface_segments(r[0], scope)
+            s2segs, s2els = inp.surface_segments(r[1], scope)
+            t1 = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in s1els)
+            t2 = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in s2els)
+            cc = CohesiveContact(_shell_sided(inp, s1segs, s1els), _shell_sided(inp, s2segs, s2els),
+                                 law, t_main=t2, t_sec=t1, name='cohesive %s/%s' % (r[0], r[1]))
+            cc._is_block = True
+            contacts.append(cc)
+            rep.approx(kw, 'surface-based cohesive behaviour -> CohesiveContact (node-to-surface '
+                       'penalty interface; layer contact after release automatic for shells)')
+            continue
+        if sd['type'] == 'NODE':
+            sec = sd['nodes']
+            ssurf = None
+        else:
+            s1segs, s1els = inp.surface_segments(r[0], scope)
+            ssurf = _surface_from(s1segs, s1els, elem_seg_k, elem_block, X, r[0])
+            sec = np.unique(s1segs)
+        ct = Type7(sec, s2, secondary_surface=ssurf, igap=1, fric=fric)
+        ct.name = '%s/%s' % (r[0], r[1])
+        contacts.append(ct)
+        rep.approx(kw, 'contact pair (%s) -> Type7 penalty node-to-surface contact, gap from the '
+                   'shell thicknesses' % mc)
+
+
+def _shell_sided(inp, segs, els):
+    r"""Shell segments in the order of the connectivity (``SNEG`` faces turned back)"""
+    out = segs.copy()
+    for i, e in enumerate(els):
+        et = inp.etype[e]
+        if et in _SHELL_TYPES or et in _RIGID_TYPES:
+            out[i] = element_face(et, inp.conn[e], 'SPOS')
+    return out
+
+
+def _exterior(inp, elem_block, rigid_elems):
+    r"""Segments and elements of all exterior faces: shells, rigid elements of rigid bodies,
+    exterior faces of the bricks (cohesive elements excluded)"""
+    segs, els = [], []
+    brick_faces = {}
+    for e in range(inp.ne):
+        et = inp.etype[e]
+        if et in _SHELL_TYPES or et in _RIGID_TYPES:
+            if et in _RIGID_TYPES and e not in rigid_elems:
+                continue
+            if e not in elem_block and et not in _RIGID_TYPES:
+                continue
+            segs.append(element_face(et, inp.conn[e], 'SPOS'))
+            els.append(e)
+        elif et in ('C3D8R', 'C3D8', 'SC8R'):
+            for f in ('S1', 'S2', 'S3', 'S4', 'S5', 'S6'):
+                sg = element_face(et, inp.conn[e], f)
+                brick_faces.setdefault(tuple(sorted(sg)), []).append((sg, e))
+    for key, lst in brick_faces.items():
+        if len(lst) == 1:
+            segs.append(lst[0][0])
+            els.append(lst[0][1])
+    return np.array(segs, np.int64).reshape(-1, 4), np.array(els, np.int64)
+
+
+def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, used, X,
+                     rigid_elems):
+    from crashproof.explicit.contact import Type25
+    from crashproof.explicit.cohesive_contact import CohesiveContact
+    rep.params(kw, (), harmless=('OP',))
+    pairs = []
+    fric = 0.
+    cohesive = []
+    other_fric = []
+    for o in kw.options:
+        if o.name == 'CONTACT INCLUSIONS':
+            rep.params(o, ('ALL EXTERIOR',))
+            if o.has('ALL EXTERIOR') or not any(_trim(r) for r in o.data):
+                pairs.append(('*ALL', ''))
+                rep.mapped(o, 'all exterior faces')
+            else:
+                for row in o.data:
+                    r = _trim(row) + ['', '']
+                    if r[0] or r[1]:
+                        pairs.append((r[0] or '*ALL', r[1]))
+                rep.mapped(o, '%d surface pairs' % len(pairs))
+        elif o.name == 'CONTACT PROPERTY ASSIGNMENT':
+            rep.params(o, ())
+            for row in o.data:
+                r = _trim(row) + ['', '', '']
+                f, law = _interaction(inp, r[2], rep, o, used)
+                if not r[0] and not r[1]:
+                    fric = f
+                    if law is not None:
+                        rep.error(o, 'cohesive behaviour as a global general-contact property')
+                elif law is not None:
+                    if not (r[0] and r[1]):
+                        rep.error(o, 'cohesive behaviour needs two surfaces')
+                    else:
+                        cohesive.append((r[0], r[1], law))
+                else:
+                    other_fric.append((r[0], r[1], f))
+            if not any(a[0] == 'error' for a in o.actions):
+                rep.mapped(o, 'contact properties')
+        elif o.name == 'CONTACT EXCLUSIONS':
+            rep.error(o, 'contact exclusions')
+        elif o.name == 'CONTACT FORMULATION' and (o.pname('TYPE') or '') == 'PURE MASTER-SLAVE':
+            rep.approx(o, 'pure master-slave roles not reproduced (symmetric contact)')
+        else:
+            rep.approx(o, 'contact control option not reproduced')
+    for s1, s2, f in other_fric:
+        if f != fric:
+            rep.approx(kw, 'friction %g between %s and %s not distinguished: global value %g '
+                       'used' % (f, s1, s2, fric))
+    if not pairs:
+        rep.error(kw, 'general contact without *CONTACT INCLUSIONS')
+        return
+    made = []
+    for s1, s2 in pairs:
+        surfs = []
+        for nm in (s1, s2):
+            if not nm:
+                surfs.append(None)
+                continue
+            if nm == '*ALL':
+                segs, els = _exterior(inp, elem_block, rigid_elems)
+            else:
+                try:
+                    segs, els = inp.surface_segments(nm)
+                except (KeyError, NotImplementedError) as e:
+                    rep.error(kw, str(e))
+                    surfs = None
+                    break
+                segs = _shell_sided(inp, segs, els)
+            if not len(segs):
+                rep.error(kw, 'no faces in %s' % nm)
+                surfs = None
+                break
+            surfs.append(_surface_from(segs, els, elem_seg_k, elem_block, X,
+                                       'all exterior' if nm == '*ALL' else nm))
+        if surfs is None:
+            continue
+        ct = Type25(surfs[0], surfs[1], fric=fric)
+        ct.name = 'general contact %s/%s' % (s1, s2 or s1)
+        contacts.append(ct)
+        made.append(ct)
+        rep.approx(kw, 'general contact %s/%s -> Type25 (penalty stiffness of crashproof, gap '
+                   'from the shell thicknesses)' % (s1, s2 or '(self)'))
+    for s1, s2, law in cohesive:
+        try:
+            a, ae = inp.surface_segments(s1)
+            b, be = inp.surface_segments(s2)
+        except (KeyError, NotImplementedError) as e:
+            rep.error(kw, str(e))
+            continue
+        a, b = _shell_sided(inp, a, ae), _shell_sided(inp, b, be)
+        t1 = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in ae)
+        t2 = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in be)
+        cc = CohesiveContact(a, b, law, t_main=t2, t_sec=t1, contacts=made,
+                             name='cohesive %s/%s' % (s1, s2))
+        cc._is_block = True
+        contacts.append(cc)
+        rep.approx(kw, 'cohesive behaviour between %s and %s -> CohesiveContact (node-to-surface '
+                   'penalty interface; the general contact ignores the bonded pairs)' % (s1, s2))
+
+
+def _tie(inp, kw, scope, rep, rigid, elem_seg_k):
+    from crashproof.explicit.tied import TiedType2
+    rep.params(kw, ('NAME', 'POSITION TOLERANCE', 'NO ROTATION', 'ADJUST', 'TYPE'),
+               harmless=('NO THICKNESS', 'CONSTRAINT RATIO'))
+    if (kw.pname('TYPE') or 'SURFACE TO SURFACE') == 'SURFACE TO SURFACE':
+        pass
+    for row in kw.data:
+        r = _trim(row)
+        if len(r) < 2:
+            continue
+        try:
+            sd = inp.surface(r[0], scope)
+            msegs, mels = inp.surface_segments(r[1], scope)
+        except (KeyError, NotImplementedError) as e:
+            rep.error(kw, str(e))
+            continue
+        if sd['type'] == 'NODE':
+            sec = sd['nodes']
+            ts = 0.
+        else:
+            ssegs, sels = inp.surface_segments(r[0], scope)
+            sec = np.unique(ssegs)
+            ts = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in sels)
+        tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
+        ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
+        rigid.append(TiedType2(sec, msegs, spotflag=4 if kw.has('NO ROTATION') else 0,
+                               dsearch=ds, t_main=tm, t_sec=ts, ignore=1,
+                               name='tie %s' % kw.p('NAME', '')))
+    if (kw.pname('ADJUST') or 'YES') == 'YES':
+        rep.approx(kw, 'tie -> TiedType2 (node-to-surface); ADJUST=YES: secondary nodes not '
+                   'moved onto the main surface; nodes outside the tolerance dropped')
+    else:
+        rep.approx(kw, 'tie -> TiedType2 (node-to-surface); nodes outside the tolerance dropped')
+
+
+_NODE_VARS = {'U1', 'U2', 'U3', 'U', 'V1', 'V2', 'V3', 'V', 'RF1', 'RF2', 'RF3', 'RF', 'UR1',
+              'UR2', 'UR3', 'UR', 'A', 'A1', 'A2', 'A3', 'COORD', 'COOR1', 'COOR2', 'COOR3'}
+
+
+def _output(inp, kw, rep, out, T):
+    if kw.has('NUMBER INTERVALS'):
+        kw.params['NUMBER INTERVAL'] = kw.params.pop('NUMBER INTERVALS')
+    rep.params(kw, ('HISTORY', 'FIELD', 'TIME INTERVAL', 'NUMBER INTERVAL', 'FREQUENCY',
+                    'VARIABLE'), harmless=('TIME MARKS', 'OP', 'NAME', 'FILTER'))
+    if kw.has('TIME INTERVAL'):
+        dt = float(kw.p('TIME INTERVAL'))
+    elif kw.has('NUMBER INTERVAL'):
+        dt = T / max(1, int(float(kw.p('NUMBER INTERVAL'))))
+    elif kw.has('FREQUENCY'):
+        dt = None
+        rep.approx(kw, 'FREQUENCY (increments) replaced by the default interval of the run '
+                   'folder')
+    else:
+        dt = T / (200. if kw.has('HISTORY') else 20.)
+    hist = kw.has('HISTORY')
+    key = 'hist_dt' if hist else 'fields_dt'
+    if dt is not None:
+        out[key] = dt if out[key] is None else min(out[key], dt)
+    if (kw.pname('VARIABLE') or '') == 'PRESELECT':
+        if hist:
+            out['energy'] = True
+        rep.mapped(kw, 'preselected output (energies, default fields)')
+    else:
+        rep.mapped(kw, '%s output every %s' % ('history' if hist else 'field', dt))
+    for o in kw.options:
+        if o.name == 'ENERGY OUTPUT':
+            out['energy'] = True
+            rep.mapped(o, 'energies of the run folder')
+        elif o.name == 'NODE OUTPUT':
+            rep.params(o, ('NSET',), harmless=('VARIABLE',))
+            vars_ = [v.upper() for v in o.fields()]
+            if (o.pname('VARIABLE') or '') == 'PRESELECT' and not vars_:
+                vars_ = ['U', 'RF']
+            bad = [v for v in vars_ if v not in _NODE_VARS]
+            if bad:
+                rep.ignored(o, 'variables %s not written' % bad)
+            good = [v for v in vars_ if v in _NODE_VARS]
+            if hist:
+                if o.has('NSET'):
+                    try:
+                        nodes = inp.nset(o.pname('NSET'))
+                    except KeyError as e:
+                        rep.error(o, str(e))
+                        continue
+                    out['node_history'].append((o.pname('NSET'), nodes, good))
+                    rep.mapped(o, 'node history probes')
+                else:
+                    rep.ignored(o, 'history output of all nodes not written')
+            else:
+                out['field_nodes'].extend(good)
+                rep.mapped(o, 'node fields')
+        elif o.name == 'ELEMENT OUTPUT':
+            if hist:
+                rep.ignored(o, 'element history output not written (element fields only)')
+            else:
+                out['field_elements'].extend(v.upper() for v in o.fields())
+                rep.mapped(o, 'element fields (S, Mises, PEEQ, thickness, status of the run '
+                           'folder)')
+        else:
+            rep.ignored(o, 'output not written')
+
+
+# ------------------------------------------------------------------------------------------
+def solver_from_abaqus(model, **kw):
+    r"""A :class:`~crashproof.explicit.solver.CrashSolver` of a model of :func:`model_from_abaqus`
+
+    Parameters
+    ----------
+    model : CrashModel
+    **kw
+        Passed to :class:`~crashproof.explicit.solver.CrashSolver` (``device``, ``dtype``).
+    """
+    from crashproof.explicit.solver import CrashSolver
+    return CrashSolver(model, **kw)
+
+
+def agent_output_from_abaqus(solver, run_dir, **kw):
+    r"""A run folder (:class:`~crashproof.explicit.agent_output.AgentOutput`) with the output
+    requests of the deck
+
+    The history interval is the smallest ``TIME INTERVAL`` (or step time / ``NUMBER
+    INTERVAL``) of the ``*OUTPUT, HISTORY`` requests, the field interval that of the ``*OUTPUT,
+    FIELD`` requests; every ``*NODE OUTPUT, NSET=`` history request gives one probe per variable
+    and node set: ``U1``-``U3``, ``V1``-``V3``, ``UR1``-``UR3`` of each node (``U``, ``V``,
+    ``UR``: the three components) and ``RF1``-``RF3`` summed over the set (Abaqus writes them
+    per node; the sum is the force of a loaded edge or reference point).
+
+    Parameters
+    ----------
+    solver : CrashSolver
+    run_dir : str
+    **kw
+        Passed to :class:`~crashproof.explicit.agent_output.AgentOutput` (override the deck).
+
+    Returns
+    -------
+    AgentOutput
+    """
+    from crashproof.explicit.agent_output import AgentOutput, Probe
+    out = solver.model.abaqus.output
+    probes = []
+    for nset, nodes, vars_ in out['node_history']:
+        idx = torch.as_tensor(np.asarray(nodes), device=solver.dev)
+        exp = []
+        for v in vars_:
+            if v in ('U', 'V', 'UR', 'RF', 'A'):
+                exp += [v + c for c in '123']
+            else:
+                exp.append(v)
+        for v in exp:
+            comp = int(v[-1]) - 1
+            base = v[:-1]
+            if base == 'RF':
+                fn = (lambda s, c=comp: float(s.rf[idx, c].sum()))
+                probes.append(Probe('%s_%s' % (v, nset), fn, 'force',
+                                    '%s summed over node set %s' % (v, nset)))
+                continue
+            attr = {'U': 'u', 'V': 'v', 'UR': None, 'A': 'a', 'COOR': None}[base]
+            if attr is None:
+                continue
+            fn = (lambda s, c=comp, a=attr: getattr(s, a)[idx, c].detach().cpu().numpy().copy())
+            probes.append(Probe('%s_%s' % (v, nset), fn, {'u': 'length', 'v': 'velocity',
+                                                          'a': 'acceleration'}[attr],
+                                '%s of the nodes of %s' % (v, nset), shape=(len(nodes),)))
+    args = dict(hist_dt=out.get('hist_dt'), fields_dt=out.get('fields_dt'), probes=probes)
+    args.update(kw)
+    return AgentOutput(solver, run_dir, **args)
+
+
+def check(path, json_path=None, stream=None):
+    r"""Read a deck with ``strict=False`` and print its report
+
+    Returns
+    -------
+    (AbaqusInfo, int)
+        The report and the exit status (1 if the deck has errors).
+    """
+    stream = stream or sys.stdout
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        try:
+            model = model_from_abaqus(path, strict=False)
+        except Exception as e:           # noqa: BLE001 - the deck could not be read at all
+            print('cannot read %s: %s: %s' % (path, type(e).__name__, e), file=stream)
+            return None, 2
+    info = model.abaqus
+    allr = info.report_all()
+    counts = {a: sum(r['action'] == a for r in allr)
+              for a in ('mapped', 'approximated', 'ignored', 'error')}
+    print('%s: %d nodes, %d elements, %d blocks, %d rigid bodies/constraints, %d contacts'
+          % (path, info.input.nn, info.input.ne, len(model.blocks), len(model.rigid),
+             len(model.contacts)), file=stream)
+    print('actions: ' + ', '.join('%s %d' % kv for kv in counts.items()), file=stream)
+    for r in info.report:
+        print('  %-12s %-28s %s:%-5d %s' % (r['action'], r['keyword'],
+                                             os.path.basename(r['file']), r['line'],
+                                             r['message']), file=stream)
+    if json_path:
+        info.to_json(json_path, all_keywords=True)
+    return info, (1 if counts['error'] else 0)
+
+
+def _main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog='python -m crashproof.explicit.from_abaqus',
+                                 description='Read an Abaqus/Explicit deck into a crashproof '
+                                             'model and report what is not reproduced.')
+    ap.add_argument('deck')
+    ap.add_argument('--check', action='store_true',
+                    help='print the report; exit status 1 if the deck has errors')
+    ap.add_argument('--json', default=None, help='write the full report as JSON')
+    a = ap.parse_args(argv)
+    torch.set_default_dtype(torch.float64)
+    info, status = check(a.deck, a.json)
+    return status
+
+
+if __name__ == '__main__':
+    sys.exit(_main())
