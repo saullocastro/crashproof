@@ -2152,7 +2152,7 @@ def _tet_penta_block(kind, pid, part, prop, conn, X, defsol, _mat, _with_failure
     Reference Guide, /PROP/TYPE14: "The Isolid flag is not used with 4-node (/TETRA4) or
     10-node (/TETRA10) tetrahedron elements").
     """
-    from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6, external_faces
+    from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6, external_faces, face_stiffness
     pname = '/PROP/%s/%d' % (prop['type'], part['prop_ID'])
     kw = '/' + kind.upper()
     if prop['type'] == 'TSHELL' and kind == 'penta6':
@@ -2200,10 +2200,9 @@ def _tet_penta_block(kind, pid, part, prop, conn, X, defsol, _mat, _with_failure
         raise ValueError('/PART/%d: %s elements with non-positive volume (node order): %s'
                          % (pid, kw, np.nonzero(vol <= 0)[0][:10].tolist()))
     fx, eidx = external_faces(conn, X)
-    xf = X[fx]
-    area = 0.5 * np.linalg.norm(np.cross(xf[:, 2] - xf[:, 0], xf[:, 3] - xf[:, 1]), axis=1)
     K = mat.E / (3. * (1. - 2. * mat.nu)) if hasattr(mat, 'E') else mat.wave_modulus
-    ctx['brick_faces'][pid] = (fx, np.zeros(len(fx)), K * area ** 2 / vol[eidx], blk, eidx)
+    ctx['brick_faces'][pid] = (fx, np.zeros(len(fx)), face_stiffness(fx, eidx, X, vol, K, blk.nen),
+                               blk, eidx)
     return blk
 
 

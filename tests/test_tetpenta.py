@@ -332,3 +332,16 @@ def test_radioss_factories():
         Tet4.radioss(np.arange(4)[None], m, itetra4=1)
     b = Tet10M.radioss(np.arange(10)[None], m)
     assert b.stress_update == 'jaumann' and b.bv_form == 'radioss'
+
+
+def test_face_stiffness_tet10_subfaces():
+    from crashproof.explicit.tetpenta import face_stiffness
+    X4, c4 = box_mesh(1, 1, 1, (1., 1., 1.), 'tet4')
+    X10, c10 = box_mesh(1, 1, 1, (1., 1., 1.), 'tet10')
+    s4, e4 = external_faces(c4, X4)
+    s10, e10 = external_faces(c10, X10)
+    k4 = face_stiffness(s4, e4, X4, np.full(len(c4), 1. / 6.), 3., 4)
+    k10 = face_stiffness(s10, e10, X10, np.full(len(c10), 1. / 6.), 3., 10)
+    assert len(s10) == 4 * len(s4)
+    # sub-triangle: area / 4 over the sub-tetrahedron V / 8: half the stiffness of the face
+    assert np.allclose(np.sort(k10)[::4], 0.5 * np.sort(k4))

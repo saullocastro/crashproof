@@ -38,7 +38,8 @@ from ..hex8 import det3, polar_rotation
 from .determinism import index_add
 from .hex8r import _adjugate, _voigt, _tensor, _stress_voigt
 
-__all__ = ['Tet4', 'Tet10M', 'Penta6', 'external_faces', 'brick_to_tet_penta', 'box_mesh',
+__all__ = ['Tet4', 'Tet10M', 'Penta6', 'external_faces', 'face_stiffness', 'brick_to_tet_penta',
+           'box_mesh',
            'TET10_EDGES', 'TET10_SUBTETS']
 
 #: Corner pairs of the mid-edge nodes 5-10 of the ten-node tetrahedron (0-based), the order of
@@ -838,6 +839,43 @@ def external_faces(conn, X):
 def _signed_volume_tet(X, t):
     x = X[t]
     return np.einsum('ij,ij->i', np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), x[:, 3] - x[:, 0])
+
+
+def face_stiffness(segs, elem, X, V, K, nen):
+    r"""Contact stiffness ``K S^2 / V`` of the outer faces of a block of solids
+
+    Parameters
+    ----------
+    segs, elem : arrays
+        Output of :func:`external_faces`.
+    X : (nn, 3) float array
+        Nodal coordinates.
+    V : (ne,) float array
+        Element volumes.
+    K : float
+        Bulk modulus.
+    nen : int
+        Nodes per element (4, 6 or 10).
+
+    Returns
+    -------
+    kseg : (ns,) float array
+        Segment stiffness for :class:`crashproof.explicit.contact.Surface`.
+
+    Notes
+    -----
+    `k = K S^2 / V` with the segment area `S` and the volume `V` of the element under it, the
+    stiffness of the OpenRadioss interfaces for solids (``Stfac B S^2/V``, Radioss Reference
+    Guide). The ten-node faces are split into four triangles of a quarter of the face area;
+    the volume under each is that of the sub-tetrahedron, `V/8` for straight edges. Using the
+    element volume there would make the penalty 16 times softer than that of the four-node
+    tetrahedron on the same corners (in the ball impact of ``verif/crash/tetpenta`` most of the
+    impact energy then went into the penalty).
+    """
+    xf = np.asarray(X, float)[segs]
+    S = 0.5 * np.linalg.norm(np.cross(xf[:, 2] - xf[:, 0], xf[:, 3] - xf[:, 1]), axis=1)
+    Ve = np.asarray(V, float)[elem] / (8. if nen == 10 else 1.)
+    return K * S ** 2 / Ve
 
 
 def _wedge_from_hex(c):
