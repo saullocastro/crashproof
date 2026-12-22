@@ -15,6 +15,8 @@ static_assert(sizeof(fexv::HexParams) + sizeof(fexv::HexArrays) + 2 * sizeof(dou
               "fex_solid: kernel parameters above 4 KB");
 static_assert(sizeof(fexv::TshParams) + sizeof(fexv::TshArrays) + 2 * sizeof(double) <= 4096,
               "fex_solid: kernel parameters above 4 KB");
+static_assert(sizeof(fexv::PtParams) + sizeof(fexv::PtArrays) + 3 * sizeof(double) + sizeof(int) <= 4096,
+              "fex_solid: kernel parameters above 4 KB");
 
 __global__ void k_hex(fexv::HexParams P, fexv::HexArrays S, double dt, double alpha) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
@@ -77,6 +79,21 @@ __global__ void k_tet_dt(fexv::TetParams P, fexv::TetArrays S) {
     if (e < P.ne) fexv::tet_dt(P, S, e);
 }
 
+__global__ void k_pt(fexv::PtParams P, fexv::PtArrays S, double dt, double alpha, const double* dtv, int phase) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) {
+        if (dtv) fexv::pt_element_any(P, S, e, dtv[0], dtv[1], phase);
+        else fexv::pt_element_any(P, S, e, dt, alpha, phase);
+    }
+}
+__global__ void k_pt_nodal(fexv::PtParams P, fexv::PtArrays S) {
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j < S.nb) fexv::pt_nodal_pressure(S, P.nen, j);
+}
+__global__ void k_pt_dt(fexv::PtParams P, fexv::PtArrays S) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::pt_dt_any(P, S, e);
+}
 struct HexBlock : fexv::HexBlockBase {
     int block_e = 64, block_n = 128;
     using fexv::HexBlockBase::HexBlockBase;
@@ -186,6 +203,39 @@ struct TetBlock : fexv::TetBlockBase {
     }
 };
 
+struct PtBlock : fexv::PtBlockBase {
+    int block_e = 64, block_n = 128;
+    using fexv::PtBlockBase::PtBlockBase;
+    void launch(const fexv::PtArrays& S, double dt, double alpha, const double* dtv) {
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
+        if (ge > 0) {
+            if (P.nodal) {
+                k_pt<<<ge, block_e, 0, stream>>>(P, S, dt, alpha, dtv, 1);
+                if (gn > 0) k_pt_nodal<<<gn, block_n, 0, stream>>>(P, S);
+                k_pt<<<ge, block_e, 0, stream>>>(P, S, dt, alpha, dtv, 2);
+            } else {
+                k_pt<<<ge, block_e, 0, stream>>>(P, S, dt, alpha, dtv, 0);
+            }
+        }
+        if (gn > 0) k_gather3<<<gn, block_n, 0, stream>>>(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
+        launch(with_nodes(X0, u, v, fint), dt, alpha, nullptr);
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_solid: dtv");
+        launch(with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>());
+    }
+    void dt(torch::Tensor X0, torch::Tensor u) {
+        fexv::PtArrays S = with_nodes(X0, u, u, X0);
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e;
+        if (ge > 0) k_pt_dt<<<ge, block_e, 0, stream>>>(P, S);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -214,4 +264,11 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("dt", &TetBlock::dt)
         .def_readwrite("block_e", &TetBlock::block_e)
         .def_readwrite("block_n", &TetBlock::block_n);
+    pybind11::class_<PtBlock>(m, "PtBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &PtBlock::forces)
+        .def("forces_dev", &PtBlock::forces_dev)
+        .def("dt", &PtBlock::dt)
+        .def_readwrite("block_e", &PtBlock::block_e)
+        .def_readwrite("block_n", &PtBlock::block_n);
 }

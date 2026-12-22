@@ -1,0 +1,158 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+== build Tue Dec 22 17:19:30 CET 2026
+built in 731 s
+== cases, fused vs torch on CUDA Tue Dec 22 17:37:05 CET 2026
+h1_jcth                      steps 400/400 deleted 0/0     max 9.26e-16  (sv0_0 9.3e-16, rf 7.1e-16, dt 5.1e-16)  torch 4.41s fused 0.58s
+h1_jcth_vp1                  steps 400/400 deleted 0/0     max 8.15e-16  (rf 8.2e-16, dt 5.1e-16, ALLHG 4.4e-16)  torch 3.94s fused 0.47s
+h1_duc                       steps 87/87 deleted 1/1     max 5.58e-15  (rf 5.6e-15, ALLDMD 3.8e-15, sv0_19 3.6e-15)  torch 1.05s fused 0.11s
+h1_duc_rate_exp              steps 143/143 deleted 1/1     max 5.54e-15  (rf 5.5e-15, ALLDMD 3.3e-15, sv0_23 1.4e-15)  torch 1.97s fused 0.17s
+h1_shear_energy              steps 173/173 deleted 1/1     max 9.78e-15  (rf 9.8e-15, ALLDMD 7.0e-15, sv0_19 6.3e-15)  torch 2.14s fused 0.21s
+h1_jcd_multi                 steps 158/158 deleted 1/1     max 2.40e-15  (sv0_27 2.4e-15, rf 2.4e-15, sv0_30 2.2e-15)  torch 2.07s fused 0.19s
+h1_duc_th                    steps 400/400 deleted 0/0     max 2.76e-14  (sv0_16 2.8e-14, sv0_17 2.7e-14, sv0_15 2.7e-14)  torch 4.83s fused 0.49s
+h1_nh                        steps 400/400 deleted 0/0     max 1.65e-12  (dt 1.7e-12, sv0_0 1.3e-12, sv0_1 2.8e-13)  torch 4.06s fused 0.48s
+h1_mr                        steps 400/400 deleted 0/0     max 1.55e-11  (sv0_1 1.6e-11, sv0_0 3.1e-12, dt 2.3e-12)  torch 4.08s fused 0.48s
+h1_duc_nodel                 steps 400/400 deleted 0/0     max 6.06e-15  (sv0_16 6.1e-15, sv0_15 5.9e-15, sv0_14 5.7e-15)  torch 4.78s fused 0.49s
+tblk_nodal_el                steps 400/400 deleted 0/0     max 1.28e-13  (v 1.3e-13, ALLKE 1.4e-14, evd0 1.1e-14)  torch 1.97s fused 0.48s
+tblk_nodal_jc                steps 400/400 deleted 0/0     max 1.03e-14  (v 1.0e-14, sv0_1 8.8e-15, rf 4.9e-15)  torch 2.48s fused 0.48s
+tblk_nodal_jcero             steps 400/400 deleted 26/26   max 7.47e-15  (v 7.5e-15, evd0 5.3e-15, sv0_0 3.3e-15)  torch 2.48s fused 0.48s
+tblk_nodal_tab3              steps 400/400 deleted 0/0     max 3.48e-14  (v 3.5e-14, sv0_0 7.7e-15, edis0 7.7e-15)  torch 3.06s fused 0.48s
+tblk_nodal_jc_corot          steps 400/400 deleted 0/0     max 6.09e-15  (v 6.1e-15, sv0_1 4.8e-15, rf 2.1e-15)  torch 4.24s fused 0.48s
+t1_nodal_jc                  steps 400/400 deleted 0/0     max 1.06e-15  (sv0_0 1.1e-15, sig0 9.3e-16, rf 8.8e-16)  torch 2.40s fused 0.48s
+tcant_nodal_el               steps 400/400 deleted 0/0     max 5.53e-15  (eint0 5.5e-15, sig0 4.6e-15, evd0 4.4e-15)  torch 2.84s fused 0.47s
+tcant_nodal_jc               steps 400/400 deleted 0/0     max 8.66e-14  (sv0_1 8.7e-14, sv0_2 2.9e-15, sv0_0 2.7e-15)  torch 2.64s fused 0.47s
+tcant_nodal_jcero            steps 400/400 deleted 0/0     max 8.66e-14  (sv0_1 8.7e-14, sv0_2 2.9e-15, sv0_0 2.7e-15)  torch 2.64s fused 0.47s
+tcant_nodal_jc_radioss       steps 400/400 deleted 0/0     max 6.37e-14  (sv0_1 6.4e-14, sv0_0 4.7e-15, edis0 3.5e-15)  torch 2.63s fused 0.47s
+t10blk_el                    steps 400/400 deleted 0/0     max 7.67e-14  (v 7.7e-14, ALLKE 4.1e-14, evd0 1.7e-14)  torch 2.38s fused 0.49s
+t10blk_jc                    steps 400/400 deleted 0/0     max 7.37e-15  (sv0_1 7.4e-15, v 5.0e-15, sig0 2.0e-15)  torch 2.89s fused 0.49s
+t10blk_jcero                 steps 261/261 deleted 6/6     max 2.34e-15  (u 2.3e-15, v 2.3e-15, sig0 1.6e-15)  torch 1.89s fused 0.32s
+t10blk_tab3                  steps 400/400 deleted 0/0     max 2.30e-14  (v 2.3e-14, ALLKE 5.6e-15, evd0 3.8e-15)  torch 3.45s fused 0.49s
+t10blk_jchypo                steps 400/400 deleted 0/0     max 1.18e-13  (v 1.2e-13, evd0 2.5e-14, ALLKE 2.2e-14)  torch 2.89s fused 0.49s
+t10blk_jc_corot              steps 400/400 deleted 0/0     max 1.14e-14  (sv0_1 1.1e-14, v 5.0e-15, ALLKE 1.8e-15)  torch 4.66s fused 0.49s
+t10blk_jcero_all             steps 400/400 deleted 2/2     max 6.89e-15  (evd0 6.9e-15, v 5.0e-15, sv0_1 3.7e-15)  torch 2.89s fused 0.49s
+t10blk_jc_radioss            steps 400/400 deleted 0/0     max 6.47e-15  (v 6.5e-15, sv0_1 3.8e-15, evd0 3.1e-15)  torch 2.88s fused 0.49s
+t10cant_el                   steps 400/400 deleted 0/0     max 3.77e-14  (rf 3.8e-14, sig0 7.3e-15, eint0 2.9e-15)  torch 2.51s fused 0.48s
+t10cant_jc                   steps 400/400 deleted 0/0     max 9.24e-14  (sv0_1 9.2e-14, rf 3.4e-14, sv0_0 3.0e-14)  torch 2.96s fused 0.48s
+p6blk_el                     steps 400/400 deleted 0/0     max 1.18e-15  (rf 1.2e-15, sig0 9.3e-16, ALLIE 6.1e-16)  torch 4.06s fused 0.48s
+p6blk_jc                     steps 400/400 deleted 0/0     max 1.59e-15  (sv0_0 1.6e-15, rf 1.0e-15, sig0 6.6e-16)  torch 2.35s fused 0.48s
+p6blk_jcero                  steps 205/205 deleted 2/2     max 2.07e-15  (sv0_0 2.1e-15, rf 9.7e-16, ALLWK 6.1e-16)  torch 1.21s fused 0.25s
+p6blk_tab3                   steps 400/400 deleted 0/0     max 2.55e-15  (sv0_2 2.6e-15, sv0_0 2.2e-15, rf 1.2e-15)  torch 2.93s fused 0.48s
+p6blk_jchypo                 steps 400/400 deleted 0/0     max 3.13e-15  (rf 3.1e-15, sig0 3.1e-15, ALLIE 1.4e-15)  torch 2.40s fused 0.48s
+p6blk_jc_corot               steps 400/400 deleted 0/0     max 9.20e-16  (rf 9.2e-16, sv0_0 8.7e-16, sv0_1 6.4e-16)  torch 4.14s fused 0.48s
+p6blk_jcero_all              steps 205/205 deleted 2/2     max 2.07e-15  (sv0_0 2.1e-15, rf 9.7e-16, ALLWK 6.1e-16)  torch 1.21s fused 0.25s
+p6blk_jc_radioss             steps 400/400 deleted 0/0     max 5.43e-15  (sv0_0 5.4e-15, rf 1.7e-15, sv0_2 1.0e-15)  torch 2.34s fused 0.48s
+p6cant_el                    steps 400/400 deleted 0/0     max 7.82e-15  (sig0 7.8e-15, eint0 6.5e-15, dp0 2.3e-15)  torch 1.90s fused 0.47s
+p6cant_jc                    steps 400/400 deleted 0/0     max 3.01e-14  (sv0_1 3.0e-14, sig0 3.2e-15, sv0_2 3.2e-15)  torch 2.59s fused 0.48s
+t10blk_jc_mean               steps 400/400 deleted 0/0     max 1.71e-15  (sv0_1 1.7e-15, sv0_3 1.5e-15, v 1.3e-15)  torch 2.94s fused 0.49s
+p6blk_jc_point               steps 400/400 deleted 0/0     max 1.59e-15  (sv0_0 1.6e-15, rf 1.0e-15, sig0 9.9e-16)  torch 2.30s fused 0.48s
+p6blk_jc_point_corot         steps 400/400 deleted 0/0     max 1.01e-15  (sv0_0 1.0e-15, rf 6.9e-16, sv0_1 6.4e-16)  torch 4.09s fused 0.48s
+t10cant_jc_corot_mean        steps 400/400 deleted 0/0     max 7.04e-14  (sv0_1 7.0e-14, rf 2.0e-14, sv0_0 1.9e-14)  torch 4.85s fused 0.48s
+t1_jcth                      steps 400/400 deleted 0/0     max 4.63e-15  (sv0_0 4.6e-15, sv0_4 1.4e-15, rf 8.9e-16)  torch 2.22s fused 0.47s
+ts1_jcth                     steps 400/400 deleted 0/0     max 8.71e-16  (rf 8.7e-16, sv0_0 7.4e-16, dt 3.9e-16)  torch 5.92s fused 0.46s
+tblk_nodal_jcth              steps 400/400 deleted 0/0     max 9.81e-15  (v 9.8e-15, sv0_1 9.5e-15, sv0_0 6.0e-15)  torch 2.48s fused 0.48s
+t10blk_jcth                  steps 400/400 deleted 0/0     max 4.44e-15  (sv0_1 4.4e-15, v 4.3e-15, ALLKE 2.7e-15)  torch 2.90s fused 0.49s
+p6blk_jcth                   steps 400/400 deleted 0/0     max 3.83e-15  (sv0_0 3.8e-15, sv0_4 1.3e-15, rf 9.2e-16)  torch 2.37s fused 0.48s
+t1_jcth_vp1                  steps 400/400 deleted 0/0     max 2.92e-15  (sv0_0 2.9e-15, sv0_2 1.1e-15, sv0_1 7.9e-16)  torch 1.98s fused 0.47s
+ts1_jcth_vp1                 steps 400/400 deleted 0/0     max 8.72e-16  (rf 8.7e-16, sv0_1 6.6e-16, sv0_4 6.5e-16)  torch 5.67s fused 0.46s
+tblk_nodal_jcth_vp1          steps 400/400 deleted 0/0     max 8.19e-15  (v 8.2e-15, rf 6.2e-15, sv0_1 4.0e-15)  torch 2.24s fused 0.48s
+t10blk_jcth_vp1              steps 400/400 deleted 0/0     max 4.98e-15  (v 5.0e-15, ALLKE 1.7e-15, sv0_1 1.4e-15)  torch 2.65s fused 0.49s
+p6blk_jcth_vp1               steps 400/400 deleted 0/0     max 2.99e-15  (sv0_0 3.0e-15, sv0_1 2.7e-15, sv0_2 1.1e-15)  torch 2.14s fused 0.48s
+t1_duc                       steps 139/139 deleted 1/1     max 4.44e-15  (rf 4.4e-15, ALLIE 2.5e-15, eint0 2.5e-15)  torch 1.00s fused 0.17s
+ts1_duc                      steps 113/113 deleted 1/1     max 1.26e-13  (sloc0 1.3e-13, sig0 1.3e-13, ALLWK 5.7e-15)  torch 1.85s fused 0.13s
+tblk_nodal_duc               steps 400/400 deleted 44/44   max 1.13e-13  (sv0_14 1.1e-13, sv0_15 7.9e-14, sv0_16 5.8e-14)  torch 3.10s fused 0.48s
+t10blk_duc                   steps 234/234 deleted 6/6     max 8.96e-15  (sv0_14 9.0e-15, sv0_1 6.1e-15, sv0_23 5.1e-15)  torch 2.08s fused 0.29s
+p6blk_duc                    steps 123/123 deleted 2/2     max 2.67e-15  (rf 2.7e-15, sv0_19 2.1e-15, ALLDMD 1.7e-15)  torch 0.94s fused 0.15s
+t1_duc_rate_exp              steps 223/223 deleted 1/1     max 2.81e-15  (rf 2.8e-15, sv0_2 2.4e-15, ALLDMD 2.0e-15)  torch 1.99s fused 0.27s
+ts1_duc_rate_exp             steps 186/186 deleted 1/1     max 1.95e-14  (sig0 1.9e-14, sloc0 1.9e-14, sv0_19 3.6e-15)  torch 3.38s fused 0.22s
+tblk_nodal_duc_rate_exp      steps 400/400 deleted 13/13   max 1.50e-14  (sv0_14 1.5e-14, evd0 1.3e-14, sv0_13 1.2e-14)  torch 3.91s fused 0.49s
+t10blk_duc_rate_exp          steps 400/400 deleted 3/3     max 1.25e-14  (evd0 1.2e-14, v 8.1e-15, sv0_16 7.8e-15)  torch 4.30s fused 0.50s
+p6blk_duc_rate_exp           steps 202/202 deleted 2/2     max 5.62e-15  (sv0_19 5.6e-15, sv0_23 3.6e-15, sv0_2 2.9e-15)  torch 1.90s fused 0.25s
+t1_shear_energy              steps 244/244 deleted 1/1     max 3.10e-15  (rf 3.1e-15, ALLIE 1.7e-15, ALLDMD 1.7e-15)  torch 1.81s fused 0.29s
+ts1_shear_energy             steps 215/215 deleted 1/1     max 5.54e-14  (sloc0 5.5e-14, sig0 5.5e-14, sv0_19 4.4e-15)  torch 3.57s fused 0.25s
+tblk_nodal_shear_energy      steps 400/400 deleted 44/44   max 3.22e-14  (sig0 3.2e-14, sv0_11 2.1e-14, sv0_12 2.1e-14)  torch 3.23s fused 0.48s
+t10blk_shear_energy          steps 233/233 deleted 6/6     max 8.54e-15  (evd0 8.5e-15, sv0_1 6.6e-15, u 5.7e-15)  torch 2.13s fused 0.29s
+p6blk_shear_energy           steps 237/237 deleted 2/2     max 1.32e-14  (sv0_19 1.3e-14, rf 1.0e-14, sv0_21 6.8e-15)  torch 1.85s fused 0.29s
+t1_jcd_multi                 steps 267/267 deleted 1/1     max 4.57e-15  (rf 4.6e-15, sv0_27 2.1e-15, sv0_30 2.1e-15)  torch 2.17s fused 0.32s
+ts1_jcd_multi                steps 198/198 deleted 1/1     max 4.15e-15  (sv0_15 4.1e-15, sv0_16 3.9e-15, sv0_14 3.8e-15)  torch 3.43s fused 0.23s
+tblk_nodal_jcd_multi         steps 400/400 deleted 40/40   max 2.28e-14  (sv0_14 2.3e-14, sv0_15 9.8e-15, sv0_16 8.9e-15)  torch 3.51s fused 0.49s
+t10blk_jcd_multi             steps 311/311 deleted 6/6     max 6.12e-15  (sv0_16 6.1e-15, sv0_31 5.3e-15, sv0_3 4.6e-15)  torch 3.06s fused 0.39s
+p6blk_jcd_multi              steps 230/230 deleted 2/2     max 2.71e-15  (sv0_31 2.7e-15, sv0_30 2.3e-15, sv0_27 2.1e-15)  torch 1.96s fused 0.28s
+t1_duc_th                    steps 400/400 deleted 0/0     max 1.63e-14  (sv0_15 1.6e-14, sv0_17 1.6e-14, sv0_16 1.6e-14)  torch 2.86s fused 0.48s
+ts1_duc_th                   steps 400/400 deleted 0/0     max 8.71e-16  (rf 8.7e-16, sv0_16 8.0e-16, sv0_15 7.6e-16)  torch 6.54s fused 0.47s
+tblk_nodal_duc_th            steps 400/400 deleted 40/40   max 1.85e-14  (sv0_15 1.8e-14, sv0_16 7.1e-15, sv0_17 6.7e-15)  torch 3.13s fused 0.49s
+t10blk_duc_th                steps 339/339 deleted 6/6     max 2.04e-14  (sv0_1 2.0e-14, evd0 1.3e-14, sv0_15 9.7e-15)  torch 3.01s fused 0.42s
+p6blk_duc_th                 steps 400/400 deleted 0/0     max 7.02e-15  (sv0_17 7.0e-15, sv0_16 7.0e-15, sv0_15 6.8e-15)  torch 3.03s fused 0.49s
+t1_duc_nodel                 steps 400/400 deleted 0/0     max 1.13e-14  (sv0_15 1.1e-14, sv0_16 1.1e-14, sv0_14 1.1e-14)  torch 2.80s fused 0.48s
+ts1_duc_nodel                steps 400/400 deleted 0/0     max 8.11e-15  (rf 8.1e-15, sv0_14 7.0e-15, sv0_16 7.0e-15)  torch 6.49s fused 0.47s
+tblk_nodal_duc_nodel         steps 400/400 deleted 0/0     max 1.26e-14  (rf 1.3e-14, v 1.2e-14, ALLKE 8.0e-15)  torch 3.08s fused 0.48s
+t10blk_duc_nodel             steps 400/400 deleted 0/0     max 8.34e-15  (rf 8.3e-15, ALLKE 8.0e-15, evd0 6.9e-15)  torch 3.50s fused 0.50s
+p6blk_duc_nodel              steps 400/400 deleted 0/0     max 1.98e-14  (sv0_15 2.0e-14, sv0_16 1.9e-14, sv0_14 6.9e-15)  torch 2.98s fused 0.49s
+h1_duc_phys_tan              steps 87/87 deleted 1/1     max 5.58e-15  (rf 5.6e-15, ALLDMD 3.8e-15, sv0_19 3.6e-15)  torch 1.20s fused 0.10s
+h1_duc_corot                 steps 87/87 deleted 1/1     max 5.58e-15  (rf 5.6e-15, ALLDMD 3.8e-15, sv0_19 3.6e-15)  torch 1.05s fused 0.10s
+ts1_duc_N3_timestep          steps 206/206 deleted 1/1     max 6.07e-14  (sloc0 6.1e-14, sig0 6.1e-14, sv0_15 2.8e-15)  torch 3.39s fused 0.24s
+ts1_duc_N3_area              steps 93/93 deleted 1/1     max 1.32e-14  (sig0 1.3e-14, sloc0 1.3e-14, sv0_15 2.7e-15)  torch 1.53s fused 0.11s
+ts1_duc_N3_volume            steps 113/113 deleted 1/1     max 5.97e-14  (sig0 6.0e-14, sloc0 5.9e-14, ALLWK 1.6e-15)  torch 1.85s fused 0.13s
+h1_duc_first                 steps 88/88 deleted 1/1     max 5.84e-15  (rf 5.8e-15, ALLDMD 4.3e-15, sv0_19 3.4e-15)  torch 1.07s fused 0.11s
+ts1_duc_first                steps 114/114 deleted 1/1     max 2.69e-13  (sloc0 2.7e-13, sig0 2.7e-13, ALLWK 5.8e-15)  torch 1.87s fused 0.13s
+t10blk_duc_first             steps 234/234 deleted 6/6     max 8.96e-15  (sv0_14 9.0e-15, sv0_1 6.1e-15, sv0_23 5.1e-15)  torch 2.09s fused 0.29s
+ts1_duc_N3_npts3             steps 206/206 deleted 1/1     max 6.07e-14  (sloc0 6.1e-14, sig0 6.1e-14, sv0_15 2.8e-15)  torch 3.39s fused 0.24s
+t10blk_duc_npts4             steps 234/234 deleted 6/6     max 9.09e-15  (sv0_14 9.1e-15, evd0 4.8e-15, u 4.3e-15)  torch 2.08s fused 0.29s
+p6blk_duc_npts6              steps 123/123 deleted 2/2     max 2.67e-15  (rf 2.7e-15, sv0_19 2.1e-15, ALLDMD 1.7e-15)  torch 0.93s fused 0.15s
+cant_duc                     steps 400/400 deleted 0/0     max 7.93e-15  (sv0_1 7.9e-15, sv0_13 6.2e-15, sv0_15 5.4e-15)  torch 5.01s fused 0.48s
+cant_jcth                    steps 400/400 deleted 0/0     max 1.59e-14  (sv0_1 1.6e-14, sv0_3 1.9e-15, rf 1.4e-15)  torch 4.36s fused 0.47s
+tcant_duc                    steps 400/400 deleted 0/0     max 6.52e-14  (sv0_1 6.5e-14, sv0_15 8.9e-15, sv0_16 3.3e-15)  torch 3.19s fused 0.47s
+t1_nh                        steps 400/400 deleted 0/0     max 5.77e-12  (sv0_1 5.8e-12, dt 9.5e-13, sv0_0 8.1e-13)  torch 2.10s fused 0.47s
+tblk_nodal_nh                steps 400/400 deleted 0/0     max 2.02e-10  (sv0_0 2.0e-10, dt 1.3e-11, sv0_1 4.7e-12)  torch 2.35s fused 0.48s
+t10blk_nh                    steps 400/400 deleted 0/0     max 4.23e-01  (dt 4.2e-01, sv0_0 1.8e-01, v 8.0e-02)  torch 2.76s fused 0.49s
+p6blk_nh                     steps 400/400 deleted 0/0     max 4.29e-12  (sv0_1 4.3e-12, sv0_0 2.0e-12, dt 1.7e-12)  torch 2.34s fused 0.48s
+t1_mr                        steps 400/400 deleted 0/0     max 8.71e-12  (sv0_1 8.7e-12, dt 1.5e-12, sv0_0 1.4e-12)  torch 2.13s fused 0.47s
+tblk_nodal_mr                steps 400/400 deleted 0/0     max 1.20e-09  (sv0_0 1.2e-09, dt 3.3e-10, v 1.3e-11)  torch 2.38s fused 0.48s
+t10blk_mr                    steps 400/400 deleted 0/0     max 3.31e-02  (dt 3.3e-02, v 3.1e-03, ALLKE 1.3e-03)  torch 2.79s fused 0.49s
+p6blk_mr                     steps 400/400 deleted 0/0     max 5.08e-12  (sv0_1 5.1e-12, sv0_0 3.0e-12, dt 2.7e-12)  torch 2.36s fused 0.48s
+h1_mr_corot                  steps 400/400 deleted 0/0     max 1.55e-11  (sv0_1 1.6e-11, sv0_0 3.1e-12, dt 2.3e-12)  torch 4.07s fused 0.48s
+h1_nh_centre                 steps 400/400 deleted 0/0     max 2.22e-12  (sv0_1 2.2e-12, sv0_0 1.7e-12, dt 1.2e-12)  torch 4.10s fused 0.47s
+h1_nh_phys                   steps 400/400 deleted 0/0     max 1.65e-12  (dt 1.7e-12, sv0_0 1.3e-12, sv0_1 2.8e-13)  torch 4.76s fused 0.48s
+h1_mr_stiff_corot            steps 400/400 deleted 0/0     max 1.55e-11  (sv0_1 1.6e-11, sv0_0 3.1e-12, dt 2.3e-12)  torch 4.10s fused 0.48s
+t1_mr_corot                  steps 400/400 deleted 0/0     max 1.54e-11  (sv0_1 1.5e-11, sv0_0 4.3e-12, dt 2.7e-12)  torch 3.85s fused 0.48s
+t10blk_nh_mean_corot         steps 400/400 deleted 0/0     max 1.39e-09  (dt 1.4e-09, sv0_0 4.9e-10, v 7.2e-11)  torch 4.68s fused 0.49s
+p6blk_mr_point               steps 400/400 deleted 0/0     max 8.02e-12  (sv0_1 8.0e-12, dt 2.0e-12, sv0_0 1.9e-12)  torch 2.24s fused 0.48s
+cant_nh                      steps 400/400 deleted 0/0     max 1.44e-05  (dt 1.4e-05, rf 5.0e-06, sv0_0 6.1e-07)  torch 4.14s fused 0.47s
+tcant_mr                     steps 400/400 deleted 0/0     max 2.59e-03  (dt 2.6e-03, evd0 2.1e-05, ALLIE 1.9e-05)  torch 2.16s fused 0.46s
+WORST 4.228e-01
+== one increment from the same state on CUDA Tue Dec 22 17:47:55 CET 2026
+tcant_nodal_jc               one increment every 50 of 400: max 2.63e-15  (sv0_1 2.6e-15, sv0_0 2.2e-15, fint 7.2e-16)  torch/perturbed torch 3.97e-15 (sv0_1 4.0e-15, fint 6.4e-16)
+t10cant_jc                   one increment every 50 of 400: max 2.48e-14  (sv0_1 2.5e-14, sv0_0 1.3e-14, fint 1.9e-15)  torch/perturbed torch 1.80e-14 (sv0_1 1.8e-14, sv0_0 1.1e-15)
+p6cant_jc                    one increment every 50 of 400: max 6.16e-15  (sv0_0 6.2e-15, sv0_1 5.5e-15, fint 7.2e-16)  torch/perturbed torch 4.74e-15 (sv0_1 4.7e-15, sv0_0 5.7e-16)
+t10cant_jc_corot_mean        one increment every 50 of 400: max 2.25e-14  (sv0_1 2.2e-14, fint 1.5e-15, sv0_0 8.9e-16)  torch/perturbed torch 1.15e-14 (sv0_1 1.2e-14, sv0_0 1.2e-15)
+cant_duc                     one increment every 50 of 400: max 9.38e-15  (sv0_13 9.4e-15, sv0_12 5.7e-15, sv0_1 5.2e-15)  torch/perturbed torch 6.34e-15 (sv0_13 6.3e-15, sv0_12 3.5e-15)
+tcant_duc                    one increment every 50 of 400: max 2.62e-15  (sv0_1 2.6e-15, sv0_15 8.3e-16, sv0_13 6.4e-16)  torch/perturbed torch 3.60e-15 (sv0_1 3.6e-15, sv0_18 9.7e-16)
+cant_jcth                    one increment every 50 of 400: max 3.03e-15  (sv0_1 3.0e-15, fint 1.1e-15, evd0 8.2e-16)  torch/perturbed torch 2.34e-15 (sv0_1 2.3e-15, fint 8.3e-16)
+cant_nh                      one increment every 50 of 400: max 9.34e-07  (sv0_0 9.3e-07, sv0_1 5.5e-09, sig0 4.3e-11)  torch/perturbed torch 1.09e-06 (sv0_0 1.1e-06, sv0_1 1.2e-08)
+tcant_mr                     one increment every 50 of 400: max 1.01e-07  (sv0_0 1.0e-07, sv0_1 2.4e-09, fint 3.9e-11)  torch/perturbed torch 1.36e-07 (sv0_0 1.4e-07, sv0_1 9.8e-09)
+t10blk_nh                    one increment every 50 of 400: max 1.44e-10  (sv0_0 1.4e-10, sv0_1 3.7e-12, sig0 1.0e-13)  torch/perturbed torch 9.48e-10 (sv0_0 9.5e-10, sv0_1 5.0e-12)
+tblk_nodal_mr                one increment every 50 of 400: max 4.34e-10  (sv0_0 4.3e-10, sv0_1 6.1e-12, fint 8.3e-14)  torch/perturbed torch 1.44e-09 (sv0_0 1.4e-09, sv0_1 6.0e-12)
+WORST 9.340e-07
+== CUDA tests Tue Dec 22 17:52:30 CET 2026
+.............................                                            [100%]
+29 passed, 146 deselected in 313.24s (0:05:13)
+== timing scale 1 Tue Dec 22 17:58:34 CET 2026
+device cuda, 2 CPU threads, scale 1, 200 increments
+tet4_nodal    ne   12288  torch   10.214 ms  compiled    0.852 ms  speed-up  12.0  device-time    0.852 ms ( 12.0)  ALLIE 1.9029368717e+03 / 1.9029368717e+03
+tet10         ne    3000  torch   11.472 ms  compiled    0.927 ms  speed-up  12.4  device-time    0.928 ms ( 12.4)  ALLIE 4.5107180054e+02 / 4.5107180054e+02
+penta6        ne    8000  torch   15.886 ms  compiled    1.354 ms  speed-up  11.7  device-time    1.354 ms ( 11.7)  ALLIE 3.6759888257e+03 / 3.6759888257e+03
+hex_thermal   ne    6912  torch   13.012 ms  compiled    0.851 ms  speed-up  15.3  device-time    0.851 ms ( 15.3)  ALLIE 3.7309010671e+03 / 3.7309010671e+03
+hex_ductile   ne    6912  torch   14.639 ms  compiled    0.870 ms  speed-up  16.8  device-time    0.870 ms ( 16.8)  ALLIE 3.7309267988e+03 / 3.7309267988e+03
+tet4_ductile  ne   12288  torch   11.475 ms  compiled    0.873 ms  speed-up  13.1  device-time    0.869 ms ( 13.2)  ALLIE 1.8990696917e+03 / 1.8990696917e+03
+hex_nh        ne    6912  torch   13.892 ms  compiled    0.853 ms  speed-up  16.3  device-time    0.853 ms ( 16.3)  ALLIE 1.3323389559e+00 / 1.3304381422e+00
+tet4_mr       ne   12288  torch    9.432 ms  compiled    0.855 ms  speed-up  11.0  device-time    0.856 ms ( 11.0)  ALLIE 6.1987076743e-01 / 6.1987076980e-01
+== timing scale 2 Tue Dec 22 18:02:55 CET 2026
+device cuda, 2 CPU threads, scale 2, 200 increments
+tet4_nodal    ne   98304  torch   42.431 ms  compiled    3.092 ms  speed-up  13.7  device-time    3.091 ms ( 13.7)  ALLIE 9.0672280154e+03 / 9.0672280154e+03
+tet10         ne   24000  torch   60.965 ms  compiled    4.567 ms  speed-up  13.3  device-time    4.569 ms ( 13.3)  ALLIE 1.6005679368e+03 / 1.6005679368e+03
+penta6        ne   64000  torch  113.371 ms  compiled    7.308 ms  speed-up  15.5  device-time    7.306 ms ( 15.5)  ALLIE 1.2677211101e+04 / 1.2677211101e+04
+hex_thermal   ne   55296  torch   77.357 ms  compiled    3.173 ms  speed-up  24.4  device-time    3.180 ms ( 24.3)  ALLIE 1.6921082117e+04 / 1.6921082117e+04
+hex_ductile   ne   55296  torch   80.233 ms  compiled    3.426 ms  speed-up  23.4  device-time    3.429 ms ( 23.4)  ALLIE 1.6921319292e+04 / 1.6921319292e+04
+tet4_ductile  ne   98304  torch   45.634 ms  compiled    2.008 ms  speed-up  22.7  device-time    2.009 ms ( 22.7)  ALLIE 9.1243112450e+03 / 9.1243112450e+03
+hex_nh        ne   55296  torch   86.858 ms  compiled    3.109 ms  speed-up  27.9  device-time    3.110 ms ( 27.9)  ALLIE 6.2569100577e+00 / 6.2496315055e+00
+tet4_mr       ne   98304  torch   50.986 ms  compiled    3.082 ms  speed-up  16.5  device-time    3.081 ms ( 16.5)  ALLIE 3.0478947717e+00 / 3.0476449351e+00
+== done Tue Dec 22 18:09:07 CET 2026

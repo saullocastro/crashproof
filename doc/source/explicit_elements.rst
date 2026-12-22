@@ -254,11 +254,10 @@ splits degenerated eight-node bricks (the reader does it for a part of
 degenerated ``/BRICK`` with ``degenerated_bricks='split'``; the default
 keeps them as ``Hex8R``, as before).
 
-Not yet available for these blocks: compiled C++/CUDA kernels for
-``Tet10M``, ``Penta6`` and the nodal-pressure ``Tet4`` (the torch path runs
-on CPU and GPU; ``Tet4`` with element pressure has one, see
-:ref:`explicit-compiled-solids`), selective mass scaling
-(:mod:`~crashproof.explicit.ams`) and the ``/INIBRI`` initial state.
+All three blocks (``Tet4`` with either pressure) have compiled C++/CUDA
+versions, see :ref:`explicit-compiled-solids`. Not yet available for them:
+selective mass scaling (:mod:`~crashproof.explicit.ams`) and the ``/INIBRI``
+initial state.
 
 
 Cohesive elements
@@ -290,10 +289,13 @@ Compiled solid blocks
 OpenMP on the CPU, CUDA on the GPU, one thread per element) of
 :class:`~crashproof.explicit.hex8r.Hex8R`,
 :class:`~crashproof.explicit.tshell.TShell8`,
-:class:`~crashproof.explicit.tetpenta.Tet4` (element pressure) and
+:class:`~crashproof.explicit.tetpenta.Tet4` (element and average nodal
+pressure), :class:`~crashproof.explicit.tetpenta.Tet10M`,
+:class:`~crashproof.explicit.tetpenta.Penta6` and
 :class:`~crashproof.explicit.cohesive.Cohesive8`, as
 :mod:`~crashproof.explicit.fused_shell` does for the shells. The compiled
-blocks (``FusedHex8R``, ``FusedTShell8``, ``FusedTet4``, ``FusedCohesive8``)
+blocks (``FusedHex8R``, ``FusedTShell8``, ``FusedTet4``, ``FusedTet10M``,
+``FusedPenta6``, ``FusedCohesive8``)
 are subclasses of the torch blocks with the same parameters and state
 attributes; only ``forces`` (and the time step on the current geometry) run in
 the extension, so the solver, the output and the restart files see the same
@@ -308,19 +310,36 @@ synchronisation in the increment).
 switches the eligible shell and solid blocks in place before the solver is
 created (``solids=False`` keeps the solids in torch); ``report=[]`` receives
 one line per block that stays in torch, with the reason. Covered: all
-options of the four blocks; the materials
+options of the six blocks; the materials
 :class:`~crashproof.explicit.hex8r.ElasticSolid`,
 :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` and
 :class:`~crashproof.explicit.tabulated.TabulatedJ2Solid` (Johnson-Cook or
 tabulated hardening up to 16 curves, both pressure laws and return mappings,
-all strain-rate options, failure strain and erosion); the bilinear
+all strain-rate options, failure strain and erosion), the Johnson-Cook solid
+with adiabatic heating and thermal softening (``thermal``), and a
+:class:`~crashproof.explicit.failure.FailureMaterial` around these J2 solids
+with one :class:`~crashproof.explicit.ductile.DuctileDamage` criterion (the
+Abaqus ductile, shear and Johnson-Cook initiation, up to three mechanisms,
+displacement or energy evolution, linear or exponential, maximum or
+multiplicative combination, maximum degradation, viscosity, deletion, the
+``ALLDMD`` split and heating by the plastic part), the Neo-Hooke and
+Mooney-Rivlin forms of
+:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` (one
+`D_1 > 0`, no Prony series or Mullins effect; not on ``TShell8``) with the
+deformation gradient of the block and the time step on the tracked effective
+moduli; the bilinear
 traction-separation law with BK or power-law mixed mode, damage, deletion
-and ``ALLDMD``. Not covered (the block stays in torch): failure criteria
-around the material (:class:`~crashproof.explicit.failure.FailureMaterial`),
-the other solid materials (foams, honeycomb, orthotropic, ccf3d),
-``Hex8RAxes``, ``Tet10M``, ``Penta6``, the average nodal pressure of
-``Tet4``, and materials or hardening laws with attributes the compiled path
-does not know (options added after it, e.g. damage or thermal softening).
+and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
+(elements up to the material pressure; the volume-weighted pressure summed
+at each node in a fixed order; the elements with the averaged pressure), so
+it is reproducible as well. Not covered (the block stays in torch): the
+OpenRadioss failure criteria of :mod:`~crashproof.explicit.failure`
+(``/FAIL/JOHNSON``, ``TAB1``, ``BIQUAD``, ``COCKCROFT``, ``FLD``) and
+FailureMaterials with more than one criterion, the other solid materials
+(foams, honeycomb, orthotropic, ccf3d, the other hyperelastic forms and the
+viscoelastic and Mullins wrappers),
+``Hex8RAxes``, and materials or hardening laws with attributes the compiled
+path does not know (options added after it).
 
 The kernels are line-by-line ports of the torch blocks. Single elements
 agree with the torch blocks to 1e-14 over whole runs, and one increment from
@@ -330,14 +349,25 @@ those of the ``'radioss'`` pressure of the J2 solids, `K(e^{-\varepsilon_v}
 of ``exp`` grows by `1/\varepsilon_v`; with ``pressure = 'hypo'`` the
 difference is 6e-15). The histories of models that yield, soften or crack
 differ more, at the level of two torch runs whose coordinates differ by
-1e-15 (the table in :doc:`explicit_verification`). Times per increment on a
+1e-15 (the table in :doc:`explicit_verification`). The hyperelastic blocks
+are the extreme case: the time step uses the bulk modulus tracked over the
+last increment, `\hat K = \Delta\sigma_m / \Delta\varepsilon_v`, and the
+pressure `K(J - 1)` of a nearly incompressible material carries the round-off
+of `J`, so two torch runs differ by 1e-12 to 2e-11 over single elements and
+by up to 0.45 in the time step of a 27-element ``Tet10M`` block; the compiled
+blocks stay within these bounds, and one increment from the same state is
+within the response of torch to a uniform stretch of 1e-16. Times per increment on a
 MIG slice of an A100 (1g.10gb), bonded plates of J2 hexahedra with a
 cohesive interface, reproducible sums on: 18,000 elements 22.7 ms (torch),
 1.65 ms (compiled), 1.20 ms (compiled, device-time mode); 50,000 elements
 53.7, 3.10 and 2.70 ms (``verif/crash/fused/check_solid.py --timing``).
 On four CPU threads (hpc12) the same models take 96.8 and 38.6 ms (18,000
 elements) and 205 and 97.6 ms (50,000 elements), torch and compiled
-(speed-ups 2.5 and 2.1).
+(speed-ups 2.5 and 2.1). Per block on one CPU thread the compiled
+``Tet4`` (nodal pressure), ``Tet10M`` and ``Penta6`` are 7 to 10 times faster
+than torch and ``Hex8R`` about 2 times; on an A100 MIG slice 11 to 28 times
+(``verif/crash/fused/time_more.py``, the table in
+:doc:`explicit_verification`).
 
 
 Beams, springs and joints

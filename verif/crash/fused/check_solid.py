@@ -43,9 +43,12 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
 from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
-from crashproof.explicit.tetpenta import Tet4  # noqa: E402
+from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6, _PointSolid, box_mesh  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
-from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
+from crashproof.explicit.plane_stress import JohnsonCookHardening, AdiabaticHeating  # noqa: E402
+from crashproof.explicit.hyperelastic import neo_hooke, mooney_rivlin  # noqa: E402
+from crashproof.explicit.ductile import (DuctileDamage, DuctileInitiation, ShearInitiation,  # noqa: E402
+                                         JohnsonCookInitiation, DamageEvolution, ductile_material)
 from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid  # noqa: E402
 from crashproof.explicit import fused_solid  # noqa: E402
 from crashproof.hex8 import NXI, NETA, NZETA  # noqa: E402
@@ -94,6 +97,35 @@ MATS = {
     'tab3': lambda: TabulatedJ2Solid(E, NU, RHO, tab(3, fcut=2e5)),
     'tab3log': lambda: TabulatedJ2Solid(E, NU, RHO, tab(3, log_interp=True, vp=1, fcut=1e5)),
     'tabero': lambda: TabulatedJ2Solid(E, NU, RHO, tab(eps_max=0.05), return_mapping='linearised'),
+    # adiabatic heating and thermal softening (cp of steel; m = 1 and 0.8)
+    'jcth': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(m=1., t_melt=1800., t_ref=293.),
+                                       thermal=AdiabaticHeating(293., cp=4.5e8)),
+    'jcth_vp1': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(c=0.02, vp=1, m=0.8, t_melt=1000., t_ref=293.),
+                                           thermal=AdiabaticHeating(400., rho_cp=2., eta=0.9),
+                                           return_mapping='linearised'),
+    # FailureMaterial with ductile damage (Abaqus *DAMAGE INITIATION / *DAMAGE EVOLUTION)
+    'duc': lambda: ductile_material(J2JohnsonCookSolid(E, NU, RHO, jc()), DuctileDamage(
+        [(DuctileInitiation([(0.06, -0.33), (0.04, 0.33), (0.03, 1.)]), DamageEvolution('displacement', 0.02))])),
+    'duc_rate_exp': lambda: ductile_material(TabulatedJ2Solid(E, NU, RHO, tab(3, fcut=2e5)), DuctileDamage(
+        [(DuctileInitiation([(0.06, -0.33, 0.), (0.04, 0.33, 0.), (0.08, -0.33, 100.), (0.05, 0.5, 100.)]),
+          DamageEvolution('displacement', 0.03, 'exponential', alpha=2.))], dmax=0.95)),
+    'shear_energy': lambda: ductile_material(J2JohnsonCookSolid(E, NU, RHO, jc()), DuctileDamage(
+        [(ShearInitiation([(0.08, 1.4), (0.05, 2.), (0.04, 3.)], ks=0.3), DamageEvolution('energy', 5.))])),
+    'jcd_multi': lambda: ductile_material(J2JohnsonCookSolid(E, NU, RHO, jc(c=0.01, vp=3)), DuctileDamage(
+        [(JohnsonCookInitiation(0.02, 0.05, -1.5, 0.01, eps_dot0=1.), DamageEvolution('energy', 3., 'exponential')),
+         (DuctileInitiation([(0.07, 0.)]), None),
+         (ShearInitiation([(0.05, 1.7)], ks=0.1), DamageEvolution('displacement', 0.04))],
+        combination='multiplicative', viscosity=2e-6)),
+    'duc_th': lambda: ductile_material(J2JohnsonCookSolid(E, NU, RHO, jc(m=1., t_melt=1800., t_ref=293.),
+                                                          thermal=AdiabaticHeating(293., cp=4.5e8)),
+                                       DuctileDamage([(JohnsonCookInitiation(0.03, 0.04, -1.2, 0., 2., t_melt=1800.,
+                                                                             t_ref=293.),
+                                                       DamageEvolution('displacement', 0.02))])),
+    # Neo-Hooke and Mooney-Rivlin rubber (MPa, tonne/mm^3)
+    'nh': lambda: neo_hooke(0.5, 0.02, 1.1e-9),
+    'mr': lambda: mooney_rivlin(0.4, 0.1, 0.01, 1.1e-9),
+    'duc_nodel': lambda: ductile_material(J2JohnsonCookSolid(E, NU, RHO, jc()), DuctileDamage(
+        [(DuctileInitiation([(0.04, 0.)]), DamageEvolution('energy', 2.))], dmax=0.9, delete=False)),
 }
 
 
@@ -216,6 +248,72 @@ def case_tcant(mat='el', T=4e-5, v=1.5e4, **kw):
                 Prescribed(tip, (1, 2), 'velocity', np.tile([0.3 * v, v], (len(tip), 1)), amp)]
         return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
     return build
+
+
+PCLS = {'tet4': Tet4, 'tet10': Tet10M, 'penta6': Penta6}
+
+
+def _pcls(kind, fused):
+    c = PCLS[kind]
+    if not fused:
+        return c
+    return {Tet4: fused_solid.FusedTet4, Tet10M: fused_solid.FusedTet10M, Penta6: fused_solid.FusedPenta6}[c]
+
+
+def case_pblk(kind, mat='el', n=(2, 2, 2), vel=(3e3, 1.5e3, 6e3), T=5e-5, v0=200., mk=None, **kw):
+    r"""Cube of 1 mm (``n`` cells of Tet4, Tet10M or Penta6), interior and mid-edge nodes
+    displaced at random, bottom fixed, top at a constant velocity, random initial velocities"""
+    X, conn = box_mesh(*n, (1., 1., 1.), 'penta6' if kind == 'penta6' else kind)
+    rng = np.random.default_rng(11)
+    top, bot = np.isclose(X[:, 2], 1.), np.isclose(X[:, 2], 0.)
+    free = ~(top | bot)
+    X[free] += 0.05 * rng.standard_normal((int(free.sum()), 3)) / max(n)
+    v0a = v0 * rng.standard_normal(X.shape)
+    v0a[bot | top] = 0.
+    mfac = MATS[mat] if mk is None else mk
+
+    def build(fused):
+        blk = _pcls(kind, fused)(conn, mfac(), **kw)
+        pres = [Prescribed(np.nonzero(bot)[0], (0, 1, 2)),
+                Prescribed(np.nonzero(top)[0], (0, 1, 2), 'velocity', np.tile(vel, (int(top.sum()), 1)))]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, v0=v0a.copy(), dt_factor=0.9)
+    return build
+
+
+def case_pcant(kind, mat='el', T=4e-5, v=1.5e4, mk=None, **kw):
+    r"""Cantilever 10 x 2 x 2 mm of Tet4 / Tet10M / Penta6 (10 x 2 x 2 cells), clamped at x = 0,
+    tip velocity impulse"""
+    X, conn = box_mesh(10, 2, 2, (10., 2., 2.), 'penta6' if kind == 'penta6' else kind)
+    rng = np.random.default_rng(5)
+    inner = (X[:, 0] > 0) & (X[:, 0] < 10)
+    X[inner] += 0.04 * rng.standard_normal((int(inner.sum()), 3))
+    fix = np.nonzero(X[:, 0] == 0.)[0]
+    tip = np.nonzero(X[:, 0] == 10.)[0]
+    mfac = MATS[mat] if mk is None else mk
+
+    def build(fused):
+        blk = _pcls(kind, fused)(conn, mfac(), **kw)
+        amp = Amplitude('table', t=np.array([0., T / 4, T / 2, T]), f=np.array([0., 1., 0., 0.]))
+        pres = [Prescribed(fix, (0, 1, 2)),
+                Prescribed(tip, (1, 2), 'velocity', np.tile([0.3 * v, v], (len(tip), 1)), amp)]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
+    return build
+
+
+def _charlen(name, src, current=True):
+    r"""Material factory of MATS[name] (a ductile FailureMaterial) with ``charlen_source`` and
+    ``charlen_current`` set"""
+    def f():
+        m = MATS[name]()
+        m.charlen_source, m.charlen_current = src, current
+        return m
+    return f
+
+
+def _with_points(name, npts):
+    r"""Material factory of MATS[name] (a ductile FailureMaterial) with ``npts`` points per element"""
+    from crashproof.explicit.ductile import with_points
+    return lambda: with_points(MATS[name](), npts)
 
 
 def _coh_elem(h=0., X=None):
@@ -368,6 +466,72 @@ CASES['t1_jc_radioss'] = case_t1('jc', bv_form='radioss', bulk_viscosity=(0.05, 
 for m in ('el', 'jc', 'jcero'):
     CASES['tcant_%s' % m] = case_tcant(m)
 CASES['tcant_jc_corot'] = case_tcant('jc', stress_update='corotational')
+# Tet4 with the average nodal pressure, Tet10M, Penta6 (point-solid kernel)
+for m in ('el', 'jc', 'jcero', 'tab3'):
+    CASES['tblk_nodal_%s' % m] = case_pblk('tet4', m, pressure='nodal')
+CASES['tblk_nodal_jc_corot'] = case_pblk('tet4', 'jc', pressure='nodal', stress_update='corotational')
+CASES['t1_nodal_jc'] = case_t1('jc', pressure='nodal')
+for m in ('el', 'jc', 'jcero'):
+    CASES['tcant_nodal_%s' % m] = case_tcant(m, pressure='nodal')
+CASES['tcant_nodal_jc_radioss'] = case_tcant('jc', pressure='nodal', bv_form='radioss', bulk_viscosity=(0.05, 1.1))
+for kind, tag in (('tet10', 't10'), ('penta6', 'p6')):
+    for m in ('el', 'jc', 'jcero', 'tab3', 'jchypo'):
+        CASES['%sblk_%s' % (tag, m)] = case_pblk(kind, m, n=(1, 1, 1))
+    CASES['%sblk_jc_corot' % tag] = case_pblk(kind, 'jc', n=(1, 1, 1), stress_update='corotational')
+    CASES['%sblk_jcero_all' % tag] = case_pblk(kind, 'jcero', n=(1, 1, 1), erosion='all')
+    CASES['%sblk_jc_radioss' % tag] = case_pblk(kind, 'jc', n=(1, 1, 1), bv_form='radioss',
+                                                bulk_viscosity=(0.05, 1.1))
+    for m in ('el', 'jc'):
+        CASES['%scant_%s' % (tag, m)] = case_pcant(kind, m)
+CASES['t10blk_jc_mean'] = case_pblk('tet10', 'jc', n=(1, 1, 1), volumetric='mean')
+CASES['p6blk_jc_point'] = case_pblk('penta6', 'jc', n=(1, 1, 1), volumetric='point')
+CASES['p6blk_jc_point_corot'] = case_pblk('penta6', 'jc', n=(1, 1, 1), volumetric='point',
+                                          stress_update='corotational')
+CASES['t10cant_jc_corot_mean'] = case_pcant('tet10', 'jc', stress_update='corotational', volumetric='mean')
+# thermal J2 and FailureMaterial with ductile damage on the blocks that compile
+THDUC = ('jcth', 'jcth_vp1', 'duc', 'duc_rate_exp', 'shear_energy', 'jcd_multi', 'duc_th', 'duc_nodel')
+for m in THDUC:
+    CASES['h1_%s' % m] = case_h1(m, vel=(3e3, 1.5e3, 1.2e4), T=6e-5)
+    CASES['t1_%s' % m] = case_t1(m, vel=(3e3, 1.5e3, 1.2e4))
+    CASES['ts1_%s' % m] = case_ts1(m, vel=(3e3, 1.5e3, 4e3))
+    CASES['tblk_nodal_%s' % m] = case_pblk('tet4', m, vel=(3e3, 1.5e3, 1.2e4), pressure='nodal')
+    CASES['t10blk_%s' % m] = case_pblk('tet10', m, n=(1, 1, 1), vel=(3e3, 1.5e3, 1.2e4))
+    CASES['p6blk_%s' % m] = case_pblk('penta6', m, n=(1, 1, 1), vel=(3e3, 1.5e3, 1.2e4))
+CASES['h1_duc_phys_tan'] = case_h1('duc', vel=(3e3, 1.5e3, 1.2e4), hourglass='physical', hg_plastic='tangent',
+                                   time_step='current')
+CASES['h1_duc_corot'] = case_h1('duc', vel=(3e3, 1.5e3, 1.2e4), stress_update='corotational')
+for src in ('timestep', 'area', 'volume'):
+    MATS['duc_%s' % src] = _charlen('duc', src)
+    CASES['ts1_duc_N3_%s' % src] = case_ts1('duc_%s' % src, vel=(3e3, 1.5e3, 4e3), N=3)
+MATS['duc_first'] = _charlen('duc', 'volume', current=False)     # length of the first increment
+CASES['h1_duc_first'] = case_h1('duc_first', vel=(3e3, 1.5e3, 1.2e4))
+CASES['ts1_duc_first'] = case_ts1('duc_first', vel=(3e3, 1.5e3, 4e3))
+CASES['t10blk_duc_first'] = case_pblk('tet10', 'duc_first', n=(1, 1, 1), vel=(3e3, 1.5e3, 1.2e4))
+MATS['duc_ts_N3'] = lambda: _with_points('duc_timestep', 3)()
+CASES['ts1_duc_N3_npts3'] = case_ts1('duc_ts_N3', vel=(3e3, 1.5e3, 4e3), N=3)
+CASES['t10blk_duc_npts4'] = case_pblk('tet10', None, n=(1, 1, 1), vel=(3e3, 1.5e3, 1.2e4), mk=_with_points('duc', 4))
+CASES['p6blk_duc_npts6'] = case_pblk('penta6', None, n=(1, 1, 1), vel=(3e3, 1.5e3, 1.2e4), mk=_with_points('duc', 6))
+CASES['cant_duc'] = case_cant('duc', v=4e4)
+CASES['cant_jcth'] = case_cant('jcth', v=4e4)
+CASES['tcant_duc'] = case_tcant('duc', v=4e4)
+# Neo-Hooke and Mooney-Rivlin (large strain: top face at 0.1-0.4 mm/ms over 1.5 ms)
+RUB = dict(vel=(100., 50., 300.), T=1.5e-3)
+for m in ('nh', 'mr'):
+    CASES['h1_%s' % m] = case_h1(m, v0=20., **RUB)
+    CASES['t1_%s' % m] = case_t1(m, **RUB)
+    CASES['tblk_nodal_%s' % m] = case_pblk('tet4', m, v0=20., pressure='nodal', **RUB)
+    CASES['t10blk_%s' % m] = case_pblk('tet10', m, n=(1, 1, 1), v0=20., **RUB)
+    CASES['p6blk_%s' % m] = case_pblk('penta6', m, n=(1, 1, 1), v0=20., **RUB)
+CASES['h1_mr_corot'] = case_h1('mr', v0=20., stress_update='corotational', **RUB)
+CASES['h1_nh_centre'] = case_h1('nh', v0=20., gradient='centre', length='radioss', **RUB)
+CASES['h1_nh_phys'] = case_h1('nh', v0=20., hourglass='physical', **RUB)
+CASES['h1_mr_stiff_corot'] = case_h1('mr', v0=20., hourglass='stiffness', stress_update='corotational', **RUB)
+CASES['t1_mr_corot'] = case_t1('mr', stress_update='corotational', **RUB)
+CASES['t10blk_nh_mean_corot'] = case_pblk('tet10', 'nh', n=(1, 1, 1), v0=20., volumetric='mean',
+                                          stress_update='corotational', **RUB)
+CASES['p6blk_mr_point'] = case_pblk('penta6', 'mr', n=(1, 1, 1), v0=20., volumetric='point', **RUB)
+CASES['cant_nh'] = case_cant('nh', T=2e-3, v=500.)
+CASES['tcant_mr'] = case_tcant('mr', T=2e-3, v=500.)
 CASES['dcb_el'] = case_dcb()
 CASES['dcb_jc_phys'] = case_dcb(mat='jc', hourglass='physical')
 CASES['plate'] = case_plate()
@@ -389,19 +553,35 @@ def _states(model):
     r"""End states of the blocks with their floors: {name: (tensor, floor)}"""
     st = {}
     for k, b in enumerate(model.blocks):
-        if isinstance(b, (Hex8R, TShell8, Tet4)):
+        if isinstance(b, (Hex8R, TShell8, _PointSolid)):
             Em = b.material.E
             L = float(b.V0.max()) ** (1. / 3.)
             hgf = 1e-6 * Em * (L if getattr(b, 'hourglass', 'physical') == 'physical' else L * L)
-            if isinstance(b, Tet4):
+            if isinstance(b, _PointSolid):
                 b.hgs = torch.zeros(1, dtype=torch.float64)
             st['sig%d' % k] = (b.sig, 1e-6 * Em)
             st['sloc%d' % k] = (b.sig_loc, 1e-6 * Em)
-            if isinstance(b, (TShell8, Tet4)):
+            if isinstance(b, (TShell8, _PointSolid)):
                 st['failed%d' % k] = (b.failed_pts.double(), 0.)
+            if hasattr(b, 'edmd'):
+                st['edmd%d' % k] = (b.edmd, float(b.eint.abs().max()))
+            if hasattr(b, '_dp'):
+                st['dp%d' % k] = (b._dp, float(b.sig.abs().max()))     # a shift of the stresses
             svf = b.sv.reshape(-1, b.sv.shape[-1]) if b.sv.numel() else b.sv.reshape(b.ne, 0)
+            # FailureMaterial: the total strain against its largest component (as u against the
+            # largest displacement) and the stored stress with the floor of the stresses
+            # (components that stay zero by symmetry carry only round-off)
+            fl_ = {}
+            fm = b.material
+            if hasattr(fm, 'i_eps') and getattr(fm, 'ns', 0) == 6:
+                ie, isg = fm.i_eps, fm.i_sig
+                es = float(svf[:, ie:ie + 6].abs().max())
+                fl_.update({j: max(es, 1e-12) for j in range(ie, ie + 6)})
+                if fm.softening:
+                    fl_.update({j: 1e-6 * Em for j in range(isg, isg + 6)})
             for j in range(svf.shape[1]):
-                st['sv%d_%d' % (k, j)] = (svf[:, j], 1e-9 if j == 0 else 1e-6 * float(svf[:, j].abs().max()))
+                f = 1e-9 if j == 0 else max(1e-6 * float(svf[:, j].abs().max()), 1e-9)
+                st['sv%d_%d' % (k, j)] = (svf[:, j], max(f, fl_.get(j, 0.)))
             st['hgs%d' % k] = (b.hgs, hgf)
             for nm in ('eint', 'ehg', 'evd', 'V'):
                 st['%s%d' % (nm, k)] = (getattr(b, nm), 0.)
@@ -476,8 +656,13 @@ def run_pair(build, n, device='cpu', device_time=None, sens=False):
 class _Nodes:
     r"""Node arrays of a solver for direct calls of ``block.forces`` (fint from zero)"""
 
-    def __init__(self, s):
+    def __init__(self, s, advance=False):
         self.X0, self.u, self.v, self.mass = s.X0, s.u.clone(), s.v.clone(), s.mass
+        if advance:
+            # the displacement of the next increment (the forces at s.u were already evaluated
+            # in the last step: a deformation-gradient material would see no change of F while
+            # the strain increment from the velocities is not zero)
+            self.u = self.u + s.dt * self.v
         self.fint = torch.zeros_like(s.u)
 
 
@@ -497,7 +682,8 @@ def one_increment(build, n, every=50, device='cpu'):
             continue
         for b in m.blocks:
             fc = {Hex8R: fused_solid.FusedHex8R, Cohesive8: fused_solid.FusedCohesive8,
-                  TShell8: fused_solid.FusedTShell8, Tet4: fused_solid.FusedTet4}[type(b)]
+                  TShell8: fused_solid.FusedTShell8, Tet4: fused_solid.FusedTet4,
+                  Tet10M: fused_solid.FusedTet10M, Penta6: fused_solid.FusedPenta6}[type(b)]
             fb = copy.copy(b)
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):
@@ -512,8 +698,15 @@ def one_increment(build, n, every=50, device='cpu'):
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):
                     setattr(pb, nm, v.clone())
-            n0, n1, n2 = _Nodes(s), _Nodes(s), _Nodes(s)
+            adv = getattr(b.material, 'mtype', None) == 'hyperelastic' or \
+                type(b.material).__name__ in ('PolynomialHyperelastic', 'NeoHooke', 'MooneyRivlin')
+            n0, n1, n2 = _Nodes(s, adv), _Nodes(s, adv), _Nodes(s, adv)
             n2.v = n2.v * (1. + 1e-15)        # torch with the velocities perturbed by 1e-15
+            if adv:
+                # and (deformation-gradient materials) a uniform stretch of 1e-16, a round-off
+                # change of F and J (the pressure K(J - 1) of a nearly incompressible material and
+                # the tracked modulus are sensitive to it)
+                n2.u = n2.u + 1e-16 * s.X0
             type(b).forces(tb, n0, s.dt)
             fb.forces(n1, s.dt)
             type(b).forces(pb, n2, s.dt)
