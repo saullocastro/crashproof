@@ -698,6 +698,32 @@
  },
  {
   "case": "pad_mrv",
-  "missing": "[Errno 2] No such file or directory: '/home/saullogiovanip/work/cp_hyper/verif/crash/hyperelastic/ru"
+  "ALLIE_abq_end": 185.8419036865,
+  "ALLIE_cp_end": 178.3007426674371,
+  "ALLKE_abq_end": 367.2362365723,
+  "ALLKE_cp_end": 372.1961744720411,
+  "ALLWK_abq_end": 0.0,
+  "ALLWK_cp_end": 0.0,
+  "ALLCD_abq_end": 0.0,
+  "ALLCD_cp_end": 167.02032480872927,
+  "F_peak_abq": 610.1299255784768,
+  "F_peak_cp": 636.1767446873735,
+  "u_min_abq": -1.900704503059,
+  "u_min_cp": -1.9030986849363043,
+  "v_end_abq": 2423.070800781,
+  "v_end_cp": 2436.635925482572,
+  "t_sep_abq": 0.0019014381105,
+  "t_sep_cp": 0.0019407541258,
+  "impulse_abq": 0.6778776892116996,
+  "impulse_cp": 0.6794250697712354,
+  "F_hist_rel": 0.07139698477898383,
+  "ALLIE_max_abq": 549.9822387695,
+  "ALLIE_max_cp": 548.5329131108643,
+  "ALLKE_max_abq": 562.5,
+  "ALLKE_max_cp": 562.5,
+  "ALLCD_max_abq": 0.0,
+  "ALLCD_max_cp": 167.02032480872927,
+  "ALLSE_max_abq": 518.1413574219,
+  "err": 0.042690610666574313
  }
 ]

@@ -446,7 +446,11 @@ Materials
         (0.4 %), rebound 2920 / 2939 mm/s (0.65 %), separation 2.42 / 2.38 ms,
         ALLIE 518.8 / 517.8 mJ; remaining differences: hourglass energy
         (ALLAE 4 % of ALLIE at the peak, ALLHG 3 %) and the contact
-        formulations. PADMRV
+        formulations. Mooney-Rivlin + Prony (K0/mu0 = 500): force 610 / 636 N
+        (4.3 %), deflection 1.901 / 1.903 mm, rebound 2423 / 2437 mm/s
+        (0.56 %), separation 1.90 / 1.94 ms, ALLIE 550.0 / 548.5 mJ, ALLIE at
+        the end 185.8 / 178.3 mJ, of which ALLCD 167 mJ here (Abaqus: in
+        ALLSE)
 
 
 Constraints, walls, loads and contact
