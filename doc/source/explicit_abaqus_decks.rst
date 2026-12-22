@@ -185,6 +185,18 @@ Supported keywords
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`
+    * - ``*FASTENER`` (``ELSET`` of ``CONN3D2`` connectors or ``REFERENCE NODE
+        SET``, listed surfaces, ``RADIUS OF INFLUENCE``, ``WEIGHTING METHOD``,
+        ``UNSORTED``), ``*FASTENER PROPERTY``, ``*CONNECTOR SECTION``
+        (``CARTESIAN`` [+ ``CARDAN``/``ROTATION``/``EULER``], ``BUSHING``
+        approximated), ``*CONNECTOR BEHAVIOR`` with ``*CONNECTOR ELASTICITY``
+        (linear), ``*CONNECTOR DAMAGE INITIATION`` (``FORCE``, uncoupled or with
+        ``*CONNECTOR POTENTIAL``), ``*CONNECTOR DAMAGE EVOLUTION`` (``MOTION``
+        ``LINEAR``/``EXPONENTIAL``, ``ENERGY``)
+      - :class:`~crashproof.explicit.fastener.Fasteners`,
+        :class:`~crashproof.explicit.fastener.FastenerLaw`
+        (:doc:`explicit_constraints_contact`); the connector nodes stay as
+        free massless nodes
     * - ``*CONTACT`` (``ALL EXTERIOR`` or surface pairs, ``*CONTACT PROPERTY
         ASSIGNMENT``), ``*CONTACT PAIR``, ``*SURFACE INTERACTION``,
         ``*FRICTION``, ``*COHESIVE BEHAVIOR``
@@ -212,7 +224,10 @@ regularisation of cohesive laws, analytical rigid surfaces, ``*CONTACT
 EXCLUSIONS``, cohesive behaviour without stiffnesses, more than one step,
 temperature-dependent elastic or plastic data (first line used,
 approximated), thermal expansion, ``*TRANSFORM``,
-``*PARAMETER``, springs and dashpots, beams, connectors, ``C3D10`` (unless
+``*PARAMETER``, springs and dashpots, beams, connector elements outside
+``*FASTENER`` and the connector options other than those above (plasticity,
+friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
+initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
 ``c3d10='tet10m'``), and every keyword not listed above.
 
 Contact on tetrahedra and wedges: general contact (``ALL EXTERIOR``) takes

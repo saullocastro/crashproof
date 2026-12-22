@@ -22,7 +22,9 @@ energies (one synchronisation, as any history output).
 
 Default history (one dataset each): ``time``, ``increment``, ``dt``, ``wall_s``, ``ALLKE``,
 ``ALLIE``, ``ALLHG``, ``ALLWK``, ``ALLCT``, ``ALLDMD``, ``ALLPD``, ``energy_error`` (streaming value, see the Notes),
-``eroded_elements``, and the user probes (:func:`node_probe`, :class:`Probe`).
+``eroded_elements``, the probes of blocks that define ``agent_probes(index, Probe)`` (e.g.
+:class:`~crashproof.explicit.fastener.Fasteners`: force, damage and failure of each connector)
+and the user probes (:func:`node_probe`, :class:`Probe`).
 
 Events: ``run_start``, ``warning`` (Python warnings issued during the run), ``erosion`` (count
 of eroded elements grew, tested at history rows and status writes), ``sensor`` (a sensor of the
@@ -313,6 +315,11 @@ class AgentOutput:
             fields_at_end = bool(arrays)
         self.fields_at_end = fields_at_end and arrays
         self.probes = list(probes)
+        # blocks with their own output (e.g. fasteners: force, damage, failed per connector)
+        for ib, b in enumerate(m.blocks):
+            if hasattr(b, 'agent_probes'):
+                names = {p.name for p in self.probes}
+                self.probes += [p for p in b.agent_probes(ib, Probe) if p.name not in names]
         self.node_fields = tuple(node_fields)
         self.element_fields = element_fields
         self.attach = attach

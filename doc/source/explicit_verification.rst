@@ -436,6 +436,26 @@ Constraints, walls, loads and contact
     * - TYPE2 tied interface
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
+    * -
+      - tie rupture (:class:`~crashproof.explicit.tied.TieRupture`): no-rupture run unchanged,
+        release in lap shear, interaction criterion (``tests/test_tied_rupture.py``)
+      - bitwise identical without rupture; energy balance 2 % at dt factor 0.3
+    * - point fasteners (:class:`~crashproof.explicit.fastener.Fasteners`)
+      - single CONN3D2 connector with damage against Abaqus/Explicit 2023 (linear, exponential,
+        energy and mixed-mode evolution; ``verif/crash/fastener/compare_law.py``); coupling
+        weights, rigid motion, distribution resultant, time step against the exact eigenvalue
+        (``tests/test_fastener.py``)
+      - peak force +0.2 %, failure displacement exact, ALLDMD +1.5 % (output sampling);
+        rigid motion 1e-12
+    * -
+      - S4R lap shear and cross tension, one spot weld, matching 2.5 mm and non-matching 3.3/2.9 mm meshes; top-hat beam
+        with 20 welds in three-point bending, against Abaqus/Explicit ``*FASTENER``
+        (``verif/crash/fastener``, decks read by ``model_from_abaqus``)
+      - lap shear: peak force −0.1 %, failure displacement exact, energy to failure
+        −0.3 %; cross tension: reaction before failure 0.1 %, connector peak force 0.1 %,
+        energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
+        the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
+        in the plastic hat walls)
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in

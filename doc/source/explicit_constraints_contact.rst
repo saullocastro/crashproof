@@ -48,8 +48,16 @@ of a mesh.
 formulations) ties secondary nodes to their closest main segment, found once
 at time 0: their motion is interpolated from the segment nodes and their
 force, mass and inertia are transferred to them. It joins non-matching
-meshes and models spot welds. The penalty and rupture formulations of TYPE2
-are not implemented.
+meshes and models spot welds. With ``rupture=TieRupture(...)`` a tie breaks
+when the force it carries meets the normal/shear criterion of spot welds,
+:math:`(\langle F_n\rangle/F_{n,max})^a + (F_s/F_{s,max})^b \ge 1` (normal
+side from the initial offset, so compression does not break it; optional
+exponential filter of the tie forces): the secondary node gets its mass and
+inertia back and moves freely. The release is brittle, because a kinematic
+tie has no separation on which a softening law could act; joints that soften
+are the fasteners below and the cohesive contact. The penalty formulations of
+TYPE2 and its rupture formulations with softening (``Spotflag`` 20-22) are not
+implemented, and the OpenRadioss reader does not read ``/INTER/TYPE2``.
 
 These objects use the interface of the rigid bodies, so they need no change
 of the solver; a node may belong to only one of them (the OpenRadioss
@@ -58,6 +66,68 @@ the RBE elements are not combined with selective mass scaling. Joints
 between rigid bodies are element blocks
 (:class:`~crashproof.explicit.joints.KJoint2`, :doc:`explicit_elements`).
 
+
+Point fasteners: spot welds and rivets with failure
+---------------------------------------------------
+
+:class:`~crashproof.explicit.fastener.Fasteners` joins two or more surfaces
+(shell sheets) at points given by coordinates, independent of the meshes, as
+the mesh-independent fasteners of Abaqus (``*FASTENER`` with connector
+elements). For each fastener the positioning point is projected on the
+closest surface (closest point, fastener normal :math:`n` = normal of that
+facet) and the line along :math:`n` gives the fastening points on the other
+surfaces, sorted along :math:`n` (or in the order given, Abaqus ``UNSORTED``).
+Each fastening point is attached to the nodes of its surface near it by a
+distributing coupling, with the weights of the Abaqus surface-based coupling:
+per facet a participation factor 1 (all nodes inside the radius of
+influence), 0 (none inside) or :math:`(r_{infl} - r_{min})/(r_{max} -
+r_{min})`, times the tributary nodal area of the facet, times the radial
+factor of the weighting method (uniform, linear, quadratic, cubic). The point
+follows the weighted centre of its cloud and the finite rotation of the cloud,
+updated with the mid-increment spin and the Hughes-Winget formula; a force and
+moment at the point go to the cloud nodes as the bolt-pattern distribution
+:math:`F_n = \hat w_n (F + (T^{-1}\hat M)\times r_n)` of the Abaqus Theory
+Manual. Consecutive fastening points are joined by a connector (one per
+layer), a ``CARTESIAN`` connection whose frame turns with the first point:
+:math:`u = E(x_b - x_a) - E_0(x_{b0} - x_{a0})`, local 3 the normal.
+
+:class:`~crashproof.explicit.fastener.FastenerLaw` gives the connector the
+stiffness :math:`k_s, k_s, k_n` (and optionally :math:`k_r, k_r, k_t` on the
+relative rotation) and force-based failure: damage starts when
+:math:`(\langle F_n\rangle/F_{n,max})^a + (F_s/F_{s,max})^b \ge 1` on the
+effective forces (the Abaqus coupled force criterion with a
+``*CONNECTOR POTENTIAL``, and the usual spot-weld criterion). After that the
+equivalent force :math:`\bar F` decays with the equivalent motion
+:math:`\bar u = |u|` from its value at initiation: linearly to zero over
+:math:`\Delta u_f`, along the exponential law of Abaqus, or linearly over
+:math:`2G/\bar F_0` (energy form: area :math:`G` under the softening branch).
+These are the responses that Abaqus/Explicit 2023 computes for an elastic
+connector with ``SOFTENING=LINEAR``, ``EXPONENTIAL`` and ``TYPE=ENERGY``; they
+were measured on single connectors because the User's Guide describes the
+exponential and energy forms differently (``verif/crash/fastener``). At
+:math:`d = 1` the connector is removed. The energy released by damage goes to
+``ALLDMD``; the work of the connector to ``ALLIE``; the run folder gets the
+force, damage and failure of each connector.
+
+The fastener has no mass, so it cannot limit the time step through a
+fictitious mass. Its time step uses the effective masses of the coupled nodes
+seen by a force (:math:`(\sum \hat w_n^2/m_n)^{-1}`) and by a moment (largest
+eigenvalue of the rotational compliance of the cloud), with the lever arm of
+the fastening points, plus by default the element eigenvalue bound of the
+shells at those nodes: it bounds the exact critical step of the connector and
+does not collapse when the sheets are refined, as the step of a spring with
+its own small mass would. A spot weld therefore gets the stiffness one would
+give an Abaqus connector.
+
+The Abaqus reader maps ``*FASTENER`` with its ``*FASTENER PROPERTY``,
+``*CONNECTOR SECTION`` and ``*CONNECTOR BEHAVIOR`` (elasticity, damage
+initiation and evolution) to these blocks (:doc:`explicit_abaqus_decks`).
+Not reproduced: ``ATTACHMENT METHOD`` other than face to face, structural
+coupling (cloud rotations in the coupling), search-zone fasteners without
+listed surfaces, ``BEAM`` MPC fasteners, connector plasticity, friction and
+damping, and the internally computed default radius of influence of Abaqus
+(crashproof takes the largest of the fastener radius and the distance to the
+farthest node of the projection facet: give the radius explicitly).
 
 Rigid walls
 -----------
