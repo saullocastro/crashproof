@@ -225,8 +225,10 @@ Shell elements
         time with CUDA graphs and reproducible sums
         (``tests/test_contact_masses_cuda.py``)
       - masses CUDA = CPU to 1e-15; time steps and displacements CUDA =
-        CPU within 1e-9 (tolerance of the tests); device time on CPU = host
-        time to 1e-12
+        CPU within 1e-9 (tolerance of the tests; rigid-plate Type7 impact
+        over its first 70 increments: it then loses its lateral symmetry,
+        a 1e-15 perturbation on the CPU grows by 2.6 per increment); device
+        time on CPU = host time to 1e-12
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the

@@ -9,8 +9,8 @@ on the card, massless plate nodes) and ``test_contact_masses_tied`` (skin tied t
 - CUDA (skipped without a GPU): the contact masses equal those of the CPU; the torch run
   (Type25, Type7) and the compiled device-time run with CUDA graphs equal the CPU runs to
   round-off, with no collapse of the time step (the rigid-plate Type7 impact loses its
-  lateral symmetry after the first contact increments: its displacements are compared at
-  increment 70, before round-off has grown).
+  lateral symmetry after the first contact increments: its displacements and time steps
+  are compared over the first 70 increments, before round-off has grown).
 """
 import os
 import sys
@@ -110,8 +110,8 @@ def test_tied_contact_masses_cuda():
 def test_rigid_impact_cuda_torch(kind, mass_on):
     # Type7: the frictionless impact of the plate breaks its lateral symmetry from increment
     # ~55 (contact from 50); a 1e-15 perturbation of X0 on the CPU grows by 2.6 per increment
-    # to 1e-2 at increment 100, so the displacements are compared at increment 70, the time
-    # steps over the whole run
+    # to 1e-2 at increment 100 (also on the base commit), so the displacements and time steps
+    # are compared over the first 70 increments
     snap = 70 if kind == 'type7' else None
     s0, dt0, dts0 = _run(trc._model(kind, mass_on)[0], 400, snap=snap)
     m1, rb, ct = trc._model(kind, mass_on)
@@ -120,9 +120,10 @@ def test_rigid_impact_cuda_torch(kind, mass_on):
     assert min(dts1) > 0.3 * dt1
     if snap:
         assert _close(s1.u_snap, s0.u_snap, 1e-9)
+        assert dts1[:snap] == pytest.approx(dts0[:snap], rel=1e-9)
     else:
         assert _close(s1.u, s0.u, 1e-9)
-    assert dts1 == pytest.approx(dts0, rel=1e-9)
+        assert dts1 == pytest.approx(dts0, rel=1e-9)
 
 
 @cuda
