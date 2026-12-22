@@ -5,7 +5,8 @@ r"""Simpson rule through the shell thickness (``thickness_rule='simpson'``) and 
 - ``Shell4``, ``ShellQEPH``, ``Shell3`` and ``Shell4FI`` accept the rule (default unchanged);
   elastic runs equal those of the trapezoid to round-off (both exact for linear stress);
   plastic runs differ; even ``N`` with Simpson and ``N > 15`` raise;
-- the compiled shell block gives the torch result with Simpson weights and 15 points;
+- the compiled shell block gives the torch result with Simpson weights (up to 10 points
+  for non-layered sections; 11-15 points stay torch blocks);
 - the Abaqus reader uses Simpson for homogeneous S4R/S4/S3R sections (``thickness_rule``).
 """
 import os
@@ -115,12 +116,17 @@ def test_fused_shell_simpson_equals_torch():
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
     check_cases = pytest.importorskip('check_cases')
+    from crashproof.explicit import fused_shell
     for base in ('qal_plate_impulse', 'al_plate_impulse'):
-        for N in (5, 15):
+        for N in (5, 9):
             d, _, _ = check_cases.run_pair(check_cases.CASES[base], 150,
                                            opts=dict(N=N, thickness_rule='simpson'))
             for key in ('u', 'w', 'rf', 'E', 'dt', 'sig', 'sv', 'thk'):
                 assert d[key] < 1e-12, (base, N, key, d[key])
+    # more than 10 points (non-layered): not compiled, the block stays a torch block
+    m, blk = check_cases.build(dict(check_cases.CASES['al_plate_impulse'], N=15), False,
+                               opts=dict(thickness_rule='simpson'))
+    assert fused_shell.fuse_model(m) == 0 and type(m.blocks[0]) is Shell4
 
 
 DECK = """

@@ -83,7 +83,7 @@ __all__ = ['FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported']
 
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXN = 32          # points through the thickness of the compiled block (csrc/fex_shell.h)
-MAXN_RULE = 15     # thickness_rule (non-layered materials; MAX_THICKNESS_POINTS of shell4)
+MAXN_RULE = 10     # thickness_rule (non-layered materials; 11-15 points run in the torch block)
 MAXPLY = 4         # ply materials of a layered section
 MAXSVL = 27        # state variables per point of a layered section
 NPLYPAR = 67       # settings per ply material (layout in csrc/fex_shell_bind.h)

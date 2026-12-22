@@ -60,7 +60,8 @@ more (the fully plastic moment of a rectangular section is exact with 5
 Simpson points, 8 % low with 5 trapezoidal ones), and the steel-plate impact
 of the Abaqus verification needs it to reproduce the plastic dissipation of
 S4R (:doc:`explicit_verification`). The compiled blocks take the weights of
-the block, so both rules run there too.
+the block, so both rules run there too (up to 10 points for a homogeneous
+section; blocks with 11-15 points stay torch blocks).
 
 A section with all its points on the mid-surface (``N = 1``, or one ply with
 ``npt = 1``) is a membrane: its curvature modes have no stiffness and the
