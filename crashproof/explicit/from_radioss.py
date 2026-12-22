@@ -248,7 +248,7 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
             out.append(surface_from_deck(deck, int(k), ctx, _depth + 1))
     elif typ == 'SEG':
         rows = s['segments']
-        nodes = deck.node_index(np.where(rows[:, 4] > 0, rows[:, 1:5], rows[:, [1, 2, 3, 3]]))
+        nodes = deck.node_index(np.where(rows[:, 4:5] > 0, rows[:, 1:5], rows[:, [1, 2, 3, 3]]))
         lookup = {}
         for key in ('shell_segs', 'brick_faces'):
             for p, (sg, th, ks, blk, el) in ctx[key].items():
