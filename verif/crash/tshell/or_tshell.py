@@ -14,7 +14,15 @@ aluminium membrane 8.4e-5 and strip ``al_bend`` (N = 5) 1.1e-3 (it stays elastic
 Plastic cases (``hg_plastic`` 'tangent', default; 'elastic' in brackets): ``al_hinge`` (tip
 pushed 15 mm) displacements 1.6e-2 (1.6e-2), plastic work 1.083 against 1.094 J (1.106);
 ``al_plate`` (clamped plate at 30 m/s, N = 3) displacements 0.66 (0.67), plastic work 0.0985
-against 0.1023 J (0.0974); the plate differs as the elastic plates do (below). Cases governed by the
+against 0.1023 J (0.0974); the plate differs as the elastic plates do (below). The internal
+energy of ``al_hinge`` is 17 % above OpenRadioss (2.06 against 1.75 J at the end) with both
+settings: both codes balance (IE + KE = external work to 1e-4), so it is 12 % more work of the
+prescribed tip (2.64 against 2.35 J), a stiffer hinge, not a booking difference; the
+stabilisation energy here is 0.185 J (OpenRadioss books its own inside INTERNAL ENERGY). With
+the thickness-strain stabilisation stiffnesses divided by 2.3^2 and 3.7^2 (the period ratios
+measured on single elements, below) IE is 1.87 J but the plastic work falls to 0.96 J (OR 1.09);
+without them 1.44 and 0.74 J. The 5-element hinge is governed by the stabilisation, which
+differs by undocumented factors; no single energy term explains the gap. Cases governed by the
 stabilisation differ: clamped 4 x 4 plates with an initial velocity 0.21 (regular), 0.23
 (distorted), with a few per cent per period and more damping in OpenRadioss; free elements in
 single hourglass modes: membrane and trilinear in-plane modes 4-5 % longer periods here,
