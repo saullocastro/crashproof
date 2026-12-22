@@ -46,14 +46,17 @@ def dissipation_kind(material):
     :class:`~crashproof.explicit.ply_damage.PlyDamage` and
     :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`; any other material counts
     as ``'plastic'`` (plastic work, foam crushing). A layered section is ``'damage'`` when all its
-    ply materials are, otherwise ``'plastic'`` (a section that mixes both kinds is reported in
-    ``ALLPD``). ``dissipation = 'creep'`` (viscoelastic materials,
+    dissipating ply materials are, otherwise ``'plastic'`` (a section that mixes both kinds is
+    reported in ``ALLPD``); plies of a material that declares ``dissipation = 'none'`` (the
+    elastic :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`, ``dener`` = 0) do not
+    decide the kind. ``dissipation = 'creep'`` (viscoelastic materials,
     :class:`~crashproof.explicit.hyperelastic.Viscoelastic`) counts in ``ALLCD``, as the energy
     Abaqus dissipates by viscoelasticity.
     """
     plies = getattr(material, 'plies', None)
     if plies is not None:
-        kinds = set(dissipation_kind(p.material) for p in plies)
+        kinds = set(dissipation_kind(p.material) for p in plies
+                    if getattr(p.material, 'dissipation', None) != 'none')
         return 'damage' if kinds == {'damage'} else 'plastic'
     d = getattr(material, 'dissipation', 'plastic')
     return d if d in ('damage', 'creep') else 'plastic'

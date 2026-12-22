@@ -586,8 +586,13 @@ class OrthotropicPlaneStress(object):
     :func:`reduced_stiffness`; thickness strain `\Delta\varepsilon_{33} = -\nu_{13}
     \Delta\sigma_{11}/E_1 - \nu_{23}\Delta\sigma_{22}/E_2`. ``E`` and ``nu`` (time step and
     hourglass control of the shell) are `\max(E_1, E_2)/(1 - \nu_{12}\nu_{21})` and
-    `\sqrt{\nu_{12}\nu_{21}}`.
+    `\sqrt{\nu_{12}\nu_{21}}`. No dissipation (``dener`` = 0, ``dissipation = 'none'``): in a
+    layered section with damage plies it leaves the energy kind to them
+    (:func:`crashproof.explicit.solver.dissipation_kind`).
     """
+    #: elastic, no dissipated energy (does not decide the kind of a layered section)
+    dissipation = 'none'
+
     nsv = 0
 
     def __init__(self, E1, E2, nu12, G12, rho, G13=None, G23=None, nu13=None, nu23=None):
@@ -763,6 +768,9 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     S. W. Tsai and E. M. Wu, A general theory of strength for anisotropic materials, Journal of
     Composite Materials 5 (1971) 58-80. https://doi.org/10.1177/002199837100500106
     """
+    #: plastic work and damage of the Tsai-Wu law (``ALLPD``)
+    dissipation = 'plastic'
+
     nsv = 10
 
     def __init__(self, E1, E2, nu12, G12, rho, G13, G23, sig1yt, sig2yt, sig1yc, sig2yc,
@@ -1016,7 +1024,16 @@ class CCF3DPlaneStress(object):
     in the three-dimensional model with an iterated `\sigma_{33} = 0` that of round-off.
     Verified against the three-dimensional update with `\sigma_{33} = 0` imposed by iteration
     (``tests/test_composite.py``): stress to `10^{-9}` and state to `10^{-7}` along damage paths.
+
+    *Energy.* The stress is linear in the total strain through the damage variables; there is
+    no plastic strain, so the dissipated energy (state variable 19) is damage only and counts
+    in ``ALLDMD`` (``dissipation = 'damage'``, as :class:`~crashproof.explicit.ply_damage.
+    PlyDamage`; see :func:`crashproof.explicit.solver.dissipation_kind`).
     """
+    #: the dissipated energy ``dener`` is damage only (ALLDMD, see
+    #: :func:`crashproof.explicit.solver.dissipation_kind`)
+    dissipation = 'damage'
+
     nsv = 31
 
     def __init__(self, props, rho, search='compact'):

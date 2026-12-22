@@ -238,7 +238,13 @@ material. The ply materials are
 * :class:`~crashproof.explicit.composite.CCF3DPlaneStress`, the fibre-layer
   damage model ``ccf3d`` of the coupon solver (:doc:`materials`) with
   `\sigma_{33} = 0` solved exactly, for shells of 3D-printed
-  continuous-fibre walls.
+  continuous-fibre walls; it has no plastic strain, so its dissipated energy
+  is damage (``ALLDMD``, as ``PlyDamage``).
+
+The energy a layered section dissipates goes to ``ALLDMD`` when all its
+dissipating plies are damage models (``PlyDamage``, ``CCF3DPlaneStress``;
+elastic ``OrthotropicPlaneStress`` plies do not count) and to ``ALLPD``
+otherwise (a section with a Tsai-Wu ply).
 
 The section reproduces classical lamination theory to round-off on
 distorted meshes. Delamination is modelled with cohesive elements between

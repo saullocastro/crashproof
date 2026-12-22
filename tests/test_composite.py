@@ -349,3 +349,40 @@ def test_mixed_materials_state_layout():
     s, sv1, w, d33 = sec.update(d, torch.zeros(6, 3), sv, 1e-6, charlen=torch.full((6,), 0.5))
     assert torch.allclose(s[0], torch.as_tensor(a.Q)[:, 0] * 1e-4)
     assert float(s[1, 0]) == pytest.approx(PROPS[1] * 1e-4, rel=0.05)
+
+
+def test_ccf3d_dissipation_kind():
+    r"""ccf3d has no plastic strain: its dissipation is damage (ALLDMD); an elastic ply does not
+    decide the kind of a section, a Tsai-Wu ply makes it plastic (ALLPD)"""
+    from crashproof.explicit.solver import dissipation_kind
+    c, o = CCF3DPlaneStress(PROPS, RHO), ortho()
+    assert dissipation_kind(c) == 'damage'
+    assert dissipation_kind(LayeredSection([Ply(1., 0., c), Ply(1., 90., c)], ref='e1')) == 'damage'
+    assert dissipation_kind(LayeredSection([Ply(1., 0., c), Ply(1., 90., o)], ref='e1')) == 'damage'
+    assert dissipation_kind(LayeredSection([Ply(1., 0., c), Ply(1., 90., tw())], ref='e1')) == 'plastic'
+    assert dissipation_kind(tw()) == 'plastic'
+
+
+@pytest.mark.parametrize('case, kw', [('ft', {}), ('lam', dict(mixed=True))])
+def test_ccf3d_energy_split(case, kw):
+    r"""Shell runs of ``verif/crash/fused/check_ccf3d.py`` (torch blocks) into damage: the
+    dissipated energy of the ccf3d plies is ALLDMD (= sum of the element ``edis``), ALLPD = 0,
+    and the balance holds"""
+    import os
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sys.path.insert(0, os.path.join(root, 'verif', 'crash', 'fused'))
+    check_ccf3d = pytest.importorskip('check_ccf3d')
+    from crashproof.explicit.solver import CrashSolver
+    m, blocks = check_ccf3d.build(case, False, **kw)
+    s = CrashSolver(m)
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+    E = s.E
+    edis = sum(float(b.edis.sum()) for b in blocks)
+    assert edis > 0.
+    assert E['ALLPD'] == 0.
+    assert E['ALLDMD'] == pytest.approx(edis, rel=1e-12)
+    # balance: the laminate deletes elements (their kinetic energy leaves the balance)
+    tol = 1e-3 if case == 'ft' else 1e-2
+    assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) < tol * E['ALLWK']

@@ -193,7 +193,7 @@ def run_pair(case, n=None, device='cpu', **kw):
     d = mx.rel(fl)
     summ = dict(deleted='%d/%d' % (sum(int((~b.active).sum()) for b in B0), sum(int((~b.active).sum()) for b in B1)),
                 dmax=_dmax(B0), ALLDMD=(s0.E['ALLDMD'], s1.E['ALLDMD']),
-                # CCF3DPlaneStress declares no dissipation kind: its edis counts in ALLPD
+                # CCF3DPlaneStress dissipation is damage (ALLDMD); ALLPD + ALLDMD for older commits
                 Edis=(s0.E['ALLDMD'] + s0.E['ALLPD'], s1.E['ALLDMD'] + s1.E['ALLPD']), ties=ties[0])
     return d, k, tm, summ
 
