@@ -337,6 +337,40 @@ Materials
         angle; damage after Puck initiation in single shells
       - exposure 1e-15, angle 2e-5 degrees; `\cos\theta_{fp}` 3e-16;
         dissipated energy 0.99-1.01 `G\,A`
+    * - :class:`~crashproof.explicit.ductile.DuctileDamage` (Abaqus ductile,
+        shear and Johnson-Cook initiation)
+      - single C3D8R/Hex8R elements to deletion against Abaqus/Explicit
+        (``verif/crash/ductile``): tension with displacement and energy laws,
+        linear and exponential, two element sizes; rate-dependent table;
+        simple shear (shear, shear + ductile); compression; Johnson-Cook
+        initiation; single S4R/Shell4 in tension
+      - force 0.02-0.8 %; initiation displacement 1e-4; deletion displacement
+        within one history interval (0.03-0.4 %); ALLPD and ALLDMD 1e-4 to
+        1e-3; damage initiation criterion at the end 1e-4
+    * -
+      - quarter of a notched sheet (S4R/Shell4), element sizes 0.5 and 0.25 mm,
+        ductile initiation + energy law
+      - failure displacement 0.502/0.499 and 0.434/0.429 mm (Abaqus/crashproof);
+        ALLPD and ALLDMD within 0.3 and 0.2 %
+    * -
+      - notched solid bar (C3D8R/Hex8R), element size 0.5 mm
+      - elastic 1e-4; the unnotched bar 0.02 % (plastic dissipation 2429 and
+        2429). Notched: crashproof 3-4 % stiffer from first yield on and
+        failure later (0.5 mm: 1.4 against 0.64 mm; 0.25 mm: 1.06 against
+        0.60 mm), the same without damage. The notch-root elements deform in
+        hourglass modes and the ``'physical'`` stabilisation of Hex8R holds
+        them back (root PEEQ 0.038 against 0.065; without stabilisation the
+        mesh collapses); Abaqus gives the same force with C3D8. With
+        ``hourglass='stiffness'``, ``hs=0.005``: force 0.7 % up to 0.4 mm, peak
+        1467 against 1451 N, failure 0.70 against 0.64 mm
+    * - Johnson-Cook thermal softening with adiabatic heating
+      - single C3D8R/Hex8R elements, with and without Johnson-Cook damage
+        initiation (`d_5`); Taylor bar 0.5 and 0.25 mm
+      - temperature 1e-4, force 0.03-2 % after the start-up oscillation;
+        Taylor bar: plastic dissipation 0.2 %, mean temperature rise 0.5 %;
+        0.5 mm mesh: final shape differs (top 6 %, foot radius 30 %, the
+        same without heating: Hex8R in severe crushing); 0.25 mm mesh stable
+        only with a time-step factor 0.45, then top 1.3 % and foot 4.5 %
     * - ``/MAT/LAW70`` foam
       - single bricks; crushed blocks
       - 2e-6 to 6e-3 (OpenRadioss); within 2-4 %

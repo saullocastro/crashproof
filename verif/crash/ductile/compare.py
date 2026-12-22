@@ -69,6 +69,11 @@ def run(case):
         for blk in m.blocks:
             blk.hourglass = hg
         case = case + '_hg_' + hg
+    hs = os.environ.get('CP_HS')             # and the stiffness coefficient of 'stiffness'
+    if hs:
+        for blk in m.blocks:
+            blk.hs = float(hs)
+        case = case + '_hs_' + hs
     if os.environ.get('CP_NODAMAGE'):
         for blk in m.blocks:
             blk.material = blk.material.material
