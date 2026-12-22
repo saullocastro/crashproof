@@ -1,6 +1,6 @@
 r"""
 Hyperelastic and viscoelastic solids (:mod:`crashproof.explicit.hyperelastic`)
-============================================================================
+==============================================================================
 
 .. currentmodule:: crashproof.explicit.hyperelastic
 
