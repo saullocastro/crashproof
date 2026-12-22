@@ -20,7 +20,7 @@ namespace fexv {
 //   36 vp 37 nrate 38 logi 39.. rates (MAXRATE) then off (MAXRATE + 1)
 //   then (Hex8R only, entries NHEXPAR, NHEXPAR + 1) hgpl, hgmin
 constexpr int NHEXPAR = 39 + 2 * MAXRATE + 1;
-constexpr int NHEX_T = 20;
+constexpr int NHEX_T = 21;
 constexpr int NCOHPAR = 13;
 constexpr int NCOH_T = 20;
 
@@ -54,7 +54,7 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
 //          4 sig  5 sig_loc  6 sv  7 hgs  8 eint  9 ehg 10 evd 11 edis 12 V   float64
 //         13 active                                                bool
 //         14 V0 15 J0ci 16 E0 17 a0 18 tab                         float64
-//         19 fe (ne, 8, 3)                                         float64
+//         19 fe (ne, 8, 3) 20 dte (ne,)                            float64
 struct HexBlockBase {
     std::vector<torch::Tensor> T;
     HexParams P;
@@ -64,7 +64,8 @@ struct HexBlockBase {
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
         TORCH_CHECK(T[0].numel() == 8 * P.ne && T[4].numel() == 6 * P.ne && T[7].numel() == 12 * P.ne,
                     "fex_solid: Hex8R element count");
-        TORCH_CHECK(T[6].numel() == P.nsv * P.ne && T[19].numel() == 24 * P.ne, "fex_solid: Hex8R state variables");
+        TORCH_CHECK(T[6].numel() == P.nsv * P.ne && T[19].numel() == 24 * P.ne && T[20].numel() == P.ne,
+                    "fex_solid: Hex8R state variables");
         A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
         A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();
         A.nb = (int)T[1].numel();
@@ -76,7 +77,7 @@ struct HexBlockBase {
         A.V0 = T[14].data_ptr<double>(); A.J0ci = T[15].data_ptr<double>(); A.E0 = T[16].data_ptr<double>();
         A.a0 = T[17].data_ptr<double>();
         A.tab = T[18].numel() ? T[18].data_ptr<double>() : nullptr;
-        A.fe = T[19].data_ptr<double>();
+        A.fe = T[19].data_ptr<double>(); A.dte = T[20].data_ptr<double>();
     }
     HexArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
         for (auto* t : {&X0, &u, &v, &fint})
@@ -139,13 +140,18 @@ struct CohBlockBase {
 
 // Settings vector of the TShell8 block (FusedTShell8._params):
 //   0 ne 1 N 2 nsv 3 grad 4 len 5 ero 6 dn 7 b_lin 8 b_quad 9 cs 10 nub 11 cap 12 dtf
-//   13.. zeta (MAXNT), w (MAXNT), then the material as entries 15.. of the Hex8R vector
+//   13.. zeta (MAXNT), w (MAXNT), then the material as entries 15.. of the Hex8R vector,
+//   then (optional, 2 entries) hgpl, hgmin (absent: 'elastic')
 constexpr int NTSHPAR = 13 + 2 * MAXNT + (NHEXPAR - 15);
 constexpr int NTSH_T = 22;
 
 inline TshParams make_tsh_params(const std::vector<double>& p) {
-    TORCH_CHECK((int)p.size() == NTSHPAR, "fex_solid: expected ", NTSHPAR, " TShell8 settings");
+    TORCH_CHECK((int)p.size() == NTSHPAR || (int)p.size() == NTSHPAR + 2, "fex_solid: expected ", NTSHPAR,
+                " or ", NTSHPAR + 2, " TShell8 settings");
     TshParams P;
+    bool hx = (int)p.size() == NTSHPAR + 2;
+    P.hgpl = hx ? (int)p[NTSHPAR] : 0;
+    P.hgmin = hx ? p[NTSHPAR + 1] : 0.;
     P.ne = (int)p[0]; P.N = (int)p[1]; P.nsv = (int)p[2]; P.grad = (int)p[3]; P.len = (int)p[4];
     P.ero = (int)p[5]; P.dn = p[6]; P.b_lin = p[7]; P.b_quad = p[8]; P.cs = p[9]; P.nub = p[10];
     P.cap = p[11]; P.dtf = p[12];

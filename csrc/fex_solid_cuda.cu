@@ -24,6 +24,10 @@ __global__ void k_hex_dev(fexv::HexParams P, fexv::HexArrays S, const double* dt
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) fexv::hex_element(P, S, e, dtv[0], dtv[1]);
 }
+__global__ void k_hex_dt(fexv::HexParams P, fexv::HexArrays S) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::hex_dt(P, S, e);
+}
 __global__ void k_gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* fe,
                           double* fint, int nb) {
     int j = blockIdx.x * blockDim.x + threadIdx.x;
@@ -92,6 +96,13 @@ struct HexBlock : fexv::HexBlockBase {
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
         TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_solid: dtv");
         launch(with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>());
+    }
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
+        fexv::HexArrays S = with_nodes(X0, u, v, X0);
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e;
+        if (ge > 0) k_hex_dt<<<ge, block_e, 0, stream>>>(P, S);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
 };
 
@@ -180,6 +191,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &HexBlock::forces)
         .def("forces_dev", &HexBlock::forces_dev)
+        .def("dt", &HexBlock::dt)
         .def_readwrite("block_e", &HexBlock::block_e)
         .def_readwrite("block_n", &HexBlock::block_n);
     pybind11::class_<CohBlock>(m, "CohBlock", pybind11::module_local())

@@ -353,6 +353,10 @@ for m in ('el', 'jc', 'tab3', 'jcero'):
 CASES['ts1_jc_N1'] = case_ts1('jc', N=1)
 CASES['ts1_jc_N5_radioss'] = case_ts1('jc', N=5, gradient='centre', length='radioss')
 CASES['ts1_jcero_all'] = case_ts1('jcero', N=3, erosion='all', length='fb')
+# TShell8 stabilisation in plasticity (hg_plastic = 'tangent' is the default since 2026-12)
+CASES['ts1_jc_hgel'] = case_ts1('jc', hg_plastic='elastic')
+CASES['ts1_jc_N3_hgmin'] = case_ts1('jc', N=3, hg_min=0.2)
+CASES['ts1_tab3_N5_centre'] = case_ts1('tab3', N=5, gradient='centre', length='radioss')
 for m in ('el', 'jc', 'tab3', 'jcero'):
     CASES['tsc_%s' % m] = case_tsc(m)
 CASES['tsc_jc_N3_centre'] = case_tsc('jc', N=3, gradient='centre')

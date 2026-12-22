@@ -5,8 +5,8 @@ Compiled solid blocks (:mod:`crashproof.explicit.fused_solid`)
 :class:`FusedHex8R`, :class:`FusedTShell8`, :class:`FusedTet4` and :class:`FusedCohesive8` are
 :class:`~crashproof.explicit.hex8r.Hex8R`, :class:`~crashproof.explicit.tshell.TShell8`,
 :class:`~crashproof.explicit.tetpenta.Tet4` and :class:`~crashproof.explicit.cohesive.Cohesive8`
-whose ``forces`` (and, except for Hex8R, whose time step is that of the initial geometry,
-``stable_dt_current``) run in a compiled extension (``csrc/fex_solid.h``, one thread per
+whose ``forces`` and ``stable_dt_current`` (Hex8R: with ``time_step`` resolved to
+``'current'``, the default for inelastic materials) run in a compiled extension (``csrc/fex_solid.h``, one thread per
 element, CPU with OpenMP or CUDA) instead of vectorised torch. The solver
 (:class:`~crashproof.explicit.solver.CrashSolver`) is unchanged: it calls ``block.forces(solver,
 dt)`` as for the torch blocks, and ``forces_dev`` in its device-time mode. The results equal
@@ -24,7 +24,8 @@ Supported (:func:`why_not` gives the reason when a block is not):
   :class:`~crashproof.explicit.foam.Hex8RAxes`), all options of the block: hourglass control
   ``'viscous'``, ``'stiffness'``, ``'physical'`` (with ``icpre``) and ``'none'``; stress update
   ``'corotational'`` and ``'jaumann'``; gradients ``'fb'`` and ``'centre'``; both bulk-viscosity
-  forms and both characteristic lengths; erosion by the material flag and by inversion; the
+  forms and both characteristic lengths; ``hg_plastic`` and ``hg_min``; the time step on the
+  current geometry (``time_step``); erosion by the material flag and by inversion; the
   energies ``eint``, ``ehg``, ``evd``, ``edis``. Materials (exact types):
   :class:`~crashproof.explicit.hex8r.ElasticSolid`,
   :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` and
@@ -34,8 +35,8 @@ Supported (:func:`why_not` gives the reason when a block is not):
   all options: pressure ``'radioss'`` and ``'hypo'``, return mapping ``'newton'`` and
   ``'linearised'``, strain rates ``vp`` 1, 2, 3, the strain-rate filter, the failure strain.
 * :class:`~crashproof.explicit.tshell.TShell8` (exactly), all options (1 to 9 points through
-  the thickness, ``gradient``, ``length``, ``erosion`` ``'any'``/``'all'``), the same materials
-  as Hex8R; the time step on the current geometry.
+  the thickness, ``gradient``, ``length``, ``erosion`` ``'any'``/``'all'``, ``hg_plastic``,
+  ``hg_min``), the same materials as Hex8R; the time step on the current geometry.
 * :class:`~crashproof.explicit.tetpenta.Tet4` (exactly) with ``pressure = 'element'``, both
   stress updates and bulk-viscosity forms, erosion; the same materials as Hex8R.
 * :class:`~crashproof.explicit.cohesive.Cohesive8` (exactly) with
@@ -305,6 +306,8 @@ class FusedHex8R(Hex8R):
             raise NotImplementedError('the compiled solid block works in float64')
         super().setup(solver)
         self._bind(solver)
+        if self.time_step_mode() == 'current':
+            self.stable_dt_current = self._stable_dt_compiled
 
     def _bind(self, solver):
         r"""Create the compiled block on the state tensors of the block (made contiguous)"""
@@ -314,10 +317,18 @@ class FusedHex8R(Hex8R):
             setattr(self, name, getattr(self, name).contiguous())
         tab, extra = _tab_buffer(self.material, dev)
         self.fe = torch.zeros(self.ne, 8, 3, dtype=torch.float64, device=dev)
+        self.dte = torch.full((self.ne,), math.inf, dtype=torch.float64, device=dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
                                           self.evd, self.edis, self.V, self.active, self.V0, self.J0ci,
-                                          self.E0, self.a0, tab, self.fe]
+                                          self.E0, self.a0, tab, self.fe, self.dte]
         self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
+
+    def _stable_dt_compiled(self, solver):
+        r"""Element time steps on the current geometry (``time_step = 'current'``), compiled
+        (see :meth:`Hex8R._stable_dt_current <crashproof.explicit.hex8r.Hex8R._stable_dt_current>`:
+        the same expression, one thread per element, no torch gradient evaluation)"""
+        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous())
+        return self.dte
 
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
@@ -454,7 +465,9 @@ class FusedTShell8(TShell8):
              0 if self.length == 'fb' else 1, 0 if self.erosion == 'any' else 1, self.dn, self.b_lin,
              self.b_quad, self._c, self.nub, self.cap, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
         p += pad(self.zeta) + pad(self.w)
-        return [float(x) for x in p + _material_params(self.material, extra)]
+        p = p + _material_params(self.material, extra)
+        p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
+        return [float(x) for x in p]
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see

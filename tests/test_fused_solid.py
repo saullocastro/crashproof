@@ -5,6 +5,7 @@ The compiled CPU extension is built on first use (about a minute, cached in
 ``verif/crash/fused/check_solid.py``; here a few cases per material and option. The CUDA test
 is skipped without a GPU.
 """
+import math
 import os
 import sys
 
@@ -95,7 +96,8 @@ def test_cohesive_single(name):
         assert d['deleted'] == '1/1'
 
 
-@pytest.mark.parametrize('name', ['ts1_el', 'ts1_jc', 'ts1_tab3', 'ts1_jc_N1', 'ts1_jc_N5_radioss'])
+@pytest.mark.parametrize('name', ['ts1_el', 'ts1_jc', 'ts1_tab3', 'ts1_jc_N1', 'ts1_jc_N5_radioss', 'ts1_jc_hgel',
+                                  'ts1_jc_N3_hgmin', 'ts1_tab3_N5_centre'])
 def test_tshell_single(name):
     _check(name, 250)
 
@@ -120,6 +122,31 @@ def test_tet4_erosion_and_cantilever():
     d = _check('t1_jcero', 1500)
     assert d['deleted'] == '1/1'
     _check('tcant_el', 300)
+
+
+def test_tshell_strip_plastic():
+    # plastic strip with the tangent stabilisation (default): one increment from the same state
+    _one_increment('tsc_jc', 400)
+    _check('tsc_jc', 300, tol=1e-10)
+
+
+def test_hex_current_time_step_compiled():
+    # time_step = 'current' runs in the kernel (no torch gradients): the element steps equal
+    # those of the torch method to round-off, on a plastic cantilever mid-run
+    from crashproof.explicit.solver import CrashSolver
+    m = check_solid.CASES['cant_jc_phys_tan'](True)
+    s = CrashSolver(m)
+    for _ in range(150):
+        s.step()
+    b = m.blocks[0]
+    assert type(b) is fused_solid.FusedHex8R and b.stable_dt_current == b._stable_dt_compiled
+    dc = b.stable_dt_current(s).clone()
+    dt = Hex8R._stable_dt_current(b, s)
+    assert torch.isfinite(dc).all()
+    assert float(((dc - dt).abs() / dt).max()) < 1e-13
+    b.active[3] = False
+    assert math.isinf(float(b.stable_dt_current(s)[3]))
+    b.active[3] = True
 
 
 def test_dcb():
@@ -181,7 +208,8 @@ def test_cohesive_time_step_and_device_time_support():
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 @pytest.mark.parametrize('name', ['h1_jc', 'h1_tab3', 'h1_jcero', 'ts1_jc', 'c1_mixed', 'dcb_el', 'plate',
-                                  'h1_jc_physical_jaumann_tan', 'h1_jc_stiffness_corotational_tan'])
+                                  'h1_jc_physical_jaumann_tan', 'h1_jc_stiffness_corotational_tan',
+                                  'ts1_jc_N5_radioss', 'ts1_jc_N3_hgmin'])
 def test_cuda(name):
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)

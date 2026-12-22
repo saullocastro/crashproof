@@ -112,6 +112,7 @@ struct HexArrays {
     bool* active;
     const double *V0, *J0ci, *E0, *a0, *tab;
     double* fe;
+    double* dte;        // (ne,) element time steps of hex_dt (time_step = 'current')
 };
 
 // Cohesive8 with BilinearTractionSeparation.
@@ -490,6 +491,28 @@ FEX_HD inline void rotate_t(const double* Q, const double* T, double* out) {
 }
 
 // hex_element: Hex8R.forces for element e (state in place, forces into fe rows)
+// hg_modulus: Hex8R._hg_modulus of one point (tangent form): the effective shear modulus
+// G* = ds:de / (2 de:de) of the increment within [hgmin G, G] when it is inelastic, else G
+FEX_HD inline double hg_modulus(double G, double hgmin, const double* deps, const double* sold, const double* snew,
+                                double dener, bool act) {
+    double tr = (deps[0] + deps[1] + deps[2]) / 3.;
+    double dsm = ((snew[0] - sold[0]) + (snew[1] - sold[1]) + (snew[2] - sold[2])) / 3.;
+    double num = 0., den = 0., wk = 0.;
+    for (int i = 0; i < 6; i++) {
+        double de = i < 3 ? deps[i] - tr : 0.5 * deps[i];
+        double ds = i < 3 ? (snew[i] - sold[i]) - dsm : snew[i] - sold[i];
+        double w = i < 3 ? 1. : 2.;
+        num += ds * de * w;
+        den += de * de * w;
+        wk += 0.5 * (sold[i] + snew[i]) * deps[i];
+    }
+    bool plastic = (dener > 1e-8 * fabs(wk)) && (den > 0.) && act;
+    if (!plastic) return G;
+    double Ge = 0.5 * num / den;
+    Ge = fmax(Ge, hgmin * G);
+    return fmin(Ge, G);
+}
+
 FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 8 * e;
     double ve[8][3], x1[8][3], du[8][3], xm[8][3];
@@ -596,27 +619,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     double dEh = 0.;
     if (P.hg != 3) {
         // shear modulus of the hourglass stiffness increment (Hex8R._hg_modulus)
-        double Ghg = M.G;
-        if (P.hgpl == 1) {
-            double tr = (deps[0] + deps[1] + deps[2]) / 3.;
-            double dsm = ((snew[0] - sold[0]) + (snew[1] - sold[1]) + (snew[2] - sold[2])) / 3.;
-            double num = 0., den = 0., wk = 0.;
-            for (int i = 0; i < 6; i++) {
-                double de = i < 3 ? deps[i] - tr : 0.5 * deps[i];
-                double ds = i < 3 ? (snew[i] - sold[i]) - dsm : snew[i] - sold[i];
-                double w = i < 3 ? 1. : 2.;
-                num += ds * de * w;
-                den += de * de * w;
-                wk += 0.5 * (sold[i] + snew[i]) * deps[i];
-            }
-            bool plastic = (dener > 1e-8 * fabs(wk)) && (den > 0.) && act;
-            if (plastic) {
-                double Ge = 0.5 * num / den;
-                Ge = fmax(Ge, P.hgmin * M.G);
-                Ge = fmin(Ge, M.G);
-                Ghg = Ge;
-            }
-        }
+        double Ghg = P.hgpl == 1 ? hg_modulus(M.G, P.hgmin, deps, sold, snew, dener, act) : M.G;
         double gam[4][8], gx[4][3];
         for (int k = 0; k < 4; k++) {
             double G[8];
@@ -695,6 +698,31 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     for (int a = 0; a < 8; a++)
         for (int i = 0; i < 3; i++) fo[3 * a + i] = fe[a][i] * actf;
     S.active[e] = act && !failed;
+}
+
+// hex_dt: Hex8R._stable_dt_current for element e: L / c (sqrt(1 + xi^2) - xi) on the current
+// geometry, c with the current density, xi = b_lin + b_quad^2 (L / c) max(0, -ev), ev the trace of
+// the mean velocity gradient; eroded or inverted elements give +inf
+FEX_HD inline void hex_dt(const HexParams& P, const HexArrays& S, int e) {
+    const int32_t* cn = S.conn + 8 * e;
+    double x[8][3], v[8][3], b[8][3];
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) {
+            x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
+            v[a][i] = S.v[3 * cn[a] + i];
+        }
+    double V = hex_gradients(P.grad, x, b);
+    bool ok = S.active[e] && V > 0;
+    double Vs = ok ? V : 1.;
+    double L = hex_char_length(P.len, x, b, Vs);
+    double c = sqrt(P.m.wave * Vs / (P.m.rho * S.V0[e]));
+    double ev = 0.;
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) ev += v[a][i] * b[a][i];
+    ev = ev / Vs;
+    double xi = P.b_lin + P.b_quad * P.b_quad * (L / c) * (-ev > 0. ? -ev : 0.);
+    double d = L / c * (sqrt(1. + xi * xi) - xi);
+    S.dte[e] = ok ? d : INFINITY;
 }
 
 // gather3: add the rows of fe acting on block node j to fint[n] (n = nlist[j]) in the fixed
@@ -981,9 +1009,10 @@ constexpr int MAXNT = 9;        // points through the thickness of TShell8
 //   dn, b_lin, b_quad, cs   damping, bulk viscosity, sqrt(wave_modulus / rho)
 //   nub   nu / (1 - nu);  cap  1.5 sum w zeta^2 (TShell8.cap)
 //   dtf   sqrt(1 + b_lin^2) - b_lin (time step)
+//   hgpl  0 hg_plastic 'elastic', 1 'tangent';  hgmin  hg_min
 struct TshParams {
-    int ne, N, nsv, grad, len, ero;
-    double dn, b_lin, b_quad, cs, nub, cap, dtf;
+    int ne, N, nsv, grad, len, ero, hgpl;
+    double dn, b_lin, b_quad, cs, nub, cap, dtf, hgmin;
     double zeta[MAXNT], w[MAXNT];
     SolidMat m;
 };
@@ -1159,7 +1188,8 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     double dh[6] = {Lh[0][0], Lh[1][1], -nub * (Lh[0][0] + Lh[1][1]), Lh[0][1] + Lh[1][0], 0., 0.};
     const SolidMat& M = P.m;
     double snew[MAXNT][6], sold[MAXNT][6], deps[MAXNT][6], dW = 0., ded = 0.;
-    bool anyf = false, allf = true;
+    double gsum = 0., wsum = 0.;
+    bool anyf = false, allf = true, anyp = false;
     for (int k = 0; k < N; k++) {
         for (int i = 0; i < 6; i++) deps[k][i] = dc[i] + P.zeta[k] * dh[i];
         double* sl = S.sig_loc + 6 * (N * e + k);
@@ -1171,6 +1201,12 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
             for (int i = 0; i < 6; i++) snew[k][i] = sold[k][i];
         } else {
             for (int j = 0; j < ns; j++) sv[j] = sv1[j];
+        }
+        if (P.hgpl == 1) {      // TShell8._hg_modulus: thickness mean of the points' moduli
+            double Gk = hg_modulus(M.G, P.hgmin, deps[k], sold[k], snew[k], dener, act);
+            anyp = anyp || (Gk != M.G);
+            gsum += Gk * P.w[k];
+            wsum += P.w[k];
         }
         bool fl = ns ? solid_delete(M, sv) : false;
         S.failed[N * e + k] = fl;
@@ -1241,6 +1277,7 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     double qd[3][4], r[3][4], hold[3][4], y[3][4], ym[3][4], Q[3][4], Qm[3][4];
     double* hg = S.hgs + 12 * e;
     double cd = P.dn * rho * P.cs * pow(act ? g1.V : 1., 1. / 3.) / 200.;
+    double Ghg = anyp ? gsum / wsum : M.G;
     for (int i = 0; i < 3; i++)
         for (int k = 0; k < 4; k++) {
             double s = 0.;
@@ -1248,7 +1285,7 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
             qd[i][k] = s * actf;
             r[i][k] = qd[i][k] / 8.;
             hold[i][k] = hg[4 * i + k];
-            double hn = hold[i][k] + M.G * r[i][k] * dt * actf;
+            double hn = hold[i][k] + Ghg * r[i][k] * dt * actf;
             hg[4 * i + k] = hn;
             y[i][k] = hn + cd * r[i][k];
             ym[i][k] = 0.5 * (hold[i][k] + hn) + cd * r[i][k];

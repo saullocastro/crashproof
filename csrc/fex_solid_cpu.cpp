@@ -4,7 +4,8 @@
 // A torch C++ extension (module fex_solid_cpu) built by crashproof/explicit/fused_solid.py
 // with torch.utils.cpp_extension.load: g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached
 // in $FEX_BUILD_DIR/solid_cpu. Python classes
-//   HexBlock(elem, params): forces(X0, u, v, fint, dt, alpha), forces_dev(X0, u, v, fint, dtv)
+//   HexBlock(elem, params): forces(X0, u, v, fint, dt, alpha), forces_dev(X0, u, v, fint, dtv),
+//                           dt(X0, u, v) (time_step = 'current')
 //   CohBlock(elem, params): forces(X0, u, fint, mass), dt(X0, u, mass)
 //   TshBlock, TetBlock(elem, params): forces, forces_dev as HexBlock, dt(X0, u)
 // Each element writes only its own state and fe rows and each node sums in a fixed order,
@@ -26,6 +27,12 @@ struct HexBlock : fexv::HexBlockBase {
         TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
         const double* d = dtv.data_ptr<double>();
         forces(X0, u, v, fint, d[0], d[1]);
+    }
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
+        fexv::HexArrays S = with_nodes(X0, u, v, X0);
+        const fexv::HexParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::hex_dt(P, S, e);
     }
 };
 
@@ -101,7 +108,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &HexBlock::forces)
-        .def("forces_dev", &HexBlock::forces_dev);
+        .def("forces_dev", &HexBlock::forces_dev)
+        .def("dt", &HexBlock::dt);
     pybind11::class_<CohBlock>(m, "CohBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &CohBlock::forces)
