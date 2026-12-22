@@ -2137,10 +2137,15 @@ def _connector_law(inp, ckw, rep, fkw):
             elif c in (1, 2):
                 law['fs_max'] = up
                 rep.approx(ik, 'uncoupled shear limit applied to the shear force magnitude')
+            elif c in (4, 5):
+                law['mr_max'] = up
+                rep.approx(ik, 'uncoupled bending limit applied to the bending moment magnitude')
+            elif c == 6:
+                law['mt_max'] = up
             else:
                 rep.error(ik, 'damage initiation on component %d' % c)
                 return None
-            rep.approx(ik, 'damage of the uncoupled initiation applied to all components')
+            icomp = (c,)
         else:
             if pot is None:
                 rep.error(ik, 'coupled initiation without *CONNECTOR POTENTIAL')
@@ -2166,8 +2171,8 @@ def _connector_law(inp, ckw, rep, fkw):
                 if (r[4] and float(r[4]) != 0.) or (r[5] and float(r[5]) != 1.):
                     rep.error(pot, 'shift or sign factor')
                 terms[c] = (R, al, H)
-            if not set(terms) <= {1, 2, 3}:
-                rep.error(pot, 'potential with rotational components')
+            if not set(terms) <= {1, 2, 3, 4, 5, 6} or not terms:
+                rep.error(pot, 'potential components %s' % sorted(terms))
                 return None
             if 3 in terms:
                 R, al, H = terms[3]
@@ -2175,51 +2180,87 @@ def _connector_law(inp, ckw, rep, fkw):
                 law['a'] = al
                 if H == 'ABS':
                     rep.approx(pot, 'normal term with ABS: compression does not damage')
-            sh = [terms[c] for c in (1, 2) if c in terms]
-            if sh:
+            for pair, key, ex, what in (((1, 2), 'fs_max', 'b', 'shear'), ((4, 5), 'mr_max', 'ar', 'bending')):
+                sh = [terms[c] for c in pair if c in terms]
+                if not sh:
+                    continue
                 if len(sh) == 1 or sh[0][:2] != sh[1][:2]:
-                    rep.approx(pot, 'shear terms applied to the shear force magnitude')
+                    rep.approx(pot, '%s terms applied to the %s magnitude' % (what, what))
                 R, al, H = sh[0]
-                law['fs_max'] = R * up ** (beta / al)
-                law['b'] = al
+                law[key] = R * up ** (beta / al)
+                law[ex] = al
                 if al != 2.:
-                    rep.approx(pot, 'shear exponent %g on the shear force magnitude' % al)
-            rep.mapped(pot, 'normal/shear interaction of the damage initiation')
-        rep.mapped(ik, 'force-based damage initiation')
+                    rep.approx(pot, '%s exponent %g on the %s magnitude' % (what, al, what))
+            if 6 in terms:
+                R, al, H = terms[6]
+                law['mt_max'] = R * up ** (beta / al)
+                law['at'] = al
+            icomp = tuple(sorted(terms))
+            rep.mapped(pot, 'interaction of the damage initiation (components %s)'
+                       % ', '.join(str(c) for c in icomp))
+        if (any(c in (4, 5) for c in icomp) and not kr) or (6 in icomp and not kt):
+            rep.error(ik, 'damage initiation on a rotational component without its elasticity')
+            return None
+        law['affected'] = icomp
+        law['motion'] = icomp
+        rep.mapped(ik, 'force-based damage initiation (affected components %s, the Abaqus default)'
+                   % ', '.join(str(c) for c in icomp))
         if not evol:
             rep.approx(ik, 'damage initiation without evolution: the connector fails at initiation')
             law['evolution'] = 'none'
     if evol:
         ek, pot = evol[0]['kw'], evol[0]['pot']
-        rep.params(ek, ('TYPE', 'SOFTENING'), harmless=('DEGRADATION', 'EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
-        if ek.has('AFFECTED COMPONENTS'):
-            rep.approx(ek, 'AFFECTED COMPONENTS ignored: all components are damaged')
+        rep.params(ek, ('TYPE', 'SOFTENING', 'AFFECTED COMPONENTS'),
+                   harmless=('DEGRADATION', 'EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
         if not init:
             rep.error(ek, 'damage evolution without initiation')
             return None
+        rows = [_trim(r) for r in ek.data if _trim(r)]
+        if ek.has('AFFECTED COMPONENTS'):
+            if not rows:
+                rep.error(ek, 'AFFECTED COMPONENTS without the component list')
+                return None
+            aff = tuple(sorted(set(int(_float(x)) for x in rows[0] if x != '')))
+            rows = rows[1:]
+            if not set(aff) <= {1, 2, 3, 4, 5, 6}:
+                rep.error(ek, 'affected components %s' % (aff,))
+                return None
+            law['affected'] = aff
+            rep.mapped(ek, 'affected components %s' % ', '.join(str(c) for c in aff))
         typ = (ek.pname('TYPE') or 'MOTION')
         soft = (ek.pname('SOFTENING') or 'LINEAR')
-        v = [float(x) for x in _trim(ek.data[0])] + [0., 0.] if ek.data else [0., 0.]
+        v = [float(x) for x in rows[0]] + [0., 0.] if rows else [0., 0.]
         if typ == 'ENERGY':
             law.update(evolution='energy', G=v[0])
         elif typ == 'MOTION' and soft in ('LINEAR', 'EXPONENTIAL'):
             law.update(evolution='linear' if soft == 'LINEAR' else 'exponential', du_f=v[0],
                        alpha=v[1] if soft == 'EXPONENTIAL' else 1.)
-            if pot is not None:
-                rep.params(pot, ('EXPONENT', 'OPERATOR'))
-                rr = [_trim(r) + ['', '', '', ''] for r in pot.data if _trim(r)]
-                ok = sorted(r[0] for r in rr) == ['1', '2', '3'] and \
-                    all(r[1] in ('', '1', '1.', '1.0') and r[2] in ('', '2', '2.', '2.0') and
-                        r[3].upper() in ('', 'ABS') for r in rr) and float(pot.p('EXPONENT', 2.)) == 2.
-                if ok:
-                    rep.mapped(pot, 'equivalent motion |u| of the damage evolution')
-                else:
-                    rep.approx(pot, 'equivalent motion taken as |u| (components 1, 2, 3, beta = 2)')
-            elif init and init[0]['kw'].has('COMPONENT'):
-                rep.approx(ek, 'motion of the uncoupled component replaced by |u|')
         else:
             rep.error(ek, 'TYPE=%s, SOFTENING=%s' % (typ, soft))
             return None
+        if pot is not None:
+            rep.params(pot, ('EXPONENT', 'OPERATOR'))
+            rr = [_trim(r) + ['', '', '', ''] for r in pot.data if _trim(r)]
+            try:
+                mot = tuple(sorted(set(int(r[0]) for r in rr)))
+            except ValueError:
+                rep.error(pot, 'derived component in the evolution potential')
+                return None
+            if not mot or not set(mot) <= {1, 2, 3, 4, 5, 6}:
+                rep.error(pot, 'evolution potential components %s' % (mot,))
+                return None
+            law['motion'] = mot
+            ok = all(r[1] in ('', '1', '1.', '1.0') and r[2] in ('', '2', '2.', '2.0') and
+                     r[3].upper() in ('', 'ABS') for r in rr) and float(pot.p('EXPONENT', 2.)) == 2.
+            if ok:
+                rep.mapped(pot, 'equivalent motion of the damage evolution (components %s)'
+                           % ', '.join(str(c) for c in mot))
+            else:
+                rep.approx(pot, 'equivalent motion taken as the norm of components %s (beta = 2, '
+                           'unit factors)' % ', '.join(str(c) for c in mot))
+        elif len(law['motion']) > 1:
+            rep.approx(ek, 'equivalent motion without a potential: the norm of the initiation '
+                       'components %s' % ', '.join(str(c) for c in law['motion']))
         rep.mapped(ek, 'damage evolution (%s)' % law['evolution'])
     rep.mapped(beh, 'connector behavior of a fastener')
     rep.mapped(ckw, 'connector of a fastener (%s)' % ', '.join(types))

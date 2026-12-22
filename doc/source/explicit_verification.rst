@@ -659,6 +659,14 @@ Constraints, walls, loads and contact
       - peak force +0.2 %, failure displacement exact, ALLDMD +1.5 % (output sampling);
         rigid motion 1e-12
     * -
+      - rotational connector damage: single CONN3D2 ``CARTESIAN, ROTATION`` against
+        Abaqus/Explicit 2023, 8 cases (moment initiation on component 4, 6 and a 4-5
+        potential; linear, exponential, energy softening on the rotation; translational
+        initiation with a bending moment; default and listed ``AFFECTED COMPONENTS``), decks
+        read by the reader (``verif/crash/fastener/compare_rot.py``, ``tests/test_fastener_rot.py``)
+      - forces and moments within 7e-4 of the peak, ALLDMD −0.1 % in all cases; unaffected
+        components stay elastic as in Abaqus (moment 500 N mm kept after tensile failure)
+    * -
       - S4R lap shear and cross tension, one spot weld, matching 2.5 mm and non-matching 3.3/2.9 mm meshes; top-hat beam
         with 20 welds in three-point bending, against Abaqus/Explicit ``*FASTENER``
         (``verif/crash/fastener``, decks read by ``model_from_abaqus``)

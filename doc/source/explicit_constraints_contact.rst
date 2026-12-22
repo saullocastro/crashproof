@@ -116,9 +116,22 @@ equivalent force :math:`\bar F` decays with the equivalent motion
 These are the responses that Abaqus/Explicit 2023 computes for an elastic
 connector with ``SOFTENING=LINEAR``, ``EXPONENTIAL`` and ``TYPE=ENERGY``; they
 were measured on single connectors because the User's Guide describes the
-exponential and energy forms differently (``verif/crash/fastener``). At
-:math:`d = 1` the connector is removed. The energy released by damage goes to
-``ALLDMD``; the work of the connector to ``ALLIE``; the run folder gets the
+exponential and energy forms differently (``verif/crash/fastener``).
+
+Damage can also start on the moments (``mr_max`` on the bending moment
+magnitude, ``mt_max`` on the torsion moment) and evolve on any set of the six
+relative motions (``motion``, e.g. the rotation of component 4 for a
+moment-based initiation), with the same softening forms. Only the
+``affected`` components are degraded; as in Abaqus (``AFFECTED
+COMPONENTS``, default: the components of the initiation criterion, which is
+what the reader passes), the others stay elastic, so a fastener that fails in
+tension keeps its bending stiffness. At :math:`d = 1` the connector is removed
+when all its components with a stiffness are affected (the ``FastenerLaw``
+default ``affected='all'``). Checked on single ``CARTESIAN, ROTATION``
+connectors against Abaqus/Explicit (moment or force initiation, linear,
+exponential and energy softening on the rotation, default and listed affected
+components; ``verif/crash/fastener/compare_rot.py``). The energy released by
+damage (of the affected components) goes to ``ALLDMD``; the work of the connector to ``ALLIE``; the run folder gets the
 force, damage and failure of each connector.
 
 The fastener has no mass, so it cannot limit the time step through a

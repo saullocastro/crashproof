@@ -52,6 +52,19 @@ class FastenerLaw:
         term out of the criterion. Both ``inf``: no failure.
     a, b : float, optional
         Exponents of the normal and shear terms of the criterion. Default 2.
+    mr_max, mt_max : float, optional
+        Bending moment (magnitude of the moments 1, 2) and torsion moment (`|m_3|`) at damage
+        initiation; ``inf`` (default) leaves the term out of the criterion.
+    ar, at : float, optional
+        Exponents of the bending and torsion terms. Default 2.
+    motion : sequence of int, optional
+        Components (1-6: displacements 1, 2, 3, rotations 1, 2, 3) of the equivalent motion
+        `\bar u` of the damage evolution. Default ``(1, 2, 3)``.
+    affected : 'all' or sequence of int, optional
+        Components (1-6) that the damage degrades; the others stay elastic. Default ``'all'``.
+        The connector is removed at `d = 1` only when every component with a stiffness is
+        affected (Abaqus ``AFFECTED COMPONENTS``; its default, the components of the initiation
+        criterion, is what :func:`~crashproof.explicit.from_abaqus.model_from_abaqus` passes).
     evolution : {'linear', 'exponential', 'energy', 'none'}, optional
         Damage evolution after initiation (see Notes). ``'none'``: the connector fails at
         initiation. Default ``'linear'``.
@@ -79,7 +92,8 @@ class FastenerLaw:
 
     and the connector carries `f = (1 - d) f^e`, `m = (1 - d) m^e` with the scalar damage `d`
     (Abaqus Analysis User's Guide, "Connector damage behavior": `F_i = (1 - d_i) F^{eff}_i`, here
-    with one damage variable for all components).
+    with one damage variable for all components) on the ``affected`` components; the others
+    keep `f^e_i`, `m^e_i`.
 
     **Initiation** (force based, coupled): with `F_n = f^e_3` and `F_s = \sqrt{(f^e_1)^2 +
     (f^e_2)^2}`, damage starts the first time
@@ -88,17 +102,21 @@ class FastenerLaw:
         \left(\frac{\langle F_n \rangle}{F_{n,max}}\right)^{a}
         + \left(\frac{F_s}{F_{s,max}}\right)^{b} \ge 1
 
+    plus the moment terms `(M_b/M_{r,max})^{a_r} + (|m^e_3|/M_{t,max})^{a_t}`, `M_b =
+    \sqrt{(m^e_1)^2 + (m^e_2)^2}`, when ``mr_max`` or ``mt_max`` is given
     (`\langle\cdot\rangle` the positive part: compression does not damage). With `a = b` this
     is the Abaqus coupled force criterion with a ``*CONNECTOR POTENTIAL`` of exponent `\beta =
     a` (normal term with the Macauley function, shear as the derived component `\sqrt{f_1^2 +
     f_2^2}`), and the force criterion of the usual spot-weld failure models (e.g. Seeger et al.,
     2005; Wung, 2001, with `a, b` fitted to tests).
 
-    **Evolution**, as a function of the equivalent relative displacement `\bar u = |u|` (the
-    Abaqus ``*CONNECTOR POTENTIAL`` with components 1, 2, 3, absolute value, `\beta = 2`), its
+    **Evolution**, as a function of the equivalent relative displacement `\bar u = |q_M|`, the
+    norm of the ``motion`` components of `q = (u, \phi)` (the Abaqus ``*CONNECTOR POTENTIAL``
+    with these components, absolute value, `\beta = 2`; default `|u|`, a rotation `|\phi_1|`
+    for a moment-based initiation on component 4), its
     value `\bar u_0` at initiation and its largest value `\bar u_{max}` since then: the
-    equivalent force `\bar F = 2\psi^e(1 - d)/\bar u` (`\psi^e` the effective elastic energy;
-    `|f|` when `k_n = k_s`) follows the softening function `D(s)`, `s = (\bar u_{max} - \bar
+    equivalent force `\bar F = 2\psi^e_M(1 - d)/\bar u` (`\psi^e_M` the effective elastic energy
+    of the ``motion`` components; `|f|` when `k_n = k_s`) follows the softening function `D(s)`, `s = (\bar u_{max} - \bar
     u_0)/\Delta u_f`,
 
     .. math::
@@ -122,8 +140,16 @@ class FastenerLaw:
     the forms above to 0.5 %.
 
     `d` never decreases; unloading follows the damaged secant `(1 - d) k`. At `d = 1` the
-    connector is removed (no force, no moment). The energy released by damage is accumulated as
-    `\sum \psi^e \Delta d` (the Abaqus ALLDMD of the connector).
+    connector is removed (no force, no moment) if all its components with a stiffness are
+    affected; otherwise the unaffected components go on carrying their elastic force or
+    moment. The energy released by damage is accumulated as `\sum_{i\,\in\,affected}
+    \psi^e_i \Delta d` (the Abaqus ALLDMD of the connector).
+
+    Moment-based initiation and the rotational motion were checked on single
+    ``CARTESIAN, ROTATION`` connectors in Abaqus/Explicit 2023 (``verif/crash/fastener/
+    make_rot_decks.py``): initiation on component 4 or 6 or on a potential of 4 and 5, linear,
+    exponential and energy softening on the rotation, and the default affected components (only
+    those of the initiation: a translational initiation leaves the moments elastic).
 
     References
     ----------
@@ -139,31 +165,48 @@ class FastenerLaw:
     dissipation = 'damage'
 
     def __init__(self, kn, ks, kr=0., kt=0., fn_max=math.inf, fs_max=math.inf, a=2., b=2.,
-                 evolution='linear', du_f=0., alpha=1., G=0., name=''):
+                 evolution='linear', du_f=0., alpha=1., G=0., name='', mr_max=math.inf,
+                 mt_max=math.inf, ar=2., at=2., motion=(1, 2, 3), affected='all'):
         if evolution not in ('linear', 'exponential', 'energy', 'none'):
             raise ValueError('unknown evolution %r' % evolution)
         if kn <= 0 or ks <= 0 or kr < 0 or kt < 0:
             raise ValueError('kn, ks must be positive and kr, kt non-negative')
-        if fn_max <= 0 or fs_max <= 0:
-            raise ValueError('fn_max and fs_max must be positive (inf: no limit)')
+        if fn_max <= 0 or fs_max <= 0 or mr_max <= 0 or mt_max <= 0:
+            raise ValueError('fn_max, fs_max, mr_max, mt_max must be positive (inf: no limit)')
+        motion = tuple(int(c) for c in motion)
+        aff = (1, 2, 3, 4, 5, 6) if affected == 'all' else tuple(int(c) for c in affected)
+        if not motion or not set(motion) <= set(range(1, 7)) or not set(aff) <= set(range(1, 7)):
+            raise ValueError('motion and affected components must be in 1..6')
         self.kn, self.ks, self.kr, self.kt = float(kn), float(ks), float(kr), float(kt)
         self.fn_max, self.fs_max, self.a, self.b = float(fn_max), float(fs_max), float(a), float(b)
         self.evolution, self.du_f, self.alpha, self.G = evolution, float(du_f), float(alpha), float(G)
         self.name = name
-        self.fails = math.isfinite(self.fn_max) or math.isfinite(self.fs_max)
+        self.mr_max, self.mt_max, self.ar, self.at = float(mr_max), float(mt_max), float(ar), float(at)
+        self.motion, self.affected = motion, aff
+        #: (6,) 1. for the affected components (u1 u2 u3 phi1 phi2 phi3)
+        self.affected_mask = [1. if c in aff else 0. for c in range(1, 7)]
+        stiff = (self.ks, self.ks, self.kn, self.kr, self.kr, self.kt)
+        #: the connector is removed at d = 1 (every component with a stiffness is affected)
+        self.removes = all(c in aff for c in range(1, 7) if stiff[c - 1] > 0)
+        self.fails = any(math.isfinite(v) for v in (self.fn_max, self.fs_max, self.mr_max, self.mt_max))
 
     @property
     def kmax(self):
         r"""Largest translational stiffness"""
         return max(self.kn, self.ks)
 
-    def criterion(self, fe):
-        r"""Initiation criterion (left side of the inequality) for effective forces ``fe`` (n, 3)"""
+    def criterion(self, fe, me=None):
+        r"""Initiation criterion (left side of the inequality) for effective forces ``fe`` (n, 3)
+        and moments ``me`` (n, 3)"""
         c = torch.zeros_like(fe[:, 0])
         if math.isfinite(self.fn_max):
             c = c + (torch.clamp(fe[:, 2], min=0.) / self.fn_max) ** self.a
         if math.isfinite(self.fs_max):
             c = c + (torch.hypot(fe[:, 0], fe[:, 1]) / self.fs_max) ** self.b
+        if me is not None and math.isfinite(self.mr_max):
+            c = c + (torch.hypot(me[:, 0], me[:, 1]) / self.mr_max) ** self.ar
+        if me is not None and math.isfinite(self.mt_max):
+            c = c + (me[:, 2].abs() / self.mt_max) ** self.at
         return c
 
     def damage(self, ubar_max, ubar0, F0):
@@ -180,6 +223,76 @@ class FastenerLaw:
         s = torch.where(ok, s, torch.ones_like(s))
         D = s if ev != 'exponential' else (1. - torch.exp(-self.alpha * s)) / (1. - math.exp(-self.alpha))
         return 1. - ubar0 / torch.clamp(ubar_max, min=1e-300) * (1. - D)
+
+
+def connector_state(n, dtype=torch.float64, device='cpu'):
+    r"""Initial state of ``n`` connectors for :func:`connector_update` (undamaged, active)"""
+    from types import SimpleNamespace
+    z = lambda: torch.zeros(n, dtype=dtype, device=device)
+    return SimpleNamespace(active=torch.ones(n, dtype=torch.bool, device=device),
+                           initiated=torch.zeros(n, dtype=torch.bool, device=device), d=z(), crit=z(),
+                           ubar0=z(), ubar_max=z(), F0=z(), edis=z(),
+                           t_fail=torch.full((n,), math.nan, dtype=dtype, device=device))
+
+
+def connector_update(st, L, u, phi, t_end):
+    r"""Damage update and forces of connectors (the connector part of :meth:`Fasteners.forces`)
+
+    Parameters
+    ----------
+    st : object
+        Connector state, updated in place: ``active``, ``initiated`` (bool), ``d``, ``crit``,
+        ``ubar0``, ``ubar_max``, ``F0``, ``edis``, ``t_fail`` (n,); sets ``u``, ``phi``, ``f``,
+        ``m``, ``ese``.
+    L : FastenerLaw
+        The law.
+    u, phi : (n, 3) tensors
+        Relative displacement and rotation, local frame.
+    t_end : float
+        Time at the end of the increment (``t_fail``).
+
+    Returns
+    -------
+    f, m : (n, 3) tensors
+        Connector force and moment, local frame (damaged).
+    """
+    k = torch.tensor([L.ks, L.ks, L.kn], dtype=u.dtype, device=u.device)
+    kr = torch.tensor([L.kr, L.kr, L.kt], dtype=u.dtype, device=u.device)
+    fe = u * k
+    me = phi * kr
+    q = torch.cat([u, phi], 1)
+    psi_c = 0.5 * q * torch.cat([fe, me], 1)                           # (ne, 6)
+    psi = psi_c.sum(1)
+    aff = torch.tensor(L.affected_mask, dtype=u.dtype, device=u.device)
+    # damage
+    act = st.active
+    d_old = st.d
+    if L.fails:
+        mi = [c - 1 for c in L.motion]
+        ubar = q[:, mi].norm(dim=1)
+        crit = L.criterion(fe, me)
+        new = act & ~st.initiated & (crit >= 1.)
+        st.ubar0 = torch.where(new, ubar, st.ubar0)
+        st.F0 = torch.where(new, 2. * psi_c[:, mi].sum(1) / torch.clamp(ubar, min=1e-300), st.F0)
+        st.initiated = st.initiated | new
+        st.crit = torch.where(st.initiated, torch.ones_like(crit), crit)
+        st.ubar_max = torch.where(st.initiated, torch.maximum(st.ubar_max, ubar), st.ubar_max)
+        dn = L.damage(st.ubar_max, st.ubar0, st.F0)
+        d = torch.where(st.initiated & act, torch.maximum(d_old, torch.clamp(dn, 0., 1.)), d_old)
+        full = act & (d >= 1. - 1e-12)
+        d = torch.where(full, torch.ones_like(d), d)
+        failed = full & (d_old < 1.) if L.removes else torch.zeros_like(full)
+        psi_a = (psi_c * aff).sum(1)
+        st.edis = st.edis + torch.where(act, psi_a * (d - d_old), torch.zeros_like(psi))
+        st.t_fail = torch.where(failed, torch.full_like(d, t_end), st.t_fail)
+        st.active = act & ~failed
+        st.d = d
+    keep = (1. - st.d[:, None] * aff) * st.active[:, None]          # (ne, 6)
+    f = fe * keep[:, :3]
+    mloc = me * keep[:, 3:]
+    st.u, st.phi, st.f, st.m = u, phi, f, mloc
+    st.ese = (psi_c * keep).sum(1)
+    return f, mloc
 
 
 # ---------------------------------------------------------------------------------------------
@@ -781,36 +894,7 @@ class Fasteners:
         if pd is not None:
             # bolt pretension (crashproof.explicit.pretension.FastenerCut): f3 = kn (u3 + delta)
             u = torch.cat([u[:, :2], (u[:, 2] + pd)[:, None]], 1)
-        k = torch.tensor([L.ks, L.ks, L.kn], dtype=self.dtype, device=self.dev)
-        kr = torch.tensor([L.kr, L.kr, L.kt], dtype=self.dtype, device=self.dev)
-        fe = u * k
-        me = phi * kr
-        psi = 0.5 * ((fe * u).sum(1) + (me * phi).sum(1))
-        # damage
-        act = self.active
-        d_old = self.d
-        if L.fails:
-            ubar = u.norm(dim=1)
-            crit = L.criterion(fe)
-            new = act & ~self.initiated & (crit >= 1.)
-            self.ubar0 = torch.where(new, ubar, self.ubar0)
-            self.F0 = torch.where(new, 2. * psi / torch.clamp(ubar, min=1e-300), self.F0)
-            self.initiated = self.initiated | new
-            self.crit = torch.where(self.initiated, torch.ones_like(crit), crit)
-            self.ubar_max = torch.where(self.initiated, torch.maximum(self.ubar_max, ubar), self.ubar_max)
-            dn = L.damage(self.ubar_max, self.ubar0, self.F0)
-            d = torch.where(self.initiated & act, torch.maximum(d_old, torch.clamp(dn, 0., 1.)), d_old)
-            failed = act & (d >= 1. - 1e-12)
-            d = torch.where(failed, torch.ones_like(d), d)
-            self.edis = self.edis + torch.where(act, psi * (d - d_old), torch.zeros_like(psi))
-            self.t_fail = torch.where(failed, torch.full_like(d, s.t + dt), self.t_fail)
-            self.active = act & ~failed
-            self.d = d
-        keep = (1. - self.d) * self.active
-        f = fe * keep[:, None]
-        mloc = me * keep[:, None]
-        self.u, self.phi, self.f, self.m = u, phi, f, mloc
-        self.ese = psi * keep
+        f, mloc = connector_update(self, L, u, phi, s.t + dt)
         # global forces and moments at the fastening points (applied by the connector)
         F = torch.einsum('eji,ej->ei', E, f)                                # E^T f
         M = torch.einsum('eji,ej->ei', E, mloc)

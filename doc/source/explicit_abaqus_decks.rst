@@ -206,8 +206,9 @@ Supported keywords
         (``CARTESIAN`` [+ ``CARDAN``/``ROTATION``/``EULER``], ``BUSHING``
         approximated), ``*CONNECTOR BEHAVIOR`` with ``*CONNECTOR ELASTICITY``
         (linear), ``*CONNECTOR DAMAGE INITIATION`` (``FORCE``, uncoupled or with
-        ``*CONNECTOR POTENTIAL``), ``*CONNECTOR DAMAGE EVOLUTION`` (``MOTION``
-        ``LINEAR``/``EXPONENTIAL``, ``ENERGY``)
+        ``*CONNECTOR POTENTIAL``, components 1-6), ``*CONNECTOR DAMAGE EVOLUTION``
+        (``MOTION`` ``LINEAR``/``EXPONENTIAL``, ``ENERGY``; ``AFFECTED
+        COMPONENTS``, default the components of the initiation)
       - :class:`~crashproof.explicit.fastener.Fasteners`,
         :class:`~crashproof.explicit.fastener.FastenerLaw`
         (:doc:`explicit_constraints_contact`); the connector nodes stay as
