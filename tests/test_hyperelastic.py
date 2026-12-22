@@ -507,3 +507,52 @@ def test_abaqus_reader_sc8r_refused(tmp_path):
     p.write_text(deck)
     with pytest.raises(Exception):
         model_from_abaqus(str(p), strict=True)
+
+
+def _ogden_log():
+    return OgdenHyperelastic([0.6, -0.1], [1.3, -2.], [0.02], RHO, volumetric='log')
+
+
+@pytest.mark.parametrize('m', _mats() + [_ogden_log()], ids=lambda m: m.form + getattr(m, 'volumetric', ''))
+def test_bulk_tangent_is_pressure_derivative(m):
+    r"""``bulk_tangent(J)`` = `J dp/dJ` of the Cauchy pressure `p = vol(J)/J`; `K_0` at `J = 1`"""
+    J = torch.tensor([0.7, 0.95, 1., 1.03, 1.4], dtype=DT)
+    h = 1e-6
+    p = lambda x: m._vol(x) / x
+    num = J * (p(J + h) - p(J - h)) / (2 * h)
+    assert torch.allclose(m.bulk_tangent(J), num, rtol=1e-7)
+    assert float(m.bulk_tangent(torch.ones(1, dtype=DT))[0]) == pytest.approx(m.K, rel=1e-12)
+
+
+def test_time_step_bulk_modulus_is_tangent_of_J():
+    r"""State variable 0 (bulk modulus of the time step) is the closed-form tangent `K_t(J)`,
+    not the secant `\Delta\sigma_m/\Delta\varepsilon_v` of the increment: for a nearly
+    isochoric increment with a strain increment whose trace disagrees with the change of `ln J`
+    the secant was far off (here by more than K_0)"""
+    m = neo_hooke(0.5, 0.0002, RHO)
+    F0 = _randF(4, 0.05, seed=3)
+    sv = m.sv0(4)
+    sig0, sv, _ = m.update(torch.zeros(4, 6, dtype=DT), torch.zeros(4, 6, dtype=DT), sv, 1e-7, F=F0)
+    dF = 1e-6 * torch.randn(4, 3, 3, dtype=DT, generator=torch.Generator().manual_seed(4))
+    F1 = F0 + dF
+    deps = torch.zeros(4, 6, dtype=DT)
+    deps[:, 3] = 1e-6                                   # shear, trace 3e-9 (not d ln J)
+    deps[:, 0] = 3e-9
+    sig1, sv1, _ = m.update(deps, sig0, sv, 1e-7, F=F1)
+    J1 = torch.linalg.det(F1)
+    assert torch.allclose(sv1[:, 0], m.bulk_tangent(J1), rtol=1e-14)
+    old = m._track(deps, sig0, sig1, sv)[:, 0]           # the former secant
+    assert float((old / m.K - 1.).abs().max()) > 1.
+    assert torch.allclose(sv1[:, 0], m.K * J1, rtol=1e-12)       # Neo-Hooke: K_t = K_0 J
+
+
+def test_viscoelastic_linear_time_step_modulus():
+    r"""Prony series on a linear elastic base: the time-step modulus is the instantaneous wave
+    modulus whatever the stress (before, state variables 0 and 1, stresses there, were read
+    as moduli: a stress of 100 E gave a 10x smaller time step)"""
+    base = ElasticSolid(10., 0.3, RHO)
+    m = Viscoelastic(base, [0.5], [0.2], [1e-4])
+    sv = m.sv0(3)
+    sv[:, 0], sv[:, 1] = torch.tensor([0., 1e3, -1e3], dtype=DT), 500.
+    M = m.wave_modulus_points(sv)
+    assert torch.allclose(M, torch.full((3,), m.wave_modulus, dtype=DT), rtol=0, atol=0)

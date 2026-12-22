@@ -446,14 +446,22 @@ objective with both stress updates; the stress work equals the strain energy
 keep them in torch with the reason "no compiled version".
 
 *Time step.* ``wave_modulus`` is `K_0 + \tfrac43\mu_0` with the initial
-moduli; each point also tracks the effective hypoelastic moduli of its
-increment, `\hat K = \Delta\sigma_m/\Delta\varepsilon_v` and `2\hat\mu =
+moduli; each point also keeps the bulk tangent of the volumetric term,
+`K_t(J) = J\,dp/dJ` in closed form (``bulk_tangent``: polynomial `J\sum_i
+2i(2i-1)(J-1)^{2i-2}/D_i`, Ogden ``'log'`` `K/J`, Arruda-Boyce `(J + 1/J)/D`),
+and the effective shear modulus of its increment, `2\hat\mu =
 \Delta\boldsymbol s:\Delta\boldsymbol e/\Delta\boldsymbol e:\Delta
 \boldsymbol e` (as Abaqus/Explicit estimates the wave speed of nonlinear
 materials), and the element time step on the current geometry uses
-`\max(K_0 + \tfrac43\mu_0, \hat K + \tfrac43\hat\mu)`, so stiffening in large
+`\max(K_0 + \tfrac43\mu_0, K_t + \tfrac43\hat\mu)`, so stiffening in large
 stretch shortens the step and softening never lengthens it beyond the
-initial value. *Hourglass control.* The physical stabilisation of Hex8R uses
+initial value. The bulk part used to be the secant of the increment, `\hat K
+= \Delta\sigma_m/\Delta\varepsilon_v`; for nearly incompressible rubber
+`\Delta\varepsilon_v` is tiny and differs from the change of `\ln J` at
+second order, so `\hat K` jumped to several `K_0` from one increment to the
+next (up to 4.3 `K_0` in a ``Tet10M`` block) and the time step followed
+round-off; `K_t(J)` is smooth. With Prony terms the tangent is that of the
+instantaneous spring, an upper bound of the viscous branches. *Hourglass control.* The physical stabilisation of Hex8R uses
 the initial shear modulus `\mu_0` and the Poisson ratio of `K_0, \mu_0`: in
 the elastomer the hourglass modes are small strains about the current state,
 and a constant `\mu_0` keeps the stabilisation elastic (no energy is lost in

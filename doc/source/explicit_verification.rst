@@ -342,13 +342,14 @@ Solid, cohesive and line elements
         one :math:`D_1`) compiled on Hex8R (mean F from the volume
         derivatives or the centre Jacobian, corotational frame), Tet4 (both
         pressures), Tet10M and Penta6; rubber at 10 m/s, 19 cases
-      - single elements 1e-12 to 2e-11 CPU and CUDA, torch against torch with
-        a 1e-15 perturbation 1e-12 to 1e-11; the time step on the tracked
-        bulk modulus :math:`\Delta\sigma_m/\Delta\varepsilon_v` is
-        ill-conditioned: in blocks the time step differs by up to 0.4
-        (Tet10M block, compiled against torch) and 0.5 (torch against
-        torch); one increment from the same state 5e-8 to 9e-7 CPU and CUDA
-        (cantilevers), torch against torch with a 1e-16 stretch 1e-7 to 2e-6
+      - time step on the bulk tangent :math:`K_t(J)` (before: the secant
+        :math:`\Delta\sigma_m/\Delta\varepsilon_v`, which differed by 0.4 between
+        compiled and torch and 0.45 between two torch runs in the Tet10M block).
+        CPU, whole runs, 19 cases (``fused/hyperdt_cpu_1074825.txt``): compiled
+        against torch 4e-14 to 2e-11, cantilevers 1.1e-7 (cant_nh, before 1.5e-3)
+        and 5.7e-7 (tcant_mr, before 4.3e-5); torch against torch with a 1e-15
+        perturbation 4e-14 to 1.1e-11, cantilevers 8.7e-7 and 4.4e-5 (before
+        1.3e-4, 2.5e-2); one increment 8e-13 to 2e-9. CUDA not rerun
     * -
       - time per increment, torch against compiled, box clamped at the bottom
         hit at 200 m/s (rubber 10 m/s), reproducible sums

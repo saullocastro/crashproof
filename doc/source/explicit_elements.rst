@@ -326,8 +326,8 @@ multiplicative combination, maximum degradation, viscosity, deletion, the
 Mooney-Rivlin forms of
 :class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` (one
 `D_1 > 0`, no Prony series or Mullins effect; not on ``TShell8``) with the
-deformation gradient of the block and the time step on the tracked effective
-moduli; the bilinear
+deformation gradient of the block and the time step on the bulk tangent
+`K_t(J)` and the tracked shear modulus; the bilinear
 traction-separation law with BK or power-law mixed mode, damage, deletion
 and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
 (elements up to the material pressure; the volume-weighted pressure summed
@@ -350,13 +350,14 @@ of ``exp`` grows by `1/\varepsilon_v`; with ``pressure = 'hypo'`` the
 difference is 6e-15). The histories of models that yield, soften or crack
 differ more, at the level of two torch runs whose coordinates differ by
 1e-15 (the table in :doc:`explicit_verification`). The hyperelastic blocks
-are the extreme case: the time step uses the bulk modulus tracked over the
-last increment, `\hat K = \Delta\sigma_m / \Delta\varepsilon_v`, and the
-pressure `K(J - 1)` of a nearly incompressible material carries the round-off
-of `J`, so two torch runs differ by 1e-12 to 2e-11 over single elements and
-by up to 0.45 in the time step of a 27-element ``Tet10M`` block; the compiled
-blocks stay within these bounds, and one increment from the same state is
-within the response of torch to a uniform stretch of 1e-16. Times per increment on a
+were the extreme case while their time step used the secant bulk modulus of
+the last increment, `\hat K = \Delta\sigma_m / \Delta\varepsilon_v`: two torch
+runs differed by up to 0.45 in the time step of a 27-element ``Tet10M``
+block. With the closed-form bulk tangent `K_t(J)` (:doc:`explicit_materials`)
+torch against torch with a 1e-15 perturbation is 4e-14 to 1e-11 for single
+elements and blocks and 9e-7 / 4e-5 for the two rubber cantilevers (time step,
+from the tracked shear modulus), and the compiled blocks agree with torch to
+4e-14 to 2e-11 (cantilevers 1e-7, 6e-7). Times per increment on a
 MIG slice of an A100 (1g.10gb), bonded plates of J2 hexahedra with a
 cohesive interface, reproducible sums on: 18,000 elements 22.7 ms (torch),
 1.65 ms (compiled), 1.20 ms (compiled, device-time mode); 50,000 elements

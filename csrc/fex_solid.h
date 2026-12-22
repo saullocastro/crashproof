@@ -690,11 +690,11 @@ FEX_HD inline void hyper_update(const SolidMat& M, const double* d, const double
         dse += ds[i] * de[i] * w;
     }
     double ne = sqrt(ee);
-    bool okK = fabs(ev) > 1e-3 * ne && fabs(ev) > 1e-14;
     bool okG = ne > 1e-14;
-    double Kh = dsm / (okK ? ev : 1.);
     double Gh = 0.5 * dse / (okG ? ee : 1.);
-    sv1[0] = okK ? (Kh < 0. ? 0. : Kh) : sv[0];
+    // bulk: tangent J dp/dJ of the volumetric term (not the secant dsm / ev, which follows
+    // round-off for nearly incompressible rubber), as bulk_tangent in hyperelastic.py
+    sv1[0] = J * (2. / X.d1);
     sv1[1] = okG ? (Gh < 0. ? 0. : Gh) : sv[1];
     dener = 0.;
 }

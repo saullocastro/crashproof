@@ -31,10 +31,16 @@ element), :class:`~crashproof.explicit.tetpenta.Tet4`,
 (at each point; with the mean dilatation the `\bar{\boldsymbol F}` of de Souza Neto et al.).
 
 Time step: ``wave_modulus`` is `K_0 + \tfrac43\mu_0` with the initial (instantaneous)
-moduli; the hyperelastic materials also track the effective hypoelastic moduli of each
-increment (state variables 0 and 1) and give ``wave_modulus_points(sv)`` `= \max(K_0 +
-\tfrac43\mu_0, \hat K + \tfrac43\hat\mu)`, used by the elements for the time step on the
-current state.
+moduli; the hyperelastic materials also keep, per point, the bulk tangent `K_t(J) = J\,
+dp/dJ` of the volumetric term (`p` the Cauchy pressure, closed form, state variable 0) and
+the effective shear modulus of the increment `\hat\mu` (state variable 1) and give
+``wave_modulus_points(sv)`` `= \max(K_0 + \tfrac43\mu_0, K_t + \tfrac43\hat\mu)`, used by
+the elements for the time step on the current state. The bulk part was before the secant
+`\hat K = \Delta\sigma_m / \Delta\varepsilon_v` of the increment; for nearly incompressible
+rubber `\Delta\varepsilon_v` is small and carries the difference between the rate-based
+strain increment and the change of `\ln J`, so `\hat K` jumped to several `K_0` from one
+increment to the next and the time step followed round-off (two runs whose coordinates
+differ by 1e-15 differed by 0.45 in the time step); `K_t(J)` is a smooth function of `J`.
 
 Units are those of the model (e.g. MPa, tonne/mm^3).
 """
@@ -114,6 +120,16 @@ class _Hyperelastic(object):
                 out = out + (2. * i / D) * (J - 1.) ** (2 * i - 1)
         return J * out
 
+    def bulk_tangent(self, J):
+        r"""Bulk tangent `K_t = J\,dp/dJ` (n,) of the volumetric term, `p = \sum_i (2i/D_i)
+        (J - 1)^{2i-1}` the Cauchy pressure (tension positive): `K_t = J \sum_i 2i(2i-1)/D_i
+        \,(J - 1)^{2i-2}`, `K_0 = 2/D_1` at `J = 1`"""
+        out = torch.zeros_like(J)
+        for i, D in enumerate(self.D, 1):
+            if D > 0.:
+                out = out + (2. * i * (2 * i - 1) / D) * (J - 1.) ** (2 * i - 2)
+        return J * out
+
     def _vol_energy(self, J):
         out = torch.zeros_like(J)
         for i, D in enumerate(self.D, 1):
@@ -133,13 +149,14 @@ class _Hyperelastic(object):
         return _stress_voigt(tau / J[:, None, None])
 
     @staticmethod
-    def _track(deps, sig_old, sig_new, sv):
-        r"""Effective hypoelastic moduli of the increment (time step), see the module docstring
+    def _track(deps, sig_old, sig_new, sv, Kt=None):
+        r"""Moduli of the time step, see the module docstring
 
-        `\hat K = \Delta\sigma_m / \Delta\varepsilon_v` when `|\Delta\varepsilon_v| > 10^{-3}
-        |\Delta\boldsymbol e|` and `> 10^{-14}`, `2\hat\mu = \Delta\boldsymbol s :
-        \Delta\boldsymbol e / \Delta\boldsymbol e : \Delta\boldsymbol e` when `|\Delta
-        \boldsymbol e| > 10^{-14}`; otherwise the previous values are kept."""
+        `2\hat\mu = \Delta\boldsymbol s : \Delta\boldsymbol e / \Delta\boldsymbol e :
+        \Delta\boldsymbol e` when `|\Delta\boldsymbol e| > 10^{-14}` (else the previous value);
+        bulk: the tangent ``Kt`` of the volumetric term (:meth:`bulk_tangent`) when given, else
+        the secant `\hat K = \Delta\sigma_m / \Delta\varepsilon_v` when `|\Delta\varepsilon_v|
+        > 10^{-3} |\Delta\boldsymbol e|` and `> 10^{-14}` (else the previous value)."""
         w = torch.tensor([1., 1., 1., 2., 2., 2.], dtype=deps.dtype, device=deps.device)
         ev = deps[:, :3].sum(1)
         de = torch.cat((deps[:, :3] - ev[:, None] / 3., 0.5 * deps[:, 3:]), 1)
@@ -153,7 +170,7 @@ class _Hyperelastic(object):
         Kh = dsm / torch.where(okK, ev, torch.ones_like(ev))
         Gh = 0.5 * (ds * de * w).sum(1) / torch.where(okG, ee, torch.ones_like(ee))
         out = sv.clone()
-        out[:, 0] = torch.where(okK, torch.clamp(Kh, min=0.), sv[:, 0])
+        out[:, 0] = torch.where(okK, torch.clamp(Kh, min=0.), sv[:, 0]) if Kt is None else Kt
         out[:, 1] = torch.where(okG, torch.clamp(Gh, min=0.), sv[:, 1])
         return out
 
@@ -185,8 +202,9 @@ class _Hyperelastic(object):
         if F is None:
             raise ValueError('%s needs the deformation gradient: use it in Hex8R, Tet4, Tet10M '
                              'or Penta6' % type(self).__name__)
-        sig = self.cauchy(F)
-        return sig, self._track(deps, sig_old, sig, sv), torch.zeros_like(deps[:, 0])
+        tau, J = self.kirchhoff(F)
+        sig = _stress_voigt(tau / J[:, None, None])
+        return sig, self._track(deps, sig_old, sig, sv, self.bulk_tangent(J)), torch.zeros_like(deps[:, 0])
 
     def energy(self, F):
         r"""Strain energy density per reference volume `W(\boldsymbol F)` (n,)"""
@@ -402,6 +420,12 @@ class OgdenHyperelastic(_Hyperelastic):
             return self.K * (J - 1.)
         return _Hyperelastic._vol(self, J)
 
+    def bulk_tangent(self, J):
+        r"""`K_t = J\,dp/dJ`; ``'log'``: `p = K (J - 1)/J`, `K_t = K/J`"""
+        if self.volumetric == 'log':
+            return self.K / J
+        return _Hyperelastic.bulk_tangent(self, J)
+
     def _vol_energy(self, J):
         if self.volumetric == 'log':
             return self.K * (J - 1. - torch.log(J))
@@ -477,6 +501,10 @@ class ArrudaBoyceHyperelastic(_Hyperelastic):
 
     def _vol(self, J):
         return (J * J - 1.) / self.Dab
+
+    def bulk_tangent(self, J):
+        r"""`K_t = J\,dp/dJ` with `p = (J - 1/J)/D`: `K_t = (J + 1/J)/D`"""
+        return (J + 1. / J) / self.Dab
 
     def _vol_energy(self, J):
         return (0.5 * (J * J - 1.) - torch.log(J)) / self.Dab
@@ -671,7 +699,11 @@ class Viscoelastic(object):
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
     def wave_modulus_points(self, sv):
-        r"""Time-step modulus at the points, as the hyperelastic base"""
+        r"""Time-step modulus at the points: as the hyperelastic base; on a linear elastic base
+        the instantaneous ``wave_modulus`` (its state variables 0 and 1 are stresses, not
+        moduli)"""
+        if not self.uses_F:
+            return torch.full_like(sv[:, 0], self.wave_modulus)
         return torch.clamp(sv[:, 0] + 4. * sv[:, 1] / 3., min=self.wave_modulus)
 
     def relaxation(self, t):
@@ -749,7 +781,7 @@ class Viscoelastic(object):
         sv1[:, 2:11] = B.reshape(-1, 9)
         sv1[:, 11] = p0
         sv1[:, -3], sv1[:, -2], sv1[:, -1] = rate, psi, J
-        sv1[:, :2] = _Hyperelastic._track(deps, sig_old, sig, sv)[:, :2]
+        sv1[:, :2] = _Hyperelastic._track(deps, sig_old, sig, sv, self.base.bulk_tangent(J))[:, :2]
         return sig, sv1, dener
 
     def _update_linear(self, deps, sig_old, sv, dt):
@@ -861,7 +893,11 @@ class Mullins(object):
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
     def wave_modulus_points(self, sv):
-        r"""Time-step modulus at the points, as the hyperelastic base"""
+        r"""Time-step modulus at the points: as the hyperelastic base; on a linear elastic base
+        the instantaneous ``wave_modulus`` (its state variables 0 and 1 are stresses, not
+        moduli)"""
+        if not self.uses_F:
+            return torch.full_like(sv[:, 0], self.wave_modulus)
         return torch.clamp(sv[:, 0] + 4. * sv[:, 1] / 3., min=self.wave_modulus)
 
     def eta(self, Ut, Um):
@@ -895,7 +931,7 @@ class Mullins(object):
         sig = _stress_voigt(tau / J[:, None, None])
         phi = (1. - eta) * Um - den / (self.r * math.sqrt(math.pi)) * (-torch.expm1(-y * y))
         sv1 = sv.clone()
-        sv1[:, :2] = _Hyperelastic._track(deps, sig_old, sig, sv)[:, :2]
+        sv1[:, :2] = _Hyperelastic._track(deps, sig_old, sig, sv, bm.bulk_tangent(J))[:, :2]
         sv1[:, 2], sv1[:, 3] = Um, phi
         return sig, sv1, (phi - sv[:, 3]) / J
 
