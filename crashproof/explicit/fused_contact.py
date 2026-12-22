@@ -71,6 +71,7 @@ import torch
 from torch.utils.cpp_extension import load
 
 from .contact import Type25
+from .rigid import contact_masses
 
 __all__ = ['FusedType25', 'fuse_contacts', 'supported']
 
@@ -460,7 +461,7 @@ class FusedType25(Type25):
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
         self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
         self._kz.forces(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
-                        solver.mass.contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), float(solver.dt))
+                        contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), float(solver.dt))
         return f
 
     def _reduce(self, dt):
@@ -594,7 +595,7 @@ class FusedType25(Type25):
         self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
         dtv = torch.stack([dt, self._alpha_t(dt), solver.__dict__['_dt']])
         self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
-                            solver.mass.contiguous(), f, self.stifn, dtv)
+                            contact_masses(solver).contiguous(), f, self.stifn, dtv)
         self._reduce(dt)
         self._assemble_fused(solver, f)
         self.impulse_n = self.impulse_n + dt * self.fn_sum

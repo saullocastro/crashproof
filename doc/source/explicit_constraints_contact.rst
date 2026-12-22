@@ -152,6 +152,20 @@ cylinder or sphere. The penalty stiffness of a node may shorten the
 increment through the contact time step; the stiffness scale factor of the
 card is the first thing to check when it does.
 
+The contact time step of a pair, `2/\omega` with `\omega^2 = k (1/m_s +
+1/m_m)`, and the contact damping take the masses of the two sides from
+:func:`~crashproof.explicit.rigid.contact_masses`: the nodal masses, except
+at the massless nodes of a rigid body (all its mass on the master: the Abaqus
+``*RIGID BODY`` with a ``*MASS`` on the reference node, an OpenRadioss
+``/RBODY`` with massless secondary nodes or the mass on the card), which
+would give a zero step. Such a node gets a share of the body,
+`\min(M/n, (1/M + d^2/J_{min})^{-1})` (`n` nodes of the body, `d` the
+distance of the node from its centre; the rotational term only while the
+rotations are free), after the rule of the OpenRadioss nodal time step for
+rigid bodies (the stiffness reported to the main node, checked with the mass
+of the body). Rigid-body nodes that carry mass keep it, so those models are
+unchanged; the compiled TYPE25 takes the same masses.
+
 
 Cohesive (tiebreak) contact between stacked shells
 --------------------------------------------------

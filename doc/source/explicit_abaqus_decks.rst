@@ -132,10 +132,11 @@ Supported keywords
       - :class:`~crashproof.explicit.rigid.RigidBody` (inertia as computed,
         reference node moved to the centre of mass), deformable elements of
         the body lumped to its nodes; point masses. A point mass on the
-        reference node of a body whose nodes carry no mass is spread equally
-        over those nodes (approximated), because the contact time step of a
-        pair uses the nodal masses: the total mass and the rotary inertia
-        about the centroid are kept
+        reference node stays there (the contact gives the massless nodes of
+        the body a share of its mass,
+        :func:`~crashproof.explicit.rigid.contact_masses`); without
+        ``*ROTARY INERTIA`` such a body gets the inertia of its mass spread
+        over its nodes (approximated; it matters only for free rotations)
     * - ``*DENSITY``, ``*ELASTIC`` (``ISOTROPIC``, ``LAMINA``,
         ``ENGINEERING CONSTANTS`` on shells, ``TRACTION``)
       - plane-stress, solid, orthotropic ply and cohesive materials

@@ -710,9 +710,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     ``SMOOTH STEP`` (:class:`SmoothStepAmplitude`). ``*RIGID BODY, REF NODE, ELSET, PIN NSET,
     TIE NSET`` -> :class:`~crashproof.explicit.rigid.RigidBody` (inertia as computed, the
     reference node moved to the centre of mass, element masses lumped to the nodes; a point
-    mass on the reference node of a body with massless nodes is spread over the nodes, keeping
-    the total mass and the rotary inertia about their centroid, because the contact time step
-    of a pair uses the nodal masses and would otherwise be zero);
+    mass on the reference node stays there: the contact interfaces give the massless nodes of a
+    rigid body a share of its mass, :func:`~crashproof.explicit.rigid.contact_masses`);
     ``*COUPLING`` + ``*KINEMATIC`` -> :class:`~crashproof.explicit.rbe.RBE2`, + ``*DISTRIBUTING``
     -> :class:`~crashproof.explicit.rbe.RBE3` (equal weights); ``*TIE`` ->
     :class:`~crashproof.explicit.tied.TiedType2`; ``*MPC`` ``BEAM``, ``TIE`` ->
@@ -1462,27 +1461,17 @@ def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
     # Abaqus order I11, I22, I33, I12, I13, I23 -> crashproof (Jxx, Jyy, Jzz, Jxy, Jyz, Jxz)
     J = (J[0], J[1], J[2], J[3], J[5], J[4])
     sl = np.array(sorted(slaves), np.int64)
-    massless = sl[added[sl] == 0.] if len(sl) else sl
-    if len(massless) and added[ref] > 0.:
-        # contact with the body's surface needs masses at its nodes (the contact time step of
-        # a pair uses the nodal masses): spread the point mass of the reference node over the
-        # nodes, the total mass unchanged, the inertia about the centre of mass kept
-        m_rp = added[ref]
-        added[ref] = 0.
-        added[sl] += m_rp / len(sl)
+    if len(sl) and not any(J) and added[ref] > 0. and not (added[sl] > 0.).any():
+        # all the mass on the reference node and no *ROTARY INERTIA: Abaqus needs the inertia
+        # only for free rotations; crashproof needs a regular one: that of the point mass spread
+        # equally over the nodes, about their centroid
         r = X[sl] - X[sl].mean(0)
-        mi = m_rp / len(sl)
-        Ispread = mi * ((r * r).sum() * np.eye(3) - r.T @ r)
-        Jt = np.array([[J[0], J[3], J[5]], [J[3], J[1], J[4]], [J[5], J[4], J[2]]])
-        Jn = Jt - Ispread
-        if np.linalg.eigvalsh(Jn).min() > 0.:
-            J = (Jn[0, 0], Jn[1, 1], Jn[2, 2], Jn[0, 1], Jn[1, 2], Jn[0, 2])
-            jnote = 'rotary inertia kept'
-        else:
-            jnote = 'rotary inertia increased by that of the spread masses'
-        rep.approx(kw, 'the point mass %g of the reference node spread over the %d nodes of the '
-                   'body (contact time step); %s; the centre of mass moves to the centroid of '
-                   'the nodes (exact while the body does not rotate)' % (m_rp, len(sl), jnote))
+        Js = added[ref] / len(sl) * ((r * r).sum() * np.eye(3) - r.T @ r)
+        if np.linalg.eigvalsh(Js).min() <= 0.:
+            Js = Js + 1e-3 * max(np.trace(Js), 1e-30) * np.eye(3)
+        J = (Js[0, 0], Js[1, 1], Js[2, 2], Js[0, 1], Js[1, 2], Js[0, 2])
+        rep.approx(kw, 'no rotary inertia on the reference node: the inertia of its mass spread '
+                   'over the nodes of the body used (it matters only if the rotations are free)')
     rb = RigidBody(ref, sorted(slaves), mass=0., J=J, ispher=3, icog=1,
                    name='rigid body %s' % kw.p('REF NODE'))
     if (kw.pname('POSITION') or '') == 'CENTER OF MASS':

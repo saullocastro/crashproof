@@ -26,6 +26,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .rigid import contact_masses
 
 _TINY = 1e-30
 
@@ -925,7 +926,10 @@ class _Interface:
         return vs - vm
 
     def _masses(self, solver, g):
-        m = solver.mass
+        r"""Masses of the secondary and main points of the pairs (``ws``/``wm`` weighted sums of
+        the contact masses of :func:`crashproof.explicit.rigid.contact_masses`: the nodal
+        masses, with a share of the body's mass at massless rigid-body nodes)"""
+        m = contact_masses(solver)
         ms = (g['ws'] * m[g['sec_nodes']]).sum(1)
         mm = (g['wm'] * m[g['main_nodes']]).sum(1)
         return ms, mm

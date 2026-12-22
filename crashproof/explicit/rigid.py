@@ -57,6 +57,82 @@ def expso3(th):
     return torch.eye(3, dtype=th.dtype, device=th.device) + c1 * K + c2 * (K @ K)
 
 
+def contact_masses(solver):
+    r"""Nodal masses for the contact interfaces: the nodal masses, with a share of the body's mass
+    at the massless nodes of rigid bodies
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        After the set-up of its rigid bodies (reads ``mass``, ``rigid_owner``, ``model.rigid``,
+        ``presc``, ``X0``, ``u``).
+
+    Returns
+    -------
+    (nn,) tensor
+        ``solver.mass`` where it is positive or the node belongs to no
+        :class:`RigidBody`; at a massless node `i` of a body of mass `M`, principal inertias
+        `J` and `n` nodes (master and slaves)
+
+        .. math::
+            m_i = \min\Bigl(\frac{M}{n},\ \Bigl(\frac1M + \frac{d_i^2}{J_{min}}\Bigr)^{-1}\Bigr)
+
+        with `d_i` the distance of the node from the centre of the body at the first call; the
+        rotational term is dropped when the three rotations of the master are prescribed.
+
+    Notes
+    -----
+    The contact interfaces (:mod:`crashproof.explicit.contact`) take the masses of the two sides
+    of a pair for the contact time step `2/\omega`, `\omega^2 = k (1/m_s + 1/m_m)`, and for
+    the contact damping. A rigid body whose whole mass sits on its master (the usual Abaqus
+    ``*RIGID BODY`` with a ``*MASS`` on the reference node, an OpenRadioss ``/RBODY`` with
+    massless secondary nodes) has massless contact nodes, which gave `\Delta t = 0`. A force on
+    a node of a rigid body acts on the whole body; following the rigid-body rule of the
+    OpenRadioss nodal time step (the stiffness of the secondary nodes is reported to the main
+    node, which is checked with the mass of the body; Radioss FAQ, *Time step*, used by
+    :mod:`crashproof.explicit.nodal_dt`) the share `M/n` stands for the body when all its
+    nodes are in contact with similar stiffness (`\omega^2 = \sum_i k_i / M`), and the
+    effective mass `(1/M + d^2/J_{min})^{-1}`, a lower bound of the mass a single force at
+    the distance `d` from the centre meets (the bound of
+    :mod:`crashproof.explicit.joints` for the joint time step), covers a body whose
+    inertia is small. Nodes of rigid bodies that carry mass keep it, so models whose rigid
+    nodes have masses are unchanged. The values are computed once, at the first call (cached
+    on the solver); the nodal masses themselves are read at every call.
+    """
+    cache = getattr(solver, '_contact_mass_rigid', None)
+    if cache is None:
+        owner = getattr(solver, 'rigid_owner', None)
+        idx, val = [], []
+        if owner is not None:
+            x = solver.X0 + solver.u
+            for b in solver.model.rigid:
+                if not isinstance(b, RigidBody) or not hasattr(b, 'M'):
+                    continue
+                nd = b.nodes
+                m0 = solver.mass[nd]
+                sel = nd[m0 <= 0.]
+                if len(sel) == 0:
+                    continue
+                share = b.M / len(nd)
+                mi = torch.full((len(sel),), share, dtype=solver.dtype, device=solver.dev)
+                if not bool(solver.presc[b.master, 3:].all()):
+                    d2 = ((x[sel] - x[b.master]) ** 2).sum(1)
+                    meff = 1. / (1. / b.M + d2 / float(b.Jp.min()))
+                    mi = torch.minimum(mi, meff)
+                idx.append(sel)
+                val.append(mi)
+        if idx:
+            cache = (torch.cat(idx), torch.cat(val))
+        else:
+            cache = ()
+        solver._contact_mass_rigid = cache
+    if not cache:
+        return solver.mass
+    m = solver.mass.clone()
+    m[cache[0]] = cache[1]
+    return m
+
+
 def _parallel(d, m):
     r"""Inertia tensor of a point mass ``m`` at offset ``d`` (rows of ``d``: offsets)"""
     d = d.reshape(-1, 3)

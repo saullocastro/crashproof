@@ -440,12 +440,12 @@ def test_rigid_body_coupling_general_contact_output(tmp_path):
     inp = m.abaqus.input
     assert rb.master == inp.node_index[('', 1)]
     assert sorted(rb.slaves.tolist()) == sorted(inp.node_index[('I1', k)] for k in (1, 2, 3, 4))
-    # the point mass of the reference node goes to the four massless nodes of the body (the
-    # contact time step needs nodal masses); the rotary inertia about the centroid is kept
-    assert m.added_mass[rb.master] == 0.
-    assert np.allclose(m.added_mass[rb.slaves], 0.0005, rtol=1e-12)
-    assert np.allclose(rb.J_card, (1. - 5e-4, 2. - 5e-4, 3. - 1e-3, 0., 0., 0.), rtol=1e-12)
-    assert any('spread over the 4 nodes' in r.get('message', '') for r in m.abaqus.report)
+    # the point mass stays on the reference node (the contact gives the massless nodes of the
+    # body a share of its mass, rigid.contact_masses), the rotary inertia as given
+    assert m.added_mass[rb.master] == 0.002
+    assert np.all(m.added_mass[rb.slaves] == 0.)
+    assert np.allclose(rb.J_card, (1., 2., 3., 0., 0., 0.), rtol=1e-12)
+    assert not any('spread' in r.get('message', '') for r in m.abaqus.report)
     rbe = [r for r in m.rigid if isinstance(r, RBE2)][0]
     assert rbe.ind == inp.node_index[('', 2)] and len(rbe.dep) == 2
     assert list(rbe.jt) == [True, True, True] and not any(rbe.jr)
