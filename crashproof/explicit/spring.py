@@ -295,20 +295,20 @@ class _Massless:
     r"""Time step of a massless block from the masses of its nodes (mixin, see
     :func:`massless_dt`)"""
 
-    def _node_masses(self):
-        r"""Nodal masses of the other blocks and the added masses (no scaling), before the
-        solver has its masses"""
+    def _node_masses(self, rotary=False):
+        r"""Nodal masses (``rotary``: rotary inertias) of the other blocks and the added masses
+        (no scaling), before the solver has its masses"""
         s = self._solver
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         for b in s.model.blocks:
             if b is self or not hasattr(b, 'masses') or getattr(b, 'massless', False):
                 continue
             try:
-                mb, _ = b.masses(torch.ones(getattr(b, 'ne', 1), dtype=self.dtype, device=self.dev))
+                mb = b.masses(torch.ones(getattr(b, 'ne', 1), dtype=self.dtype, device=self.dev))
             except Exception:
                 continue
-            m = m + mb
-        if s.model.added_mass is not None:
+            m = m + mb[1 if rotary else 0]
+        if s.model.added_mass is not None and not rotary:
             m = m + torch.as_tensor(np.asarray(s.model.added_mass), dtype=self.dtype, device=self.dev)
         return m
 
@@ -515,7 +515,7 @@ def _frame_y(ex, y_old, theta):
     return _unit(y * torch.cos(theta)[:, None] + z * torch.sin(theta)[:, None])
 
 
-class Spring13:
+class Spring13(_Massless):
     r"""Block of beam-type springs (OpenRadioss ``/SPRING`` with ``/PROP/SPR_BEAM``, ``TYPE13``)
 
     Parameters
@@ -525,7 +525,9 @@ class Spring13:
         defines the local y axis with node 1.
     mass, inertia : float
         Mass and rotary inertia of each spring, lumped half at each node (the nodes need rotations,
-        ``model.rot[i] = True``).
+        ``model.rot[i] = True``). Both 0: a massless spring whose time step comes from the masses
+        and rotary inertias of its nodes (see the Notes); only one of them 0: it is replaced by
+        1e-20 (a very small time step).
     laws : sequence of 6 SpringLaw
         Laws of the tension (x), the two shears (y, z), the torsion (rx) and the two bendings
         (ry, rz), in the element frame.
@@ -579,6 +581,16 @@ class Spring13:
     `k_r = \max_{rx,ry,rz} A K_u + L^2 \max_{y,z} A K_u`, `c_r = \max_{rx,ry,rz} C +
     L^2 \max_{y,z} C` (current length: :meth:`stable_dt_current`).
 
+    **Massless spring** (``mass = inertia = 0``; OpenRadioss requires positive values): the
+    bound of :func:`massless_dt` for the translations, with the nodal masses and `k_t, c_t`
+    (summed at each node with the other massless springs, as for :class:`Spring4`), and the same
+    bound for the rotations with the nodal rotary inertias of the other blocks and `k_r, c_r`
+    (summed over the massless ``Spring13`` at the node); the smaller one. With `q = 4/m` and
+    `4/I` (the spring's own mass and inertia lumped half at each end) these are the two steps
+    above. A node without mass (rotary inertia) counts as ground for that bound, as in
+    :func:`massless_dt`; the rotations of such a node must be held by other elements or
+    prescribed, otherwise they have no inertia at all.
+
     Failure: uniaxial (``Ifail = 0``, ``Ifail2 = 0``), when any deformation leaves its
     `[\Delta_{min}, \Delta_{max}]`. Not implemented: ``Ifail = 1``, ``Ifail2 > 0``, sensors, the
     rate-dependent failure card and the coupled flags ``H = 3``.
@@ -600,7 +612,13 @@ class Spring13:
             conn = np.concatenate([conn, -np.ones((len(conn), 1), np.int64)], 1)
         self.conn = conn
         self.ne = len(conn)
-        self.mass, self.inertia = max(float(mass), 1e-20), max(float(inertia), 1e-20)
+        if float(mass) < 0 or float(inertia) < 0:
+            raise ValueError('a spring needs a non-negative mass and inertia')
+        self.massless = float(mass) == 0. and float(inertia) == 0.
+        if self.massless:
+            self.mass, self.inertia = 0., 0.
+        else:
+            self.mass, self.inertia = max(float(mass), 1e-20), max(float(inertia), 1e-20)
         if len(laws) != 6:
             raise ValueError('Spring13 needs six laws')
         self.laws = list(laws)
@@ -641,6 +659,52 @@ class Spring13:
         self.eint = torch.zeros(self.ne, dtype=dt, device=dev)
         self.ehg = torch.zeros_like(self.eint)
         self.active = torch.ones(self.ne, dtype=torch.bool, device=dev)
+        self.__dict__.pop('stable_dt_current', None)
+        if self.massless:
+            self._solver = solver
+            self._dtconn = self.c
+            self._set_massless_k(self.L0)
+            self.stable_dt_current = self._stable_dt_current_massless13
+
+    def _set_massless_k(self, L):
+        r"""Translational and rotational stiffness and damping of the time step of each spring
+        (``_kdt, _cdt``: summed with the other massless springs by :meth:`_sums`; ``_krdt,
+        _crdt``: rotations, length ``L``)"""
+        kd = [l.kdt for l in self._laws]
+        cd = [l.p.C for l in self._laws]
+        xl0 = self.xl0
+        self._kdt, self._cdt = max(kd[:3]) / xl0, max(cd[:3]) / xl0
+        self._krdt = (max(kd[3:]) + max(kd[1:3]) * L * L) / xl0
+        self._crdt = (max(cd[3:]) + max(cd[1:3]) * L * L) / xl0
+
+    def _rot_sums(self):
+        r"""Rotational stiffness and damping of each spring for its time step: the largest, over
+        its two nodes, of the sums over the massless ``Spring13`` of the model at the node"""
+        nn = self.nn
+        ks = torch.zeros(nn + 1, dtype=self.dtype, device=self.dev)
+        cs = torch.zeros_like(ks)
+        for b in self._solver.model.blocks:
+            if not (isinstance(b, Spring13) and b.massless and hasattr(b, '_krdt')):
+                continue
+            cn = torch.where(b._dtconn >= 0, b._dtconn, torch.full_like(b._dtconn, nn))
+            on = b.active.to(self.dtype)
+            for j in range(2):
+                index_add(ks, cn[:, j], on * torch.as_tensor(b._krdt, dtype=self.dtype, device=self.dev).expand(b.ne))
+                index_add(cs, cn[:, j], on * torch.as_tensor(b._crdt, dtype=self.dtype, device=self.dev).expand(b.ne))
+        ks[nn], cs[nn] = 0., 0.
+        cn = torch.where(self._dtconn >= 0, self._dtconn, torch.full_like(self._dtconn, nn))
+        return ks[cn].max(1).values, cs[cn].max(1).values
+
+    def _massless13_dt(self, m, Ir, lam):
+        dtt = self._massless_dt(m, lam)
+        kr, cr = self._rot_sums()
+        dtr = massless_dt(Ir, self._dtconn, kr, cr, lam)
+        return torch.where(self.active, torch.minimum(dtt, dtr), torch.full_like(dtt, math.inf))
+
+    def _stable_dt_current_massless13(self, solver):
+        x = solver.X0 + solver.u
+        self._set_massless_k((x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1))
+        return self._massless13_dt(solver.mass, solver.Ir, self._lam_nodes(solver))
 
     def masses(self, scale):
         r"""Half of the mass and of the inertia of each spring at each of its two nodes"""
@@ -665,6 +729,8 @@ class Spring13:
 
     def stable_dt(self):
         r"""Element time steps on the initial length (see the Notes)"""
+        if self.massless:
+            return self._massless13_dt(self._node_masses(), self._node_masses(rotary=True), None)
         return self._dt(self.L0)
 
     def stable_dt_current(self, s):

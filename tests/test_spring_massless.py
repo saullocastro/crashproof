@@ -147,3 +147,60 @@ def test_radioss_type4_without_mass(tmp_path):
         deck = read_starter(str(fn))
     blocks, rot = springs_from_deck(deck)
     assert isinstance(blocks[0], Spring4) and blocks[0].mass == 0. and blocks[0].massless
+
+
+def _torsion(laws13, m1=1e-3, I1=1e-4, w0=50., T=2e-2, dtf=0.9):
+    r"""Massless Spring13 between a clamped node 0 and node 1; node 1 gets the mass ``m1`` and
+    the rotary inertia ``I1`` from a stiffness-free massive Spring13 between node 1 and a clamped
+    node 2 (half of its mass and inertia at each end)"""
+    from crashproof.explicit.spring import Spring13
+    X = np.array([[0., 0., 0.], [10., 0., 0.], [20., 0., 0.]])
+    zero = [SpringLaw(K=0.) for _ in range(6)]
+    carrier = Spring13([[1, 2]], 2 * m1, 2 * I1, zero)
+    blk = Spring13([[0, 1]], 0., 0., laws13)
+    w = np.zeros((3, 3))
+    w[1, 0] = w0
+    model = CrashModel(X0=X, blocks=[blk, carrier], rot=np.ones(3, bool), w0=w, T=T, dt_factor=dtf,
+                       prescribed=[Prescribed([0, 2], (0, 1, 2, 3, 4, 5))])
+    s = CrashSolver(model)
+    ts, th = [0.], [0.]
+    while s.t < T * (1 - 1e-12):
+        s.step()
+        ts.append(s.t)
+        th.append(float(s.th[1, 0]))
+    return s, blk, np.array(ts), np.array(th)
+
+
+def test_massless_spring13_torsion():
+    r"""Massless TYPE13 spring (mass = inertia = 0): time step from the rotary inertia of its
+    node, 2 / sqrt(k_r / I) (before: mass and inertia clamped to 1e-20, a step of ~1e-12), and
+    the torsional oscillator solution"""
+    kx, kr, I1, m1, w0 = 1e3, 2e3, 1e-4, 1e-3, 50.
+    laws = [SpringLaw(K=kx), SpringLaw(K=0.), SpringLaw(K=0.), SpringLaw(K=kr), SpringLaw(K=0.5 * kr),
+            SpringLaw(K=0.5 * kr)]
+    s, blk, t, th = _torsion(laws, m1, I1, w0, T=0.2)
+    assert blk.massless and blk.mass == 0. and blk.inertia == 0.
+    wr, wt = math.sqrt(kr / I1), math.sqrt(kx / m1)
+    assert wr > wt
+    assert s.dt == pytest.approx(0.9 * 2. / wr, rel=1e-12)
+    n = len(th)
+    assert np.abs(th).max() < 2.35 * w0 / wr
+    assert np.abs(th[3 * n // 4:]).max() < 1.02 * np.abs(th[:n // 4]).max()    # not growing
+    s, blk, t, th = _torsion(laws, m1, I1, w0, T=3e-3, dtf=0.05)
+    assert np.abs(th - w0 / wr * np.sin(wr * t)).max() / (w0 / wr) < 1e-2     # phase error of dt
+
+
+def test_massless_spring13_translation_bound_and_errors():
+    from crashproof.explicit.spring import Spring13
+    kx, ky, m1, I1 = 4e3, 1e3, 1e-3, 1.
+    laws = [SpringLaw(K=kx), SpringLaw(K=ky), SpringLaw(K=ky), SpringLaw(K=1.), SpringLaw(K=1.),
+            SpringLaw(K=1.)]
+    s, blk, t, th = _torsion(laws, m1, I1, 0., T=1e-4)
+    # translations govern: k_t = max(kx, ky, kz); rotations: k_r = 1 + L^2 ky with I = 1
+    dtt = 2. / math.sqrt(kx / m1)
+    dtr = 2. / math.sqrt((1. + 100. * ky) / I1)
+    assert float(blk.stable_dt()[0]) == pytest.approx(min(dtt, dtr), rel=1e-12)
+    with pytest.raises(ValueError):
+        Spring13([[0, 1]], -1., 0., laws)
+    b = Spring13([[0, 1]], 0., 1e-3, laws)                     # only one zero: clamped as before
+    assert not b.massless and b.mass == 1e-20

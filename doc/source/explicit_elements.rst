@@ -385,11 +385,13 @@ Beams, springs and joints
   :class:`~crashproof.explicit.spring.SpringLaw`: linear, or a curve with the
   OpenRadioss hardening flags, rate factors and failure. For connectors,
   bolts and lumped devices. With zero mass a ``Spring4`` is massless (Abaqus
-  ``SPRINGA``/``DASHPOTA``, OpenRadioss ``/PROP/SPRING`` with mass 0;
-  ``Spring13`` still needs a mass); its time step is that of the relative
-  coordinate of the nodes it connects,
+  ``SPRINGA``/``DASHPOTA``, OpenRadioss ``/PROP/SPRING`` with mass 0), and
+  so is a ``Spring13`` with zero mass and zero inertia; the time step is
+  that of the relative coordinate of the nodes it connects,
   :func:`~crashproof.explicit.spring.massless_dt` (as for the massless
-  fasteners).
+  fasteners), for ``Spring13`` the smaller of the translational bound (nodal
+  masses) and the rotational one (nodal rotary inertias, rotational
+  stiffness plus `L^2` times the shear stiffness).
 * :class:`~crashproof.explicit.joints.KJoint2` (``/PROP/KJOINT2``): penalty
   joints between two nodes, usually of two rigid bodies: spherical,
   revolute, cylindrical, planar, translational, Oldham, fixed and free

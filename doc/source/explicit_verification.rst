@@ -375,9 +375,12 @@ Solid, cohesive and line elements
       - massless springs and dashpots (``mass=0``; ``*SPRING``/``*DASHPOT`` SPRINGA and
         DASHPOTA read from an Abaqus deck): linear, nonlinear and damped oscillators
         against Abaqus/Explicit 2023 (``verif/crash/springs``); time-step bound against
-        the exact limit of an oscillator and a dashpot (``tests/test_spring_massless.py``)
+        the exact limit of an oscillator and a dashpot (``tests/test_spring_massless.py``);
+        massless ``Spring13`` (mass and inertia 0): torsional oscillator, translational
+        and rotational bounds
       - displacements 1e-7 to 9e-7, ALLKE 6e-7, ALLIE + ALLVD 6e-7; velocities
-        (half-step) 2e-4 to 6e-3; bound exact to 1e-12
+        (half-step) 2e-4 to 6e-3; bound exact to 1e-12; torsion amplitude within the
+        central-difference bound, phase 1e-2 at 0.05 of the step
 
 
 Materials
