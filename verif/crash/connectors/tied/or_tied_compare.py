@@ -22,9 +22,15 @@ of /TH/NODE are time integrals, sum of reaction x increment), internal,
 kinetic (incl. rotation) and hourglass energies, external work, the /TH/INTER impulses (time
 integral of the normal and tangential secondary forces).
 
+- ``lap_ds``: ``lap`` with an explicit search distance ``dsearch`` = 1.5 mm.
+
+With ``--reader`` the crashproof model is built from the OpenRadioss deck by
+:func:`~crashproof.explicit.from_radioss.model_from_radioss` (its ``/INTER/TYPE2`` reader)
+instead of by hand; summary in ``summary_reader.csv``.
+
 Usage::
 
-    ~/bin/pyfex verif/crash/connectors/tied/or_tied_compare.py [case ...]
+    ~/bin/pyfex verif/crash/connectors/tied/or_tied_compare.py [--reader] [case ...]
 
 Writes ``runs/<case>/`` (decks and the OpenRadioss CSV) and ``summary.csv`` (largest difference
 relative to the largest OpenRadioss magnitude, per history and case).
@@ -70,7 +76,7 @@ def grid(x0, x1, nx, y0, y1, ny, z, off):
 
 def build(case):
     r"""Geometry, groups and loading of a case (dict)"""
-    if case in ('lap', 'lap_sf4'):
+    if case in ('lap', 'lap_sf4', 'lap_ds'):
         X1, c1 = grid(0, 20, 4, 0, 10, 2, 0., 0)
         X2, c2 = grid(15, 35, 5, 0, 10, 3, 1., len(X1))
         sec = [len(X1) + k for k in range(len(X2)) if X2[k, 0] <= 20 + 1e-9]
@@ -89,6 +95,7 @@ def build(case):
     clamp = [k for k in range(len(X1)) if X1[k, 0] == 0]
     return dict(X=X, conn=conn, sec=sec, main=main, clamp=clamp, drive=drive, dof=dof,
                 spotflag=4 if case == 'lap_sf4' else 0, T=0.2, N=3, t=1.0,
+                dsearch=1.5 if case == 'lap_ds' else 0.,
                 funct=(np.array([0., 0.05, 10.]), np.array([0., 1., 1.])))
 
 
@@ -121,7 +128,7 @@ def write_deck(path, name, c):
     L += grnod(3, c['sec']) + ['/SURF/SEG/4', 'main']
     L += [i10(k + 1) + ''.join(i10(n + 1) for n in q) for k, q in enumerate(c['main'])]
     L += ['/INTER/TYPE2/1', 'tie', i10(3) + i10(4) + i10(0) + i10(c['spotflag']) + i10(0) + i10(0)
-          + i10(0) + ' ' * 10 + f20(0.)]
+          + i10(0) + ' ' * 10 + f20(c.get('dsearch', 0.))]
     L += ['/TH/INTER/1', 'tie', 'DEF       ', i10(1)]
     L += ['/TH/NODE/2', 'nodes', ''.join('%-10s' % v for v in NODE_VARS)]
     L += [i10(i + 1) + i10(0) for i in range(len(X))]
@@ -160,20 +167,30 @@ def run_or(path, name):
 
 
 # ------------------------------------------------------------------------------------------------
-def ours(c):
-    r"""Run a case with crashproof; return per-increment histories"""
+def ours(c, deck=None):
+    r"""Run a case with crashproof; return per-increment histories. ``deck``: the starter deck
+    path, to build the model with :func:`~crashproof.explicit.from_radioss.model_from_radioss`
+    (the reader of /INTER/TYPE2) instead of by hand"""
     X = c['X']
     nn = len(X)
-    blk = Shell4(c['conn'], c['t'], ElasticPlaneStress(MAT['E'], MAT['nu'], MAT['rho']), N=c['N'],
-                 ishell=1, hg_energy='radioss')
-    tie = TiedType2(c['sec'], c['main'], spotflag=c['spotflag'], t_main=c['t'], t_sec=c['t'])
-    amp = Amplitude('table', t=c['funct'][0], f=c['funct'][1])
-    d = {'X': 0, 'Y': 1, 'Z': 2}[c['dof']]
-    pres = [Prescribed(np.array(c['clamp']), (0, 1, 2, 3, 4, 5)),
-            Prescribed(np.array(c['drive']), (d,), 'velocity', 1., amp)]
-    m = CrashModel(X0=X.astype(float), rot=np.ones(nn, bool), blocks=[blk], rigid=[tie],
-                   prescribed=pres, T=c['T'])
-    s = CrashSolver(m)
+    if deck is not None:
+        from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss
+        m = model_from_radioss(deck)
+        tie = m.radioss.ties[1]
+        assert np.array_equal(np.sort(tie.secondary), np.sort(c['sec']))
+        s = solver_from_radioss(m)
+    else:
+        blk = Shell4(c['conn'], c['t'], ElasticPlaneStress(MAT['E'], MAT['nu'], MAT['rho']), N=c['N'],
+                     ishell=1, hg_energy='radioss')
+        tie = TiedType2(c['sec'], c['main'], spotflag=c['spotflag'], t_main=c['t'], t_sec=c['t'],
+                        dsearch=c.get('dsearch', 0.))
+        amp = Amplitude('table', t=c['funct'][0], f=c['funct'][1])
+        d = {'X': 0, 'Y': 1, 'Z': 2}[c['dof']]
+        pres = [Prescribed(np.array(c['clamp']), (0, 1, 2, 3, 4, 5)),
+                Prescribed(np.array(c['drive']), (d,), 'velocity', 1., amp)]
+        m = CrashModel(X0=X.astype(float), rot=np.ones(nn, bool), blocks=[blk], rigid=[tie],
+                       prescribed=pres, T=c['T'])
+        s = CrashSolver(m)
     cl = torch.as_tensor(c['clamp'])
     H = dict(time=[0.], u=[s.u.clone()], w=[s.w.clone()], rf=[s.rf[cl].sum(0)], IE=[0.], KE=[s.E['ALLKE']],
              HG=[0.], WK=[0.], imp=[tie.impulse.copy()])
@@ -191,13 +208,13 @@ def ours(c):
     return out
 
 
-def compare(case, verbose=True):
+def compare(case, verbose=True, reader=False):
     c = build(case)
     name = case.upper()
     path = os.path.join(HERE, 'runs', case)
     write_deck(path, name, c)
     head, data = run_or(path, name)
-    o = ours(c)
+    o = ours(c, os.path.join(path, name + '_0000.rad') if reader else None)
     col = lambda h: data[:, head.index(h)]
     tr = col('TIME') if 'TIME' in head else data[:, 0]
     ip = lambda y: np.interp(tr, o['time'], y)
@@ -236,7 +253,8 @@ def compare(case, verbose=True):
         sg = -1. if (imp * imp_or).sum() < 0 else 1.
         res['impulse'] = rel(sg * imp, imp_or)
         res['imp_sign'] = sg
-    with open(os.path.join(path, 'compare_%s.csv' % case), 'w', newline='') as f:
+    with open(os.path.join(path, 'compare_%s%s.csv' % (case, '_reader' if reader else '')), 'w',
+              newline='') as f:
         w = csv.writer(f)
         keys = ['time', 'IE_or', 'IE_fx', 'KE_or', 'KE_fx', 'WK_or', 'WK_fx'] + \
             ['R%s_or' % a for a in 'XYZ'] + ['R%s_fx' % a for a in 'XYZ']
@@ -247,20 +265,31 @@ def compare(case, verbose=True):
         for i in range(len(tr)):
             w.writerow(['%.10e' % cc[i] for cc in cols])
     if verbose:
-        print(case, ' '.join('%s=%.2e' % (k, v) for k, v in res.items()),
+        print(case + (' (reader)' if reader else ''), ' '.join('%s=%.2e' % (k, v) for k, v in res.items()),
               'IE_end fx/or %.6e / %.6e' % (ip(o['IE'] - o['HG'])[-1], col('INTERNAL ENERGY')[-1]))
     return res, (head, data), o
 
 
 if __name__ == '__main__':
-    cases = sys.argv[1:] or ['lap', 'lap_sf4', 'edge']
+    args = sys.argv[1:]
+    reader = '--reader' in args
+    cases = [a for a in args if a != '--reader'] or ['lap', 'lap_sf4', 'edge']
     rows = []
     for cs in cases:
-        r, _, _ = compare(cs)
+        r, _, _ = compare(cs, reader=reader)
         rows.append((cs, r))
     keys = sorted({k for _, r in rows for k in r})
-    with open(os.path.join(HERE, 'summary.csv'), 'w', newline='') as f:
+    out = os.path.join(HERE, 'summary_reader.csv' if reader else 'summary.csv')
+    old = {}                                   # rows of cases not rerun are kept
+    if os.path.exists(out):
+        with open(out) as f:
+            rd = list(csv.reader(f))
+        if rd and rd[0] == ['case'] + keys:
+            old = {r[0]: r for r in rd[1:] if r}
+    for cs, r in rows:
+        old[cs] = [cs] + ['%.3e' % r.get(k, np.nan) for k in keys]
+    with open(out, 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['case'] + keys)
-        for cs, r in rows:
-            w.writerow([cs] + ['%.3e' % r.get(k, np.nan) for k in keys])
+        for cs in old:
+            w.writerow(old[cs])

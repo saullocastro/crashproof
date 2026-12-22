@@ -57,7 +57,19 @@ inertia back and moves freely. The release is brittle, because a kinematic
 tie has no separation on which a softening law could act; joints that soften
 are the fasteners below and the cohesive contact. The penalty formulations of
 TYPE2 and its rupture formulations with softening (``Spotflag`` 20-22) are not
-implemented, and the OpenRadioss reader does not read ``/INTER/TYPE2``.
+implemented. The OpenRadioss reader maps ``/INTER/TYPE2`` with ``Spotflag`` 0,
+2, 4, 5 to ``TiedType2`` (in ``model.rigid``); the other formulations are
+reported and read as the standard tie. The TYPE2 rupture of the Reference
+Guide is stress based (limit stresses as functions of the relative
+displacements, force reduction, deletion at ``Max_N_Dist``/``Max_T_Dist``),
+not the force criterion of ``TieRupture``, so no TYPE2 field maps to
+``TieRupture``; set it on the tie after reading
+(``model.radioss.ties[id].rupture``) when the force criterion is wanted.
+Read from the decks that OpenRadioss runs (lap joints with ``Spotflag`` 0 and
+4 and with a search distance, an edge joint; ``or_tied_compare.py
+--reader``), displacements, reactions and energies agree with OpenRadioss to
+3e-7 to 2.4e-5, closer than the hand-built models of the same joints (2.6e-4 for the lap
+joint; the cause of that difference was not traced).
 
 These objects use the interface of the rigid bodies, so they need no change
 of the solver; a node may belong to only one of them (the OpenRadioss

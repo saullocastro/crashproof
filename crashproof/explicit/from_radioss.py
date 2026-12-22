@@ -71,6 +71,8 @@ class RadiossInfo:
         ``{part_ID: block}``: the element block of each part (one block per part).
     rbodies, walls, interfaces : dict
         ``{ID: object}`` for the rigid bodies, rigid walls and contact interfaces.
+    ties : dict
+        ``{inter_ID: TiedType2}`` of the ``/INTER/TYPE2`` tied interfaces (in ``model.rigid``).
     inter_type : dict
         ``{inter_ID: 'TYPE7' | 'TYPE25'}``.
     tfile : float
@@ -96,6 +98,7 @@ class RadiossInfo:
     rbodies: dict = field(default_factory=dict)
     walls: dict = field(default_factory=dict)
     interfaces: dict = field(default_factory=dict)
+    ties: dict = field(default_factory=dict)
     inter_type: dict = field(default_factory=dict)
     tfile: float = 0.
     th: list = field(default_factory=list)
@@ -342,6 +345,86 @@ def _grnod_surf_to_nodes(deck, ctx):
         g['surf_ids'] = g['ids']
         g['type'] = 'NODE'
         g['ids'] = np.asarray(deck.node_id, dtype=np.int64)[idx]
+
+
+_TYPE2_MAIN = _layout('%10d%10d%10d%10d%10d%10d%10d%10d%20lg',
+                      'grnd_IDs surf_IDm Ignore Spotflag Level Isearch Idel2 surf_IDs dsearch')
+
+
+def read_type2_card(data):
+    r"""Fields of an ``/INTER/TYPE2`` block
+
+    Parameters
+    ----------
+    data : list of str
+        Lines of the block after the keyword line, comments removed; the title first.
+
+    Returns
+    -------
+    dict
+        ``title``, the fields of the main card ``grnd_IDs``, ``surf_IDm``, ``Ignore``,
+        ``Spotflag``, ``Level``, ``Isearch``, ``Idel2``, ``surf_IDs``, ``dsearch`` (blank fields 0)
+        and ``extra``, the further (non-blank) card lines, not interpreted: the rupture card of
+        ``Spotflag`` 20-22, the penalty card of 25, 27, 28 and the optional ``Ithe Kthe Iproj``
+        card.
+
+    Notes
+    -----
+    Field order of the Radioss Reference Guide (``/INTER/TYPE2``, Altair Engineering, release
+    2026, https://help.altair.com/hwsolvers/rad/topics/solvers/rad/inter_type2_starter_r.htm):
+    seven integer fields of 10 characters, ``surf_IDs`` (10) and ``dsearch`` (20 characters,
+    columns 81-100), the block format of the other interfaces; the columns are those of the
+    TYPE2 decks that OpenRadioss reads in ``verif/crash/connectors/tied``.
+    """
+    from crashproof.radioss import _card as card
+    c = {'type': 'TYPE2', 'title': (data[0] if data else '').strip()}
+    c.update(card(data[1] if len(data) > 1 else None, _TYPE2_MAIN))
+    c['extra'] = [ln for ln in data[2:] if ln.strip()]
+    return c
+
+
+def _type2_from_card(c, iid, deck, ctx, issue):
+    r""":class:`~crashproof.explicit.tied.TiedType2` of an ``/INTER/TYPE2`` card (see
+    :func:`model_from_radioss`, Notes, Tied interface)"""
+    from crashproof.explicit.tied import TiedType2
+    tag = '/INTER/TYPE2/%d' % iid
+    sf = int(c['Spotflag'])
+    if sf in (0, 2, 5):
+        spot = 0
+    elif sf == 4:
+        spot = 4
+    elif sf in (20, 21, 22):
+        issue('%s: Spotflag %d (rupture by stress functions of the relative displacements, '
+              'Rupt, fct_IDsn, fct_IDst, Max_N_Dist, Max_T_Dist, with force reduction): not '
+              'reproduced; tied without rupture (TieRupture is force based, it has no '
+              'equivalent in TYPE2)' % (tag, sf))
+        spot = 0
+    elif sf in (1, 25, 27, 28, 30):
+        what = {1: 'spot-weld formulation (moments as force couples)', 25: 'penalty formulation',
+                27: 'kinematic/penalty switch', 28: 'spot-weld formulation with penalty switch',
+                30: 'cubic curvature of the main segment'}[sf]
+        issue('%s: Spotflag %d (%s): the standard kinematic tie is used' % (tag, sf, what))
+        spot = 0
+    else:
+        raise NotImplementedError('%s: Spotflag %d' % (tag, sf))
+    if int(c['Level']):
+        issue('%s: hierarchy Level %d' % (tag, c['Level']))
+    if int(c['Idel2']) not in (0, 1000):
+        issue('%s: node deletion Idel2 = %d' % (tag, c['Idel2']))
+    if int(c['surf_IDs']):
+        issue('%s: secondary surface surf_IDs (penalty formulations)' % tag)
+    if c['extra'] and sf not in (20, 21, 22, 25, 27, 28):
+        issue.note('%s: optional card (Ithe Kthe Iproj) not read: no heat transfer, Iproj 1' % tag)
+    ign = int(c['Ignore'])
+    ign = ign if ign in (1, 2, 3) else 0
+    sec = grnod_indices(deck, c['grnd_IDs'])
+    if c['surf_IDm'] not in deck.surfaces:
+        raise NotImplementedError('%s: main surface %d is not a supported /SURF' % (tag, c['surf_IDm']))
+    segs, th, _, _ = surface_from_deck(deck, c['surf_IDm'], ctx)
+    ss = _node_shell_surface(sec, ctx, 'secondary %d' % iid)
+    t_sec = float(np.max(ss.thick_np)) if ss is not None and len(ss.thick_np) else 0.
+    return TiedType2(sec, segs, spotflag=spot, dsearch=float(c['dsearch']), t_main=np.asarray(th, float),
+                     t_sec=t_sec, ignore=ign, name=c['title'] or 'TYPE2 %d' % iid)
 
 
 def _node_shell_surface(nodes, ctx, name):
@@ -1123,7 +1206,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         shells; ``Itetra4 = 1``; ``/PENTA6`` with ``/PROP/TSHELL``), degenerate ``/SHELL`` elements (a repeated node), material laws
         other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB`` and ``COMPSH``, ``/FAIL`` options
         other than ``JOHNSON``, ``TAB1``, ``TAB``, ``BIQUAD``, ``COCKCROFT``, ``FLD``,
-        interfaces other than ``TYPE7`` and ``TYPE25``, sensors, moving skews, time windows of
+        interfaces other than ``TYPE2``, ``TYPE7``, ``TYPE11``, ``TYPE24`` and ``TYPE25``, sensors, moving skews, time windows of
         imposed motions.
 
     Notes
@@ -1215,6 +1298,24 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     TYPE25, ``grnd_IDs`` as secondary nodes with the gap of their shells) through
     :meth:`~crashproof.explicit.contact_extra.Type24.from_card`.
 
+    **Tied interface.** ``/INTER/TYPE2`` (:func:`read_type2_card`; secondary nodes
+    ``grnd_IDs``, main surface ``surf_IDm``) becomes a kinematic
+    :class:`~crashproof.explicit.tied.TiedType2` in ``model.rigid`` (``model.radioss.ties``),
+    after the rigid bodies: ``Spotflag`` 0, 2, 5 the standard formulation, 4 without the
+    rotations; ``dsearch``; ``Ignore`` 1-3 removes the nodes without a segment (0 and 1000
+    raise); the default search distance with the thickness of the main segments and of the
+    shells of the secondary nodes. Reported (the standard tie is used): ``Spotflag`` 1, 25,
+    27, 28, 30 and the rupture formulations 20-22, ``Level``, ``Idel2``, ``surf_IDs``; the
+    optional card ``Ithe Kthe Iproj`` is not read. The TYPE2 rupture of the Reference Guide
+    (``Spotflag`` 20-22) is stress based: limit normal and tangential stresses as functions
+    (``fct_IDsn``, ``fct_IDst``) of the relative displacements of the secondary node, scaled
+    by a stress-rate function, forces reduced once the limit is passed, deletion at
+    ``Max_N_Dist``/``Max_T_Dist`` (``Rupt`` 2) or their quadratic interaction (``Rupt`` 1).
+    The force criterion of :class:`~crashproof.explicit.tied.TieRupture` (brittle release when
+    `(F_n/F_{n,max})^a + (F_s/F_{s,max})^b \ge 1`) has no counterpart among these flags, so
+    no TYPE2 field is mapped to it (a kinematic tie has no relative displacement to drive the
+    Reference Guide law).
+
     **Engine.** ``/RUN`` end time; ``/DT`` ``Tscale`` (safety factor; ``Tmin``, a stop
     criterion of OpenRadioss, is ignored); ``/DT/NODA/CST``, ``/DT/SHELL/CST``,
     ``/DT/BRICK/CST`` ``Tscale Tmin`` as conventional per-element mass scaling to the time step
@@ -1263,7 +1364,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             continue            # mapped with the material that carries it
         if name == 'TABLE':
             continue            # read where a /FAIL/TAB1 uses it
-        if name == 'INTER' and len(parts) > 1 and parts[1].upper() in ('TYPE11', 'TYPE24'):
+        if name == 'INTER' and len(parts) > 1 and parts[1].upper() in ('TYPE2', 'TYPE11', 'TYPE24'):
             continue            # mapped with the interfaces
         if name in _MAPPED:
             continue            # /LINE, /PLOAD, /BEAM, /SPRING: mapped below
@@ -2020,18 +2121,31 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         info.interfaces[iid] = ct
         info.inter_type[iid] = c['type']
 
+    # --- tied interfaces (/INTER/TYPE2): kinematic hooks after the rigid bodies ---
+    for parts, lines in unknown_blocks(deck, '/INTER/TYPE2'):
+        if len(parts) > 3 and parts[3] not in ('', '0'):
+            raise NotImplementedError('/INTER/TYPE2 with unit_ID')
+        iid = int(parts[2])
+        if iid in deck.interfaces or iid in info.ties:
+            raise ValueError('/INTER/%d defined twice' % iid)
+        tie = _type2_from_card(read_type2_card(lines), iid, deck, ctx, issue)
+        tie.inter_id = iid
+        rigid.append(tie)
+        info.ties[iid] = tie
+
     if dt_max is not None:
         blocks.append(_FixedStep(dt_max, dt_factor))
     ams = _ams_from_deck(deck, dt_ams, info, blocks, issue)
     if ams is not None and dt_min_target:
         issue('/DT/AMS together with conventional mass scaling (/DT/.../CST)')
     wall_list = [walls[k] for k in sorted(walls)]
-    masters_set = {r.master for r in rigid}
+    bodies = [r for r in rigid if hasattr(r, 'master')]          # without the tied interfaces
+    masters_set = {r.master for r in bodies}
     if any(getattr(w, 'd_search', 0.) or masters_set & set(np.asarray(w.nodes).tolist())
            for w in wall_list):
         # first-increment master velocities before the walls (a wall on a rigid-body master)
         from crashproof.explicit.rigid import RigidPredictor
-        wall_list.insert(0, RigidPredictor(rigid))
+        wall_list.insert(0, RigidPredictor(bodies))
     if dt_min_target and noda_cst and contacts:
         # /DT/NODA/CST: the interface stiffness enters the nodal time step (mass per node)
         info.noda_mass = NodalContactMassScaling(contacts, dt_min_target, dt_factor)

@@ -1,0 +1,85 @@
+r"""``/INTER/TYPE2`` in :func:`crashproof.explicit.from_radioss.model_from_radioss`: tied interface
+mapped to :class:`~crashproof.explicit.tied.TiedType2`; the formulations and flags that are not
+reproduced are reported."""
+import os
+import sys
+import warnings
+
+import numpy as np
+import pytest
+import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'connectors', 'tied'))
+otc = pytest.importorskip('or_tied_compare')
+from crashproof.explicit.from_radioss import model_from_radioss, read_type2_card  # noqa: E402
+from crashproof.explicit.tied import TiedType2  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+
+
+def _deck(tmp_path, case='lap', spotflag=None, extra=None, dsearch=None):
+    c = otc.build(case)
+    if spotflag is not None:
+        c['spotflag'] = spotflag
+    if dsearch is not None:
+        c['dsearch'] = dsearch
+    name = case.upper()
+    otc.write_deck(str(tmp_path), name, c)
+    p = os.path.join(str(tmp_path), name + '_0000.rad')
+    if extra:
+        txt = open(p).read().replace('/TH/INTER/1', '\n'.join(extra) + '\n/TH/INTER/1')
+        open(p, 'w').write(txt)
+    return p, c
+
+
+def test_card_fields():
+    c = read_type2_card(['tie', '%10d%10d%10d%10d%10d%10d%10d%10s%20s' % (3, 4, 2, 4, 0, 2, 1000, '', '1.5')])
+    assert (c['grnd_IDs'], c['surf_IDm'], c['Ignore'], c['Spotflag'], c['Idel2']) == (3, 4, 2, 4, 1000)
+    assert c['dsearch'] == 1.5 and c['title'] == 'tie' and c['extra'] == []
+
+
+@pytest.mark.parametrize('case,sf', [('lap', 0), ('lap_sf4', 4), ('lap_ds', 0)])
+def test_reader_builds_the_same_tie(tmp_path, case, sf):
+    p, c = _deck(tmp_path, case)
+    m = model_from_radioss(p)
+    ties = [r for r in m.rigid if isinstance(r, TiedType2)]
+    assert len(ties) == 1 and m.radioss.ties[1] is ties[0]
+    t = ties[0]
+    assert t.spotflag == sf and t.dsearch == c['dsearch']
+    assert np.array_equal(np.sort(t.secondary), np.sort(c['sec']))
+    # main segments: those of the deck (/SURF/SEG of the overlapped elements)
+    rows = lambda a: sorted(tuple(sorted(r)) for r in np.asarray(a).tolist())
+    assert rows(t.main) == rows(c['main'])
+    s = CrashSolver(m)
+    assert len(t.sec) == len(c['sec'])
+    for _ in range(20):
+        s.step()
+    assert torch.isfinite(s.u).all()
+
+
+@pytest.mark.parametrize('sf', [21, 25, 1])
+def test_unsupported_formulations_reported(tmp_path, sf):
+    extra = None
+    p, _ = _deck(tmp_path, 'lap', spotflag=sf, extra=extra)
+    with pytest.raises(NotImplementedError, match='Spotflag %d' % sf):
+        model_from_radioss(p)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m = model_from_radioss(p, strict=False)
+    assert any('Spotflag %d' % sf in u for u in m.radioss.unsupported)
+    assert m.radioss.ties[1].rupture is None and m.radioss.ties[1].spotflag == 0
+
+
+def test_flags_reported(tmp_path):
+    p, _ = _deck(tmp_path, 'lap')
+    txt = open(p).read()
+    i = txt.index('/INTER/TYPE2/1')
+    line = txt[i:].split('\n')[2]
+    new = line[:40] + '%10d' % 1 + line[50:60] + '%10d' % 2 + line[70:]       # Level 1, Idel2 2
+    open(p, 'w').write(txt.replace(line, new))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m = model_from_radioss(p, strict=False)
+    u = ' '.join(m.radioss.unsupported)
+    assert 'Level 1' in u and 'Idel2 = 2' in u
