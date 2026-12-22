@@ -462,6 +462,13 @@ Constraints, walls, loads and contact
     * - cylindrical, spherical, finite planar walls
       -
       - about 1e-7 (OpenRadioss)
+    * - contact with a rigid body whose nodes carry no mass
+        (:func:`~crashproof.explicit.rigid.contact_masses`)
+      - rigid plate (mass on the master or on the card) on an elastic block,
+        TYPE7 and TYPE25; compiled TYPE25; Abaqus cap with the mass on the
+        reference node (``tests/test_rigid_contact_dt.py``)
+      - time step stays at the element step (before: 0 with TYPE25, 6e-18
+        with TYPE7); energy balance 3e-3; compiled = torch
     * - follower pressure ``/PLOAD``
       - inflated cylinder; plates
       - 2-3 % (closed form); 4e-7 to 1e-4 (OpenRadioss)
@@ -538,7 +545,9 @@ Abaqus decks read by the reader
 solver (CPU, double precision). Script and decks:
 ``verif/crash/abaqus_reader`` (``decks.py`` writes the decks,
 ``compare.py run``/``table`` runs and compares them; results in
-``runs/results.json`` and ``runs/table.md``). A number is the largest
+``runs/results.json`` and ``runs/table.md``); the follow-up cases (Simpson
+rule, rigid bodies with massless nodes, tetrahedra and wedges) in
+``verif/crash/abaqus_followup`` (same scripts). A number is the largest
 difference over the history divided by the largest absolute Abaqus value.
 
 .. list-table::
@@ -561,15 +570,29 @@ difference over the history divided by the largest absolute Abaqus value.
     * - ``impact_steel``: rigid cap (``*RIGID BODY``, instance translated
         and turned) on a Johnson-Cook plate, general contact with friction
       - impactor displacement, velocity; ALLIE, ALLKE; ALLPD
-      - 1.1e-2, 1.9e-2; 1.8e-2, 2.0e-2; 0.13 (5 Simpson points in Abaqus,
-        5 trapezoidal points here); with 9 points 7.5e-3, 9.8e-3; 1.1e-2,
-        9.2e-3; 4.6e-2
+      - Simpson rule (``thickness_rule='simpson'``, as Abaqus; cap mass on
+        its reference node): 3.8e-3, 8.4e-3; 8.3e-3, 7.2e-3; 2.4e-2 (end
+        694 and 706 mJ); with 9 points 2.4e-3, 7.2e-3; 8.9e-3, 6.9e-3;
+        2.3e-2. With the trapezoidal weights (``thickness_rule='trapezoid'``)
+        1.1e-2, 1.9e-2; 1.8e-2, 2.0e-2; 0.13 (782 mJ), the same as with the
+        former mass spreading of the reader
     * - ``plate_hashin``: [0/90/90/0] composite plate, Hashin with energy
         evolution, struck by a rigid cap
       - impactor displacement, velocity; ALLIE, ALLKE; ALLDMD (end 258
         and 263 mJ)
       - 5.9e-2, 5.5e-2 (rebound velocity 1.8 % higher); 6.0e-2, 6.7e-2;
-        9.9e-2 (1.7 % at the end)
+        9.9e-2 (1.7 % at the end); unchanged with the cap mass on its
+        reference node instead of spread over the cap's nodes
+    * - ``mixed_tet``: three steel columns (C3D4, C3D10M, C3D6; 96, 96, 32
+        elements, tabular J2), each struck by a rigid plate whose mass is
+        all on its reference node, general contact
+        (``verif/crash/abaqus_followup``)
+      - plate displacement and velocity, top-centre displacement of each
+        column; ALLIE, ALLKE; ALLPD (end 13185 and 13350 mJ)
+      - C3D4 / Tet4 2.3e-2, 2.6e-2, 3.7e-2; C3D10M / Tet10M 2.5e-2,
+        1.5e-2, 1.9e-2; C3D6 / Penta6 2.5e-2, 2.4e-2, 4.2e-2 (peak plate
+        displacement 1.8, 1.1, 2.1 %; rebound velocity +4.0, -4.7, +5.3 %);
+        1.6e-2, 1.1e-2; 1.4e-2
     * - ``dcb_coh``: double cantilever beam, C3D8R arms, COH3D8 (QUADS, BK)
       - tip force (peak 18.21 and 18.26 N); ALLIE, ALLDMD; deleted cohesive
         elements

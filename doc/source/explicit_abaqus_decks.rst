@@ -220,8 +220,11 @@ Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
 codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with
 Abaqus within 4e-2 on forces and 7e-3 on energies; the cantilevers and the
 cohesive and Hashin elements of the earlier verifications within 2e-2; the
-rigid-cap impacts within 2e-2 (steel) and 7e-2 (composite with damage) on
-the impactor and the energies, except the plastic dissipation of the steel
-plate (0.13 with 5 points, 4.6e-2 with 9: the through-thickness rule); the
-DCB within 1e-2 on the energies and 3e-3 on the peak force. The coupon decks
+rigid-cap impacts within 2.4e-2 (steel, Simpson rule; the plastic
+dissipation was 0.13 high with trapezoidal weights) and 7e-2 (composite with
+damage) on the impactor and the energies; the DCB within 1e-2 on the
+energies and 3e-3 on the peak force; three columns of C3D4, C3D10M and C3D6
+struck by rigid plates with their mass on the reference node within 4.2e-2
+on the displacements and 1.6e-2 on the energies
+(``verif/crash/abaqus_followup``). The coupon decks
 give the same model through both readers, bit for bit over 20 increments.
