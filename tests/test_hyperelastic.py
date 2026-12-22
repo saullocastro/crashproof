@@ -497,3 +497,13 @@ def test_mullins():
 def test_abaqus_reader_mullins(tmp_path):
     m = _abaqus_material(tmp_path, '*Hyperelastic, mooney-rivlin\n0.4, 0.1, 0.04\n*Mullins Effect\n2., 0.1, 0.1')
     assert type(m) is Mullins and m.r == 2. and type(m.base) is PolynomialHyperelastic
+
+
+def test_abaqus_reader_sc8r_refused(tmp_path):
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    deck = (_DECK % '*Hyperelastic, neo hooke\n0.5, 0.04').replace('type=C3D8R', 'type=SC8R').replace(
+        '*Solid Section, elset=E, material=R\n,', '*Shell Section, elset=E, material=R\n1., 5')
+    p = tmp_path / 's.inp'
+    p.write_text(deck)
+    with pytest.raises(Exception):
+        model_from_abaqus(str(p), strict=True)

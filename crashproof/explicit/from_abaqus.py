@@ -1466,6 +1466,10 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
             m = mats.get(mat_name, 'solid', ctl, kw)
             if m is None:
                 return None
+            if getattr(m, 'uses_F', False):
+                rep.error(kw, 'hyperelastic material on SC8R (TShell8 has no deformation '
+                          'gradient interface)')
+                return None
             v = kw.floats(0) + [0., 5.]
             n = int(v[1]) if len(v) > 1 and v[1] else 5
             npt, _ = _thickness_points(n, 'gauss')
