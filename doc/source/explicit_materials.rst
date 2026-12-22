@@ -512,7 +512,12 @@ or isotropic ``*ELASTIC``. OpenRadioss: ``/MAT/LAW42`` (``OGDEN``, card layout
 of the public Reference Guide; Radioss writes `\mu_p/\alpha_p` where Abaqus
 writes `2\mu_p/\alpha_p^2`, converted; ``Iform`` 1 and 2; its Prony terms are
 mapped as shear Maxwell branches on the long-term Ogden spring and reported
-as an approximation, the finite-strain form being undocumented);
+as an approximation, the finite-strain form being undocumented; checked
+against OpenRadioss single bricks, ``verif/crash/hyperelastic/or_law42.py``:
+the starter reads the cards as the reader does, the elastic law agrees to
+1e-5 to 3e-3 in dilatation, uniaxial strain and stress and simple shear, the
+Prony terms to 1.2 % in uniaxial tension and 4.8 % (principal stresses) in
+simple shear to `\gamma = 0.8`, 0.4 % at `\gamma = 0.13`);
 ``/MAT/LAW34`` (``BOLTZMAN``, linear viscoelastic shear with one term,
 without the air pressure of the foam form); ``/MAT/LAW69`` is refused (its
 coefficients are fitted from test curves by the starter).

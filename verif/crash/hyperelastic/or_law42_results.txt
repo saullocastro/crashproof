@@ -1,0 +1,22 @@
+# or_law42.py, OpenRadioss 20260615 (PBS 1074826, 1074832, 1074834), crashproof 35fbe5b+
+## material point driven by the OpenRadioss F (compare)
+ut     OgdenHyperelastic max|S| 2.487 MPa  max diff 2.95e-02 (SX)  [2.9e-02 2.9e-02 2.9e-02 0.0e+00 0.0e+00 0.0e+00]
+uc     OgdenHyperelastic max|S| 0.9174 MPa  max diff 3.91e-02 (SX)  [3.9e-02 3.8e-02 3.8e-02 0.0e+00 0.0e+00 0.0e+00]
+ss     OgdenHyperelastic max|S| 0.6631 MPa  max diff 3.38e-02 (SZ)  [3.2e-02 2.0e-03 3.4e-02 1.8e-17 2.4e-16 2.3e-02]
+ut_i2  OgdenHyperelastic max|S| 2.485 MPa  max diff 2.87e-02 (SX)  [2.9e-02 2.9e-02 2.9e-02 0.0e+00 0.0e+00 0.0e+00]
+ut_p   Viscoelastic   max|S| 2.877 MPa  max diff 2.64e-02 (SZ)  [2.6e-02 2.6e-02 2.6e-02 0.0e+00 0.0e+00 0.0e+00]
+ss_p   Viscoelastic   max|S| 0.7658 MPa  max diff 1.19e-01 (SX)  [1.2e-01 4.8e-02 7.1e-02 6.1e-17 3.4e-16 6.7e-02]
+hyd    OgdenHyperelastic max|S| 0.9444 MPa  max diff 9.31e-06 (SX)  [9.3e-06 9.3e-06 9.3e-06 0.0e+00 0.0e+00 0.0e+00]
+ue     OgdenHyperelastic max|S| 0.634 MPa  max diff 1.84e-05 (SX)  [1.8e-05 1.8e-05 1.8e-05 0.0e+00 0.0e+00 0.0e+00]
+ue10   OgdenHyperelastic max|S| 6.334 MPa  max diff 1.80e-04 (SX)  [1.8e-04 1.8e-04 1.8e-04 0.0e+00 0.0e+00 0.0e+00]
+ut_slow OgdenHyperelastic max|S| 2.484 MPa  max diff 2.95e-03 (SX)  [3.0e-03 2.9e-03 2.9e-03 0.0e+00 0.0e+00 0.0e+00]
+## whole deck (run)
+ut       whole deck: max|S| 2.487 MPa  stress 2.97e-03  principal stresses 2.97e-03  displacements 4.08e-04
+uc       whole deck: max|S| 0.9174 MPa  stress 1.01e-03  principal stresses 1.01e-03  displacements 9.08e-04
+ss       whole deck: max|S| 0.6631 MPa  stress 3.38e-02  principal stresses 5.83e-03  displacements 1.40e-07
+ut_i2    whole deck: max|S| 2.485 MPa  stress 2.60e-03  principal stresses 2.60e-03  displacements 3.99e-04
+ut_p     whole deck: max|S| 2.877 MPa  stress 1.16e-02  principal stresses 1.16e-02  displacements 4.56e-04
+ss_p     whole deck: max|S| 0.7658 MPa  stress 1.19e-01  principal stresses 4.80e-02  displacements 4.33e-06
+hyd      whole deck: max|S| 0.9444 MPa  stress 9.26e-06  principal stresses 9.26e-06  displacements 2.06e-07
+ue       whole deck: max|S| 0.634 MPa  stress 1.84e-05  principal stresses 1.84e-05  displacements 1.39e-07
+ue10     whole deck: max|S| 6.334 MPa  stress 1.80e-04  principal stresses 1.80e-04  displacements 1.30e-06

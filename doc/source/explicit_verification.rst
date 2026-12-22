@@ -504,6 +504,20 @@ Materials
         ALLSE(Abaqus) = ALLSE + ALLCD here to 4e-4. The mixed transport
         used first was 19 % off in the cyclic case (see
         :class:`~crashproof.explicit.hyperelastic.Viscoelastic`)
+    * - ``/MAT/LAW42`` (Ogden, 3 terms, :math:`\nu = 0.495`, ``Iform`` 1 and 2,
+        with and without 2 Prony terms) read by
+        :func:`~crashproof.explicit.from_radioss.model_from_radioss`, against
+        OpenRadioss 20260615 (``verif/crash/hyperelastic/or_law42.py``)
+      - one brick: uniaxial tension to 2, compression to 0.6, simple shear to 1,
+        dilatation, uniaxial strain to 1.1; whole deck run by crashproof
+        (stresses and node displacements at the OpenRadioss output times), and
+        the material driven by the OpenRadioss deformation gradient
+      - starter listing = reader (mu_0, K, G_i, tau_i). Elastic: dilatation
+        9e-6, uniaxial strain 2e-5 / 1.8e-4, uniaxial stress 1e-3 to 3e-3
+        (displacements 4e-4 to 9e-4), simple shear principal stresses 6e-3
+        (components 3 %: the OpenRadioss output frame turns 0.6 degrees less).
+        Prony (finite-strain form undocumented, ours Simo's): uniaxial 1.2 %,
+        shear principal stresses 4.8 % at gamma 0.8 (0.4 % at 0.13)
     * - Mullins effect (Ogden-Roxburgh) on Mooney-Rivlin and Ogden
       - load 0.6, unload 0.2, reload 1, unload (smooth steps), uniaxial with
         free faces to stretch 2; finite stretch and shear
