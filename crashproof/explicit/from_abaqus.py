@@ -673,7 +673,7 @@ class _Materials:
                 self.rep.approx(e, 'temperature-dependent data: first line used')
             E, nu = (e.floats() + [0., 0.])[:2]
             m = ElasticSolid(E, nu, rho)
-            moduli = e.pname('MODULI') or 'INSTANTANEOUS'
+            moduli = e.pname('MODULI') or 'LONG TERM'      # Abaqus default (checked, vl_default)
             self.rep.mapped(e, 'isotropic')
         if moduli not in ('LONG TERM', 'INSTANTANEOUS'):
             raise _MatError('MODULI=%s' % moduli, h or kw.option('ELASTIC'))

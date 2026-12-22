@@ -26,6 +26,11 @@ tabulated, failure wrappers of :mod:`crashproof.explicit.failure`):
 (:class:`crashproof.explicit.contact.Surface`), :func:`brick_to_tet_penta` turns degenerated
 eight-node bricks into tetrahedra and wedges.
 
+Hyperelastic materials (``uses_F``, :mod:`crashproof.explicit.hyperelastic`) get the
+deformation gradient of each point (:meth:`_PointSolid.deformation_gradient`; with the mean
+dilatation the `\bar{\boldsymbol F}`), and the time step on the current geometry follows their
+effective tangent modulus (``wave_modulus_points``).
+
 All blocks are vectorised over the elements in torch (``float64``, CPU or CUDA). There is no
 fused C++/CUDA kernel for them yet. Units are those of the model.
 """

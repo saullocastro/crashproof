@@ -382,6 +382,14 @@ class Hex8R:
     size, so the time step must follow the geometry (``time_step = 'current'``): with the
     initial step the 0.5 mm Taylor bar inverts elements.
 
+    **Hyperelastic materials** (``material.uses_F``, :mod:`crashproof.explicit.hyperelastic`):
+    the material gets the mean deformation gradient :meth:`deformation_gradient` (in the
+    corotational frame `\boldsymbol E^T\boldsymbol F` with ``'corotational'``) and returns the
+    stress of `\boldsymbol F`; the physical hourglass stabilisation uses its initial shear
+    modulus ``G`` (`\mu_0`) and ``nu``; the time step on the current geometry takes the modulus
+    ``material.wave_modulus_points(sv)`` (effective tangent, never below the initial one).
+    Materials with six-component tensor state variables (``sv_tensors``, the linear
+    viscoelastic solid) have them rotated with the stress by the Jaumann update.
     **Masses**: `m_I = \rho_0 V_0 / 8` per node (times the mass-scaling factor).
     **Time step** (:meth:`stable_dt`): `\Delta t_e = (L / c)(\sqrt{1 + \xi^2} - \xi)`,
     `\xi = b_{lin}` on the initial geometry (Abaqus/Explicit and OpenRadioss both reduce the

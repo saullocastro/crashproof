@@ -251,7 +251,7 @@ def test_prony_long_term_moduli():
 def test_prony_finite_long_time_limit_and_small_strain():
     hb = OgdenHyperelastic([0.6, -0.1], [1.3, -2.], [0.02], RHO)
     g, k, tau = [0.3, 0.1], [0.2, 0.], [1e-4, 5e-4]
-    m = Viscoelastic(hb, g, k, tau)
+    m = Viscoelastic(hb, g, k, tau, dissipation_form='rate')     # deps not passed below
     F1 = torch.as_tensor(np.eye(3) + H_TEST)[None]
     n, Tr, T = 2000, 1e-4, 2e-2
     sv, sig = m.sv0(1), torch.zeros(1, 6, dtype=DT)
@@ -292,12 +292,12 @@ def test_prony_finite_element_energy():
     hb = mooney_rivlin(0.4, 0.1, 0.02, RHO)
     m = Viscoelastic(hb, [0.4], [0.1], [3e-4])
     blk = Hex8R(np.arange(8)[None], m, hourglass='physical', bulk_viscosity=(0., 0.))
-    amp = Amplitude('table', t=[0., 5e-4, 1e-3, 2e-3], f=[0., 1., 0., 0.])
-    s, _ = _run_element(blk, CUBE, 0.5 * H_TEST, T=2e-3, amp=amp)
+    amp = Amplitude('table', t=[0., 5e-4, 1e-3, 5e-3], f=[0., 1., 0., 0.])
+    s, _ = _run_element(blk, CUBE, 0.5 * H_TEST, T=5e-3, amp=amp)
     # back to F = I: everything stored has relaxed or is small, so ALLIE ~ ALLCD > 0
     assert s.E['ALLCD'] > 0 and s.E['ALLPD'] == 0.
     assert abs(s.E['ALLIE'] - s.E['ALLCD']) < 0.05 * s.E['ALLCD']
-    assert float(blk.sig.abs().max()) < 0.05 * 0.4
+    assert float(blk.sig.abs().max()) < 1e-3 * 0.4
 
 
 def test_time_step_current_tangent():
@@ -314,3 +314,138 @@ def test_tshell_like_use_without_F_raises():
     m = neo_hooke(0.5, 0.02, RHO)
     with pytest.raises(ValueError):
         m.update(torch.zeros(1, 6, dtype=DT), torch.zeros(1, 6, dtype=DT), m.sv0(1), 1e-6)
+
+
+def test_prony_finite_against_abaqus_history():
+    """Material driven by the stretch history of an Abaqus/Explicit C3D8R run (Mooney-Rivlin +
+    Prony, cyclic uniaxial stretch 0.6-1.4, tests/data/abaqus_vh_cyclic.csv): S11 - S22 of the
+    Simo F-bar form agrees with Abaqus to 1e-3 of its peak (the mixed transport F_t^-1 tau F_t
+    differs by 19 %)"""
+    import os
+    d = np.loadtxt(os.path.join(os.path.dirname(__file__), 'data', 'abaqus_vh_cyclic.csv'),
+                   delimiter=',', skiprows=2)
+    t, lam, ref = d[:, 0], d[:, 1:4], d[:, 4] - d[:, 5]
+    m = Viscoelastic(mooney_rivlin(0.4, 0.1, 0.04, RHO), [0.3, 0.2], [0.1, 0.], [2e-4, 2e-3],
+                     moduli='long_term')
+    tt = np.linspace(0., t[-1], 3001)
+    L = np.column_stack([np.interp(tt, t, lam[:, j]) for j in range(3)])
+    sv, sig = m.sv0(1), torch.zeros(1, 6, dtype=DT)
+    out = [0.]
+    for n in range(1, len(tt)):
+        F = torch.diag(torch.as_tensor(L[n]))[None]
+        de = np.log(L[n] / L[n - 1])
+        deps = torch.tensor([[de[0], de[1], de[2], 0., 0., 0.]], dtype=DT)
+        sig, sv, _ = m.update(deps, sig, sv, tt[n] - tt[n - 1], F=F)
+        out.append(float(sig[0, 0] - sig[0, 1]))
+    s = np.interp(t, tt, out)
+    assert np.abs(s - ref).max() < 1e-3 * np.abs(ref).max()
+
+
+# ---------------------------------------------------------------------------------------------
+_DECK = """*Node
+1,0,0,0
+2,1,0,0
+3,1,1,0
+4,0,1,0
+5,0,0,1
+6,1,0,1
+7,1,1,1
+8,0,1,1
+*Element, type=C3D8R, elset=E
+1,1,2,3,4,5,6,7,8
+*Solid Section, elset=E, material=R
+,
+*Material, name=R
+*Density
+1.1e-9,
+%s
+*Step, name=load, nlgeom=YES
+*Dynamic, Explicit
+, 1e-4
+*End Step
+"""
+
+
+def _abaqus_material(tmp_path, mat, strict=True):
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    p = tmp_path / 'm.inp'
+    p.write_text(_DECK % mat)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m = model_from_abaqus(str(p), strict=strict)
+    return m.blocks[0].material if m.blocks else None
+
+
+@pytest.mark.parametrize('mat, cls, check', [
+    ('*Hyperelastic, neo hooke\n0.5, 0.04', PolynomialHyperelastic, lambda m: m.G == 1.),
+    ('*Hyperelastic, mooney-rivlin\n0.4, 0.1, 0.04', PolynomialHyperelastic, lambda m: m.G == 1.),
+    ('*Hyperelastic\n0.4, 0.1, 0.04', PolynomialHyperelastic, lambda m: m.C == {(1, 0): .4, (0, 1): .1}),
+    ('*Hyperelastic, polynomial, n=2\n0.4, 0.1, 0.02, -0.005, 0.01, 0.04, 0.01', PolynomialHyperelastic,
+     lambda m: m.C[(1, 1)] == -0.005 and m.D == [0.04, 0.01]),
+    ('*Hyperelastic, reduced polynomial, n=2\n0.5, 0.1, 0.04, 0.02', PolynomialHyperelastic,
+     lambda m: m.C == {(1, 0): .5, (2, 0): .1}),
+    ('*Hyperelastic, yeoh\n0.5, -0.02, 0.003, 0.04, 0.02, 0.01', PolynomialHyperelastic,
+     lambda m: m.C[(3, 0)] == 0.003 and m.D == [0.04, 0.02, 0.01]),
+    ('*Hyperelastic, ogden, n=3\n0.6, 1.3, 0.0012, 5., -0.01, -2., 0.04, 0.01\n0.002', OgdenHyperelastic,
+     lambda m: m.alpha == [1.3, 5., -2.] and m.D == [0.04, 0.01, 0.002]),
+    ('*Hyperelastic, arruda-boyce\n0.8, 2.5, 0.04', ArrudaBoyceHyperelastic, lambda m: m.lam_m == 2.5),
+    ('*Hyperelastic, neo hooke\n0.5, 0.', PolynomialHyperelastic, lambda m: m.K == 20.),
+])
+def test_abaqus_reader_forms(tmp_path, mat, cls, check):
+    m = _abaqus_material(tmp_path, mat)
+    assert type(m) is cls and check(m)
+
+
+def test_abaqus_reader_viscoelastic(tmp_path):
+    m = _abaqus_material(tmp_path, '*Hyperelastic, neo hooke\n0.5, 0.04\n'
+                                   '*Viscoelastic, time=PRONY\n0.3, 0.1, 1e-4\n0.2, 0., 1e-3')
+    assert type(m) is Viscoelastic and m.g == [0.3, 0.2] and m.tau == [1e-4, 1e-3]
+    assert math.isclose(m.G, 2.) and math.isclose(m.K, 50. / 0.9)          # LONG TERM default
+    m = _abaqus_material(tmp_path, '*Hyperelastic, neo hooke, moduli=INSTANTANEOUS\n0.5, 0.04\n'
+                                   '*Viscoelastic, time=PRONY\n0.3, 0.1, 1e-4')
+    assert math.isclose(m.G, 1.)
+    m = _abaqus_material(tmp_path, '*Elastic\n10., 0.45\n*Viscoelastic, time=PRONY\n0.5, 0., 1e-4')
+    assert not m.uses_F and math.isclose(m.G, 2. * 10. / 2.9)              # LONG TERM default
+    m = _abaqus_material(tmp_path, '*Elastic, moduli=INSTANTANEOUS\n10., 0.45\n'
+                                   '*Viscoelastic, time=PRONY\n0.5, 0., 1e-4')
+    assert math.isclose(m.G, 10. / 2.9)
+
+
+@pytest.mark.parametrize('mat', ['*Hyperelastic, neo hooke, test data input\n*Uniaxial Test Data\n1., 0.1',
+                                 '*Hyperelastic, marlow',
+                                 '*Hyperelastic, neo hooke\n0.5, 0.04\n*Viscoelastic, frequency=PRONY\n0.3, 0.1, 1e-4'])
+def test_abaqus_reader_refused(tmp_path, mat):
+    with pytest.raises(Exception):
+        _abaqus_material(tmp_path, mat, strict=True)
+
+
+def test_radioss_cards():
+    from crashproof.explicit.from_radioss import _hyper_material
+
+    class Issues:
+        notes = []
+
+        def note(self, m):
+            self.notes.append(m)
+
+    f20 = lambda *v: ''.join('%20s' % x for x in v)
+    L42 = ['rubber', f20('1e-9'), f20('.495', '0', '0', '0') + '%10s%10s' % ('0', '0'),
+           f20('2e-3', '-1e-3', '0', '0', '0'), '', f20('2', '-2', '0', '0', '0'), '']
+    m = _hyper_material('OGDEN', 1, L42, Issues())
+    assert type(m) is OgdenHyperelastic
+    assert m.mu == [2e-3, 1e-3] and m.alpha == [2., -2.]          # mu_p alpha_p / 2
+    assert math.isclose(m.G, 3e-3) and math.isclose(m.K, 2 * 3e-3 * 1.495 / (3 * 0.01))
+    # with two Prony terms and Iform 2
+    L = list(L42)
+    L[2] = f20('.495', '0', '0', '0') + '%10s%10s' % ('2', '2')
+    L += [f20('1e-3', '2e-3'), f20('1e-4', '1e-3')]
+    m = _hyper_material('LAW42', 1, L, Issues())
+    assert type(m) is Viscoelastic and m.base.volumetric == 'log'
+    assert np.allclose(m.g, [1e-3 / 6e-3, 2e-3 / 6e-3]) and math.isclose(m.G, 6e-3)
+    L34 = ['foam', f20('1e-9'), f20('100'), f20('3', '1', '1e3'), f20('0', '0', '0')]
+    m = _hyper_material('BOLTZMAN', 2, L34, Issues())
+    assert type(m) is Viscoelastic and not m.uses_F
+    assert math.isclose(m.G, 3.) and math.isclose(m.K, 100.) and np.allclose(m.g, [2. / 3.]) and m.tau == [1e-3]
+    with pytest.raises(NotImplementedError):
+        _hyper_material('LAW69', 3, ['x', f20('1e-9')], Issues())

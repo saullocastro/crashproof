@@ -1269,6 +1269,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     and ``/MAT/LAW28`` (``/PROP/TYPE6``: ``Ip`` 0-3, 11-13, ``Phi``, ``V``, skew) ->
     :mod:`crashproof.explicit.foam` (:func:`_foam_material`) in
     :class:`~crashproof.explicit.foam.Hex8RAxes` blocks (corotational frame, ``Iframe`` 2).
+    Hyperelastic and viscoelastic solids (bricks, tetrahedra, wedges; not ``/PROP/TSHELL``, no
+    ``/FAIL``): ``/MAT/LAW42`` (``OGDEN``) and ``/MAT/LAW34`` (``BOLTZMAN``) ->
+    :mod:`crashproof.explicit.hyperelastic` (:func:`_hyper_material`); ``/MAT/LAW69`` refused.
     ``/FAIL/<kind>/<mat_ID>`` wraps the material of the parts that use ``mat_ID`` in
     :class:`crashproof.explicit.failure.FailureMaterial` (points of the block, ``P_thickfail`` of
     the property) with the criteria of :func:`_failure_criterion`; ``/FAIL/TAB1`` reads its

@@ -517,10 +517,12 @@ class Viscoelastic(object):
         Prony terms: shear and bulk relaxation ratios `g_i`, `k_i` and relaxation times
         `\tau_i` (s), as the data lines of ``*VISCOELASTIC, TIME=PRONY``.
     moduli : {'instantaneous', 'long_term'}, optional
-        Meaning of the moduli of ``base``. ``'long_term'`` (the default of Abaqus
-        ``*HYPERELASTIC``): the instantaneous material is ``base.scaled(1 / (1 - sum g),
-        1 / (1 - sum k))``; ``'instantaneous'`` (the default here and of ``*ELASTIC``) uses
-        ``base`` as it is.
+        Meaning of the moduli of ``base``. ``'long_term'`` (the Abaqus default of
+        ``*HYPERELASTIC`` and of ``*ELASTIC`` with ``*VISCOELASTIC``): the instantaneous
+        material is ``base.scaled(1 / (1 - sum g), 1 / (1 - sum k))`` (linear base: `G` and `K`
+        scaled); ``'instantaneous'`` (the default here) uses ``base`` as it is.
+    dissipation_form : {'balance', 'rate'}, optional
+        Dissipated energy of a hyperelastic base, see Notes. Default ``'balance'``.
 
     Attributes
     ----------
@@ -531,9 +533,9 @@ class Viscoelastic(object):
     uses_F : bool
         True on a hyperelastic base.
     nsv : int
-        Hyperelastic base: `2 + 9 + 1 + 10N + 1` (effective moduli, `\boldsymbol B^n`,
+        Hyperelastic base: `2 + 9 + 1 + 10N + 3` (effective moduli, `\boldsymbol B^n`,
         `\tau_0^{H,n}`, the `N` tensors `\boldsymbol\zeta_i` (9) and scalars `\zeta^H_i`, the
-        dissipation rate of the last increment). Linear base: `6 + 7N + 1`
+        dissipation rate, the stored energy `\Psi` and `J` of the last increment). Linear base: `6 + 7N + 1`
         (`\boldsymbol\sigma_0`, the `\boldsymbol\zeta_i` (6), `\zeta^H_i`, dissipation rate).
     sv_tensors : list of int
         Linear base: first indices of the six-component tensors among the state variables,
@@ -545,23 +547,21 @@ class Viscoelastic(object):
     Notes
     -----
     Relaxation functions `g_R(t) = 1 - \sum_i g_i(1 - e^{-t/\tau_i})`, `k_R(t) = 1 - \sum_i
-    k_i(1 - e^{-t/\tau_i})`. **Finite strain** (Abaqus Theory Guide, Finite-strain
-    viscoelasticity): with `\boldsymbol\tau_0 = \boldsymbol\tau_0^D + \tau_0^H\boldsymbol 1`
-    the Kirchhoff stress of the instantaneous hyperelastic material,
+    k_i(1 - e^{-t/\tau_i})`. **Finite strain** (Simo 1987, the form of Abaqus/Explicit, see
+    below): with `\boldsymbol\tau_0 = \boldsymbol\tau_0^D + \tau_0^H\boldsymbol 1` the
+    Kirchhoff stress of the instantaneous hyperelastic material and `\bar{\boldsymbol F} =
+    J^{-1/3}\boldsymbol F`, the deviatoric stress is pulled back to the reference configuration
+    as `\boldsymbol B = \bar{\boldsymbol F}^{-1}\boldsymbol\tau_0^D\bar{\boldsymbol F}^{-T}`
+    (the isochoric second Piola-Kirchhoff stress), its hereditary integrals with the Prony
+    kernels are formed there and pushed forward:
 
     .. math::
-        \boldsymbol\tau(t) = \boldsymbol\tau_0(t) + \operatorname{sym}\int_0^t\dot g_R(s)\,
-        \boldsymbol F_t^{-1}(t-s)\,\boldsymbol\tau_0^D(t-s)\,\boldsymbol F_t(t-s)\,ds +
-        \int_0^t\dot k_R(s)\,\tau_0^H(t-s)\,ds\,\boldsymbol 1,
+        \boldsymbol\tau = \boldsymbol\tau_0 - \sum_i g_i\operatorname{dev}(\bar{\boldsymbol F}
+        \boldsymbol\zeta_i\bar{\boldsymbol F}^T) - \sum_i k_i\zeta^H_i\boldsymbol 1,\qquad
+        \boldsymbol\zeta_i(t) = \int_0^t \frac{1}{\tau_i}e^{-s/\tau_i}\boldsymbol B(t-s)\,ds,
 
-    `\boldsymbol F_t(t-s) = \boldsymbol F(t-s)\boldsymbol F(t)^{-1}`. Since `\boldsymbol F_t^{-1}
-    \boldsymbol\tau_0^D\boldsymbol F_t = \boldsymbol F(t)\boldsymbol B(t-s)\boldsymbol F(t)^{-1}`
-    with the frame-indifferent `\boldsymbol B = \boldsymbol F^{-1}\boldsymbol\tau_0^D
-    \boldsymbol F`, the hereditary integrals become `\boldsymbol\tau = \boldsymbol\tau_0 -
-    \operatorname{sym}(\boldsymbol F\sum_i g_i\boldsymbol\zeta_i\boldsymbol F^{-1}) - \sum_i
-    k_i\zeta^H_i\boldsymbol 1` with `\boldsymbol\zeta_i(t) = \int_0^t \tau_i^{-1}
-    e^{-s/\tau_i}\boldsymbol B(t-s)\,ds`, updated exactly for `\boldsymbol B` linear in the
-    increment (Taylor, Pister and Goudreau 1970; Simo 1987):
+    `\boldsymbol\zeta_i` updated exactly for `\boldsymbol B` linear in the increment (Taylor,
+    Pister and Goudreau 1970; Simo 1987):
 
     .. math::
         \boldsymbol\zeta_i^{n+1} = e^{-x}\boldsymbol\zeta_i^n + a\boldsymbol B^n +
@@ -569,6 +569,15 @@ class Viscoelastic(object):
         a = \frac{1 - e^{-x}}{x} - e^{-x},\quad b = 1 - \frac{1 - e^{-x}}{x},
 
     and the same for `\zeta^H_i` with `\tau_0^H`. `\boldsymbol\sigma = \boldsymbol\tau/J`.
+    `\boldsymbol B` and `\boldsymbol\zeta_i` are frame-indifferent, so the frame of ``F`` does
+    not matter. Choice of the transport: the hereditary integral written with the relative
+    deformation gradient in the mixed form `\boldsymbol F_t^{-1}\boldsymbol\tau_0^D
+    \boldsymbol F_t` (as read from the Abaqus Theory Guide, Finite-strain viscoelasticity)
+    reproduces the monotonic relaxation tests of Abaqus/Explicit 2023 but differs by 19 % in a
+    cyclic uniaxial test (stretch 0.6-1.4); driving the material with the deformation history
+    of that Abaqus run, the Simo form above with `\bar{\boldsymbol F}` agrees to 5e-4, the
+    same with `\boldsymbol F` to 5e-3, covariant or mixed transports by 9-20 %. The form here
+    is therefore the one Abaqus/Explicit evaluates, identified by comparison.
     **Linear base**: the same with `\boldsymbol\tau_0` replaced by the instantaneous
     hypoelastic stress `\boldsymbol\sigma_0` (`\Delta\boldsymbol\sigma_0 = \boldsymbol C_0
     \Delta\boldsymbol\varepsilon` in the frame of the stress update), `\boldsymbol B =
@@ -577,21 +586,36 @@ class Viscoelastic(object):
 
     **Dissipation.** The dissipation rate of the generalised Maxwell model, branch `i` with
     stiffness `g_i\mu_0` and stress `g_i(\boldsymbol\tau_0^D - \hat{\boldsymbol\zeta}_i)`,
-    `\hat{\boldsymbol\zeta}_i = \operatorname{sym}(\boldsymbol F\boldsymbol\zeta_i
-    \boldsymbol F^{-1})`:
+    `\hat{\boldsymbol\zeta}_i = \operatorname{dev}(\bar{\boldsymbol F}\boldsymbol\zeta_i
+    \bar{\boldsymbol F}^T)`:
 
     .. math::
         \dot{\mathcal D} = \frac1J\sum_i\left[\frac{g_i}{2\mu_0\tau_i}\|\boldsymbol\tau_0^D -
         \hat{\boldsymbol\zeta}_i\|^2 + \frac{k_i}{K_0\tau_i}(\tau_0^H - \zeta^H_i)^2\right]
 
-    per current volume, integrated by the trapezoidal rule (exact for the linear model in the
-    limit of small increments; for finite strain an approximation, the Abaqus formula for the
-    creep energy of this model is not given in the manual).
+    per current volume, integrated by the trapezoidal rule, is the dissipation of the linear
+    base and of ``dissipation_form = 'rate'``. At finite strain this rate overestimates the
+    dissipation (by 28 % at 30 % strain in a load-unload cycle: ALLCD > ALLIE), because the
+    Abaqus model is not derived from a free energy. The default ``'balance'`` takes the
+    dissipation of the increment as the stress work minus the change of the stored energy
+
+    .. math::
+        \Psi = (1 - \textstyle\sum g_i)\,\bar U_0(\boldsymbol F) + (1 - \sum k_i)\,U^{vol}_0(J)
+        + \sum_i\left[\frac{g_i}{4\mu_0}\|\boldsymbol\tau_0^D - \hat{\boldsymbol\zeta}_i\|^2
+        + \frac{k_i}{2K_0}(\tau_0^H - \zeta^H_i)^2\right]
+
+    (per reference volume, divided by the mean `J` of the increment), the long-term spring and
+    the Maxwell branches with the small-strain branch energies: equal to ``'rate'`` in small
+    strain, and ALLIE - ALLCD `= \Psi` at any strain (zero once the stresses have relaxed at
+    `\boldsymbol F = \boldsymbol 1`). The Abaqus Theory Guide does not give its creep energy
+    for this model; the comparison with Abaqus is in the verification.
 
     References
     ----------
     - Dassault Systemes, Abaqus Theory Guide 2023, Finite-strain viscoelasticity; Abaqus
       Analysis User's Guide, Time domain viscoelasticity.
+    - J. C. Simo and T. J. R. Hughes, Computational Inelasticity, Springer, New York, 1998,
+      Chapter 10 (viscoelasticity at finite strain).
     - J. C. Simo, On a fully three-dimensional finite-strain viscoelastic damage model:
       formulation and computational aspects, Comput. Methods Appl. Mech. Eng. 60 (1987)
       153-173. https://doi.org/10.1016/0045-7825(87)90107-1
@@ -679,8 +703,9 @@ class Viscoelastic(object):
         I = _eye(F)
         p0 = torch.diagonal(tau0, dim1=-2, dim2=-1).sum(-1) / 3.
         t0d = tau0 - p0[:, None, None] * I
-        Fi = torch.linalg.inv(F)
-        B = Fi @ t0d @ F
+        Fb = J[:, None, None] ** (-1. / 3.) * F                  # isochoric part F-bar
+        Fbi = torch.linalg.inv(Fb)
+        B = Fbi @ t0d @ Fbi.transpose(-1, -2)                    # pull-back (2nd PK form)
         Bn = sv[:, 2:11].reshape(-1, 3, 3)
         pn = sv[:, 11]
         sv1 = sv.clone()
@@ -695,8 +720,7 @@ class Viscoelastic(object):
             zh = E * sv[:, oh] + a * pn + b * p0
             sv1[:, o:o + 9] = z.reshape(-1, 9)
             sv1[:, oh] = zh
-            zs = F @ z @ Fi
-            zs = 0.5 * (zs + zs.transpose(-1, -2))
+            zs = _dev(Fb @ z @ Fb.transpose(-1, -2))
             Hd = Hd + self.g[i] * zs
             hh = hh + self.k[i] * zh
             dd = t0d - zs
@@ -710,8 +734,8 @@ class Viscoelastic(object):
         psi = (1. - sum(self.g)) * self.base._w_iso(b, J) + (1. - sum(self.k)) * self.base._vol_energy(J)
         for i in range(n):
             o = 12 + 9 * i
-            zs = F @ sv1[:, o:o + 9].reshape(-1, 3, 3) @ Fi
-            dd = t0d - 0.5 * (zs + zs.transpose(-1, -2))
+            zs = _dev(Fb @ sv1[:, o:o + 9].reshape(-1, 3, 3) @ Fb.transpose(-1, -2))
+            dd = t0d - zs
             psi = psi + self.g[i] / (4. * self.G) * (dd * dd).sum((-1, -2)) \
                 + self.k[i] / (2. * self.K) * (p0 - sv1[:, 12 + 9 * n + i]) ** 2
         if self.dissipation_form == 'rate':
