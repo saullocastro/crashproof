@@ -26,6 +26,11 @@ tabulated, failure wrappers of :mod:`crashproof.explicit.failure`):
 (:class:`crashproof.explicit.contact.Surface`), :func:`brick_to_tet_penta` turns degenerated
 eight-node bricks into tetrahedra and wedges.
 
+Hyperelastic materials (``uses_F``, :mod:`crashproof.explicit.hyperelastic`) get the
+deformation gradient of each point (:meth:`_PointSolid.deformation_gradient`; with the mean
+dilatation the `\bar{\boldsymbol F}`), and the time step on the current geometry follows their
+effective tangent modulus (``wave_modulus_points``).
+
 All blocks are vectorised over the elements in torch (``float64``, CPU or CUDA). There is no
 fused C++/CUDA kernel for them yet. Units are those of the model.
 """
@@ -36,7 +41,7 @@ import torch
 
 from ..hex8 import det3, polar_rotation
 from .determinism import index_add
-from .hex8r import _adjugate, _voigt, _tensor, _stress_voigt
+from .hex8r import _adjugate, _voigt, _tensor, _stress_voigt, _rotate_sv
 
 __all__ = ['Tet4', 'Tet10M', 'Penta6', 'external_faces', 'face_stiffness', 'brick_to_tet_penta',
            'box_mesh',
@@ -135,6 +140,8 @@ class _PointSolid:
                                 torch.nonzero(~g['ok']).flatten()[:10].tolist()))
         self.V0 = g['W'].sum(1)
         self.V = self.V0.clone()
+        if getattr(self.material, 'uses_F', False):     # hyperelastic: F = sum x_a grad_X N_a
+            self._gradX = g['B'] / g['W'][:, :, None, None]
         self.mfrac = self._mass_fractions(x0)                                    # (ne, nen)
         self.J0i = torch.linalg.inv(self._corner_jacobian(x0))
         mat = self.material
@@ -185,6 +192,10 @@ class _PointSolid:
         f = math.sqrt(1. + self.b_lin ** 2) - self.b_lin
         g = self._geom((solver.X0 + solver.u)[self.c])
         dte = self.char_length(g=g) / self._c * f
+        if hasattr(self.material, 'wave_modulus_points'):     # current tangent (hyperelastic)
+            M = self.material.wave_modulus_points(self.sv.reshape(self.ne * self.ng, -1))
+            M = M.reshape(self.ne, self.ng).max(1).values
+            dte = dte * torch.sqrt(self.material.wave_modulus / M)
         ok = self.active & g['ok']
         return torch.where(ok, dte, torch.full_like(dte, math.inf))
 
@@ -240,7 +251,14 @@ class _PointSolid:
             dR = torch.linalg.solve(I3 - 0.5 * Wt, I3 + 0.5 * Wt)
             sig_old = _stress_voigt(dR @ _tensor(self.sig) @ dR.transpose(-1, -2))
             deps = _voigt(0.5 * (H + H.transpose(-1, -2)))
+            if getattr(mat, 'sv_tensors', None):          # tensor state variables (viscoelastic)
+                self.sv = _rotate_sv(self.sv, mat.sv_tensors, dR)
         kw = {}
+        if getattr(mat, 'uses_F', False):
+            F = self.deformation_gradient(x1, act, V1)
+            if self.stress_update == 'corotational':
+                F = E1.transpose(-1, -2) @ F
+            kw['F'] = F.reshape(ne * ng, 3, 3)
         if getattr(mat, 'charlen_source', None) == 'volume':   # V^(1/3) (ductile damage)
             kw['charlen'] = (self.V0 ** (1. / 3.))[:, None].expand(ne, ng).reshape(-1)
         sig_new, sv_new, dener = mat.update(deps.reshape(ne * ng, 6), sig_old.reshape(ne * ng, 6),
@@ -307,6 +325,29 @@ class _PointSolid:
 
     def _extra_forces(self, fe, x1, ve, g1, act, rho, dt):
         return 0.
+
+    def deformation_gradient(self, x1, act=None, V1=None):
+        r"""Deformation gradient at the points (ne, ng, 3, 3), global axes (materials with
+        ``uses_F``)
+
+        `\boldsymbol F = \sum_a \boldsymbol x_a \otimes \nabla_{\boldsymbol X} N_a` with the
+        reference gradients of the point; with ``volumetric = 'mean'`` the
+        `\bar{\boldsymbol F} = (\bar J/J)^{1/3}\boldsymbol F`, `\bar J = V/V_0` (de Souza
+        Neto, Peric, Dutko and Owen 1996), the finite-strain form of the mean dilatation; the
+        identity for elements not in ``act``.
+        """
+        F = torch.einsum('eai,egaj->egij', x1, self._gradX)
+        if self.volumetric == 'mean':
+            if V1 is None:
+                V1 = self._geom(x1)['W'].sum(1)
+            J = det3(F)
+            Jb = (V1 / self.V0)[:, None]
+            r = torch.where(J > 0, Jb / torch.where(J > 0, J, torch.ones_like(J)), torch.ones_like(J))
+            F = F * (r ** (1. / 3.))[:, :, None, None]
+        if act is not None:
+            I3 = torch.eye(3, dtype=F.dtype, device=F.device).expand_as(F)
+            F = torch.where(act[:, None, None, None], F, I3)
+        return F
 
     # -----------------------------------------------------------------------------------------
     def faces(self, X0=None):

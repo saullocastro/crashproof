@@ -434,6 +434,48 @@ Materials
     * - ``/MAT/LAW28`` honeycomb
       - single bricks
       - 9e-4 to 2.5e-3 (OpenRadioss, same erosion step)
+    * - Hyperelastic solids (neo-Hooke, Mooney-Rivlin, polynomial N = 2,
+        Yeoh, Ogden N = 3, Arruda-Boyce), Hex8R, decks read by the reader
+        (``verif/crash/hyperelastic``)
+      - single C3D8R/Hex8R: uniaxial tension (stretch 2) and compression
+        (0.5), equibiaxial (1.5), simple shear (1), hydrostatic (J = 0.729),
+        free faces where the load allows, against Abaqus/Explicit 2023
+      - stress and displacement histories 6e-7 to 4e-6 (all 30 cases);
+        ALLSE equal to 1e-5
+    * - Prony viscoelasticity, linear (``*ELASTIC`` + ``*VISCOELASTIC``)
+      - single element, relaxation (shear + bulk, 2 terms), the same with
+        the default ``MODULI``, cyclic (4 cycles)
+      - stress 7e-6 to 2.5e-4, ALLCD 1e-5 to 2e-4 (Abaqus ALLCD is the
+        viscoelastic dissipation); default ``MODULI`` = long-term confirmed
+    * - Prony viscoelasticity at finite strain (Mooney-Rivlin, Ogden +
+        2 terms)
+      - relaxation after a finite stretch/shear ramp (long-term and
+        instantaneous moduli); cyclic uniaxial stretch 0.6-1.4 (free faces);
+        cyclic finite stretch and shear (rotating axes)
+      - stress 1.2e-5, 1e-3; 2.5e-3 (residual element ringing); 3.7e-4.
+        Abaqus reports ALLCD = 0 and keeps the viscous dissipation in ALLSE;
+        ALLSE(Abaqus) = ALLSE + ALLCD here to 4e-4. The mixed transport
+        used first was 19 % off in the cyclic case (see
+        :class:`~crashproof.explicit.hyperelastic.Viscoelastic`)
+    * - Mullins effect (Ogden-Roxburgh) on Mooney-Rivlin and Ogden
+      - load 0.6, unload 0.2, reload 1, unload (smooth steps), uniaxial with
+        free faces to stretch 2; finite stretch and shear
+      - stress 5.5e-4 and 2.3e-5; ALLDMD (Abaqus books the damage energy
+        `\phi(\eta)` there) 3e-4
+    * - Rubber pad 40 x 40 x 10 mm (quarter, 2 mm C3D8R, ENHANCED / physical
+        hourglass) struck by a rigid plate at 3 m/s, general contact
+      - Yeoh: plate force (0.2 ms filter), largest deflection, rebound
+        velocity, separation time, ALLIE; Mooney-Rivlin + Prony: the same and
+        ALLCD
+      - Yeoh: force 566 / 594 N (4.8 %), deflection 2.322 / 2.312 mm
+        (0.4 %), rebound 2920 / 2939 mm/s (0.65 %), separation 2.42 / 2.38 ms,
+        ALLIE 518.8 / 517.8 mJ; remaining differences: hourglass energy
+        (ALLAE 4 % of ALLIE at the peak, ALLHG 3 %) and the contact
+        formulations. Mooney-Rivlin + Prony (K0/mu0 = 500): force 610 / 636 N
+        (4.3 %), deflection 1.901 / 1.903 mm, rebound 2423 / 2437 mm/s
+        (0.56 %), separation 1.90 / 1.94 ms, ALLIE 550.0 / 548.5 mJ, ALLIE at
+        the end 185.8 / 178.3 mJ, of which ALLCD 167 mJ here (Abaqus: in
+        ALLSE)
 
 
 Constraints, walls, loads and contact

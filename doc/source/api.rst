@@ -45,6 +45,7 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.joints
     crashproof.explicit.plane_stress
     crashproof.explicit.solid_materials
+    crashproof.explicit.hyperelastic
     crashproof.explicit.tabulated
     crashproof.explicit.failure
     crashproof.explicit.ductile

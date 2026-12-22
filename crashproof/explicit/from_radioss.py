@@ -751,6 +751,103 @@ def _foam_material(name, mid, lines, functions):
     return make
 
 
+_HYPER = {'LAW42': 'LAW42', 'OGDEN': 'LAW42', 'LAW34': 'LAW34', 'BOLTZMAN': 'LAW34',
+          'LAW69': 'LAW69'}
+
+
+def _hyper_material(name, mid, lines, issue):
+    r"""Material of ``/MAT/LAW42`` (``OGDEN``) or ``/MAT/LAW34`` (``BOLTZMAN``); ``/MAT/LAW69``
+    is refused (its parameters are fitted from test curves by the starter)
+
+    Card layouts of the Radioss Reference Guide (public documentation, release 2023):
+
+    ``/MAT/LAW42``: ``rho``; ``nu sigma_cut fct_IDblk Fscale_blk M Iform`` (widths 20, 20, 20,
+    20, 10, 10, from the example deck of the guide); ``mu_1 .. mu_5``; ``mu_6 .. mu_10``;
+    ``alpha_1 .. alpha_5``; ``alpha_6 .. alpha_10``; with ``M > 0`` lines of five ``G_i``
+    then lines of five ``tau_i``. Radioss writes `W = \sum_p (\mu_p/\alpha_p)(\sum_a
+    \bar\lambda_a^{\alpha_p} - 3)`, so the Abaqus-form coefficients of
+    :class:`~crashproof.explicit.hyperelastic.OgdenHyperelastic` are `\mu^{A}_p =
+    \mu_p\alpha_p/2`; `\mu_0 = \sum_p\mu_p\alpha_p/2`, `K = 2\mu_0(1 + \nu)/(3(1 -
+    2\nu))` (default `\nu = 0.495`), volumetric `\tfrac K2(J - 1)^2` (``Iform = 1``) or
+    `K(J - 1 - \ln J)` (``Iform = 2``). The Prony terms (Maxwell branches of modulus `G_i`
+    in parallel with the hyperelastic spring) become
+    :class:`~crashproof.explicit.hyperelastic.Viscoelastic` with the long-term moduli of the
+    Ogden spring and `g_i = G_i/(\mu_0 + \sum G_j)` in shear only; the finite-strain form of the
+    Radioss viscous terms is not documented, so this part is reported as approximated.
+    ``fct_IDblk`` is refused, ``sigma_cut`` is not applied (note).
+
+    ``/MAT/LAW34``: ``rho``; ``K``; ``G0 G_l beta``; ``P0 Phi gamma0`` (widths 20): linear
+    viscoelastic shear `G(t) = G_l + (G_0 - G_l)e^{-\beta t}` and `p = -K\ln(V/V_0)` ->
+    :class:`~crashproof.explicit.hyperelastic.Viscoelastic` on
+    :class:`~crashproof.explicit.hex8r.ElasticSolid` (`K`, `G_0`) with one term `g_1 = 1 -
+    G_l/G_0`, `\tau_1 = 1/\beta`, `k_1 = 0` (the hypoelastic pressure sums `\operatorname{tr}
+    \Delta\boldsymbol\varepsilon = \ln(V/V_0)`). The air pressure of the closed-cell foam
+    form (``P0 != 0``) is refused.
+    """
+    from crashproof.explicit.hyperelastic import OgdenHyperelastic, Viscoelastic
+    from crashproof.explicit.hex8r import ElasticSolid
+    L = list(lines) + [''] * 30
+    c = lambda i, fmt, names: _card(L[i], _layout(fmt, names))
+    law = _HYPER[name]
+    if law == 'LAW69':
+        raise NotImplementedError('/MAT/LAW69/%d: parameters fitted from test curves by the '
+                                  'starter (not supported; give the fitted Ogden or '
+                                  'Mooney-Rivlin coefficients as /MAT/LAW42)' % mid)
+    rho = c(1, '%20lg', 'rho')['rho']
+    if law == 'LAW34':
+        K = c(2, '%20lg', 'K')['K']
+        g = c(3, '%20lg%20lg%20lg', 'G0 Gl beta')
+        a = c(4, '%20lg%20lg%20lg', 'P0 phi gamma0')
+        if a['P0'] or a['gamma0']:
+            raise NotImplementedError('/MAT/LAW34/%d: air pressure of the closed-cell foam '
+                                      'form (P0, gamma0)' % mid)
+        G0, Gl, beta = g['G0'], g['Gl'], g['beta']
+        if G0 <= 0. or K <= 0. or Gl < 0. or Gl > G0:
+            raise NotImplementedError('/MAT/LAW34/%d: needs K > 0, 0 <= G_l <= G0' % mid)
+        E = 9. * K * G0 / (3. * K + G0)
+        nu = (3. * K - 2. * G0) / (2. * (3. * K + G0))
+        base = ElasticSolid(E, nu, rho)
+        if beta <= 0. or Gl == G0:
+            return base
+        return Viscoelastic(base, [1. - Gl / G0], [0.], [1. / beta])
+    a = c(2, '%20lg%20lg%20d%20lg%10d%10d', 'nu scut fblk fsblk M iform')
+    mus = [c(3 + k, '%20lg' * 5, 'a b c d e') for k in (0, 1)]
+    als = [c(5 + k, '%20lg' * 5, 'a b c d e') for k in (0, 1)]
+    mu = [r[k] for r in mus for k in 'abcde']
+    al = [r[k] for r in als for k in 'abcde']
+    pairs = [(m, x) for m, x in zip(mu, al) if m != 0. and x != 0.]
+    if not pairs:
+        raise NotImplementedError('/MAT/LAW42/%d: no (mu, alpha) pair' % mid)
+    if a['fblk']:
+        raise NotImplementedError('/MAT/LAW42/%d: bulk function fct_IDblk' % mid)
+    if a['scut'] and abs(a['scut']) < 1e29:
+        issue.note('/MAT/LAW42/%d: tensile cut-off sigma_cut = %g not applied' % (mid, a['scut']))
+    nu = a['nu'] or 0.495
+    iform = a['iform'] or 1
+    if iform not in (1, 2):
+        raise NotImplementedError('/MAT/LAW42/%d: Iform = %d' % (mid, iform))
+    muA = [m * x / 2. for m, x in pairs]
+    mu0 = sum(muA)
+    K = 2. * mu0 * (1. + nu) / (3. * (1. - 2. * nu))
+    m = OgdenHyperelastic(muA, [x for _, x in pairs], [2. / K], rho,
+                          volumetric='log' if iform == 2 else 'polynomial')
+    M = a['M']
+    if M > 0:
+        nl = (M + 4) // 5
+        G = [c(7 + k, '%20lg' * 5, 'a b c d e') for k in range(nl)]
+        T = [c(7 + nl + k, '%20lg' * 5, 'a b c d e') for k in range(nl)]
+        G = [r[k] for r in G for k in 'abcde'][:M]
+        T = [r[k] for r in T for k in 'abcde'][:M]
+        if min(G) <= 0. or min(T) <= 0.:
+            raise NotImplementedError('/MAT/LAW42/%d: Prony terms need G_i, tau_i > 0' % mid)
+        tot = mu0 + sum(G)
+        m = Viscoelastic(m, [gi / tot for gi in G], [0.] * M, T, moduli='long_term')
+        issue.note('/MAT/LAW42/%d: %d viscous terms as a finite-strain Prony series on the Ogden '
+                   'spring (approximation: the Radioss finite-strain form is not documented)'
+                   % (mid, M))
+    return m
+
+
 class _FixedStep:
     r"""Pseudo-block without mass or forces whose time step caps the increment (``/DTIX``)"""
 
@@ -1255,6 +1352,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     and ``/MAT/LAW28`` (``/PROP/TYPE6``: ``Ip`` 0-3, 11-13, ``Phi``, ``V``, skew) ->
     :mod:`crashproof.explicit.foam` (:func:`_foam_material`) in
     :class:`~crashproof.explicit.foam.Hex8RAxes` blocks (corotational frame, ``Iframe`` 2).
+    Hyperelastic and viscoelastic solids (bricks, tetrahedra, wedges; not ``/PROP/TSHELL``, no
+    ``/FAIL``): ``/MAT/LAW42`` (``OGDEN``) and ``/MAT/LAW34`` (``BOLTZMAN``) ->
+    :mod:`crashproof.explicit.hyperelastic` (:func:`_hyper_material`); ``/MAT/LAW69`` refused.
     ``/FAIL/<kind>/<mat_ID>`` wraps the material of the parts that use ``mat_ID`` in
     :class:`crashproof.explicit.failure.FailureMaterial` (points of the block, ``P_thickfail`` of
     the property) with the criteria of :func:`_failure_criterion`; ``/FAIL/TAB1`` reads its
@@ -1462,6 +1562,14 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             if unit not in ('', '0'):
                 raise NotImplementedError('/MAT/%s/%d with unit_ID' % (name, mid))
             return ('aniso', _aniso_material(name, mid, lines, functions, time_unit)), name
+        if mid not in deck.mats and mat_unknown.get(mid, '').upper() in _HYPER:
+            name = mat_unknown[mid].upper()
+            if kind != 'solid':
+                raise NotImplementedError('/MAT/%s/%d: only on solid elements' % (name, mid))
+            lines, unit = mat_lines[mid]
+            if unit not in ('', '0'):
+                raise NotImplementedError('/MAT/%s/%d with unit_ID' % (name, mid))
+            return _hyper_material(name, mid, lines, issue), _HYPER[name]
         if mid not in deck.mats:
             raise NotImplementedError('/MAT/%s/%d: material law not supported'
                                       % (mat_unknown.get(mid, '?'), mid))
@@ -1536,6 +1644,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             return mat
         if what == 'layered':
             raise NotImplementedError('/FAIL on /MAT/%d in a layered shell section' % mid)
+        if getattr(mat, 'uses_F', False):
+            raise NotImplementedError('/FAIL on the hyperelastic /MAT/%d' % mid)
         from crashproof.explicit.failure import FailureMaterial
         return FailureMaterial(mat, crits, npts=npts, p_thick_fail=ptf)
 
@@ -1799,6 +1909,8 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             else:
                 npts = 1
             mat = _with_failure(mat, part['mat_ID'], npts, 0., 'solid')
+            if tshell and getattr(mat, 'uses_F', False):
+                raise NotImplementedError('/PART/%d: hyperelastic /MAT/%s on /PROP/TSHELL' % (pid, law))
             if tshell:
                 # /PROP/TSHELL: Isolid 0 -> 15 (HSEPH) unless /DEF_SOLID sets it
                 isolid = prop['Isolid'] or defsol.get('Isolid', 0) or 15

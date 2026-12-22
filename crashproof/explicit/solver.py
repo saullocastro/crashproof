@@ -32,14 +32,14 @@ import math
 import numpy as np
 import torch
 
-_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD')
+_EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
 #: device-time mode: the increments between two host checks of the end time assume that the
 #: time increment grows by less than this factor over them
 DT_GROWTH = 4.
 
 
 def dissipation_kind(material):
-    r"""Kind of the energy a material dissipates: ``'damage'`` or ``'plastic'``
+    r"""Kind of the energy a material dissipates: ``'damage'``, ``'creep'`` or ``'plastic'``
 
     A material class declares ``dissipation = 'damage'`` when its dissipated energy (``dener``,
     the ``edis`` of the elements) is damage only, as
@@ -47,13 +47,16 @@ def dissipation_kind(material):
     :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`; any other material counts
     as ``'plastic'`` (plastic work, foam crushing). A layered section is ``'damage'`` when all its
     ply materials are, otherwise ``'plastic'`` (a section that mixes both kinds is reported in
-    ``ALLPD``).
+    ``ALLPD``). ``dissipation = 'creep'`` (viscoelastic materials,
+    :class:`~crashproof.explicit.hyperelastic.Viscoelastic`) counts in ``ALLCD``, as the energy
+    Abaqus dissipates by viscoelasticity.
     """
     plies = getattr(material, 'plies', None)
     if plies is not None:
         kinds = set(dissipation_kind(p.material) for p in plies)
         return 'damage' if kinds == {'damage'} else 'plastic'
-    return 'damage' if getattr(material, 'dissipation', 'plastic') == 'damage' else 'plastic'
+    d = getattr(material, 'dissipation', 'plastic')
+    return d if d in ('damage', 'creep') else 'plastic'
 
 
 def _dissipated(blocks, kind, zero):
@@ -162,7 +165,9 @@ class CrashSolver:
         as the Abaqus ALLDMD: the ``edis`` of the blocks with a damage material such as
         :class:`~crashproof.explicit.ply_damage.PlyDamage` or cohesive elements) and ALLPD
         (plastic dissipation, as the Abaqus ALLPD: the ``edis`` of the other blocks); see
-        :func:`dissipation_kind`. Both are part of ALLIE.
+        :func:`dissipation_kind`; ALLCD (energy dissipated by viscoelasticity, as the Abaqus
+        ALLCD: the ``edis`` of the blocks with a ``'creep'`` material). All three are part of
+        ALLIE.
 
     Notes
     -----
@@ -287,7 +292,7 @@ class CrashSolver:
             dte = [b.stable_dt() for i, b in enumerate(model.blocks) if i in self.nodal_dt.blocks]
             self.dt = model.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
             self.dt_prev = self.dt
-        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0., ALLDMD=0., ALLPD=0.)
+        self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0., ALLDMD=0., ALLPD=0., ALLCD=0.)
         self._wk = 0.
         # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
         # of the initial velocities (cycle 0, below)
@@ -518,6 +523,7 @@ class CrashSolver:
         self.E['ALLCT'] = float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.
         self.E['ALLDMD'] = float(_dissipated(self.model.blocks, 'damage', 0.))
         self.E['ALLPD'] = float(_dissipated(self.model.blocks, 'plastic', 0.))
+        self.E['ALLCD'] = float(_dissipated(self.model.blocks, 'creep', 0.))
         self.dt_prev = dt
         self.t = t1
         self.inc += 1
@@ -835,5 +841,6 @@ class CrashSolver:
         Et['ALLCT'] = sum(c.energy_t() for c in self.model.contacts) if self.model.contacts else Et['ALLCT'] * 0.
         Et['ALLDMD'] = _dissipated(self.model.blocks, 'damage', Et['ALLDMD'] * 0.)
         Et['ALLPD'] = _dissipated(self.model.blocks, 'plastic', Et['ALLPD'] * 0.)
+        Et['ALLCD'] = _dissipated(self.model.blocks, 'creep', Et['ALLCD'] * 0.)
         D['_dtp'] = dt
         D['_t'] = t1

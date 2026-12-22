@@ -148,6 +148,13 @@ Supported keywords
     * - ``*DENSITY``, ``*ELASTIC`` (``ISOTROPIC``, ``LAMINA``,
         ``ENGINEERING CONSTANTS`` on shells, ``TRACTION``)
       - plane-stress, solid, orthotropic ply and cohesive materials
+    * - ``*HYPERELASTIC`` (``NEO HOOKE``, ``MOONEY-RIVLIN``, ``POLYNOMIAL``
+        ``N`` <= 2, ``REDUCED POLYNOMIAL``, ``YEOH``, ``OGDEN``,
+        ``ARRUDA-BOYCE``; coefficients given, ``MODULI``),
+        ``*VISCOELASTIC, TIME=PRONY``, ``*MULLINS EFFECT``
+      - :mod:`crashproof.explicit.hyperelastic` on solid elements;
+        ``D1 = 0``: `K_0 = 20\mu_0` (approximated); test data (fitting),
+        ``MARLOW``, ``VAN DER WAALS``, frequency-domain data: errors
     * - ``*PLASTIC`` (tabular, rate column; ``HARDENING=JOHNSON COOK``),
         ``*RATE DEPENDENT, TYPE=JOHNSON COOK``
       - J2 plasticity, held flat after the last point; rate term with the

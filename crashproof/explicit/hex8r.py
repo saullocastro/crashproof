@@ -154,6 +154,18 @@ def _stress_voigt(S):
                         S[..., 0, 2]), -1)
 
 
+def _rotate_sv(sv, starts, dR):
+    r"""State variables with the six-component tensors at ``starts`` rotated by ``dR``
+    (Jaumann update of materials with tensor state variables)"""
+    sv = sv.clone()
+    shp = sv.shape
+    s2 = sv.reshape(-1, shp[-1])
+    R = dR.reshape(-1, 3, 3)
+    for o in starts:
+        s2[:, o:o + 6] = _stress_voigt(R @ _tensor(s2[:, o:o + 6]) @ R.transpose(1, 2))
+    return s2.reshape(shp)
+
+
 # ---------------------------------------------------------------------------------------------
 class Hex8R:
     r"""Block of eight-node hexahedra with one-point (uniform strain) integration
@@ -370,6 +382,14 @@ class Hex8R:
     size, so the time step must follow the geometry (``time_step = 'current'``): with the
     initial step the 0.5 mm Taylor bar inverts elements.
 
+    **Hyperelastic materials** (``material.uses_F``, :mod:`crashproof.explicit.hyperelastic`):
+    the material gets the mean deformation gradient :meth:`deformation_gradient` (in the
+    corotational frame `\boldsymbol E^T\boldsymbol F` with ``'corotational'``) and returns the
+    stress of `\boldsymbol F`; the physical hourglass stabilisation uses its initial shear
+    modulus ``G`` (`\mu_0`) and ``nu``; the time step on the current geometry takes the modulus
+    ``material.wave_modulus_points(sv)`` (effective tangent, never below the initial one).
+    Materials with six-component tensor state variables (``sv_tensors``, the linear
+    viscoelastic solid) have them rotated with the stress by the Jaumann update.
     **Masses**: `m_I = \rho_0 V_0 / 8` per node (times the mass-scaling factor).
     **Time step** (:meth:`stable_dt`): `\Delta t_e = (L / c)(\sqrt{1 + \xi^2} - \xi)`,
     `\xi = b_{lin}` on the initial geometry (Abaqus/Explicit and OpenRadioss both reduce the
@@ -497,6 +517,8 @@ class Hex8R:
         self.J0ci = torch.linalg.inv(self.J0c)
         # half-edges along the element axes: diagonal of E0^T J0c
         self.a0 = torch.diagonal(self.E0.transpose(1, 2) @ self.J0c, dim1=1, dim2=2).abs()
+        if getattr(self.material, 'uses_F', False):     # hyperelastic: mean F = sum x_I b0_I / V0
+            self._b0V = b0 / V0[:, None, None]
         nsv = int(getattr(self.material, 'nsv', 0))
         sv0 = self.material.sv0(ne) if nsv else torch.zeros(ne, 0)
         self.sv = torch.as_tensor(sv0, dtype=dt, device=dev).reshape(ne, nsv).clone()
@@ -582,11 +604,34 @@ class Hex8R:
         ok = self.active & (V > 0)
         Vs = torch.where(ok, V, torch.ones_like(V))
         L = self.char_length(x1, b, Vs)
-        c = torch.sqrt(self.material.wave_modulus * Vs / (self.material.rho * self.V0))
+        M = self.material.wave_modulus
+        if hasattr(self.material, 'wave_modulus_points'):     # current tangent (hyperelastic)
+            M = self.material.wave_modulus_points(self.sv)
+        c = torch.sqrt(M * Vs / (self.material.rho * self.V0))
         ev = torch.einsum('eai,eai->e', solver.v[self.c], b) / Vs          # tr of the mean L
         xi = self.b_lin + self.b_quad ** 2 * (L / c) * torch.clamp(-ev, min=0.)
         dte = L / c * (torch.sqrt(1. + xi * xi) - xi)
         return torch.where(ok, dte, torch.full_like(dte, math.inf))
+
+    def deformation_gradient(self, x1, act=None, E1=None):
+        r"""Mean deformation gradient of the elements (materials with ``uses_F``)
+
+        `\boldsymbol F = \sum_I \boldsymbol x_I \otimes \boldsymbol b_I^0 / V_0` (``gradient =
+        'fb'``: the volume average of `\boldsymbol F`, exact for the uniform strain element) or
+        `\boldsymbol J(0)\boldsymbol J_0(0)^{-1}` (``'centre'``); in the corotational frame
+        `\boldsymbol E^T\boldsymbol F` when ``E1`` is given (``stress_update =
+        'corotational'``); the identity for elements not in ``act``.
+        """
+        if self.gradient == 'fb':
+            F = torch.einsum('eai,eaj->eij', x1, self._b0V)
+        else:
+            F = torch.einsum('eai,aj->eij', x1, self.dN0) @ self.J0ci
+        if E1 is not None and self.stress_update == 'corotational':
+            F = E1.transpose(1, 2) @ F
+        if act is not None:
+            I3 = torch.eye(3, dtype=F.dtype, device=F.device).expand_as(F)
+            F = torch.where(act[:, None, None], F, I3)
+        return F
 
     def _hg_modulus(self, deps, sig_old, sig_new, dener, act):
         r"""Shear modulus of the hourglass stiffness increment (``hg_plastic``), see Notes
@@ -660,7 +705,11 @@ class Hex8R:
             S = dR @ _tensor(self.sig) @ dR.transpose(1, 2)
             sig_old = _stress_voigt(S)
             deps = _voigt(0.5 * (H + H.transpose(1, 2)))
+            if getattr(mat, 'sv_tensors', None):          # tensor state variables (viscoelastic)
+                self.sv = _rotate_sv(self.sv, mat.sv_tensors, dR)
         kw = {}
+        if getattr(mat, 'uses_F', False):
+            kw['F'] = self.deformation_gradient(x1, act, E1)
         if getattr(mat, 'charlen_source', None) == 'volume':
             kw['charlen'] = V1s ** (1. / 3.)         # characteristic length V^(1/3) (ductile damage)
         sig_new, sv_new, dener = mat.update(deps, sig_old, self.sv, dt, **kw)
