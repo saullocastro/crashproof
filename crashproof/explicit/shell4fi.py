@@ -21,7 +21,7 @@ import numpy as np
 import torch
 
 from .plane_stress import shell_equivalent_strain_rate
-from .shell4 import Shell4, section_points, _accepts, dmg_dt_factor
+from .shell4 import Shell4, section_points, _accepts, _check_rule, dmg_dt_factor
 from .determinism import index_add
 
 __all__ = ['Shell4FI']
@@ -66,9 +66,12 @@ class Shell4FI:
         to the frames of the four Gauss points of each element (``bind`` receives ``(4 ne, 3,
         3)`` frames: each Gauss point acts as one element of the section).
     N : int
-        Number of points through the thickness (1 to 10), see
+        Number of points through the thickness (1 to 15), see
         :func:`~crashproof.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered
         section (``material.N``).
+    thickness_rule : {'trapezoid', 'simpson'}
+        Weights of the points (:func:`~crashproof.explicit.shell4.thickness_rule`); default
+        ``'trapezoid'``, ``'simpson'`` as Abaqus S4. Ignored for a layered section.
     shear_factor : float
         Transverse shear factor `k`, default 5/6.
     ithick : bool
@@ -279,7 +282,8 @@ class Shell4FI:
 
     def __init__(self, conn, t, material, N=5, shear_factor=5. / 6., ithick=False,
                  inplane_shear='membrane', rotation_correction='full', drilling=0., dn=0.001,
-                 inertia_factor=12., wave_speed=None, shear_sampling='centre', gauss_axes='element'):
+                 inertia_factor=12., wave_speed=None, shear_sampling='centre', gauss_axes='element',
+                 thickness_rule='trapezoid'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         if self.ne and bool((self.conn[:, 2] == self.conn[:, 3]).any()):
@@ -287,6 +291,7 @@ class Shell4FI:
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
         self.material = material
         self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
+        self.thickness_rule = _check_rule(thickness_rule, material, self.N)
         self.kshear = float(shear_factor)
         self.ithick = bool(ithick)
         if inplane_shear not in ('membrane', 'both', 'full'):
@@ -327,7 +332,7 @@ class Shell4FI:
         It[:, 0], It[:, 1] = 0.5 * (1. - P[:, 1]), 0.5 * (1. + P[:, 1])
         It[:, 2], It[:, 3] = 0.5 * (1. - P[:, 0]), 0.5 * (1. + P[:, 0])
         self._It = T(It)
-        z, wN, wM = section_points(self.material, N)
+        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
         self.zeta, self.wN, self.wM = T(z), T(wN), T(wM)
         self.thk = T(self.t0).clone()
         self.sig = torch.zeros(ne, 4, N, 3, dtype=dt, device=dev)

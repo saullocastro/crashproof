@@ -19,7 +19,7 @@ import numpy as np
 import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
-from .shell4 import Shell4, _accepts, _section_stiffness, section_points
+from .shell4 import Shell4, _accepts, _check_rule, _section_stiffness, section_points
 from .determinism import index_add
 
 __all__ = ['Shell3', 'ElasticPlaneStress']
@@ -50,9 +50,12 @@ class Shell3:
         thickness (``N``, ``zeta``, ``wN``, ``wM``), the ply axes from ``bind(R0)`` and the
         transverse shear stiffness ``Gts``.
     N : int
-        Number of points through the thickness (1 to 10), see
+        Number of points through the thickness (1 to 15), see
         :func:`crashproof.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered section
         (``material.N``).
+    thickness_rule : {'trapezoid', 'simpson'}
+        Weights of the points (:func:`crashproof.explicit.shell4.thickness_rule`); default
+        ``'trapezoid'``, ``'simpson'`` as Abaqus S3R. Ignored for a layered section.
     ish3n : int
         Formulation flag of the OpenRadioss ``/PROP/SHELL`` reproduced: 1 (standard C0
         triangle) or 2 (C0 triangle with the correction for large in-plane rotations, the
@@ -219,13 +222,14 @@ class Shell3:
     """
 
     def __init__(self, conn, t, material, N=5, ish3n=2, shear_factor=5. / 6., ithick=False,
-                 lumping='angle', wave_speed=None):
+                 lumping='angle', wave_speed=None, thickness_rule='trapezoid'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 3)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
         self.material = material
         # a layered section fixes the points through the thickness
         self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
+        self.thickness_rule = _check_rule(thickness_rule, material, self.N)
         if ish3n not in (1, 2):
             raise ValueError('ish3n must be 1 or 2 (DKT18/DKT-S3 not implemented)')
         self.ish3n = int(ish3n)
@@ -245,7 +249,7 @@ class Shell3:
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
         self.c = torch.as_tensor(self.conn, device=dev)
-        z, wN, wM = section_points(self.material, N)
+        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
         self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
         self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
         self.wM = torch.as_tensor(wM, dtype=dt, device=dev)

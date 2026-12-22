@@ -46,6 +46,22 @@ blocks differ in how they control them:
   default for crash and crush of thin walls; it is the element of the
   crash-tube studies that motivated this solver.
 
+The ``N`` points (1 to 15) are equally spaced from the bottom to the top
+surface. Their weights follow the OpenRadioss rule by default (a stress
+linear between two points: trapezoidal weights,
+:func:`~crashproof.explicit.shell4.thickness_rule`); ``thickness_rule='simpson'``
+of :class:`~crashproof.explicit.shell4.Shell4`,
+:class:`~crashproof.explicit.shell4.ShellQEPH`,
+:class:`~crashproof.explicit.shell3.Shell3` and
+:class:`~crashproof.explicit.shell4fi.Shell4FI` gives the composite Simpson
+weights of Abaqus' homogeneous shell sections (``N`` odd). Both integrate the
+elastic resultants exactly; in plasticity Simpson weighs the inner points
+more (the fully plastic moment of a rectangular section is exact with 5
+Simpson points, 8 % low with 5 trapezoidal ones), and the steel-plate impact
+of the Abaqus verification needs it to reproduce the plastic dissipation of
+S4R (:doc:`explicit_verification`). The compiled blocks take the weights of
+the block, so both rules run there too.
+
 A section with all its points on the mid-surface (``N = 1``, or one ply with
 ``npt = 1``) is a membrane: its curvature modes have no stiffness and the
 nodal rotations are held only by the transverse shear and, in

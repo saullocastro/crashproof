@@ -25,7 +25,8 @@ import torch
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .determinism import index_add
 
-__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete']
+__all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete',
+           'MAX_THICKNESS_POINTS']
 
 
 # ---------------------------------------------------------------------------------------------
@@ -266,13 +267,22 @@ def dmg_dt_factor(sec, sv, c, s, wN, G, Gts, kshear, rot):
     return r, ok, l0
 
 
-def thickness_rule(N):
+#: Largest number of points through the thickness of :func:`thickness_rule` (the Abaqus limit
+#: of Simpson integration of a homogeneous shell section)
+MAX_THICKNESS_POINTS = 15
+
+
+def thickness_rule(N, rule='trapezoid'):
     r"""Positions and weights of the points through the thickness
 
     Parameters
     ----------
     N : int
-        Number of points, ``1 <= N <= 10``.
+        Number of points, ``1 <= N <= 15``.
+    rule : {'trapezoid', 'simpson'}
+        Weights of the ``N`` equally spaced points: ``'trapezoid'`` (default; the OpenRadioss
+        rule, see Notes) or ``'simpson'`` (composite Simpson rule, Abaqus' default for a
+        homogeneous shell section; ``N`` odd).
 
     Returns
     -------
@@ -285,10 +295,11 @@ def thickness_rule(N):
 
     Notes
     -----
-    The rule of the Radioss Theory Manual (Forces and Moments Calculation, Table 4) for
-    ``/PROP/SHELL`` with ``N`` points: ``N`` equally spaced points from the bottom to the top
-    surface, ``zeta_k = -1/2 + k h`` with ``h = 1/(N - 1)``, and a stress varying linearly between
-    two points. With the hat functions `\phi_k(\zeta)` of that interpolation the resultants are
+    **Trapezoid** (default). The rule of the Radioss Theory Manual (Forces and Moments
+    Calculation, Table 4) for ``/PROP/SHELL`` with ``N`` points: ``N`` equally spaced points
+    from the bottom to the top surface, ``zeta_k = -1/2 + k h`` with ``h = 1/(N - 1)``, and a
+    stress varying linearly between two points. With the hat functions `\phi_k(\zeta)` of that
+    interpolation the resultants are
 
     .. math::
         N = t \sum_k \sigma_k \int_{-1/2}^{1/2} \phi_k \, d\zeta, \qquad
@@ -298,20 +309,48 @@ def thickness_rule(N):
     `w^M_k = h \zeta_k` (`h/2 \, (\pm 1/2 \mp h/3)` at the surfaces); the values of Table 4 of the
     manual, e.g. `w^M = \pm 0.0521, \pm 0.0625, 0` for ``N = 5``. Both are exact for the elastic
     stress, linear in `\zeta`. ``N = 1`` is a membrane: `w^N = 1`, `w^M = 0`.
+
+    **Simpson** (``rule='simpson'``). The same points with the composite Simpson weights
+    `w^N_k = \tfrac{h}{3} (1, 4, 2, 4, \dots, 2, 4, 1)_k` and `w^M_k = w^N_k \zeta_k`, the rule
+    of Abaqus for homogeneous shell sections (Abaqus Analysis User's Guide, *Using a shell
+    section integrated during the analysis*: Simpson's rule by default, an odd number of
+    points, at most 15, the first and last on the surfaces). Exact for a stress up to cubic in
+    `\zeta`, so equal to the trapezoid for elastic resultants; in plasticity it weighs the
+    inner points more (``N = 5``: `w^N = (1, 4, 2, 4, 1)/12` against `(1, 2, 2, 2, 1)/8`).
+    ``N`` must be odd; ``N = 1`` is the membrane.
     """
     N = int(N)
-    if N < 1 or N > 10:
-        raise ValueError('N must be 1 to 10')
+    if N < 1 or N > MAX_THICKNESS_POINTS:
+        raise ValueError('N must be 1 to %d' % MAX_THICKNESS_POINTS)
+    if rule not in ('trapezoid', 'simpson'):
+        raise ValueError("rule must be 'trapezoid' or 'simpson'")
     if N == 1:
         return np.zeros(1), np.ones(1), np.zeros(1)
     h = 1. / (N - 1)
     z = -0.5 + h * np.arange(N)
+    if rule == 'simpson':
+        if N % 2 == 0:
+            raise ValueError('the Simpson rule needs an odd number of points (N = %d)' % N)
+        wN = np.where(np.arange(N) % 2 == 1, 4., 2.) * h / 3.
+        wN[[0, -1]] = h / 3.
+        return z, wN, wN * z
     wN = np.full(N, h)
     wN[[0, -1]] = h / 2
     wM = h * z
     wM[0] = -h / 2 * (0.5 - h / 3)
     wM[-1] = h / 2 * (0.5 - h / 3)
     return z, wN, wM
+
+
+def _check_rule(rule, material, N):
+    r"""Validate the ``thickness_rule`` of a shell block (``N`` and the rule, see
+    :func:`thickness_rule`); a layered section keeps its own points"""
+    if hasattr(material, 'zeta'):
+        if rule not in ('trapezoid', 'simpson'):
+            raise ValueError("thickness_rule must be 'trapezoid' or 'simpson'")
+        return rule
+    thickness_rule(N, rule)
+    return rule
 
 
 def _accepts(fn, name):
@@ -322,7 +361,7 @@ def _accepts(fn, name):
         return False
 
 
-def section_points(material, N):
+def section_points(material, N, rule='trapezoid'):
     r"""Points through the thickness of a shell with ``material``
 
     Parameters
@@ -332,6 +371,8 @@ def section_points(material, N):
         has ``zeta``, ``wN``, ``wM`` and ``N``.
     N : int
         Number of points of :func:`thickness_rule`, used when the material has no ``zeta``.
+    rule : {'trapezoid', 'simpson'}
+        Rule of :func:`thickness_rule` (not used for a layered section).
 
     Returns
     -------
@@ -341,7 +382,7 @@ def section_points(material, N):
     if hasattr(material, 'zeta'):
         return (np.asarray(material.zeta, float), np.asarray(material.wN, float),
                 np.asarray(material.wM, float))
-    return thickness_rule(N)
+    return thickness_rule(N, rule)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -366,8 +407,12 @@ class Shell4:
         thickness (``N``, ``zeta``, ``wN``, ``wM``), the ply axes from ``bind(R0)`` and the
         transverse shear stiffness ``Gts``.
     N : int
-        Number of points through the thickness (1 to 10), see :func:`thickness_rule`.
+        Number of points through the thickness (1 to 15), see :func:`thickness_rule`.
         Default 5. Ignored for a layered section (``material.N``).
+    thickness_rule : {'trapezoid', 'simpson'}
+        Weights of the ``N`` points, see :func:`thickness_rule`: ``'trapezoid'`` (default, the
+        OpenRadioss rule) or ``'simpson'`` (Abaqus S4R/S3R homogeneous sections; ``N`` odd).
+        Ignored for a layered section.
     ishell : int
         1 or 4, the OpenRadioss formulation flag of ``/PROP/SHELL`` reproduced: 1 (flat
         kinematics), 4 (with the correction for warped elements). Default 1. ``Ishell = 24``
@@ -766,13 +811,15 @@ class Shell4:
 
     def __init__(self, conn, t, material, N=5, ishell=1, hm=0.01, hf=0.01, hr=0.01,
                  shear_factor=5. / 6., ithick=False, frame='bisector', rotation_correction='full',
-                 hg_energy='trapezoid', wave_speed=None, drilling=0., drill_geometry=None):
+                 hg_energy='trapezoid', wave_speed=None, drilling=0., drill_geometry=None,
+                 thickness_rule='trapezoid'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
         self.material = material
         # a layered section fixes the points through the thickness
         self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
+        self.thickness_rule = _check_rule(thickness_rule, material, self.N)
         if ishell not in (1, 4):
             raise ValueError('ishell must be 1 or 4')
         self.ishell = ishell
@@ -821,7 +868,7 @@ class Shell4:
         ne, N = self.ne, self.N
         self.c = torch.as_tensor(self.conn, device=dev)
         self.tri = self.c[:, 2] == self.c[:, 3]
-        z, wN, wM = section_points(self.material, N)
+        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
         if not np.any(np.asarray(wM) != 0.):
             warnings.warn(
                 '%s: the section has no bending stiffness (all points on the mid-surface, e.g. '
@@ -1359,8 +1406,10 @@ class ShellQEPH(Shell4):
         :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` the hourglass
         stresses follow the plasticity of the points (see Notes).
     N : int
-        Number of points through the thickness (1 to 10), see :func:`thickness_rule`. Default 5.
+        Number of points through the thickness (1 to 15), see :func:`thickness_rule`. Default 5.
         Ignored for a layered section (``material.N``).
+    thickness_rule : {'trapezoid', 'simpson'}
+        As :class:`Shell4`.
     dn : float
         Coefficient of the hourglass damping (``dn`` of ``/PROP/SHELL``). Default 0.015, the
         OpenRadioss default of ``Ishell = 24``.
@@ -1613,11 +1662,12 @@ class ShellQEPH(Shell4):
 
     def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
                  ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.,
-                 drilling_model=None, kdrill=1e-3, drill_coupling='none', drill_geometry=None):
+                 drilling_model=None, kdrill=1e-3, drill_coupling='none', drill_geometry=None,
+                 thickness_rule='trapezoid'):
         super().__init__(conn, t, material, N=N, ishell=1, hm=0., hf=0., hr=0.,
                          shear_factor=shear_factor, ithick=ithick, frame='bisector',
                          rotation_correction='none', wave_speed=wave_speed, drilling=drilling,
-                         drill_geometry=drill_geometry)
+                         drill_geometry=drill_geometry, thickness_rule=thickness_rule)
         self.dn = float(dn)
         self.dm = float(dm)
         self.dt_damping = max(self.dn, self.dm)

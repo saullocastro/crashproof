@@ -600,7 +600,8 @@ def _thickness_points(n, rule):
     return (n + 1) // 2, 'gauss'
 
 
-def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error'):
+def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
+                      thickness_rule='simpson'):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -625,6 +626,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         ``C3D10`` (plain quadratic tetrahedron): refused (default), or ``'tet10m'`` runs it as
         the composite tetrahedron :class:`~crashproof.explicit.tetpenta.Tet10M` (reported as
         approximated; same connectivity, a different element).
+    thickness_rule : {'simpson', 'trapezoid'}
+        Weights of the points of a homogeneous isotropic shell section with ``SECTION
+        INTEGRATION=SIMPSON`` (the Abaqus default): ``'simpson'`` (default, as Abaqus; see
+        :func:`~crashproof.explicit.shell4.thickness_rule`) or ``'trapezoid'`` (the crashproof
+        default of the blocks, the rule of this reader before 2026-12-22; approximated).
 
     Returns
     -------
@@ -645,8 +651,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
       (Belytschko-Tsay, ``drilling = 1``: the drill penalty of Abaqus S4R), ``S4`` ->
       :class:`~crashproof.explicit.shell4fi.Shell4FI` (approximated), ``S3R``/``S3`` ->
       :class:`~crashproof.explicit.shell3.Shell3` (approximated). Homogeneous sections:
-      ``N`` equally spaced points (the positions of Abaqus' Simpson rule; trapezoidal weights,
-      exact for elastic resultants: approximated for ``SIMPSON``, the default). ``COMPOSITE``:
+      ``N`` (odd, at most 15) equally spaced points with Simpson weights, as Abaqus
+      (``thickness_rule``; ``GAUSS`` integration: equally spaced points, approximated). ``COMPOSITE``:
       :class:`~crashproof.explicit.composite.LayeredSection` with one ply per data line
       (thickness, points, material, angle); `n` Abaqus points per ply give `(n + 1) // 2`
       Gauss points (one midpoint for `n = 1`); the reference direction of the ply angles is
@@ -721,6 +727,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     coefficient). Penalty contact replaces the kinematic contact pairs and the Abaqus penalty
     stiffness (approximated).
     """
+    if thickness_rule not in ('simpson', 'trapezoid'):
+        raise ValueError("thickness_rule must be 'simpson' or 'trapezoid'")
+    if c3d10 not in ('error', 'tet10m'):
+        raise ValueError("c3d10 must be 'error' or 'tet10m'")
     info = AbaqusInfo()
     rep = _Rep(info)
     inp = AbaqusInput(str(path))
@@ -839,7 +849,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             conn = np.array([inp.conn[e] for e in sel], np.int64)
             label = '%s%s:%s' % (sec['prefix'], kw.pname('ELSET'), et)
             blk = _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk,
-                                 shell_ithick, c3d8, elem_seg_k, X, c3d10=c3d10)
+                                 shell_ithick, c3d8, elem_seg_k, X, c3d10=c3d10,
+                                 thickness_rule=thickness_rule)
             if blk is None:
                 if not any(a[0] == 'error' for a in kw.actions):
                     rep.error(kw, 'no block: material %s not mapped' % sec['material'])
@@ -1098,7 +1109,7 @@ def _default_amp(kind, T):
 
 
 def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithick, c3d8,
-                   elem_seg_k, X, c3d10='error'):
+                   elem_seg_k, X, c3d10='error', thickness_rule='simpson'):
     r"""Element block of one section and element type (``None`` if not supported)"""
     nm = kw.name
     mat_name = sec['material']
@@ -1121,7 +1132,7 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
     if nm == 'SHELL SECTION':
         if et in _SHELL_TYPES:
             return _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
-                                elem_seg_k, Q, X)
+                                elem_seg_k, Q, X, thickness_rule=thickness_rule)
         if et == 'SC8R':
             rep.params(kw, ('ELSET', 'MATERIAL', 'SECTION INTEGRATION', 'CONTROLS'),
                        harmless=('THICKNESS MODULUS', 'STACK DIRECTION'))
@@ -1258,7 +1269,8 @@ def _tetpenta_block(kw, et, conn, sel, ctl, mats, mat_name, rep, bulk, c3d10, el
     return blk
 
 
-def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem_seg_k, Q, X):
+def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem_seg_k, Q, X,
+                 thickness_rule='simpson'):
     from crashproof.explicit.composite import LayeredSection, Ply
     rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
                     'CONTROLS', 'OFFSET'),
@@ -1274,6 +1286,7 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     for o in kw.options:
         rep.error(o, 'transverse shear stiffness not used')
     integ = kw.pname('SECTION INTEGRATION') or 'SIMPSON'
+    hrule = 'trapezoid'          # rule of a homogeneous isotropic section (Simpson below)
     ref = Q[:, 0] if Q is not None else (1., 0., 0.)
     if kw.has('COMPOSITE'):
         plies = []
@@ -1326,13 +1339,22 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
             N = material.N
             rep.approx(kw, 'orthotropic homogeneous section as one ply, %d %s points' % (npt, rule))
         else:
+            from crashproof.explicit.shell4 import MAX_THICKNESS_POINTS
             material, N = m, n
-            if n > 10:
-                rep.error(kw, '%d section points: Shell4 takes at most 10' % n)
+            if n > MAX_THICKNESS_POINTS:
+                rep.error(kw, '%d section points: the shells take at most %d'
+                          % (n, MAX_THICKNESS_POINTS))
                 return None
-            if integ == 'SIMPSON' and n > 1:
+            if integ == 'SIMPSON' and n > 1 and thickness_rule == 'simpson':
+                if n % 2 == 0:
+                    rep.error(kw, 'Simpson integration with an even number of points (%d)' % n)
+                    return None
+                hrule = 'simpson'
+                rep.mapped(kw, 'homogeneous, %d points, Simpson rule' % n)
+            elif integ == 'SIMPSON' and n > 1:
                 rep.approx(kw, '%d equally spaced points (Simpson positions) with the trapezoidal '
-                           'weights of crashproof (exact for elastic resultants)' % n)
+                           'weights of crashproof (thickness_rule=\'trapezoid\'; exact for '
+                           'elastic resultants)' % n)
             elif integ == 'GAUSS' and n > 1:
                 rep.approx(kw, 'Gauss integration replaced by %d equally spaced points' % n)
             else:
@@ -1343,17 +1365,18 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
         drill = float(ctl.p('DRILL STIFFNESS'))
     if et in ('S4R', 'S4RS'):
         from crashproof.explicit.shell4 import Shell4
-        blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick)
+        blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick,
+                     thickness_rule=hrule)
         hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
         rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); hourglass %s by the '
                    'Shell4 coefficients' % (et, drill, hg))
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
-        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick)
+        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule)
         rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated)')
     else:
         from crashproof.explicit.shell3 import Shell3
-        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick)
+        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule)
         rep.approx(kw, '%s -> Shell3 (C0 triangle)' % et)
     for r, e in enumerate(sel):
         elem_seg_k[int(e)] = (t_total, Emax * t_total)

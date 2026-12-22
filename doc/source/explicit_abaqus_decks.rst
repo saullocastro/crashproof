@@ -58,8 +58,8 @@ Report of unsupported keywords
 Every keyword of the deck ends with one or more actions in
 ``model.abaqus.report``: ``mapped``, ``approximated`` (a warning
 :class:`~crashproof.explicit.from_abaqus.AbaqusWarning`: the keyword is used
-with a documented difference, e.g. Simpson integration replaced by the
-crashproof rule), ``ignored`` (a warning, for keywords without effect on the
+with a documented difference, e.g. Gauss integration through the shell
+thickness replaced by equally spaced points), ``ignored`` (a warning, for keywords without effect on the
 mechanics: ``*HEADING``, ``*PREPRINT``, ``*RESTART``, output variables that
 are not written) or ``error`` (not reproduced). A keyword that no rule
 handles, and every parameter that its rule does not know, is an error: nothing
@@ -89,8 +89,10 @@ Supported keywords
     * - ``*SHELL SECTION`` on ``S4R``, ``S4RS``
       - :class:`~crashproof.explicit.shell4.Shell4` (Belytschko-Tsay), drill
         penalty 1 (S4R), thickness update (``ithick``); homogeneous: ``n``
-        equally spaced points (the Simpson positions; trapezoidal weights,
-        approximated); ``COMPOSITE``: :class:`~crashproof.explicit.composite.LayeredSection`,
+        (odd, at most 15) equally spaced points with Simpson weights, as
+        Abaqus (``thickness_rule='simpson'``; ``'trapezoid'`` of the reader
+        gives the crashproof default weights, approximated; ``SECTION
+        INTEGRATION=GAUSS``: equally spaced points, approximated); ``COMPOSITE``: :class:`~crashproof.explicit.composite.LayeredSection`,
         ``(n + 1) // 2`` Gauss points per ply of ``n`` Abaqus points (1:
         midpoint), ply angles about the local 1 axis of ``ORIENTATION``
         (default the projection of global X)
@@ -201,7 +203,8 @@ sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
-coefficients), Simpson integration through the thickness, penalty contact
+coefficients), Gauss integration through the thickness of homogeneous
+sections and the Gauss rule of the plies of composite sections, penalty contact
 instead of the kinematic contact pairs and the Abaqus penalty stiffness of
 general contact, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
