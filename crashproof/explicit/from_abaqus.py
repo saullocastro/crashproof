@@ -1079,6 +1079,14 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             rigid.append(rb)
             rigid_by_ref[rb.master] = rb
             rigid_slaves.update(int(s) for s in rb.slaves)
+    # reference nodes of couplings that carry rotations: they have no element, but the
+    # coupling gives them rotational dofs, so their rotational boundary conditions are kept
+    coupling_rot_refs = set()
+    for kw, scope, in_step in model_kws:
+        if kw.name == 'COUPLING':
+            r_ = _coupling_rot_ref(inp, kw, scope)
+            if r_ is not None:
+                coupling_rot_refs.add(r_)
     for sec in inp.sections:
         kw = sec['kw']
         if kw.name == 'ROTARY INERTIA':
@@ -1100,7 +1108,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             continue
         if nm == 'BOUNDARY':
             _boundary(inp, kw, scope, in_step, rep, presc, rigid_slaves, rot, rigid_by_ref,
-                      default_amp, nodes_of)
+                      default_amp, nodes_of, coupling_rot_refs)
         elif nm == 'INITIAL CONDITIONS':
             typ = kw.pname('TYPE')
             rep.params(kw, ('TYPE',))
@@ -1727,7 +1735,7 @@ def _rigid_element_masses(inp, els, X, rep, kw):
 
 
 def _boundary(inp, kw, scope, in_step, rep, presc, rigid_slaves, rot, rigid_by_ref, default_amp,
-              nodes_of):
+              nodes_of, rot_refs=()):
     rep.params(kw, ('AMPLITUDE', 'TYPE', 'OP'), harmless=('REGION TYPE',))
     typ = kw.pname('TYPE') or 'DISPLACEMENT'
     if typ not in ('DISPLACEMENT', 'VELOCITY'):
@@ -1760,7 +1768,8 @@ def _boundary(inp, kw, scope, in_step, rep, presc, rigid_slaves, rot, rigid_by_r
         if any(d > 6 for d in dofs):
             rep.error(kw, 'dofs above 6')
             dofs = tuple(d for d in dofs if d <= 6)
-        has_rot = rot[nodes] | np.array([int(n) in rigid_by_ref for n in nodes], bool)
+        has_rot = rot[nodes] | np.array([int(n) in rigid_by_ref or int(n) in rot_refs
+                                         for n in nodes], bool)
         if any(d > 3 for d in dofs) and not has_rot.all():
             if any(d <= 3 for d in dofs):
                 rep.mapped(kw, 'rotations of nodes without rotational dofs dropped')
@@ -2137,6 +2146,34 @@ def _segment_elements(els, elem_block):
     return [(b, np.array(r), np.array(s)) for b, r, s in by.values()] or None
 
 
+def _kinematic_dofs(o):
+    dofs = []
+    for row in o.data:
+        r = [int(_float(x)) for x in _trim(row) if x != '']
+        if r:
+            dofs.extend(range(r[0], (r[1] if len(r) > 1 and r[1] else r[0]) + 1))
+    return sorted(set(dofs)) or [1, 2, 3, 4, 5, 6]
+
+
+def _coupling_rot_ref(inp, kw, scope):
+    r"""Reference node of a ``*COUPLING`` that gets rotational dofs from it, else ``None``
+
+    A kinematic coupling of any rotation (RBE2 with rotations) and a distributing coupling
+    (RBE3, reference rotations on by default) both give the reference node rotations.
+    Errors are left to :func:`_coupling`.
+    """
+    try:
+        ref = int(inp.node_ref(kw.pname('REF NODE'), scope)[0])
+    except (KeyError, TypeError, IndexError):
+        return None
+    if not kw.options:
+        return None
+    o = kw.options[0]
+    if o.name == 'KINEMATIC':
+        return ref if any(d > 3 for d in _kinematic_dofs(o)) else None
+    return ref
+
+
 def _coupling(inp, kw, scope, rep, rigid):
     from crashproof.explicit.rbe import RBE2, RBE3
     rep.params(kw, ('CONSTRAINT NAME', 'REF NODE', 'SURFACE', 'ORIENTATION'),
@@ -2165,12 +2202,7 @@ def _coupling(inp, kw, scope, rep, rigid):
         rep.error(extra, 'second coupling definition')
     if o.name == 'KINEMATIC':
         rep.params(o, ())
-        dofs = []
-        for row in o.data:
-            r = [int(_float(x)) for x in _trim(row) if x != '']
-            if r:
-                dofs.extend(range(r[0], (r[1] if len(r) > 1 and r[1] else r[0]) + 1))
-        dofs = sorted(set(dofs)) or [1, 2, 3, 4, 5, 6]
+        dofs = _kinematic_dofs(o)
         tr = ''.join('1' if d in dofs else '0' for d in range(1, 7))
         rigid.append(RBE2(ref, nodes, trarot=tr, name=kw.p('CONSTRAINT NAME', 'coupling')))
         rep.mapped(kw, 'kinematic coupling (RBE2 %s)' % tr)

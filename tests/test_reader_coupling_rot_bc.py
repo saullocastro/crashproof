@@ -1,9 +1,10 @@
-r"""Reader bug (found by cp_spotweld, not fixed here): rotational boundary conditions on the
-reference node of a ``*COUPLING`` are dropped by :func:`model_from_abaqus`
+r"""Reader regression (found by cp_spotweld): rotational boundary conditions on the
+reference node of a ``*COUPLING`` must be kept by :func:`model_from_abaqus`
 
 The reference node of a kinematic coupling has no element, so ``_boundary`` sees no rotational
 dofs and drops ``REF, 4, 6``; the RBE2 gives the node rotations at setup, which are then free.
-A grip modelled this way can roll (verif/crash/fastener cross tension). Strict xfail until fixed.
+A grip modelled this way could roll (verif/crash/fastener cross tension). Fixed: ``_boundary``
+now treats coupling reference nodes with rotations as nodes with rotational dofs.
 """
 import warnings
 import numpy as np
@@ -49,7 +50,6 @@ REF, 3, 3, 100.
 """
 
 
-@pytest.mark.xfail(strict=True, reason='rotational BCs on a *COUPLING reference node are dropped')
 def test_coupling_reference_rotations_held(tmp_path):
     p = tmp_path / 'c.inp'
     p.write_text(DECK)
