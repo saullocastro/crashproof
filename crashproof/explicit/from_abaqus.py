@@ -569,6 +569,10 @@ class _Materials:
         from crashproof.explicit.tabulated import TabulatedJ2Solid
         rho = self._density(kw)
         self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
+        if kw.option('HYPERELASTIC') is not None or kw.option('VISCOELASTIC') is not None:
+            m = self._solid_hyper(kw, rho)
+            m.abaqus_name = kw.pname('NAME')
+            return m
         e, typ, v = self._elastic(kw)
         if typ != 'ISOTROPIC':
             raise _MatError('*ELASTIC, TYPE=%s on solid elements (no anisotropic solid '
@@ -592,6 +596,102 @@ class _Materials:
                                  'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION',
                                  'SPECIFIC HEAT', 'INELASTIC HEAT FRACTION'})
         m.abaqus_name = kw.pname('NAME')
+        return m
+
+    _HYPER_FORMS = ('NEO HOOKE', 'MOONEY-RIVLIN', 'POLYNOMIAL', 'REDUCED POLYNOMIAL', 'OGDEN',
+                    'ARRUDA-BOYCE', 'YEOH', 'VAN DER WAALS', 'MARLOW', 'USER')
+
+    def _hyperelastic(self, kw, rho):
+        r"""Material of ``*HYPERELASTIC`` with the coefficients given directly, see
+        :mod:`crashproof.explicit.hyperelastic`; returns ``(material, moduli)``"""
+        from crashproof.explicit import hyperelastic as H
+        h = kw.option('HYPERELASTIC')
+        self.rep.params(h, self._HYPER_FORMS + ('N', 'MODULI', 'TEST DATA INPUT', 'TYPE'),
+                        harmless=('DEPENDENCIES',))
+        forms = [f for f in self._HYPER_FORMS if h.has(f)]
+        if len(forms) > 1:
+            raise _MatError('*HYPERELASTIC with several forms %s' % ', '.join(forms), h)
+        form = forms[0] if forms else 'POLYNOMIAL'
+        if h.has('TEST DATA INPUT') or not any(_trim(r) for r in h.data):
+            raise _MatError('*HYPERELASTIC from test data (TEST DATA INPUT, fitting) is not '
+                            'supported: give the coefficients', h)
+        if form in ('VAN DER WAALS', 'MARLOW', 'USER') or h.has('TYPE') and h.pname('TYPE') != 'ISOTROPIC':
+            raise _MatError('*HYPERELASTIC, %s' % (form if form in ('VAN DER WAALS', 'MARLOW', 'USER')
+                                                    else 'TYPE=%s' % h.p('TYPE')), h)
+        N = int(h.p('N', 1) or 1)
+        if form == 'POLYNOMIAL' and N > 2 or form == 'OGDEN' and N > 6 or \
+                form == 'REDUCED POLYNOMIAL' and N > 6:
+            raise _MatError('*HYPERELASTIC, %s, N=%d (at most 2 for POLYNOMIAL, 6 otherwise)'
+                            % (form, N), h)
+        n = {'NEO HOOKE': 2, 'MOONEY-RIVLIN': 3, 'ARRUDA-BOYCE': 3, 'YEOH': 6,
+             'POLYNOMIAL': 3 if N == 1 else 7, 'REDUCED POLYNOMIAL': 2 * N, 'OGDEN': 3 * N}[form]
+        v = h.floats()
+        if len(v) > n + 1:
+            self.rep.approx(h, 'temperature-dependent data: first set used')
+        v = (v + [0.] * n)[:n]
+        if form == 'NEO HOOKE':
+            m = H.neo_hooke(v[0], v[1], rho)
+        elif form == 'MOONEY-RIVLIN' or form == 'POLYNOMIAL' and N == 1:
+            m = H.mooney_rivlin(v[0], v[1], v[2], rho)
+        elif form == 'POLYNOMIAL':
+            m = H.PolynomialHyperelastic({(1, 0): v[0], (0, 1): v[1], (2, 0): v[2], (1, 1): v[3],
+                                          (0, 2): v[4]}, v[5:7], rho)
+        elif form == 'YEOH':
+            m = H.yeoh(v[0], v[1], v[2], v[3:6], rho)
+        elif form == 'REDUCED POLYNOMIAL':
+            m = H.reduced_polynomial(v[:N], v[N:2 * N], rho)
+        elif form == 'OGDEN':
+            m = H.OgdenHyperelastic(v[0:2 * N:2], v[1:2 * N:2], v[2 * N:3 * N], rho)
+        else:
+            m = H.ArrudaBoyceHyperelastic(v[0], v[1], v[2], rho)
+        msg = '%s -> %s' % (form, type(m).__name__)
+        if m.compressibility_default:
+            self.rep.approx(h, msg + '; D1 = 0 (incompressible): K0 = 20 mu0, the '
+                            'Abaqus/Explicit default')
+        else:
+            self.rep.mapped(h, msg)
+        return m, (h.pname('MODULI') or 'LONG TERM')
+
+    def _solid_hyper(self, kw, rho):
+        r"""Solid material of ``*HYPERELASTIC`` and/or ``*VISCOELASTIC, TIME=PRONY`` (on
+        ``*HYPERELASTIC`` or isotropic ``*ELASTIC``)"""
+        from crashproof.explicit.hex8r import ElasticSolid
+        from crashproof.explicit.hyperelastic import Viscoelastic
+        h, ve = kw.option('HYPERELASTIC'), kw.option('VISCOELASTIC')
+        if h is not None:
+            if kw.option('ELASTIC') is not None:
+                raise _MatError('*HYPERELASTIC together with *ELASTIC', kw.option('ELASTIC'))
+            m, moduli = self._hyperelastic(kw, rho)
+        else:
+            e = kw.option('ELASTIC')
+            if e is None:
+                raise _MatError('*VISCOELASTIC without *ELASTIC or *HYPERELASTIC', ve)
+            self.rep.params(e, ('TYPE', 'MODULI'), harmless=('DEPENDENCIES',))
+            if (e.pname('TYPE') or 'ISOTROPIC') != 'ISOTROPIC':
+                raise _MatError('*ELASTIC, TYPE=%s with *VISCOELASTIC' % e.p('TYPE'), e)
+            if len([r for r in e.data if _trim(r)]) > 1:
+                self.rep.approx(e, 'temperature-dependent data: first line used')
+            E, nu = (e.floats() + [0., 0.])[:2]
+            m = ElasticSolid(E, nu, rho)
+            moduli = e.pname('MODULI') or 'INSTANTANEOUS'
+            self.rep.mapped(e, 'isotropic')
+        if moduli not in ('LONG TERM', 'INSTANTANEOUS'):
+            raise _MatError('MODULI=%s' % moduli, h or kw.option('ELASTIC'))
+        if ve is not None:
+            self.rep.params(ve, ('TIME', 'FREQUENCY'))
+            if ve.pname('TIME') != 'PRONY' or ve.has('FREQUENCY'):
+                raise _MatError('*VISCOELASTIC: only TIME=PRONY with the coefficients given '
+                                '(not %s)' % (ve.p('TIME') or 'FREQUENCY'), ve)
+            rows = [ve.floats(i) for i in range(len(ve.data)) if _trim(ve.data[i])]
+            if not rows:
+                raise _MatError('*VISCOELASTIC without Prony terms', ve)
+            g = [(r + [0.] * 3)[0] for r in rows]
+            k = [(r + [0.] * 3)[1] for r in rows]
+            tau = [(r + [0.] * 3)[2] for r in rows]
+            m = Viscoelastic(m, g, k, tau, moduli='long_term' if moduli == 'LONG TERM'
+                             else 'instantaneous')
+            self.rep.mapped(ve, 'Prony series, %d terms (%s moduli)' % (len(rows), moduli.lower()))
+        self._check_options(kw, {'DENSITY', 'ELASTIC', 'HYPERELASTIC', 'VISCOELASTIC'})
         return m
 
     def _cohesive(self, kw, controls, T0=1.):
