@@ -27,7 +27,7 @@ import torch
 
 from .determinism import index_add
 
-__all__ = ['SpringLaw', 'Spring4', 'Spring13', 'springs_from_deck']
+__all__ = ['SpringLaw', 'Spring4', 'Spring13', 'springs_from_deck', 'massless_dt']
 
 
 # ---------------------------------------------------------------------------------------------
@@ -238,8 +238,143 @@ def _crit_dt(m, k, c):
     return m / torch.clamp(torch.sqrt(c * c + m * k) + c, min=1e-15)
 
 
+def massless_dt(m, conn, k, c, lam=None):
+    r"""Stable time step of massless springs/dashpots from the masses of their nodes
+
+    Parameters
+    ----------
+    m : (nn,) tensor
+        Nodal masses (of the other blocks and added masses).
+    conn : (ne, 2) long tensor
+        Nodes of each spring; ``-1`` for a grounded end.
+    k, c : float or (ne,) tensor
+        Stiffness of the time step and damping coefficient.
+    lam : (nn,) tensor, optional
+        Largest element eigenvalue bound `(2/\Delta t_e)^2` of the other blocks at each node.
+
+    Returns
+    -------
+    (ne,) tensor
+        `\Delta t = 2 / (\sqrt{\omega^2 + \beta^2} + \beta)` with `q = \sum_{ends} 1/m_I`
+        (the compliance of the relative coordinate; a grounded end adds nothing),
+        `\omega^2 = k q + \max_I \lambda_I`, `\beta = c q / 2`. A node without mass counts as
+        ground (a support: only springs and prescribed motion on it; a free node without mass
+        has no acceleration anyway).
+
+    Notes
+    -----
+    A spring of stiffness `k` and damping `c` between two point masses has, for its relative
+    coordinate, the reduced mass `1/q` and the critical step of the central-difference method
+    with damping, `(2/\omega)(\sqrt{1 + \xi^2} - \xi)`, `\omega^2 = k q`, `\xi = c q /
+    (2\omega)`, which is the expression above (also for `k = 0`: a dashpot, `2/(c q)`). With
+    `q = 4/m` it is the element time step `m/(\sqrt{c^2 + m k} + c)` of a spring with its own
+    mass `m` lumped at its ends (:class:`Spring4`). The largest eigenvalue bound of the other
+    elements at the nodes is added to `\omega^2` (a Gershgorin-type bound of the coupled
+    system), as for the massless connectors of :class:`~crashproof.explicit.fastener.Fasteners`
+    (effective coupling mass). The blocks pass for `k` and `c` the largest, over the two
+    nodes, of the sums of `k` and `c` of all the massless springs at the node, so that springs
+    and dashpots on the same nodes (Abaqus ``SPRINGA`` and ``DASHPOTA`` side by side) give the
+    step of the combined element.
+    """
+    dev, dt = m.device, m.dtype
+    mm = torch.cat([m, m.new_zeros(1)])
+    cn = torch.where(conn >= 0, conn, torch.full_like(conn, len(m)))
+    me = mm[cn]
+    real = conn >= 0
+    q = torch.where(real & (me > 0), 1. / torch.clamp(me, min=1e-300), torch.zeros_like(me)).sum(1)
+    om2 = k * q
+    if lam is not None:
+        la = torch.cat([lam, lam.new_zeros(1)])[cn]
+        om2 = om2 + torch.where(real, la, torch.zeros_like(la)).max(1).values
+    beta = 0.5 * c * q
+    den = torch.sqrt(om2 + beta * beta) + beta
+    return torch.where(den > 0, 2. / torch.clamp(den, min=1e-300), torch.full_like(den, math.inf))
+
+
+class _Massless:
+    r"""Time step of a massless block from the masses of its nodes (mixin, see
+    :func:`massless_dt`)"""
+
+    def _node_masses(self):
+        r"""Nodal masses of the other blocks and the added masses (no scaling), before the
+        solver has its masses"""
+        s = self._solver
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        for b in s.model.blocks:
+            if b is self or not hasattr(b, 'masses') or getattr(b, 'massless', False):
+                continue
+            try:
+                mb, _ = b.masses(torch.ones(getattr(b, 'ne', 1), dtype=self.dtype, device=self.dev))
+            except Exception:
+                continue
+            m = m + mb
+        if s.model.added_mass is not None:
+            m = m + torch.as_tensor(np.asarray(s.model.added_mass), dtype=self.dtype, device=self.dev)
+        return m
+
+    def _lam_nodes(self, solver):
+        r"""Largest element eigenvalue bound `(2/\Delta t_e)^2` of the other blocks at each node
+        (their element time steps of the last evaluation)"""
+        lam = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        last = getattr(solver, '_dt_last', None) or {}
+        for i, b in enumerate(solver.model.blocks):
+            x = last.get(i)
+            if b is self or getattr(b, 'massless', False) or x is None:
+                continue
+            conn = getattr(b, 'c', None)
+            if conn is None:
+                conn = getattr(b, 'conn', None)
+            if conn is None:
+                continue
+            conn = torch.as_tensor(np.asarray(conn.cpu() if isinstance(conn, torch.Tensor) else conn),
+                                   device=self.dev)
+            x = torch.as_tensor(x, dtype=self.dtype, device=self.dev).reshape(-1)
+            if conn.ndim != 2 or conn.shape[0] != x.shape[0]:
+                continue
+            le = torch.where(torch.isfinite(x) & (x > 0), (2. / x.clamp_min(1e-300)) ** 2, torch.zeros_like(x))
+            ok = conn >= 0
+            lam.scatter_reduce_(0, conn.clamp_min(0).reshape(-1),
+                                torch.where(ok, le[:, None].expand_as(conn), torch.zeros_like(conn, dtype=le.dtype))
+                                .reshape(-1), reduce='amax')
+        return lam
+
+    def _sums(self):
+        r"""Stiffness and damping of each spring for its time step: the largest, over its two
+        nodes, of the sums over all the massless springs of the model at that node (a spring
+        and a dashpot on the same nodes count together)"""
+        nn = self.nn
+        ks = torch.zeros(nn + 1, dtype=self.dtype, device=self.dev)
+        cs = torch.zeros_like(ks)
+        for b in self._solver.model.blocks:
+            if not getattr(b, 'massless', False) or not hasattr(b, '_dtconn'):
+                continue
+            cn = torch.where(b._dtconn >= 0, b._dtconn, torch.full_like(b._dtconn, nn))
+            on = b.active.to(self.dtype)
+            for j in range(2):
+                index_add(ks, cn[:, j], on * torch.as_tensor(b._kdt, dtype=self.dtype, device=self.dev)
+                          .expand(b.ne))
+                index_add(cs, cn[:, j], on * torch.as_tensor(b._cdt, dtype=self.dtype, device=self.dev)
+                          .expand(b.ne))
+        ks[nn], cs[nn] = 0., 0.
+        cn = torch.where(self._dtconn >= 0, self._dtconn, torch.full_like(self._dtconn, nn))
+        return ks[cn].max(1).values, cs[cn].max(1).values
+
+    def _massless_dt(self, m, lam):
+        k, c = self._sums()
+        dte = massless_dt(m, self._dtconn, k, c, lam)
+        return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+
+    def _stable_dt_massless(self):
+        return self._massless_dt(self._node_masses(), None)
+
+    def _stable_dt_current_massless(self, solver):
+        r"""Time steps with the nodal masses of the model and the element bounds of the other
+        blocks (see :func:`massless_dt`); failed springs give `+\infty`"""
+        return self._massless_dt(solver.mass, self._lam_nodes(solver))
+
+
 # ---------------------------------------------------------------------------------------------
-class Spring4:
+class Spring4(_Massless):
     r"""Block of axial springs (OpenRadioss ``/SPRING`` with ``/PROP/SPRING``, ``TYPE4``)
 
     Parameters
@@ -247,7 +382,9 @@ class Spring4:
     conn : (ne, 2) int array
         Node indices (0-based) of node 1 and node 2.
     mass : float
-        Mass of each spring (per unit length with ``ileng``), lumped half at each node.
+        Mass of each spring (per unit length with ``ileng``), lumped half at each node; 0: a
+        massless spring (Abaqus ``SPRINGA`` / ``DASHPOTA``; OpenRadioss requires a positive
+        mass), whose time step comes from the masses of its nodes (:func:`massless_dt`).
     law : SpringLaw
         Force-elongation law.
     ileng : bool
@@ -283,15 +420,17 @@ class Spring4:
     which is the formula of the OpenRadioss element time step of springs (confirmed by reading
     the routine of the engine that computes it, ``r1len3.F``), with `k = A K_u` (see
     :class:`SpringLaw`) and, with ``Ileng``, `m L_0`, `k / L_0`, `c / L_0`. It uses the spring's
-    own mass only, not the nodal masses.
+    own mass only, not the nodal masses. A massless spring (``mass = 0``) uses the masses of
+    its nodes instead, on the current masses at every increment (:func:`massless_dt`).
     """
 
     def __init__(self, conn, mass, law, ileng=False):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
         self.ne = len(self.conn)
         self.mass = float(mass)
-        if self.mass <= 0:
-            raise ValueError('a TYPE4 spring needs a positive mass')
+        if self.mass < 0:
+            raise ValueError('a spring needs a non-negative mass')
+        self.massless = self.mass == 0.
         self.law = law
         self.ileng = bool(ileng)
 
@@ -310,6 +449,13 @@ class Spring4:
         self.eint = torch.zeros_like(self.f)
         self.ehg = torch.zeros_like(self.f)
         self.active = torch.ones(self.ne, dtype=torch.bool, device=dev)
+        self.__dict__.pop('stable_dt_current', None)
+        if self.massless:
+            self._solver = solver
+            self._dtconn = self.c
+            self._kdt = self._law.kdt / self.xl0
+            self._cdt = self._law.p.C / self.xl0
+            self.stable_dt_current = self._stable_dt_current_massless
 
     def masses(self, scale):
         r"""Lumped masses (half of the spring mass at each node) and zero rotary inertias"""
@@ -321,6 +467,8 @@ class Spring4:
 
     def stable_dt(self):
         r"""Element time steps `m / (\sqrt{c^2 + m k} + c)` (see the Notes)"""
+        if self.massless:
+            return self._stable_dt_massless()
         p = self._law
         m = self.mass * self.xl0
         return _crit_dt(m, p.kdt / self.xl0, p.p.C / self.xl0)

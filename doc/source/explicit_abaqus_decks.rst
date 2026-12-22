@@ -137,6 +137,14 @@ Supported keywords
         :func:`~crashproof.explicit.rigid.contact_masses`); without
         ``*ROTARY INERTIA`` such a body gets the inertia of its mass spread
         over its nodes (approximated; it matters only for free rotations)
+    * - ``*SPRING`` / ``*DASHPOT`` on ``SPRINGA``, ``DASHPOTA`` (linear;
+        ``NONLINEAR`` springs)
+      - massless :class:`~crashproof.explicit.spring.Spring4` (axial, along the
+        current line of the nodes); time step from the masses of the nodes
+        (:func:`~crashproof.explicit.spring.massless_dt`, the effective-mass
+        bound of the fasteners). Nonlinear tables are extrapolated linearly
+        (approximated); errors: ``SPRING1``, ``SPRING2``, ``DASHPOT1``,
+        ``DASHPOT2`` (Abaqus/Standard only), dependencies, nonlinear dashpots
     * - ``*DENSITY``, ``*ELASTIC`` (``ISOTROPIC``, ``LAMINA``,
         ``ENGINEERING CONSTANTS`` on shells, ``TRACTION``)
       - plane-stress, solid, orthotropic ply and cohesive materials

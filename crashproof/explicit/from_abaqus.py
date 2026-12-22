@@ -174,6 +174,7 @@ _HARMLESS = {'HEADING': 'title', 'PREPRINT': 'printout control', 'RESTART': 'res
              'PHYSICAL CONSTANTS': 'physical constants (no thermal analysis)'}
 _SHELL_TYPES = {'S4R', 'S4RS', 'S4', 'S3R', 'S3', 'S3RS'}
 _RIGID_TYPES = {'R3D4', 'R3D3'}
+_SPRING_TYPES = {'SPRINGA', 'DASHPOTA'}
 _TETPENTA_TYPES = {'C3D4', 'C3D10M', 'C3D10', 'C3D6'}
 _SOLID_TYPES = {'C3D8R', 'C3D8', 'SC8R'} | _TETPENTA_TYPES
 _SYM = {'ENCASTRE': (1, 2, 3, 4, 5, 6), 'PINNED': (1, 2, 3), 'XSYMM': (1, 5, 6),
@@ -1027,7 +1028,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                       % (et, inp.elem_ids[e][0], inp.elem_ids[e][1]))
     for kwe in set(inp.elem_kw):
         et = kwe.pname('TYPE')
-        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | {'COH3D8', 'MASS', 'ROTARYI', 'CONN3D2'}:
+        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | _SPRING_TYPES | {'COH3D8', 'MASS', 'ROTARYI',
+                                                                                   'CONN3D2'}:
             rep.error(kwe, 'element type %s not supported' % et)
 
     # point masses and inertias
@@ -1049,7 +1051,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                     rot_inertia[n] = v
             kw._rot_nodes = [n for e in sec['elements'] for n in inp.conn[e]]
         elif kw.name in ('SPRING', 'DASHPOT'):
-            rep.error(kw, '*%s not supported' % kw.name)
+            for blk in _spring_blocks(inp, sec, kw, rep):
+                blocks.append(blk)
+                info.blocks[blk.abaqus_label] = blk
 
     # ---------------------------------------------------------------- model data & step keywords
     presc, loads, rigid, contacts_ = [], [], [], []
@@ -1310,6 +1314,58 @@ def _initial_temperatures(inp):
                 continue
             T[nodes] = _float(r[1]) if len(r) > 1 else 0.
     return T
+
+
+def _spring_blocks(inp, sec, kw, rep):
+    r"""Massless spring and dashpot blocks of a ``*SPRING`` / ``*DASHPOT`` section
+
+    ``SPRINGA``/``DASHPOTA`` (the spring and dashpot elements of Abaqus/Explicit):
+    :class:`~crashproof.explicit.spring.Spring4` with no mass, axial along the current line of
+    the nodes. Data lines (Abaqus Keywords Reference): a blank first line, then the stiffness
+    (dashpot coefficient), or with ``NONLINEAR`` the pairs force, relative displacement of a
+    nonlinear elastic spring. The time step comes from the masses of the nodes
+    (:func:`~crashproof.explicit.spring.massless_dt`). Errors: ``SPRING1``, ``SPRING2``,
+    ``DASHPOT1``, ``DASHPOT2`` (Abaqus/Standard only), dependencies, nonlinear dashpots.
+    """
+    from crashproof.explicit.spring import Spring4, SpringLaw
+    dash = kw.name == 'DASHPOT'
+    rep.params(kw, ('ELSET', 'NONLINEAR'), harmless=('RTOL',))
+    if kw.has('DEPENDENCIES') or kw.has('ORIENTATION'):
+        return []
+    els = np.asarray(sec['elements'], np.int64)
+    vals = [[_float(x) for x in _trim(r)] for r in kw.data if _trim(r)]
+    out = []
+    for et in sorted(set(inp.etype[e] for e in els)):
+        sel = np.array([e for e in els if inp.etype[e] == et], np.int64)
+        if et not in ('SPRINGA', 'DASHPOTA') or (et == 'DASHPOTA') != dash:
+            rep.error(kw, 'element type %s in a *%s section (Abaqus/Explicit has SPRINGA and DASHPOTA)'
+                      % (et, kw.name))
+            continue
+        if not vals:
+            rep.error(kw, 'no stiffness / coefficient line')
+            continue
+        if kw.has('NONLINEAR'):
+            if dash:
+                rep.error(kw, 'NONLINEAR dashpot')
+                continue
+            tab = np.array([v[:2] for v in vals], float)
+            o = np.argsort(tab[:, 1])
+            law = SpringLaw(fct=(tab[o, 1], tab[o, 0]), H=0)
+            rep.approx(kw, 'nonlinear spring: force-displacement table extrapolated linearly beyond '
+                           'its ends')
+        else:
+            if len(vals) > 1 or any(v != 0. for v in vals[0][1:]):
+                rep.error(kw, 'frequency or temperature dependent %s' % kw.name.lower())
+                continue
+            law = SpringLaw(C=vals[0][0]) if dash else SpringLaw(K=vals[0][0])
+        conn = np.array([inp.conn[e] for e in sel], np.int64).reshape(-1, 2)
+        blk = Spring4(conn, 0., law)
+        blk.abaqus_label = '%s%s:%s' % (sec['prefix'], kw.pname('ELSET'), et)
+        blk.elem_id = np.array([inp.elem_ids[e][1] for e in sel])
+        blk.abaqus_elements = sel
+        rep.mapped(kw, '%d %s elements: massless Spring4' % (len(sel), et))
+        out.append(blk)
+    return out
 
 
 def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithick, c3d8,

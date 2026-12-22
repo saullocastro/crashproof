@@ -1,0 +1,14 @@
+node 2 U1: max |cp - abq| / max |abq| = 1.17e-07 (max 2.953)
+node 2 U2: max |cp - abq| / max |abq| = 6.59e-08 (max 7.123)
+node 2 V1: max |cp - abq| / max |abq| = 1.55e-04 (max 1000)
+node 2 V2: max |cp - abq| / max |abq| = 3.51e-04 (max 444.7)
+node 3 U2: max |cp - abq| / max |abq| = 9.31e-07 (max 1.435)
+node 3 V2: max |cp - abq| / max |abq| = 1.82e-03 (max 1500)
+node 4 U1: max |cp - abq| / max |abq| = 1.17e-07 (max 3.155)
+node 4 V1: max |cp - abq| / max |abq| = 5.77e-03 (max 500)
+node 5 U1: max |cp - abq| / max |abq| = 1.18e-07 (max 3.526)
+node 5 V1: max |cp - abq| / max |abq| = 4.33e-03 (max 333.3)
+ALLKE: end abq 1209.27 cp 1209.27, max diff / max abq 6.10e-07
+ALLIE+ALLVD (Abaqus: dashpot in ALLVD; crashproof: in ALLIE): end abq 620.736 cp 620.737, max diff / max abq 6.42e-07
+crashproof increment: first 2.000000e-05, min 2.000000e-05 (Abaqus fixed 2.0e-05: the massless bound of the springs is larger, the deck value caps it)
+massless bounds before the safety factor: DA:DASHPOTA 1.0000e-03, SA:SPRINGA 1.0000e-03, SC:SPRINGA 2.3094e-03, SN:SPRINGA 8.1650e-04
