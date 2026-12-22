@@ -377,16 +377,23 @@ class FusedShellQEPH(_FusedShellMixin, ShellQEPH):
     r""":class:`~crashproof.explicit.shell4.ShellQEPH` with compiled ``forces`` (same parameters)"""
 
 
-def fuse_model(model, strict=False):
-    r"""Switch the shell blocks of a model to their compiled versions, in place
+def fuse_model(model, strict=False, solids=True, report=None):
+    r"""Switch the shell blocks of a model to their compiled versions, in place, and (with
+    ``solids``) the solid blocks (:func:`crashproof.explicit.fused_solid.fuse_solids`)
 
     Parameters
     ----------
     model : CrashModel
         Model, before the solver is created.
     strict : bool, optional
-        Raise for a :class:`Shell4` / :class:`ShellQEPH` block with an unsupported material.
-        Default ``False``: such blocks stay in torch.
+        Raise for a :class:`Shell4` / :class:`ShellQEPH` (and, with ``solids``, a
+        :class:`~crashproof.explicit.hex8r.Hex8R` / :class:`~crashproof.explicit.cohesive.Cohesive8`)
+        block with an unsupported material. Default ``False``: such blocks stay in torch.
+    solids : bool, optional
+        Also switch the :class:`~crashproof.explicit.hex8r.Hex8R` and
+        :class:`~crashproof.explicit.cohesive.Cohesive8` blocks. Default ``True``.
+    report : list, optional
+        When given, receives one ``(index, class name, reason)`` per block that stays in torch.
 
     Returns
     -------
@@ -394,11 +401,27 @@ def fuse_model(model, strict=False):
         Number of blocks switched.
     """
     n = 0
-    for b in model.blocks:
+    kept = {}
+    for i, b in enumerate(model.blocks):
         if type(b) in (Shell4, ShellQEPH):
             if supported(b):
                 b.__class__ = FusedShellQEPH if type(b) is ShellQEPH else FusedShell4
                 n += 1
             elif strict:
                 raise NotImplementedError('block with material %s' % type(b.material).__name__)
+            else:
+                kept[i] = (i, type(b).__name__, 'material %s has no compiled shell version'
+                           % type(b.material).__name__)
+    if solids:
+        from .fused_solid import fuse_solids
+        ns, ks = fuse_solids(model, strict=strict)
+        n += ns
+        for i, name, why in ks:
+            kept.setdefault(i, (i, name, why))
+    else:
+        for i, b in enumerate(model.blocks):
+            if not type(b).__name__.startswith('Fused'):
+                kept.setdefault(i, (i, type(b).__name__, 'not compiled (solids=False)'))
+    if report is not None:
+        report.extend(kept[i] for i in sorted(kept))
     return n

@@ -273,6 +273,26 @@ Solid, cohesive and line elements
     * -
       - double cantilever beam
       - mean force -0.14 % against linear elastic fracture mechanics
+    * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
+        Hex8R, TShell8, Tet4 (element pressure), Cohesive8
+      - single elements per material (elastic, J2 Johnson-Cook with every
+        pressure, viscoplastic and update option, tabulated J2 with one and
+        three rates, erosion) and per hourglass, stress-update, bulk-viscosity
+        and length option; Cohesive8 in modes I, II and mixed (QUADS, BK,
+        power) to full damage with unloading, then deletion; 3000 increments
+        (``verif/crash/fused/check_solid.py``, about 70 cases)
+      - 3e-14 CPU and CUDA (torch blocks); deletion increment identical
+    * -
+      - multi-element models per element type (cantilevers of Hex8R, TShell8
+        and Tet4, elastic and plastic; DCB of hexahedra and Cohesive8;
+        bonded plates of 1,152 elements that crack), whole histories; one
+        increment from the same state every 50 increments (``--onestep``)
+      - elastic 1e-14; plastic and cracking models 3e-12 to 4e-6 CPU, 3e-12
+        to 4e-9 CUDA, the level of two torch runs with a 1e-15 perturbation
+        (``--sens``); one increment 1e-15 to 7e-12 CPU (the larger values
+        from ``pressure = 'radioss'``, :math:`K(e^{-\varepsilon_v}-1)`
+        evaluated by two exp implementations; 6e-15 with ``'hypo'``), 3e-13
+        CUDA
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)

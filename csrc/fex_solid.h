@@ -1,0 +1,1455 @@
+// =======================================================================================
+// fex_solid.h: internal forces of the solid blocks of the general explicit solver, one
+// element per thread, written once for the host (OpenMP) and the device (CUDA).
+//
+// Contents: the point materials of the solids (ElasticSolid, J2JohnsonCookSolid and
+// TabulatedJ2Solid: SolidMat, solid_update), the one-point hexahedron Hex8R (hex_element:
+// uniform-strain gradients, corotational or Jaumann update, bulk viscosity, viscous /
+// stiffness / physical hourglass control, erosion), the eight-node cohesive element Cohesive8
+// with the bilinear traction-separation law (coh_element, coh_rows, coh_dt) and the
+// deterministic node gathers (gather3, gather1).
+//
+// Each routine is a line-by-line port of the vectorised torch reference, which holds the
+// theory and the references in its docstrings:
+//   crashproof/explicit/hex8r.py            Hex8R.gradients, char_length, _frame, forces,
+//                                         _hourglass, _phys_M; ElasticSolid.update
+//   crashproof/hex8.py                      inv3, det3, polar_rotation, shape_tables
+//   crashproof/explicit/solid_materials.py  J2JohnsonCookSolid.update (return_mapping
+//                                         'newton' and 'linearised', pressure 'radioss'
+//                                         and 'hypo', vp 1, 2, 3)
+//   crashproof/explicit/plane_stress.py     JohnsonCookHardening.flow / rate_factor
+//   crashproof/explicit/tabulated.py        interp_linear, TabulatedHardening.flow
+//   crashproof/explicit/cohesive.py         Cohesive8.geometry / forces / _row_sums /
+//                                         _dt_of_mass, frame_forces,
+//                                         BilinearTractionSeparation.update
+// The order of the floating-point operations follows the torch expressions, so that the CPU
+// build equals the reference to round-off (the sums inside torch einsum / bmm may run in
+// another order). Wrapped by crashproof/explicit/fused_solid.py; bindings fex_solid_cpu.cpp
+// and fex_solid_cuda.cu. All arithmetic in fp64.
+//
+// Flat array conventions (row-major, C-contiguous; ne elements, nn nodes):
+//   X0, u, v, fint (nn, 3)          solver node arrays (global axes)
+//   conn        (ne, 8)   int32 node indices
+//   nlist (nb,), nptr (nb + 1,), nadj (8 ne,): the nb nodes of the block, CSR lists of the
+//                         rows 8 e + a of fe that act on each, in increasing order (the
+//                         order of index_add_ over the flattened connectivity)
+//   fe          (ne, 8, 3) element nodal forces, global axes                 out
+// Hex8R (HexArrays):
+//   sig, sig_loc (ne, 6)  global and corotational stress 11 22 33 12 23 13    in/out
+//   sv          (ne, nsv) material state                                      in/out
+//   hgs         (ne, 3, 4) elastic hourglass forces / stresses                in/out
+//   eint, ehg, evd, edis, V (ne,)                                             in/out
+//   active      (ne,)     bool                                                in/out
+//   V0 (ne,), J0ci (ne, 3, 3), E0 (ne, 3, 3), a0 (ne, 3)   set-up values (Hex8R.setup)
+//   tab         tabulated hardening curves (layout in SolidMat)
+// Cohesive8 (CohArrays):
+//   dref (ne, 4, 3), A0g (ne, 4)    initial local gaps and area weights
+//   delta, trac (ne, 4, 3), kappa, D (ne, 4), failed (ne, 4) bool, active (ne,) bool,
+//   eint, ese (ne,)                                                           in/out
+//   wa (ne, 8)            2 kmax int N_a dA (Cohesive8._wa)
+//   rows (ne, 8)          work: row-sum contributions of the time step
+//   S (nn,)               nodal stiffness row sums (Cohesive8.S)          out (block nodes)
+//   mass (nn,)            nodal masses of the model; dte (ne,) element time steps   out
+// =======================================================================================
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+#ifdef __CUDACC__
+#define FEX_HD __host__ __device__
+#else
+#define FEX_HD
+#endif
+
+namespace fexv {
+
+constexpr int MAXSVS = 4;       // state variables of the solid materials (J2: 4)
+constexpr int MAXRATE = 16;     // curves of a tabulated hardening
+
+// Point material of the solid elements.
+//   type     0 ElasticSolid, 1 J2JohnsonCookSolid / TabulatedJ2Solid
+//   E, nu, rho, G, K, lam, wave   elastic constants (lam = K - 2 G / 3, wave = wave_modulus)
+//   pres     0 'radioss', 1 'hypo';  rm  0 'newton', 1 'linearised';  tol, maxit (newton)
+//   htype    0 JohnsonCookHardening, 1 TabulatedHardening
+//   a, b, n, eps_max, sig_max, c, eps_dot0, icc, vp   JohnsonCookHardening (eps_max and vp
+//            also of TabulatedHardening)
+//   nrate, logi, rates, off   TabulatedHardening: number of curves, log_interp, the rates of
+//            the curves and the offsets of the curves in the tab array: curve k has
+//            m_k = (off[k + 1] - off[k]) / 2 points, abscissae tab[off[k] .. off[k] + m_k),
+//            scaled ordinates (scales[k] * y) after them
+struct SolidMat {
+    int type;
+    double E, nu, rho, G, K, lam, wave;
+    int pres, rm, maxit;
+    double tol;
+    int htype;
+    double a, b, n, eps_max, sig_max, c, eps_dot0;
+    int icc, vp, nrate, logi;
+    double rates[MAXRATE];
+    int off[MAXRATE + 1];
+};
+
+// Hex8R settings (constant over a run).
+//   hg       0 'viscous', 1 'stiffness', 2 'physical', 3 'none'
+//   su       0 'corotational', 1 'jaumann';  grad  0 'fb', 1 'centre'
+//   bvf      0 'radioss', 1 'abaqus';  len  0 'fb', 1 'radioss'
+//   h, hq, hs, dn, icpre   hourglass coefficients;  b_lin, b_quad  bulk viscosity
+//   cs       sqrt(wave_modulus / rho) (Hex8R._c)
+struct HexParams {
+    int ne, nsv, hg, su, grad, bvf, len, icpre;
+    double h, hq, hs, dn, b_lin, b_quad, cs;
+    SolidMat m;
+};
+
+struct HexArrays {
+    const double *X0, *u, *v;
+    double* fint;
+    const int32_t* conn;
+    const int32_t *nlist, *nptr, *nadj;
+    int nb;
+    double *sig, *sig_loc, *sv, *hgs, *eint, *ehg, *evd, *edis, *V;
+    bool* active;
+    const double *V0, *J0ci, *E0, *a0, *tab;
+    double* fe;
+};
+
+// Cohesive8 with BilinearTractionSeparation.
+//   EN, ES, TN, TS, GIC, GIIC, d0n, d0s   law constants;  mixed 0 'bk', 1 'power'; eta, alpha
+//   ndel     failed points that delete an element;  areai  1: area = 'initial'
+//   frame    1: frame_terms
+struct CohParams {
+    int ne, mixed, ndel, areai, frame;
+    double EN, ES, GIC, GIIC, d0n, d0s, eta, alpha;
+};
+
+struct CohArrays {
+    const double *X0, *u, *mass;
+    double* fint;
+    const int32_t* conn;
+    const int32_t *nlist, *nptr, *nadj;
+    int nb;
+    const double *dref, *A0g, *wa;
+    double *delta, *trac, *kappa, *D, *eint, *ese, *fe, *rows, *S, *dte;
+    bool *failed, *active;
+};
+
+FEX_HD inline double sq(double x) { return x * x; }
+FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
+FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
+
+// natural coordinates of the nodes (crashproof.hex8 NXI, NETA, NZETA)
+FEX_HD inline double nat(int a, int j) {
+    if (j == 0) return (a == 1 || a == 2 || a == 5 || a == 6) ? 1. : -1.;
+    if (j == 1) return (a == 2 || a == 3 || a == 6 || a == 7) ? 1. : -1.;
+    return a >= 4 ? 1. : -1.;
+}
+
+// dN[g][a][j] of shape_tables (2 x 2 x 2 Gauss points, xi fastest), the same expression
+FEX_HD inline double shape_d(int g, int a, int j) {
+    const double gp = 1.0 / sqrt(3.0);
+    double xi = (g % 2 == 1) ? gp : -gp, eta = ((g / 2) % 2 == 1) ? gp : -gp, zeta = g >= 4 ? gp : -gp;
+    double X = nat(a, 0), Y = nat(a, 1), Z = nat(a, 2);
+    if (j == 0) return X * (1 + Y * eta) * (1 + Z * zeta) / 8.;
+    if (j == 1) return Y * (1 + X * xi) * (1 + Z * zeta) / 8.;
+    return Z * (1 + X * xi) * (1 + Y * eta) / 8.;
+}
+
+// det3 of crashproof.hex8 (cofactor expansion along the first row)
+FEX_HD inline double det3(const double* A) {
+    return A[0] * (A[4] * A[8] - A[5] * A[7]) - A[1] * (A[3] * A[8] - A[5] * A[6])
+           + A[2] * (A[3] * A[7] - A[4] * A[6]);
+}
+
+// _adjugate of hex8r.py (row-major 3x3)
+FEX_HD inline void adjugate(const double* A, double* C) {
+    double a = A[0], b = A[1], c = A[2], d = A[3], e = A[4], f = A[5], g = A[6], h = A[7], i = A[8];
+    C[0] = e * i - f * h; C[1] = c * h - b * i; C[2] = b * f - c * e;
+    C[3] = f * g - d * i; C[4] = a * i - c * g; C[5] = c * d - a * f;
+    C[6] = d * h - e * g; C[7] = b * g - a * h; C[8] = a * e - b * d;
+}
+
+// inv3 of crashproof.hex8: inverse (adjugate / det) and det = a c00 + b c10 + c c20
+FEX_HD inline double inv3(const double* A, double* Ai) {
+    double C[9];
+    adjugate(A, C);
+    double det = A[0] * C[0] + A[1] * C[3] + A[2] * C[6];
+    for (int k = 0; k < 9; k++) Ai[k] = C[k] / det;
+    return det;
+}
+
+FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
+}
+
+// polar_rotation of crashproof.hex8: 8 scaled Newton iterations R <- (g R + R^-T / g) / 2
+FEX_HD inline void polar_rotation(const double* F, double* R) {
+    for (int k = 0; k < 9; k++) R[k] = F[k];
+    for (int it = 0; it < 8; it++) {
+        double Ri[9];
+        double det = inv3(R, Ri);
+        double gam = pow(fabs(det), -1.0 / 3.0);
+        double Rn[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) Rn[3 * i + j] = 0.5 * (gam * R[3 * i + j] + Ri[3 * j + i] / gam);
+        for (int k = 0; k < 9; k++) R[k] = Rn[k];
+    }
+}
+
+// =======================================================================================
+// Solid materials
+// =======================================================================================
+
+// JohnsonCookHardening.flow: flow stress s and slope H at plastic strain ep, rate factor q
+FEX_HD inline void jc_flow(const SolidMat& M, double ep, double q, double& s, double& H) {
+    double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
+    double epc = ep < 1e-12 ? 1e-12 : ep;
+    if (M.n == 1.) {
+        s = (M.a + M.b * ep) * q;
+        H = M.b * q;
+    } else {
+        s = (M.a + M.b * pow(ep > 0 ? ep : 0., M.n)) * q;
+        H = M.n * M.b * q * pow(epc, M.n - 1.);
+    }
+    if (s >= smax) { s = smax; H = 0.; }
+}
+
+// interp_linear of tabulated.py on curve k: value y and slope at x
+FEX_HD inline void interp_curve(const SolidMat& M, const double* tab, int k, double x, double& y, double& d) {
+    int m = (M.off[k + 1] - M.off[k]) / 2;
+    const double* xs = tab + M.off[k];
+    const double* ys = xs + m;
+    int cnt = 0;                       // searchsorted(right=True): entries <= x
+    while (cnt < m && xs[cnt] <= x) cnt++;
+    int i = cnt - 1;
+    if (i < 0) i = 0;
+    if (i > m - 2) i = m - 2;
+    double x0 = xs[i], x1 = xs[i + 1], y0 = ys[i], y1 = ys[i + 1];
+    double s = (y1 - y0) / (x1 - x0);
+    y = y0 + s * (x - x0);
+    d = s;
+}
+
+// TabulatedHardening.flow (q: the strain rate); no damage factor (solids)
+FEX_HD inline void tab_flow(const SolidMat& M, const double* tab, double ep, double q, double& sy, double& H) {
+    if (M.nrate == 1) {
+        interp_curve(M, tab, 0, ep, sy, H);
+    } else {
+        int cnt = 0;
+        while (cnt < M.nrate && M.rates[cnt] <= q) cnt++;
+        int j = cnt - 1;
+        if (j < 0) j = 0;
+        if (j > M.nrate - 2) j = M.nrate - 2;
+        double y1, d1, y2, d2;
+        interp_curve(M, tab, j, ep, y1, d1);
+        interp_curve(M, tab, j + 1, ep, y2, d2);
+        double r1 = M.rates[j], r2 = M.rates[j + 1], fr;
+        if (M.logi) {
+            double r1c = r1 < 1e-20 ? 1e-20 : r1;
+            double qc = q < 1e-20 ? 1e-20 : q;
+            fr = log(qc / r1c) / log(r2 / r1c);
+        } else {
+            fr = (q - r1) / (r2 - r1);
+        }
+        sy = y1 + fr * (y2 - y1);
+        H = d1 + fr * (d2 - d1);
+    }
+    if (sy < 1e-20) sy = 1e-20;
+}
+
+FEX_HD inline void flow(const SolidMat& M, const double* tab, double ep, double q, double& s, double& H) {
+    if (M.htype == 1) tab_flow(M, tab, ep, q, s, H);
+    else jc_flow(M, ep, q, s, H);
+}
+
+// rate factor (JohnsonCookHardening.rate_factor; the rate itself for TabulatedHardening)
+FEX_HD inline double rate_factor(const SolidMat& M, double rate) {
+    if (M.htype == 1) return rate;
+    if (M.c == 0.) return 1.;
+    double r = rate < M.eps_dot0 ? M.eps_dot0 : rate;
+    return 1. + M.c * log(r / M.eps_dot0);
+}
+
+// solid_update: stress update of one point (the update method of the material).
+//   d (6,) strain increment (engineering shear); so (6,) stress at the start; sv (nsv,)
+//   dt increment; alpha strain-rate filter coefficient (hardening.alpha(dt))
+//   s out (6,) stress; sv1 out (nsv,) state (may not alias sv); dener out dissipation density
+FEX_HD inline void solid_update(const SolidMat& M, const double* tab, const double* d, const double* so0,
+                                const double* sv, double dt, double alpha, double* sig, double* sv1,
+                                double& dener) {
+    if (M.type == 0) {   // ElasticSolid
+        double tr = d[0] + d[1] + d[2];
+        for (int i = 0; i < 3; i++) sig[i] = so0[i] + (M.lam * tr + 2. * M.G * d[i]);
+        for (int i = 3; i < 6; i++) sig[i] = so0[i] + M.G * d[i];
+        dener = 0.;
+        return;
+    }
+    const double G = M.G;
+    double ep = sv[0];
+    double tr = d[0] + d[1] + d[2];
+    double de[6], so[6], st[6];
+    for (int i = 0; i < 3; i++) de[i] = d[i] - tr / 3.;
+    for (int i = 3; i < 6; i++) de[i] = d[i] * 0.5;
+    double po = (so0[0] + so0[1] + so0[2]) / 3.;
+    for (int i = 0; i < 6; i++) so[i] = so0[i];
+    for (int i = 0; i < 3; i++) so[i] -= po;
+    for (int i = 0; i < 6; i++) st[i] = so[i] + 2. * G * de[i];
+    double sbt = sqrt(1.5 * ((st[0] * st[0] + st[1] * st[1] + st[2] * st[2])
+                             + 2. * (st[3] * st[3] + st[4] * st[4] + st[5] * st[5])));
+    double rate;
+    if (M.vp == 1) {
+        rate = sv[1];
+    } else {
+        double e2;
+        if (M.vp == 2)
+            e2 = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) + 0.5 * (d[3] * d[3] + d[4] * d[4] + d[5] * d[5]);
+        else
+            e2 = (2. / 3.) * ((de[0] * de[0] + de[1] * de[1] + de[2] * de[2])
+                              + 2. * (de[3] * de[3] + de[4] * de[4] + de[5] * de[5]));
+        rate = alpha * sqrt(e2) / dt + (1. - alpha) * sv[1];
+    }
+    double q = rate_factor(M, rate);
+    double sy0, H0;
+    flow(M, tab, ep, q, sy0, H0);
+    bool failed = ep > M.eps_max;
+    if (failed) { sy0 = 0.; H0 = 0.; }
+    bool yld = sbt > sy0;
+    double dep, syn;
+    if (M.rm == 1) {
+        dep = yld ? (sbt - sy0) / (3. * G + H0) : 0.;
+        syn = sy0 + H0 * dep;
+    } else {
+        double lo = 0., hi = yld ? (sbt - sy0) / (3. * G) : 0.;
+        double x = yld ? (sbt - sy0) / (3. * G + H0) : 0.;
+        if (yld && !failed) {
+            for (int it = 0; it < M.maxit; it++) {
+                double sy, Hs;
+                flow(M, tab, ep + x, q, sy, Hs);
+                double res = sbt - 3. * G * x - sy;
+                if (!(fabs(res) > M.tol * (sy < 1e-300 ? 1e-300 : sy))) break;
+                if (res > 0) lo = x;
+                if (res < 0) hi = x;
+                double xn = x + res / (3. * G + Hs);
+                bool bad = !((xn > lo) && (xn < hi));
+                x = bad ? 0.5 * (lo + hi) : xn;
+            }
+        }
+        dep = (failed && yld) ? (sbt - sy0) / (3. * G) : x;
+        syn = failed ? 0. : (yld ? sbt - 3. * G * dep : sy0);
+    }
+    double fac = yld ? syn / (sbt < 1e-300 ? 1e-300 : sbt) : 1.;
+    double s[6];
+    for (int i = 0; i < 6; i++) s[i] = st[i] * fac;
+    double lv = sv[3] + tr;
+    double pn = M.pres == 0 ? M.K * (exp(-lv) - 1.) : -po + M.K * -tr;
+    double acc = 0.;
+    for (int i = 0; i < 6; i++) {
+        double dp = de[i] - (s[i] - so[i]) / (2. * G);
+        double w = i < 3 ? 1. : 2.;
+        acc += (so[i] + s[i]) * dp * w;
+    }
+    dener = 0.5 * acc;
+    for (int i = 0; i < 6; i++) sig[i] = s[i];
+    for (int i = 0; i < 3; i++) sig[i] -= pn;
+    sv1[0] = ep + dep;
+    sv1[1] = M.vp == 1 ? alpha * dep / dt + (1. - alpha) * sv[1] : rate;
+    sv1[2] = syn;
+    sv1[3] = lv;
+}
+
+FEX_HD inline bool solid_delete(const SolidMat& M, const double* sv1) {
+    return M.type == 1 && sv1[0] > M.eps_max;
+}
+
+// =======================================================================================
+// Hex8R
+// =======================================================================================
+
+// Hex8R.gradients: b (8, 3) and the volume of the positions x (8, 3)
+FEX_HD inline double hex_gradients(int grad, const double x[8][3], double b[8][3]) {
+    if (grad == 0) {
+        double V = 0.;
+        for (int a = 0; a < 8; a++) b[a][0] = b[a][1] = b[a][2] = 0.;
+        for (int g = 0; g < 8; g++) {
+            double J[9], C[9], dN[8][3];
+            for (int a = 0; a < 8; a++)
+                for (int j = 0; j < 3; j++) dN[a][j] = shape_d(g, a, j);
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++) {
+                    double s = 0.;
+                    for (int a = 0; a < 8; a++) s += x[a][i] * dN[a][j];
+                    J[3 * i + j] = s;
+                }
+            adjugate(J, C);
+            for (int a = 0; a < 8; a++)
+                for (int i = 0; i < 3; i++) b[a][i] += dN[a][0] * C[i] + dN[a][1] * C[3 + i] + dN[a][2] * C[6 + i];
+            V += det3(J);
+        }
+        return V;
+    }
+    double J[9], C[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += x[a][i] * (nat(a, j) / 8.);
+            J[3 * i + j] = s;
+        }
+    adjugate(J, C);
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++)
+            b[a][i] = 8. * ((nat(a, 0) / 8.) * C[i] + (nat(a, 1) / 8.) * C[3 + i] + (nat(a, 2) / 8.) * C[6 + i]);
+    return 8. * det3(J);
+}
+
+// Hex8R.char_length on (x, b, V)
+FEX_HD inline double hex_char_length(int len, const double x[8][3], const double b[8][3], double V) {
+    if (len == 0) {
+        double s = 0.;
+        for (int a = 0; a < 8; a++) s += b[a][0] * b[a][0] + b[a][1] * b[a][1] + b[a][2] * b[a][2];
+        return V / sqrt(2. * s);
+    }
+    const int F[6][4] = {{0, 1, 2, 3}, {4, 7, 6, 5}, {0, 4, 5, 1}, {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
+    double Am = 0.;
+    for (int f = 0; f < 6; f++) {
+        double p[3], q[3], c[3];
+        for (int i = 0; i < 3; i++) {
+            p[i] = x[F[f][2]][i] - x[F[f][0]][i];
+            q[i] = x[F[f][3]][i] - x[F[f][1]][i];
+        }
+        c[0] = p[1] * q[2] - p[2] * q[1];
+        c[1] = p[2] * q[0] - p[0] * q[2];
+        c[2] = p[0] * q[1] - p[1] * q[0];
+        double A = 0.5 * sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+        if (f == 0 || A > Am) Am = A;
+    }
+    return V / Am;
+}
+
+// Hex8R._frame: R(J(0) J0c^-1) E0
+FEX_HD inline void hex_frame(const HexArrays& S, int e, const double x[8][3], double Ef[9]) {
+    double J[9], F[9], R[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += x[a][i] * (nat(a, j) / 8.);
+            J[3 * i + j] = s;
+        }
+    matmul3(J, S.J0ci + 9 * e, F);
+    polar_rotation(F, R);
+    matmul3(R, S.E0 + 9 * e, Ef);
+}
+
+// Hex8R._phys_M applied to y (3, 4) with the half-edges a (3,)
+FEX_HD inline void phys_M(const HexParams& P, const double* a, const double y[3][4], double out[3][4]) {
+    double p = a[0] * a[1] * a[2] * (8. / 3.);
+    double hi[3];
+    for (int i = 0; i < 3; i++) hi[i] = p / (a[i] * a[i]);
+    double n1, n2, n3;
+    if (P.icpre) {
+        n1 = 4. / 3.; n2 = -2. / 3.; n3 = 4. / 9.;
+    } else {
+        double nu = P.m.nu;
+        n1 = 2. / (1. - nu); n2 = 2. * nu / (1. - nu); n3 = 2. * (1. + nu) / 3.;
+    }
+    for (int i = 0; i < 3; i++) {
+        int j = (i + 1) % 3, k = (i + 2) % 3;
+        double hij = p / (a[i] * a[j]), hik = p / (a[i] * a[k]);
+        out[i][i] = (hi[j] + hi[k]) * y[i][i] + hij * y[j][j] + hik * y[k][k];
+        int ms[2] = {j, k};
+        for (int t = 0; t < 2; t++) {
+            int m = ms[t];
+            double him = p / (a[i] * a[m]);
+            out[i][m] = n1 * hi[i] * y[i][m] + n2 * him * y[m][i];
+        }
+        out[i][3] = n3 * hi[i] * y[i][3];
+    }
+}
+
+// voigt of a 3x3 (engineering shear) of the symmetric part 0.5 (A + A^T)
+FEX_HD inline void voigt_sym(const double* A, double* d) {
+    double S[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) S[3 * i + j] = 0.5 * (A[3 * i + j] + A[3 * j + i]);
+    d[0] = S[0]; d[1] = S[4]; d[2] = S[8];
+    d[3] = S[1] + S[3]; d[4] = S[5] + S[7]; d[5] = S[2] + S[6];
+}
+
+FEX_HD inline void tensor_of(const double* s, double* T) {
+    T[0] = s[0]; T[1] = s[3]; T[2] = s[5];
+    T[3] = s[3]; T[4] = s[1]; T[5] = s[4];
+    T[6] = s[5]; T[7] = s[4]; T[8] = s[2];
+}
+
+// Q T Q^T (row-major 3x3)
+FEX_HD inline void rotate_t(const double* Q, const double* T, double* out) {
+    double A[9];
+    matmul3(Q, T, A);
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) out[3 * i + j] = A[3 * i] * Q[3 * j] + A[3 * i + 1] * Q[3 * j + 1] + A[3 * i + 2] * Q[3 * j + 2];
+}
+
+// hex_element: Hex8R.forces for element e (state in place, forces into fe rows)
+FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, double dt, double alpha) {
+    const int32_t* cn = S.conn + 8 * e;
+    double ve[8][3], x1[8][3], du[8][3], xm[8][3];
+    for (int a = 0; a < 8; a++) {
+        int n = cn[a];
+        for (int i = 0; i < 3; i++) {
+            ve[a][i] = S.v[3 * n + i];
+            x1[a][i] = S.X0[3 * n + i] + S.u[3 * n + i];
+            du[a][i] = dt * ve[a][i];
+            xm[a][i] = x1[a][i] - 0.5 * du[a][i];
+        }
+    }
+    double bm[8][3], b1[8][3];
+    double Vm = hex_gradients(P.grad, xm, bm);
+    double V1 = hex_gradients(P.grad, x1, b1);
+    bool act = S.active[e] && !((Vm <= 0) || (V1 <= 0));
+    double Vms = act ? Vm : 1., V1s = act ? V1 : 1.;
+    double actf = act ? 1. : 0.;
+    double H[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += du[a][i] * bm[a][j];
+            H[3 * i + j] = s / Vms * actf;
+        }
+    const SolidMat& M = P.m;
+    double E1[9], deps[6], sold[6];
+    double* sig = S.sig + 6 * e;
+    double* sloc = S.sig_loc + 6 * e;
+    if (P.su == 0) {
+        double Em[9], T1[9], Hl[9];
+        hex_frame(S, e, xm, Em);
+        hex_frame(S, e, x1, E1);
+        // Em^T H Em
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) T1[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                Hl[3 * i + j] = T1[3 * i] * Em[j] + T1[3 * i + 1] * Em[3 + j] + T1[3 * i + 2] * Em[6 + j];
+        voigt_sym(Hl, deps);
+        for (int i = 0; i < 6; i++) sold[i] = sloc[i];
+    } else {
+        hex_frame(S, e, x1, E1);
+        double A[9], B[9], Ai[9], dR[9], T[9], Sr[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                double w = 0.5 * (H[3 * i + j] - H[3 * j + i]);
+                double I = i == j ? 1. : 0.;
+                A[3 * i + j] = I - 0.5 * w;
+                B[3 * i + j] = I + 0.5 * w;
+            }
+        inv3(A, Ai);
+        matmul3(Ai, B, dR);
+        tensor_of(sig, T);
+        rotate_t(dR, T, Sr);
+        sold[0] = Sr[0]; sold[1] = Sr[4]; sold[2] = Sr[8]; sold[3] = Sr[1]; sold[4] = Sr[5]; sold[5] = Sr[2];
+        voigt_sym(H, deps);
+    }
+    double snew[6], sv1[MAXSVS], dener;
+    double* sv = S.sv + P.nsv * e;
+    double svz[MAXSVS] = {0., 0., 0., 0.};
+    solid_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, snew, sv1, dener);
+    bool failed = solid_delete(M, sv1);
+    if (!act) {
+        for (int i = 0; i < 6; i++) snew[i] = sold[i];
+    } else {
+        for (int k = 0; k < P.nsv; k++) sv[k] = sv1[k];
+    }
+    dener = dener * actf;
+    double acc = 0.;
+    for (int i = 0; i < 6; i++) acc += (sold[i] + snew[i]) * deps[i];
+    double dW = Vm * 0.5 * acc * actf;
+    S.edis[e] = S.edis[e] + Vm * dener;
+    double Sg[9], Ts[9];
+    tensor_of(snew, Ts);
+    if (P.su == 0) {
+        for (int i = 0; i < 6; i++) sloc[i] = snew[i];
+        rotate_t(E1, Ts, Sg);
+    } else {
+        for (int k = 0; k < 9; k++) Sg[k] = Ts[k];
+    }
+    if (act) {
+        sig[0] = Sg[0]; sig[1] = Sg[4]; sig[2] = Sg[8]; sig[3] = Sg[1]; sig[4] = Sg[5]; sig[5] = Sg[2];
+    }
+    // bulk viscosity
+    double rho = M.rho * S.V0[e] / V1s;
+    double ev = (H[0] + H[4] + H[8]) / dt;
+    double L = hex_char_length(P.len, x1, b1, V1s);
+    double cs = P.cs, q;
+    if (P.bvf == 0) {
+        double ad = -ev > 0. ? -ev : 0.;
+        q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * cs);
+    } else {
+        q = -P.b_lin * rho * cs * L * ev + rho * sq(P.b_quad * L * ev) * (ev < 0 ? 1. : 0.);
+    }
+    q = q * actf;
+    double dvd = -q * ev * dt * Vm * actf;
+    S.evd[e] = S.evd[e] + dvd;
+    double St[9];
+    for (int k = 0; k < 9; k++) St[k] = Sg[k] - ((k % 4 == 0) ? q : 0.);
+    double fe[8][3];
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) fe[a][i] = St[3 * i] * b1[a][0] + St[3 * i + 1] * b1[a][1] + St[3 * i + 2] * b1[a][2];
+    double dEh = 0.;
+    if (P.hg != 3) {
+        double gam[4][8], gx[4][3];
+        for (int k = 0; k < 4; k++) {
+            double G[8];
+            for (int a = 0; a < 8; a++) {
+                double X = nat(a, 0), Y = nat(a, 1), Z = nat(a, 2);
+                G[a] = k == 0 ? Y * Z : (k == 1 ? X * Z : (k == 2 ? X * Y : X * Y * Z));
+            }
+            for (int i = 0; i < 3; i++) {
+                double s = 0.;
+                for (int a = 0; a < 8; a++) s += G[a] * x1[a][i];
+                gx[k][i] = s;
+            }
+            for (int a = 0; a < 8; a++)
+                gam[k][a] = G[a] - (gx[k][0] * b1[a][0] + gx[k][1] * b1[a][1] + gx[k][2] * b1[a][2]) / V1s;
+        }
+        double vl[8][3];
+        for (int a = 0; a < 8; a++)
+            for (int i = 0; i < 3; i++) vl[a][i] = E1[i] * ve[a][0] + E1[3 + i] * ve[a][1] + E1[6 + i] * ve[a][2];
+        double qd[3][4];
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k < 4; k++) {
+                double s = 0.;
+                for (int a = 0; a < 8; a++) s += gam[k][a] * vl[a][i];
+                qd[i][k] = s * actf;
+            }
+        double* hg = S.hgs + 12 * e;
+        double Qf[3][4];
+        if (P.hg == 0 || P.hg == 1) {
+            double cv = (P.h / 4.) * rho * pow(V1s, 2. / 3.);
+            double ks = P.hg == 1 ? (P.hs / 4.) * M.wave * pow(V1s, 1. / 3.) : 0.;
+            double acc2 = 0.;
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 4; k++) {
+                    double Qv = cv * (cs + P.hq * P.h / 4. * fabs(qd[i][k])) * qd[i][k];
+                    double hold = hg[4 * i + k];
+                    double hnew = P.hg == 1 ? hold + ks * qd[i][k] * dt * actf : hold;
+                    hg[4 * i + k] = hnew;
+                    Qf[i][k] = Qv + hnew;
+                    acc2 += (Qv + 0.5 * (hold + hnew)) * qd[i][k];
+                }
+            dEh = dt * acc2;
+        } else {
+            double r[3][4], hold[3][4], y[3][4], ym[3][4], Q[3][4], Qm[3][4];
+            double cd = P.dn * rho * cs * pow(V1s, 1. / 3.) / 200.;
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 4; k++) {
+                    r[i][k] = qd[i][k] / 8.;
+                    hold[i][k] = hg[4 * i + k];
+                    double hn = hold[i][k] + M.G * r[i][k] * dt * actf;
+                    hg[4 * i + k] = hn;
+                    y[i][k] = hn + cd * r[i][k];
+                    ym[i][k] = 0.5 * (hold[i][k] + hn) + cd * r[i][k];
+                }
+            phys_M(P, S.a0 + 3 * e, y, Q);
+            phys_M(P, S.a0 + 3 * e, ym, Qm);
+            double acc2 = 0.;
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 4; k++) {
+                    acc2 += Qm[i][k] * r[i][k];
+                    Qf[i][k] = Q[i][k] / 8.;
+                }
+            dEh = dt * acc2;
+        }
+        for (int a = 0; a < 8; a++) {
+            double fl[3];
+            for (int i = 0; i < 3; i++) fl[i] = Qf[i][0] * gam[0][a] + Qf[i][1] * gam[1][a] + Qf[i][2] * gam[2][a] + Qf[i][3] * gam[3][a];
+            for (int i = 0; i < 3; i++) fe[a][i] = fe[a][i] + (E1[3 * i] * fl[0] + E1[3 * i + 1] * fl[1] + E1[3 * i + 2] * fl[2]) * actf;
+        }
+        dEh = dEh * actf;
+        S.ehg[e] = S.ehg[e] + dEh;
+    }
+    S.eint[e] = S.eint[e] + dW + dvd + dEh;
+    if (act) S.V[e] = V1;
+    double* fo = S.fe + 24 * e;
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) fo[3 * a + i] = fe[a][i] * actf;
+    S.active[e] = act && !failed;
+}
+
+// gather3: add the rows of fe acting on block node j to fint[n] (n = nlist[j]) in the fixed
+// order of nadj (that of index_add_ over the flattened connectivity), no atomics.
+FEX_HD inline void gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* fe,
+                           double* fint, int j) {
+    int n = nlist[j];
+    for (int i = 0; i < 3; i++) {
+        double f = fint[3 * n + i];
+        for (int k = nptr[j]; k < nptr[j + 1]; k++) f = f + fe[3 * nadj[k] + i];
+        fint[3 * n + i] = f;
+    }
+}
+
+// gather1: S[n] = sum of the rows of r acting on block node j (from zero, same order)
+FEX_HD inline void gather1(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* r,
+                           double* S, int j) {
+    double f = 0.;
+    for (int k = nptr[j]; k < nptr[j + 1]; k++) f = f + r[nadj[k]];
+    S[nlist[j]] = f;
+}
+
+// =======================================================================================
+// Cohesive8
+// =======================================================================================
+
+// GAUSS of cohesive.py (ordered like the nodes) and the node signs _XI
+FEX_HD inline void coh_shape(int g, int a, double& N, double& Nx, double& Ne) {
+    const double G = 1. / sqrt(3.);
+    const double sx[4] = {-1., 1., 1., -1.}, sy[4] = {-1., -1., 1., 1.};
+    double xi = sx[g] * G, eta = sy[g] * G;
+    double A = sx[a], B = sy[a];
+    N = 0.25 * (1 + A * xi) * (1 + B * eta);
+    Nx = 0.25 * A * (1 + B * eta);
+    Ne = 0.25 * B * (1 + A * xi);
+}
+
+FEX_HD inline void cross(const double* a, const double* b, double* c) {
+    c[0] = a[1] * b[2] - a[2] * b[1];
+    c[1] = a[2] * b[0] - a[0] * b[2];
+    c[2] = a[0] * b[1] - a[1] * b[0];
+}
+FEX_HD inline double dot3(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+
+// Cohesive8.geometry: axes R (rows e1, e2, e3), gaps (4, 3), area weights (4,), mid-surface
+FEX_HD inline void coh_geometry(const double xe[8][3], double R[9], double gap[4][3], double A[4], double mid[4][3]) {
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) mid[a][i] = 0.5 * (xe[a][i] + xe[a + 4][i]);
+    for (int g = 0; g < 4; g++) {
+        double gx[3] = {0., 0., 0.}, ge[3] = {0., 0., 0.}, c[3];
+        for (int i = 0; i < 3; i++) gap[g][i] = 0.;
+        for (int a = 0; a < 4; a++) {
+            double N, Nx, Ne;
+            coh_shape(g, a, N, Nx, Ne);
+            for (int i = 0; i < 3; i++) {
+                gap[g][i] += N * (xe[a + 4][i] - xe[a][i]);
+                gx[i] += Nx * mid[a][i];
+                ge[i] += Ne * mid[a][i];
+            }
+        }
+        cross(gx, ge, c);
+        A[g] = norm3(c);
+    }
+    double d13[3], d24[3], e3[3], av[3], e1[3], e2[3];
+    for (int i = 0; i < 3; i++) {
+        d13[i] = mid[2][i] - mid[0][i];
+        d24[i] = mid[3][i] - mid[1][i];
+        av[i] = mid[1][i] + mid[2][i] - mid[0][i] - mid[3][i];
+    }
+    cross(d13, d24, e3);
+    double n3 = norm3(e3);
+    for (int i = 0; i < 3; i++) e3[i] = e3[i] / n3;
+    double an = dot3(av, e3);
+    for (int i = 0; i < 3; i++) e1[i] = av[i] - an * e3[i];
+    double n1 = norm3(e1);
+    for (int i = 0; i < 3; i++) e1[i] = e1[i] / n1;
+    cross(e3, e1, e2);
+    for (int i = 0; i < 3; i++) { R[i] = e1[i]; R[3 + i] = e2[i]; R[6 + i] = e3[i]; }
+}
+
+// BilinearTractionSeparation.update at one point
+FEX_HD inline void coh_law(const CohParams& P, const double* d, double& kappa, double& D, double* t, bool& failed) {
+    double d1 = d[0], d2 = d[1], dn = d[2];
+    double dnp = dn > 0. ? dn : 0.;
+    double ds2 = d1 * d1 + d2 * d2;
+    double dm = sqrt(dnp * dnp + ds2);
+    bool pos = dm > 0;
+    double dms = pos ? dm : 1.;
+    double c = pos ? dnp / dms : 1.;
+    double s = pos ? sqrt(ds2) / dms : 0.;
+    double EN = P.EN, ES = P.ES;
+    double Km = EN * c * c + ES * s * s;
+    double B = ES * s * s / Km;
+    double d0 = 1. / sqrt(sq(c / P.d0n) + sq(s / P.d0s));
+    double Gc;
+    if (P.mixed == 0) {
+        double Bc = B < 0. ? 0. : (B > 1. ? 1. : B);
+        Gc = P.GIC + (P.GIIC - P.GIC) * pow(Bc, P.eta);
+    } else {
+        double al = P.alpha;
+        Gc = pow(pow((1 - B) / P.GIC, al) + pow(B / P.GIIC, al), -1. / al);
+    }
+    double df = dmax(2. * Gc / (Km * d0), d0 * (1 + 1e-12));
+    kappa = dmax(kappa, dm);
+    double ks = kappa > 0 ? kappa : 1.;
+    double Dn = kappa > d0 ? df * (kappa - d0) / (ks * (df - d0)) : 0.;
+    bool f = kappa >= df;
+    Dn = f ? 1. : (Dn < 0. ? 0. : (Dn > 1. ? 1. : Dn));
+    D = dmax(D, Dn);
+    double w = 1. - D;
+    t[2] = dn >= 0 ? w * EN * dn : EN * dn;
+    t[0] = w * ES * d1;
+    t[1] = w * ES * d2;
+    failed = f || (D >= 1.);
+}
+
+// frame_forces of cohesive.py for one quadrilateral P (4, 3), axes R, moment m: out (4, 3)
+FEX_HD inline void coh_frame_forces(const double P[4][3], const double* R, const double* m, double out[4][3]) {
+    double d13[3], d24[3], cv[3], av[3];
+    for (int i = 0; i < 3; i++) {
+        d13[i] = P[2][i] - P[0][i];
+        d24[i] = P[3][i] - P[1][i];
+        av[i] = P[1][i] + P[2][i] - P[0][i] - P[3][i];
+    }
+    cross(d13, d24, cv);
+    double cn = norm3(cv);
+    const double *e2 = R + 3, *n = R + 6;
+    double an = dot3(av, n);
+    double pv[3];
+    for (int i = 0; i < 3; i++) pv[i] = av[i] - an * n[i];
+    double pa = norm3(pv);
+    double m3 = dot3(m, n);
+    double u[3], mn[3];
+    cross(m, n, mn);
+    for (int i = 0; i < 3; i++) u[i] = mn[i] - (m3 * an / pa) * e2[i];
+    double un = dot3(u, n);
+    for (int i = 0; i < 3; i++) u[i] = (u[i] - un * n[i]) / cn;
+    double g13[3], g24[3], ga[3];
+    cross(d24, u, g13);
+    cross(u, d13, g24);
+    for (int i = 0; i < 3; i++) {
+        ga[i] = (m3 / pa) * e2[i];
+        out[0][i] = -g13[i] - ga[i];
+        out[1][i] = -g24[i] + ga[i];
+        out[2][i] = g13[i] + ga[i];
+        out[3][i] = g24[i] - ga[i];
+    }
+}
+
+// coh_element: Cohesive8.forces for element e (state in place, forces into fe rows); the
+// deletion of the element is applied at the end, as in the torch block.
+FEX_HD inline void coh_element(const CohParams& P, const CohArrays& S, int e) {
+    const int32_t* cn = S.conn + 8 * e;
+    double xe[8][3];
+    for (int a = 0; a < 8; a++) {
+        int n = cn[a];
+        for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * n + i] + S.u[3 * n + i];
+    }
+    double R[9], gap[4][3], A[4], mid[4][3];
+    coh_geometry(xe, R, gap, A, mid);
+    if (P.areai)
+        for (int g = 0; g < 4; g++) A[g] = S.A0g[4 * e + g];
+    bool act = S.active[e];
+    double dW = 0., ese = 0., tg[4][3];
+    int nf = 0;
+    for (int g = 0; g < 4; g++) {
+        double d[3], t[3];
+        const double* dr = S.dref + 12 * e + 3 * g;
+        for (int i = 0; i < 3; i++) d[i] = (R[3 * i] * gap[g][0] + R[3 * i + 1] * gap[g][1] + R[3 * i + 2] * gap[g][2]) - dr[i];
+        double kap = S.kappa[4 * e + g], D = S.D[4 * e + g];
+        bool f;
+        coh_law(P, d, kap, D, t, f);
+        if (!act) t[0] = t[1] = t[2] = 0.;
+        double* to = S.trac + 12 * e + 3 * g;
+        double* de = S.delta + 12 * e + 3 * g;
+        dW = dW + A[g] * 0.5 * ((to[0] + t[0]) * (d[0] - de[0]) + (to[1] + t[1]) * (d[1] - de[1])
+                                + (to[2] + t[2]) * (d[2] - de[2]));
+        ese = ese + A[g] * 0.5 * (t[0] * d[0] + t[1] * d[1] + t[2] * d[2]);
+        if (act) {
+            for (int i = 0; i < 3; i++) de[i] = d[i];
+            S.kappa[4 * e + g] = kap;
+            S.D[4 * e + g] = D;
+            S.failed[4 * e + g] = f;
+        }
+        for (int i = 0; i < 3; i++) to[i] = t[i];
+        for (int i = 0; i < 3; i++) tg[g][i] = (R[i] * t[0] + R[3 + i] * t[1] + R[6 + i] * t[2]) * A[g];
+        nf += S.failed[4 * e + g] ? 1 : 0;
+    }
+    if (act) {
+        S.eint[e] = S.eint[e] + dW;
+        S.ese[e] = ese;
+    }
+    double f[8][3];
+    for (int a = 0; a < 4; a++) {
+        double ft[3] = {0., 0., 0.};
+        for (int g = 0; g < 4; g++) {
+            double N, Nx, Ne;
+            coh_shape(g, a, N, Nx, Ne);
+            for (int i = 0; i < 3; i++) ft[i] += N * tg[g][i];
+        }
+        for (int i = 0; i < 3; i++) { f[a][i] = -ft[i]; f[a + 4][i] = ft[i]; }
+    }
+    if (P.frame) {
+        double m[3] = {0., 0., 0.};
+        for (int g = 0; g < 4; g++) {
+            double c[3];
+            cross(tg[g], gap[g], c);
+            for (int i = 0; i < 3; i++) m[i] += c[i];
+        }
+        double fm[4][3];
+        coh_frame_forces(mid, R, m, fm);
+        for (int a = 0; a < 4; a++)
+            for (int i = 0; i < 3; i++) {
+                double v = 0.5 * fm[a][i];
+                f[a][i] = f[a][i] + v;
+                f[a + 4][i] = f[a + 4][i] + v;
+            }
+    }
+    double actf = act ? 1. : 0.;
+    double* fo = S.fe + 24 * e;
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) fo[3 * a + i] = f[a][i] * actf;
+    if (act && nf >= P.ndel) {
+        S.active[e] = false;
+        for (int k = 0; k < 12; k++) S.trac[12 * e + k] = 0.;
+    }
+}
+
+// coh_rows: the row-sum contributions 2 kmax int N_a dA * fac of element e (Cohesive8._row_sums)
+FEX_HD inline void coh_rows(const CohParams& P, const CohArrays& S, int e) {
+    const int32_t* cn = S.conn + 8 * e;
+    double xe[8][3], mid[4][3];
+    for (int a = 0; a < 8; a++) {
+        int n = cn[a];
+        for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * n + i] + S.u[3 * n + i];
+    }
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) mid[a][i] = 0.5 * (xe[a][i] + xe[a + 4][i]);
+    double side2 = 0., h2 = 0.;
+    for (int a = 0; a < 4; a++) {
+        int b = (a + 1) % 4;
+        double s = sq(mid[a][0] - mid[b][0]) + sq(mid[a][1] - mid[b][1]) + sq(mid[a][2] - mid[b][2]);
+        if (a == 0 || s < side2) side2 = s;
+    }
+    for (int g = 0; g < 4; g++) {
+        double gp[3] = {0., 0., 0.};
+        for (int a = 0; a < 4; a++) {
+            double N, Nx, Ne;
+            coh_shape(g, a, N, Nx, Ne);
+            for (int i = 0; i < 3; i++) gp[i] += N * (xe[a + 4][i] - xe[a][i]);
+        }
+        double s = gp[0] * gp[0] + gp[1] * gp[1] + gp[2] * gp[2];
+        if (g == 0 || s > h2) h2 = s;
+    }
+    double fac = P.frame ? 1. + h2 / side2 : 1.;
+    fac = fac * (S.active[e] ? 1. : 0.);
+    for (int a = 0; a < 8; a++) S.rows[8 * e + a] = S.wa[8 * e + a] * fac;
+}
+
+// coh_dt: Cohesive8._dt_of_mass with the model masses, inf for deleted elements
+FEX_HD inline void coh_dt(const CohArrays& S, int e) {
+    const int32_t* cn = S.conn + 8 * e;
+    double d = INFINITY;
+    for (int a = 0; a < 8; a++) {
+        int n = cn[a];
+        double Sn = S.S[n];
+        double v = Sn > 0 ? 2. * sqrt(S.mass[n] / Sn) : INFINITY;
+        if (a == 0 || v < d) d = v;
+    }
+    S.dte[e] = S.active[e] ? d : INFINITY;
+}
+
+
+// =======================================================================================
+// TShell8 (solid-shell, one in-plane point, N points through the thickness)
+// =======================================================================================
+
+constexpr int MAXNT = 9;        // points through the thickness of TShell8
+
+// TShell8 settings.
+//   N, zeta, w   points and weights through the thickness (thickness_points)
+//   grad  0 'fb', 1 'centre';  len  0 'fb', 1 'radioss';  ero  0 'any', 1 'all'
+//   dn, b_lin, b_quad, cs   damping, bulk viscosity, sqrt(wave_modulus / rho)
+//   nub   nu / (1 - nu);  cap  1.5 sum w zeta^2 (TShell8.cap)
+//   dtf   sqrt(1 + b_lin^2) - b_lin (time step)
+struct TshParams {
+    int ne, N, nsv, grad, len, ero;
+    double dn, b_lin, b_quad, cs, nub, cap, dtf;
+    double zeta[MAXNT], w[MAXNT];
+    SolidMat m;
+};
+
+struct TshArrays {
+    const double *X0, *u, *v;
+    double* fint;
+    const int32_t* conn;
+    const int32_t *nlist, *nptr, *nadj;
+    int nb;
+    double *sig, *sig_loc, *sv, *hgs, *eint, *ehg, *evd, *edis, *V;
+    bool *active, *failed;
+    const double *V0, *J0ci, *E0, *a0, *tab;
+    double *fe, *dte;
+};
+
+// TShell8._geom of the positions x: centre Jacobian J, gradients b, volume V, point volumes
+// Vk, hourglass vectors gam, inverse centre Jacobian Ji (dxi_k/dx_j)
+struct TshGeom {
+    double J[9], b[8][3], V, Vk[MAXNT], gam[4][8], Ji[9];
+};
+
+FEX_HD inline void tsh_geom(const TshParams& P, const double x[8][3], TshGeom& g) {
+    double adj[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += x[a][i] * (nat(a, j) / 8.);
+            g.J[3 * i + j] = s;
+        }
+    adjugate(g.J, adj);
+    double d0 = det3(g.J);
+    if (P.grad == 1) {
+        for (int a = 0; a < 8; a++)
+            for (int i = 0; i < 3; i++)
+                g.b[a][i] = 8. * ((nat(a, 0) / 8.) * adj[i] + (nat(a, 1) / 8.) * adj[3 + i] + (nat(a, 2) / 8.) * adj[6 + i]);
+        g.V = 8. * d0;
+        double J1[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                double s = 0.;
+                for (int a = 0; a < 8; a++) {
+                    double d = j == 0 ? nat(a, 0) * nat(a, 2) / 8. : (j == 1 ? nat(a, 1) * nat(a, 2) / 8. : 0. * nat(a, 0) / 8.);
+                    s += x[a][i] * d;
+                }
+                J1[3 * i + j] = s;
+            }
+        double d1 = 0.;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) d1 += adj[3 * i + j] * J1[3 * j + i];
+        for (int k = 0; k < P.N; k++) g.Vk[k] = 0.5 * P.w[k] * (g.V + 8. * d1 * P.zeta[k]);
+    } else {
+        g.V = hex_gradients(0, x, g.b);
+        for (int k = 0; k < P.N; k++) g.Vk[k] = 0.5 * P.w[k] * g.V;
+    }
+    double Vs = g.V > 0 ? g.V : 1.;
+    for (int k = 0; k < 4; k++) {
+        double G[8], gx[3];
+        for (int a = 0; a < 8; a++) {
+            double X = nat(a, 0), Y = nat(a, 1), Z = nat(a, 2);
+            G[a] = k == 0 ? Y * Z : (k == 1 ? X * Z : (k == 2 ? X * Y : X * Y * Z));
+        }
+        for (int i = 0; i < 3; i++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += G[a] * x[a][i];
+            gx[i] = s;
+        }
+        for (int a = 0; a < 8; a++)
+            g.gam[k][a] = G[a] - (gx[0] * g.b[a][0] + gx[1] * g.b[a][1] + gx[2] * g.b[a][2]) / Vs;
+    }
+    double dd = d0 > 0 ? d0 : 1.;
+    for (int k = 0; k < 9; k++) g.Ji[k] = adj[k] / dd;
+}
+
+// TShell8._frame: R(J J0c^-1) E0
+FEX_HD inline void tsh_frame(const TshArrays& S, int e, const double* J, double* Ef) {
+    double F[9], R[9];
+    matmul3(J, S.J0ci + 9 * e, F);
+    polar_rotation(F, R);
+    matmul3(R, S.E0 + 9 * e, Ef);
+}
+
+// TShell8._bending: in-plane block Lh (2, 2) of the local nodal vectors vl and the local
+// in-plane gradients of eta (ge) and xi (gxi)
+FEX_HD inline void tsh_bending(const TshGeom& g, const double* E, const double vl[8][3], double Lh[2][2],
+                               double ge[2], double gxi[2]) {
+    double gl[9];
+    matmul3(g.Ji, E, gl);
+    double r[2][2];
+    for (int i = 0; i < 2; i++)
+        for (int k = 0; k < 2; k++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += g.gam[k][a] * vl[a][i];
+            r[i][k] = s / 8.;
+        }
+    ge[0] = gl[3]; ge[1] = gl[4];
+    gxi[0] = gl[0]; gxi[1] = gl[1];
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++) Lh[i][j] = r[i][0] * ge[j] + r[i][1] * gxi[j];
+}
+
+// TShell8._M applied to y (3, 4)
+FEX_HD inline void tsh_M(const TshParams& P, const double* a, const double y[3][4], double out[3][4]) {
+    double p = a[0] * a[1] * a[2] * (8. / 3.);
+    double h[3];
+    for (int i = 0; i < 3; i++) h[i] = p / (a[i] * a[i]);
+    double nu = P.m.nu;
+    double n1 = 2. / (1. - nu), n2 = 2. * nu / (1. - nu), n3 = 2. * (1. + nu) / 3.;
+    double cp = P.cap;
+    out[0][0] = (h[2] + (1. - cp) * h[1]) * y[0][0] + (1. - cp) * (p / (a[0] * a[1])) * y[1][1] + (p / (a[0] * a[2])) * y[2][2];
+    out[1][1] = (h[2] + (1. - cp) * h[0]) * y[1][1] + (1. - cp) * (p / (a[0] * a[1])) * y[0][0] + (p / (a[1] * a[2])) * y[2][2];
+    out[2][2] = (h[0] + h[1]) * y[2][2] + (p / (a[0] * a[2])) * y[0][0] + (p / (a[1] * a[2])) * y[1][1];
+    for (int i = 0; i < 3; i++) {
+        for (int m = 0; m < 3; m++) {
+            if (i == m) continue;
+            double f = ((i == 0 && m == 1) || (i == 1 && m == 0)) ? (1. - cp) : 1.;
+            out[i][m] = f * (n1 * h[i] * y[i][m] + n2 * (p / (a[i] * a[m])) * y[m][i]);
+        }
+        out[i][3] = n3 * h[i] * y[i][3];
+    }
+}
+
+// characteristic length of TShell8 (Hex8R.char_length / _radioss_length on x, b, V)
+FEX_HD inline double tsh_char_length(const TshParams& P, const double x[8][3], const double b[8][3], double V) {
+    return hex_char_length(P.len, x, b, V);
+}
+
+// tsh_element: TShell8.forces for element e
+FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, double dt, double alpha) {
+    const int32_t* cn = S.conn + 8 * e;
+    const int N = P.N, ns = P.nsv;
+    double ve[8][3], x1[8][3], du[8][3], xm[8][3];
+    for (int a = 0; a < 8; a++) {
+        int n = cn[a];
+        for (int i = 0; i < 3; i++) {
+            ve[a][i] = S.v[3 * n + i];
+            x1[a][i] = S.X0[3 * n + i] + S.u[3 * n + i];
+            du[a][i] = dt * ve[a][i];
+            xm[a][i] = x1[a][i] - 0.5 * du[a][i];
+        }
+    }
+    TshGeom gm, g1;
+    tsh_geom(P, xm, gm);
+    tsh_geom(P, x1, g1);
+    bool act = S.active[e] && gm.V > 0 && g1.V > 0;
+    for (int k = 0; k < N; k++) act = act && gm.Vk[k] > 0 && g1.Vk[k] > 0;
+    double actf = act ? 1. : 0.;
+    double Vms = act ? gm.V : 1., V1s = act ? g1.V : 1.;
+    double Em[9], E1[9];
+    tsh_frame(S, e, gm.J, Em);
+    tsh_frame(S, e, g1.J, E1);
+    double H[9], T1[9], Hl[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += du[a][i] * gm.b[a][j];
+            H[3 * i + j] = s / Vms;
+        }
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) T1[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+            Hl[3 * i + j] = (T1[3 * i] * Em[j] + T1[3 * i + 1] * Em[3 + j] + T1[3 * i + 2] * Em[6 + j]) * actf;
+    double dul[8][3];
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) dul[a][i] = Em[i] * du[a][0] + Em[3 + i] * du[a][1] + Em[6 + i] * du[a][2];
+    double Lh[2][2], ge[2], gxi[2];
+    tsh_bending(gm, Em, dul, Lh, ge, gxi);
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++) Lh[i][j] = Lh[i][j] * actf;
+    const double nub = P.nub;
+    double dc[6] = {Hl[0], Hl[4], Hl[8], Hl[1] + Hl[3], Hl[5] + Hl[7], Hl[2] + Hl[6]};
+    double dh[6] = {Lh[0][0], Lh[1][1], -nub * (Lh[0][0] + Lh[1][1]), Lh[0][1] + Lh[1][0], 0., 0.};
+    const SolidMat& M = P.m;
+    double snew[MAXNT][6], sold[MAXNT][6], deps[MAXNT][6], dW = 0., ded = 0.;
+    bool anyf = false, allf = true;
+    for (int k = 0; k < N; k++) {
+        for (int i = 0; i < 6; i++) deps[k][i] = dc[i] + P.zeta[k] * dh[i];
+        double* sl = S.sig_loc + 6 * (N * e + k);
+        for (int i = 0; i < 6; i++) sold[k][i] = sl[i];
+        double* sv = S.sv + ns * (N * e + k);
+        double svz[MAXSVS] = {0., 0., 0., 0.}, sv1[MAXSVS], dener;
+        solid_update(M, S.tab, deps[k], sold[k], ns ? sv : svz, dt, alpha, snew[k], sv1, dener);
+        if (!act) {
+            for (int i = 0; i < 6; i++) snew[k][i] = sold[k][i];
+        } else {
+            for (int j = 0; j < ns; j++) sv[j] = sv1[j];
+        }
+        bool fl = ns ? solid_delete(M, sv) : false;
+        S.failed[N * e + k] = fl;
+        anyf = anyf || fl;
+        allf = allf && fl;
+        double Vkm = gm.Vk[k] * actf;
+        double acc = 0.;
+        for (int i = 0; i < 6; i++) acc += (sold[k][i] + snew[k][i]) * deps[k][i];
+        dW = dW + Vkm * 0.5 * acc;
+        ded = ded + Vkm * dener * actf;
+        for (int i = 0; i < 6; i++) sl[i] = snew[k][i];
+        if (act) {
+            double Ts[9], Sg[9];
+            tensor_of(snew[k], Ts);
+            rotate_t(E1, Ts, Sg);
+            double* sg = S.sig + 6 * (N * e + k);
+            sg[0] = Sg[0]; sg[1] = Sg[4]; sg[2] = Sg[8]; sg[3] = Sg[1]; sg[4] = Sg[5]; sg[5] = Sg[2];
+        }
+    }
+    S.edis[e] = S.edis[e] + ded;
+    // bulk viscosity
+    double rho = M.rho * S.V0[e] / V1s;
+    double ev = (H[0] + H[4] + H[8]) / dt;
+    double L = tsh_char_length(P, x1, g1.b, V1s);
+    double ad = -ev > 0. ? -ev : 0.;
+    double q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * P.cs) * actf;
+    double dvd = -q * ev * dt * gm.V * actf;
+    S.evd[e] = S.evd[e] + dvd;
+    // mean stress
+    double sbar[6];
+    for (int i = 0; i < 6; i++) {
+        double s = 0.;
+        for (int k = 0; k < N; k++) s += g1.Vk[k] * snew[k][i];
+        sbar[i] = s / V1s;
+    }
+    double Tb[9], St[9];
+    tensor_of(sbar, Tb);
+    rotate_t(E1, Tb, St);
+    for (int k = 0; k < 9; k += 4) St[k] = St[k] - q;
+    double fe[8][3];
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) fe[a][i] = St[3 * i] * g1.b[a][0] + St[3 * i + 1] * g1.b[a][1] + St[3 * i + 2] * g1.b[a][2];
+    double vl1[8][3];
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) vl1[a][i] = E1[i] * ve[a][0] + E1[3 + i] * ve[a][1] + E1[6 + i] * ve[a][2];
+    double Lh1[2][2], ge1[2], gxi1[2];
+    tsh_bending(g1, E1, vl1, Lh1, ge1, gxi1);
+    double Mb[2][2] = {{0., 0.}, {0., 0.}};
+    for (int k = 0; k < N; k++) {
+        double c = g1.Vk[k] * P.zeta[k];
+        const double* sn = snew[k];
+        double Ts[2][2] = {{sn[0] - nub * sn[2] * 1., sn[3] - nub * sn[2] * 0.},
+                           {sn[3] - nub * sn[2] * 0., sn[1] - nub * sn[2] * 1.}};
+        for (int i = 0; i < 2; i++)
+            for (int j = 0; j < 2; j++) Mb[i][j] += c * Ts[i][j];
+    }
+    double Qb[2][2];
+    for (int i = 0; i < 2; i++) {
+        Qb[i][0] = Mb[i][0] * ge1[0] + Mb[i][1] * ge1[1];
+        Qb[i][1] = Mb[i][0] * gxi1[0] + Mb[i][1] * gxi1[1];
+    }
+    double fl[8][3];
+    for (int a = 0; a < 8; a++) {
+        for (int i = 0; i < 2; i++) fl[a][i] = (Qb[i][0] * g1.gam[0][a] + Qb[i][1] * g1.gam[1][a]) / 8.;
+        fl[a][2] = 0.;
+    }
+    // stabilisation
+    double qd[3][4], r[3][4], hold[3][4], y[3][4], ym[3][4], Q[3][4], Qm[3][4];
+    double* hg = S.hgs + 12 * e;
+    double cd = P.dn * rho * P.cs * pow(act ? g1.V : 1., 1. / 3.) / 200.;
+    for (int i = 0; i < 3; i++)
+        for (int k = 0; k < 4; k++) {
+            double s = 0.;
+            for (int a = 0; a < 8; a++) s += g1.gam[k][a] * vl1[a][i];
+            qd[i][k] = s * actf;
+            r[i][k] = qd[i][k] / 8.;
+            hold[i][k] = hg[4 * i + k];
+            double hn = hold[i][k] + M.G * r[i][k] * dt * actf;
+            hg[4 * i + k] = hn;
+            y[i][k] = hn + cd * r[i][k];
+            ym[i][k] = 0.5 * (hold[i][k] + hn) + cd * r[i][k];
+        }
+    tsh_M(P, S.a0 + 3 * e, y, Q);
+    tsh_M(P, S.a0 + 3 * e, ym, Qm);
+    double acc2 = 0.;
+    for (int i = 0; i < 3; i++)
+        for (int k = 0; k < 4; k++) acc2 += Qm[i][k] * r[i][k];
+    double dEh = dt * acc2 * actf;
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) {
+            double f = 0.;
+            for (int k = 0; k < 4; k++) f += (Q[i][k] / 8.) * g1.gam[k][a];
+            fl[a][i] = fl[a][i] + f * actf;
+        }
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) fe[a][i] = fe[a][i] + (E1[3 * i] * fl[a][0] + E1[3 * i + 1] * fl[a][1] + E1[3 * i + 2] * fl[a][2]);
+    S.ehg[e] = S.ehg[e] + dEh;
+    S.eint[e] = S.eint[e] + dW + dvd + dEh;
+    if (act) S.V[e] = g1.V;
+    double* fo = S.fe + 24 * e;
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) fo[3 * a + i] = fe[a][i] * actf;
+    bool dead = P.ero == 0 ? anyf : allf;
+    S.active[e] = act && !dead;
+}
+
+// tsh_dt: TShell8.stable_dt_current for element e (L / c * dtf on the current geometry)
+FEX_HD inline void tsh_dt(const TshParams& P, const TshArrays& S, int e) {
+    const int32_t* cn = S.conn + 8 * e;
+    double x[8][3];
+    for (int a = 0; a < 8; a++)
+        for (int i = 0; i < 3; i++) x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
+    TshGeom g;
+    tsh_geom(P, x, g);
+    double d = tsh_char_length(P, x, g.b, g.V) / P.cs * P.dtf;
+    S.dte[e] = S.active[e] ? d : INFINITY;
+}
+
+
+// =======================================================================================
+// Tet4 (constant strain tetrahedron, pressure = 'element'; tetpenta.py _PointSolid / Tet4)
+// =======================================================================================
+
+// Tet4 settings.
+//   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus';  ero 0 'any', 1 'all'
+//   b_lin, b_quad, cs, dtf  bulk viscosity, sqrt(wave_modulus / rho), sqrt(1 + b_lin^2) - b_lin
+struct TetParams {
+    int ne, nsv, su, bvf, ero;
+    double b_lin, b_quad, cs, dtf;
+    SolidMat m;
+};
+
+struct TetArrays {
+    const double *X0, *u, *v;
+    double* fint;
+    const int32_t* conn;
+    const int32_t *nlist, *nptr, *nadj;
+    int nb;
+    double *sig, *sig_loc, *sv, *dp, *eint, *evd, *edis, *V;
+    bool *active, *failed;
+    const double *V0, *J0i, *mfrac, *tab;
+    double *fe, *dte;
+};
+
+// Tet4._geom: gradient vectors b (4, 3) (V grad N) and volume of the positions x (4, 3)
+FEX_HD inline double tet_geom(const double x[4][3], double b[4][3]) {
+    double Ed[9], adj[9];
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 3; i++) Ed[3 * k + i] = x[k + 1][i] - x[0][i];
+    double V = det3(Ed) / 6.;
+    adjugate(Ed, adj);
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 3; i++) b[k + 1][i] = adj[3 * i + k] / 6.;
+    for (int i = 0; i < 3; i++) b[0][i] = -((b[1][i] + b[2][i]) + b[3][i]);
+    return V;
+}
+
+// _PointSolid.char_length of one point: 2 / sqrt(sum_I |b_I|^2 / (W m_I))
+FEX_HD inline double tet_char_length(const double b[4][3], double W, const double* mf) {
+    double Wc = W > 0 ? W : INFINITY;
+    double s = 0.;
+    for (int a = 0; a < 4; a++) s += (b[a][0] * b[a][0] + b[a][1] * b[a][1] + b[a][2] * b[a][2]) / (Wc * mf[a]);
+    return 2. / sqrt(s);
+}
+
+// _PointSolid._frame of Tet4: R(C J0^-1), C the corner Jacobian (columns x_k - x_0)
+FEX_HD inline void tet_frame(const TetArrays& S, int e, const double x[4][3], double R[9]) {
+    double C[9], F[9];
+    for (int i = 0; i < 3; i++)
+        for (int k = 0; k < 3; k++) C[3 * i + k] = x[k + 1][i] - x[0][i];
+    matmul3(C, S.J0i + 9 * e, F);
+    polar_rotation(F, R);
+}
+
+// tet_element: _PointSolid.forces of Tet4 (pressure = 'element') for element e
+FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, double dt, double alpha) {
+    const int32_t* cn = S.conn + 4 * e;
+    double ve[4][3], x1[4][3], du[4][3], xm[4][3];
+    for (int a = 0; a < 4; a++) {
+        int n = cn[a];
+        for (int i = 0; i < 3; i++) {
+            ve[a][i] = S.v[3 * n + i];
+            x1[a][i] = S.X0[3 * n + i] + S.u[3 * n + i];
+            du[a][i] = dt * ve[a][i];
+            xm[a][i] = x1[a][i] - 0.5 * du[a][i];
+        }
+    }
+    double bm[4][3], b1[4][3];
+    double Wm0 = tet_geom(xm, bm), W10 = tet_geom(x1, b1);
+    bool act = S.active[e] && Wm0 > 0 && W10 > 0;
+    double actf = act ? 1. : 0.;
+    double Wm = act ? Wm0 : 1., W1 = act ? W10 : 1.;
+    double Vm = Wm, V1 = W1;
+    double H[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 4; a++) s += du[a][i] * bm[a][j];
+            H[3 * i + j] = s / Wm * actf;
+        }
+    const SolidMat& M = P.m;
+    double E1[9], deps[6], sold[6];
+    double* sig = S.sig + 6 * e;
+    double* sloc = S.sig_loc + 6 * e;
+    if (P.su == 0) {
+        double Em[9], T1[9], Hl[9];
+        tet_frame(S, e, xm, Em);
+        tet_frame(S, e, x1, E1);
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) T1[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                Hl[3 * i + j] = T1[3 * i] * Em[j] + T1[3 * i + 1] * Em[3 + j] + T1[3 * i + 2] * Em[6 + j];
+        voigt_sym(Hl, deps);
+        for (int i = 0; i < 6; i++) sold[i] = sloc[i];
+    } else {
+        double A[9], B[9], Ai[9], dR[9], T[9], Sr[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                double w = 0.5 * (H[3 * i + j] - H[3 * j + i]);
+                double I = i == j ? 1. : 0.;
+                A[3 * i + j] = I - 0.5 * w;
+                B[3 * i + j] = I + 0.5 * w;
+            }
+        inv3(A, Ai);
+        matmul3(Ai, B, dR);
+        tensor_of(sig, T);
+        rotate_t(dR, T, Sr);
+        sold[0] = Sr[0]; sold[1] = Sr[4]; sold[2] = Sr[8]; sold[3] = Sr[1]; sold[4] = Sr[5]; sold[5] = Sr[2];
+        voigt_sym(H, deps);
+    }
+    double snew[6], sv1[MAXSVS], dener;
+    double* sv = S.sv + P.nsv * e;
+    double svz[MAXSVS] = {0., 0., 0., 0.};
+    solid_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, snew, sv1, dener);
+    if (!act) {
+        for (int i = 0; i < 6; i++) snew[i] = sold[i];
+    } else {
+        for (int k = 0; k < P.nsv; k++) sv[k] = sv1[k];
+    }
+    bool fl = P.nsv ? solid_delete(M, sv) : false;
+    S.failed[e] = fl;
+    S.edis[e] = S.edis[e] + Wm * dener * actf;
+    double Sg[9], Ts[9];
+    tensor_of(snew, Ts);
+    if (P.su == 0) {
+        for (int i = 0; i < 6; i++) sloc[i] = snew[i];
+        rotate_t(E1, Ts, Sg);
+    } else {
+        for (int k = 0; k < 9; k++) Sg[k] = Ts[k];
+    }
+    if (act) {
+        sig[0] = Sg[0]; sig[1] = Sg[4]; sig[2] = Sg[8]; sig[3] = Sg[1]; sig[4] = Sg[5]; sig[5] = Sg[2];
+    }
+    // element pressure: the shift dp of the stress used in the forces is p - p (zero)
+    double p = (Sg[0] + Sg[4] + Sg[8]) / 3.;
+    double dpo = S.dp[e];
+    double dp = act ? p - p : dpo;
+    double acc = 0.;
+    for (int i = 0; i < 6; i++) {
+        double w = i < 3 ? 1. : 0.;
+        double sou = sold[i] + dpo * w, snu = snew[i] + dp * w;
+        acc += 0.5 * (sou + snu) * deps[i];
+    }
+    double dW = Wm * acc * actf;
+    S.dp[e] = dp;
+    // bulk viscosity on the mean volumetric rate
+    double rho = M.rho * S.V0[e] / V1;
+    double ev = (H[0] + H[4] + H[8]);
+    ev = (Wm * ev) / Vm / dt;
+    double L = tet_char_length(b1, W1, S.mfrac + 4 * e);
+    double cs = P.cs, q;
+    if (P.bvf == 0) {
+        double ad = -ev > 0. ? -ev : 0.;
+        q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * cs);
+    } else {
+        q = -P.b_lin * rho * cs * L * ev + rho * sq(P.b_quad * L * ev) * (ev < 0 ? 1. : 0.);
+    }
+    q = q * actf;
+    double dvd = -q * ev * dt * Vm * actf;
+    S.evd[e] = S.evd[e] + dvd;
+    double Su[9];
+    for (int k = 0; k < 9; k++) Su[k] = Sg[k] + ((k % 4 == 0) ? dp : 0.);
+    double* fo = S.fe + 12 * e;
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) {
+            double f = Su[3 * i] * b1[a][0] + Su[3 * i + 1] * b1[a][1] + Su[3 * i + 2] * b1[a][2];
+            fo[3 * a + i] = (f - q * b1[a][i]) * actf;
+        }
+    S.eint[e] = S.eint[e] + dW + dvd + 0.;
+    if (act) S.V[e] = V1;
+    S.active[e] = act && !fl;
+}
+
+// tet_dt: _PointSolid.stable_dt_current of Tet4 for element e
+FEX_HD inline void tet_dt(const TetParams& P, const TetArrays& S, int e) {
+    const int32_t* cn = S.conn + 4 * e;
+    double x[4][3], b[4][3];
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
+    double W = tet_geom(x, b);
+    double d = tet_char_length(b, W, S.mfrac + 4 * e) / P.cs * P.dtf;
+    S.dte[e] = (S.active[e] && W > 0) ? d : INFINITY;
+}
+
+}  // namespace fexv
