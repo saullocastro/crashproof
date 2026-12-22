@@ -11,6 +11,8 @@ prescribed degrees of freedom of the master node, reactions and time histories o
 The class plugs into :class:`crashproof.explicit.solver.CrashSolver` through ``setup``,
 ``update_velocity``, ``update_acceleration``, ``kinetic_energy`` and ``reactions``.
 """
+import math
+
 import numpy as np
 import torch
 
@@ -59,7 +61,8 @@ def expso3(th):
 
 def contact_masses(solver):
     r"""Nodal masses for the contact interfaces: the nodal masses, with a share of the body's mass
-    at the massless nodes of rigid bodies
+    at the massless nodes of rigid bodies and the effective mass of the tie at the massless
+    secondary nodes of tied interfaces
 
     Parameters
     ----------
@@ -78,7 +81,15 @@ def contact_masses(solver):
             m_i = \min\Bigl(\frac{M}{n},\ \Bigl(\frac1M + \frac{d_i^2}{J_{min}}\Bigr)^{-1}\Bigr)
 
         with `d_i` the distance of the node from the centre of the body at the first call; the
-        rotational term is dropped when the three rotations of the master are prescribed.
+        rotational term is dropped when the three rotations of the master are prescribed. At a
+        secondary node `s` of a :class:`~crashproof.explicit.tied.TiedType2` that has no mass of
+        its own (tied: its mass went to the main nodes), the effective mass of the tie
+
+        .. math::
+            m_s = \Bigl(\sum_j \frac{H_j^2}{m_j}\Bigr)^{-1}
+
+        over the nodes `j` of its main segment (force shape functions `H_j`, contact masses
+        `m_j` of these nodes, read at every call).
 
     Notes
     -----
@@ -98,6 +109,15 @@ def contact_masses(solver):
     inertia is small. Nodes of rigid bodies that carry mass keep it, so models whose rigid
     nodes have masses are unchanged. The values are computed once, at the first call (cached
     on the solver); the nodal masses themselves are read at every call.
+
+    A tied secondary node moves with its main segment, `v_s = \sum_j H_j v_j`, and a force `F`
+    on it goes to the main nodes as `H_j F`; with lumped masses its acceleration is
+    `F \sum_j H_j^2/m_j`, which gives the effective mass above (exact for the lumped system).
+    Without it the massless secondary nodes (the usual case: a skin or a part tied to another,
+    then hit) gave a contact time step of zero. Secondary nodes released by a rupture get
+    their mass back and keep it here. The tied part has no host synchronisation (the masses
+    are read and combined on the device), so it runs inside CUDA graphs; the rigid part
+    synchronises once, at the first call, which the solver makes in an eager increment.
     """
     cache = getattr(solver, '_contact_mass_rigid', None)
     if cache is None:
@@ -126,10 +146,24 @@ def contact_masses(solver):
         else:
             cache = ()
         solver._contact_mass_rigid = cache
-    if not cache:
+    tied = getattr(solver, '_contact_mass_tied', None)
+    if tied is None:
+        from .tied import TiedType2
+        tied = [t for t in solver.model.rigid if isinstance(t, TiedType2) and hasattr(t, 'sec')]
+        solver._contact_mass_tied = tied
+    if not cache and not tied:
         return solver.mass
     m = solver.mass.clone()
-    m[cache[0]] = cache[1]
+    if cache:
+        m[cache[0]] = cache[1]
+    for t in tied:
+        mj = m[t.seg]
+        H2 = t.H * t.H
+        # H_j^2 / m_j; a massless main node with H_j != 0 gives m_s = 0 (as before), H_j = 0 no term
+        inv = torch.where(mj > 0., H2 / torch.where(mj > 0., mj, torch.ones_like(mj)),
+                          torch.where(H2 > 0., torch.full_like(mj, math.inf), torch.zeros_like(mj))).sum(1)
+        own = solver.mass[t.sec]
+        m[t.sec] = torch.where(own > 0., own, 1. / inv)
     return m
 
 
