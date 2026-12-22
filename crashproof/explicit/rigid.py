@@ -149,8 +149,13 @@ def contact_masses(solver):
     tied = getattr(solver, '_contact_mass_tied', None)
     if tied is None:
         from .tied import TiedType2
-        tied = [t for t in solver.model.rigid if isinstance(t, TiedType2) and hasattr(t, 'sec')]
-        solver._contact_mass_tied = tied
+        # solver-like states without a model (contact unit tests) have no ties
+        cons = getattr(getattr(solver, 'model', None), 'rigid', None) or ()
+        tied = [t for t in cons if isinstance(t, TiedType2) and hasattr(t, 'sec')]
+        try:
+            solver._contact_mass_tied = tied
+        except AttributeError:
+            pass
     if not cache and not tied:
         return solver.mass
     m = solver.mass.clone()
