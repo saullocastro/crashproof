@@ -1,0 +1,38 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+== fused vs torch on CUDA (time step in the kernel, TShell8 tangent) Tue Dec 22 13:09:28 CET 2026
+h1_jc                        steps 810/810 deleted 0/0     max 2.19e-15  (sv0_0 2.2e-15, rf 1.2e-15, ALLHG 5.4e-16)  torch 8.71s fused 1.21s
+h1_tab3                      steps 810/810 deleted 0/0     max 1.11e-15  (rf 1.1e-15, ALLIE 6.4e-16, eint0 6.4e-16)  torch 9.65s fused 0.98s
+h1_jc_physical_jaumann_tan   steps 810/810 deleted 0/0     max 1.14e-14  (sv0_0 1.1e-14, sv0_2 1.6e-15, rf 1.2e-15)  torch 8.30s fused 0.98s
+h1_jc_stiffness_corotational_tan steps 810/810 deleted 0/0     max 2.19e-15  (sv0_0 2.2e-15, rf 1.2e-15, dt 5.1e-16)  torch 8.57s fused 0.98s
+h1_tab3_physical_tan         steps 810/810 deleted 0/0     max 1.11e-15  (rf 1.1e-15, ALLIE 6.4e-16, eint0 6.4e-16)  torch 11.09s fused 0.98s
+cant_jc                      steps 506/506 deleted 0/0     max 6.43e-15  (sv0_1 6.4e-15, sv0_3 2.6e-15, evd0 1.6e-15)  torch 7.19s fused 0.60s
+cant_jc_phys_tan             steps 506/506 deleted 0/0     max 2.37e-14  (sv0_1 2.4e-14, sv0_3 3.8e-15, sloc0 3.1e-15)  torch 6.33s fused 0.60s
+cant_jc_phys_tan_radioss     steps 322/322 deleted 0/0     max 1.49e-14  (sv0_1 1.5e-14, sig0 4.6e-15, sloc0 4.5e-15)  torch 4.08s fused 0.38s
+ts1_el                       steps 667/667 deleted 0/0     max 1.03e-15  (rf 1.0e-15, ALLHG 5.5e-16, ehg0 4.1e-16)  torch 9.09s fused 0.78s
+ts1_jc                       steps 667/667 deleted 0/0     max 8.52e-16  (rf 8.5e-16, sv0_0 6.2e-16, ALLWK 4.3e-16)  torch 9.90s fused 0.78s
+ts1_jc_hgel                  steps 667/667 deleted 0/0     max 7.95e-16  (rf 7.9e-16, sv0_0 6.2e-16, ALLHG 5.5e-16)  torch 9.64s fused 0.78s
+ts1_jc_N3_hgmin              steps 667/667 deleted 0/0     max 1.74e-15  (sv0_0 1.7e-15, rf 8.4e-16, sig0 5.8e-16)  torch 9.89s fused 0.78s
+ts1_tab3_N5_centre           steps 667/667 deleted 0/0     max 4.30e-15  (sv0_2 4.3e-15, sv0_0 1.3e-15, sv0_1 1.0e-15)  torch 10.30s fused 0.79s
+ts1_jc_N5_radioss            steps 667/667 deleted 0/0     max 8.70e-16  (sv0_0 8.7e-16, dt 6.7e-16, rf 5.7e-16)  torch 9.38s fused 0.78s
+tsc_el                       steps 1000/1000 deleted 0/0     max 9.86e-15  (v 9.9e-15, evd0 8.7e-15, hgs0 1.7e-15)  torch 14.04s fused 1.17s
+tsc_jc                       steps 1000/1000 deleted 0/0     max 5.09e-14  (sv0_1 5.1e-14, evd0 1.1e-14, v 3.6e-15)  torch 15.22s fused 1.17s
+WORST 5.093e-14
+== one increment from the same state on CUDA Tue Dec 22 13:29:27 CET 2026
+cant_jc_phys_tan             one increment every 50 of 506: max 8.67e-15  (sv0_1 8.7e-15, fint 1.2e-15, sig0 4.8e-16)  torch/perturbed torch 2.85e-15 (sv0_1 2.9e-15, fint 4.5e-16)
+tsc_jc                       one increment every 50 of 2355: max 2.35e-14  (sv0_1 2.4e-14, evd0 7.3e-15, sv0_3 1.1e-15)  torch/perturbed torch 2.99e-14 (sv0_1 3.0e-14, evd0 3.4e-15)
+tsc_jc_N3_centre             one increment every 50 of 2357: max 3.00e-14  (sv0_1 3.0e-14, evd0 2.9e-15, fint 4.4e-16)  torch/perturbed torch 2.81e-14 (sv0_1 2.8e-14, evd0 5.4e-15)
+WORST 2.999e-14
+== timing: one plastic Hex8R block, time step torch vs compiled Tue Dec 22 13:35:08 CET 2026
+torch    ne=14400  3.220 ms/increment, time step evaluation 2.136 ms, same-state dt diff 5.8e-16
+compiled ne=14400  1.216 ms/increment, time step evaluation 0.064 ms, same-state dt diff 5.8e-16
+increments of the two runs: max relative difference 4.8e-16 over 200 increments
+speed-up of the increment 2.65
+torch    ne=57600  12.424 ms/increment, time step evaluation 8.801 ms, same-state dt diff 5.8e-16
+compiled ne=57600  3.832 ms/increment, time step evaluation 0.210 ms, same-state dt diff 7.2e-16
+increments of the two runs: max relative difference 6.4e-16 over 100 increments
+speed-up of the increment 3.24
+== CUDA tests Tue Dec 22 13:42:51 CET 2026
+...........                                                              [100%]
+11 passed, 63 deselected in 262.09s (0:04:22)
+== done Tue Dec 22 13:47:56 CET 2026

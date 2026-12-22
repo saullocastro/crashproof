@@ -121,7 +121,15 @@ solids) or where contact on both faces and through-thickness stresses are
 needed; in the thin limit it does not lock (checked from `L/t = 10` to
 1000) and in the thick limit it is the one-point hexahedron. Its
 stabilisation is not scaled as in OpenRadioss, whose factors exist only in
-its source (:ref:`explicit-not-supported`).
+its source (:ref:`explicit-not-supported`). In plasticity the increment of
+its stabilisation forces takes, as in Hex8R below, the effective shear
+modulus of the material's increment, here the mean through the thickness
+of the moduli of the points, each bounded by `[0.03\,G, G]`
+(``hg_plastic='tangent'``, ``hg_min``; `G` exactly when no point is
+inelastic, so elastic runs do not change). Failure criteria wrapped around
+its material receive an element length (``charlen_source``): `V^{1/3}`
+by default, the square root of the mid-surface area (``'area'``) or the
+time-step length (``'timestep'``).
 
 
 One-point hexahedron
@@ -345,7 +353,12 @@ Beams, springs and joints
   uncoupled laws in a corotational frame), each degree of freedom with a
   :class:`~crashproof.explicit.spring.SpringLaw`: linear, or a curve with the
   OpenRadioss hardening flags, rate factors and failure. For connectors,
-  bolts and lumped devices.
+  bolts and lumped devices. With zero mass a ``Spring4`` is massless (Abaqus
+  ``SPRINGA``/``DASHPOTA``, OpenRadioss ``/PROP/SPRING`` with mass 0;
+  ``Spring13`` still needs a mass); its time step is that of the relative
+  coordinate of the nodes it connects,
+  :func:`~crashproof.explicit.spring.massless_dt` (as for the massless
+  fasteners).
 * :class:`~crashproof.explicit.joints.KJoint2` (``/PROP/KJOINT2``): penalty
   joints between two nodes, usually of two rigid bodies: spherical,
   revolute, cylindrical, planar, translational, Oldham, fixed and free

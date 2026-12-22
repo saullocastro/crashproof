@@ -1,0 +1,4 @@
+torch    ne=6400  90.944 ms/increment, time step evaluation 29.833 ms, same-state dt diff 1.3e-15
+compiled ne=6400  66.954 ms/increment, time step evaluation 6.316 ms, same-state dt diff 1.3e-15
+increments of the two runs: max relative difference 4.8e-16 over 100 increments
+speed-up of the increment 1.36

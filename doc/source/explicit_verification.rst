@@ -225,12 +225,21 @@ Solid, cohesive and line elements
       - cantilevers; twisted strip
       - 3e-4 to 6e-3; 1e-2 (Abaqus SC8R)
     * -
-      - membrane, bending, twist, plastic single elements
+      - membrane, bending, twist, plastic membrane single elements
       - 3e-7 to 1e-3 (OpenRadioss)
     * -
       - clamped plates
       - 0.21 (OpenRadioss; stabilisation factors not reproduced, see
         :ref:`explicit-not-supported`)
+    * -
+      - plastic hinge of the Johnson-Cook strip (tip pushed 15 mm, N = 5) and
+        clamped aluminium plate at 30 m/s (N = 3), ``hg_plastic`` 'elastic'
+        and 'tangent' (``verif/crash/tshell/or_tshell.py`` ``al_hinge``,
+        ``al_plate``)
+      - plastic work +1.1 / -1.1 % (hinge) and -4.7 / -3.6 % (plate) of
+        OpenRadioss; displacements 1.6e-2 (hinge, both) and 0.67 / 0.66 (plate,
+        governed by the stabilisation as the elastic plates); the earlier
+        ``al_bend`` strip stays elastic and is unchanged
     * - :class:`~crashproof.explicit.tetpenta.Tet4`,
         :class:`~crashproof.explicit.tetpenta.Tet10M`,
         :class:`~crashproof.explicit.tetpenta.Penta6`
@@ -289,6 +298,15 @@ Solid, cohesive and line elements
         increment from the same state every 50 increments (``--onestep``)
       - elastic 1e-14; plastic and cracking models 3e-12 to 4e-6 CPU, 3e-12
         to 4e-9 CUDA, the level of two torch runs with a 1e-15 perturbation
+    * -
+      - TShell8 ``hg_plastic`` 'tangent' / 'elastic' and ``hg_min`` in the kernel
+        (``ts1_jc_hgel``, ``ts1_jc_N3_hgmin``, ``ts1_tab3_N5_centre``); Hex8R current
+        time step in the kernel (``HexBlock::dt``; ``tests/test_fused_solid.py``,
+        ``verif/crash/fused/time_hex_dt.py``, one plastic block)
+      - 7e-16 to 3e-15 CPU, 2e-15 CUDA; time step of the same state 1.3e-15 CPU,
+        7e-16 CUDA, histories 5e-16; increment 90.9 -> 67.0 ms (CPU, 6,400
+        elements, 1 thread), 3.22 -> 1.22 ms and 12.4 -> 3.83 ms (A100 MIG
+        1g.10gb, 14,400 and 57,600 elements)
         (``--sens``); one increment 2e-16 to 2e-14 CPU and 3e-15 to 3e-14
         CUDA since ``pressure = 'radioss'`` is evaluated with ``expm1``
         (before 7e-12 CPU, 3e-13 CUDA from :math:`K(e^{-\varepsilon_v}-1)`
@@ -306,6 +324,13 @@ Solid, cohesive and line elements
         :class:`~crashproof.explicit.spring.Spring13`
       - spring cases, damped and hardening laws
       - 1e-7 to 2.4e-5 (OpenRadioss)
+    * -
+      - massless springs and dashpots (``mass=0``; ``*SPRING``/``*DASHPOT`` SPRINGA and
+        DASHPOTA read from an Abaqus deck): linear, nonlinear and damped oscillators
+        against Abaqus/Explicit 2023 (``verif/crash/springs``); time-step bound against
+        the exact limit of an oscillator and a dashpot (``tests/test_spring_massless.py``)
+      - displacements 1e-7 to 9e-7, ALLKE 6e-7, ALLIE + ALLVD 6e-7; velocities
+        (half-step) 2e-4 to 6e-3; bound exact to 1e-12
 
 
 Materials
@@ -436,6 +461,11 @@ Constraints, walls, loads and contact
     * - TYPE2 tied interface
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
+    * -
+      - the same joints read by :func:`~crashproof.explicit.from_radioss.model_from_radioss`
+        (``Spotflag`` 0, 4, ``dsearch``; ``or_tied_compare.py --reader``)
+      - displacements 3e-7 to 8e-7, reactions 1e-6 to 3e-6, external work up to 2.4e-5;
+        kinetic energy 5e-4 with ``Spotflag`` 4 (OpenRadioss)
     * -
       - tie rupture (:class:`~crashproof.explicit.tied.TieRupture`): no-rupture run unchanged,
         release in lap shear, interaction criterion (``tests/test_tied_rupture.py``)
