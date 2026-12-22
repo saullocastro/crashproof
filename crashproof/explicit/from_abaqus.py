@@ -2472,6 +2472,12 @@ def _interaction(inp, name, rep, where, used):
         return 0., None
     if ikw is None:
         return 0., None
+    if getattr(ikw, '_parsed', None) is not None:
+        # an interaction used by several pairs: its options are reported (and skipped below)
+        # at the first use; the later pairs get the same friction and a copy of the law
+        import copy
+        fric, law = ikw._parsed
+        return fric, copy.deepcopy(law)
     used.add(id(ikw))
     rep.params(ikw, ('NAME',))
     fric = 0.
@@ -2520,6 +2526,7 @@ def _interaction(inp, name, rep, where, used):
     for o in ikw.options:
         if o.name in ('DAMAGE INITIATION', 'DAMAGE EVOLUTION') and not o.actions:
             rep.error(o, 'damage without *COHESIVE BEHAVIOR')
+    ikw._parsed = (fric, law)
     return fric, law
 
 

@@ -264,3 +264,25 @@ def test_abaqus_shell_axes():
     assert torch.allclose(R[0], torch.eye(3, dtype=torch.float64))
     # normal along X: 1-axis is the projection of global Z
     assert torch.allclose(R[1, 0], torch.tensor([0., 0, 1], dtype=torch.float64))
+
+
+def test_beam_cycle0_no_damping_blowup():
+    r"""Cycle 0 of an initial state (``initial_accelerations``, dt = 1e-300) on a tilted beam
+    with a stored axial force: the round-off of the position-based increments must not be
+    divided by 1e-300 in the beam damping (it gave 1e278 N in the lap-joint hand-over)"""
+    e = np.array([-1.2e-4, 3e-13, 1.])
+    e /= np.linalg.norm(e)
+    X = np.outer(np.arange(5) * 1.5, e) + np.array([0.3, 0.7, -3.])
+    blk = Beam(np.c_[np.arange(4), np.arange(1, 5)], A, I, I, 2 * I, E, NU, RHO,
+               yaxis=np.tile([1., 0., 0.], (4, 1)))
+    m = CrashModel(X, rot=np.ones(5, bool), blocks=[blk], T=1e-6)
+    s = CrashSolver(m)
+    blk.F = torch.tensor([[1e4, 0., 0.]] * 4, dtype=torch.float64)
+    s.fint.zero_()
+    s.mint.zero_()
+    blk.forces(s, 1e-300)
+    f = s.fint
+    assert torch.isfinite(f).all() and torch.isfinite(s.mint).all()
+    assert f.norm(dim=1).max().item() == pytest.approx(1e4, rel=1e-6)
+    assert f[1:4].norm(dim=1).max().item() < 1e-6 * 1e4      # balanced interior nodes
+    assert s.mint.abs().max().item() < 1e-3

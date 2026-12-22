@@ -470,9 +470,12 @@ class Beam:
         # damping
         rhoE = math.sqrt(2. * E * self.rho)
         rhoG = math.sqrt(2. * G * self.rho)
-        on = self.off * act
-        Fd = torch.stack((self.dm * de, self.df * dgy, self.df * dgz), 1) * (A * L * rhoE / dt * on)[:, None]
-        Md = self.df / dt * torch.stack((dk[:, 0] * self.Ixx * rhoG, dk[:, 1] * self.Iyy * rhoE,
+        # cycle 0 of an initial state (dt = 1e-300, initial_accelerations): no rate, no damping
+        # (round-off of the position-based increments over 1e-300 would give 1e280 forces)
+        on = self.off * act * (1. if dt > 1e-200 else 0.)
+        dtd = max(dt, 1e-200)
+        Fd = torch.stack((self.dm * de, self.df * dgy, self.df * dgz), 1) * (A * L * rhoE / dtd * on)[:, None]
+        Md = self.df / dtd * torch.stack((dk[:, 0] * self.Ixx * rhoG, dk[:, 1] * self.Iyy * rhoE,
                                          dk[:, 2] * self.Izz * rhoE), 1) * (L * on)[:, None]
         self.edamp = self.edamp + L * ((Fd * torch.stack((de, dgy, dgz), 1)).sum(1) + (Md * dk).sum(1))
         self.Fd, self.Md = Fd, Md

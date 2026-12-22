@@ -103,3 +103,16 @@ P, SPOS
         m = model_from_abaqus(str(p), strict=False)
     msg = [e['message'] for e in m.abaqus.report if e['keyword'] == '*PRE-TENSION SECTION'][0]
     assert 'handover' in msg and 'PretensionSection' in msg
+
+
+def test_abaqus_interaction_shared_by_pairs():
+    r"""Three ``*CONTACT PAIR`` with the same ``INTERACTION=FRIC`` (the lap joint deck): each
+    pair gets the friction (before the fix only the first one did, the others were
+    frictionless)"""
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m = model_from_abaqus(os.path.join(ROOT, 'verif', 'crash', 'pretension', 'lap_xpl.inp'),
+                              strict=False)
+    assert len(m.contacts) == 3
+    assert [c.fric for c in m.contacts] == [0.2, 0.2, 0.2]
