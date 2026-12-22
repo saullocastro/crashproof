@@ -2,9 +2,11 @@ r"""
 Compiled solid blocks (:mod:`crashproof.explicit.fused_solid`)
 ============================================================
 
-:class:`FusedHex8R`, :class:`FusedTShell8`, :class:`FusedTet4` and :class:`FusedCohesive8` are
+:class:`FusedHex8R`, :class:`FusedTShell8`, :class:`FusedTet4`, :class:`FusedTet10M`,
+:class:`FusedPenta6` and :class:`FusedCohesive8` are
 :class:`~crashproof.explicit.hex8r.Hex8R`, :class:`~crashproof.explicit.tshell.TShell8`,
-:class:`~crashproof.explicit.tetpenta.Tet4` and :class:`~crashproof.explicit.cohesive.Cohesive8`
+:class:`~crashproof.explicit.tetpenta.Tet4`, :class:`~crashproof.explicit.tetpenta.Tet10M`,
+:class:`~crashproof.explicit.tetpenta.Penta6` and :class:`~crashproof.explicit.cohesive.Cohesive8`
 whose ``forces`` and ``stable_dt_current`` (Hex8R: with ``time_step`` resolved to
 ``'current'``, the default for inelastic materials) run in a compiled extension (``csrc/fex_solid.h``, one thread per
 element, CPU with OpenMP or CUDA) instead of vectorised torch. The solver
@@ -37,31 +39,54 @@ Supported (:func:`why_not` gives the reason when a block is not):
 * :class:`~crashproof.explicit.tshell.TShell8` (exactly), all options (1 to 9 points through
   the thickness, ``gradient``, ``length``, ``erosion`` ``'any'``/``'all'``, ``hg_plastic``,
   ``hg_min``), the same materials as Hex8R; the time step on the current geometry.
-* :class:`~crashproof.explicit.tetpenta.Tet4` (exactly) with ``pressure = 'element'``, both
-  stress updates and bulk-viscosity forms, erosion; the same materials as Hex8R.
+* :class:`~crashproof.explicit.tetpenta.Tet4` (exactly), both pressures (``'element'``: its
+  own kernel; ``'nodal'``, the average nodal pressure: the point-solid kernel in three passes,
+  elements, nodal average, elements), both stress updates and bulk-viscosity forms, erosion;
+  the same materials as Hex8R.
+* :class:`~crashproof.explicit.tetpenta.Tet10M` and :class:`~crashproof.explicit.tetpenta.Penta6`
+  (exactly), all options (``volumetric`` ``'point'`` / ``'mean'``, both stress updates and
+  bulk-viscosity forms, ``erosion`` ``'any'`` / ``'all'``), the time step on the current
+  geometry; the same materials as Hex8R (point-solid kernel ``csrc/fex_solid_pt.h``).
+* Materials of all the solid blocks above: also
+  :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` with ``thermal``
+  (:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`: adiabatic heating, thermal
+  softening of the hardening), and a :class:`~crashproof.explicit.failure.FailureMaterial`
+  around a J2 solid with one :class:`~crashproof.explicit.ductile.DuctileDamage` criterion (one
+  to three mechanisms: :class:`~crashproof.explicit.ductile.DuctileInitiation`,
+  :class:`~crashproof.explicit.ductile.ShearInitiation`,
+  :class:`~crashproof.explicit.ductile.JohnsonCookInitiation`, each with or without a
+  :class:`~crashproof.explicit.ductile.DamageEvolution`; maximum or multiplicative
+  combination, ``dmax``, viscosity, ``delete``), with the element length the torch block
+  passes (``charlen_source``, ``charlen_current``), ``npts`` 1 or the points of the element,
+  the energy split into ``edis`` and ``edmd`` (``ALLDMD``) and heating by the plastic part.
 * :class:`~crashproof.explicit.cohesive.Cohesive8` (exactly) with
   :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation` (QUADS initiation, BK or
   power-law mixed mode): damage, ``ndel``, ``area`` ``'current'`` / ``'initial'``,
   ``frame_terms``, the energies ``eint`` and ``ese`` (``edis = eint - ese``, ``ALLDMD``), the
   time step on the current geometry with the model masses.
 
-Not supported (the blocks stay in torch, :func:`fuse_model` reports them): failure criteria
-wrapped around the material (:class:`~crashproof.explicit.failure.FailureMaterial`), other
-solid materials (foams, honeycomb, orthotropic and ccf3d solids, hyperelastic), materials or
-hardening laws with attributes the compiled path does not know (e.g. options added later), the
-average nodal pressure of :class:`~crashproof.explicit.tetpenta.Tet4` (``pressure = 'nodal'``:
-a node average between two element passes), :class:`~crashproof.explicit.tetpenta.Tet10M` and
-:class:`~crashproof.explicit.tetpenta.Penta6`, other traction-separation laws.
+Not supported (the blocks stay in torch, :func:`fuse_model` reports them): the OpenRadioss
+failure criteria of :mod:`~crashproof.explicit.failure` (``JohnsonCookFailure``,
+``TabulatedFailure``, ``BiquadFailure``, ``CockcroftLathamFailure``, ``FLDFailure``) and more
+than one criterion in a FailureMaterial, other solid materials (foams, honeycomb, orthotropic
+and ccf3d solids, hyperelastic and viscoelastic), materials or hardening laws with attributes
+the compiled path does not know (e.g. options added later),
+:class:`~crashproof.explicit.foam.Hex8RAxes`, other traction-separation laws.
 
 Notes
 -----
 The compiled kernels are line-by-line ports of the torch blocks, with the operations in the
 same order; the remaining differences are the order of the sums inside torch ``einsum``/``bmm``
 and the solve of the Jaumann rotation increment (LU in torch, the adjugate here), which give
-differences of order `10^{-16}` per increment. The torch block reassigns its state attributes
+differences of order `10^{-16}` per increment; for Tet10M also the 4 x 4 inverse and solve
+of its projection (LU in torch, Gauss-Jordan here), for the shear criterion of the ductile
+damage the principal stresses (``eigvalsh`` in torch, Jacobi rotations here). The nodal
+pressure of Tet4 is summed at each node from zero in the order of ``index_add_``. The torch
+block reassigns its state attributes
 at every increment; the compiled block updates the same tensors in place (``sig``,
 ``sig_loc``, ``sv``, ``hgs``, ``eint``, ``ehg``, ``evd``, ``edis``, ``V``, ``active`` of
-Hex8R, and ``failed_pts`` of TShell8 and Tet4 (with ``_dp``); ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
+Hex8R, and ``failed_pts`` of TShell8 and the point solids (with ``_dp``), ``edmd`` of Hex8R
+and the point solids; ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
 ``S`` of Cohesive8), so states can be read and compared in the same way.
 
 The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
@@ -71,9 +96,13 @@ The extension is compiled on first use with ``torch.utils.cpp_extension.load`` a
 
 References
 ----------
-The formulations are those of the torch blocks; see :class:`~crashproof.explicit.hex8r.Hex8R`,
-:class:`~crashproof.explicit.cohesive.Cohesive8` and
-:class:`~crashproof.explicit.cohesive.BilinearTractionSeparation` for the references.
+The formulations are those of the torch blocks and materials; see
+:class:`~crashproof.explicit.hex8r.Hex8R`, :class:`~crashproof.explicit.tetpenta.Tet4`,
+:class:`~crashproof.explicit.tetpenta.Tet10M`, :class:`~crashproof.explicit.tetpenta.Penta6`,
+:class:`~crashproof.explicit.cohesive.Cohesive8`,
+:class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`,
+:class:`~crashproof.explicit.plane_stress.AdiabaticHeating` and
+:class:`~crashproof.explicit.ductile.DuctileDamage` for the references.
 """
 import math
 import os
@@ -86,26 +115,46 @@ from torch.utils.cpp_extension import load
 from .cohesive import BilinearTractionSeparation, Cohesive8
 from .hex8r import ElasticSolid, Hex8R
 from .tshell import TShell8
-from .tetpenta import Tet4
-from .plane_stress import JohnsonCookHardening
+from .tetpenta import Tet4, Tet10M, Penta6, _tet10_tables
+from .plane_stress import JohnsonCookHardening, AdiabaticHeating
 from .solid_materials import J2JohnsonCookSolid
 from .tabulated import TabulatedHardening, TabulatedJ2Solid
+from .failure import FailureMaterial
+from .ductile import (DuctileDamage, DuctileInitiation, ShearInitiation, JohnsonCookInitiation,
+                      DamageEvolution)
 
-__all__ = ['FusedHex8R', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'fuse_solids', 'supported', 'why_not']
+__all__ = ['FusedHex8R', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTet10M', 'FusedPenta6',
+           'fuse_solids', 'supported', 'why_not']
 
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
 MAXNT = 9          # points through the thickness of TShell8
+MAXSVS = 40        # state variables per point (csrc/fex_solid.h)
+MAXMECH = 3        # mechanisms of a DuctileDamage criterion
+NMATX = 24 + 16 * MAXMECH    # material extension of the settings vectors (fex_solid_bind.h)
 _EXT = {}
 
 # attributes of the material and hardening classes that the compiled path reproduces; an
 # object with any other attribute (an option added later) stays in torch
+# (``abaqus_name`` is a label set by the Abaqus reader; ``nsv``, ``temperature_index`` and
+# ``_heat`` come with ``thermal``)
+_J2 = {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit', 'thermal', 'nsv',
+       'temperature_index', '_heat', 'abaqus_name'}
 _KNOWN = {
-    ElasticSolid: {'E', 'nu', 'rho', 'G', 'K', 'lam', 'wave_modulus'},
-    J2JohnsonCookSolid: {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit',
-                         'thermal'},
-    TabulatedJ2Solid: {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit',
-                       'thermal'},
+    ElasticSolid: {'E', 'nu', 'rho', 'G', 'K', 'lam', 'wave_modulus', 'abaqus_name'},
+    J2JohnsonCookSolid: _J2,
+    TabulatedJ2Solid: _J2,
+    AdiabaticHeating: {'t0', 'eta', 'cp', 'rho_cp'},
+    FailureMaterial: {'material', 'charlen_current', 'criteria', 'npts', 'k0', 'plane', 'charlen_source', 'ns',
+                      'w', 'p_thick_fail', 'softening', '_split', 'i_eps', 'i_lc', 'i_sig', 'i_crit', 'nsv',
+                      'plastic_strain_index', 'last_dmd', 'damage_index', 'erosion', '_abaqus_ductile',
+                      'abaqus_name'},
+    DuctileDamage: {'mech', 'dmax', 'combination', 'viscosity', 'delete', 'nsv', 'i_D', 'i_W', 'ifail_so',
+                    'pthk'},
+    DuctileInitiation: {'rates', 'curves', '_dev'},
+    ShearInitiation: {'rates', 'curves', '_dev', 'ks'},
+    JohnsonCookInitiation: {'d', 't_melt', 't_ref', 'eps_dot0'},
+    DamageEvolution: {'kind', 'value', 'softening', 'alpha'},
     # m, t_melt, t_ref act only through the material's ``thermal`` (checked in _material_reason)
     JohnsonCookHardening: {'a', 'b', 'n', 'eps_max', 'sig_max', 'c', 'eps_dot0', 'icc', 'vp', 'fcut',
                            'm', 't_melt', 't_ref'},
@@ -161,12 +210,51 @@ def _unknown(obj):
     return set(vars(obj)) - _KNOWN[type(obj)]
 
 
-def _material_reason(mat):
-    r"""Reason why the solid material ``mat`` has no compiled version, ``''`` if it has"""
+def _failure_reason(fm, ng):
+    r"""Reason why the :class:`~crashproof.explicit.failure.FailureMaterial` ``fm`` on a block
+    with ``ng`` points per element has no compiled version, ``''`` if it has"""
+    if _unknown(fm):
+        return 'FailureMaterial with attributes unknown to the compiled path: %s' % ', '.join(sorted(_unknown(fm)))
+    if fm.plane:
+        return 'FailureMaterial on a plane-stress material'
+    r = _material_reason(fm.material)
+    if r:
+        return 'FailureMaterial on a ' + r
+    if type(fm.material) is ElasticSolid:
+        return 'FailureMaterial on ElasticSolid'
+    crit = fm.criteria
+    if len(crit) != 1 or type(crit[0]) is not DuctileDamage:
+        return ('FailureMaterial criteria %s: only one DuctileDamage criterion has a compiled version'
+                % ', '.join(type(c).__name__ for c in crit))
+    c = crit[0]
+    if _unknown(c):
+        return 'DuctileDamage with attributes unknown to the compiled path: %s' % ', '.join(sorted(_unknown(c)))
+    if not 1 <= len(c.mech) <= MAXMECH:
+        return 'DuctileDamage with more than %d mechanisms' % MAXMECH
+    for ini, evo in c.mech:
+        if type(ini) not in (DuctileInitiation, ShearInitiation, JohnsonCookInitiation) or _unknown(ini):
+            return 'damage initiation %s has no compiled version' % type(ini).__name__
+        if evo is not None and (type(evo) is not DamageEvolution or _unknown(evo)):
+            return 'damage evolution %s has no compiled version' % type(evo).__name__
+    if fm.npts not in (1, ng):
+        return 'FailureMaterial with npts = %d on a block with %d points per element' % (fm.npts, ng)
+    if fm.nsv > MAXSVS:
+        return 'more than %d state variables' % MAXSVS
+    if not fm.softening or fm.k0 < 2:
+        return 'FailureMaterial layout not supported'
+    return ''
+
+
+def _material_reason(mat, ng=1):
+    r"""Reason why the solid material ``mat`` (on a block with ``ng`` points per element) has no
+    compiled version, ``''`` if it has"""
+    if type(mat) is FailureMaterial:
+        return _failure_reason(mat, ng)
     if type(mat) not in (ElasticSolid, J2JohnsonCookSolid, TabulatedJ2Solid):
         return 'material %s has no compiled version' % type(mat).__name__
-    if getattr(mat, 'thermal', None) is not None:
-        return 'material %s with adiabatic heating (thermal) has no compiled version' % type(mat).__name__
+    th = getattr(mat, 'thermal', None)
+    if th is not None and (type(th) is not AdiabaticHeating or _unknown(th)):
+        return 'material %s with heating %s has no compiled version' % (type(mat).__name__, type(th).__name__)
     if _unknown(mat):
         return 'material %s with attributes unknown to the compiled path: %s' % (
             type(mat).__name__, ', '.join(sorted(_unknown(mat))))
@@ -202,11 +290,9 @@ def why_not(block):
     if t in (Hex8R, FusedHex8R):
         return _material_reason(block.material)
     if t in (TShell8, FusedTShell8):
-        return _material_reason(block.material)
-    if t in (Tet4, FusedTet4):
-        if block.pressure != 'element':
-            return "Tet4 with pressure = 'nodal' (average nodal pressure) has no compiled version"
-        return _material_reason(block.material)
+        return _material_reason(block.material, block.N)
+    if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, Penta6, FusedPenta6):
+        return _material_reason(block.material, block.ng)
     if t in (Cohesive8, FusedCohesive8):
         m = block.material
         if type(m) is not BilinearTractionSeparation:
@@ -247,10 +333,41 @@ def _hardening_alpha(h, dt):
     return torch.clamp(2. * math.pi * h.fcut * dt, max=1.)
 
 
+def _base(mat):
+    r"""The point material of ``mat`` (the wrapped one of a FailureMaterial)"""
+    return mat.material if type(mat) is FailureMaterial else mat
+
+
 def _tab_buffer(mat, dev):
     r"""Curves of a tabulated hardening as one array (the values of
-    ``TabulatedHardening._setup``), and the number of curves, rates and offsets of the settings
-    vector (layout in ``csrc/fex_solid.h``, ``SolidMat``)"""
+    ``TabulatedHardening._setup``), followed by the tables of the damage initiation criteria
+    (FailureMaterial with DuctileDamage, offsets in ``_damage_tables``), and the number of
+    curves, rates and offsets of the settings vector (layout in ``csrc/fex_solid.h``,
+    ``SolidMat``)"""
+    tab, extra = _hardening_buffer(_base(mat), dev)
+    if type(mat) is FailureMaterial:
+        vals, offs = _damage_tables(mat.criteria[0], tab.numel())
+        tab = torch.cat((tab, torch.tensor(vals, dtype=torch.float64, device=dev))).contiguous()
+        extra = extra + (offs,)
+    return tab, extra
+
+
+def _damage_tables(c, start):
+    r"""Tables of the tabulated initiation criteria of the DuctileDamage ``c`` as a list (for
+    each: number of rates, rates, then per rate the number of points, abscissae, values) and
+    their offsets from ``start``"""
+    vals, offs = [], []
+    for ini, evo in c.mech:
+        offs.append(start + len(vals))
+        if type(ini) in (DuctileInitiation, ShearInitiation):
+            vals += [float(len(ini.rates))] + [float(r) for r in ini.rates]
+            for x, y in ini.curves:
+                vals += [float(len(x))] + [float(v) for v in x] + [float(v) for v in y]
+    return vals, offs
+
+
+def _hardening_buffer(mat, dev):
+    r"""Curves of a tabulated hardening of ``mat`` (see :func:`_tab_buffer`)"""
     h = getattr(mat, 'h', None)
     rates, off = [0.] * MAXRATE, [0] * (MAXRATE + 1)
     if type(h) is not TabulatedHardening:
@@ -267,10 +384,48 @@ def _tab_buffer(mat, dev):
     return torch.cat(parts).contiguous(), (h.nrate, rates, off)
 
 
+def _ext_params(m, extra, csrc_ok=('volume',)):
+    r"""Material extension of the settings vectors (``NMATX`` entries, layout in
+    ``csrc/fex_solid_bind.h``): adiabatic heating and the FailureMaterial with DuctileDamage;
+    ``csrc_ok`` the ``charlen_source`` values for which the block passes a length"""
+    x = [0.] * NMATX
+    base = _base(m)
+    th = getattr(base, 'thermal', None)
+    if th is not None:
+        h = base.h
+        x[0:5] = [1, h.m, h.t_ref, h.t_melt, base._heat]
+    if type(m) is FailureMaterial:
+        c = m.criteria[0]
+        ti = getattr(base, 'temperature_index', None)
+        src = getattr(m, 'charlen_source', None)
+        csrc = {'volume': 1, 'timestep': 2, 'area': 3}.get(src, 0) if src in csrc_ok else 0
+        x[5:24] = [1, m.k0, m.nsv, m.i_eps, m.i_lc, m.i_sig, m.i_crit[0], 1 if m.charlen_current else 0, m.npts,
+                   -1 if ti is None else ti, 1 if (ti is not None and hasattr(base, '_heat')) else 0, csrc,
+                   len(c.mech), 0 if c.combination == 'maximum' else 1, 1 if c.delete else 0, c.i_D, c.i_W,
+                   c.dmax, c.viscosity]
+        offs = extra[3]
+        for k, (ini, evo) in enumerate(c.mech):
+            y = [0.] * 16
+            y[0] = {DuctileInitiation: 0, ShearInitiation: 1, JohnsonCookInitiation: 2}[type(ini)]
+            y[4] = offs[k]
+            if type(ini) is ShearInitiation:
+                y[5] = ini.ks
+            if type(ini) is JohnsonCookInitiation:
+                y[6:11] = list(ini.d)
+                y[11:14] = [ini.t_melt, ini.t_ref, ini.eps_dot0]
+            if evo is not None:
+                y[1:4] = [1, 0 if evo.kind == 'displacement' else 1, 0 if evo.softening == 'linear' else 1]
+                y[14:16] = [evo.value, evo.alpha]
+            x[24 + 16 * k:40 + 16 * k] = y
+    return [float(v) for v in x]
+
+
 def _material_params(m, extra):
     r"""Settings of the solid material ``m`` (entries 15.. of the Hex8R settings vector, layout
-    in ``csrc/fex_solid_bind.h``); ``extra`` from :func:`_tab_buffer`"""
-    nrate, rates, off = extra
+    in ``csrc/fex_solid_bind.h``; of the wrapped material of a FailureMaterial); ``extra``
+    from :func:`_tab_buffer`"""
+    nrate, rates, off = extra[:3]
+    m = _base(m)
     j2 = type(m) is not ElasticSolid
     lam = m.lam if not j2 else m.K - 2. * m.G / 3.
     p = [1 if j2 else 0, m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
@@ -313,14 +468,15 @@ class FusedHex8R(Hex8R):
         r"""Create the compiled block on the state tensors of the block (made contiguous)"""
         dev = solver.dev
         for name in ('sig', 'sig_loc', 'sv', 'hgs', 'eint', 'ehg', 'evd', 'edis', 'V', 'active', 'V0', 'J0ci',
-                     'E0', 'a0'):
+                     'E0', 'a0', 'edmd'):
             setattr(self, name, getattr(self, name).contiguous())
         tab, extra = _tab_buffer(self.material, dev)
+        self._extra = extra
         self.fe = torch.zeros(self.ne, 8, 3, dtype=torch.float64, device=dev)
         self.dte = torch.full((self.ne,), math.inf, dtype=torch.float64, device=dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
                                           self.evd, self.edis, self.V, self.active, self.V0, self.J0ci,
-                                          self.E0, self.a0, tab, self.fe, self.dte]
+                                          self.E0, self.a0, tab, self.fe, self.dte, self.edmd]
         self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
 
     def _stable_dt_compiled(self, solver):
@@ -339,7 +495,7 @@ class FusedHex8R(Hex8R):
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]
         p = p + _material_params(self.material, extra)
         p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
-        return [float(x) for x in p]
+        return [float(x) for x in p] + _ext_params(self.material, extra)
 
     def _alpha(self, dt):
         h = getattr(self.material, 'h', None)
@@ -467,7 +623,7 @@ class FusedTShell8(TShell8):
         p += pad(self.zeta) + pad(self.w)
         p = p + _material_params(self.material, extra)
         p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
-        return [float(x) for x in p]
+        return [float(x) for x in p] + _ext_params(self.material, extra, ('volume', 'timestep', 'area'))
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -491,8 +647,10 @@ class FusedTShell8(TShell8):
 
 
 class FusedTet4(Tet4):
-    r""":class:`~crashproof.explicit.tetpenta.Tet4` (``pressure = 'element'``) with compiled
-    ``forces`` and ``stable_dt_current`` (same parameters)"""
+    r""":class:`~crashproof.explicit.tetpenta.Tet4` with compiled ``forces`` and
+    ``stable_dt_current`` (same parameters); ``pressure = 'element'`` runs the Tet4 kernel,
+    ``pressure = 'nodal'`` the point-solid kernel of :class:`FusedTet10M` with the nodal
+    average between two element passes"""
 
     def setup(self, solver):
         r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
@@ -501,8 +659,7 @@ class FusedTet4(Tet4):
         Raises
         ------
         NotImplementedError
-            For ``pressure = 'nodal'``, an unsupported material or a dtype other than
-            ``torch.float64``.
+            For an unsupported material or a dtype other than ``torch.float64``.
         """
         r = why_not(self)
         if r:
@@ -515,8 +672,10 @@ class FusedTet4(Tet4):
     def _bind(self, solver):
         r"""Create the compiled block on the state tensors of the block (made contiguous)"""
         dev, ne = solver.dev, self.ne
+        if self.pressure == 'nodal':
+            return _FusedPoint._bind(self, solver)
         for name in ('sig', 'sig_loc', 'sv', '_dp', 'eint', 'evd', 'edis', 'V', 'active', 'failed_pts', 'V0',
-                     'J0i', 'mfrac'):
+                     'J0i', 'mfrac', 'edmd'):
             setattr(self, name, getattr(self, name).contiguous())
         f64 = dict(dtype=torch.float64, device=dev)
         self.fe = torch.zeros(ne, 4, 3, **f64)
@@ -524,15 +683,17 @@ class FusedTet4(Tet4):
         tab, extra = _tab_buffer(self.material, dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, self.evd,
                                           self.edis, self.V, self.active, self.failed_pts, self.V0, self.J0i,
-                                          self.mfrac, tab, self.fe, self.dte]
+                                          self.mfrac, tab, self.fe, self.dte, self.edmd]
         self._blk = _ext(dev).TetBlock(self._T, self._params(extra))
 
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
+        if self.pressure == 'nodal':
+            return _FusedPoint._params(self, extra)
         p = [self.ne, int(getattr(self.material, 'nsv', 0)), 0 if self.stress_update == 'corotational' else 1,
              0 if self.bv_form == 'radioss' else 1, 0 if self.erosion == 'any' else 1, self.b_lin, self.b_quad,
              self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
-        return [float(x) for x in p + _material_params(self.material, extra)]
+        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -553,6 +714,102 @@ class FusedTet4(Tet4):
         :meth:`Tet4.stable_dt_current <crashproof.explicit.tetpenta.Tet4.stable_dt_current>`)"""
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
         return self.dte
+
+
+class _FusedPoint:
+    r"""Compiled ``forces`` and ``stable_dt_current`` of the point solids of
+    :mod:`crashproof.explicit.tetpenta` (``PtBlock`` of ``csrc/fex_solid_pt.h``): Tet4 with
+    ``pressure = 'nodal'``, Tet10M, Penta6"""
+    _kind = {'tet4': 0, 'tet10': 1, 'wedge6': 2}
+
+    def setup(self, solver):
+        r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
+        of ``solver``
+
+        Raises
+        ------
+        NotImplementedError
+            For an unsupported material or a dtype other than ``torch.float64``.
+        """
+        r = why_not(self)
+        if r:
+            raise NotImplementedError('%s: %s' % (type(self).__name__, r))
+        if solver.dtype != torch.float64:
+            raise NotImplementedError('the compiled solid block works in float64')
+        type(self).__mro__[2].setup(self, solver)
+        self._bind(solver)
+
+    def _gtab(self, dev):
+        r"""Element tables of the kernel (Tet10M: ``msab``, ``rs``, ``lam``; Penta6: ``dNg``, ``dN0``)"""
+        f64 = dict(dtype=torch.float64, device=dev)
+        if self.elem_type == 'tet10':
+            msab, rs, lam = _tet10_tables()
+            return torch.as_tensor(np.concatenate([msab.ravel(), rs.ravel(), lam.ravel()]), **f64).contiguous()
+        if self.elem_type == 'wedge6':
+            return torch.cat((self._dNg.reshape(-1), self._dN0.reshape(-1))).to(**f64).contiguous()
+        return torch.zeros(0, **f64)
+
+    def _bind(self, solver):
+        r"""Create the compiled block on the state tensors of the block (made contiguous)"""
+        dev, ne, ng, nen = solver.dev, self.ne, self.ng, self.nen
+        for name in ('sig', 'sig_loc', 'sv', '_dp', 'eint', 'evd', 'edis', 'edmd', 'V', 'active', 'failed_pts',
+                     'V0', 'J0i', 'mfrac'):
+            setattr(self, name, getattr(self, name).contiguous())
+        f64 = dict(dtype=torch.float64, device=dev)
+        self.fe = torch.zeros(ne, nen, 3, **f64)
+        self.dte = torch.full((ne,), math.inf, **f64)
+        nodal = getattr(self, 'pressure', 'element') == 'nodal'
+        z = torch.zeros(0, **f64)
+        wk = torch.zeros(ne, ng, 27, **f64) if nodal else z
+        pv = torch.zeros(ne, **f64) if nodal else z
+        vv = torch.zeros(ne, **f64) if nodal else z
+        pa = torch.zeros(solver.nn, **f64) if nodal else z
+        tab, extra = _tab_buffer(self.material, dev)
+        gt = _FusedPoint._gtab(self, dev)
+        self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, self.evd,
+                                          self.edis, self.edmd, self.V, self.active, self.failed_pts, self.V0,
+                                          self.J0i, self.mfrac, tab, gt, self.fe, self.dte, wk, pv, vv, pa, z]
+        self._blk = _ext(dev).PtBlock(self._T, _FusedPoint._params(self, extra))
+
+    def _params(self, extra):
+        r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
+        nodal = getattr(self, 'pressure', 'element') == 'nodal'
+        p = [self.ne, int(getattr(self.material, "nsv", 0)), _FusedPoint._kind[self.elem_type], self.nen, self.ng,
+             0 if self.stress_update == 'corotational' else 1, 0 if self.bv_form == 'radioss' else 1,
+             0 if self.erosion == 'any' else 1, 1 if self.volumetric == 'mean' else 0, 1 if nodal else 0,
+             self.b_lin, self.b_quad, self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
+        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
+
+    def forces(self, s, dt):
+        r"""Internal forces at the end of the increment, compiled (see
+        :meth:`_PointSolid.forces <crashproof.explicit.tetpenta._PointSolid.forces>`): updates
+        the block state in place and adds to ``s.fint``"""
+        h = getattr(_base(self.material), 'h', None)
+        al = 1. if h is None else h.alpha(dt)
+        self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
+
+    def forces_dev(self, s, dt):
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
+        h = getattr(_base(self.material), 'h', None)
+        al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
+        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
+
+    def stable_dt_current(self, solver):
+        r"""Element time steps on the current geometry, compiled (see
+        :meth:`_PointSolid.stable_dt_current
+        <crashproof.explicit.tetpenta._PointSolid.stable_dt_current>`)"""
+        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+        return self.dte
+
+
+class FusedTet10M(_FusedPoint, Tet10M):
+    r""":class:`~crashproof.explicit.tetpenta.Tet10M` with compiled ``forces`` and
+    ``stable_dt_current`` (same parameters)"""
+
+
+class FusedPenta6(_FusedPoint, Penta6):
+    r""":class:`~crashproof.explicit.tetpenta.Penta6` with compiled ``forces`` and
+    ``stable_dt_current`` (same parameters)"""
 
 
 def fuse_solids(model, strict=False):
@@ -581,11 +838,11 @@ def fuse_solids(model, strict=False):
         t = type(b)
         if t.__name__.startswith('Fused'):
             continue
-        if t in (Hex8R, Cohesive8, TShell8, Tet4):
+        if t in (Hex8R, Cohesive8, TShell8, Tet4, Tet10M, Penta6):
             r = why_not(b)
             if not r:
                 b.__class__ = {Hex8R: FusedHex8R, Cohesive8: FusedCohesive8, TShell8: FusedTShell8,
-                               Tet4: FusedTet4}[t]
+                               Tet4: FusedTet4, Tet10M: FusedTet10M, Penta6: FusedPenta6}[t]
                 n += 1
                 continue
             if strict:

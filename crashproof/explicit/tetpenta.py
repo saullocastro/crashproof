@@ -31,8 +31,12 @@ deformation gradient of each point (:meth:`_PointSolid.deformation_gradient`; wi
 dilatation the `\bar{\boldsymbol F}`), and the time step on the current geometry follows their
 effective tangent modulus (``wave_modulus_points``).
 
-All blocks are vectorised over the elements in torch (``float64``, CPU or CUDA). There is no
-fused C++/CUDA kernel for them yet. Units are those of the model.
+All blocks are vectorised over the elements in torch (``float64``, CPU or CUDA); compiled
+versions (C++/OpenMP and CUDA, equal to these to round-off) are
+:class:`~crashproof.explicit.fused_solid.FusedTet4`,
+:class:`~crashproof.explicit.fused_solid.FusedTet10M` and
+:class:`~crashproof.explicit.fused_solid.FusedPenta6` (``fuse_model``). Units are those of the
+model.
 """
 import math
 

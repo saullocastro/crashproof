@@ -2,12 +2,15 @@
 // fex_solid.h: internal forces of the solid blocks of the general explicit solver, one
 // element per thread, written once for the host (OpenMP) and the device (CUDA).
 //
-// Contents: the point materials of the solids (ElasticSolid, J2JohnsonCookSolid and
-// TabulatedJ2Solid: SolidMat, solid_update), the one-point hexahedron Hex8R (hex_element:
+// Contents: the point materials of the solids (ElasticSolid, J2JohnsonCookSolid with or
+// without adiabatic heating and TabulatedJ2Solid: SolidMat, solid_update; the FailureMaterial
+// with a DuctileDamage criterion: MatExt, fail_update; mat_update dispatches), the
+// one-point hexahedron Hex8R (hex_element:
 // uniform-strain gradients, corotational or Jaumann update, bulk viscosity, viscous /
 // stiffness / physical hourglass control, erosion), the eight-node cohesive element Cohesive8
-// with the bilinear traction-separation law (coh_element, coh_rows, coh_dt) and the
-// deterministic node gathers (gather3, gather1).
+// with the bilinear traction-separation law (coh_element, coh_rows, coh_dt), the deterministic
+// node gathers (gather3, gather1), TShell8 and Tet4 (element pressure); the point solids
+// (Tet4 nodal pressure, Tet10M, Penta6) are in fex_solid_pt.h.
 //
 // Each routine is a line-by-line port of the vectorised torch reference, which holds the
 // theory and the references in its docstrings:
@@ -19,6 +22,9 @@
 //                                         and 'hypo', vp 1, 2, 3)
 //   crashproof/explicit/plane_stress.py     JohnsonCookHardening.flow / rate_factor
 //   crashproof/explicit/tabulated.py        interp_linear, TabulatedHardening.flow
+//   crashproof/explicit/failure.py          FailureMaterial.update, element_failed
+//   crashproof/explicit/ductile.py          DuctileDamage.evaluate, energy_split, initiation
+//                                         criteria, DamageEvolution.damage
 //   crashproof/explicit/cohesive.py         Cohesive8.geometry / forces / _row_sums /
 //                                         _dt_of_mass, frame_forces,
 //                                         BilinearTractionSeparation.update
@@ -63,8 +69,38 @@
 
 namespace fexv {
 
-constexpr int MAXSVS = 4;       // state variables of the solid materials (J2: 4)
+constexpr int MAXSVS = 40;      // state variables of the solid materials (J2: 4, thermal 5,
+                                // with ductile damage (FailureMaterial) up to 5 + 13 + 15)
 constexpr int MAXRATE = 16;     // curves of a tabulated hardening
+constexpr int MAXMECH = 3;      // mechanisms of a DuctileDamage criterion
+
+// Extension of the point material (MatExt, in SolidMat): adiabatic heating and the
+// FailureMaterial wrapper with one DuctileDamage criterion (crashproof/explicit/failure.py,
+// ductile.py).
+//   therm    1: J2JohnsonCookSolid with thermal (temperature = sv[4]);  tm, t_ref, t_melt
+//            the temperature term of the hardening (m, t_ref, t_melt);  heat  eta / (rho cp)
+//   fm       1: FailureMaterial;  k0 state variables of the wrapped material;  nsv  all;
+//            i_eps, i_lc, i_sig, i_crit  offsets of the total strain, length, stress before
+//            softening and criterion (flag, then its variables);  ccur  charlen_current;
+//            npts  points per element of the deletion rule;  ti  temperature index (-1: none);
+//            hsplit  1: heating by the plastic part of the dissipation (thermal material);
+//            csrc  length passed by the block (charlen_source): 0 none, 1 'volume',
+//            2 'timestep', 3 'area'
+//   nmech, comb (0 'maximum', 1 'multiplicative'), del, dmax, visc, i_D, i_W   DuctileDamage
+//   per mechanism k: ini (0 ductile, 1 shear, 2 Johnson-Cook), evo (0 none, 1 evolution),
+//            kind (0 displacement, 1 energy), soft (0 linear, 1 exponential), ftoff (offset
+//            of the tabulated limit in tab: nrate, rates, then per rate m, xs (m), ys (m)),
+//            ks, d[5], jtm, jtr, jed0 (JC t_melt, t_ref, eps_dot0), val, alpha
+struct MatExt {
+    int therm;
+    double tm, t_ref, t_melt, heat;
+    int fm, k0, nsv, i_eps, i_lc, i_sig, i_crit, ccur, npts, ti, hsplit, csrc;
+    int nmech, comb, del, i_D, i_W;
+    double dmax, visc;
+    int ini[MAXMECH], evo[MAXMECH], kind[MAXMECH], soft[MAXMECH], ftoff[MAXMECH];
+    double ks[MAXMECH], d[MAXMECH][5], jtm[MAXMECH], jtr[MAXMECH], jed0[MAXMECH], val[MAXMECH],
+        alpha[MAXMECH];
+};
 
 // Point material of the solid elements.
 //   type     0 ElasticSolid, 1 J2JohnsonCookSolid / TabulatedJ2Solid
@@ -87,6 +123,7 @@ struct SolidMat {
     int icc, vp, nrate, logi;
     double rates[MAXRATE];
     int off[MAXRATE + 1];
+    MatExt x;
 };
 
 // Hex8R settings (constant over a run).
@@ -113,6 +150,7 @@ struct HexArrays {
     const double *V0, *J0ci, *E0, *a0, *tab;
     double* fe;
     double* dte;        // (ne,) element time steps of hex_dt (time_step = 'current')
+    double* edmd;       // (ne,) damage dissipation (FailureMaterial with ductile damage)
 };
 
 // Cohesive8 with BilinearTractionSeparation.
@@ -272,6 +310,14 @@ FEX_HD inline double rate_factor(const SolidMat& M, double rate) {
     return 1. + M.c * log(r / M.eps_dot0);
 }
 
+// JohnsonCookHardening.thermal_factor: 1 - That^m (1 for m = 0)
+FEX_HD inline double thermal_factor(const SolidMat& M, double T) {
+    if (M.x.tm == 0.) return 1.;
+    double th = (T - M.x.t_ref) / (M.x.t_melt - M.x.t_ref);
+    th = th < 0. ? 0. : (th > 1. ? 1. : th);
+    return 1. - pow(th, M.x.tm);
+}
+
 // solid_update: stress update of one point (the update method of the material).
 //   d (6,) strain increment (engineering shear); so (6,) stress at the start; sv (nsv,)
 //   dt increment; alpha strain-rate filter coefficient (hardening.alpha(dt))
@@ -311,6 +357,7 @@ FEX_HD inline void solid_update(const SolidMat& M, const double* tab, const doub
         rate = alpha * sqrt(e2) / dt + (1. - alpha) * sv[1];
     }
     double q = rate_factor(M, rate);
+    if (M.x.therm) q = q * thermal_factor(M, sv[4]);
     double sy0, H0;
     flow(M, tab, ep, q, sy0, H0);
     bool failed = ep > M.eps_max;
@@ -357,10 +404,269 @@ FEX_HD inline void solid_update(const SolidMat& M, const double* tab, const doub
     sv1[1] = M.vp == 1 ? alpha * dep / dt + (1. - alpha) * sv[1] : rate;
     sv1[2] = syn;
     sv1[3] = lv;
+    if (M.x.therm) sv1[4] = sv[4] + M.x.heat * dener;
 }
 
 FEX_HD inline bool solid_delete(const SolidMat& M, const double* sv1) {
     return M.type == 1 && sv1[0] > M.eps_max;
+}
+
+// ---------------------------------------------------------------------------------------
+// FailureMaterial with one DuctileDamage criterion (failure.py FailureMaterial.update,
+// ductile.py DuctileDamage.evaluate / energy_split, the initiation criteria)
+// ---------------------------------------------------------------------------------------
+
+// von Mises stress of a 3D stress (failure.py _vm_solid, ductile.py _mises)
+FEX_HD inline double mises6(const double* s) {
+    double p = (s[0] + s[1] + s[2]) / 3.;
+    double d0 = s[0] - p, d1 = s[1] - p, d2 = s[2] - p;
+    return sqrt(1.5 * ((d0 * d0 + d1 * d1 + d2 * d2) + 2. * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])));
+}
+
+// failure.py triaxiality (3D)
+FEX_HD inline double triax6(const double* s) {
+    double vm = mises6(s);
+    return ((s[0] + s[1] + s[2]) / 3.) / (vm < 1e-20 ? 1e-20 : vm);
+}
+
+// largest minus smallest eigenvalue of a symmetric 3x3 (Voigt 11 22 33 12 23 13), cyclic
+// Jacobi rotations to convergence (torch.linalg.eigvalsh in the torch reference)
+FEX_HD inline double eig_spread(const double* s) {
+    double A[3][3] = {{s[0], s[3], s[5]}, {s[3], s[1], s[4]}, {s[5], s[4], s[2]}};
+    for (int sweep = 0; sweep < 30; sweep++) {
+        double off = A[0][1] * A[0][1] + A[1][2] * A[1][2] + A[0][2] * A[0][2];
+        double dg = A[0][0] * A[0][0] + A[1][1] * A[1][1] + A[2][2] * A[2][2];
+        if (off <= 1e-36 * dg || off == 0.) break;
+        for (int p = 0; p < 2; p++)
+            for (int q = p + 1; q < 3; q++) {
+                double apq = A[p][q];
+                if (apq == 0.) continue;
+                double th = (A[q][q] - A[p][p]) / (2. * apq);
+                double t = (th >= 0. ? 1. : -1.) / (fabs(th) + sqrt(th * th + 1.));
+                double c = 1. / sqrt(t * t + 1.), sn = t * c;
+                for (int k = 0; k < 3; k++) {          // A <- A J (columns p, q)
+                    double akp = A[k][p], akq = A[k][q];
+                    A[k][p] = c * akp - sn * akq;
+                    A[k][q] = sn * akp + c * akq;
+                }
+                for (int k = 0; k < 3; k++) {          // A <- J^T A (rows p, q)
+                    double apk = A[p][k], aqk = A[q][k];
+                    A[p][k] = c * apk - sn * aqk;
+                    A[q][k] = sn * apk + c * aqk;
+                }
+                A[p][q] = A[q][p] = 0.;
+            }
+    }
+    double l0 = A[0][0], l1 = A[1][1], l2 = A[2][2];
+    return dmax(dmax(l0, l1), l2) - dmin(dmin(l0, l1), l2);
+}
+
+// ductile.py _interp_clamped on the curve (m points xs, ys)
+FEX_HD inline double interp_clamped(const double* xs, const double* ys, int m, double x) {
+    if (m == 1) return ys[0];
+    double xc = x < xs[0] ? xs[0] : (x > xs[m - 1] ? xs[m - 1] : x);
+    int cnt = 0;
+    while (cnt < m && xs[cnt] <= xc) cnt++;
+    int i = cnt - 1;
+    if (i < 0) i = 0;
+    if (i > m - 2) i = m - 2;
+    return ys[i] + (ys[i + 1] - ys[i]) * (xc - xs[i]) / (xs[i + 1] - xs[i]);
+}
+
+// ductile.py _TabulatedLimit.limit: tab + off = nrate, rates, then per rate m, xs, ys
+FEX_HD inline double tab_limit(const double* t, double x, double r) {
+    int nr = (int)t[0];
+    const double* rs = t + 1;
+    const double* c = rs + nr;
+    double v[2];
+    if (nr == 1) {
+        int m = (int)c[0];
+        return interp_clamped(c + 1, c + 1 + m, m, x);
+    }
+    double rc = r < rs[0] ? rs[0] : (r > rs[nr - 1] ? rs[nr - 1] : r);
+    int cnt = 0;
+    while (cnt < nr && rs[cnt] <= rc) cnt++;
+    int j = cnt - 1;
+    if (j < 0) j = 0;
+    if (j > nr - 2) j = nr - 2;
+    for (int k = 0; k < j; k++) c += 1 + 2 * (int)c[0];
+    for (int q = 0; q < 2; q++) {
+        int m = (int)c[0];
+        v[q] = interp_clamped(c + 1, c + 1 + m, m, x);
+        c += 1 + 2 * m;
+    }
+    double r0 = rs[j], r1 = rs[j + 1], w;
+    if (r0 > 0) w = (log(rc) - log(r0)) / (log(r1) - log(r0));
+    else w = (rc - r0) / (r1 - r0);
+    return v[0] + w * (v[1] - v[0]);
+}
+
+// plastic strain at damage initiation of mechanism k (DuctileInitiation, ShearInitiation,
+// JohnsonCookInitiation .strain); rate the plastic strain rate, T the temperature (hasT)
+FEX_HD inline double init_strain(const MatExt& X, const double* tab, int k, const double* sg, double rate,
+                                 bool hasT, double T) {
+    if (X.ini[k] == 0) return tab_limit(tab + X.ftoff[k], triax6(sg), rate);
+    if (X.ini[k] == 1) {
+        double q = mises6(sg);
+        double p = -(sg[0] + sg[1] + sg[2]) / 3.;
+        double tmax = 0.5 * eig_spread(sg);
+        tmax = tmax < 1e-20 ? 1e-20 : tmax;
+        return tab_limit(tab + X.ftoff[k], (q + X.ks[k] * p) / tmax, rate);
+    }
+    const double* d = X.d[k];
+    double ef = d[0] + d[1] * exp(-d[2] * triax6(sg));
+    if (d[3] != 0.) {
+        double r = rate / X.jed0[k];
+        ef = ef * (1. + d[3] * log(r < 1. ? 1. : r));
+    }
+    if (d[4] != 0. && hasT) {
+        double th = (T - X.jtr[k]) / (X.jtm[k] - X.jtr[k]);
+        th = th < 0. ? 0. : (th > 1. ? 1. : th);
+        ef = ef * (1. + d[4] * th);
+    }
+    return ef;
+}
+
+// DamageEvolution.damage of mechanism k
+FEX_HD inline double evo_damage(const MatExt& X, int k, double u, double sy0, double g) {
+    double v = X.val[k], r;
+    if (X.kind[k] == 0) {
+        double x = u / v;
+        if (X.soft[k] == 0) r = x;
+        else r = (1. - exp(-X.alpha[k] * x)) / (1. - exp(-X.alpha[k]));
+    } else if (X.soft[k] == 0) {
+        r = u * sy0 / (2. * v);
+    } else {
+        r = 1. - exp(-g / v);
+    }
+    return r < 0. ? 0. : (r > 1. ? 1. : r);
+}
+
+// DuctileDamage.evaluate of one point: v (in), out (new variables), failed, scale 1 - D
+FEX_HD inline void ductile_eval(const MatExt& X, const double* tab, const double* sg, double dpla, double L,
+                                double dt, bool hasT, double T, bool live, const double* v, double* out,
+                                bool& failed, double& scale) {
+    double rate = dt > 0 ? dpla / dt : 0.;
+    double seq = mises6(sg);
+    double Dc = 0., prod = 1.;
+    for (int k = 0; k < X.nmech; k++) {
+        int j = 4 * k;
+        double om0 = v[j], u0 = v[j + 1], d0 = v[j + 2], aux0 = v[j + 3];
+        double ef = init_strain(X, tab, k, sg, rate, hasT, T);
+        double efs = ef > 0 ? ef : 1.;
+        bool acc = live && dpla > 0 && ef > 0;
+        double om1 = acc ? om0 + dpla / efs : om0;
+        double span = om1 - om0;
+        span = span < 1e-300 ? 1e-300 : span;
+        double fr = (om1 - 1.) / span;
+        fr = fr < 0. ? 0. : (fr > 1. ? 1. : fr);
+        double frac = om0 >= 1. ? 1. : fr;
+        frac = acc ? frac : 0.;
+        double du = L * dpla * frac;
+        out[j] = om1;
+        double dk;
+        if (!X.evo[k]) {
+            dk = 0.;
+        } else {
+            bool started = om1 >= 1.;
+            bool nw = started && (om0 < 1.) && live;
+            double u1 = live ? u0 + du : u0;
+            double aux1 = aux0;
+            if (X.kind[k] == 1 && X.soft[k] == 0) aux1 = nw ? seq : aux0;
+            else if (X.kind[k] == 1) aux1 = live ? aux0 + seq * du : aux0;
+            double d1 = started ? evo_damage(X, k, u1, aux1, aux1) : d0;
+            d1 = dmax(d1, d0);
+            out[j + 1] = u1; out[j + 2] = d1; out[j + 3] = aux1;
+            dk = d1;
+        }
+        if (k == 0) Dc = dk;
+        else Dc = dmax(Dc, dk);
+        prod = prod * (1. - dk);
+    }
+    if (X.comb == 1) Dc = 1. - prod;
+    Dc = dmin(Dc, X.dmax);
+    double Dold = v[X.i_D], Dn;
+    if (X.visc > 0.) Dn = (dt * Dc + X.visc * Dold) / (dt + X.visc);
+    else Dn = Dc;
+    Dn = live ? dmax(Dn, Dold) : Dold;
+    out[X.i_D] = Dn;
+    double Dt = dmax(Dn, Dc);
+    failed = X.del ? (live && Dt >= X.dmax * (1. - 1e-9)) : false;
+    scale = 1. - Dn;
+}
+
+// ductile.py _elastic_energy (3D)
+FEX_HD inline double elastic_energy(const SolidMat& M, const double* s) {
+    double G = M.E / (2. * (1. + M.nu));
+    double K = M.E / (3. * (1. - 2. * M.nu));
+    double p = (s[0] + s[1] + s[2]) / 3.;
+    double d0 = s[0] - p, d1 = s[1] - p, d2 = s[2] - p;
+    return p * p / (2. * K) + ((d0 * d0 + d1 * d1 + d2 * d2) + 2. * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]))
+           / (4. * G);
+}
+
+// FailureMaterial.update of one point with one DuctileDamage criterion (softening);
+// charlen < 0: no length passed.  dmd out: damage dissipation density (last_dmd)
+FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const double* d, const double* sv,
+                               double dt, double alpha, double charlen, double* sig, double* sv1,
+                               double& dener, double& dmd) {
+    const MatExt& X = M.x;
+    const int ic = X.i_crit, cv = ic + 1;
+    bool fo = sv[ic] > 0.5;
+    double so[6], sg[6], svm[MAXSVS], den;
+    for (int i = 0; i < 6; i++) so[i] = fo ? 0. : sv[X.i_sig + i];
+    solid_update(M, tab, d, so, sv, dt, alpha, sg, svm, den);
+    double dpla = svm[0] - sv[0];
+    dpla = dpla < 0. ? 0. : dpla;
+    for (int k = 0; k < X.nsv; k++) sv1[k] = sv[k];
+    for (int k = 0; k < X.k0; k++) sv1[k] = svm[k];
+    for (int i = 0; i < 6; i++) sv1[X.i_eps + i] = sv[X.i_eps + i] + d[i];
+    double lc = sv[X.i_lc];
+    if (charlen >= 0.) {
+        lc = X.ccur ? charlen : (lc > 0 ? lc : charlen);
+        sv1[X.i_lc] = lc;
+    }
+    bool hasT = X.ti >= 0;
+    double T = hasT ? svm[X.ti] : 0.;
+    bool live = !fo;
+    bool fnew;
+    double scale;
+    ductile_eval(X, tab, sg, dpla, lc, dt, hasT, T, live, sv + cv, sv1 + cv, fnew, scale);
+    sv1[ic] = fnew ? 1. : sv[ic];
+    bool failed = sv1[ic] > 0.5;
+    for (int i = 0; i < 6; i++) {
+        sv1[X.i_sig + i] = failed ? 0. : sg[i];
+        sig[i] = (failed ? 0. : sg[i]) * scale;
+    }
+    double D0 = sv[cv + X.i_D], D1 = sv1[cv + X.i_D];
+    double dwp = (1. - 0.5 * (D0 + D1)) * den;
+    double dwd = 0.5 * (elastic_energy(M, so) + elastic_energy(M, sg)) * (D1 - D0);
+    if (X.hsplit) sv1[X.ti] = sv[X.ti] + X.heat * dwp;
+    sv1[cv + X.i_W] = sv[cv + X.i_W] + dwd;
+    dwd = fo ? 0. : dwd;
+    dmd = dwd;
+    double out = dwp + dwd;
+    dener = fo ? 0. : out;
+}
+
+// update of one point by the material of the block (solid_update or fail_update); dmd = 0
+// for materials without a damage dissipation
+FEX_HD inline void mat_update(const SolidMat& M, const double* tab, const double* d, const double* so,
+                              const double* sv, double dt, double alpha, double charlen, double* sig,
+                              double* sv1, double& dener, double& dmd) {
+    if (M.x.fm) {
+        fail_update(M, tab, d, sv, dt, alpha, charlen, sig, sv1, dener, dmd);
+        return;
+    }
+    dmd = 0.;
+    solid_update(M, tab, d, so, sv, dt, alpha, sig, sv1, dener);
+}
+
+// deletion flag of one point (delete_flag; FailureMaterial with npts = 1: the flag of the
+// point, with npts = points of the element the blocks take the any over the element)
+FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
+    if (M.x.fm) return solid_delete(M, sv1) || sv1[M.x.i_crit] > 0.5;
+    return solid_delete(M, sv1);
 }
 
 // =======================================================================================
@@ -571,11 +877,12 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
         sold[0] = Sr[0]; sold[1] = Sr[4]; sold[2] = Sr[8]; sold[3] = Sr[1]; sold[4] = Sr[5]; sold[5] = Sr[2];
         voigt_sym(H, deps);
     }
-    double snew[6], sv1[MAXSVS], dener;
+    double snew[6], sv1[MAXSVS], dener, dmd;
     double* sv = S.sv + P.nsv * e;
     double svz[MAXSVS] = {0., 0., 0., 0.};
-    solid_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, snew, sv1, dener);
-    bool failed = solid_delete(M, sv1);
+    double clen = (M.x.fm && M.x.csrc == 1) ? pow(V1s, 1. / 3.) : -1.;
+    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd);
+    bool failed = mat_delete(M, sv1);
     if (!act) {
         for (int i = 0; i < 6; i++) snew[i] = sold[i];
     } else {
@@ -586,6 +893,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     for (int i = 0; i < 6; i++) acc += (sold[i] + snew[i]) * deps[i];
     double dW = Vm * 0.5 * acc * actf;
     S.edis[e] = S.edis[e] + Vm * dener;
+    if (M.x.fm) S.edmd[e] = S.edmd[e] + Vm * dmd * actf;
     double Sg[9], Ts[9];
     tensor_of(snew, Ts);
     if (P.su == 0) {
@@ -1190,13 +1498,23 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     double snew[MAXNT][6], sold[MAXNT][6], deps[MAXNT][6], dW = 0., ded = 0.;
     double gsum = 0., wsum = 0.;
     bool anyf = false, allf = true, anyp = false;
+    double clen = -1.;
+    if (M.x.fm && M.x.csrc == 1) clen = pow(V1s, 1. / 3.);
+    else if (M.x.fm && M.x.csrc == 2) clen = tsh_char_length(P, x1, g1.b, V1s);
+    else if (M.x.fm && M.x.csrc == 3) {
+        const double* J = g1.J;
+        double c0[3] = {J[0], J[3], J[6]}, c1[3] = {J[1], J[4], J[7]};
+        double cr[3] = {c0[1] * c1[2] - c0[2] * c1[1], c0[2] * c1[0] - c0[0] * c1[2], c0[0] * c1[1] - c0[1] * c1[0]};
+        clen = sqrt(4. * sqrt(cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]));
+    }
+    bool flk[MAXNT];
     for (int k = 0; k < N; k++) {
         for (int i = 0; i < 6; i++) deps[k][i] = dc[i] + P.zeta[k] * dh[i];
         double* sl = S.sig_loc + 6 * (N * e + k);
         for (int i = 0; i < 6; i++) sold[k][i] = sl[i];
         double* sv = S.sv + ns * (N * e + k);
-        double svz[MAXSVS] = {0., 0., 0., 0.}, sv1[MAXSVS], dener;
-        solid_update(M, S.tab, deps[k], sold[k], ns ? sv : svz, dt, alpha, snew[k], sv1, dener);
+        double svz[MAXSVS] = {0., 0., 0., 0.}, sv1[MAXSVS], dener, dmd;
+        mat_update(M, S.tab, deps[k], sold[k], ns ? sv : svz, dt, alpha, clen, snew[k], sv1, dener, dmd);
         if (!act) {
             for (int i = 0; i < 6; i++) snew[k][i] = sold[k][i];
         } else {
@@ -1208,10 +1526,7 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
             gsum += Gk * P.w[k];
             wsum += P.w[k];
         }
-        bool fl = ns ? solid_delete(M, sv) : false;
-        S.failed[N * e + k] = fl;
-        anyf = anyf || fl;
-        allf = allf && fl;
+        flk[k] = ns ? mat_delete(M, sv) : false;
         double Vkm = gm.Vk[k] * actf;
         double acc = 0.;
         for (int i = 0; i < 6; i++) acc += (sold[k][i] + snew[k][i]) * deps[k][i];
@@ -1227,6 +1542,15 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
         }
     }
     S.edis[e] = S.edis[e] + ded;
+    // deletion flags (FailureMaterial with npts = N: the same decision at all the points)
+    bool fany = false;
+    for (int k = 0; k < N; k++) fany = fany || flk[k];
+    for (int k = 0; k < N; k++) {
+        bool fl = (M.x.fm && M.x.npts > 1) ? fany : flk[k];
+        S.failed[N * e + k] = fl;
+        anyf = anyf || fl;
+        allf = allf && fl;
+    }
     // bulk viscosity
     double rho = M.rho * S.V0[e] / V1s;
     double ev = (H[0] + H[4] + H[8]) / dt;
@@ -1350,6 +1674,7 @@ struct TetArrays {
     bool *active, *failed;
     const double *V0, *J0i, *mfrac, *tab;
     double *fe, *dte;
+    double* edmd;       // (ne,) damage dissipation (FailureMaterial with ductile damage)
 };
 
 // Tet4._geom: gradient vectors b (4, 3) (V grad N) and volume of the positions x (4, 3)
@@ -1439,18 +1764,20 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
         sold[0] = Sr[0]; sold[1] = Sr[4]; sold[2] = Sr[8]; sold[3] = Sr[1]; sold[4] = Sr[5]; sold[5] = Sr[2];
         voigt_sym(H, deps);
     }
-    double snew[6], sv1[MAXSVS], dener;
+    double snew[6], sv1[MAXSVS], dener, dmd;
     double* sv = S.sv + P.nsv * e;
     double svz[MAXSVS] = {0., 0., 0., 0.};
-    solid_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, snew, sv1, dener);
+    double clen = (M.x.fm && M.x.csrc == 1) ? pow(S.V0[e], 1. / 3.) : -1.;
+    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd);
     if (!act) {
         for (int i = 0; i < 6; i++) snew[i] = sold[i];
     } else {
         for (int k = 0; k < P.nsv; k++) sv[k] = sv1[k];
     }
-    bool fl = P.nsv ? solid_delete(M, sv) : false;
+    bool fl = P.nsv ? mat_delete(M, sv) : false;
     S.failed[e] = fl;
     S.edis[e] = S.edis[e] + Wm * dener * actf;
+    if (M.x.fm) S.edmd[e] = S.edmd[e] + Wm * dmd * actf;
     double Sg[9], Ts[9];
     tensor_of(snew, Ts);
     if (P.su == 0) {
@@ -1514,3 +1841,5 @@ FEX_HD inline void tet_dt(const TetParams& P, const TetArrays& S, int e) {
 }
 
 }  // namespace fexv
+
+#include "fex_solid_pt.h"
