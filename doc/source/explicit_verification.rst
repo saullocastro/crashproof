@@ -617,10 +617,15 @@ Constraints, walls, loads and contact
         SECTION``) and Abaqus/Explicit ``*IMPORT`` of that state (``verif/crash/pretension``,
         ``results/summary.txt``)
       - preload 10000 N in all cases; adjustment 0.0113 / 0.0070 mm (penalty contact
-        compliance). Slip load 2020 / 3937 N (open: about mu P, one interface, where Abaqus has
-        about 2 mu P). Hand-over of the Standard state, locked: the bolt drops to 6180 N
-        (Abaqus/Explicit ``*IMPORT``: 3900 N), the contact pressure is not in the state; with
-        a 1 ms force-controlled settle 9962 N, at rest at the start of the pull (KE 3e-8 mJ)
+        compliance). Slip load 3929 / 3937 N (2 mu P: plate-plate and washer path, each mu P),
+        force-displacement RMS difference 0.05 of the slip load (before the stick/slip friction
+        of contact pairs: 2020 N, the viscous friction could not hold the washer path).
+        Hand-over of the Standard state, locked: the bolt drops to 6216 N (Abaqus/Explicit
+        ``*IMPORT``: 3900 N), the contact penetration is not in the state, slip 2454 N =
+        0.39 x bolt force (Abaqus ``*IMPORT`` 1536 N, also 0.39); with a 1 ms force-controlled
+        settle 9979 N during slip, slip 3935 N. crashproof state written and restarted: KE
+        3e-6 mJ at t = 0 (1e-7 of IE), bolt drift 5e-6 (before the contacts entered the
+        initial accelerations: 0.9 mJ, 9200-11280 N)
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in

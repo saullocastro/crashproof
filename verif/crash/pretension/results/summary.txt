@@ -1,9 +1,10 @@
-crashproof explicit preload: energy balance (KE+IE-WK)/max IE at the end -2.41e+01; KE at start of pull 1.772e-08 mJ
-crashproof hand-over of Standard state: energy balance (KE+IE-WK)/max IE at the end -3.14e+01; KE at start of pull 8.887e-01 mJ
-crashproof hand-over + 1 ms settle: energy balance (KE+IE-WK)/max IE at the end -2.37e+01; KE at start of pull 3.413e-08 mJ
+crashproof explicit preload: energy balance (KE+IE-WK)/max IE at the end -1.53e+01; KE at start of pull 1.916e-08 mJ
+crashproof hand-over of Standard state: energy balance (KE+IE-WK)/max IE at the end -2.47e+01; KE at start of pull 5.109e-01 mJ
+crashproof hand-over + 1 ms settle: energy balance (KE+IE-WK)/max IE at the end -1.51e+01; KE at start of pull 3.686e-08 mJ
 case                                      preload N   delta mm     slip N  bolt@slip N   rms/slip   max/slip
 Abaqus/Standard                             10000.0  7.036e-03     3936.8       9912.8     0.0000     0.0000
 Abaqus/Explicit *IMPORT                      9999.7        nan     1536.2       3902.3     0.5873     0.6151
-crashproof explicit preload                 10000.0  1.130e-02     2020.3       9954.6     0.3830     0.7964
-crashproof hand-over of Standard state       9999.7  7.036e-03     1577.7       6180.9     0.5047     0.8138
-crashproof hand-over + 1 ms settle          10000.0  1.133e-02     2010.0       9962.1     0.3849     0.8012
+crashproof explicit preload                 10000.0  1.130e-02     3928.6       9960.6     0.0509     0.2175
+crashproof hand-over of Standard state       9999.7  7.036e-03     2453.9       6216.3     0.3619     0.3843
+crashproof hand-over + 1 ms settle          10000.0  1.133e-02     3935.1       9979.1     0.0510     0.2143
+crashproof state -> file -> restart (rest.csv): KE at t = 0 3.1e-6 mJ, largest 2.8e-5 mJ over 1 ms (IE 28.8 mJ), bolt 10000.00 -> 9999.95 N (before the contact forces at t = 0: KE 0.89 mJ, bolt 9200-11280 N)
