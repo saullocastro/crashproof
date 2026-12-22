@@ -171,8 +171,8 @@ Shell elements
         (``tests/test_determinism.py``, ``repro_probe.py``)
       - bitwise equal histories (without the option the nodal masses differ
         at set-up); CPU unchanged; no cost per increment on the tube
-    * - reproducible sums in the cohesive contact (``'filtered'``, ``'normals'``),
-        two bonded plates pulled apart to release; cost per increment with
+    * - reproducible sums in the cohesive contact (``'filtered'``, ``'normals'``)
+      - two bonded plates pulled apart to release; cost per increment with
         torch blocks (``det_cost.py``, A100 MIG)
       - CPU on = off bitwise, two CUDA runs bitwise equal, CUDA = CPU to 1e-9;
         +12 %/+5 % (Type7 plates 3,200/9,800 shells), +28 %/+36 % (cohesive
@@ -442,7 +442,8 @@ Constraints, walls, loads and contact
         1315, d_mc = 1, flattened to 0.003 mm2: drilling energy -60 mJ with ``'current'``);
         strips unchanged to 1e-6, laminate force to fibre-failure onset unchanged (2047 N at
         0.100 mm, Abaqus 2042), peak 2158 -> 2176 N (Abaqus 2256), ALLDMD +0.09 %
-    * - hourglass energy of stacked shells (``verif/crash/hourglass``): split of ALLHG per
+    * - hourglass energy of stacked shells (``verif/crash/hourglass``)
+      - split of ALLHG per
         ply, mode and damage state in the impact demonstrator, h = 1.6, 2, 2.667 mm to
         2.6 ms; points per ply, hourglass coefficients, ShellQEPH; warning for sections
         without bending stiffness; deleted element keeps its ALLHG
