@@ -281,7 +281,7 @@ Solid, cohesive and line elements
         and length option; Cohesive8 in modes I, II and mixed (QUADS, BK,
         power) to full damage with unloading, then deletion; 3000 increments
         (``verif/crash/fused/check_solid.py``, about 70 cases)
-      - 1e-14 CPU, 2e-14 CUDA (torch blocks); deletion increment identical
+      - 3e-14 CPU and CUDA (torch blocks); deletion increment identical
     * -
       - multi-element models per element type (cantilevers of Hex8R, TShell8
         and Tet4, elastic and plastic; DCB of hexahedra and Cohesive8;
