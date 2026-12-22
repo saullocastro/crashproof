@@ -22,7 +22,8 @@ energies (one synchronisation, as any history output).
 
 Default history (one dataset each): ``time``, ``increment``, ``dt``, ``wall_s``, ``ALLKE``,
 ``ALLIE``, ``ALLHG``, ``ALLWK``, ``ALLCT``, ``ALLDMD``, ``ALLPD``, ``ALLCD``, ``energy_error`` (streaming value, see the Notes),
-``eroded_elements``, the probes of blocks that define ``agent_probes(index, Probe)`` (e.g.
+``eroded_elements``, the probes of blocks (and of the hooks in ``model.walls`` and ``model.rigid``,
+e.g. :class:`~crashproof.explicit.pretension.PretensionSection`) that define ``agent_probes(index, Probe)`` (e.g.
 :class:`~crashproof.explicit.fastener.Fasteners`: force, damage and failure of each connector)
 and the user probes (:func:`node_probe`, :class:`Probe`).
 
@@ -318,6 +319,11 @@ class AgentOutput:
         self.probes = list(probes)
         # blocks with their own output (e.g. fasteners: force, damage, failed per connector)
         for ib, b in enumerate(m.blocks):
+            if hasattr(b, 'agent_probes'):
+                names = {p.name for p in self.probes}
+                self.probes += [p for p in b.agent_probes(ib, Probe) if p.name not in names]
+        # hooks with their own output (e.g. pretension sections in model.walls)
+        for ib, b in enumerate(list(m.walls) + list(m.rigid)):
             if hasattr(b, 'agent_probes'):
                 names = {p.name for p in self.probes}
                 self.probes += [p for p in b.agent_probes(ib, Probe) if p.name not in names]

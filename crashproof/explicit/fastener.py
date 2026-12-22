@@ -777,6 +777,10 @@ class Fasteners:
         dvec = xF[cb] - xF[ca]
         u = torch.einsum('eij,ej->ei', E, dvec) - self.d0l
         phi = torch.einsum('eij,ej->ei', self.E0, _logm(Ra.transpose(1, 2) @ R[cb]))
+        pd = getattr(self, 'pre_delta', None)
+        if pd is not None:
+            # bolt pretension (crashproof.explicit.pretension.FastenerCut): f3 = kn (u3 + delta)
+            u = torch.cat([u[:, :2], (u[:, 2] + pd)[:, None]], 1)
         k = torch.tensor([L.ks, L.ks, L.kn], dtype=self.dtype, device=self.dev)
         kr = torch.tensor([L.kr, L.kr, L.kt], dtype=self.dtype, device=self.dev)
         fe = u * k
@@ -819,6 +823,12 @@ class Fasteners:
         cnn = torch.stack([self.cn[ca], self.cn[cb]], 1)                   # (ne, 2, k)
         du = (s.v * dt)[cnn] if dt > 1e-200 else torch.zeros_like(Fn)
         self.eint = self.eint - 0.5 * ((Fn + self._Fn_old) * du).sum((1, 2, 3))
+        if pd is not None:
+            # work of the pretension adjustment, int f3 d(delta)
+            pdo = getattr(self, '_pd_old', None)
+            if pdo is not None:
+                self.eint = self.eint + 0.5 * (f[:, 2] + self._f3_old) * (pd - pdo)
+            self._pd_old, self._f3_old = pd.clone(), f[:, 2].clone()
         self._Fn_old = Fn
         index_add(s.fint, cnn.reshape(-1), -Fn.reshape(-1, 3))
         self._t = s.t + dt

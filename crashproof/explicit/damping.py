@@ -34,6 +34,11 @@ INF = math.inf
 def add_damping(model, *items):
     r"""Put damping or relaxation objects in front of the rigid walls of a model
 
+    They go after the hooks with ``hook_first`` (pretension sections,
+    :mod:`crashproof.explicit.pretension`, and the hand-over hook,
+    :mod:`crashproof.explicit.handover`), which move forces between nodes and must act on the
+    undamped accelerations.
+
     Parameters
     ----------
     model : CrashModel
@@ -45,7 +50,11 @@ def add_damping(model, *items):
     list
         ``items``.
     """
-    model.walls[:0] = list(items)
+    # after the hooks that must see the undamped forces first (pretension sections, hand-over)
+    k = 0
+    while k < len(model.walls) and getattr(model.walls[k], 'hook_first', False):
+        k += 1
+    model.walls[k:k] = list(items)
     return list(items)
 
 

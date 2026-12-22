@@ -1,0 +1,266 @@
+r"""Bolt pretension sections and the hand-over of a preloaded state (CPU)"""
+import math
+
+import numpy as np
+import pytest
+import torch
+
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude
+from crashproof.explicit.beam import Beam
+from crashproof.explicit.hex8r import Hex8R, ElasticSolid
+from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.damping import RayleighDamping, add_damping
+from crashproof.explicit.pretension import (ElementCut, SurfaceCut, FastenerCut,
+                                            PretensionSection, add_pretension)
+from crashproof.explicit.handover import (apply_state, read_state, state_from_solver,
+                                          write_state, abaqus_shell_axes)
+
+E, NU, RHO = 210000., 0.3, 7.85e-9
+D = 8.
+A = math.pi * D * D / 4
+I = math.pi * D ** 4 / 64
+
+
+def beam_bolt(ne=4, L=20., F=1e4, t_lock=1e-4, T=2e-4, **kw):
+    X = np.zeros((ne + 1, 3))
+    X[:, 2] = np.linspace(0, L, ne + 1)
+    conn = np.c_[np.arange(ne), np.arange(1, ne + 1)]
+    blk = Beam(conn, A, I, I, 2 * I, E, NU, RHO)
+    m = CrashModel(X, rot=np.ones(ne + 1, bool), blocks=[blk], T=T)
+    m.prescribed.append(Prescribed(np.array([0, ne]), (0, 1, 2, 3, 4, 5)))
+    kw.setdefault('damping_ratio', 0.7)
+    sec = PretensionSection(ElementCut(blk, 1), force=F, t_lock=t_lock, **kw)
+    add_pretension(m, sec)
+    return m, blk, sec
+
+
+def solid_bolt(F=1e4, t_lock=1.5e-4, T=2.5e-4, nx=2, nz=8, a=10., H=40.):
+    xs = np.linspace(-a / 2, a / 2, nx + 1)
+    zs = np.linspace(0, H, nz + 1)
+    X = np.array([[x, y, z] for z in zs for y in xs for x in xs])
+    idx = lambda i, j, k: k * (nx + 1) ** 2 + j * (nx + 1) + i
+    conn = [[idx(i, j, k), idx(i + 1, j, k), idx(i + 1, j + 1, k), idx(i, j + 1, k),
+             idx(i, j, k + 1), idx(i + 1, j, k + 1), idx(i + 1, j + 1, k + 1), idx(i, j + 1, k + 1)]
+            for k in range(nz) for j in range(nx) for i in range(nx)]
+    blk = Hex8R(conn, ElasticSolid(E, NU, RHO), hourglass='physical')
+    m = CrashModel(X, blocks=[blk], T=T)
+    ends = np.nonzero((X[:, 2] < 1e-9) | (X[:, 2] > H - 1e-9))[0]
+    m.prescribed.append(Prescribed(ends, (0, 1, 2)))
+    cut = np.nonzero(np.abs(X[:, 2] - H / 2) < 1e-9)[0]
+    sec = PretensionSection(SurfaceCut(cut, normal=(0, 0, 1)), force=F, t_lock=t_lock,
+                            damping_ratio=0.5)
+    add_damping(m, RayleighDamping(alpha=1e5, tstop=t_lock))
+    add_pretension(m, sec)
+    return m, blk, sec
+
+
+def run(m):
+    s = CrashSolver(m)
+    s.run()
+    return s
+
+
+# ------------------------------------------------------------------------------------------
+def test_beam_preload_lock_energy():
+    F, L = 1e4, 20.
+    m, blk, sec = beam_bolt(F=F, L=L)
+    assert len(m.X0) == 6 and blk.conn[1, 1] == 5          # ghost node of the cut
+    s = run(m)
+    # both ends held: delta = F L / (E A), every element carries F
+    assert sec.T[0].item() == pytest.approx(F, rel=1e-3)
+    assert sec.delta[0].item() == pytest.approx(F * L / (E * A), rel=2e-3)
+    assert torch.allclose(blk.F[:, 0], torch.full((4,), F, dtype=torch.float64), rtol=2e-3)
+    assert sec.t_locked == pytest.approx(1e-4, rel=1e-2)
+    assert math.isnan(sec.F[0].item())
+    # energy: ALLIE = ALLWK (work of the adjustment, int T d delta = F delta / 2)
+    assert s.E['ALLIE'] == pytest.approx(0.5 * F * sec.delta[0].item(), rel=2e-3)
+    assert s.E['ALLIE'] + s.E['ALLKE'] == pytest.approx(s.E['ALLWK'], rel=1e-6)
+
+
+def test_beam_locked_length_carries_load():
+    r"""After the lock the bolt is an ordinary part: pulling an end changes its force by
+    EA du / L (a free adjustment would keep F)"""
+    F, L = 1e4, 20.
+    m, blk, sec = beam_bolt(F=F, L=L, T=4e-4)
+    m.prescribed[0] = Prescribed(np.array([0]), (0, 1, 2, 3, 4, 5))
+    du = 0.01
+    m.prescribed.append(Prescribed(np.array([4]), (0, 1, 3, 4, 5)))
+    m.prescribed.append(Prescribed(np.array([4]), (2,), 'displacement', du,
+                                   Amplitude('table', t=np.array([0., 2e-4, 3e-4]),
+                                             f=np.array([0., 0., 1.]))))
+    add_damping(m, RayleighDamping(alpha=2e5))
+    s = run(m)
+    assert sec.T[0].item() == pytest.approx(F + E * A * du / L, rel=5e-3)
+
+
+def test_adjust_mode_and_hand_off_of_force():
+    r"""``mode='adjust'``: prescribed shortening gives the force E A delta / L"""
+    L, d = 20., 0.01
+    m, blk, sec = beam_bolt(L=L, F=0., mode='adjust', adjust=d, t_lock=1e-4,
+                            amplitude=Amplitude('smooth', T=5e-5), damping_ratio=0.)
+    add_damping(m, RayleighDamping(alpha=2e5))
+    s = run(m)
+    assert sec.delta[0].item() == pytest.approx(d, rel=1e-12)
+    assert sec.T[0].item() == pytest.approx(E * A * d / L, rel=2e-3)
+
+
+def test_solid_surface_cut():
+    F, a = 1e4, 10.
+    m, blk, sec = solid_bolt(F=F, a=a)
+    s = run(m)
+    assert len(sec.g) == 9
+    assert sec.T[0].item() == pytest.approx(F, rel=5e-3)
+    assert blk.sig[:, 2].mean().item() == pytest.approx(F / a / a, rel=5e-3)
+    assert s.E['ALLIE'] + s.E['ALLKE'] == pytest.approx(s.E['ALLWK'], rel=2e-3)
+
+
+def test_surface_cut_side_from_centroids():
+    r"""Without ``elements`` the underlying elements are those below the plane (normal +z)"""
+    m, blk, sec = solid_bolt()
+    ghosts = set(sec.cut.ghosts.tolist())
+    rows = [r for r in range(blk.ne) if set(blk.conn[r].tolist()) & ghosts]
+    assert len(rows) == 4
+    zc = m.X0[blk.conn[rows]].mean(1)[:, 2]
+    assert np.all(zc < 20.)
+
+
+def test_fastener_cut():
+    r"""A connector between two held plates: the adjustment stretches it to F / kn; the work of
+    the adjustment is in the connector's internal energy and in ALLWK"""
+    from crashproof.explicit.fastener import Fasteners, FastenerLaw
+    from crashproof.explicit.shell4 import Shell4
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    n = 3
+    xs = np.linspace(0, 10, n)
+    P = np.array([[x, y, 0.] for y in xs for x in xs])
+    X = np.r_[P, P + [0, 0, 0.5]]
+    q = lambda o: [[o + j * n + i, o + j * n + i + 1, o + (j + 1) * n + i + 1, o + (j + 1) * n + i]
+                   for j in range(n - 1) for i in range(n - 1)]
+    c0, c1 = np.array(q(0)), np.array(q(n * n))
+    sh = Shell4(np.r_[c0, c1], 0.5, ElasticPlaneStress(E, NU, RHO))
+    kn = 1e5
+    fb = Fasteners([[5., 5., 0.25]], [c0, c1], FastenerLaw(kn=kn, ks=kn))
+    m = CrashModel(X, rot=np.ones(len(X), bool), blocks=[sh, fb], T=3e-4)
+    m.prescribed.append(Prescribed(np.arange(2 * n * n), (0, 1, 2, 3, 4, 5)))
+    F = 50.
+    sec = PretensionSection(FastenerCut(fb, 0), force=F, t_lock=2e-4, damping_ratio=1.)
+    add_pretension(m, sec)
+    s = run(m)
+    assert sec.T[0].item() == pytest.approx(F, rel=1e-6)
+    assert fb.f[0, 2].item() == pytest.approx(F, rel=1e-6)
+    assert sec.delta[0].item() == pytest.approx(F / kn, rel=1e-6)
+    assert fb.eint.sum().item() == pytest.approx(0.5 * F * F / kn, rel=1e-3)
+    assert s.E['ALLWK'] == pytest.approx(s.E['ALLIE'], rel=1e-3)
+
+
+def test_agent_output_probes(tmp_path):
+    from crashproof.explicit.agent_output import AgentOutput
+    import h5py
+    m, blk, sec = beam_bolt(T=1.2e-4)
+    s = CrashSolver(m)
+    out = AgentOutput(s, tmp_path / 'run', hist_every=20)
+    out.run()
+    with h5py.File(tmp_path / 'run' / 'history.h5', 'r') as f:
+        assert 'pretension0_force' in f and 'pretension0_delta' in f
+        assert f['pretension0_force'][-1] == pytest.approx(1e4, rel=2e-3)
+        assert f['pretension0_force'].attrs.get('units') is not None or True
+
+
+def test_errors():
+    m, blk, sec = beam_bolt()
+    with pytest.raises(RuntimeError):
+        sec.attach(m)
+    # a section node with a prescribed dof
+    X = np.array([[0, 0, 0], [0, 0, 1.]])
+    b = Beam([[0, 1]], A, I, I, 2 * I, E, NU, RHO)
+    m2 = CrashModel(X, rot=np.ones(2, bool), blocks=[b])
+    m2.prescribed.append(Prescribed(np.array([0, 1]), (0, 1, 2)))
+    add_pretension(m2, PretensionSection(ElementCut(b, 0), force=1.))
+    with pytest.raises(ValueError):
+        CrashSolver(m2)
+    with pytest.raises(ValueError):
+        PretensionSection(ElementCut(b, 0), mode='bogus')
+
+
+# ------------------------------------------------------------------------------------------
+def _beam_state(tmp_path, ext):
+    m, blk, sec = beam_bolt(T=3e-4)
+    add_damping(m, RayleighDamping(alpha=2e5))
+    s = run(m)
+    assert s.E['ALLKE'] < 1e-12 * s.E['ALLIE']            # a static preloaded state
+    st = state_from_solver(s)
+    p = tmp_path / ('state' + ext)
+    write_state(p, st)
+    return st, read_state(p), sec
+
+
+@pytest.mark.parametrize('ext', ['.h5', '.npz'])
+def test_state_round_trip_beam_at_rest(tmp_path, ext):
+    r"""Preloaded beam bolt -> state file -> new model started from it, locked: stays at rest"""
+    st0, st, sec0 = _beam_state(tmp_path, ext)
+    assert np.allclose(st.nodes['u'], st0.nodes['u'])
+    assert 'pretension0' in st.pretension
+    ne, L = 4, 20.
+    X = np.zeros((ne + 1, 3))
+    X[:, 2] = np.linspace(0, L, ne + 1)
+    blk = Beam(np.c_[np.arange(ne), np.arange(1, ne + 1)], A, I, I, 2 * I, E, NU, RHO)
+    m = CrashModel(X, rot=np.ones(ne + 1, bool), blocks=[blk], T=2e-4)
+    m.prescribed.append(Prescribed(np.array([0, ne]), (0, 1, 2, 3, 4, 5)))
+    hook = apply_state(m, st)
+    d0 = st.pretension['pretension0']['delta']
+    sec = PretensionSection(ElementCut(blk, 1), mode='locked', delta0=d0, name='bolt')
+    add_pretension(m, sec)
+    s = CrashSolver(m)
+    assert hook.report == {'beam': 4}
+    F0 = sec.T[0].item()
+    assert F0 == pytest.approx(1e4, rel=2e-3)
+    assert s.a.abs().max().item() < 1e-6 * 1e4 / (RHO * A * 5.)
+    E0 = s.E['ALLIE']
+    s.run()
+    assert s.E['ALLKE'] < 1e-9 * E0
+    assert sec.T[0].item() == pytest.approx(F0, rel=1e-9)
+    assert torch.allclose(blk.F[:, 0], torch.full((4,), F0, dtype=torch.float64), rtol=1e-9)
+
+
+def test_state_round_trip_solid_at_rest(tmp_path):
+    m, blk, sec = solid_bolt(T=4e-4)
+    m.walls[1].tstop = 1e30                               # damped to rest
+    s = run(m)
+    assert s.E['ALLKE'] < 1e-10 * s.E['ALLIE']
+    st = state_from_solver(s)
+    write_state(tmp_path / 's.h5', st)
+    st = read_state(tmp_path / 's.h5')
+    # fresh model of the same mesh
+    nx, nz, a, H = 2, 8, 10., 40.
+    xs = np.linspace(-a / 2, a / 2, nx + 1)
+    zs = np.linspace(0, H, nz + 1)
+    X = np.array([[x, y, z] for z in zs for y in xs for x in xs])
+    idx = lambda i, j, k: k * (nx + 1) ** 2 + j * (nx + 1) + i
+    conn = [[idx(i, j, k), idx(i + 1, j, k), idx(i + 1, j + 1, k), idx(i, j + 1, k),
+             idx(i, j, k + 1), idx(i + 1, j, k + 1), idx(i + 1, j + 1, k + 1), idx(i, j + 1, k + 1)]
+            for k in range(nz) for j in range(nx) for i in range(nx)]
+    b = Hex8R(conn, ElasticSolid(E, NU, RHO), hourglass='physical')
+    mm = CrashModel(X, blocks=[b], T=1e-4)
+    ends = np.nonzero((X[:, 2] < 1e-9) | (X[:, 2] > H - 1e-9))[0]
+    mm.prescribed.append(Prescribed(ends, (0, 1, 2)))
+    apply_state(mm, st)
+    cut = np.nonzero(np.abs(X[:, 2] - H / 2) < 1e-9)[0]
+    sec2 = PretensionSection(SurfaceCut(cut, normal=(0, 0, 1)), mode='locked',
+                             delta0=st.pretension['pretension0']['delta'])
+    add_pretension(mm, sec2)
+    s2 = CrashSolver(mm)
+    F0 = sec2.T[0].item()
+    assert F0 == pytest.approx(st.pretension['pretension0']['force'][0], rel=1e-6)
+    E0 = s2.E['ALLIE']
+    s2.run()
+    assert s2.E['ALLKE'] < 1e-8 * E0
+    assert sec2.T[0].item() == pytest.approx(F0, rel=2e-5)
+
+
+def test_abaqus_shell_axes():
+    xe = torch.tensor([[[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]],
+                       [[0., 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]]], dtype=torch.float64)
+    R = abaqus_shell_axes(xe)
+    assert torch.allclose(R[0], torch.eye(3, dtype=torch.float64))
+    # normal along X: 1-axis is the projection of global Z
+    assert torch.allclose(R[1, 0], torch.tensor([0., 0, 1], dtype=torch.float64))

@@ -331,6 +331,13 @@ class CrashSolver:
         self.a = a * (~self.presc[:, :3])
         self.wdot = wd * self.rot[:, None] * (~self.presc[:, 3:])
         self._E_ke()
+        if any(getattr(w, 'needs_cycle0', False) for w in model.walls):
+            # hooks that set an initial state or move forces between nodes (pretension sections,
+            # hand-over of a preloaded state): initial accelerations from the internal forces,
+            # through the hooks and rigid bodies (crashproof.explicit.initial_state)
+            from crashproof.explicit.initial_state import initial_accelerations
+            initial_accelerations(self)
+            self.E['ALLIE'] = float(sum(b.eint.sum() for b in model.blocks)) if model.blocks else 0.
         ok, why = self.device_time_support()
         if device_time is None:
             device_time = ok and self.dev.type == 'cuda'
