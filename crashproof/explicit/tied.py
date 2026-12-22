@@ -13,14 +13,68 @@ The class plugs into :class:`crashproof.explicit.solver.CrashSolver` as a kinema
 ``update_velocity``, ``update_acceleration``, ``reactions`` and ``kinetic_energy``. No change of
 the solver is needed.
 
-Not implemented: the penalty formulations (``Spotflag`` 25-28), the rupture formulations
-(``Spotflag`` 20-22), the formulation with moments as force couples (``Spotflag`` 1) and the
-cubic-curvature one (30), node deletion (``Idel2``), the hierarchy level and thermal options.
+With ``rupture`` (:class:`TieRupture`) a secondary node is released when the force its tie
+carries meets a normal/shear interaction criterion (brittle spot-weld rupture of a kinematic
+tie). Not implemented: the penalty formulations (``Spotflag`` 25-28) and the rupture formulations
+with softening (``Spotflag`` 20-22; a kinematic tie has no separation to soften on: use
+:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` or
+:class:`~crashproof.explicit.fastener.Fasteners` for softening), the formulation with moments as
+force couples (``Spotflag`` 1) and the cubic-curvature one (30), node deletion (``Idel2``), the
+hierarchy level and thermal options.
 """
+from dataclasses import dataclass
+import math
+
 import numpy as np
 import torch
 
 from .determinism import index_add
+
+
+
+@dataclass
+class TieRupture:
+    r"""Force-based rupture of the ties of :class:`TiedType2`
+
+    Parameters
+    ----------
+    fn_max, fs_max : float
+        Normal (tension) and shear force of a tie at rupture; ``inf`` leaves a term out.
+    a, b : float
+        Exponents of the normal and shear terms. Default 2.
+    filter : float
+        Weight `\alpha` of the exponential filter of the tie forces, `\bar F^{n+1} = \alpha
+        \bar F^n + (1 - \alpha) F^{n+1}` (0, the default: no filter). The constraint force of a
+        kinematic tie carries the inertia of the secondary node and oscillates with the waves
+        of the structure; a filter avoids a rupture by a single peak.
+
+    Notes
+    -----
+    With the force `f_s` that the tie carries (the net force of the secondary node, transferred
+    to the main segment), the unit normal `n` of its main segment oriented towards the side of
+    the secondary node (from the initial offset; both sides count when the node lies on the
+    segment), `F_n = f_s \cdot n` and `F_s = |f_s - F_n n|`, the tie breaks the first time
+
+    .. math::
+        \left(\frac{\langle \bar F_n \rangle}{F_{n,max}}\right)^{a}
+        + \left(\frac{\bar F_s}{F_{s,max}}\right)^{b} \ge 1
+
+    (the force criterion of spot welds, Wung 2001). The node is then released: it gets back its
+    mass and inertia from the main nodes, keeps its velocity and moves freely from the next
+    increment on. The release is brittle (no softening; see the module notes).
+
+    References
+    ----------
+    Wung, P. (2001). A force-based failure criterion for spot weld design. Experimental
+    Mechanics 41, 107-113. Radioss Theory Manual, "Tied Interface (TYPE2)" (rupture of spot
+    welds, there with stress criteria and softening in penalty formulations).
+    """
+    fn_max: float = math.inf
+    fs_max: float = math.inf
+    a: float = 2.
+    b: float = 2.
+    filter: float = 0.
+
 
 #: parametric coordinates (s, t) of the corners of a quadrilateral segment
 _CORNERS = np.array([[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]])
@@ -196,11 +250,17 @@ class TiedType2:
         shape functions.
     name : str, optional
         Label used in messages.
+    rupture : TieRupture, optional
+        Force-based rupture of the ties (default ``None``: no rupture).
 
     Attributes
     ----------
     sec : (ns,) long tensor
         Secondary nodes kept in the interface.
+    tied : (ns,) bool tensor
+        ``False`` for secondary nodes released by ``rupture``.
+    crit, t_release : (ns,) tensors
+        Rupture criterion value (last increment) and time of release (``nan`` while tied).
     seg : (ns, 4) long tensor
         Nodes of the main segment of each secondary node.
     H, H2 : (ns, 4) tensors
@@ -252,7 +312,7 @@ class TiedType2:
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
-                 iproj=1, name='TYPE2'):
+                 iproj=1, name='TYPE2', rupture=None):
         if spotflag not in (0, 2, 4, 5):
             raise NotImplementedError('TYPE2 Spotflag %d not implemented (0, 2, 4, 5 only)'
                                       % spotflag)
@@ -263,6 +323,7 @@ class TiedType2:
         self.spotflag, self.ignore, self.iproj = int(spotflag), int(ignore), int(iproj) or 1
         self.dsearch, self.t_main, self.t_sec = float(dsearch), t_main, float(t_sec)
         self.name = name
+        self.rupture = rupture
 
     # -----------------------------------------------------------------------------------------
     def search_distance(self, X0):
@@ -331,6 +392,19 @@ class TiedType2:
         self.impulse = np.zeros(6)
         self._fn_ft = np.zeros(6)
         self._dt = 0.
+        ns = len(sec)
+        self.tied = torch.ones(ns, dtype=torch.bool, device=dev)
+        self.crit = torch.zeros(ns, dtype=dt_, device=dev)
+        self.t_release = torch.full((ns,), math.nan, dtype=dt_, device=dev)
+        self._ffilt = torch.zeros(ns, 3, dtype=dt_, device=dev)
+        if self.rupture is not None:
+            # side of the secondary node: initial offset along the segment normal
+            P = solver.X0[self.seg]
+            nrm = torch.linalg.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1])
+            nrm = nrm / torch.clamp(torch.linalg.norm(nrm, dim=1, keepdim=True), min=1e-300)
+            off = ((solver.X0[self.sec] - (self.H[:, :, None] * P).sum(1)) * nrm).sum(1)
+            diag = torch.linalg.norm(P[:, 2] - P[:, 0], dim=1)
+            self.side = torch.where(off.abs() > 1e-6 * diag, torch.sign(off), torch.zeros_like(off))
 
     # -----------------------------------------------------------------------------------------
     def _offset(self, solver):
@@ -345,6 +419,7 @@ class TiedType2:
         Ins = self.Is + (d * d).sum(1) * self.ms
         Ir = self.Ir_base[self.mn].clone()
         add = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
+        Ins = Ins * self.tied if hasattr(self, 'tied') else Ins
         index_add(add, self.seg.reshape(-1), (self.H2 * self.rmask * Ins[:, None]).reshape(-1))
         solver.Ir[self.mn] = Ir + add[self.mn]
 
@@ -370,8 +445,9 @@ class TiedType2:
                                  (1. - torch.cos(phi)) / torch.where(small, torch.ones_like(phi2), phi2))
                 txd = torch.linalg.cross(th, d)
                 v = v + (c1 * txd + c2 * torch.linalg.cross(th, txd)) / self._dt
-            solver.w[self.sec] = wbar * solver.rot[self.sec, None]
-        solver.v[self.sec] = v
+            w_new = wbar * solver.rot[self.sec, None]
+            solver.w[self.sec] = torch.where(self.tied[:, None], w_new, solver.w[self.sec])
+        solver.v[self.sec] = torch.where(self.tied[:, None], v, solver.v[self.sec])
 
     def update_acceleration(self, solver, a, wd):
         r"""Transfer the secondary forces, moments (and inertia) to the main nodes
@@ -381,8 +457,9 @@ class TiedType2:
         reset by :meth:`update_velocity`).
         """
         s = self.sec
-        fs = (solver.fext + solver.fcont - solver.fint)[s]
-        ms_ = (solver.mext + solver.mcont - solver.mint)[s]
+        tm = self.tied[:, None]
+        fs = (solver.fext + solver.fcont - solver.fint)[s] * tm
+        ms_ = (solver.mext + solver.mcont - solver.mint)[s] * tm
         self.fsec, self.msec = fs, ms_
         Fm = torch.zeros_like(self._Fm)
         index_add(Fm, self.seg.reshape(-1), (self.H[:, :, None] * fs[:, None, :]).reshape(-1, 3))
@@ -401,10 +478,10 @@ class TiedType2:
             Isafe = torch.where(Ir > 0, Ir, torch.ones_like(Ir))
             wd[mn] = (mnet + Mm[mn]) / Isafe[:, None] * solver.rot[mn, None]
             wdbar = self._interp(wd)
-            a[s] = self._interp(a) + torch.linalg.cross(wdbar, d)
-            wd[s] = wdbar * solver.rot[s, None]
+            a[s] = torch.where(tm, self._interp(a) + torch.linalg.cross(wdbar, d), a[s])
+            wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
         else:
-            a[s] = self._interp(a)
+            a[s] = torch.where(tm, self._interp(a), a[s])
         self._Fm, self._Mm = Fm, Mm
         # interface output: total force and the OpenRadioss /TH/INTER impulses (normal of the
         # segment from its diagonals, n+1 geometry)
@@ -413,8 +490,42 @@ class TiedType2:
         P = x[self.seg]
         nrm = torch.linalg.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1])
         nrm = nrm / torch.clamp(torch.linalg.norm(nrm, dim=1, keepdim=True), min=1e-300)
-        fn = (fs * nrm).sum(1, keepdim=True) * nrm
+        fnv = (fs * nrm).sum(1, keepdim=True)
+        fn = fnv * nrm
         self._fn_ft = torch.cat([fn.sum(0), (fs - fn).sum(0)]).cpu().numpy()
+        if self.rupture is not None:
+            self._check_rupture(solver, fs, nrm)
+
+    def _check_rupture(self, solver, fs, nrm):
+        r"""Criterion of :class:`TieRupture` on the (filtered) tie forces; release of the nodes
+        that meet it (mass and inertia back to the secondary node, from the next increment on)"""
+        rp = self.rupture
+        al = float(rp.filter)
+        self._ffilt = al * self._ffilt + (1. - al) * fs if al > 0 else fs
+        f = self._ffilt
+        fn = (f * nrm).sum(1)
+        ft = torch.linalg.norm(f - fn[:, None] * nrm, dim=1)
+        fn = torch.where(self.side != 0, fn * self.side, fn.abs())
+        c = torch.zeros_like(fn)
+        if math.isfinite(rp.fn_max):
+            c = c + (torch.clamp(fn, min=0.) / rp.fn_max) ** rp.a
+        if math.isfinite(rp.fs_max):
+            c = c + (ft / rp.fs_max) ** rp.b
+        self.crit = torch.where(self.tied, c, self.crit)
+        new = self.tied & (c >= 1.)
+        if not bool(new.any()):
+            return
+        i = torch.nonzero(new).reshape(-1)
+        index_add(solver.mass, self.seg[i].reshape(-1), -(self.H2[i] * self.ms[i, None]).reshape(-1))
+        solver.mass[self.sec[i]] = self.ms[i]
+        if self.rotc:
+            self.Ir_base[self.sec[i]] = self.Is[i]
+            solver.Ir[self.sec[i]] = self.Is[i]
+        solver.ke_mask[self.sec[i]] = True
+        self.tied = self.tied & ~new
+        self.t_release = torch.where(new, torch.full_like(self.t_release, solver.t + self._dt), self.t_release)
+        if self.rotc:
+            self._update_inertia(solver)
 
     def reactions(self, solver):
         r"""Remove the transferred forces from the reactions of prescribed main nodes
