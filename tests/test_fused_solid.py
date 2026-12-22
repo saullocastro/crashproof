@@ -215,7 +215,8 @@ def test_cohesive_time_step_and_device_time_support():
                                   'ts1_jc_N5_radioss', 'ts1_jc_N3_hgmin',
                                   'tblk_nodal_jc', 'tblk_nodal_jcero', 't10blk_jc', 't10blk_jc_corot', 'p6blk_jc',
                                   'p6blk_jc_point_corot', 'h1_jcth', 't1_jcth', 'h1_duc', 'h1_shear_energy',
-                                  'h1_jcd_multi', 'ts1_duc_N3_area', 't10blk_duc_npts4', 'p6blk_duc'])
+                                  'h1_jcd_multi', 'ts1_duc_N3_area', 't10blk_duc_npts4', 'p6blk_duc',
+                                  'h1_nh', 'h1_mr_corot', 't1_mr', 'p6blk_mr'])
 def test_cuda(name):
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
@@ -225,6 +226,8 @@ def test_cuda(name):
             # level of two torch runs (CUDA 400 increments: dcb_el 2e-10, plate 5e-11)
             _one_increment(name, 400, device='cuda')
             _check(name, 400, 'cuda', tol=1e-8)
+        elif name in ('h1_nh', 'h1_mr_corot', 't1_mr', 'p6blk_mr'):
+            _check(name, 400, 'cuda', tol=HTOL)     # see HTOL
         else:
             _check(name, 400, 'cuda')
     finally:
@@ -311,3 +314,38 @@ def test_ductile_reasons_and_edmd():
     while s.t < m.T * (1 - 1e-12):
         s.step()
     assert float(m.blocks[0].edmd[0]) > 0 and not bool(m.blocks[0].active[0])
+
+
+# The hyperelastic time step uses the moduli tracked over the last increment,
+# K = d(sigma_m) / d(eps_v), which is ill-conditioned for a nearly incompressible material (the
+# pressure K (J - 1) and its increment carry the round-off of J): two torch runs whose
+# coordinates differ by 1e-15 differ by 1e-12 .. 2e-11 over single-element runs and by up to 0.45
+# in the time step of the 3x3x3 Tet10M block. Single elements are compared over the whole run with
+# HTOL; the blocks one increment at a time against torch's own response to a round-off stretch.
+HTOL = 1e-10
+
+
+@pytest.mark.parametrize('name', ['h1_nh', 'h1_mr', 'h1_mr_corot', 'h1_nh_centre', 'h1_nh_phys', 'h1_mr_stiff_corot',
+                                  't1_nh', 't1_mr_corot', 'p6blk_mr', 'p6blk_mr_point'])
+def test_hyperelastic_compiled(name):
+    # Neo-Hooke and Mooney-Rivlin (no Prony) with the deformation gradient of the block and the
+    # time step on the effective tangent
+    _check(name, 400, tol=HTOL)
+
+
+@pytest.mark.parametrize('name', ['tblk_nodal_mr', 't10blk_nh', 't10blk_nh_mean_corot', 'cant_nh', 'tcant_mr'])
+def test_hyperelastic_one_increment(name):
+    dd, k = check_solid.one_increment(check_solid.CASES[name], 200)
+    bad = {kk: (v, dd.get('sens_' + kk, 0.)) for kk, v in dd.items()
+           if not kk.startswith('sens_') and v > max(TOL, 3. * dd.get('sens_' + kk, 0.))}
+    assert not bad, (name, bad)
+
+
+def test_hyperelastic_reasons():
+    from crashproof.explicit.hyperelastic import (neo_hooke, yeoh, OgdenHyperelastic, Viscoelastic,
+                                                  PolynomialHyperelastic)
+    assert fused_solid._material_reason(neo_hooke(0.5, 0.02, 1e-9)) == ''
+    assert fused_solid._material_reason(PolynomialHyperelastic({(1, 0): 0.5}, [0.], 1e-9)) == ''   # K0 = 20 mu0
+    assert 'Neo-Hooke' in fused_solid._material_reason(yeoh(0.5, -0.01, 0.001, [0.02], 1e-9))
+    assert 'no compiled' in fused_solid._material_reason(OgdenHyperelastic([1.], [2.], [0.02], 1e-9))
+    assert 'no compiled' in fused_solid._material_reason(Viscoelastic(neo_hooke(0.5, 0.02, 1e-9), [0.3], [0.], [1e-3]))

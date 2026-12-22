@@ -47,6 +47,10 @@ Supported (:func:`why_not` gives the reason when a block is not):
   (exactly), all options (``volumetric`` ``'point'`` / ``'mean'``, both stress updates and
   bulk-viscosity forms, ``erosion`` ``'any'`` / ``'all'``), the time step on the current
   geometry; the same materials as Hex8R (point-solid kernel ``csrc/fex_solid_pt.h``).
+* Hyperelastic materials (Hex8R and the point solids): Neo-Hooke and Mooney-Rivlin
+  (:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` with the `C_{10}`,
+  `C_{01}` terms and one `D_1`, no Prony series), with the deformation gradient of the torch
+  block and the time step on the effective tangent (``wave_modulus_points``).
 * Materials of all the solid blocks above: also
   :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` with ``thermal``
   (:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`: adiabatic heating, thermal
@@ -69,7 +73,8 @@ Not supported (the blocks stay in torch, :func:`fuse_model` reports them): the O
 failure criteria of :mod:`~crashproof.explicit.failure` (``JohnsonCookFailure``,
 ``TabulatedFailure``, ``BiquadFailure``, ``CockcroftLathamFailure``, ``FLDFailure``) and more
 than one criterion in a FailureMaterial, other solid materials (foams, honeycomb, orthotropic
-and ccf3d solids, hyperelastic and viscoelastic), materials or hardening laws with attributes
+and ccf3d solids, the other hyperelastic forms (polynomial of higher order, Yeoh, Ogden,
+Arruda-Boyce), viscoelastic and Mullins materials), materials or hardening laws with attributes
 the compiled path does not know (e.g. options added later),
 :class:`~crashproof.explicit.foam.Hex8RAxes`, other traction-separation laws.
 
@@ -120,6 +125,7 @@ from .plane_stress import JohnsonCookHardening, AdiabaticHeating
 from .solid_materials import J2JohnsonCookSolid
 from .tabulated import TabulatedHardening, TabulatedJ2Solid
 from .failure import FailureMaterial
+from .hyperelastic import PolynomialHyperelastic
 from .ductile import (DuctileDamage, DuctileInitiation, ShearInitiation, JohnsonCookInitiation,
                       DamageEvolution)
 
@@ -131,7 +137,7 @@ MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
 MAXNT = 9          # points through the thickness of TShell8
 MAXSVS = 40        # state variables per point (csrc/fex_solid.h)
 MAXMECH = 3        # mechanisms of a DuctileDamage criterion
-NMATX = 24 + 16 * MAXMECH    # material extension of the settings vectors (fex_solid_bind.h)
+NMATX = 24 + 16 * MAXMECH + 3    # material extension of the settings vectors (fex_solid_bind.h)
 _EXT = {}
 
 # attributes of the material and hardening classes that the compiled path reproduces; an
@@ -155,6 +161,8 @@ _KNOWN = {
     ShearInitiation: {'rates', 'curves', '_dev', 'ks'},
     JohnsonCookInitiation: {'d', 't_melt', 't_ref', 'eps_dot0'},
     DamageEvolution: {'kind', 'value', 'softening', 'alpha'},
+    PolynomialHyperelastic: {'C', 'rho', 'form', 'compressibility_default', 'G', 'K', 'lam', 'nu', 'E',
+                             'wave_modulus', 'D', 'abaqus_name'},
     # m, t_melt, t_ref act only through the material's ``thermal`` (checked in _material_reason)
     JohnsonCookHardening: {'a', 'b', 'n', 'eps_max', 'sig_max', 'c', 'eps_dot0', 'icc', 'vp', 'fcut',
                            'm', 't_melt', 't_ref'},
@@ -250,6 +258,14 @@ def _material_reason(mat, ng=1):
     compiled version, ``''`` if it has"""
     if type(mat) is FailureMaterial:
         return _failure_reason(mat, ng)
+    if type(mat) is PolynomialHyperelastic:
+        if _unknown(mat):
+            return 'hyperelastic material with attributes unknown to the compiled path: %s' % ', '.join(
+                sorted(_unknown(mat)))
+        if not set(mat.C) <= {(1, 0), (0, 1)} or len(mat.D) != 1 or not mat.D[0] > 0.:
+            return ('hyperelastic material %s: only Neo-Hooke and Mooney-Rivlin (C10, C01, one D) have a '
+                    'compiled version' % mat.form)
+        return ''
     if type(mat) not in (ElasticSolid, J2JohnsonCookSolid, TabulatedJ2Solid):
         return 'material %s has no compiled version' % type(mat).__name__
     th = getattr(mat, 'thermal', None)
@@ -290,6 +306,8 @@ def why_not(block):
     if t in (Hex8R, FusedHex8R):
         return _material_reason(block.material)
     if t in (TShell8, FusedTShell8):
+        if type(block.material) is PolynomialHyperelastic:
+            return 'TShell8 takes no hyperelastic material'
         return _material_reason(block.material, block.N)
     if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, Penta6, FusedPenta6):
         return _material_reason(block.material, block.ng)
@@ -319,6 +337,15 @@ def _csr(conn, dev):
     nptr = np.concatenate(([0], np.cumsum(counts)))
     i32 = lambda a: torch.as_tensor(np.ascontiguousarray(a), dtype=torch.int32, device=dev)
     return [i32(conn.reshape(-1, nen)), i32(nodes), i32(nptr), i32(order)]
+
+
+def _opt(block, name, dev):
+    r"""Contiguous float64 copy of the optional set-up tensor ``block.name`` (hyperelastic
+    materials: ``_b0V`` of Hex8R, ``_gradX`` of the point solids), empty if absent"""
+    t = getattr(block, name, None)
+    if t is None:
+        return torch.zeros(0, dtype=torch.float64, device=dev)
+    return t.to(dtype=torch.float64, device=dev).contiguous()
 
 
 def _hardening_alpha(h, dt):
@@ -417,6 +444,9 @@ def _ext_params(m, extra, csrc_ok=('volume',)):
                 y[1:4] = [1, 0 if evo.kind == 'displacement' else 1, 0 if evo.softening == 'linear' else 1]
                 y[14:16] = [evo.value, evo.alpha]
             x[24 + 16 * k:40 + 16 * k] = y
+    if type(m) is PolynomialHyperelastic:
+        k = 24 + 16 * MAXMECH
+        x[k:k + 3] = [m.C.get((1, 0), 0.), m.C.get((0, 1), 0.), m.D[0]]
     return [float(v) for v in x]
 
 
@@ -426,9 +456,10 @@ def _material_params(m, extra):
     from :func:`_tab_buffer`"""
     nrate, rates, off = extra[:3]
     m = _base(m)
-    j2 = type(m) is not ElasticSolid
+    hyper = type(m) is PolynomialHyperelastic
+    j2 = type(m) not in (ElasticSolid, PolynomialHyperelastic)
     lam = m.lam if not j2 else m.K - 2. * m.G / 3.
-    p = [1 if j2 else 0, m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
+    p = [2 if hyper else (1 if j2 else 0), m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
     if j2:
         h = m.h
         tabh = type(h) is TabulatedHardening
@@ -476,7 +507,8 @@ class FusedHex8R(Hex8R):
         self.dte = torch.full((self.ne,), math.inf, dtype=torch.float64, device=dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
                                           self.evd, self.edis, self.V, self.active, self.V0, self.J0ci,
-                                          self.E0, self.a0, tab, self.fe, self.dte, self.edmd]
+                                          self.E0, self.a0, tab, self.fe, self.dte, self.edmd,
+                                          _opt(self, '_b0V', dev)]
         self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
 
     def _stable_dt_compiled(self, solver):
@@ -683,7 +715,8 @@ class FusedTet4(Tet4):
         tab, extra = _tab_buffer(self.material, dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, self.evd,
                                           self.edis, self.V, self.active, self.failed_pts, self.V0, self.J0i,
-                                          self.mfrac, tab, self.fe, self.dte, self.edmd]
+                                          self.mfrac, tab, self.fe, self.dte, self.edmd,
+                                          _opt(self, '_gradX', dev)]
         self._blk = _ext(dev).TetBlock(self._T, self._params(extra))
 
     def _params(self, extra):
@@ -768,7 +801,8 @@ class _FusedPoint:
         gt = _FusedPoint._gtab(self, dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, self.evd,
                                           self.edis, self.edmd, self.V, self.active, self.failed_pts, self.V0,
-                                          self.J0i, self.mfrac, tab, gt, self.fe, self.dte, wk, pv, vv, pa, z]
+                                          self.J0i, self.mfrac, tab, gt, self.fe, self.dte, wk, pv, vv, pa,
+                                          _opt(self, '_gradX', dev)]
         self._blk = _ext(dev).PtBlock(self._T, _FusedPoint._params(self, extra))
 
     def _params(self, extra):

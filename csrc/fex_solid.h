@@ -91,6 +91,7 @@ constexpr int MAXMECH = 3;      // mechanisms of a DuctileDamage criterion
 //            kind (0 displacement, 1 energy), soft (0 linear, 1 exponential), ftoff (offset
 //            of the tabulated limit in tab: nrate, rates, then per rate m, xs (m), ys (m)),
 //            ks, d[5], jtm, jtr, jed0 (JC t_melt, t_ref, eps_dot0), val, alpha
+//   c10, c01, d1   Neo-Hooke / Mooney-Rivlin coefficients (SolidMat type 2)
 struct MatExt {
     int therm;
     double tm, t_ref, t_melt, heat;
@@ -100,10 +101,13 @@ struct MatExt {
     int ini[MAXMECH], evo[MAXMECH], kind[MAXMECH], soft[MAXMECH], ftoff[MAXMECH];
     double ks[MAXMECH], d[MAXMECH][5], jtm[MAXMECH], jtr[MAXMECH], jed0[MAXMECH], val[MAXMECH],
         alpha[MAXMECH];
+    double c10, c01, d1;     // PolynomialHyperelastic (Neo-Hooke, Mooney-Rivlin): type 2
 };
 
 // Point material of the solid elements.
-//   type     0 ElasticSolid, 1 J2JohnsonCookSolid / TabulatedJ2Solid
+//   type     0 ElasticSolid, 1 J2JohnsonCookSolid / TabulatedJ2Solid, 2 PolynomialHyperelastic
+//            with the C10 and C01 terms and one D (Neo-Hooke, Mooney-Rivlin; MatExt c10, c01, d1;
+//            state: the effective moduli K, mu of the last increment)
 //   E, nu, rho, G, K, lam, wave   elastic constants (lam = K - 2 G / 3, wave = wave_modulus)
 //   pres     0 'radioss', 1 'hypo';  rm  0 'newton', 1 'linearised';  tol, maxit (newton)
 //   htype    0 JohnsonCookHardening, 1 TabulatedHardening
@@ -151,6 +155,7 @@ struct HexArrays {
     double* fe;
     double* dte;        // (ne,) element time steps of hex_dt (time_step = 'current')
     double* edmd;       // (ne,) damage dissipation (FailureMaterial with ductile damage)
+    const double* b0V;  // (ne, 8, 3) initial gradients / V0 (hyperelastic materials, 'fb')
 };
 
 // Cohesive8 with BilinearTractionSeparation.
@@ -649,16 +654,72 @@ FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const doubl
     dener = fo ? 0. : out;
 }
 
-// update of one point by the material of the block (solid_update or fail_update); dmd = 0
-// for materials without a damage dissipation
+// PolynomialHyperelastic.update with the C10, C01 terms and one D (hyperelastic.py: cauchy of
+// the deformation gradient F (row-major, frame of the stress update), _track of the effective
+// moduli for the time step); dener = 0
+FEX_HD inline void hyper_update(const SolidMat& M, const double* d, const double* so, const double* sv,
+                                const double* F, double* sig, double* sv1, double& dener) {
+    const MatExt& X = M.x;
+    double J = det3(F);
+    double b[9], bb[9], bb2[9], A[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) b[3 * i + j] = F[3 * i] * F[3 * j] + F[3 * i + 1] * F[3 * j + 1] + F[3 * i + 2] * F[3 * j + 2];
+    double f = pow(J, -2. / 3.);
+    for (int k = 0; k < 9; k++) bb[k] = f * b[k];
+    double I1 = (bb[0] + bb[4]) + bb[8];
+    matmul3(bb, bb, bb2);
+    double I2 = 0.5 * (I1 * I1 - ((bb2[0] + bb2[4]) + bb2[8]));
+    double U1 = X.c10, U2 = X.c01;
+    for (int k = 0; k < 9; k++) A[k] = (U1 + I1 * U2) * bb[k] - U2 * bb2[k];
+    double tr = ((A[0] + A[4]) + A[8]) / 3.;
+    A[0] -= tr; A[4] -= tr; A[8] -= tr;
+    double vol = J * ((2. / X.d1) * (J - 1.));
+    double tau[9];
+    for (int k = 0; k < 9; k++) tau[k] = 2. * A[k] + ((k % 4 == 0) ? vol : 0.);
+    sig[0] = tau[0] / J; sig[1] = tau[4] / J; sig[2] = tau[8] / J;
+    sig[3] = tau[1] / J; sig[4] = tau[5] / J; sig[5] = tau[2] / J;
+    // _track: effective moduli of the increment
+    double ev = (d[0] + d[1]) + d[2];
+    double de[6], ds[6], ee = 0., dse = 0.;
+    double dsm = (((sig[0] - so[0]) + (sig[1] - so[1])) + (sig[2] - so[2])) / 3.;
+    for (int i = 0; i < 6; i++) {
+        de[i] = i < 3 ? d[i] - ev / 3. : 0.5 * d[i];
+        ds[i] = i < 3 ? (sig[i] - so[i]) - dsm : sig[i] - so[i];
+        double w = i < 3 ? 1. : 2.;
+        ee += de[i] * de[i] * w;
+        dse += ds[i] * de[i] * w;
+    }
+    double ne = sqrt(ee);
+    bool okK = fabs(ev) > 1e-3 * ne && fabs(ev) > 1e-14;
+    bool okG = ne > 1e-14;
+    double Kh = dsm / (okK ? ev : 1.);
+    double Gh = 0.5 * dse / (okG ? ee : 1.);
+    sv1[0] = okK ? (Kh < 0. ? 0. : Kh) : sv[0];
+    sv1[1] = okG ? (Gh < 0. ? 0. : Gh) : sv[1];
+    dener = 0.;
+}
+
+// wave_modulus_points of the hyperelastic material: max(K + 4 mu / 3, wave)
+FEX_HD inline double hyper_wave(const SolidMat& M, const double* sv) {
+    double m = sv[0] + 4. * sv[1] / 3.;
+    return m < M.wave ? M.wave : m;
+}
+
+// update of one point by the material of the block (solid_update, fail_update or
+// hyper_update with the deformation gradient F); dmd = 0 for materials without a damage
+// dissipation
 FEX_HD inline void mat_update(const SolidMat& M, const double* tab, const double* d, const double* so,
                               const double* sv, double dt, double alpha, double charlen, double* sig,
-                              double* sv1, double& dener, double& dmd) {
+                              double* sv1, double& dener, double& dmd, const double* F = nullptr) {
     if (M.x.fm) {
         fail_update(M, tab, d, sv, dt, alpha, charlen, sig, sv1, dener, dmd);
         return;
     }
     dmd = 0.;
+    if (M.type == 2) {
+        hyper_update(M, d, so, sv, F, sig, sv1, dener);
+        return;
+    }
     solid_update(M, tab, d, so, sv, dt, alpha, sig, sv1, dener);
 }
 
@@ -819,6 +880,37 @@ FEX_HD inline double hg_modulus(double G, double hgmin, const double* deps, cons
     return fmin(Ge, G);
 }
 
+// Hex8R.deformation_gradient: F = sum_I x_I (x) b0_I / V0 ('fb') or J(0) J0(0)^-1 ('centre'),
+// E1^T F in the corotational update
+FEX_HD inline void hex_defgrad(const HexParams& P, const HexArrays& S, int e, const double x[8][3],
+                               const double* E1, double* F) {
+    double G[9];
+    if (P.grad == 0) {
+        const double* b0 = S.b0V + 24 * e;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                double s = 0.;
+                for (int a = 0; a < 8; a++) s += x[a][i] * b0[3 * a + j];
+                G[3 * i + j] = s;
+            }
+    } else {
+        double Jc[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                double s = 0.;
+                for (int a = 0; a < 8; a++) s += x[a][i] * (nat(a, j) / 8.);
+                Jc[3 * i + j] = s;
+            }
+        matmul3(Jc, S.J0ci + 9 * e, G);
+    }
+    if (P.su == 0) {
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) F[3 * i + j] = E1[i] * G[j] + E1[3 + i] * G[3 + j] + E1[6 + i] * G[6 + j];
+    } else {
+        for (int k = 0; k < 9; k++) F[k] = G[k];
+    }
+}
+
 FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 8 * e;
     double ve[8][3], x1[8][3], du[8][3], xm[8][3];
@@ -881,7 +973,9 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     double* sv = S.sv + P.nsv * e;
     double svz[MAXSVS] = {0., 0., 0., 0.};
     double clen = (M.x.fm && M.x.csrc == 1) ? pow(V1s, 1. / 3.) : -1.;
-    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd);
+    double F[9] = {1., 0., 0., 0., 1., 0., 0., 0., 1.};
+    if (M.type == 2 && act) hex_defgrad(P, S, e, x1, E1, F);
+    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd, F);
     bool failed = mat_delete(M, sv1);
     if (!act) {
         for (int i = 0; i < 6; i++) snew[i] = sold[i];
@@ -1023,7 +1117,8 @@ FEX_HD inline void hex_dt(const HexParams& P, const HexArrays& S, int e) {
     bool ok = S.active[e] && V > 0;
     double Vs = ok ? V : 1.;
     double L = hex_char_length(P.len, x, b, Vs);
-    double c = sqrt(P.m.wave * Vs / (P.m.rho * S.V0[e]));
+    double Mw = P.m.type == 2 ? hyper_wave(P.m, S.sv + P.nsv * e) : P.m.wave;
+    double c = sqrt(Mw * Vs / (P.m.rho * S.V0[e]));
     double ev = 0.;
     for (int a = 0; a < 8; a++)
         for (int i = 0; i < 3; i++) ev += v[a][i] * b[a][i];
@@ -1675,7 +1770,27 @@ struct TetArrays {
     const double *V0, *J0i, *mfrac, *tab;
     double *fe, *dte;
     double* edmd;       // (ne,) damage dissipation (FailureMaterial with ductile damage)
+    const double* gradX;  // (ne, 1, 4, 3) reference gradients of the point (hyperelastic)
 };
+
+// _PointSolid.deformation_gradient of one point (volumetric = 'point'): F = sum_a x_a (x)
+// gradX_a, E1^T F in the corotational update (E1 not null)
+template <int NEN>
+FEX_HD inline void pt_defgrad(const double* gX, const double x[NEN][3], const double* E1, double* F) {
+    double G[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < NEN; a++) s += x[a][i] * gX[3 * a + j];
+            G[3 * i + j] = s;
+        }
+    if (E1) {
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) F[3 * i + j] = E1[i] * G[j] + E1[3 + i] * G[3 + j] + E1[6 + i] * G[6 + j];
+    } else {
+        for (int k = 0; k < 9; k++) F[k] = G[k];
+    }
+}
 
 // Tet4._geom: gradient vectors b (4, 3) (V grad N) and volume of the positions x (4, 3)
 FEX_HD inline double tet_geom(const double x[4][3], double b[4][3]) {
@@ -1768,7 +1883,9 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
     double* sv = S.sv + P.nsv * e;
     double svz[MAXSVS] = {0., 0., 0., 0.};
     double clen = (M.x.fm && M.x.csrc == 1) ? pow(S.V0[e], 1. / 3.) : -1.;
-    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd);
+    double F[9] = {1., 0., 0., 0., 1., 0., 0., 0., 1.};
+    if (M.type == 2 && act) pt_defgrad<4>(S.gradX + 12 * e, x1, P.su == 0 ? E1 : nullptr, F);
+    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd, F);
     if (!act) {
         for (int i = 0; i < 6; i++) snew[i] = sold[i];
     } else {
@@ -1837,6 +1954,7 @@ FEX_HD inline void tet_dt(const TetParams& P, const TetArrays& S, int e) {
         for (int i = 0; i < 3; i++) x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
     double W = tet_geom(x, b);
     double d = tet_char_length(b, W, S.mfrac + 4 * e) / P.cs * P.dtf;
+    if (P.m.type == 2) d = d * sqrt(P.m.wave / hyper_wave(P.m, S.sv + P.nsv * e));
     S.dte[e] = (S.active[e] && W > 0) ? d : INFINITY;
 }
 

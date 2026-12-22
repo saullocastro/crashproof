@@ -20,13 +20,13 @@ namespace fexv {
 //   36 vp 37 nrate 38 logi 39.. rates (MAXRATE) then off (MAXRATE + 1)
 //   then (Hex8R only, entries NHEXPAR, NHEXPAR + 1) hgpl, hgmin
 constexpr int NHEXPAR = 39 + 2 * MAXRATE + 1;
-constexpr int NHEX_T = 22;
+constexpr int NHEX_T = 23;
 // Material extension (MatExt), the last NMATX entries of every settings vector:
 //   0 therm 1 tm 2 t_ref 3 t_melt 4 heat 5 fm 6 k0 7 nsv 8 i_eps 9 i_lc 10 i_sig 11 i_crit
 //   12 ccur 13 npts 14 ti 15 hsplit 16 csrc 17 nmech 18 comb 19 del 20 i_D 21 i_W 22 dmax
 //   23 visc, then per mechanism k (16 entries from 24 + 16 k): ini evo kind soft ftoff ks
-//   d1 d2 d3 d4 d5 jtm jtr jed0 val alpha
-constexpr int NMATX = 24 + 16 * MAXMECH;
+//   d1 d2 d3 d4 d5 jtm jtr jed0 val alpha; then c10 c01 d1 (hyperelastic, type 2)
+constexpr int NMATX = 24 + 16 * MAXMECH + 3;
 inline MatExt parse_ext(const double* x) {
     MatExt X;
     X.therm = (int)x[0]; X.tm = x[1]; X.t_ref = x[2]; X.t_melt = x[3]; X.heat = x[4];
@@ -41,6 +41,7 @@ inline MatExt parse_ext(const double* x) {
         for (int j = 0; j < 5; j++) X.d[k][j] = y[6 + j];
         X.jtm[k] = y[11]; X.jtr[k] = y[12]; X.jed0[k] = y[13]; X.val[k] = y[14]; X.alpha[k] = y[15];
     }
+    X.c10 = x[24 + 16 * MAXMECH]; X.c01 = x[25 + 16 * MAXMECH]; X.d1 = x[26 + 16 * MAXMECH];
     TORCH_CHECK(X.nmech >= 0 && X.nmech <= MAXMECH, "fex_solid: damage mechanisms");
     TORCH_CHECK(!X.fm || (X.nsv <= MAXSVS && X.nmech >= 1), "fex_solid: FailureMaterial state variables");
     return X;
@@ -68,8 +69,9 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
     for (int k = 0; k <= MAXRATE; k++) M.off[k] = (int)p[39 + MAXRATE + k];
     M.x = parse_ext(p.data() + NHEXPAR + 2);
     TORCH_CHECK(P.nsv >= 0 && P.nsv <= MAXSVS, "fex_solid: state variables");
-    TORCH_CHECK(M.type == 0 || P.nsv == (M.x.fm ? M.x.nsv : (M.x.therm ? 5 : 4)),
-                "fex_solid: state variables of the J2 material");
+    TORCH_CHECK(M.type == 0 || P.nsv == (M.type == 2 ? 2 : (M.x.fm ? M.x.nsv : (M.x.therm ? 5 : 4))),
+                "fex_solid: state variables of the material");
+    TORCH_CHECK(M.type != 2 || M.x.d1 > 0., "fex_solid: hyperelastic D1");
     TORCH_CHECK(M.htype == 0 || (M.nrate >= 1 && M.nrate <= MAXRATE), "fex_solid: number of curves");
     return P;
 }
@@ -81,6 +83,7 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
 //         13 active                                                bool
 //         14 V0 15 J0ci 16 E0 17 a0 18 tab                         float64
 //         19 fe (ne, 8, 3) 20 dte (ne,) 21 edmd (ne,)              float64
+//         22 b0V (ne, 8, 3) (hyperelastic, 'fb'; else empty)        float64
 struct HexBlockBase {
     std::vector<torch::Tensor> T;
     HexParams P;
@@ -106,6 +109,8 @@ struct HexBlockBase {
         A.fe = T[19].data_ptr<double>(); A.dte = T[20].data_ptr<double>();
         TORCH_CHECK(T[21].numel() == P.ne, "fex_solid: Hex8R edmd");
         A.edmd = T[21].data_ptr<double>();
+        TORCH_CHECK(P.m.type != 2 || P.grad != 0 || T[22].numel() == 24 * P.ne, "fex_solid: Hex8R b0V");
+        A.b0V = T[22].numel() ? T[22].data_ptr<double>() : nullptr;
     }
     HexArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
         for (auto* t : {&X0, &u, &v, &fint})
@@ -240,7 +245,7 @@ struct TshBlockBase {
 //   0 ne 1 nsv 2 su 3 bvf 4 ero 5 b_lin 6 b_quad 7 cs 8 dtf, then the material as entries
 //   15.. of the Hex8R vector
 constexpr int NTETPAR = 9 + (NHEXPAR - 15);
-constexpr int NTET_T = 21;
+constexpr int NTET_T = 22;
 
 inline TetParams make_tet_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NTETPAR + NMATX, "fex_solid: expected ", NTETPAR + NMATX, " Tet4 settings");
@@ -263,6 +268,7 @@ inline TetParams make_tet_params(const std::vector<double>& p) {
 //         12 active  13 failed_pts (ne, 1)                         bool
 //         14 V0 15 J0i (ne, 3, 3) 16 mfrac (ne, 4) 17 tab           float64
 //         18 fe (ne, 4, 3) 19 dte (ne,) 20 edmd (ne,)              float64
+//         21 gradX (ne, 1, 4, 3) (hyperelastic; else empty)         float64
 struct TetBlockBase {
     std::vector<torch::Tensor> T;
     TetParams P;
@@ -286,6 +292,8 @@ struct TetBlockBase {
         A.fe = T[18].data_ptr<double>(); A.dte = T[19].data_ptr<double>();
         TORCH_CHECK(T[20].numel() == P.ne, "fex_solid: Tet4 edmd");
         A.edmd = T[20].data_ptr<double>();
+        TORCH_CHECK(P.m.type != 2 || T[21].numel() == 12 * P.ne, "fex_solid: Tet4 gradX");
+        A.gradX = T[21].numel() ? T[21].data_ptr<double>() : nullptr;
     }
     TetArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
         for (auto* t : {&X0, &u, &v, &fint})
@@ -328,7 +336,7 @@ inline PtParams make_pt_params(const std::vector<double>& p) {
 //         13 active  14 failed_pts (ne, ng)                        bool
 //         15 V0 16 J0i (ne, 3, 3) 17 mfrac (ne, nen) 18 tab 19 gt  float64
 //         20 fe (ne, nen, 3) 21 dte (ne,) 22 wk (ne, ng, PTWK) 23 pv 24 vv (ne,) 25 pa (nn,)
-//         26 (unused)                                              float64
+//         26 gradX (ne, ng, nen, 3) (hyperelastic; else empty)    float64
 struct PtBlockBase {
     std::vector<torch::Tensor> T;
     PtParams P;
@@ -360,6 +368,8 @@ struct PtBlockBase {
         A.pv = T[23].numel() ? T[23].data_ptr<double>() : nullptr;
         A.vv = T[24].numel() ? T[24].data_ptr<double>() : nullptr;
         A.pa = T[25].numel() ? T[25].data_ptr<double>() : nullptr;
+        TORCH_CHECK(P.m.type != 2 || T[26].numel() == 3 * nen * ng * ne, "fex_solid: point-solid gradX");
+        A.gradX = T[26].numel() ? T[26].data_ptr<double>() : nullptr;
     }
     PtArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
         for (auto* t : {&X0, &u, &v, &fint})

@@ -25,7 +25,7 @@
 //     Tet10M  msab (12, 4, 4), rs (12, 4), lam (4, 4) (tetpenta._tet10_tables)
 //     Penta6  dNg (6, 6, 3), dN0 (6, 3) (Penta6._tables)
 //   fe (ne, nen, 3), dte (ne,)  out;  wk (ne, ng, 27), pv, vv (ne,), pa (nn,)  work of the
-//   nodal pressure
+//   nodal pressure;  gradX (ne, ng, nen, 3) reference gradients (hyperelastic materials)
 // =======================================================================================
 #pragma once
 
@@ -52,7 +52,36 @@ struct PtArrays {
     bool *active, *failed;
     const double *V0, *J0i, *mfrac, *tab, *gt;
     double *fe, *dte, *wk, *pv, *vv, *pa;
+    const double* gradX;    // (ne, ng, nen, 3) reference gradients of the points (hyperelastic)
 };
+
+// _PointSolid.deformation_gradient of point g: F = sum_a x_a (x) gradX_a, with the mean
+// dilatation (vol = 1) F (V1 / V0 / det F)^(1/3); then E1^T F in the corotational update
+template <int NEN, int NG>
+FEX_HD inline void pt_F(const PtParams& P, const PtArrays& S, int e, int g, const double x[NEN][3], double V1,
+                        const double* E1, double* F) {
+    const double* gX = S.gradX + 3 * NEN * (NG * e + g);
+    double G[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < NEN; a++) s += x[a][i] * gX[3 * a + j];
+            G[3 * i + j] = s;
+        }
+    if (P.vol == 1) {
+        double J = det3(G);
+        double Jb = V1 / S.V0[e];
+        double r = J > 0 ? Jb / J : 1.;
+        double c = pow(r, 1. / 3.);
+        for (int k = 0; k < 9; k++) G[k] = G[k] * c;
+    }
+    if (P.su == 0) {
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) F[3 * i + j] = E1[i] * G[j] + E1[3 + i] * G[3 + j] + E1[6 + i] * G[6 + j];
+    } else {
+        for (int k = 0; k < 9; k++) F[k] = G[k];
+    }
+}
 
 constexpr int PTWK = 27;        // work entries per point of the nodal pressure
 
@@ -321,7 +350,9 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
         for (int g = 0; g < NG; g++) {
             double* sv = S.sv + ns * (NG * e + g);
             double svz[MAXSVS] = {0., 0., 0., 0.}, sv1[MAXSVS], dener, dmd;
-            mat_update(M, S.tab, deps[g], sold[g], ns ? sv : svz, dt, alpha, clen, snew[g], sv1, dener, dmd);
+            double F[9] = {1., 0., 0., 0., 1., 0., 0., 0., 1.};
+            if (M.type == 2 && act) pt_F<NEN, NG>(P, S, e, g, x1, V1, E1, F);
+            mat_update(M, S.tab, deps[g], sold[g], ns ? sv : svz, dt, alpha, clen, snew[g], sv1, dener, dmd, F);
             if (!act) {
                 for (int i = 0; i < 6; i++) snew[g][i] = sold[g][i];
             } else {
@@ -455,6 +486,14 @@ FEX_HD inline void pt_dt(const PtParams& P, const PtArrays& S, int e) {
         for (int i = 0; i < 3; i++) x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
     bool ok = pt_geom<NEN, NG>(P.kind, S.gt, x, B, W);
     double d = pt_char_length<NEN, NG>(B, W, S.mfrac + NEN * e) / P.cs * P.dtf;
+    if (P.m.type == 2) {      // current tangent of the hyperelastic material (wave_modulus_points)
+        double Mx = 0.;
+        for (int g = 0; g < NG; g++) {
+            double m = hyper_wave(P.m, S.sv + P.nsv * (NG * e + g));
+            Mx = g == 0 ? m : (m > Mx ? m : Mx);
+        }
+        d = d * sqrt(P.m.wave / Mx);
+    }
     S.dte[e] = (S.active[e] && ok) ? d : INFINITY;
 }
 

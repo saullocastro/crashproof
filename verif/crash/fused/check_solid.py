@@ -46,6 +46,7 @@ from crashproof.explicit.tshell import TShell8  # noqa: E402
 from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6, _PointSolid, box_mesh  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.plane_stress import JohnsonCookHardening, AdiabaticHeating  # noqa: E402
+from crashproof.explicit.hyperelastic import neo_hooke, mooney_rivlin  # noqa: E402
 from crashproof.explicit.ductile import (DuctileDamage, DuctileInitiation, ShearInitiation,  # noqa: E402
                                          JohnsonCookInitiation, DamageEvolution, ductile_material)
 from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid  # noqa: E402
@@ -120,6 +121,9 @@ MATS = {
                                        DuctileDamage([(JohnsonCookInitiation(0.03, 0.04, -1.2, 0., 2., t_melt=1800.,
                                                                              t_ref=293.),
                                                        DamageEvolution('displacement', 0.02))])),
+    # Neo-Hooke and Mooney-Rivlin rubber (MPa, tonne/mm^3)
+    'nh': lambda: neo_hooke(0.5, 0.02, 1.1e-9),
+    'mr': lambda: mooney_rivlin(0.4, 0.1, 0.01, 1.1e-9),
     'duc_nodel': lambda: ductile_material(J2JohnsonCookSolid(E, NU, RHO, jc()), DuctileDamage(
         [(DuctileInitiation([(0.04, 0.)]), DamageEvolution('energy', 2.))], dmax=0.9, delete=False)),
 }
@@ -510,6 +514,24 @@ CASES['p6blk_duc_npts6'] = case_pblk('penta6', None, n=(1, 1, 1), vel=(3e3, 1.5e
 CASES['cant_duc'] = case_cant('duc', v=4e4)
 CASES['cant_jcth'] = case_cant('jcth', v=4e4)
 CASES['tcant_duc'] = case_tcant('duc', v=4e4)
+# Neo-Hooke and Mooney-Rivlin (large strain: top face at 0.1-0.4 mm/ms over 1.5 ms)
+RUB = dict(vel=(100., 50., 300.), T=1.5e-3)
+for m in ('nh', 'mr'):
+    CASES['h1_%s' % m] = case_h1(m, v0=20., **RUB)
+    CASES['t1_%s' % m] = case_t1(m, **RUB)
+    CASES['tblk_nodal_%s' % m] = case_pblk('tet4', m, v0=20., pressure='nodal', **RUB)
+    CASES['t10blk_%s' % m] = case_pblk('tet10', m, n=(1, 1, 1), v0=20., **RUB)
+    CASES['p6blk_%s' % m] = case_pblk('penta6', m, n=(1, 1, 1), v0=20., **RUB)
+CASES['h1_mr_corot'] = case_h1('mr', v0=20., stress_update='corotational', **RUB)
+CASES['h1_nh_centre'] = case_h1('nh', v0=20., gradient='centre', length='radioss', **RUB)
+CASES['h1_nh_phys'] = case_h1('nh', v0=20., hourglass='physical', **RUB)
+CASES['h1_mr_stiff_corot'] = case_h1('mr', v0=20., hourglass='stiffness', stress_update='corotational', **RUB)
+CASES['t1_mr_corot'] = case_t1('mr', stress_update='corotational', **RUB)
+CASES['t10blk_nh_mean_corot'] = case_pblk('tet10', 'nh', n=(1, 1, 1), v0=20., volumetric='mean',
+                                          stress_update='corotational', **RUB)
+CASES['p6blk_mr_point'] = case_pblk('penta6', 'mr', n=(1, 1, 1), v0=20., volumetric='point', **RUB)
+CASES['cant_nh'] = case_cant('nh', T=2e-3, v=500.)
+CASES['tcant_mr'] = case_tcant('mr', T=2e-3, v=500.)
 CASES['dcb_el'] = case_dcb()
 CASES['dcb_jc_phys'] = case_dcb(mat='jc', hourglass='physical')
 CASES['plate'] = case_plate()
@@ -634,8 +656,13 @@ def run_pair(build, n, device='cpu', device_time=None, sens=False):
 class _Nodes:
     r"""Node arrays of a solver for direct calls of ``block.forces`` (fint from zero)"""
 
-    def __init__(self, s):
+    def __init__(self, s, advance=False):
         self.X0, self.u, self.v, self.mass = s.X0, s.u.clone(), s.v.clone(), s.mass
+        if advance:
+            # the displacement of the next increment (the forces at s.u were already evaluated
+            # in the last step: a deformation-gradient material would see no change of F while
+            # the strain increment from the velocities is not zero)
+            self.u = self.u + s.dt * self.v
         self.fint = torch.zeros_like(s.u)
 
 
@@ -671,8 +698,15 @@ def one_increment(build, n, every=50, device='cpu'):
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):
                     setattr(pb, nm, v.clone())
-            n0, n1, n2 = _Nodes(s), _Nodes(s), _Nodes(s)
+            adv = getattr(b.material, 'mtype', None) == 'hyperelastic' or \
+                type(b.material).__name__ in ('PolynomialHyperelastic', 'NeoHooke', 'MooneyRivlin')
+            n0, n1, n2 = _Nodes(s, adv), _Nodes(s, adv), _Nodes(s, adv)
             n2.v = n2.v * (1. + 1e-15)        # torch with the velocities perturbed by 1e-15
+            if adv:
+                # and (deformation-gradient materials) a uniform stretch of 1e-16, a round-off
+                # change of F and J (the pressure K(J - 1) of a nearly incompressible material and
+                # the tracked modulus are sensitive to it)
+                n2.u = n2.u + 1e-16 * s.X0
             type(b).forces(tb, n0, s.dt)
             fb.forces(n1, s.dt)
             type(b).forces(pb, n2, s.dt)
