@@ -338,6 +338,7 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
                     }
                 inv3(A, Ai);
                 matmul3(Ai, Bq, dR);
+                if (M.type == 3) rotate_sv(M, dR, S.sv + ns * (NG * e + g));
                 tensor_of(sg, T);
                 rotate_t(dR, T, Sr);
                 sold[g][0] = Sr[0]; sold[g][1] = Sr[4]; sold[g][2] = Sr[8];
@@ -349,7 +350,7 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
         double ded = 0., dmdsum = 0.;
         for (int g = 0; g < NG; g++) {
             double* sv = S.sv + ns * (NG * e + g);
-            double svz[MAXSVS] = {0., 0., 0., 0.}, sv1[MAXSVS], dener, dmd;
+            double svz[4] = {0., 0., 0., 0.}, sv1[MAXSVS], dener, dmd;
             double F[9] = {1., 0., 0., 0., 1., 0., 0., 0., 1.};
             if (M.type == 2 && act) pt_F<NEN, NG>(P, S, e, g, x1, V1, E1, F);
             mat_update(M, S.tab, deps[g], sold[g], ns ? sv : svz, dt, alpha, clen, snew[g], sv1, dener, dmd, F);
