@@ -1272,6 +1272,13 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                     rep.ignored(kw, 'no material with a temperature')
             else:
                 rep.error(kw, 'TYPE=%s' % typ)
+        elif nm == 'PRE-TENSION SECTION':
+            rep.error(kw, 'bolt pretension is an Abaqus/Standard feature (*PRE-TENSION SECTION, '
+                          'Products: Abaqus/Standard; Abaqus/Explicit 2023 stops with "THE '
+                          'PRE-TENSIONSECTION KEYWORD IS NOT AVAILABLE IN Abaqus/Explicit"). Preload '
+                          'in an implicit run and start the explicit run from its state '
+                          '(crashproof.explicit.handover), or add a crashproof.explicit.pretension.'
+                          'PretensionSection to the model')
         elif nm == 'CLOAD':
             rep.params(kw, ('AMPLITUDE', 'OP'))
             if (kw.pname('OP') or 'MOD') != 'MOD':

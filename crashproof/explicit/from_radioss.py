@@ -46,7 +46,7 @@ _HARMLESS = {'RANDOM', 'SPMD', 'MEMORY', 'IOFLAG', 'SECT', 'ACCEL', 'SHFRA', 'PA
              'MADYMO', 'STOP', 'TITLE', 'UNIT', 'KEY', 'ADMAS', 'RWALL', 'CLOAD', 'GRAV', 'SKEW',
              'END'}
 # keywords kept as text by the reader and mapped by model_from_radioss
-_MAPPED = {'LINE', 'PLOAD', 'BEAM', 'SPRING', 'TRUSS'}
+_MAPPED = {'LINE', 'PLOAD', 'BEAM', 'SPRING', 'TRUSS', 'PRELOAD'}
 # /FAIL options mapped to crashproof.explicit.failure
 _FAIL_KINDS = {'JOHNSON', 'TAB1', 'TAB', 'BIQUAD', 'COCKCROFT', 'FLD'}
 # initial-state keywords (crashproof.explicit.initial_state)
@@ -2273,7 +2273,211 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                        v0=v0, w0=w0, added_mass=added, T=T, dt_factor=dt_factor,
                        dt_min_target=dt_min_target, ams=ams, dt_nodal=dt_nodal)
     model.radioss = info
+    _preloads_from_deck(deck, model, info, issue)
     return model
+
+
+def _elem_group_ids(deck, key, gid):
+    r"""Element identifiers of an element group ``/<key>/<type>/<gid>`` (``/GRBRIC``,
+    ``/GRBEAM``, ``/GRSPRI``): lists of identifiers, ``GENE`` and ``GEN_INCR`` ranges, ``PART``
+    (all elements of the listed parts, as part identifiers, resolved by the caller: returned
+    as ``('PART', ids)``)"""
+    g = deck.groups.get(key, {}).get(int(gid))
+    if g is None:
+        raise KeyError('/%s/%d not in the deck' % (key, gid))
+    typ = g['type'].upper()
+    if typ in ('GENE', 'GEN_INCR'):
+        ids = []
+        for r in g['ranges']:
+            inc = int(r[2]) if len(r) > 2 and r[2] else 1
+            ids.extend(range(int(r[0]), int(r[1]) + 1, inc))
+        return np.array(ids, np.int64)
+    ids = np.asarray(g['ids'], np.int64)
+    if typ == 'PART':
+        return ('PART', ids[ids > 0])
+    if np.any(ids < 0):
+        raise NotImplementedError('/%s/%d: negative identifiers' % (key, gid))
+    return ids[ids > 0]
+
+
+def _rows_of(model, kinds, ids):
+    r"""``[(block, rows)]`` of the elements ``ids`` (or ``('PART', pids)``) of blocks with
+    ``elem_kind`` in ``kinds``"""
+    out = []
+    part = isinstance(ids, tuple)
+    want = set(int(i) for i in (ids[1] if part else ids))
+    found = set()
+    for b in model.blocks:
+        if getattr(b, 'elem_kind', None) not in kinds:
+            continue
+        if part:
+            if getattr(b, 'part_id', None) in want:
+                out.append((b, np.arange(b.ne)))
+                found.add(b.part_id)
+            continue
+        eid = getattr(b, 'elem_id', None)
+        if eid is None:
+            continue
+        r = np.nonzero(np.isin(np.asarray(eid), list(want)))[0]
+        if len(r):
+            out.append((b, r))
+            found.update(int(e) for e in np.asarray(eid)[r])
+    miss = want - found
+    if miss:
+        raise ValueError('elements %s not found in %s blocks' % (sorted(miss)[:10], kinds))
+    return out
+
+
+def _sect_card(deck, sid):
+    r"""``/SECT/sid`` fields (input version 2017 and later): ``N1, N2, N3, grnod, ISAVE,
+    frame`` and ``grbric, grshel, grtrus, grbeam, grsprg, grtria``"""
+    for parts, lines in unknown_blocks(deck, '/SECT'):
+        if len(parts) >= 2 and parts[-1].isdigit() and int(parts[-1]) == sid:
+            ln = list(lines) + [''] * 4
+            i = lambda line, k: int(line[10 * k:10 * k + 10]) if line[10 * k:10 * k + 10].strip() else 0
+            c1, c3 = ln[1], ln[3]
+            return dict(N=(i(c1, 0), i(c1, 1), i(c1, 2)), grnod=i(c1, 3), isave=i(c1, 4),
+                        frame=i(c1, 5), grbric=i(c3, 0), grshel=i(c3, 2), grtrus=i(c3, 3),
+                        grbeam=i(c3, 4), grsprg=i(c3, 5), grtria=i(c3, 6))
+    raise KeyError('/SECT/%d not in the deck' % sid)
+
+
+def _preloads_from_deck(deck, model, info, issue):
+    r"""``/PRELOAD/AXIAL`` and ``/PRELOAD`` -> :class:`~crashproof.explicit.pretension.PretensionSection`
+
+    Card layouts from the OpenRadioss Reference Guide (``/PRELOAD``, ``/PRELOAD/AXIAL``, ``/SECT``;
+    help.altair.com) and the ``hm_cfg_files`` of the 2026 release.
+
+    ``/PRELOAD/AXIAL`` (``Set_ID sens_ID - Fct_ID Preload Damp``): one section per element of
+    the beam or spring group ``Set_ID`` (``/GRBEAM``, ``/GRSPRI``) at its second node, force
+    ``Preload f(t)``, locked at the last abscissa of ``f`` (OpenRadioss resets the reduced
+    element stiffness there); ``Damp`` (0..1) is used as ``damping_ratio`` of the adjustment
+    (1 when 0 or blank: a crashproof choice, the Reference Guide does not define the damping).
+
+    ``/PRELOAD`` (``sect_ID sens_ID Itype Fct_ID Preload Tstart Tstop``): a
+    :class:`~crashproof.explicit.pretension.SurfaceCut` with the node group of the ``/SECT``
+    and its brick group as underlying elements, normal the local ``z`` of ``N1 N2 N3``;
+    ``Itype`` 2 multiplies the stress by the area of the section faces of the bricks. Force
+    ``Preload f(t)`` (or a smooth step from ``Tstart`` to ``(Tstart + Tstop) / 2``), locked at
+    ``Tstop``; ``damping_ratio`` 1. OpenRadioss applies the preload with a reduced and then
+    restored element stiffness instead (Reference Guide); the force history during the ramp
+    differs, the state at the lock is the same static preload. Sensors are not supported.
+    """
+    blocks = unknown_blocks(deck, '/PRELOAD')
+    if not blocks:
+        return
+    from crashproof.explicit.pretension import (ElementCut, SurfaceCut, PretensionSection,
+                                                add_pretension)
+    from crashproof.explicit.model import Amplitude
+    from crashproof.explicit.admas import grnod_indices
+    info.preloads = {}
+    f20 = lambda ln, a: float(ln[a:a + 20]) if ln[a:a + 20].strip() else 0.
+    i10 = lambda ln, a: int(ln[a:a + 10]) if ln[a:a + 10].strip() else 0
+
+    def fct_amp(fid):
+        fn = deck.functs[fid]
+        return Amplitude('table', t=np.asarray(fn['x'], float), f=np.asarray(fn['y'], float)), \
+            float(fn['x'][-1])
+
+    for parts, lines in blocks:
+        ln = list(lines) + ['', '']
+        card = ln[1]
+        axial = len(parts) > 1 and parts[1].upper() == 'AXIAL'
+        pid = int(parts[-1]) if parts[-1].isdigit() else 0
+        name = 'preload%d' % pid
+        if axial:
+            set_id, sens, fct = i10(card, 0), i10(card, 10), i10(card, 30)
+            pre, damp = f20(card, 40), f20(card, 60)
+            pre = pre if card[40:60].strip() else 1.
+            if sens:
+                issue('/PRELOAD/AXIAL/%d: sensor not supported' % pid)
+                continue
+            if not fct:
+                issue('/PRELOAD/AXIAL/%d: Fct_ID is required' % pid)
+                continue
+            amp, t_end = fct_amp(fct)
+            items = []
+            for key, kinds in (('GRBEAM', ('BEAM',)), ('GRSPRI', ('SPRING',))):
+                if set_id in deck.groups.get(key, {}):
+                    items += _rows_of(model, kinds, _elem_group_ids(deck, key, set_id))
+            if not items:
+                issue('/PRELOAD/AXIAL/%d: element set %d not found as /GRBEAM or /GRSPRI (/SET '
+                      'and /GRTRUS are not supported)' % (pid, set_id))
+                continue
+            secs = []
+            for b, rows in items:
+                secs.append(PretensionSection(ElementCut(b, rows), force=pre, amplitude=amp,
+                                              t_lock=t_end, damping_ratio=damp if damp > 0 else 1.,
+                                              name='%s_%s%d' % (name, b.elem_kind.lower(),
+                                                                getattr(b, 'part_id', 0))))
+            add_pretension(model, *secs)
+            info.preloads[pid] = secs
+            issue.note('/PRELOAD/AXIAL/%d: %d element(s), force %g x /FUNCT/%d, locked at t = %g '
+                       '(pretension section; OpenRadioss reduces the element stiffness instead)'
+                       % (pid, sum(len(r) for _, r in items), pre, fct, t_end))
+        else:
+            sid, sens, ityp = i10(card, 0), i10(card, 10), i10(card, 20) or 1
+            fct = i10(card, 30)
+            pre, t0, t1 = f20(card, 40), f20(card, 60), f20(card, 80)
+            if not card[80:100].strip():
+                t1 = 1e30
+            if sens:
+                issue('/PRELOAD/%d: sensor not supported' % pid)
+                continue
+            sc = _sect_card(deck, sid)
+            if sc['grbric'] == 0 or sc['frame']:
+                issue('/PRELOAD/%d: /SECT/%d without a brick group or with a moving frame' % (pid, sid))
+                continue
+            nodes = grnod_indices(deck, sc['grnod'])
+            items = _rows_of(model, ('BRICK',), _elem_group_ids(deck, 'GRBRIC', sc['grbric']))
+            X = np.asarray(model.X0, float)
+            if all(sc['N']):
+                P = X[deck.node_index(np.array(sc['N']))]
+                nrm = np.cross(P[1] - P[0], P[2] - P[0])
+                nrm = nrm / np.linalg.norm(nrm)
+                cen = np.concatenate([X[b.conn[r]].mean(1) for b, r in items]).mean(0)
+                if np.dot(cen - X[nodes].mean(0), nrm) > 0:
+                    nrm = -nrm
+            else:
+                nrm = None
+            force = pre
+            if ityp == 2:
+                inS = np.zeros(len(X), bool)
+                inS[nodes] = True
+                area = 0.
+                for b, r in items:
+                    for f in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+                        c = b.conn[r][:, f]
+                        on = inS[c].all(1)
+                        for q in c[on]:
+                            p_ = X[q]
+                            area += 0.5 * np.linalg.norm(np.cross(p_[2] - p_[0], p_[3] - p_[1]))
+                force = pre * area
+            if fct:
+                amp, _ = fct_amp(fct)
+                if t0:
+                    amp = Amplitude('table', t=amp.t + t0, f=amp.f)
+            else:
+                tr = 0.5 * (t1 - t0) if t1 < 1e29 else 0.
+                amp = _Shifted(Amplitude('smooth', T=max(tr, 1e-300)), t0)
+            sec = PretensionSection(SurfaceCut(nodes, normal=nrm, elements=items), force=force,
+                                    amplitude=amp, t_lock=t1 if t1 < 1e29 else math.inf,
+                                    damping_ratio=1., name=name)
+            add_pretension(model, sec)
+            info.preloads[pid] = [sec]
+            issue.note('/PRELOAD/%d: section %d (%d nodes), force %g, locked at t = %g (pretension '
+                       'section; OpenRadioss reduces the element stiffness instead)'
+                       % (pid, sid, len(nodes), force, t1))
+
+
+class _Shifted:
+    r"""Amplitude ``a(t - t0)``"""
+
+    def __init__(self, amp, t0):
+        self.amp, self.t0 = amp, float(t0)
+
+    def __call__(self, t):
+        return self.amp(t - self.t0)
 
 
 def solver_from_radioss(model, **kw):

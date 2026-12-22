@@ -462,7 +462,10 @@ class PretensionSection:
             g, m = self.g, self.m
             for r in s.model.rigid:
                 for att in ('slaves', 'dep', 'secondary'):
-                    x = getattr(r, att, None)
+                    try:
+                        x = getattr(r, att, None)
+                    except Exception:            # properties that do not apply to the object
+                        x = None
                     if x is not None:
                         x = np.asarray(x.cpu() if isinstance(x, torch.Tensor) else x).ravel()
                         if np.isin(np.r_[c.ghosts, c.masters], x).any():

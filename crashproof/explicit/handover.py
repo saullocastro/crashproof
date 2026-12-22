@@ -168,7 +168,8 @@ def model_node_ids(model):
         if ids is None:
             ids = getattr(ab.input, 'node_ids', None)
         if ids is not None:
-            return np.asarray(ids, np.int64)
+            # (instance, label) pairs of AbaqusInput: the labels (a flat, part-less deck)
+            return np.asarray([i[1] if isinstance(i, tuple) else i for i in ids], np.int64)
     rd = getattr(model, 'radioss', None)
     if rd is not None:
         return np.asarray(rd.deck.node_id, np.int64)

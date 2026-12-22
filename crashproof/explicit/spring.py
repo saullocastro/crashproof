@@ -813,6 +813,8 @@ def springs_from_deck(deck):
                 raise NotImplementedError('spring sensors')
             law = _law_cards(pl[2:5], deck.functs)
             blocks.append(Spring4(conn[:, :2], _num(m_), law, ileng=bool(_num(ileng, int))))
+            blocks[-1].elem_id = np.array([r[0] for r in rows], np.int64)
+            blocks[-1].part_id = pid
         else:
             t = _split(pl[1], [20, 20, 10, 10, 10, 10, 10, 10])
             mass, inertia = _num(t[0]), _num(t[1])
@@ -823,5 +825,7 @@ def springs_from_deck(deck):
                 raise NotImplementedError('TYPE13 skew_ID (pass skew= to Spring13)')
             laws = [_law_cards(pl[2 + 3 * j:5 + 3 * j], deck.functs) for j in range(6)]
             blocks.append(Spring13(conn, mass, inertia, laws, ileng=bool(ileng)))
+            blocks[-1].elem_id = np.array([r[0] for r in rows], np.int64)
+            blocks[-1].part_id = pid
             rot.extend(conn[:, :2].ravel().tolist())
     return blocks, np.unique(np.array(rot, np.int64))
