@@ -2,9 +2,10 @@ r"""
 Compiled solid blocks (:mod:`crashproof.explicit.fused_solid`)
 ============================================================
 
-:class:`FusedHex8R` and :class:`FusedCohesive8` are :class:`~crashproof.explicit.hex8r.Hex8R`
-and :class:`~crashproof.explicit.cohesive.Cohesive8` whose ``forces`` (and, for the cohesive
-block, ``stable_dt_current``) run in a compiled extension (``csrc/fex_solid.h``, one thread per
+:class:`FusedHex8R`, :class:`FusedTShell8` and :class:`FusedCohesive8` are
+:class:`~crashproof.explicit.hex8r.Hex8R`, :class:`~crashproof.explicit.tshell.TShell8` and
+:class:`~crashproof.explicit.cohesive.Cohesive8` whose ``forces`` (and, for the solid-shell and
+the cohesive block, ``stable_dt_current``) run in a compiled extension (``csrc/fex_solid.h``, one thread per
 element, CPU with OpenMP or CUDA) instead of vectorised torch. The solver
 (:class:`~crashproof.explicit.solver.CrashSolver`) is unchanged: it calls ``block.forces(solver,
 dt)`` as for the torch blocks, and ``forces_dev`` in its device-time mode. The results equal
@@ -31,6 +32,9 @@ Supported (:func:`why_not` gives the reason when a block is not):
   :class:`~crashproof.explicit.tabulated.TabulatedHardening` (at most ``MAXRATE = 16`` curves),
   all options: pressure ``'radioss'`` and ``'hypo'``, return mapping ``'newton'`` and
   ``'linearised'``, strain rates ``vp`` 1, 2, 3, the strain-rate filter, the failure strain.
+* :class:`~crashproof.explicit.tshell.TShell8` (exactly), all options (1 to 9 points through
+  the thickness, ``gradient``, ``length``, ``erosion`` ``'any'``/``'all'``), the same materials
+  as Hex8R; the time step on the current geometry.
 * :class:`~crashproof.explicit.cohesive.Cohesive8` (exactly) with
   :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation` (QUADS initiation, BK or
   power-law mixed mode): damage, ``ndel``, ``area`` ``'current'`` / ``'initial'``,
@@ -41,8 +45,7 @@ Not supported (the blocks stay in torch, :func:`fuse_model` reports them): failu
 wrapped around the material (:class:`~crashproof.explicit.failure.FailureMaterial`), other
 solid materials (foams, honeycomb, orthotropic and ccf3d solids, hyperelastic), materials or
 hardening laws with attributes the compiled path does not know (e.g. options added later), the
-other solid elements (:class:`~crashproof.explicit.tshell.TShell8`,
-:mod:`~crashproof.explicit.tetpenta`), other traction-separation laws.
+tetrahedra and wedges (:mod:`~crashproof.explicit.tetpenta`), other traction-separation laws.
 
 Notes
 -----
@@ -52,7 +55,7 @@ and the solve of the Jaumann rotation increment (LU in torch, the adjugate here)
 differences of order `10^{-16}` per increment. The torch block reassigns its state attributes
 at every increment; the compiled block updates the same tensors in place (``sig``,
 ``sig_loc``, ``sv``, ``hgs``, ``eint``, ``ehg``, ``evd``, ``edis``, ``V``, ``active`` of
-Hex8R; ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
+Hex8R, and ``failed_pts`` of TShell8; ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
 ``S`` of Cohesive8), so states can be read and compared in the same way.
 
 The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
@@ -76,14 +79,16 @@ from torch.utils.cpp_extension import load
 
 from .cohesive import BilinearTractionSeparation, Cohesive8
 from .hex8r import ElasticSolid, Hex8R
+from .tshell import TShell8
 from .plane_stress import JohnsonCookHardening
 from .solid_materials import J2JohnsonCookSolid
 from .tabulated import TabulatedHardening, TabulatedJ2Solid
 
-__all__ = ['FusedHex8R', 'FusedCohesive8', 'fuse_solids', 'supported', 'why_not']
+__all__ = ['FusedHex8R', 'FusedCohesive8', 'FusedTShell8', 'fuse_solids', 'supported', 'why_not']
 
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
+MAXNT = 9          # points through the thickness of TShell8
 _EXT = {}
 
 # attributes of the material and hardening classes that the compiled path reproduces; an
@@ -183,6 +188,8 @@ def why_not(block):
     t = type(block)
     if t in (Hex8R, FusedHex8R):
         return _material_reason(block.material)
+    if t in (TShell8, FusedTShell8):
+        return _material_reason(block.material)
     if t in (Cohesive8, FusedCohesive8):
         m = block.material
         if type(m) is not BilinearTractionSeparation:
@@ -221,6 +228,46 @@ def _hardening_alpha(h, dt):
     return torch.clamp(2. * math.pi * h.fcut * dt, max=1.)
 
 
+def _tab_buffer(mat, dev):
+    r"""Curves of a tabulated hardening as one array (the values of
+    ``TabulatedHardening._setup``), and the number of curves, rates and offsets of the settings
+    vector (layout in ``csrc/fex_solid.h``, ``SolidMat``)"""
+    h = getattr(mat, 'h', None)
+    rates, off = [0.] * MAXRATE, [0] * (MAXRATE + 1)
+    if type(h) is not TabulatedHardening:
+        return torch.zeros(0, dtype=torch.float64, device=dev), (0, rates, off)
+    h._setup(dev)
+    parts, o = [], 0
+    for k, (x, y) in enumerate(zip(h._xs, h._ys)):
+        off[k] = o
+        parts += [x, y]
+        o += 2 * x.numel()
+    for k in range(h.nrate, MAXRATE + 1):
+        off[k] = o
+    rates[:h.nrate] = [float(r) for r in h.rates]
+    return torch.cat(parts).contiguous(), (h.nrate, rates, off)
+
+
+def _material_params(m, extra):
+    r"""Settings of the solid material ``m`` (entries 15.. of the Hex8R settings vector, layout
+    in ``csrc/fex_solid_bind.h``); ``extra`` from :func:`_tab_buffer`"""
+    nrate, rates, off = extra
+    j2 = type(m) is not ElasticSolid
+    lam = m.lam if not j2 else m.K - 2. * m.G / 3.
+    p = [1 if j2 else 0, m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
+    if j2:
+        h = m.h
+        tabh = type(h) is TabulatedHardening
+        p += [0 if m.pressure == 'radioss' else 1, 0 if m.rm == 'newton' else 1, m.maxit, m.tol, 1 if tabh else 0]
+        if tabh:
+            p += [h.a, 0., 1., h.eps_max, math.inf, 0., 1., 1, h.vp, nrate, 1 if h.log_interp else 0]
+        else:
+            p += [h.a, h.b, h.n, h.eps_max, h.sig_max, h.c, h.eps_dot0, h.icc, h.vp, 0, 0]
+    else:
+        p += [0, 0, 0, 0., 0] + [0.] * 9 + [0, 0]
+    return p + rates + off
+
+
 class FusedHex8R(Hex8R):
     r""":class:`~crashproof.explicit.hex8r.Hex8R` with compiled ``forces`` (same parameters)"""
 
@@ -247,56 +294,21 @@ class FusedHex8R(Hex8R):
         for name in ('sig', 'sig_loc', 'sv', 'hgs', 'eint', 'ehg', 'evd', 'edis', 'V', 'active', 'V0', 'J0ci',
                      'E0', 'a0'):
             setattr(self, name, getattr(self, name).contiguous())
-        tab, extra = self._tab(dev)
+        tab, extra = _tab_buffer(self.material, dev)
+        self.fe = torch.zeros(self.ne, 8, 3, dtype=torch.float64, device=dev)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
                                           self.evd, self.edis, self.V, self.active, self.V0, self.J0ci,
-                                          self.E0, self.a0, tab]
+                                          self.E0, self.a0, tab, self.fe]
         self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
-
-    def _tab(self, dev):
-        r"""Curves of a tabulated hardening as one array (the values of
-        ``TabulatedHardening._setup``) and the rates and offsets of the settings vector"""
-        h = getattr(self.material, 'h', None)
-        rates, off = [0.] * MAXRATE, [0] * (MAXRATE + 1)
-        if type(h) is not TabulatedHardening:
-            return torch.zeros(0, dtype=torch.float64, device=dev), (0, rates, off)
-        h._setup(dev)
-        parts, o = [], 0
-        for k, (x, y) in enumerate(zip(h._xs, h._ys)):
-            off[k] = o
-            parts += [x, y]
-            o += 2 * x.numel()
-        off[h.nrate] = o
-        for k in range(h.nrate + 1, MAXRATE + 1):
-            off[k] = o
-        rates[:h.nrate] = [float(r) for r in h.rates]
-        return torch.cat(parts).contiguous(), (h.nrate, rates, off)
 
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
-        m = self.material
-        nrate, rates, off = extra
-        p = [self.ne, int(getattr(m, 'nsv', 0)),
+        p = [self.ne, int(getattr(self.material, 'nsv', 0)),
              {'viscous': 0, 'stiffness': 1, 'physical': 2, 'none': 3}[self.hourglass],
              0 if self.stress_update == 'corotational' else 1, 0 if self.gradient == 'fb' else 1,
              0 if self.bv_form == 'radioss' else 1, 0 if self.length == 'fb' else 1, 1 if self.icpre else 0,
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]
-        j2 = type(m) is not ElasticSolid
-        lam = m.lam if not j2 else m.K - 2. * m.G / 3.
-        p += [1 if j2 else 0, m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
-        if j2:
-            h = m.h
-            tabh = type(h) is TabulatedHardening
-            p += [0 if m.pressure == 'radioss' else 1, 0 if m.rm == 'newton' else 1, m.maxit, m.tol,
-                  1 if tabh else 0]
-            if tabh:
-                p += [h.a, 0., 1., h.eps_max, math.inf, 0., 1., 1, h.vp, nrate, 1 if h.log_interp else 0]
-            else:
-                p += [h.a, h.b, h.n, h.eps_max, h.sig_max, h.c, h.eps_dot0, h.icc, h.vp, 0, 0]
-        else:
-            p += [0, 0, 0, 0., 0] + [0.] * 9 + [0, 0]
-        p += rates + off
-        return [float(x) for x in p]
+        return [float(x) for x in p + _material_params(self.material, extra)]
 
     def _alpha(self, dt):
         h = getattr(self.material, 'h', None)
@@ -379,16 +391,83 @@ class FusedCohesive8(Cohesive8):
         return self.dte
 
 
+class FusedTShell8(TShell8):
+    r""":class:`~crashproof.explicit.tshell.TShell8` with compiled ``forces`` and
+    ``stable_dt_current`` (same parameters)"""
+
+    def setup(self, solver):
+        r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
+        of ``solver``
+
+        Raises
+        ------
+        NotImplementedError
+            For an unsupported material or a dtype other than ``torch.float64``.
+        """
+        r = why_not(self)
+        if r:
+            raise NotImplementedError('FusedTShell8: ' + r)
+        if solver.dtype != torch.float64:
+            raise NotImplementedError('the compiled solid block works in float64')
+        super().setup(solver)
+        self._bind(solver)
+
+    def _bind(self, solver):
+        r"""Create the compiled block on the state tensors of the block (made contiguous)"""
+        dev, ne = solver.dev, self.ne
+        for name in ('sig', 'sig_loc', 'sv', 'hgs', 'eint', 'ehg', 'evd', 'edis', 'V', 'active', 'failed_pts',
+                     'V0', 'J0ci', 'E0', 'a0'):
+            setattr(self, name, getattr(self, name).contiguous())
+        f64 = dict(dtype=torch.float64, device=dev)
+        self.fe = torch.zeros(ne, 8, 3, **f64)
+        self.dte = torch.full((ne,), math.inf, **f64)
+        tab, extra = _tab_buffer(self.material, dev)
+        self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
+                                          self.evd, self.edis, self.V, self.active, self.failed_pts, self.V0,
+                                          self.J0ci, self.E0, self.a0, tab, self.fe, self.dte]
+        self._blk = _ext(dev).TshBlock(self._T, self._params(extra))
+
+    def _params(self, extra):
+        r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
+        pad = lambda a: [float(x) for x in a] + [0.] * (MAXNT - self.N)
+        p = [self.ne, self.N, int(getattr(self.material, 'nsv', 0)), 0 if self.gradient == 'fb' else 1,
+             0 if self.length == 'fb' else 1, 0 if self.erosion == 'any' else 1, self.dn, self.b_lin,
+             self.b_quad, self._c, self.nub, self.cap, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
+        p += pad(self.zeta) + pad(self.w)
+        return [float(x) for x in p + _material_params(self.material, extra)]
+
+    def forces(self, s, dt):
+        r"""Internal forces at the end of the increment, compiled (see
+        :meth:`TShell8.forces <crashproof.explicit.tshell.TShell8.forces>`): updates the block
+        state in place and adds to ``s.fint``"""
+        h = getattr(self.material, 'h', None)
+        al = 1. if h is None else h.alpha(dt)
+        self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
+
+    def forces_dev(self, s, dt):
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
+        h = getattr(self.material, 'h', None)
+        al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
+        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
+
+    def stable_dt_current(self, solver):
+        r"""Element time steps on the current geometry, compiled (see
+        :meth:`TShell8.stable_dt_current <crashproof.explicit.tshell.TShell8.stable_dt_current>`)"""
+        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+        return self.dte
+
+
 def fuse_solids(model, strict=False):
-    r"""Switch the :class:`Hex8R` and :class:`Cohesive8` blocks of a model to their compiled
-    versions, in place
+    r"""Switch the :class:`Hex8R`, :class:`TShell8` and :class:`Cohesive8` blocks of a model to
+    their compiled versions, in place
 
     Parameters
     ----------
     model : CrashModel
         Model, before the solver is created.
     strict : bool, optional
-        Raise for a :class:`Hex8R` / :class:`Cohesive8` block that has no compiled version.
+        Raise for a :class:`Hex8R` / :class:`TShell8` / :class:`Cohesive8` block that has no
+        compiled version.
         Default ``False``: such blocks stay in torch.
 
     Returns
@@ -402,12 +481,12 @@ def fuse_solids(model, strict=False):
     n, kept = 0, []
     for i, b in enumerate(model.blocks):
         t = type(b)
-        if t in (FusedHex8R, FusedCohesive8) or t.__name__.startswith('Fused'):
+        if t.__name__.startswith('Fused'):
             continue
-        if t in (Hex8R, Cohesive8):
+        if t in (Hex8R, Cohesive8, TShell8):
             r = why_not(b)
             if not r:
-                b.__class__ = FusedHex8R if t is Hex8R else FusedCohesive8
+                b.__class__ = {Hex8R: FusedHex8R, Cohesive8: FusedCohesive8, TShell8: FusedTShell8}[t]
                 n += 1
                 continue
             if strict:

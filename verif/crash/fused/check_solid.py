@@ -9,7 +9,10 @@ dissipation) and time steps, and at the end of the states of the blocks (Hex8R: 
 ``active``; Cohesive8: ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``,
 ``eint``, ``ese``, ``S``).
 
-Floors for quantities that stay near zero: stresses ``1e-6 E``, hourglass state ``1e-6 E
+Floors for quantities that stay near zero: dissipated energies (``edis``, ``ALLPD``,
+``ALLDMD``) the
+largest internal energy (the dissipation of elastic points is the round-off of a difference of
+nearly equal numbers), stresses ``1e-6 E``, hourglass state ``1e-6 E
 L`` (physical) or ``1e-6 E L^2`` (stiffness), separations ``1e-6 TN / EN``, tractions ``1e-6
 TN``, state variables ``1e-9`` (plastic strain) and ``1e-6`` of the largest value over the
 run otherwise; velocities ``1e-6`` of the largest velocity over the run.
@@ -39,6 +42,7 @@ from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa:
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
 from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.tshell import TShell8  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid  # noqa: E402
@@ -128,6 +132,41 @@ def case_cant(mat='el', nx=10, ny=2, nz=2, T=4e-5, v=1.5e4, **kw):
         amp = Amplitude('table', t=np.array([0., T / 4, T / 2, T]), f=np.array([0., 1., 0., 0.]))
         pres = [Prescribed(fix, (0, 1, 2)),
                 Prescribed(tip, (1, 2), 'velocity', np.tile([0.3 * v, v], (len(tip), 1)), amp)]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
+    return build
+
+
+def case_ts1(mat='el', vel=(3e3, 1.5e3, 2e3), T=3e-5, v0=200., **kw):
+    r"""One distorted thin solid-shell element (2 x 1.5 x 0.3 mm), bottom face fixed, top face
+    at a constant velocity, random initial velocities of the top nodes"""
+    X = BOX * np.array([2., 1.5, 0.3]) + 0.02 * np.random.default_rng(4).standard_normal(BOX.shape)
+
+    def build(fused):
+        blk = (fused_solid.FusedTShell8 if fused else TShell8)(np.arange(8)[None], MATS[mat](), **kw)
+        rng = np.random.default_rng(7)
+        v0a = np.zeros((8, 3))
+        v0a[4:] = v0 * rng.standard_normal((4, 3))
+        pres = [Prescribed(np.arange(4), (0, 1, 2)),
+                Prescribed(np.arange(4, 8), (0, 1, 2), 'velocity', np.tile(vel, (4, 1)))]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, v0=v0a, dt_factor=0.9)
+    return build
+
+
+def case_tsc(mat='el', T=1.5e-4, v=4e3, **kw):
+    r"""Solid-shell cantilever strip 20 x 4 x 0.5 mm (10 x 2 x 1 elements, distorted interior
+    nodes), clamped at x = 0, tip velocity impulse in z (bending, twist)"""
+    X, conn, idx = mesh(10, 2, 1, (20., 4., 0.5))
+    rng = np.random.default_rng(6)
+    inner = (X[:, 0] > 0) & (X[:, 0] < 20)
+    X[inner, :2] += 0.1 * rng.standard_normal((int(inner.sum()), 2))
+    fix = np.nonzero(X[:, 0] == 0.)[0]
+    tip = np.nonzero(X[:, 0] == 20.)[0]
+
+    def build(fused):
+        blk = (fused_solid.FusedTShell8 if fused else TShell8)(conn, MATS[mat](), **kw)
+        amp = Amplitude('table', t=np.array([0., T / 4, T / 2, T]), f=np.array([0., 1., 0., 0.]))
+        vz = np.where(X[tip, 1] > 2., 1., 0.6)[:, None] * np.array([[0.1, 1.]]) * v
+        pres = [Prescribed(fix, (0, 1, 2)), Prescribed(tip, (1, 2), 'velocity', vz, amp)]
         return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
     return build
 
@@ -248,7 +287,18 @@ CASES['c1_mixed_initial_noframe'] = case_c1(60., h=0.2, dist=True, area='initial
 CASES['c1_mixed_ndel1'] = case_c1(45., ndel=1, dist=True, lawkw=dict(ES=5e4))
 CASES['c1_compress'] = case_c1(180., dmax=0.002)
 CASES['cant_jclin'] = case_cant('jclin')
+CASES['cant_jchypo'] = case_cant('jchypo')
+CASES['tsc_jchypo'] = case_tsc('jchypo')
 CASES['plate_lin'] = case_plate(mat='jclin')
+for m in ('el', 'jc', 'tab3', 'jcero'):
+    CASES['ts1_%s' % m] = case_ts1(m)
+CASES['ts1_jc_N1'] = case_ts1('jc', N=1)
+CASES['ts1_jc_N5_radioss'] = case_ts1('jc', N=5, gradient='centre', length='radioss')
+CASES['ts1_jcero_all'] = case_ts1('jcero', N=3, erosion='all', length='fb')
+for m in ('el', 'jc', 'tab3', 'jcero'):
+    CASES['tsc_%s' % m] = case_tsc(m)
+CASES['tsc_jc_N3_centre'] = case_tsc('jc', N=3, gradient='centre')
+CASES['tsc_jclin_N5'] = case_tsc('jclin', N=5)
 CASES['dcb_el'] = case_dcb()
 CASES['dcb_jc_phys'] = case_dcb(mat='jc', hourglass='physical')
 CASES['plate'] = case_plate()
@@ -270,19 +320,23 @@ def _states(model):
     r"""End states of the blocks with their floors: {name: (tensor, floor)}"""
     st = {}
     for k, b in enumerate(model.blocks):
-        if isinstance(b, Hex8R):
+        if isinstance(b, (Hex8R, TShell8)):
             Em = b.material.E
             L = float(b.V0.max()) ** (1. / 3.)
-            hgf = 1e-6 * Em * (L if b.hourglass == 'physical' else L * L)
+            hgf = 1e-6 * Em * (L if getattr(b, 'hourglass', 'physical') == 'physical' else L * L)
             st['sig%d' % k] = (b.sig, 1e-6 * Em)
             st['sloc%d' % k] = (b.sig_loc, 1e-6 * Em)
-            for j in range(b.sv.shape[1]):
-                st['sv%d_%d' % (k, j)] = (b.sv[:, j], 1e-9 if j == 0 else 1e-6 * float(b.sv[:, j].abs().max()))
+            if isinstance(b, TShell8):
+                st['failed%d' % k] = (b.failed_pts.double(), 0.)
+            svf = b.sv.reshape(-1, b.sv.shape[-1]) if b.sv.numel() else b.sv.reshape(b.ne, 0)
+            for j in range(svf.shape[1]):
+                st['sv%d_%d' % (k, j)] = (svf[:, j], 1e-9 if j == 0 else 1e-6 * float(svf[:, j].abs().max()))
             st['hgs%d' % k] = (b.hgs, hgf)
             for nm in ('eint', 'ehg', 'evd', 'V'):
                 st['%s%d' % (nm, k)] = (getattr(b, nm), 0.)
-            # plastic dissipation: round-off noise of elastic elements against the internal energy
-            st['edis%d' % k] = (b.edis, 1e-9 * float(b.eint.abs().max()))
+            # plastic dissipation on the scale of the internal energy (in elastic elements it is the
+            # round-off of a difference of nearly equal numbers, not zero)
+            st['edis%d' % k] = (b.edis, float(b.eint.abs().max()))
             st['act%d' % k] = (b.active.double(), 0.)
         elif isinstance(b, Cohesive8):
             m = b.material
@@ -339,7 +393,7 @@ def run_pair(build, n, device='cpu', device_time=None, sens=False):
     # energies one by one (each against its own scale)
     ie = float(H0['E'][:, 0].abs().max())
     for j, kk in enumerate(EKEYS):
-        d[kk] = rel(H1['E'][:, j], H0['E'][:, j], 1e-9 * ie if kk == 'ALLPD' else 0.)
+        d[kk] = rel(H1['E'][:, j], H0['E'][:, j], ie if kk in ('ALLPD', 'ALLDMD') else 0.)
     del d['E']
     for kk, (t, f) in S0.items():
         d[kk] = rel(S1[kk][0], t, f)
@@ -371,7 +425,8 @@ def one_increment(build, n, every=50, device='cpu'):
         if k % every:
             continue
         for b in m.blocks:
-            fc = fused_solid.FusedHex8R if type(b) is Hex8R else fused_solid.FusedCohesive8
+            fc = {Hex8R: fused_solid.FusedHex8R, Cohesive8: fused_solid.FusedCohesive8,
+                  TShell8: fused_solid.FusedTShell8}[type(b)]
             fb = copy.copy(b)
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):
@@ -382,18 +437,27 @@ def one_increment(build, n, every=50, device='cpu'):
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):
                     setattr(tb, nm, v.clone())
-            n0, n1 = _Nodes(s), _Nodes(s)
+            pb = copy.copy(b)
+            for nm, v in vars(b).items():
+                if torch.is_tensor(v):
+                    setattr(pb, nm, v.clone())
+            n0, n1, n2 = _Nodes(s), _Nodes(s), _Nodes(s)
+            n2.v = n2.v * (1. + 1e-15)        # torch with the velocities perturbed by 1e-15
             type(b).forces(tb, n0, s.dt)
             fb.forces(n1, s.dt)
+            type(b).forces(pb, n2, s.dt)
             mt = CrashModel(X0=m.X0, blocks=[tb], T=1.)
-            mf = CrashModel(X0=m.X0, blocks=[fb], T=1.)
-            S0, S1 = _states(mt), _states(mf)
-            scale = float(n0.fint.abs().max())
-            d = {'fint': rel(n1.fint, n0.fint, 1e-12 * scale + 1e-300)}
-            for kk, (t, f) in S0.items():
-                d[kk] = rel(S1[kk][0], t, f)
-            for kk, v in d.items():
-                worst[kk] = max(worst.get(kk, 0.), v)
+            S0 = _states(mt)
+            # forces against the largest element force (the nodal sums cancel)
+            fsc = float(fb.fe.abs().max())
+            for tag, blk, nd in (('', fb, n1), ('sens_', pb, n2)):
+                S1 = _states(CrashModel(X0=m.X0, blocks=[blk], T=1.))
+                scale = max(float(n0.fint.abs().max()), fsc)
+                d = {tag + 'fint': rel(nd.fint, n0.fint, scale)}
+                for kk, (t, f) in S0.items():
+                    d[tag + kk] = rel(S1[kk][0], t, f)
+                for kk, v in d.items():
+                    worst[kk] = max(worst.get(kk, 0.), v)
     return worst, k
 
 
@@ -453,11 +517,15 @@ def main():
     for nm in names:
         t0 = time.time()
         if a.onestep:
-            d, k = one_increment(CASES[nm], a.n, device=a.device)
-            w = max(d.values())
+            dd, k = one_increment(CASES[nm], a.n, device=a.device)
+            d = {kk: v for kk, v in dd.items() if not kk.startswith('sens_')}
+            ds = {kk[5:]: v for kk, v in dd.items() if kk.startswith('sens_')}
+            w, ws = max(d.values()), max(ds.values())
             worst = max(worst, w)
             top = sorted(d.items(), key=lambda kv: -kv[1])[:3]
-            print('%-28s one increment every 50 of %d: max %.2e  (%s)' % (nm, k, w, ', '.join('%s %.1e' % kv for kv in top)),
+            tops = sorted(ds.items(), key=lambda kv: -kv[1])[:2]
+            print('%-28s one increment every 50 of %d: max %.2e  (%s)  torch/perturbed torch %.2e (%s)'
+                  % (nm, k, w, ', '.join('%s %.1e' % kv for kv in top), ws, ', '.join('%s %.1e' % kv for kv in tops)),
                   flush=True)
             continue
         d, k, tm = run_pair(CASES[nm], a.n, a.device, sens=a.sens)

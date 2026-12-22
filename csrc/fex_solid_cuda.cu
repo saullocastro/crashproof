@@ -13,6 +13,8 @@
 
 static_assert(sizeof(fexv::HexParams) + sizeof(fexv::HexArrays) + 2 * sizeof(double) <= 4096,
               "fex_solid: kernel parameters above 4 KB");
+static_assert(sizeof(fexv::TshParams) + sizeof(fexv::TshArrays) + 2 * sizeof(double) <= 4096,
+              "fex_solid: kernel parameters above 4 KB");
 
 __global__ void k_hex(fexv::HexParams P, fexv::HexArrays S, double dt, double alpha) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
@@ -43,6 +45,19 @@ __global__ void k_coh_rows(fexv::CohParams P, fexv::CohArrays S) {
 __global__ void k_coh_dt(fexv::CohParams P, fexv::CohArrays S) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) fexv::coh_dt(S, e);
+}
+
+__global__ void k_tsh(fexv::TshParams P, fexv::TshArrays S, double dt, double alpha) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::tsh_element(P, S, e, dt, alpha);
+}
+__global__ void k_tsh_dev(fexv::TshParams P, fexv::TshArrays S, const double* dtv) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::tsh_element(P, S, e, dtv[0], dtv[1]);
+}
+__global__ void k_tsh_dt(fexv::TshParams P, fexv::TshArrays S) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::tsh_dt(P, S, e);
 }
 
 struct HexBlock : fexv::HexBlockBase {
@@ -89,6 +104,35 @@ struct CohBlock : fexv::CohBlockBase {
     }
 };
 
+struct TshBlock : fexv::TshBlockBase {
+    int block_e = 64, block_n = 128;
+    using fexv::TshBlockBase::TshBlockBase;
+    void launch(const fexv::TshArrays& S, double dt, double alpha, const double* dtv) {
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
+        if (ge > 0) {
+            if (dtv) k_tsh_dev<<<ge, block_e, 0, stream>>>(P, S, dtv);
+            else k_tsh<<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        }
+        if (gn > 0) k_gather3<<<gn, block_n, 0, stream>>>(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
+        launch(with_nodes(X0, u, v, fint), dt, alpha, nullptr);
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_solid: dtv");
+        launch(with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>());
+    }
+    void dt(torch::Tensor X0, torch::Tensor u) {
+        fexv::TshArrays S = with_nodes(X0, u, u, X0);
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e;
+        if (ge > 0) k_tsh_dt<<<ge, block_e, 0, stream>>>(P, S);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -102,4 +146,11 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("dt", &CohBlock::dt)
         .def_readwrite("block_e", &CohBlock::block_e)
         .def_readwrite("block_n", &CohBlock::block_n);
+    pybind11::class_<TshBlock>(m, "TshBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &TshBlock::forces)
+        .def("forces_dev", &TshBlock::forces_dev)
+        .def("dt", &TshBlock::dt)
+        .def_readwrite("block_e", &TshBlock::block_e)
+        .def_readwrite("block_n", &TshBlock::block_n);
 }

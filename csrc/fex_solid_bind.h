@@ -19,7 +19,7 @@ namespace fexv {
 //   25 maxit 26 tol 27 htype 28 a 29 b 30 n 31 eps_max 32 sig_max 33 c 34 eps_dot0 35 icc
 //   36 vp 37 nrate 38 logi 39.. rates (MAXRATE) then off (MAXRATE + 1)
 constexpr int NHEXPAR = 39 + 2 * MAXRATE + 1;
-constexpr int NHEX_T = 19;
+constexpr int NHEX_T = 20;
 constexpr int NCOHPAR = 13;
 constexpr int NCOH_T = 20;
 
@@ -49,10 +49,9 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
 //          4 sig  5 sig_loc  6 sv  7 hgs  8 eint  9 ehg 10 evd 11 edis 12 V   float64
 //         13 active                                                bool
 //         14 V0 15 J0ci 16 E0 17 a0 18 tab                         float64
-//   plus fe allocated here (ne, 8, 3)
+//         19 fe (ne, 8, 3)                                         float64
 struct HexBlockBase {
     std::vector<torch::Tensor> T;
-    torch::Tensor fe;
     HexParams P;
     HexArrays A;
     HexBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_hex_params(p)) {
@@ -60,8 +59,7 @@ struct HexBlockBase {
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
         TORCH_CHECK(T[0].numel() == 8 * P.ne && T[4].numel() == 6 * P.ne && T[7].numel() == 12 * P.ne,
                     "fex_solid: Hex8R element count");
-        TORCH_CHECK(T[6].numel() == P.nsv * P.ne, "fex_solid: Hex8R state variables");
-        fe = torch::zeros({P.ne, 8, 3}, T[4].options());
+        TORCH_CHECK(T[6].numel() == P.nsv * P.ne && T[19].numel() == 24 * P.ne, "fex_solid: Hex8R state variables");
         A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
         A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();
         A.nb = (int)T[1].numel();
@@ -73,7 +71,7 @@ struct HexBlockBase {
         A.V0 = T[14].data_ptr<double>(); A.J0ci = T[15].data_ptr<double>(); A.E0 = T[16].data_ptr<double>();
         A.a0 = T[17].data_ptr<double>();
         A.tab = T[18].numel() ? T[18].data_ptr<double>() : nullptr;
-        A.fe = fe.data_ptr<double>();
+        A.fe = T[19].data_ptr<double>();
     }
     HexArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
         for (auto* t : {&X0, &u, &v, &fint})
@@ -130,6 +128,70 @@ struct CohBlockBase {
         CohArrays S = A;
         S.X0 = X0.data_ptr<double>(); S.u = u.data_ptr<double>(); S.fint = fint.data_ptr<double>();
         S.mass = mass.data_ptr<double>();
+        return S;
+    }
+};
+
+// Settings vector of the TShell8 block (FusedTShell8._params):
+//   0 ne 1 N 2 nsv 3 grad 4 len 5 ero 6 dn 7 b_lin 8 b_quad 9 cs 10 nub 11 cap 12 dtf
+//   13.. zeta (MAXNT), w (MAXNT), then the material as entries 15.. of the Hex8R vector
+constexpr int NTSHPAR = 13 + 2 * MAXNT + (NHEXPAR - 15);
+constexpr int NTSH_T = 22;
+
+inline TshParams make_tsh_params(const std::vector<double>& p) {
+    TORCH_CHECK((int)p.size() == NTSHPAR, "fex_solid: expected ", NTSHPAR, " TShell8 settings");
+    TshParams P;
+    P.ne = (int)p[0]; P.N = (int)p[1]; P.nsv = (int)p[2]; P.grad = (int)p[3]; P.len = (int)p[4];
+    P.ero = (int)p[5]; P.dn = p[6]; P.b_lin = p[7]; P.b_quad = p[8]; P.cs = p[9]; P.nub = p[10];
+    P.cap = p[11]; P.dtf = p[12];
+    for (int k = 0; k < MAXNT; k++) { P.zeta[k] = p[13 + k]; P.w[k] = p[13 + MAXNT + k]; }
+    // material: the same layout as entries 15.. of the Hex8R settings
+    std::vector<double> h(NHEXPAR, 0.);
+    for (int k = 15; k < NHEXPAR; k++) h[k] = p[13 + 2 * MAXNT + k - 15];
+    h[1] = p[2];
+    P.m = make_hex_params(h).m;
+    TORCH_CHECK(P.N >= 1 && P.N <= MAXNT, "fex_solid: TShell8 points");
+    TORCH_CHECK(P.nsv >= 0 && P.nsv <= MAXSVS, "fex_solid: state variables");
+    return P;
+}
+
+// TshBlockBase: element tensors and settings of a TShell8 block.
+//   elem  22 contiguous tensors:
+//          0 conn  1 nlist  2 nptr  3 nadj                         int32
+//          4 sig  5 sig_loc (ne, N, 6)  6 sv (ne, N, nsv)  7 hgs  8 eint  9 ehg 10 evd
+//         11 edis 12 V                                             float64
+//         13 active  14 failed_pts (ne, N)                         bool
+//         15 V0 16 J0ci 17 E0 18 a0 19 tab                         float64
+//         20 fe (ne, 8, 3) 21 dte (ne,)                            float64
+struct TshBlockBase {
+    std::vector<torch::Tensor> T;
+    TshParams P;
+    TshArrays A;
+    TshBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_tsh_params(p)) {
+        TORCH_CHECK((int)T.size() == NTSH_T, "fex_solid: expected ", NTSH_T, " TShell8 tensors");
+        for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
+        TORCH_CHECK(T[0].numel() == 8 * P.ne && T[4].numel() == 6 * P.N * P.ne && T[7].numel() == 12 * P.ne &&
+                    T[6].numel() == P.nsv * P.N * P.ne && T[14].numel() == P.N * P.ne &&
+                    T[20].numel() == 24 * P.ne && T[21].numel() == P.ne, "fex_solid: TShell8 element count");
+        A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
+        A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();
+        A.nb = (int)T[1].numel();
+        A.sig = T[4].data_ptr<double>(); A.sig_loc = T[5].data_ptr<double>();
+        A.sv = P.nsv ? T[6].data_ptr<double>() : nullptr;
+        A.hgs = T[7].data_ptr<double>(); A.eint = T[8].data_ptr<double>(); A.ehg = T[9].data_ptr<double>();
+        A.evd = T[10].data_ptr<double>(); A.edis = T[11].data_ptr<double>(); A.V = T[12].data_ptr<double>();
+        A.active = T[13].data_ptr<bool>(); A.failed = T[14].data_ptr<bool>();
+        A.V0 = T[15].data_ptr<double>(); A.J0ci = T[16].data_ptr<double>(); A.E0 = T[17].data_ptr<double>();
+        A.a0 = T[18].data_ptr<double>();
+        A.tab = T[19].numel() ? T[19].data_ptr<double>() : nullptr;
+        A.fe = T[20].data_ptr<double>(); A.dte = T[21].data_ptr<double>();
+    }
+    TshArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
+        for (auto* t : {&X0, &u, &v, &fint})
+            TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kFloat64, "fex_solid: node tensors");
+        TshArrays S = A;
+        S.X0 = X0.data_ptr<double>(); S.u = u.data_ptr<double>(); S.v = v.data_ptr<double>();
+        S.fint = fint.data_ptr<double>();
         return S;
     }
 };

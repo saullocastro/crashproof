@@ -6,6 +6,7 @@
 // in $FEX_BUILD_DIR/solid_cpu. Python classes
 //   HexBlock(elem, params): forces(X0, u, v, fint, dt, alpha), forces_dev(X0, u, v, fint, dtv)
 //   CohBlock(elem, params): forces(X0, u, fint, mass), dt(X0, u, mass)
+//   TshBlock(elem, params): forces, forces_dev as HexBlock, dt(X0, u)
 // Each element writes only its own state and fe rows and each node sums in a fixed order,
 // so the result does not depend on the thread count.
 // =======================================================================================
@@ -50,6 +51,29 @@ struct CohBlock : fexv::CohBlockBase {
     }
 };
 
+struct TshBlock : fexv::TshBlockBase {
+    using fexv::TshBlockBase::TshBlockBase;
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
+        fexv::TshArrays S = with_nodes(X0, u, v, fint);
+        const fexv::TshParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::tsh_element(P, S, e, dt, alpha);
+#pragma omp parallel for schedule(static)
+        for (int j = 0; j < S.nb; j++) fexv::gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, j);
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        const double* d = dtv.data_ptr<double>();
+        forces(X0, u, v, fint, d[0], d[1]);
+    }
+    void dt(torch::Tensor X0, torch::Tensor u) {
+        fexv::TshArrays S = with_nodes(X0, u, u, X0);
+        const fexv::TshParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::tsh_dt(P, S, e);
+    }
+};
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -59,4 +83,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &CohBlock::forces)
         .def("dt", &CohBlock::dt);
+    pybind11::class_<TshBlock>(m, "TshBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &TshBlock::forces)
+        .def("forces_dev", &TshBlock::forces_dev)
+        .def("dt", &TshBlock::dt);
 }
