@@ -1,5 +1,6 @@
 r"""Hex8R: plastic scaling of the hourglass stiffness (``hg_plastic``), the time step on the
-current geometry (``time_step``)."""
+current geometry (``time_step``), the well-conditioned ``pressure='radioss'`` and the element
+length that the solid blocks pass to the failure criteria."""
 import math
 import os
 import sys
@@ -14,6 +15,8 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
+from crashproof.explicit.failure import FailureMaterial, TabulatedFailure  # noqa: E402
+from crashproof.explicit.tetpenta import Tet4  # noqa: E402
 
 E, NU, RHO = 210000., 0.3, 7.85e-9
 
@@ -141,3 +144,16 @@ def test_current_time_step():
     assert float(b.stable_dt_current(s)[0]) == pytest.approx(L / c * f, rel=1e-12)
     s2, b2 = _cube_solver('initial')
     assert not hasattr(b2, 'stable_dt_current')
+
+
+# ---------------------------------------------------------------------------------------------
+def test_radioss_pressure_well_conditioned():
+    """K (exp(-ev) - 1) evaluated as K expm1(-ev): the Taylor series for small ev"""
+    m = j2()
+    for ev in (1e-12, 1e-9, 1e-6, -3e-7):
+        deps = torch.tensor([[ev / 3.] * 3 + [0.] * 3], dtype=torch.float64)
+        sig, sv, _ = m.update(deps, torch.zeros(1, 6, dtype=torch.float64), m.sv0(1).to(torch.float64), 1e-7)
+        p = -float(sig[0, :3].mean())
+        x = float(deps[0, :3].sum())
+        ref = m.K * (-x + x * x / 2. - x ** 3 / 6.)
+        assert p == pytest.approx(ref, rel=1e-14, abs=0.)

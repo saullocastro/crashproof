@@ -342,7 +342,7 @@ FEX_HD inline void solid_update(const SolidMat& M, const double* tab, const doub
     double s[6];
     for (int i = 0; i < 6; i++) s[i] = st[i] * fac;
     double lv = sv[3] + tr;
-    double pn = M.pres == 0 ? M.K * (exp(-lv) - 1.) : -po + M.K * -tr;
+    double pn = M.pres == 0 ? M.K * expm1(-lv) : -po + M.K * -tr;
     double acc = 0.;
     for (int i = 0; i < 6; i++) {
         double dp = de[i] - (s[i] - so[i]) / (2. * G);

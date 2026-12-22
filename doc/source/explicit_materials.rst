@@ -34,7 +34,10 @@ ultimate tensile stress and strain, :func:`~crashproof.explicit.plane_stress.jc_
 the strain-rate term with the plastic, total or deviatoric strain rate
 (``vp``) and the rate filter, and erosion at the plastic strain ``eps_max``. The hardening law is
 :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening`, shared by the
-shell and the solid versions.
+shell and the solid versions. The solid's default pressure is that of
+OpenRadioss law 2, `p = K(\rho/\rho_0 - 1)`, evaluated as
+`K\,\mathrm{expm1}(-\varepsilon_v)` with the accumulated volumetric strain
+`\varepsilon_v` (no cancellation at small `\varepsilon_v`).
 
 The temperature term `1 - \hat T^m`, `\hat T = (T - T_{ref})/(T_{melt} -
 T_{ref})` bounded to `[0, 1]`, multiplies the flow stress when the hardening

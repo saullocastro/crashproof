@@ -41,7 +41,9 @@ class J2JohnsonCookSolid(object):
     pressure : {'radioss', 'hypo'}, optional
         Pressure law: ``'radioss'`` (default), `p = K(\rho/\rho_0 - 1)` with `\rho_0/\rho =
         \exp(\sum \operatorname{tr}\Delta\boldsymbol\varepsilon)` as in OpenRadioss law 2
-        without an equation of state; ``'hypo'``, `\Delta p = -K\operatorname{tr}
+        without an equation of state, evaluated as `K\,\mathrm{expm1}(-\varepsilon_v)` (no
+        cancellation for small `\varepsilon_v = \sum \operatorname{tr}\Delta\boldsymbol
+        \varepsilon`); ``'hypo'``, `\Delta p = -K\operatorname{tr}
         \Delta\boldsymbol\varepsilon`.
     return_mapping : {'newton', 'linearised'}, optional
         ``'newton'`` (default): the radial return solved exactly for the nonlinear hardening;
@@ -207,7 +209,7 @@ class J2JohnsonCookSolid(object):
         sv1 = sv.clone()
         sv1[:, 3] = sv[:, 3] + tr
         if self.pressure == 'radioss':
-            pn = self.K * (torch.exp(-sv1[:, 3]) - 1.)       # compression positive
+            pn = self.K * torch.expm1(-sv1[:, 3])            # K (exp(-ev) - 1), compression positive
         else:
             pn = -po + self.K * -tr
         dp = de - (s - so) / (2. * G)
