@@ -131,3 +131,19 @@ def test_abaqus_reader(tmp_path):
         warnings.simplefilter('ignore')
         with pytest.raises(Exception):
             model_from_abaqus(p)
+
+
+def test_radioss_type4_without_mass(tmp_path):
+    r"""``/PROP/SPRING`` with mass 0 (rejected before) is read as a massless Spring4"""
+    import warnings
+    from crashproof.explicit.spring import springs_from_deck
+    from crashproof.radioss import read_starter
+    from test_spring import DECK
+    fn = tmp_path / 'springs_0000.rad'
+    fn.write_text(DECK.replace('                0.02                                       0',
+                               '                   0                                       0', 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        deck = read_starter(str(fn))
+    blocks, rot = springs_from_deck(deck)
+    assert isinstance(blocks[0], Spring4) and blocks[0].mass == 0. and blocks[0].massless
