@@ -248,20 +248,30 @@ The compiled shell blocks (:mod:`~crashproof.explicit.fused_shell`,
 ``csrc/fex_shell.h``, one thread per element on the CPU or the GPU) take
 layered sections of
 :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`,
-:class:`~crashproof.explicit.composite.TsaiWuCompSh` and
-:class:`~crashproof.explicit.ply_damage.PlyDamage` plies (up to 32 points
+:class:`~crashproof.explicit.composite.TsaiWuCompSh`,
+:class:`~crashproof.explicit.ply_damage.PlyDamage` and
+:class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies (up to 32 points
 through the thickness and four ply materials per section), with the
 rotations into the ply axes, the transverse shear stiffness ``Gts``, the
 Tsai-Wu return, tensile damage, the stress decay of failed points, the
 progressive damage of PlyDamage (Hashin, or Puck in closed form; viscous
-regularisation, ``dmax``, the dissipated energy ``ALLDMD``) and the
-deletion rules of the section (``Ioff``, ``P_thick_fail``; progressive or
-immediate removal). :func:`~crashproof.explicit.fused_shell.fuse_model`
-switches such blocks to the compiled ones; the results equal those of the
-torch blocks to round-off (``verif/crash/fused/check_composite.py``,
-``check_plydamage.py``). Sections with
-:class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies, Puck plies
-with ``method='search'`` and subclasses of the ply materials stay in torch.
+regularisation, ``dmax``, the dissipated energy ``ALLDMD``), the ccf3d
+update of CCF3DPlaneStress (the thickness strain of `\sigma_{33} = 0`, the
+three-dimensional core of ``csrc/ccf3d.cuh`` shared with the coupon solver:
+fibre tension and kinking, the matrix bound and fracture-plane search, crack
+band, viscosity, the deletion flag) and the deletion rules of the section
+(``Ioff``, ``P_thick_fail``; progressive or immediate removal).
+:func:`~crashproof.explicit.fused_shell.fuse_model` switches such blocks to
+the compiled ones; the results equal those of the torch blocks to round-off
+(``verif/crash/fused/check_composite.py``, ``check_plydamage.py``,
+``check_ccf3d.py``; for ccf3d plies two state variables that plane stress
+leaves to the sign of a round-off quantity, `d_3` and the fracture-plane
+angle, may differ without effect on the stress). The ply materials of a
+block are kept in a buffer in device memory (about 27 kB, read through a
+pointer), so the kernel arguments stay at 1.5 kB of the 4 kB limit. Puck
+plies with ``method='search'`` and subclasses of the ply materials stay in
+torch; :func:`~crashproof.explicit.fused_shell.why_not` and the ``report``
+of ``fuse_model`` give the reason.
 
 
 Ply failure criteria and progressive damage

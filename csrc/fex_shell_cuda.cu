@@ -12,18 +12,19 @@
 #include <c10/cuda/CUDAStream.h>
 
 // kernel parameter block (ShellParams, ShellArrays, two doubles) within the 4 KB limit of the
-// kernel arguments (3496 bytes with MAXN = 32, MAXPLY = 4 and the PlyDamage settings)
+// kernel arguments (1,536 bytes with MAXN = 32; the ply materials are in the device buffer
+// ShellBlockBase::mats, reached through P.ply and P.ccf)
 static_assert(sizeof(fexs::ShellParams) + sizeof(fexs::ShellArrays) + 2 * sizeof(double) <= 4096,
               "fex_shell: kernel parameters above 4 KB");
 
-// LAY: layered section (a separate instantiation, so the register use of the other
-// materials does not change)
-template <bool LAY>
+// LAY: 1 layered section, 2 layered section with CCF3DPlaneStress plies, 0 otherwise (separate
+// instantiations, so the register use of the other materials does not change)
+template <int LAY>
 __global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, double alpha) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) fexs::shell_element<LAY>(P, S, e, dt, alpha);
 }
-template <bool LAY>
+template <int LAY>
 __global__ void k_shell_dev(fexs::ShellParams P, fexs::ShellArrays S, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) fexs::shell_element<LAY>(P, S, e, dtv[0], dtv[1]);
@@ -45,8 +46,9 @@ struct ShellBlock : fexs::ShellBlockBase {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
         auto stream = c10::cuda::getCurrentCUDAStream();
         int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
-        if (P.m.type == 2) k_shell<true><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
-        else k_shell<false><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        if (lay == 2) k_shell<2><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        else if (lay == 1) k_shell<1><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        else k_shell<0><<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
         if (gn > 0) k_gather<<<gn, block_n, 0, stream>>>(S);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
@@ -57,8 +59,9 @@ struct ShellBlock : fexs::ShellBlockBase {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
         auto stream = c10::cuda::getCurrentCUDAStream();
         int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
-        if (P.m.type == 2) k_shell_dev<true><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
-        else k_shell_dev<false><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
+        if (lay == 2) k_shell_dev<2><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
+        else if (lay == 1) k_shell_dev<1><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
+        else k_shell_dev<0><<<ge, block_e, 0, stream>>>(P, S, dtv.data_ptr<double>());
         if (gn > 0) k_gather<<<gn, block_n, 0, stream>>>(S);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }

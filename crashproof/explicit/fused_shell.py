@@ -32,11 +32,12 @@ points, every ``Ioff`` rule, ``P_thick_fail`` by fraction and by count) and
 :class:`~crashproof.explicit.ply_damage.HashinCriterion`, or
 :class:`~crashproof.explicit.ply_damage.PuckCriterion` in its closed form; all options:
 viscous regularisation, ``dmax``, ``shear``, immediate or progressive removal; the dissipated
-energy in ``edis``, hence ``ALLDMD``); thickness update, erosion, all options of the two
-blocks. Not supported: other materials and ply materials (e.g.
-:class:`~crashproof.explicit.composite.CCF3DPlaneStress`, Puck with ``method='search'``,
-subclasses; :func:`fuse_model` leaves such blocks in torch). The attributes ``_sv_old`` of the torch blocks and
-``material.last_yield`` are not maintained.
+energy in ``edis``, hence ``ALLDMD``) and :class:`~crashproof.explicit.composite.CCF3DPlaneStress`
+plies (the ccf3d model in plane stress, any ``search`` mode, the crack-band length of the PROPS
+or `\sqrt{|A|}`); thickness update, erosion, all options of the two blocks. Not supported:
+other materials and ply materials (e.g. Puck with ``method='search'``, subclasses;
+:func:`fuse_model` leaves such blocks in torch and :func:`why_not` gives the reason). The
+attributes ``_sv_old`` of the torch blocks and ``material.last_yield`` are not maintained.
 
 Notes
 -----
@@ -55,10 +56,27 @@ the increment vanish and the element is inactive from the next one), otherwise t
 the other materials. PlyDamage plies receive the characteristic length `\sqrt{|A|}` of the
 element and keep the 27 state variables of :data:`~crashproof.explicit.ply_damage.SV` in the
 same layout, so torch and compiled states are interchangeable; the constants of the criteria
-are evaluated in Python as in the torch expressions (:func:`_ply_damage_params`). The kernel
-parameter block (``ShellParams``, ``ShellArrays`` and two doubles) is 3,560 bytes, under the
-4 KB limit of kernel arguments (a ``static_assert`` in ``csrc/fex_shell_cuda.cu``). The CUDA kernel of layered
-blocks is a separate template instance, so the register use of the other blocks is unchanged.
+are evaluated in Python as in the torch expressions (:func:`_ply_damage_params`).
+CCF3DPlaneStress plies keep the 31 state variables of the VUMAT; the compiled ply solves the
+thickness strain of `\sigma_{33} = 0` with the expressions of
+:meth:`~crashproof.explicit.composite.CCF3DPlaneStress.thickness_strain` and calls the ccf3d
+core of ``csrc/ccf3d.cuh`` (the port of the VUMAT used by the coupon solver,
+:mod:`crashproof.fused`), whose constants (``CCF3DProps``, 6.2 kB with the trigonometric
+tables of the plane search) are built from the PROPS by ``ccf3d_init``; it searches the
+fracture plane wherever the bound fails, as ``search='compact'`` (a torch ``search`` capacity
+below the number of such points is approximate, the compiled ply is not).
+
+**Ply buffer.** The ply materials of a block (``MAXPLY`` ``PlyMat`` and ``MAXPLY``
+``CCF3DProps``, 27 kB) are copied once, when the block is created, into a ``uint8`` tensor on
+the device of the block and reached from the kernel through two pointers of ``ShellParams``
+(``ply``, ``ccf``), the same for every thread, read-only. The kernel parameter block
+(``ShellParams``, ``ShellArrays`` and two doubles) is therefore 1,536 bytes (3,496 before, with
+the plies inside), well under the 4 KB limit of kernel arguments (a ``static_assert`` in
+``csrc/fex_shell_cuda.cu``), and further ply models only grow the buffer. The arithmetic does
+not change: the blocks that compiled before give bitwise the same results on the CPU
+(``verif/crash/fused/bitwise_shell.py``). The CUDA kernels are separate template instances
+(``LAY`` 0 point material, 1 layered section, 2 layered section with CCF3DPlaneStress plies),
+so the ccf3d code does not enter the register use of the other blocks.
 
 The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
 ``$FEX_BUILD_DIR/shell_cpu`` or ``shell_cuda`` (default ``~/.cache/crashproof_build``);
@@ -74,19 +92,19 @@ import numpy as np
 import torch
 from torch.utils.cpp_extension import load
 
-from .composite import LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
+from .composite import CCF3DPlaneStress, LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
 from .ply_damage import HashinCriterion, PlyDamage, PuckCriterion
 from .plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
 from .shell4 import Shell4, ShellQEPH
 
-__all__ = ['FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported']
+__all__ = ['FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported', 'why_not']
 
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXN = 32          # points through the thickness of the compiled block (csrc/fex_shell.h)
 MAXN_RULE = 10     # thickness_rule (non-layered materials; 11-15 points run in the torch block)
 MAXPLY = 4         # ply materials of a layered section
-MAXSVL = 27        # state variables per point of a layered section
-NPLYPAR = 67       # settings per ply material (layout in csrc/fex_shell_bind.h)
+MAXSVL = 31        # state variables per point of a layered section
+NPLYPAR = 90       # settings per ply material (layout in csrc/fex_shell_bind.h)
 _EXT = {}
 
 
@@ -133,8 +151,9 @@ def _ply_supported(m):
     r"""``True`` for a ply material with a compiled version: :class:`OrthotropicPlaneStress`,
     :class:`TsaiWuCompSh`, or :class:`PlyDamage` with a :class:`HashinCriterion` or a
     :class:`PuckCriterion` of ``method = 'closed'`` (exact types; the angle search stays in
-    torch)"""
-    if type(m) in (OrthotropicPlaneStress, TsaiWuCompSh):
+    torch), or :class:`CCF3DPlaneStress` (exact type, any ``search`` mode: the compiled ply
+    searches the fracture plane at every point whose bound fails, as ``search='compact'``)"""
+    if type(m) in (OrthotropicPlaneStress, TsaiWuCompSh, CCF3DPlaneStress):
         return True
     if type(m) is not PlyDamage:
         return False
@@ -154,6 +173,61 @@ def _layered_supported(mat):
     if getattr(mat, 'charlen_source', 'area') != 'area':
         return False
     return all(_ply_supported(m) for m, _ in mat._groups)
+
+
+def _ply_reason(m):
+    r"""Why the ply material ``m`` has no compiled version ('' when it has one)"""
+    if _ply_supported(m):
+        return ''
+    known = (OrthotropicPlaneStress, TsaiWuCompSh, CCF3DPlaneStress, PlyDamage)
+    if isinstance(m, known) and type(m) not in known:
+        return 'ply material %s is a subclass of %s (only the exact classes are compiled)' % (
+            type(m).__name__, [k for k in known if isinstance(m, k)][0].__name__)
+    if type(m) is PlyDamage:
+        c = m.criterion
+        if type(c) is PuckCriterion:
+            return "PlyDamage with PuckCriterion(method=%r) (only 'closed' is compiled)" % c.method
+        return 'PlyDamage with criterion %s (Hashin and Puck are compiled)' % type(c).__name__
+    return 'ply material %s has no compiled version' % type(m).__name__
+
+
+def why_not(block):
+    r"""Why ``block`` stays in torch under :func:`fuse_model` (``''`` if it is supported)
+
+    Parameters
+    ----------
+    block : Shell4 or ShellQEPH
+
+    Returns
+    -------
+    str
+    """
+    if type(block) not in (Shell4, ShellQEPH, FusedShell4, FusedShellQEPH):
+        return 'block %s is not a Shell4 or ShellQEPH' % type(block).__name__
+    mat = block.material
+    if type(mat) is LayeredSection:
+        if mat.N > MAXN:
+            return 'layered section with %d points (at most %d compiled)' % (mat.N, MAXN)
+        if len(mat._groups) > MAXPLY:
+            return 'layered section with %d ply materials (at most %d compiled)' % (len(mat._groups), MAXPLY)
+        if int(mat.nsv) > MAXSVL:
+            return 'layered section with %d state variables per point (at most %d compiled)' % (int(mat.nsv), MAXSVL)
+        if getattr(mat, 'charlen_source', 'area') != 'area':
+            return "layered section with charlen_source=%r (only 'area' is compiled)" % mat.charlen_source
+        for m, _ in mat._groups:
+            r = _ply_reason(m)
+            if r:
+                return r
+        return ''
+    if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress):
+        return 'material %s has no compiled shell version' % type(mat).__name__
+    if hasattr(mat, 'zeta'):
+        return 'material %s with its own points through the thickness' % type(mat).__name__
+    if int(getattr(mat, 'nsv', 0)) > 3:
+        return 'material %s with %d state variables (at most 3 compiled)' % (type(mat).__name__, int(mat.nsv))
+    if block.N > MAXN_RULE:
+        return '%d points through the thickness (at most %d compiled for a point material)' % (block.N, MAXN_RULE)
+    return ''
 
 
 def supported(block):
@@ -301,6 +375,10 @@ class _FusedShellMixin:
 
 def _ply_params(m):
     r"""Settings of one ply material (layout in ``csrc/fex_shell_bind.h``)"""
+    if type(m) is CCF3DPlaneStress:   # type 3: the 23 PROPS (entries 67-89), the rest unused
+        p = [3, m.nsv] + [0.] * 65 + [float(v) for v in m.props[:23]]
+        assert len(p) == NPLYPAR
+        return p
     Q = m.Q
     kind = {OrthotropicPlaneStress: 0, TsaiWuCompSh: 1, PlyDamage: 2}[type(m)]
     p = [kind, int(getattr(m, 'nsv', 0)), m.E1, m.E2, m.nu12, m.nu21,
@@ -314,6 +392,7 @@ def _ply_params(m):
         p += [0.] * 14 + [m.dmax if kind == 2 else 0.] + [0.] * 10
     p += _ply_damage_params(m) if kind == 2 else [0.] * 28
     p += [1 if kind == 2 and m.failure == 'fibre+matrix' else 0]
+    p += [0.] * 23
     assert len(p) == NPLYPAR
     return p
 
@@ -408,10 +487,9 @@ def fuse_model(model, strict=False, solids=True, report=None):
                 b.__class__ = FusedShellQEPH if type(b) is ShellQEPH else FusedShell4
                 n += 1
             elif strict:
-                raise NotImplementedError('block with material %s' % type(b.material).__name__)
+                raise NotImplementedError('block %d: %s' % (i, why_not(b)))
             else:
-                kept[i] = (i, type(b).__name__, 'material %s has no compiled shell version'
-                           % type(b.material).__name__)
+                kept[i] = (i, type(b).__name__, why_not(b))
     if solids:
         from .fused_solid import fuse_solids
         ns, ks = fuse_solids(model, strict=strict)
