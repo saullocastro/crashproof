@@ -115,7 +115,7 @@ class PointState:
 
 # ---------------------------------------------------------------------------------------------
 class JohnsonCookFailure(object):
-    r"""Johnson-Cook damage (``/FAIL/JOHNSON``), temperature term off
+    r"""Johnson-Cook damage (``/FAIL/JOHNSON``)
 
     Parameters
     ----------
@@ -132,7 +132,12 @@ class JohnsonCookFailure(object):
     epsf_min : float, optional
         Lower bound of the failure strain. Default 0.
     d5 : float, optional
-        Temperature parameter; must be 0 (no temperature in the solver).
+        Temperature parameter; with ``d5 != 0`` the failure strain is multiplied by `1 + d_5
+        T^*`, `T^* = (T - T_{ref})/(T_{melt} - T_{ref})` in `[0, 1]`, with the temperature of
+        the material (Johnson-Cook hardening with adiabatic heating). Default 0.
+    t_melt, t_ref : float, optional
+        Melting and room temperature of `T^*` (those of the material); ``t_melt`` is required
+        with ``d5 != 0``.
 
     Notes
     -----
@@ -161,9 +166,13 @@ class JohnsonCookFailure(object):
     nsv = 1
 
     def __init__(self, d1, d2=0., d3=0., d4=0., eps_dot0=0., ifail_sh=1, ifail_so=1, epsf_min=0.,
-                 d5=0.):
-        if d5:
-            raise NotImplementedError('/FAIL/JOHNSON: temperature term D5')
+                 d5=0., t_melt=None, t_ref=None):
+        if d5 and t_melt is None:
+            raise NotImplementedError('/FAIL/JOHNSON: temperature term D5 without a material '
+                                      'temperature')
+        self.d5 = float(d5)
+        self.t_melt = None if t_melt is None else float(t_melt)
+        self.t_ref = 298. if t_ref is None else float(t_ref)
         if ifail_sh not in (0, 1, 2) or ifail_so not in (0, 1, 2, 3):
             raise ValueError('ifail_sh must be 1 or 2, ifail_so 1, 2 or 3')
         self.d = (float(d1), float(d2), float(d3), float(d4))
@@ -187,6 +196,11 @@ class JohnsonCookFailure(object):
     def evaluate(self, ctx, v, live):
         D = v[:, 0]
         ef = self.failure_strain(ctx.triax, ctx.rate)
+        if self.d5:
+            if ctx.temp is None:
+                raise NotImplementedError('/FAIL/JOHNSON: D5 needs a material with a temperature')
+            th = torch.clamp((ctx.temp - self.t_ref) / (self.t_melt - self.t_ref), 0., 1.)
+            ef = torch.clamp(ef * (1. + self.d5 * th), min=self.epsf_min)
         acc = live & (ctx.dpla > 0) & (ef > 0)
         D = torch.where(acc, D + ctx.dpla / torch.where(ef > 0, ef, torch.ones_like(ef)), D)
         failed = live & (D >= 1.)

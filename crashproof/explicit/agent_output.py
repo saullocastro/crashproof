@@ -377,6 +377,11 @@ class AgentOutput:
                            ('PEEQ', 'strain', 'largest equivalent plastic strain over the points'),
                            ('EINT', 'energy', 'internal energy of the element')):
             F.define('element', k, d, desc, dtype='u1' if k == 'active' else None)
+        from crashproof.explicit.vtk_out import STATE_FIELDS, state_field_names
+        self._state_fields = state_field_names(m.blocks)
+        for k, _, desc in STATE_FIELDS:
+            if k in self._state_fields:
+                F.define('element', k, 'temperature' if k == 'TEMP' else 'none', desc)
 
     def start(self):
         r"""Manifest, first status, ``run_start`` event, first history row and frame"""
@@ -619,7 +624,8 @@ class AgentOutput:
         nd = {'U': s.u, 'V': s.v, 'ROT': s.th, 'A': s.a, 'RF': s.rf}
         node = {k: _np(nd[k]) for k in self.node_fields}
         cd = cell_data(s)
-        keys = self.element_fields or ('active', 'thickness', 'S', 'Mises', 'PEEQ', 'EINT')
+        keys = self.element_fields or (('active', 'thickness', 'S', 'Mises', 'PEEQ', 'EINT')
+                                       + tuple(getattr(self, '_state_fields', ())))
         el = {k: (cd[k].astype(np.uint8) if k == 'active' else cd[k]) for k in keys}
         F.write_frame(float(s.t), int(s.inc), node, el)
         self._last_frame_inc = int(s.inc)

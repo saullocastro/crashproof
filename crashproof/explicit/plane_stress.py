@@ -240,7 +240,8 @@ class JohnsonCookHardening(object):
 
     @staticmethod
     def radioss_args(a=0., b=0., n=0., eps_max=0., sig_max=0., c=0., eps_dot0=0., icc=0, vp=0,
-                     fcut=0., iflag=0, E=None, uts=0., euts=0., time_unit=1.):
+                     fcut=0., iflag=0, E=None, uts=0., euts=0., time_unit=1., m=0., t_melt=0.,
+                     t_r=0.):
         r"""Keyword arguments of :class:`JohnsonCookHardening` from ``/MAT/PLAS_JOHNS`` fields
 
         Parameters
@@ -255,6 +256,9 @@ class JohnsonCookHardening(object):
             Young's modulus, engineering UTS and strain at UTS for ``iflag = 1``.
         time_unit : float, optional
             Time unit of the deck in s (for the 10 kHz default of ``vp = 1``). Default 1.
+        m, t_melt, t_r : float, optional
+            Temperature exponent, melting and room temperature (``m``, ``T_melt``, ``T_r``);
+            ``T_melt = 0`` means no melting temperature, ``T_r = 0`` 298 K.
 
         Returns
         -------
@@ -269,6 +273,8 @@ class JohnsonCookHardening(object):
                   sig_max=sig_max if sig_max > 0 else math.inf, c=c,
                   eps_dot0=eps_dot0 if (eps_dot0 > 0 and c != 0) else 1.,
                   icc=icc if icc else 1, vp=vp if vp else 2)
+        if m:
+            kw.update(m=m, t_melt=t_melt if t_melt > 0 else math.inf, t_ref=t_r if t_r > 0 else 298.)
         if kw['vp'] == 1:
             kw['fcut'] = 1e4 * time_unit        # 10 kHz in the deck's frequency unit (time_unit = s per deck time unit)
         else:
@@ -571,8 +577,9 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
         r"""Material from the fields of ``/MAT/PLAS_JOHNS``, see
         :meth:`JohnsonCookHardening.radioss_args` (``iplas``: ``/PROP/SHELL``, 0 meaning 1 is
         not assumed: pass the value in effect; ``return_map``: see the class)"""
+        thermal = fields.pop('thermal', None)
         return cls(E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(
-            E=E, **fields)), iplas=iplas, return_map=return_map)
+            E=E, **fields)), iplas=iplas, return_map=return_map, thermal=thermal)
 
     def sv0(self, n=None):
         r"""Initial state variables (3,) or (n, 3): zero plastic strain and rate, flow stress `a`

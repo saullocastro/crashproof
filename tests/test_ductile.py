@@ -44,9 +44,11 @@ def test_ductile_table_interpolation_and_rates():
     x = T(-1., -0.4, -0.2, 1. / 3., 0.5, 2.)
     np.testing.assert_allclose(ini.limit(x, torch.zeros(6)).numpy(),
                                [1.0, 1.0, 0.8, 0.3, 0.3 - 0.1 * (0.5 - 1 / 3) / (0.7 - 1 / 3), 0.2])
-    two = dc.DuctileInitiation([(0.3, 0.33, 1.), (0.5, 0.33, 101.)])
-    np.testing.assert_allclose(two.limit(T(0.33, 0.33, 0.33), T(0., 51., 1e4)).numpy(),
-                               [0.3, 0.4, 0.5])
+    two = dc.DuctileInitiation([(0.3, 0.33, 1.), (0.5, 0.33, 100.)])
+    np.testing.assert_allclose(two.limit(T(0.33, 0.33, 0.33), T(0., 10., 1e4)).numpy(),
+                               [0.3, 0.4, 0.5])          # linear in ln(rate)
+    zero = dc.DuctileInitiation([(0.3, 0.33, 0.), (0.5, 0.33, 100.)])
+    np.testing.assert_allclose(zero.limit(T(0.33), T(50.)).numpy(), [0.4])
 
 
 def test_shear_stress_ratio():
@@ -62,7 +64,7 @@ def test_shear_stress_ratio():
 def test_johnson_cook_initiation_value_and_temperature():
     jc = dc.JohnsonCookInitiation(0.05, 0.8, -1.5, 0.02, 2.0, t_melt=1800., t_ref=293.)
     c = ctx(uniaxial(), 0.)
-    e0 = 0.05 + 0.8 * math.exp(-0.5)
+    e0 = 0.05 + 0.8 * math.exp(0.5)       # Abaqus sign: exp(-d3 eta)
     np.testing.assert_allclose(float(jc.strain(c, T(1.))), e0, rtol=1e-12)
     np.testing.assert_allclose(float(jc.strain(c, T(100.))), e0 * (1 + 0.02 * math.log(100.)),
                                rtol=1e-12)
@@ -432,3 +434,45 @@ def test_hex8r_single_element_deletes_at_regularised_strain(tmp_path):
     assert 0.075 - 2e-3 < ep < 0.075 + 1e-4
     np.testing.assert_allclose(float(s.E['ALLDMD']), 300. ** 2 / (2 * E) * 8., rtol=0.03)
     assert float(s.E['ALLPD']) > 0.
+
+
+def test_agent_output_damage_and_temperature(tmp_path):
+    r"""SDEG and TEMP element fields in the run folder of an adiabatic ductile model"""
+    pytest.importorskip('h5py')
+    from crashproof.explicit.agent_output import AgentOutput
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.results import open_run, validate
+    txt = DECK.format(damage=DAMAGE, adiabatic=', adiabatic').replace('Z1, 3, 3, 0.1', 'Z1, 3, 3, 0.4')
+    m = _read(tmp_path, txt)
+    s = CrashSolver(m)
+    out = AgentOutput(s, str(tmp_path / 'run'), units=('t', 'mm', 's'), hist_every=20,
+                      fields_every=50)
+    out.run()
+    r = open_run(tmp_path / 'run')
+    b = m.blocks[0]
+    mat = b.material
+    np.testing.assert_array_equal(r.field('element/TEMP'), b.sv[:, mat.temperature_index].numpy())
+    np.testing.assert_array_equal(r.field('element/SDEG'), b.sv[:, mat.damage_index].numpy())
+    assert float(b.sv[0, mat.temperature_index]) > 400.
+    assert r.field_names()['element/TEMP']['units'] == 'K'
+    assert not validate(tmp_path / 'run')
+
+
+def test_radioss_law2_temperature_card(tmp_path):
+    r"""/MAT/PLAS_JOHNS with m != 0: Johnson-Cook temperature term and adiabatic heating from
+    rhoC_p (was rejected)"""
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import test_from_radioss as tr
+    st = tr.write_deck(str(tmp_path))
+    txt = open(st).read()
+    old = tr.f20(0.) * 4 + '\n/MAT/LAW1/2'
+    assert old in txt
+    txt = txt.replace(old, tr.f20(1.) + tr.f20(1800.) + tr.f20(3.5e-3) + tr.f20(293.)
+                      + '\n/MAT/LAW1/2', 1)
+    open(st, 'w').write(txt)
+    m = tr.build(st)
+    mat = m.blocks[0].material
+    assert mat.h.m == 1. and mat.h.t_melt == 1800. and mat.h.t_ref == 293.
+    assert mat.thermal.rho_cp == 3.5e-3 and mat.thermal.eta == 1. and mat.thermal.t0 == 293.
+    assert mat.nsv == 4 and mat.temperature_index == 3

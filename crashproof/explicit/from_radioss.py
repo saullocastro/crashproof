@@ -874,6 +874,21 @@ def _table_curves(deck, tid, functions):
     raise NotImplementedError('table or function %d not found' % tid)
 
 
+def _radioss_thermal(m, mid, issue):
+    r"""Temperature of ``/MAT/PLAS_JOHNS`` with ``m != 0`` (adiabatic heating from ``rhoC_p``)"""
+    from crashproof.explicit.plane_stress import AdiabaticHeating
+    rcp = m.get('rhoC_p') or 0.
+    tr = m.get('T_r') or 298.
+    if m.get('T_max'):
+        issue.note('/MAT/PLAS_JOHNS/%d: T_max = %g not used' % (mid, m['T_max']))
+    if rcp > 0:
+        issue.note('/MAT/PLAS_JOHNS/%d: temperature from the plastic work (eta = 1, rhoC_p = %g), '
+                   'starting at T_r = %g' % (mid, rcp, tr))
+        return AdiabaticHeating(tr, rho_cp=rcp, eta=1.)
+    issue.note('/MAT/PLAS_JOHNS/%d: rhoC_p = 0: the temperature stays at T_r = %g' % (mid, tr))
+    return AdiabaticHeating(tr)
+
+
 def _failure_criterion(kind, lines, deck, functions, issue, mid):
     r"""Failure criterion of :mod:`crashproof.explicit.failure` from a ``/FAIL/<kind>/<mat_ID>``
 
@@ -898,9 +913,14 @@ def _failure_criterion(kind, lines, deck, functions, issue, mid):
         for k in range(3):
             c.update(_card(lines[k] if k < len(lines) else None, lay[k]))
         need_zero('Dadv', 'Ixfem')
+        tm = {}
+        mm = deck.mats.get(mid, {})
+        if c['D5'] and mm.get('law') == 'PLAS_JOHNS' and mm.get('m'):
+            # the temperature of the material's adiabatic heating, its T_melt and T_r
+            tm = dict(t_melt=mm.get('T_melt') or math.inf, t_ref=mm.get('T_r') or 298.)
         return fl.JohnsonCookFailure(c['D1'], c['D2'], c['D3'], c['D4'], eps_dot0=c['eps_dot0'],
                                      ifail_sh=c['Ifail_sh'], ifail_so=c['Ifail_so'],
-                                     epsf_min=c['epsf_min'], d5=c['D5'])
+                                     epsf_min=c['epsf_min'], d5=c['D5'], **tm)
     if kind == 'TAB1':
         for k in range(5):
             c.update(_card(lines[k] if k < len(lines) else None, lay[k]))
@@ -1369,8 +1389,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 f['Fcut'] = 0.
             return TsaiWuCompSh.from_radioss(rho, **f), law
         if law == 'PLAS_JOHNS':
+            thermal = None
             if m.get('m'):
-                issue('/MAT/PLAS_JOHNS/%d: temperature term (m != 0)' % mid)
+                thermal = _radioss_thermal(m, mid, issue)
             if m.get('Chard'):
                 issue('/MAT/PLAS_JOHNS/%d: kinematic hardening Chard' % mid)
             f = dict(a=m.get('a', m.get('sig_y', 0.)), b=m.get('b', 0.), n=m.get('n', 0.),
@@ -1380,6 +1401,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                      uts=m.get('UTS', 0.), euts=m.get('eps_UTS', 0.), time_unit=time_unit)
             if m.get('Iflag', 0) == 1:
                 f['a'] = m.get('sig_y', 0.)
+            if thermal is not None:
+                f.update(m=m['m'], t_melt=m.get('T_melt', 0.), t_r=m.get('T_r', 0.),
+                         thermal=thermal)
             return ('pj', m['E'], m['nu'], rho, f), law
         if law == 'PLAS_TAB':
             if m.get('Chard') or m.get('fct_IDp') or m.get('fct_IDE'):

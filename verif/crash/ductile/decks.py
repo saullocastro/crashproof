@@ -1,6 +1,6 @@
 r"""Abaqus/Explicit decks of the ductile-damage and adiabatic Johnson-Cook verification.
 
-    python3 verif/crash/ductile/decks.py [outdir]     # default ~/work/runs_cp_ductile/abaqus
+    python3 verif/crash/ductile/decks.py [outdir [case ...]]   # default ~/work/runs_cp_ductile/abaqus
 
 Units mm, tonne, s, N, MPa, K. Every deck is read unchanged by ``model_from_abaqus`` and run by
 ``compare.py``. Cases (C3D8R unless noted):
@@ -12,18 +12,24 @@ single elements, uniaxial tension (z) of a cube of side L with symmetry planes x
   ``t_ee1``             ductile, energy, exponential, MAX DEGRADATION = 0.95
   ``t_rate``            ductile with two strain-rate tables, energy linear
   ``t_long``            1 x 1 x 3 mm element (characteristic length), energy linear
+  ``t_visc``            ``t_el1`` with viscous regularisation (2e-5 s)
   ``t_jc``              Johnson-Cook initiation (d1..d4), Johnson-Cook hardening, displacement
   ``sh_el1``            S4R, 5 points, in-plane tension, ductile + energy linear
 single elements, other paths
-  ``s_dl1``             simple shear, shear criterion (k_s = 0.3), displacement, linear
+  ``s_dl1``             simple shear (all nodes prescribed), shear criterion (k_s = 0.3),
+                        displacement, linear
   ``s_both``            simple shear, shear + ductile criteria (maximum degradation)
   ``c_dl1``             uniaxial compression, ductile, displacement, linear
 adiabatic Johnson-Cook
   ``a_jc``              compression at 1e4 /s, m = 1, eta = 0.9, no damage
   ``a_jcd``             tension at 1e4 /s, adiabatic, Johnson-Cook initiation with d5
   ``taylor``            square bar 5 x 5 x 25 mm (quarter), 200 m/s on a frictionless wall
+  ``taylor_iso``        the same with m = 0 (heating computed, no thermal softening)
+  ``taylor_f``          ``taylor`` with 0.25 mm elements
 notched flat specimen (1/8 symmetry, 2 mm thick, 10 mm wide, Gaussian notch 1.5 mm deep)
   ``notch_c``, ``notch_f``  element size 0.5 and 0.25 mm, ductile + energy linear
+notched flat sheet (quarter model of S4R, 1 mm thick, the same notch)
+  ``nsh_c``, ``nsh_f``      element size 0.5 and 0.25 mm, ductile + energy linear
 """
 import os
 import sys
@@ -128,7 +134,8 @@ def single(case, title, mat, load='tension', L=(1., 1., 1.), d=0.5, T=1e-3, cont
         s.append('*Boundary, amplitude=RAMP\nZ1, 3, 3, %g\n' % (d if load == 'tension' else -d))
         hist = '*Node Output, nset=Z1\nRF3, U3\n'
     elif load == 'shear':
-        s.append('*Boundary\nZ0, 1, 3\nALL, 2, 2\n')
+        # homogeneous simple shear: every node prescribed (no hourglass mode of the element)
+        s.append('*Boundary\nZ0, 1, 3\nZ1, 2, 3\n')
         s.append('*Boundary, amplitude=RAMP\nZ1, 1, 1, %g\n' % d)
         hist = '*Node Output, nset=Z1\nRF1, U1, U3\n'
     s.append('*Output, field, number interval=20\n*Element Output, elset=E\n%s\n' % elout)
@@ -214,7 +221,37 @@ def notch(case, h, T=2e-3, d=1.5):
     write(case, ''.join(s))
 
 
-def taylor(case, h=0.5, v0=2.0e5, T=4e-5):
+def notch_shell(case, h, T=2e-3, d=1.5):
+    r"""Flat notched sheet, quarter model of S4R (1 mm thick, 5 points), in-plane tension"""
+    W2, L2, depth, b = 5., 15., 1.5, 2.
+    nx, ny = int(round(W2 / h)), int(round(L2 / h))
+    nid = np.arange(1, (nx + 1) * (ny + 1) + 1).reshape(ny + 1, nx + 1)
+    X = []
+    for j in range(ny + 1):
+        y = L2 * j / ny
+        for i in range(nx + 1):
+            X.append((i / nx * (W2 - depth * np.exp(-(y / b) ** 2)), y))
+    E = [(nid[j, i], nid[j, i + 1], nid[j + 1, i + 1], nid[j + 1, i])
+         for j in range(ny) for i in range(nx)]
+    s = ['*Heading\n** %s: flat notched sheet, quarter model of S4R, h = %g mm\n' % (case, h)]
+    s.append('*Node\n' + ''.join('%d, %.9g, %.9g, 0.\n' % (k + 1, x, y) for k, (x, y) in enumerate(X)))
+    s.append('*Element, type=S4R, elset=E\n' + ''.join(
+        '%d, %s\n' % (k + 1, ', '.join(str(int(n)) for n in e)) for k, e in enumerate(E)))
+    s.append('*Shell Section, elset=E, material=M\n1.0, 5\n')
+    s.append(_sets(nid[None], [('ALL', lambda n: n), ('X0', lambda n: n[:, :, 0]),
+                               ('Y0', lambda n: n[:, 0, :]), ('Y1', lambda n: n[:, -1, :])]))
+    s.append(material(TAB_PLASTIC, DUCTILE + EVOL['el']))
+    s.append('*Amplitude, name=RAMP, definition=SMOOTH STEP\n0., 0., %g, 1.\n' % T)
+    s.append('*Step, name=load, nlgeom=YES\n*Dynamic, Explicit\n, %g\n' % T)
+    s.append('*Boundary\nALL, 3, 5\nX0, 1, 1\nX0, 6, 6\nY0, 2, 2\nY0, 6, 6\n'
+             '*Boundary, amplitude=RAMP\nY1, 2, 2, %g\n' % d)
+    s.append('*Output, field, number interval=10\n*Element Output, elset=E\nS, PEEQ, SDEG, STATUS\n')
+    s.append('*Output, history, time interval=%g\n*Node Output, nset=Y1\nRF2, U2\n' % (T / 300.))
+    s.append('*Energy Output\nALLIE, ALLKE, ALLWK, ALLPD, ALLDMD, ALLSE, ALLVD\n*End Step\n')
+    write(case, ''.join(s))
+
+
+def taylor(case, h=0.5, v0=2.0e5, T=4e-5, softening=True):
     a2, Lb = 2.5, 25.
     n, nl = int(round(a2 / h)), int(round(Lb / h))
     X, E, nid = brick_mesh(np.linspace(0, a2, n + 1), np.linspace(0, a2, n + 1),
@@ -230,7 +267,7 @@ def taylor(case, h=0.5, v0=2.0e5, T=4e-5):
     s.append(_sets(nid, [('ALL', lambda m: m), ('X0', lambda m: m[:, :, 0]),
                          ('Y0', lambda m: m[:, 0, :]), ('Z0', lambda m: m[0, :, :]),
                          ('TOP', lambda m: m[-1, :, :]), ('CORNER', lambda m: m[:1, -1:, -1:])]))
-    s.append(material(JC_PLASTIC_T, thermal=True))
+    s.append(material(JC_PLASTIC_T if softening else JC_PLASTIC, thermal=True))
     s.append('*Initial Conditions, type=TEMPERATURE\nALL, 293.\n')
     s.append('*Initial Conditions, type=VELOCITY\nALL, 3, %g\n' % (-v0))
     s.append('*Step, name=impact, nlgeom=YES\n*Dynamic, Explicit, adiabatic\n, %g\n'
@@ -260,8 +297,10 @@ def main():
            material(TAB_PLASTIC, DUCTILE_RATE + E['el']))
     single('t_long', 'tension of a 1 x 1 x 3 element, ductile, energy linear',
            material(TAB_PLASTIC, D + E['el']), L=(1., 1., 3.), d=1.5)
+    single('t_visc', 'tension, ductile, energy linear, viscous regularisation 2e-5 s',
+           material(TAB_PLASTIC, D + E['el'] + '*Damage Stabilization\n2e-5,\n'))
     single('t_jc', 'tension, Johnson-Cook initiation, displacement linear',
-           material(JC_PLASTIC, JC_INIT + E['dl']))
+           material(JC_PLASTIC, JC_INIT + E['dl']), d=5.0, T=1e-2)
     single('s_dl1', 'simple shear, shear criterion, displacement linear',
            material(TAB_PLASTIC, SHEAR + E['dl']), load='shear', d=1.5)
     single('s_both', 'simple shear, shear + ductile, displacement linear',
@@ -272,13 +311,24 @@ def main():
            material(JC_PLASTIC_T, thermal=True), load='compression', d=0.6, T=6e-5,
            adiabatic=True, elout='S, PEEQ, TEMP', temp0=293.)
     single('a_jcd', 'adiabatic Johnson-Cook, tension at 1e4/s, JC initiation with d5',
-           material(JC_PLASTIC_T, JC_INIT_T + E['dl'], thermal=True), d=0.6, T=6e-5,
+           material(JC_PLASTIC_T, JC_INIT_T + E['dl'], thermal=True), d=4.0, T=4e-4,
            adiabatic=True, elout='S, PEEQ, SDEG, STATUS, DMICRT, TEMP', temp0=293.)
     shell_single('sh_el1', 'S4R tension, ductile, energy linear', material(TAB_PLASTIC, D + E['el']))
     taylor('taylor')
+    taylor('taylor_iso', softening=False)
+    taylor('taylor_f', h=0.25)
     notch('notch_c', 0.5)
+    notch_shell('nsh_c', 0.5)
+    notch_shell('nsh_f', 0.25)
     notch('notch_f', 0.25)
 
 
 if __name__ == '__main__':
+    only = sys.argv[2:]
+    if only:                              # decks.py OUTDIR case ...: write only these decks
+        _write = write
+
+        def write(case, text):            # noqa: F811
+            if case in only:
+                _write(case, text)
     main()

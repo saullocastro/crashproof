@@ -50,6 +50,38 @@ def _plastic_index(material):
     return 0 if isinstance(material, (J2JohnsonCookPlaneStress, J2JohnsonCookSolid)) else None
 
 
+#: element fields of material state variables: name -> (material attribute of the index,
+#: description); present only when a block's material has the index
+STATE_FIELDS = (('SDEG', 'damage_index', 'largest stress degradation (ductile damage) over the points'),
+                ('TEMP', 'temperature_index', 'largest temperature over the points'))
+
+
+def state_field_names(blocks):
+    r"""Names of :data:`STATE_FIELDS` that some block's material provides"""
+    return [k for k, a, _ in STATE_FIELDS
+            if any(getattr(getattr(b, 'material', None), a, None) is not None for b in blocks)]
+
+
+def _state_fields(blocks):
+    r"""Element arrays of :data:`STATE_FIELDS` (largest value over the points, nan for blocks
+    without the variable), only for the fields some block provides"""
+    out = {}
+    for k, a, _ in STATE_FIELDS:
+        if k not in state_field_names(blocks):
+            continue
+        vals = []
+        for b in blocks:
+            ne = len(b.c if hasattr(b, 'c') else b.conn)
+            i = getattr(getattr(b, 'material', None), a, None)
+            sv = getattr(b, 'sv', None)
+            if i is not None and isinstance(sv, torch.Tensor) and sv.shape[0] == ne:
+                vals.append(_np(sv).reshape(ne, -1, sv.shape[-1])[:, :, i].max(1))
+            else:
+                vals.append(np.full(ne, np.nan))
+        out[k] = np.concatenate(vals) if vals else np.zeros(0)
+    return out
+
+
 def _mises(sig):
     r"""von Mises stress of (..., 3) plane stress [11, 22, 12] or (..., 6) [11, 22, 33, 12, 23, 13]"""
     if sig.shape[-1] == 3:
@@ -151,6 +183,7 @@ def cell_data(solver):
             cd['PEEQ'].append(nanv)
         cd['EINT'].append(_np(b.eint).astype(float) if hasattr(b, 'eint') else nanv)
     out = {k: np.concatenate(v) if v else np.zeros(0) for k, v in cd.items()}
+    out.update(_state_fields(s.model.blocks))
     S6 = np.concatenate(S6) if S6 else np.zeros((0, 6))
     out['S'] = S6 if np.isfinite(S6[:, 3:]).any() else S6[:, :3]
     return out

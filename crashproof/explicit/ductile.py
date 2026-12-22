@@ -91,13 +91,19 @@ class _TabulatedLimit(object):
 
 
 def _interp_rows(r, rs, V):
-    r"""Linear interpolation of the columns V (n, m) at r (n,) between the abscissae rs (m,),
+    r"""Interpolation of the columns V (n, m) at the rates r (n,) between the rates rs (m,):
+    linear in `\ln\dot\varepsilon` between positive rates (linear in the rate from a rate 0),
     constant beyond the ends"""
     m = rs.shape[0]
     rc = torch.clamp(r, float(rs[0]), float(rs[-1]))
     j = torch.clamp(torch.searchsorted(rs.contiguous(), rc.contiguous(), right=True) - 1, 0, m - 2)
     y1, y2 = V.gather(1, j[:, None])[:, 0], V.gather(1, j[:, None] + 1)[:, 0]
-    return y1 + (rc - rs[j]) / (rs[j + 1] - rs[j]) * (y2 - y1)
+    r0, r1 = rs[j], rs[j + 1]
+    pos = r0 > 0
+    lg = lambda x: torch.log(torch.where(pos, x, torch.ones_like(x)))
+    w = torch.where(pos, (lg(rc) - lg(r0)) / torch.where(pos, lg(r1) - lg(r0), torch.ones_like(r0)),
+                    (rc - r0) / (r1 - r0))
+    return y1 + w * (y2 - y1)
 
 
 def _principal_3d(sig, plane):
@@ -152,8 +158,10 @@ class DuctileInitiation(_TabulatedLimit):
     Notes
     -----
     `\eta = -p/q = \sigma_m/\bar\sigma` (positive in tension). The table is piecewise linear in
-    `\eta` and, between the rates, in `\dot{\bar\varepsilon}^{pl}`, constant beyond the end
-    points (the convention of Abaqus material tables). The criterion is (Abaqus Analysis
+    `\eta` and, between the rates, in `\ln\dot{\bar\varepsilon}^{pl}`, constant beyond the end
+    points (Abaqus material tables; the logarithmic interpolation in the rate reproduces the
+    Abaqus/Explicit criterion history to `10^{-4}`, ``verif/crash/ductile``, case ``t_rate``,
+    where a linear interpolation in the rate is 19 % off). The criterion is (Abaqus Analysis
     User's Guide, "Damage initiation for ductile metals")
 
     .. math::
@@ -226,10 +234,15 @@ class JohnsonCookInitiation(object):
 
     .. math::
 
-        \bar\varepsilon^{pl}_D = \left[d_1 + d_2\exp(d_3\eta)\right]\left[1 + d_4\ln
+        \bar\varepsilon^{pl}_D = \left[d_1 + d_2\exp(-d_3\eta)\right]\left[1 + d_4\ln
         \frac{\dot{\bar\varepsilon}^{pl}}{\dot\varepsilon_0}\right](1 + d_5\hat T),
 
-    with `\eta = \sigma_m/\bar\sigma` and the rate term only for `\dot{\bar\varepsilon}^{pl} >
+    with `\eta = \sigma_m/\bar\sigma` (positive in tension): Abaqus takes `d_3` with the sign
+    opposite to that of Johnson and Cook's `D_3` (their `\exp(D_3\sigma^*)`, kept by
+    :class:`~crashproof.explicit.failure.JohnsonCookFailure` for ``/FAIL/JOHNSON``); checked
+    against Abaqus/Explicit (``verif/crash/ductile``, case ``t_jc``: with `d_3 = -1.5` the
+    criterion of Abaqus grows as `1/[d_1 + d_2 e^{+0.5}]` in uniaxial tension). The rate term
+    acts only for `\dot{\bar\varepsilon}^{pl} >
     \dot\varepsilon_0` (no increase of the strain at lower rates, the convention of
     :class:`~crashproof.explicit.failure.JohnsonCookFailure`), `\hat T` bounded to `[0, 1]` and
     taken from the temperature of the material (0 without one). Accumulated as the ductile
@@ -254,7 +267,7 @@ class JohnsonCookInitiation(object):
     def strain(self, ctx, rate):
         from .failure import triaxiality
         d1, d2, d3, d4, d5 = self.d
-        ef = d1 + d2 * torch.exp(d3 * triaxiality(ctx.sig))
+        ef = d1 + d2 * torch.exp(-d3 * triaxiality(ctx.sig))
         if d4 != 0.:
             ef = ef * (1. + d4 * torch.log(torch.clamp(rate / self.eps_dot0, min=1.)))
         T = getattr(ctx, 'temp', None)
@@ -367,7 +380,7 @@ class DuctileDamage(object):
     strain rate `\Delta\bar\varepsilon^{pl}/\Delta t` update `\omega_i` of every criterion; the
     part of `\Delta\bar\varepsilon^{pl}` beyond `\omega_i = 1`, `\Delta\bar\varepsilon^{pl}
     \min(1, (\omega_i^{n+1} - 1)/(\omega_i^{n+1} - \omega_i^n))`, times the characteristic
-    length `L` adds to `\bar u^{pl}_i`, from which :class:`DamageEvolution` gives `d_i`
+    length `L` (of the current configuration) adds to `\bar u^{pl}_i`, from which :class:`DamageEvolution` gives `d_i`
     (non-decreasing). The overall damage `D \le D_{max}` (viscous: `D_v^{n+1} = (\Delta t\,D +
     \eta_v D_v^n)/(\Delta t + \eta_v)`, the Abaqus form `\dot D_v = (D - D_v)/\eta_v`) scales
     the stress, `\boldsymbol\sigma = (1 - D)\bar{\boldsymbol\sigma}`, while the material keeps
@@ -512,9 +525,11 @@ def ductile_material(material, damage, npts=1, weights=None, charlen=None, erosi
         Thickness fractions of the points, see :class:`~crashproof.explicit.failure.FailureMaterial`.
     charlen : {'area', 'volume', 'timestep'}, optional
         Characteristic length passed by the element: `\sqrt{A}` of the shell (default for
-        plane stress), `V^{1/3}` of the solid (default otherwise), or the time-step length.
-        Both are the Abaqus definitions for first-order elements ("a typical length of a line
-        across an element"); the length of the first increment is kept.
+        plane stress), `V^{1/3}` of the solid (default otherwise), or the time-step length,
+        of the current configuration at every increment. This is what Abaqus/Explicit does:
+        the damage of a stretched S4R grows as `\sqrt{A}` of the current area (single shell
+        ``sh_el1`` of ``verif/crash/ductile``: 8-9 % faster than with the initial area, as
+        the area grows by 16-19 %); for solids the plastic flow keeps the volume.
     erosion : {'immediate', 'progressive'}, optional
         Removal of a failed shell element: at once (default, Abaqus) or over a few cycles
         (OpenRadioss).
@@ -528,6 +543,7 @@ def ductile_material(material, damage, npts=1, weights=None, charlen=None, erosi
     if charlen is None:
         charlen = 'area' if fm.plane else 'volume'
     fm.charlen_source = charlen
+    fm.charlen_current = True
     fm.erosion = erosion
     return fm
 
@@ -536,7 +552,7 @@ def with_points(fm, npts, weights=None):
     r"""Copy of a material of :func:`ductile_material` for ``npts`` points per element"""
     out = FailureMaterial(fm.material, fm.criteria, npts=npts, weights=weights,
                           p_thick_fail=fm.p_thick_fail)
-    for k in ('charlen_source', 'erosion', '_abaqus_ductile', 'abaqus_name'):
+    for k in ('charlen_source', 'charlen_current', 'erosion', '_abaqus_ductile', 'abaqus_name'):
         if k in fm.__dict__:
             setattr(out, k, fm.__dict__[k])
     return out

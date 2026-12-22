@@ -46,10 +46,11 @@ DIMENSIONS = {
     'count': (None, 'count (integer)'),
     'wall_time': (None, 'wall-clock seconds'),
     'none': (None, 'no unit'),
+    'temperature': (None, 'temperature (the unit of the input; K in Abaqus and OpenRadioss decks)'),
 }
 
 _FIXED = {'angle': 'rad', 'strain': '1', 'ratio': '1', 'percent': '%', 'count': '1', 'wall_time': 's',
-          'none': ''}
+          'none': '', 'temperature': 'K'}
 
 
 def _key(x):

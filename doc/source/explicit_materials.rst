@@ -34,7 +34,27 @@ ultimate tensile stress and strain, :func:`~crashproof.explicit.plane_stress.jc_
 the strain-rate term with the plastic, total or deviatoric strain rate
 (``vp``) and the rate filter, and erosion at the plastic strain ``eps_max``. The hardening law is
 :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening`, shared by the
-shell and the solid versions. The temperature term is not reproduced.
+shell and the solid versions.
+
+The temperature term `1 - \hat T^m`, `\hat T = (T - T_{ref})/(T_{melt} -
+T_{ref})` bounded to `[0, 1]`, multiplies the flow stress when the hardening
+has ``m > 0`` and the material a temperature
+(:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`, one more state
+variable per point, ``temperature_index``). Adiabatic heating raises it by
+`\Delta T = \eta\,\Delta w_p/(\rho c_p)` with the plastic work density of
+the increment and the Taylor-Quinney coefficient `\eta` (0.9 by default,
+Abaqus ``*INELASTIC HEAT FRACTION``); the flow stress uses the temperature of
+the start of the increment. Without heating (no `c_p`) the temperature stays
+at its initial value (an isothermal analysis at that temperature). Abaqus:
+``*PLASTIC, HARDENING=JOHNSON COOK`` (``m``, melting and transition
+temperatures), ``*SPECIFIC HEAT``, ``*INELASTIC HEAT FRACTION``,
+``*DYNAMIC, EXPLICIT, ADIABATIC``, ``*INITIAL CONDITIONS,
+TYPE=TEMPERATURE``. OpenRadioss ``/MAT/PLAS_JOHNS``: ``m``, ``T_melt``,
+``T_r`` (default 298 K) and ``rhoC_p``; the temperature starts at ``T_r`` and
+grows with the plastic work with `\eta = 1` (the reference guide derives it
+from the internal energy, whose elastic part this neglects; not compared with
+OpenRadioss), ``T_max`` is not used. Without ``m`` the materials and their
+state variables are those of the isothermal law.
 
 In plane stress the return mapping is chosen with ``iplas``:
 
@@ -98,6 +118,73 @@ time step falls below a limit (``/DT/SHELL/DEL``, ``/DT/BRICK/DEL``), which
 keeps a run with a few collapsing elements from stalling. Erosion by
 ``eps_max`` of the Johnson-Cook law is the simplest rule and the one of the
 crash-tube decks.
+
+
+Ductile damage of metals
+------------------------
+
+:mod:`crashproof.explicit.ductile` is the damage model of the Abaqus
+Analysis User's Guide, "Damage and failure for ductile metals", for the J2
+materials above (shells and solids, with or without temperature). It is a
+criterion of :class:`~crashproof.explicit.failure.FailureMaterial`
+(:class:`~crashproof.explicit.ductile.DuctileDamage`, built with
+:func:`~crashproof.explicit.ductile.ductile_material`), so the material keeps
+integrating the effective (undamaged) stress `\bar{\boldsymbol\sigma}` and
+the element sees `\boldsymbol\sigma = (1 - D)\bar{\boldsymbol\sigma}`.
+
+*Initiation.* Each mechanism accumulates `\omega = \int
+d\bar\varepsilon^{pl}/\bar\varepsilon^{pl}_0` and initiates at `\omega =
+1`, with
+
+* the ductile criterion (:class:`~crashproof.explicit.ductile.DuctileInitiation`):
+  `\bar\varepsilon^{pl}_D(\eta, \dot{\bar\varepsilon}^{pl})` tabulated in the
+  triaxiality `\eta = \sigma_m/\bar\sigma` (Hooputra et al., 2004);
+* the shear criterion (:class:`~crashproof.explicit.ductile.ShearInitiation`):
+  `\bar\varepsilon^{pl}_S(\theta_s, \dot{\bar\varepsilon}^{pl})` in the shear
+  stress ratio `\theta_s = (q + k_s p)/\tau_{max}`;
+* the Johnson-Cook criterion
+  (:class:`~crashproof.explicit.ductile.JohnsonCookInitiation`):
+  `[d_1 + d_2 e^{-d_3\eta}][1 + d_4\ln(\dot{\bar\varepsilon}^{pl}/
+  \dot\varepsilon_0)](1 + d_5\hat T)`, the temperature from the material.
+
+Tables are linear in their stress measure and in the logarithm of the plastic
+strain rate, and constant beyond their end points. The sign of `d_3` and the
+logarithmic rate interpolation are those of Abaqus/Explicit, found by the
+single-element comparisons below (Johnson and Cook write `\exp(D_3\sigma^*)`,
+as :class:`~crashproof.explicit.failure.JohnsonCookFailure` for
+``/FAIL/JOHNSON``).
+
+*Evolution.* After initiation the effective plastic displacement grows as
+`\dot{\bar u}^{pl} = L\dot{\bar\varepsilon}^{pl}` with the characteristic
+length `L` of the element (Hillerborg et al., 1976): `V^{1/3}` of a solid,
+`\sqrt{A}` of a shell, of the current configuration (as Abaqus: `L`
+reproduces the deletion strain of 1, 2 mm cubes and of a 1 x 1 x 3 mm
+element, and the damage rate of a stretched shell follows its current
+area). The damage
+`d` is linear or exponential in `\bar u^{pl}/\bar u^{pl}_f`
+(``TYPE=DISPLACEMENT``), or follows from the fracture energy `G_f`
+(``TYPE=ENERGY``: linear with `\bar u^{pl}_f = 2G_f/\sigma_{y0}`, exponential
+`d = 1 - \exp(-\int\bar\sigma_y d\bar u^{pl}/G_f)`),
+:class:`~crashproof.explicit.ductile.DamageEvolution`. Several mechanisms
+combine by the maximum (default) or multiplicatively; an optional viscous
+regularisation `\dot D_v = (D - D_v)/\eta_v` lags the damage.
+
+*Deletion and energy.* `D` is bounded by `D_{max}` (``MAX DEGRADATION``); at
+`D_{max}` the point fails and the element is deleted at once (solids: at the
+point; shells: when all the points through the thickness have failed). The
+stress work splits into the recoverable `(1 - D)Y`, the plastic dissipation
+`(1 - D)\bar{\boldsymbol\sigma}:d\boldsymbol\varepsilon^p` (``ALLPD``) and the
+damage dissipation `Y\,dD`, `Y = \tfrac12\bar{\boldsymbol\sigma}:\boldsymbol
+C^{-1}:\bar{\boldsymbol\sigma}` (``ALLDMD``, the block attribute ``edmd``);
+this is the split of Abaqus (``ALLDMD`` = `\sigma^2/2E` per unit volume for
+a bar broken in tension, matched to four digits). The damage (``SDEG``) and
+the temperature (``TEMP``) are element fields of the agent output
+(:doc:`explicit_agent_output`) and of the VTK files when a block has them.
+
+All the state is in flat per-point arrays (four variables per mechanism, the
+damage and the damage energy), as the other point materials, so the update
+can move into the compiled kernels later; for now these materials run in the
+torch blocks.
 
 
 Anisotropic sheet plasticity
@@ -329,6 +416,17 @@ References
   metals subjected to various strains, strain rates, temperatures and
   pressures. Engineering Fracture Mechanics, 21(1), 31-48.
   https://doi.org/10.1016/0013-7944(85)90052-9
+- Hooputra, H., Gese, H., Dell, H. and Werner, H. (2004). A comprehensive
+  failure model for crashworthiness simulation of aluminium extrusions.
+  International Journal of Crashworthiness, 9(5), 449-464.
+  https://doi.org/10.1533/ijcr.2004.0289
+- Hillerborg, A., Modeer, M. and Petersson, P.-E. (1976). Analysis of crack
+  formation and crack growth in concrete by means of fracture mechanics and
+  finite elements. Cement and Concrete Research, 6(6), 773-781.
+  https://doi.org/10.1016/0008-8846(76)90007-7
+- Taylor, G. I. and Quinney, H. (1934). The latent energy remaining in a
+  metal after cold working. Proceedings of the Royal Society A, 143(849),
+  307-326. https://doi.org/10.1098/rspa.1934.0004
 - Simo, J. C. and Taylor, R. L. (1986). A return mapping algorithm for plane
   stress elastoplasticity. International Journal for Numerical Methods in
   Engineering, 22(3), 649-670. https://doi.org/10.1002/nme.1620220310

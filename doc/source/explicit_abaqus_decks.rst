@@ -143,7 +143,22 @@ Supported keywords
     * - ``*PLASTIC`` (tabular, rate column; ``HARDENING=JOHNSON COOK``),
         ``*RATE DEPENDENT, TYPE=JOHNSON COOK``
       - J2 plasticity, held flat after the last point; rate term with the
-        plastic strain rate of the previous increment (approximated)
+        plastic strain rate of the previous increment (approximated);
+        Johnson-Cook temperature term (``m``, melting and transition
+        temperatures)
+    * - ``*SPECIFIC HEAT``, ``*INELASTIC HEAT FRACTION``, ``*DYNAMIC,
+        EXPLICIT, ADIABATIC`` (or ``*ADIABATIC``), ``*INITIAL CONDITIONS,
+        TYPE=TEMPERATURE``
+      - :class:`~crashproof.explicit.plane_stress.AdiabaticHeating` of the
+        Johnson-Cook materials (uniform initial temperature; the mean of a
+        non-uniform one, approximated)
+    * - ``*DAMAGE INITIATION, CRITERION=DUCTILE``, ``SHEAR`` (``KS``),
+        ``JOHNSON COOK`` + ``*DAMAGE EVOLUTION, TYPE=DISPLACEMENT`` or
+        ``ENERGY``, ``SOFTENING=LINEAR`` or ``EXPONENTIAL``, ``DEGRADATION``,
+        ``*DAMAGE STABILIZATION``; ``MAX DEGRADATION``, ``ELEMENT DELETION``
+        of ``*SECTION CONTROLS``
+      - :class:`~crashproof.explicit.ductile.DuctileDamage` on isotropic
+        plastic shells and solids (not in composite sections)
     * - ``*DAMAGE INITIATION, CRITERION=HASHIN``, ``*DAMAGE EVOLUTION,
         TYPE=ENERGY``, ``*DAMAGE STABILIZATION``, ``MAX DEGRADATION``
       - :class:`~crashproof.explicit.ply_damage.PlyDamage`
@@ -189,10 +204,13 @@ Limits
 
 Errors (not reproduced): user materials (``*USER MATERIAL``; the coupon
 solver runs ccf3d), anisotropic or orthotropic solid materials, composite
-``SC8R`` sections, ``*SHEAR FAILURE``, ``*DUCTILE``/``*SHEAR`` damage
-initiation, ``MAXS`` cohesive initiation, viscous regularisation of cohesive
-laws, analytical rigid surfaces, ``*CONTACT EXCLUSIONS``, cohesive behaviour
-without stiffnesses, more than one step, ``*ADIABATIC``, ``*TRANSFORM``,
+``SC8R`` sections, ``*SHEAR FAILURE``, damage initiation criteria other than
+those above (``FLD``, ``MSFLD``, ``MK``, ...), damage tables with temperature
+or field columns, tabular softening, ``MAXS`` cohesive initiation, viscous
+regularisation of cohesive laws, analytical rigid surfaces, ``*CONTACT
+EXCLUSIONS``, cohesive behaviour without stiffnesses, more than one step,
+temperature-dependent elastic or plastic data (first line used,
+approximated), thermal expansion, ``*TRANSFORM``,
 ``*PARAMETER``, springs and dashpots, beams, connectors, ``C3D10`` (unless
 ``c3d10='tet10m'``), and every keyword not listed above.
 

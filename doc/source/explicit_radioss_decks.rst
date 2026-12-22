@@ -190,8 +190,9 @@ source, it is left out, and its effect is measured with OpenRadioss alone:
 Further limits, of scope rather than of licence: element formulations
 without a block (``Ishell`` 2 and 3, ``Ish3n`` 30 and 31, fully integrated
 and other solids, ``Itetra4 = 1``, the thick-shell ``/PENTA6``), the
-temperature terms of the
-material laws, laws and failure models not listed in
+temperature terms of the material laws other than ``/MAT/PLAS_JOHNS`` (whose
+``m``, ``T_melt``, ``rhoC_p``, ``T_r`` are read, with the ``D5`` of
+``/FAIL/JOHNSON``; :doc:`explicit_materials`), laws and failure models not listed in
 :doc:`explicit_materials`, the universal joint, the penalty and rupture
 formulations of TYPE2, the OpenRadioss hierarchy of kinematic constraints,
 ``/STOP`` (its criteria are available as

@@ -549,7 +549,7 @@ class Hex8R:
             deps = _voigt(0.5 * (H + H.transpose(1, 2)))
         kw = {}
         if getattr(mat, 'charlen_source', None) == 'volume':
-            kw['charlen'] = self.V0 ** (1. / 3.)     # characteristic length V^(1/3) (ductile damage)
+            kw['charlen'] = V1s ** (1. / 3.)         # characteristic length V^(1/3) (ductile damage)
         sig_new, sv_new, dener = mat.update(deps, sig_old, self.sv, dt, **kw)
         # deletion
         failed = mat.delete_flag(sv_new) if hasattr(mat, 'delete_flag') else torch.zeros_like(act)

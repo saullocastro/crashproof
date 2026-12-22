@@ -29,9 +29,9 @@ sys.path.insert(0, ROOT)
 ABQ = os.path.expanduser('~/work/runs_cp_ductile/abaqus')
 OUT = os.path.join(HERE, 'runs')
 EKEYS = ('ALLIE', 'ALLKE', 'ALLWK', 'ALLPD', 'ALLDMD')
-SINGLE = ['t_dl1', 't_dl2', 't_de1', 't_el1', 't_el2', 't_ee1', 't_rate', 't_long', 't_jc',
+SINGLE = ['t_dl1', 't_dl2', 't_de1', 't_el1', 't_el2', 't_ee1', 't_rate', 't_long', 't_visc', 't_jc',
           's_dl1', 's_both', 'c_dl1', 'a_jc', 'a_jcd', 'sh_el1']
-CASES = SINGLE + ['taylor', 'notch_c', 'notch_f']
+CASES = SINGLE + ['taylor', 'taylor_iso', 'taylor_f', 'notch_c', 'notch_f', 'nsh_c', 'nsh_f']
 
 
 def deck(case):
@@ -64,6 +64,11 @@ def run(case):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         m = model_from_abaqus(deck(case))
+    hg = os.environ.get('CP_HOURGLASS')      # sensitivity runs: override the hourglass form
+    if hg:
+        for blk in m.blocks:
+            blk.hourglass = hg
+        case = case + '_hg_' + hg
     s = CrashSolver(m)
     req = m.abaqus.output['node_history']
     hdt = m.abaqus.output.get('hist_dt') or m.T / 200.
@@ -96,19 +101,31 @@ def run(case):
     rec = [row()]
     t0 = time.time()
     nxt = hdt
+    nact = int(b.active.sum())
     while s.t < m.T * (1 - 1e-12):
         s.step()
-        if s.t >= nxt * (1 - 1e-9) or s.t >= m.T * (1 - 1e-12):
-            rec.append(row())
-            nxt += hdt
+        na = int(b.active.sum())
+        if s.t >= nxt * (1 - 1e-9) or s.t >= m.T * (1 - 1e-12) or na != nact:
+            rec.append(row())     # also at a deletion (a lone element: the step jumps to T next)
+            if s.t >= nxt * (1 - 1e-9):
+                nxt += hdt
+        nact = na
     wall = time.time() - t0
     os.makedirs(OUT, exist_ok=True)
     np.savetxt(os.path.join(OUT, case + '_cp.csv'), np.array(rec), delimiter=',',
                header=','.join(names), comments='')
     extra = {}
-    if case == 'taylor':
+    if case.startswith('taylor'):
         X = (s.X0 + s.u).cpu().numpy()
-        extra = dict(length=float(X[:, 2].max()), foot=float(X[:, 0][X[:, 2] < 1e-6].max()))
+        X0 = s.X0.cpu().numpy()
+        ti = b.material.temperature_index
+        Te, pe = b.sv[:, ti].cpu().numpy(), b.sv[:, 0].cpu().numpy()
+        side = np.flatnonzero((np.abs(X0[:, 1]) < 1e-6) & (np.abs(X0[:, 0] - 2.5) < 1e-6))
+        side = side[np.argsort(X0[side, 2])]
+        extra = dict(length=float(X[:, 2].max()), foot=float(X[:, 0][X0[:, 2] < 1e-6].max()),
+                     TEMP_mean=float(Te.mean()), TEMP_max=float(Te.max()),
+                     PEEQ_mean=float(pe.mean()), PEEQ_max=float(pe.max()),
+                     profile=[[float(X0[i, 2]), float(X[i, 0]), float(X[i, 2])] for i in side])
     info = dict(increments=s.inc, wall_s=wall, deleted=int((~b.active).sum()), **extra)
     with open(os.path.join(OUT, case + '_cp.json'), 'w') as f:
         json.dump(info, f, indent=1)
@@ -137,7 +154,21 @@ def compare(case):
                       deletechars='')
     ta, tc = A[:, 0], C['time']
     res = dict(cp=json.load(open(os.path.join(OUT, case + '_cp.json'))))
-    if case == 'taylor':
+    if case.startswith('taylor'):
+        fld = os.path.join(ABQ, case, case + '_field.csv')
+        if os.path.exists(fld):
+            F = {r.split(',')[0]: [float(x) for x in r.split(',')[1:]]
+                 for r in open(fld).read().split()[1:]}
+            for v in ('TEMP', 'PEEQ'):
+                res[v + '_mean'] = dict(abq=F[v][0], cp=res['cp'][v + '_mean'])
+                res[v + '_max'] = dict(abq=F[v][1], cp=res['cp'][v + '_max'])
+            P = np.loadtxt(os.path.join(ABQ, case, case + '_profile.csv'), delimiter=',',
+                           skiprows=1, ndmin=2)
+            P = P[np.argsort(P[:, 0])]
+            pc = np.array(res['cp']['profile'])
+            res['profile_x'] = dict(err=float(np.abs(np.interp(P[:, 0], pc[:, 0], pc[:, 1])
+                                                      - P[:, 1]).max()),
+                                    foot_abq=float(P[0, 1]), foot_cp=float(pc[0, 1]))
         u3 = A[:, _cols(head, 'U3', 'Node')].mean(1)
         res['top_U3'] = dict(abq=float(u3[-1]), cp=float(C['U3_TOP'][-1]))
         u1 = A[:, _cols(head, 'U1', 'Node')].mean(1)
@@ -158,7 +189,9 @@ def compare(case):
         sc = max(np.abs(Fa).max(), 1e-30)
         # without the last instant (inertial reaction when the prescribed ramp stops)
         w = ta < ta[-1] * (1. - 1e-3)
-        res['F'] = dict(err=float(np.abs(Fci - Fa)[w].max() / sc), peak_abq=float(Fa[np.argmax(np.abs(Fa))]),
+        w2 = w & (ta > 0.05 * ta[-1])
+        res['F'] = dict(err=float(np.abs(Fci - Fa)[w].max() / sc),
+                        err_after5=float(np.abs(Fci - Fa)[w2].max() / sc), peak_abq=float(Fa[np.argmax(np.abs(Fa))]),
                         peak_cp=float(Fc[np.argmax(np.abs(Fc))]))
         st = _cols(head, 'STATUS', 'Element')
         if st:
@@ -168,7 +201,10 @@ def compare(case):
         if crit:
             om = A[:, crit].max(1)
             res['u_init'] = dict(abq=_first(Ua, om >= 1.), cp=_first(Uc, C['OMEGA'] >= 1.))
-        if 'notch' in case:
+            k = np.flatnonzero(om < 1.)[-1] if (om < 1.).any() else 0
+            res['omega'] = dict(abq=float(om[k]), cp=float(np.interp(ta[k], tc, C['OMEGA'])),
+                                time=float(ta[k]))
+        if 'notch' in case or 'nsh' in case:
             res['F']['u_peak_abq'] = float(Ua[np.argmax(np.abs(Fa))])
             res['F']['u_peak_cp'] = float(Uc[np.argmax(np.abs(Fc))])
             # failure displacement: force below 10 % of the peak after the peak
@@ -198,16 +234,18 @@ def table(cases):
             allr[c] = compare(c)
         except (OSError, ValueError, IndexError) as e:
             print('%s: %s' % (c, e))
-    lines = ['| case | F err | u_init Abq / cp | u_del Abq / cp | ALLPD Abq / cp | ALLDMD Abq / cp | other |',
-             '|---|---|---|---|---|---|---|']
+    lines = ['| case | F err (after 5 % of T) | u_init Abq / cp | u_del Abq / cp | ALLPD Abq / cp | '
+             'ALLDMD Abq / cp | other |', '|---|---|---|---|---|---|---|']
     f = lambda d, k: ('%.4g / %.4g' % (d[k]['abq'], d[k]['cp'])) if k in d else '-'
     for c, r in allr.items():
         other = []
-        for k in ('TEMP', 'top_U3', 'foot_U1', 'TEMP_e1', 'PEEQ_e1', 'u_fail'):
+        for k in ('omega', 'TEMP', 'top_U3', 'foot_U1', 'TEMP_e1', 'PEEQ_e1', 'TEMP_max',
+                  'TEMP_mean', 'PEEQ_max', 'u_fail'):
             if k in r:
                 other.append('%s %.4g / %.4g' % (k, r[k]['abq'], r[k]['cp']))
         lines.append('| %s | %s | %s | %s | %s | %s | %s |' % (
-            c, '%.2f %%' % (100 * r['F']['err']) if 'F' in r else '-', f(r, 'u_init'), f(r, 'u_del'),
+            c, '%.2f %% (%.2f %%)' % (100 * r['F']['err'], 100 * r['F']['err_after5']) if 'F' in r
+            else '-', f(r, 'u_init'), f(r, 'u_del'),
             f(r, 'ALLPD'), f(r, 'ALLDMD'), '; '.join(other)))
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, 'results.json'), 'w') as fh:
