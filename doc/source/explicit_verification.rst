@@ -537,7 +537,15 @@ Materials
         elastic stabilisation), peak 1447/1451 and 1418/1419 N; failure
         displacement (Abaqus/crashproof) 0.638/0.635 mm at 0.5 mm (before 1.4)
         and 0.601/0.585 mm at 0.25 mm (before 1.06); ALLPD 766/775 and
-        712/718; ALLDMD 11.8/7.4 and 7.0/5.1 (lower in crashproof). The
+        712/718; ALLDMD 11.8/7.4 and 7.0/5.1 (lower in crashproof: the same 20
+        ligament elements fail at the same PEEQ in both, no other element is
+        damaged; each books its damage energy while it dilates in the last
+        stage of its softening, and Hex8R elements dilate less before `D = 1`
+        than C3D8R, V/V0 1.02-1.045 against 1.04-1.05, an element-kinematics
+        difference of 1.5 % of ALLIE; the booking `Y\,dD` matches Abaqus in a
+        uniaxial-strain element dominated by the hydrostatic part, ALLDMD
+        -0.8 %, ``verif/crash/ductile/notch_elements.py``,
+        ``runs/notch_c_elements.txt``, ``runs/triax_single.txt``). The
         unnotched bar 0.01 %. Sensitivity to ``hg_min`` on the 0.5 mm mesh:
         failure at 0.574, 0.595, 0.635, 0.739 and 0.974 mm for 0, 0.01, 0.03,
         0.1 and 0.3

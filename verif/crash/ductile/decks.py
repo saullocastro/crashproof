@@ -140,6 +140,17 @@ def single(case, title, mat, load='tension', L=(1., 1., 1.), d=0.5, T=1e-3, cont
         s.append('*Boundary\nX0, 1, 1\nALL, 2, 2\nZ0, 3, 3\n')
         s.append('*Boundary, amplitude=RAMP\nZ1, 3, 3, %g\n' % d)
         hist = '*Node Output, nset=Z1\nRF3, U3\n'
+    elif load == 'ustrain':
+        # uniaxial strain: lateral faces held, high triaxiality (volumetric strain in the damage)
+        s.append('*Boundary\nALL, 1, 2\nZ0, 3, 3\n')
+        s.append('*Boundary, amplitude=RAMP\nZ1, 3, 3, %g\n' % d)
+        hist = '*Node Output, nset=Z1\nRF3, U3\n'
+    elif load == 'triax':
+        # triaxial stretch: z by d, x and y by d/2 (every node prescribed)
+        s.append('*Nset, nset=X1\n2, 3, 6, 7\n*Nset, nset=Y1\n3, 4, 7, 8\n')
+        s.append('*Boundary\nX0, 1, 1\nY0, 2, 2\nZ0, 3, 3\n')
+        s.append('*Boundary, amplitude=RAMP\nZ1, 3, 3, %g\nX1, 1, 1, %g\nY1, 2, 2, %g\n' % (d, d / 2, d / 2))
+        hist = '*Node Output, nset=Z1\nRF3, U3\n'
     elif load == 'shear':
         # homogeneous simple shear: every node prescribed (no hourglass mode of the element)
         s.append('*Boundary\nZ0, 1, 3\nZ1, 2, 3\n')
@@ -324,6 +335,10 @@ def main():
     single('a_jcd', 'adiabatic Johnson-Cook, tension at 1e4/s, JC initiation with d5',
            material(JC_PLASTIC_T, JC_INIT_T + E['dl'], thermal=True), d=4.0, T=4e-4,
            adiabatic=True, elout='S, PEEQ, SDEG, STATUS, DMICRT, TEMP', temp0=293.)
+    single('u_el1', 'uniaxial strain, ductile, energy linear', material(TAB_PLASTIC, D + E['el']),
+           load='ustrain', d=0.4)
+    single('x_el1', 'triaxial stretch (1, 0.5, 0.5), ductile, energy linear',
+           material(TAB_PLASTIC, D + E['el']), load='triax', d=0.5)
     shell_single('sh_el1', 'S4R tension, ductile, energy linear', material(TAB_PLASTIC, D + E['el']))
     taylor('taylor')
     taylor('taylor_iso', softening=False)

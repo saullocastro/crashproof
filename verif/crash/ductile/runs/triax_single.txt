@@ -1,0 +1,7 @@
+Single C3D8R / Hex8R, ductile initiation + energy linear evolution (decks.py u_el1, x_el1, t_el1),
+Abaqus/Explicit 2023 vs crashproof (verif/crash/ductile/compare.py run with the decks):
+u_el1 (uniaxial strain, lateral faces held; the damage energy Y dD is dominated by the
+       hydrostatic part of the effective stress): ALLDMD 6347.05 / 6297.01 mJ (-0.79 %),
+       ALLPD 99.94 / 99.96, SDEG at the end 0.5404 / 0.5363
+x_el1 (triaxial stretch 1 : 0.5 : 0.5): no initiation in either (ALLPD 68.014 / 68.017)
+t_el1 (uniaxial tension, reference): ALLDMD 0.5338 / 0.5338, deleted in both
