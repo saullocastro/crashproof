@@ -137,7 +137,10 @@ MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
 MAXNT = 9          # points through the thickness of TShell8
 MAXSVS = 40        # state variables per point (csrc/fex_solid.h)
 MAXMECH = 3        # mechanisms of a DuctileDamage criterion
-NMATX = 24 + 16 * MAXMECH + 3    # material extension of the settings vectors (fex_solid_bind.h)
+NMATX0 = 24 + 16 * MAXMECH + 3   # material extension of the settings vectors (fex_solid_bind.h)
+NHYPX = 0          # then the entries of the other hyperelastic forms, Prony and Mullins
+NFAILX = 0         # then the entries of the failure criteria of a FailureMaterial
+NMATX = NMATX0 + NHYPX + NFAILX
 _EXT = {}
 
 # attributes of the material and hardening classes that the compiled path reproduces; an

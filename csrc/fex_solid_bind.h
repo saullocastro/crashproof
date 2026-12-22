@@ -25,8 +25,13 @@ constexpr int NHEX_T = 23;
 //   0 therm 1 tm 2 t_ref 3 t_melt 4 heat 5 fm 6 k0 7 nsv 8 i_eps 9 i_lc 10 i_sig 11 i_crit
 //   12 ccur 13 npts 14 ti 15 hsplit 16 csrc 17 nmech 18 comb 19 del 20 i_D 21 i_W 22 dmax
 //   23 visc, then per mechanism k (16 entries from 24 + 16 k): ini evo kind soft ftoff ks
-//   d1 d2 d3 d4 d5 jtm jtr jed0 val alpha; then c10 c01 d1 (hyperelastic, type 2)
-constexpr int NMATX = 24 + 16 * MAXMECH + 3;
+//   d1 d2 d3 d4 d5 jtm jtr jed0 val alpha; then c10 c01 d1 (hyperelastic, type 2);
+//   then NHYPX entries of the other hyperelastic forms, Prony series and Mullins effect (from
+//   NMATX0), then NFAILX entries of the failure criteria of a FailureMaterial (from NMATX0 + NHYPX)
+constexpr int NMATX0 = 24 + 16 * MAXMECH + 3;
+constexpr int NHYPX = 0;
+constexpr int NFAILX = 0;
+constexpr int NMATX = NMATX0 + NHYPX + NFAILX;
 inline MatExt parse_ext(const double* x) {
     MatExt X;
     X.therm = (int)x[0]; X.tm = x[1]; X.t_ref = x[2]; X.t_melt = x[3]; X.heat = x[4];
