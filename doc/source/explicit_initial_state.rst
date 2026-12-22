@@ -61,15 +61,26 @@ output) and sets the element state when the solver is set up; the initial
 accelerations then include the internal forces of the state, so a static
 state starts at rest. Pretension sections restart locked
 (``mode='locked'``, ``delta0`` from the file). Contact forces are not part of
-the state (Abaqus does not import them either): a contact that carries load
-in the state rebuilds its force from the penetration of the imported
-geometry with its own penalty stiffness, the source of the small start
-transient of the bolted joint (:doc:`explicit_verification`).
+the state (Abaqus does not import them either): the contacts are evaluated
+on the imported geometry at ``t = 0`` and enter the initial accelerations
+(:func:`~crashproof.explicit.initial_state.initial_accelerations`; before,
+they were left out and a state clamped through contact started with the
+clamping force unbalanced, 0.9 mJ of kinetic energy in the bolted joint).
+A state written by crashproof carries the penetrations of its own penalty
+contacts and restarts at rest; a state of an implicit run with another
+contact law (Abaqus/Standard) has no penetration, and the clamping is lost
+until the penalty contacts have penetrated (bolted joint: 10 000 to 6 180 N),
+hence the force-controlled settle after such a hand-over. Stick friction
+forces are not carried and start at zero; the hourglass forces of the
+one-point shells are (``elements/shell/hourglass``).
 :func:`~crashproof.explicit.handover.state_from_solver` writes the state of a
 crashproof run in the same format; a beam or solid bolt preloaded in
 crashproof, written and started again, stays at rest (kinetic energy below
 :math:`10^{-9}` of the internal energy, force drift below
-:math:`2\cdot 10^{-5}`).
+:math:`2\cdot 10^{-5}`), and so does a beam pressed on a plate through a
+contact (``tests/test_pretension.py``) and the bolted lap joint (kinetic
+energy :math:`10^{-7}` of the internal energy, bolt force drift
+:math:`5\cdot 10^{-6}`).
 
 The Abaqus/Standard route: ``verif/crash/pretension/extract_abq.py``
 (``abaqus python``) writes the ``.npz`` state of the last increment of the

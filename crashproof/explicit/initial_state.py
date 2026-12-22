@@ -797,6 +797,26 @@ def _voigt6(S):
     return torch.stack((S[0, 0], S[1, 1], S[2, 2], S[0, 1], S[1, 2], S[0, 2]))
 
 
+_CONTACT_ACCUMULATORS = ('energy', 'efric', 'wfric', 'wfric_ee', 'edamp', 'edamp_ee', 'impulse_n',
+                         'impulse_t', 'inc')
+
+
+def _contact_cycle0(s, c):
+    r"""Forces of the contact ``c`` at ``t = 0`` added to ``s.fcont`` (cycle 0 of an initial state)
+
+    The contact is called with the first increment ``s.dt`` (its rate terms, damping and the
+    friction increment, vanish for a state at rest; its stability-based stiffnesses need a
+    finite increment). Its cumulative counters (energies, impulses, increment count) are left
+    as they were; the force and position it keeps for the trapezoidal work of the next increment
+    are those of ``t = 0``.
+    """
+    keep = {k: getattr(c, k) for k in _CONTACT_ACCUMULATORS if hasattr(c, k)}
+    keep = {k: (v.clone() if torch.is_tensor(v) else v) for k, v in keep.items()}
+    c.forces(s, s.dt)
+    for k, v in keep.items():
+        setattr(c, k, v)
+
+
 def initial_accelerations(solver):
     r"""Recompute the accelerations at ``t = 0`` with the internal forces of the initial state
 
@@ -804,8 +824,11 @@ def initial_accelerations(solver):
     initial velocities only (a stress-free start). After an initial stress has been applied this
     function repeats that start with the internal forces of the stresses: the blocks are called
     with a vanishing increment (``1e-300``, no strain increment, the cycle 0 of
-    :class:`~crashproof.explicit.solver.CrashSolver`), `a^0 = (f_{ext} - f_{int}) / m` (or the
-    accelerations of the selective mass scaling), zero at the prescribed dofs.
+    :class:`~crashproof.explicit.solver.CrashSolver`), and the contacts on the initial geometry
+    (:func:`_contact_cycle0`): `a^0 = (f_{ext} + f_{cont} - f_{int}) / m` (or the accelerations
+    of the selective mass scaling), zero at the prescribed dofs. Without the contact forces a
+    state clamped through penalty contacts (a preloaded bolted joint) started with its clamping
+    force as an unbalanced nodal force and was not at rest.
     """
     s = solver
     m = s.model
@@ -816,6 +839,8 @@ def initial_accelerations(solver):
         b.forces(s, 1e-300)
     for b, e in zip(m.blocks, e0):
         b.eint = e
+    for c in m.contacts:
+        _contact_cycle0(s, c)
     fnet = s.fext + s.fcont - s.fint
     mnet = s.mext + s.mcont - s.mint
     if m.ams is not None:

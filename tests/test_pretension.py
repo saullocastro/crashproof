@@ -286,3 +286,51 @@ def test_beam_cycle0_no_damping_blowup():
     assert f.norm(dim=1).max().item() == pytest.approx(1e4, rel=1e-6)
     assert f[1:4].norm(dim=1).max().item() < 1e-6 * 1e4      # balanced interior nodes
     assert s.mint.abs().max().item() < 1e-3
+
+
+# ------------------------------------------------------------------------------------------
+def _beam_on_plate(F=1e4, gap=0.5, T=3e-4):
+    r"""Beam (axis z, bottom clamped) whose top node is pushed by ``F`` into a fixed plate above
+    it (Type7 contact): the plate carries the load through the contact penetration"""
+    from crashproof.explicit.contact import Surface, Type7
+    from crashproof.explicit.model import Load
+    ne, L = 4, 20.
+    X = np.zeros((ne + 1 + 4, 3))
+    X[:ne + 1, 2] = np.linspace(0, L, ne + 1)
+    X[ne + 1:] = [[-5., -5., L + gap], [5., -5., L + gap], [5., 5., L + gap], [-5., 5., L + gap]]
+    blk = Beam(np.c_[np.arange(ne), np.arange(1, ne + 1)], A, I, I, 2 * I, E, NU, RHO)
+    rot = np.zeros(len(X), bool)
+    rot[:ne + 1] = True
+    plate = Surface(np.array([[ne + 1, ne + 2, ne + 3, ne + 4]]), thick=0., kseg=E * 1.)
+    ct = Type7([ne], plate, gap_min=gap, vis_s=0.)
+    m = CrashModel(X, rot=rot, blocks=[blk], contacts=[ct], T=T,
+                   loads=[Load(np.array([ne]), 2, F)],
+                   added_mass=np.r_[np.zeros(ne + 1), np.full(4, 1e-5)])
+    m.prescribed.append(Prescribed(np.array([0]), (0, 1, 2, 3, 4, 5)))
+    m.prescribed.append(Prescribed(np.arange(ne + 1, ne + 5), (0, 1, 2)))
+    m.prescribed.append(Prescribed(np.array([ne]), (0, 1, 3, 4, 5)))
+    return m, blk, ct
+
+
+def test_state_round_trip_contact_at_rest(tmp_path):
+    r"""A state that holds a load through a penalty contact restarts at rest: the contact forces
+    are evaluated at t = 0 (``initial_accelerations``); before, the top node started with the
+    whole contact force as an unbalanced force"""
+    m, blk, ct = _beam_on_plate()
+    add_damping(m, RayleighDamping(alpha=2e5))
+    s = run(m)
+    assert s.E['ALLKE'] < 1e-12 * s.E['ALLIE']
+    fc = float(s.fcont[4, 2])
+    assert fc < -0.1e4                                     # the plate carries a share of the load
+    st = state_from_solver(s)
+    write_state(tmp_path / 's.h5', st)
+    st = read_state(tmp_path / 's.h5')
+    m2, blk2, ct2 = _beam_on_plate(T=2e-4)
+    apply_state(m2, st)
+    s2 = CrashSolver(m2)
+    assert float(s2.fcont[4, 2]) == pytest.approx(fc, rel=1e-9)
+    assert ct2.energy == 0. and ct2.impulse_n.abs().max().item() == 0.
+    E0 = s2.E['ALLIE']
+    s2.run()
+    assert s2.E['ALLKE'] < 1e-9 * E0
+    assert blk2.F[0, 0].item() == pytest.approx(blk.F[0, 0].item(), rel=1e-6)

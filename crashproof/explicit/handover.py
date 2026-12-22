@@ -50,6 +50,9 @@ dataset                                 content
                                         global X axis on the element plane; global Z when
                                         the normal is within 0.1 degree of X)
 ``elements/shell/epsp`` (ne, np)        equivalent plastic strain (optional)
+``elements/shell/hourglass`` (ne, 3)    hourglass forces of the stiffness hourglass
+                                        control of one-point quadrilaterals (``hgf`` of
+                                        Shell4; optional, crashproof only)
 ``elements/beam/id`` (ne,)              beam element identifiers
 ``elements/beam/force_local`` (ne, 3)   axial force and shears ``N V2 V3`` in the beam
                                         local axes (Abaqus ``SF1 SF2 SF3``)
@@ -272,9 +275,12 @@ def apply_state(model, state, velocities=True, missing='error'):
     (``model.u_offset`` keeps `u` for output). With the stresses, the solver computes the
     initial accelerations from the internal forces (:func:`~crashproof.explicit.initial_state.
     initial_accelerations`), so a state in static equilibrium starts at rest. Contact forces are
-    not part of the state (as with ``*IMPORT``): contacts that carry load in the state must find
-    the same forces from the deformed geometry, i.e. a penetration consistent with their penalty
-    stiffness; the difference is a small transient (see the verification of the bolted joint).
+    not part of the state (as with ``*IMPORT``): the contacts are evaluated at ``t = 0`` on the
+    deformed geometry, so they find their forces again when the state carries the penetrations
+    of their penalty (a state written by :func:`state_from_solver`); a state from an implicit
+    run with another contact law (e.g. Abaqus/Standard) has no such penetration, and the
+    clamping is lost until the contacts have penetrated (see the verification of the bolted
+    joint). Friction forces that held the state (stick) are not carried and start at zero.
     """
     ids = model_node_ids(model)
     pos = {int(i): k for k, i in enumerate(ids)}
@@ -399,6 +405,8 @@ class StateHook:
         b.Qres[r] = t[:, None] * b.tau[r]
         if 'epsp' in d and b.sv.shape[-1] >= 1:
             b.sv[r, :, 0] = torch.as_tensor(d['epsp'], dtype=dt, device=dev)
+        if 'hourglass' in d and hasattr(b, 'hgf'):
+            b.hgf[r] = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).reshape(-1, 3)
         b.eint[r] = elastic_energy_shell(b, rows)
 
     # -- beams -------------------------------------------------------------------------------
@@ -481,6 +489,9 @@ def state_from_solver(solver, source='crashproof'):
             new = dict(id=np.asarray(eid), stress=v6.detach().cpu().numpy())
             if b.sv.shape[-1] >= 1:
                 new['epsp'] = b.sv[..., 0].detach().cpu().numpy()
+            # zeros for shells without stiffness hourglass forces (keeps the rows aligned)
+            new['hourglass'] = (b.hgf.detach().cpu().numpy() if hasattr(b, 'hgf')
+                                else np.zeros((b.ne, 3)))
         else:
             M = b.M
             new = dict(id=np.asarray(eid), force_local=b.F.detach().cpu().numpy(),
