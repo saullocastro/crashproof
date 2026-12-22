@@ -283,7 +283,7 @@ Solid, cohesive and line elements
       - double cantilever beam
       - mean force -0.14 % against linear elastic fracture mechanics
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
-        Hex8R, TShell8, Tet4 (element pressure), Cohesive8
+        Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every
         pressure, viscoplastic and update option, tabulated J2 with one and
         three rates, erosion) and per hourglass, stress-update, bulk-viscosity
@@ -317,6 +317,52 @@ Solid, cohesive and line elements
         the current geometry: single elements and cantilevers
       - whole histories 4e-13 CPU, 3e-14 CUDA; one increment 7e-15 CPU, 9e-15
         CUDA
+    * -
+      - Tet4 with the average nodal pressure (three passes), Tet10M and
+        Penta6 compiled: single elements and 3x3x3 blocks per material and
+        option (elastic, J2 Johnson-Cook with each pressure and update,
+        tabulated, erosion; Tet10M and Penta6 point and mean frames) and
+        cantilevers; one increment from the same state every 50 increments
+      - whole histories: Tet4 nodal 3e-13, Tet10M 1e-13, Penta6 2e-14 CPU,
+        all below 3e-13 CUDA; one increment 2e-15 to 3e-14 CPU and CUDA,
+        torch against torch with a 1e-15 perturbation 4e-15 to 2e-14
+    * -
+      - Johnson-Cook solids with adiabatic heating and thermal softening, and
+        FailureMaterial with DuctileDamage (ductile, shear and Johnson-Cook
+        initiation, up to three mechanisms, displacement and energy evolution,
+        linear and exponential, maximum and multiplicative, maximum
+        degradation, viscosity, with and without deletion, length from volume, time step or
+        area, first point or all points) on Hex8R, TShell8, Tet4, Tet10M and
+        Penta6 (about 60 cases; ``h1_duc``, ``*_jcth``, ``*_duc*``,
+        ``*_shear_energy``, ``*_jcd_multi``)
+      - whole histories to deletion 1e-15 to 3e-13 CPU and CUDA, the same
+        deletion increment; ``ALLDMD`` and the heating agree to 1e-14
+    * -
+      - Neo-Hooke and Mooney-Rivlin (:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic`,
+        one :math:`D_1`) compiled on Hex8R (mean F from the volume
+        derivatives or the centre Jacobian, corotational frame), Tet4 (both
+        pressures), Tet10M and Penta6; rubber at 10 m/s, 19 cases
+      - single elements 1e-12 to 2e-11 CPU and CUDA, torch against torch with
+        a 1e-15 perturbation 1e-12 to 1e-11; the time step on the tracked
+        bulk modulus :math:`\Delta\sigma_m/\Delta\varepsilon_v` is
+        ill-conditioned: in blocks the time step differs by up to 0.4
+        (Tet10M block, compiled against torch) and 0.5 (torch against
+        torch); one increment from the same state 5e-8 to 9e-7 CPU and CUDA
+        (cantilevers), torch against torch with a 1e-16 stretch 1e-7 to 2e-6
+    * -
+      - time per increment, torch against compiled, box clamped at the bottom
+        hit at 200 m/s (rubber 10 m/s), reproducible sums
+        (``verif/crash/fused/time_more.py``)
+      - CPU 1 thread: Tet4 nodal 62.7 -> 8.8 ms (12,288 elements), Tet10M
+        143 -> 14.4 ms (3,000), Penta6 208 -> 27.8 ms (8,000), Hex8R thermal
+        109 -> 56.8 ms and ductile 113 -> 55.1 ms (6,912), Tet4 ductile 70.4
+        -> 9.3 ms, Hex8R Neo-Hooke 104 -> 50.6 ms, Tet4 Mooney-Rivlin 49.1
+        -> 9.5 ms; A100 MIG 1g.10gb: Tet4 nodal 10.2 -> 0.85 ms, Tet10M
+        11.5 -> 0.93 ms, Penta6 15.9 -> 1.35 ms, Hex8R thermal 13.0 -> 0.85
+        ms and ductile 14.6 -> 0.87 ms, Tet4 ductile 11.5 -> 0.87 ms, Hex8R
+        Neo-Hooke 13.9 -> 0.85 ms, Tet4 Mooney-Rivlin 9.4 -> 0.86 ms; eight
+        times as many elements: speed-ups 13 to 28 (logs
+        ``more_cpu_1074795.txt``, ``more_gpu_2198885.txt``)
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)
