@@ -15,10 +15,9 @@ the solver is needed.
 
 With ``rupture`` (:class:`TieRupture`) a secondary node is released when the force its tie
 carries meets a normal/shear interaction criterion (brittle spot-weld rupture of a kinematic
-tie). Not implemented: the penalty formulations (``Spotflag`` 25-28) and the rupture formulations
-with softening (``Spotflag`` 20-22; a kinematic tie has no separation to soften on: use
-:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` or
-:class:`~crashproof.explicit.fastener.Fasteners` for softening), the formulation with moments as
+tie). The rupture formulations with stress limits (``Spotflag`` 20-22) are penalty ties,
+:class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`. Not implemented: the penalty
+formulations (``Spotflag`` 25-28), the formulation with moments as
 force couples (``Spotflag`` 1) and the cubic-curvature one (30), node deletion (``Idel2``), the
 hierarchy level and thermal options.
 """

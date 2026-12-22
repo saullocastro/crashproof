@@ -56,15 +56,32 @@ exponential filter of the tie forces): the secondary node gets its mass and
 inertia back and moves freely. The release is brittle, because a kinematic
 tie has no separation on which a softening law could act; joints that soften
 are the fasteners below and the cohesive contact. The penalty formulations of
-TYPE2 and its rupture formulations with softening (``Spotflag`` 20-22) are not
-implemented. The OpenRadioss reader maps ``/INTER/TYPE2`` with ``Spotflag`` 0,
-2, 4, 5 to ``TiedType2`` (in ``model.rigid``); the other formulations are
-reported and read as the standard tie. The TYPE2 rupture of the Reference
-Guide is stress based (limit stresses as functions of the relative
-displacements, force reduction, deletion at ``Max_N_Dist``/``Max_T_Dist``),
-not the force criterion of ``TieRupture``, so no TYPE2 field maps to
-``TieRupture``; set it on the tie after reading
+TYPE2 (``Spotflag`` 25-28) are not implemented. The OpenRadioss reader maps
+``/INTER/TYPE2`` with ``Spotflag`` 0, 2, 4, 5 to ``TiedType2`` (in
+``model.rigid``); 1, 25, 27, 28, 30 are reported and read as the standard tie.
+``TieRupture`` has no TYPE2 counterpart; set it on the tie after reading
 (``model.radioss.ties[id].rupture``) when the force criterion is wanted.
+
+**TYPE2 with rupture** (``Spotflag`` 20-22, glue and spot welds with
+failure): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, a block
+of penalty ties between each secondary node and its projection, with the law
+of the Reference Guide: the normal and tangential stresses of the tie force
+over the area of the node (the quarter areas of its shells) are limited by
+:math:`\sigma_{N,max} = F_{scale}(\dot\sigma) f_{sn}(\delta_N)` and
+:math:`\sigma_{T,max} = F_{scale}(\dot\sigma) f_{st}(\delta_T)` through the
+reduction :math:`Fac = \min(\sigma_{max}^2/\sigma^2, 1)`, and the tie breaks
+at ``Max_N_Dist``/``Max_T_Dist`` (``Rupt`` 2) or their quadratic interaction
+(``Rupt`` 1); ``Isym`` 1 limits and breaks only in separation; ``Ifiltr``
+filters the stresses. The Reference Guide does not say how the tie force is
+built nor its stiffness: here an incremental penalty force with the
+reduction on the trial stress, stiffness a tenth of the mean nodal stiffness
+:math:`E t` of the two sides (``from_radioss.TYPE2_RUPTURE_STFAC``). On a lap
+joint (``verif/crash/connectors/tied/or_type2_rupture.py``) OpenRadioss holds
+the force at exactly :math:`\sigma_{max} A` and so does this tie (within
+2.5-9 %, the overshoot of the trial force at a small limit); a stiffer tie
+transmits less than :math:`\sigma_{max} A`, depending on the time step.
+Brick-face areas (``Spotflag`` 22) are not computed (the ``Area`` of the card is
+used) and the ties carry no moments.
 Read from the decks that OpenRadioss runs (lap joints with ``Spotflag`` 0 and
 4 and with a search distance, an edge joint; ``or_tied_compare.py
 --reader``), displacements, reactions and energies agree with OpenRadioss to
@@ -487,9 +504,8 @@ the number of points. :class:`~crashproof.explicit.shell4.Shell4` warns at
 setup when a section has no bending stiffness.
 
 **Not done.** Large sliding of bonded pairs (the projection is fixed), rate
-effects, the OpenRadioss rupture
-formulations of ``/INTER/TYPE2`` (``Spotflag`` 20-22, whose softening laws
-are only partly defined in the public documentation) and a compiled path.
+effects and a compiled path (the OpenRadioss rupture formulations of
+``/INTER/TYPE2``, ``Spotflag`` 20-22, see *TYPE2 with rupture* above).
 
 
 References

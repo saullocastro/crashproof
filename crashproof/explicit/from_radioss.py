@@ -394,11 +394,7 @@ def _type2_from_card(c, iid, deck, ctx, issue):
     elif sf == 4:
         spot = 4
     elif sf in (20, 21, 22):
-        issue('%s: Spotflag %d (rupture by stress functions of the relative displacements, '
-              'Rupt, fct_IDsn, fct_IDst, Max_N_Dist, Max_T_Dist, with force reduction): not '
-              'reproduced; tied without rupture (TieRupture is force based, it has no '
-              'equivalent in TYPE2)' % (tag, sf))
-        spot = 0
+        return _type2_rupture_from_card(c, tag, sf, deck, ctx, issue)
     elif sf in (1, 25, 27, 28, 30):
         what = {1: 'spot-weld formulation (moments as force couples)', 25: 'penalty formulation',
                 27: 'kinematic/penalty switch', 28: 'spot-weld formulation with penalty switch',
@@ -425,6 +421,77 @@ def _type2_from_card(c, iid, deck, ctx, issue):
     t_sec = float(np.max(ss.thick_np)) if ss is not None and len(ss.thick_np) else 0.
     return TiedType2(sec, segs, spotflag=spot, dsearch=float(c['dsearch']), t_main=np.asarray(th, float),
                      t_sec=t_sec, ignore=ign, name=c['title'] or 'TYPE2 %d' % iid)
+
+
+#: factor on the mean nodal stiffness (k_s + k_m)/2 of the penalty ties of TYPE2 Spotflag 20-22
+#: (OpenRadioss does not document its stiffness; 0.1 keeps the force increment of an increment
+#: small against the stress limit, so that the documented reduction gives the plateau
+#: sigma_max A that OpenRadioss shows on the lap joint, verif/crash/connectors/tied/or_type2_rupture.py)
+TYPE2_RUPTURE_STFAC = 0.1
+
+_TYPE2_RUPT1 = _layout('%10d%10d%10d%10d%10d%10d%20lg%20lg',
+                       'Rupt Ifiltr fct_IDsr fct_IDsn fct_IDst Isym Max_N_Dist Max_T_Dist')
+_TYPE2_RUPT2 = _layout('%20lg%20lg%20lg%20lg%20lg',
+                       'Fscalestress Fscalestr_rate Fscaledist Alpha Area')
+
+
+def _type2_rupture_from_card(c, tag, sf, deck, ctx, issue):
+    r""":class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` of an ``/INTER/TYPE2`` with
+    ``Spotflag`` 20-22 (see :func:`model_from_radioss`, Notes, Tied interface)"""
+    from crashproof.explicit.tied_rupture import TiedType2Rupture
+    from crashproof.radioss import _card as card
+    ex = c['extra']
+    r1 = card(ex[0] if len(ex) > 0 else None, _TYPE2_RUPT1)
+    r2 = card(ex[1] if len(ex) > 1 else None, _TYPE2_RUPT2)
+    if len(ex) > 2:
+        issue.note('%s: optional card (Ithe Kthe Iproj) not read' % tag)
+
+    def fun(fid, what):
+        if not fid:
+            return None
+        if fid not in deck.functs:
+            raise NotImplementedError('%s: %s /FUNCT/%d not defined' % (tag, what, fid))
+        fn = deck.functs[fid]
+        return np.asarray(fn['x'], float), np.asarray(fn['y'], float)
+    sn, st = fun(int(r1['fct_IDsn']), 'fct_IDsn'), fun(int(r1['fct_IDst']), 'fct_IDst')
+    if sn is None or st is None:
+        raise NotImplementedError('%s: fct_IDsn and fct_IDst must be defined' % tag)
+    sr = fun(int(r1['fct_IDsr']), 'fct_IDsr')
+    for k in ('Level', 'Idel2'):
+        if int(c[k]) not in (0, 1000) and not (k == 'Level' and int(c[k]) == 0):
+            issue('%s: %s = %d not reproduced' % (tag, k, c[k]))
+    if int(c['surf_IDs']):
+        issue('%s: secondary surface surf_IDs not read (area from the shells of the nodes)' % tag)
+    sec = grnod_indices(deck, c['grnd_IDs'])
+    if c['surf_IDm'] not in deck.surfaces:
+        raise NotImplementedError('%s: main surface %d is not a supported /SURF' % (tag, c['surf_IDm']))
+    segs, th, km, _ = surface_from_deck(deck, c['surf_IDm'], ctx)
+    ss = _node_shell_surface(sec, ctx, 'secondary %s' % tag)
+    X0 = torch.as_tensor(np.asarray(ctx['X0'], float)) if 'X0' in ctx else None
+    area = float(r2['Area'])
+    an, ks = None, None
+    if ss is not None and sf in (20, 21) and X0 is not None:
+        ss.setup(X0)
+        loc = torch.searchsorted(ss.nodes, torch.as_tensor(sec))
+        an = ss.area_node[loc].numpy()
+        ks = ss.ks_node[loc].numpy()
+    elif sf == 22 or ss is None:
+        issue('%s: Spotflag %d: brick-face areas of the secondary nodes not computed, the Area '
+              'of the card is used' % (tag, sf))
+    kmain = float(np.mean(np.asarray(km, float))) if len(km) else 0.
+    k = TYPE2_RUPTURE_STFAC * (0.5 * (ks + kmain) if ks is not None else np.full(len(sec), kmain))
+    if not (np.asarray(k) > 0).all():
+        raise NotImplementedError('%s: no stiffness for the penalty ties' % tag)
+    issue.note('%s: Spotflag %d as a penalty tie with the stress-limited force of the Reference '
+               'Guide; stiffness %g (k_s + k_m)/2 (OpenRadioss: undocumented)' % (tag, sf, TYPE2_RUPTURE_STFAC))
+    return TiedType2Rupture(sec, segs, sn, st, k, sr=sr, rupt=int(r1['Rupt']) or 2,
+                            dn_max=float(r1['Max_N_Dist']) or 1e20, dt_max=float(r1['Max_T_Dist']) or 1e20,
+                            isym=int(r1['Isym']), ifiltr=int(r1['Ifiltr']), alpha=float(r2['Alpha']) or 1.,
+                            scale_stress=float(r2['Fscalestress']), scale_rate=float(r2['Fscalestr_rate']),
+                            scale_dist=float(r2['Fscaledist']), area=area, area_node=an,
+                            dsearch=float(c['dsearch']), t_main=np.asarray(th, float),
+                            t_sec=float(np.max(ss.thick_np)) if ss is not None and len(ss.thick_np) else 0.,
+                            name=c['title'] or 'TYPE2 %s' % tag)
 
 
 def _node_shell_surface(nodes, ctx, name):
@@ -1409,16 +1476,16 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     rotations; ``dsearch``; ``Ignore`` 1-3 removes the nodes without a segment (0 and 1000
     raise); the default search distance with the thickness of the main segments and of the
     shells of the secondary nodes. Reported (the standard tie is used): ``Spotflag`` 1, 25,
-    27, 28, 30 and the rupture formulations 20-22, ``Level``, ``Idel2``, ``surf_IDs``; the
-    optional card ``Ithe Kthe Iproj`` is not read. The TYPE2 rupture of the Reference Guide
-    (``Spotflag`` 20-22) is stress based: limit normal and tangential stresses as functions
-    (``fct_IDsn``, ``fct_IDst``) of the relative displacements of the secondary node, scaled
-    by a stress-rate function, forces reduced once the limit is passed, deletion at
-    ``Max_N_Dist``/``Max_T_Dist`` (``Rupt`` 2) or their quadratic interaction (``Rupt`` 1).
-    The force criterion of :class:`~crashproof.explicit.tied.TieRupture` (brittle release when
-    `(F_n/F_{n,max})^a + (F_s/F_{s,max})^b \ge 1`) has no counterpart among these flags, so
-    no TYPE2 field is mapped to it (a kinematic tie has no relative displacement to drive the
-    Reference Guide law).
+    27, 28, 30, ``Level``, ``Idel2``, ``surf_IDs``; the optional card ``Ithe Kthe Iproj`` is
+    not read. The rupture formulations ``Spotflag`` 20-22 become the penalty ties of
+    :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` (in ``model.blocks`` and
+    ``model.radioss.ties``): the rupture card (line 1 ``Rupt Ifiltr fct_IDsr fct_IDsn
+    fct_IDst Isym`` in 10 characters and ``Max_N_Dist Max_T_Dist`` in columns 61-100; line 2
+    ``Fscalestress Fscalestr_rate Fscaledist Alpha Area``, 20 characters each, as the
+    OpenRadioss starter lists them), the area of each secondary node from its shells
+    (``Area`` otherwise), the stiffness ``TYPE2_RUPTURE_STFAC`` times the mean nodal stiffness
+    of the two sides. The force criterion of :class:`~crashproof.explicit.tied.TieRupture`
+    has no counterpart among the TYPE2 flags.
 
     **Engine.** ``/RUN`` end time; ``/DT`` ``Tscale`` (safety factor; ``Tmin``, a stop
     criterion of OpenRadioss, is ignored); ``/DT/NODA/CST``, ``/DT/SHELL/CST``,
@@ -1655,7 +1722,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
 
     # --- element blocks, one per part ---
     blocks = []
-    ctx = {'shell_segs': {}, 'brick_faces': {}, 'shell_eid': {}}
+    ctx = {'shell_segs': {}, 'brick_faces': {}, 'shell_eid': {}, 'X0': X}
     part_nodes = {}
     for pid in sorted(deck.parts):
         part = deck.parts[pid]
@@ -2246,7 +2313,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             raise ValueError('/INTER/%d defined twice' % iid)
         tie = _type2_from_card(read_type2_card(lines), iid, deck, ctx, issue)
         tie.inter_id = iid
-        rigid.append(tie)
+        if hasattr(tie, 'forces'):           # Spotflag 20-22: penalty ties with rupture (a block)
+            blocks.append(tie)
+        else:
+            rigid.append(tie)
         info.ties[iid] = tie
 
     if dt_max is not None:

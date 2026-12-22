@@ -655,6 +655,15 @@ Constraints, walls, loads and contact
         (``Spotflag`` 0, 4, ``dsearch``; ``or_tied_compare.py --reader``)
       - displacements 3e-7 to 8e-7, reactions 1e-6 to 3e-6, external work up to 2.4e-5;
         kinetic energy 5e-4 with ``Spotflag`` 4 (OpenRadioss)
+    * - TYPE2 with rupture (:class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`)
+      - lap joint of ``or_tied_compare.py`` with ``Spotflag`` 21 against OpenRadioss: limits
+        0.1 GPa (``Rupt`` 2 and 1) and 0.02 GPa, ``Max_T_Dist`` 0.3 mm, decks read by the reader
+        (``verif/crash/connectors/tied/or_type2_rupture.py``); single ties
+        (``tests/test_tied_rupture2.py``)
+      - force plateau (OpenRadioss = `\sigma_{max} A` = 6.000 / 1.200 kN): -2.5 % / -8.7 %;
+        slip at the plateau 0.114/0.109 and 0.184/0.182 mm; 0.02 GPa: rupture at 0.341/0.346 ms,
+        slip 0.308/0.302 mm; 0.1 GPa: rupture 0.414/0.446 ms (OpenRadioss slips to 0.37 mm,
+        beyond its ``Max_T_Dist``, not explained); stiffness of the tie not documented
     * -
       - tie rupture (:class:`~crashproof.explicit.tied.TieRupture`): no-rupture run unchanged,
         release in lap shear, interaction criterion (``tests/test_tied_rupture.py``)
