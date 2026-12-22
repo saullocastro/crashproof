@@ -28,6 +28,7 @@ adiabatic Johnson-Cook
   ``taylor_f``          ``taylor`` with 0.25 mm elements
 notched flat specimen (1/8 symmetry, 2 mm thick, 10 mm wide, Gaussian notch 1.5 mm deep)
   ``notch_c``, ``notch_f``  element size 0.5 and 0.25 mm, ductile + energy linear
+  ``bar_c``                 the same without the notch (diagnosis of notch_c)
 notched flat sheet (quarter model of S4R, 1 mm thick, the same notch)
   ``nsh_c``, ``nsh_f``      element size 0.5 and 0.25 mm, ductile + energy linear
 """
@@ -112,8 +113,10 @@ def write(case, text):
 
 
 def single(case, title, mat, load='tension', L=(1., 1., 1.), d=0.5, T=1e-3, controls='', adiabatic=False,
-           elout='S, PEEQ, SDEG, STATUS, DMICRT', temp0=None):
+           elout='S, PEEQ, SDEG, STATUS, DMICRT', temp0=None, skew=0.):
     X = cube(L)
+    if skew:        # trapezoid: the x = L nodes of the top face moved by skew in x
+        X = [(x[0] + skew if (x[0] > 0. and x[2] > 0.) else x[0], x[1], x[2]) for x in X]
     s = ['*Heading\n** %s: %s\n' % (case, title)]
     s.append('*Section Controls, name=SC, hourglass=ENHANCED, element deletion=YES%s\n' % controls)
     s.append('*Node\n' + ''.join('%d, %g, %g, %g\n' % ((i + 1,) + x) for i, x in enumerate(X)))
@@ -132,6 +135,10 @@ def single(case, title, mat, load='tension', L=(1., 1., 1.), d=0.5, T=1e-3, cont
     if load == 'tension' or load == 'compression':
         s.append('*Boundary\nX0, 1, 1\nY0, 2, 2\nZ0, 3, 3\n')
         s.append('*Boundary, amplitude=RAMP\nZ1, 3, 3, %g\n' % (d if load == 'tension' else -d))
+        hist = '*Node Output, nset=Z1\nRF3, U3\n'
+    elif load == 'pstrain':
+        s.append('*Boundary\nX0, 1, 1\nALL, 2, 2\nZ0, 3, 3\n')
+        s.append('*Boundary, amplitude=RAMP\nZ1, 3, 3, %g\n' % d)
         hist = '*Node Output, nset=Z1\nRF3, U3\n'
     elif load == 'shear':
         # homogeneous simple shear: every node prescribed (no hourglass mode of the element)
@@ -197,8 +204,8 @@ def _sets(nid, names):
     return ''.join(out)
 
 
-def notch(case, h, T=2e-3, d=1.5):
-    W2, L2, t2, depth, b = 5., 15., 1., 1.5, 2.
+def notch(case, h, T=2e-3, d=1.5, depth=1.5):
+    W2, L2, t2, b = 5., 15., 1., 2.
     nx, ny, nz = int(round(W2 / h)), int(round(L2 / h)), int(round(t2 / h))
     xs, ys, zs = np.linspace(0, 1, nx + 1), np.linspace(0, L2, ny + 1), np.linspace(0, t2, nz + 1)
     X, E, nid = brick_mesh(xs, ys, zs, xmap=lambda u, y: u * (W2 - depth * np.exp(-(y / b) ** 2)))
@@ -299,6 +306,10 @@ def main():
            material(TAB_PLASTIC, D + E['el']), L=(1., 1., 3.), d=1.5)
     single('t_visc', 'tension, ductile, energy linear, viscous regularisation 2e-5 s',
            material(TAB_PLASTIC, D + E['el'] + '*Damage Stabilization\n2e-5,\n'))
+    single('p_ps', 'plane-strain tension, ductile, energy linear',
+           material(TAB_PLASTIC, D + E['el']), load='pstrain')
+    single('t_trap', 'tension of a trapezoidal element, no damage',
+           material(TAB_PLASTIC, ''), skew=0.3)
     single('t_jc', 'tension, Johnson-Cook initiation, displacement linear',
            material(JC_PLASTIC, JC_INIT + E['dl']), d=5.0, T=1e-2)
     single('s_dl1', 'simple shear, shear criterion, displacement linear',
@@ -319,6 +330,7 @@ def main():
     taylor('taylor_f', h=0.25)
     notch('notch_c', 0.5)
     notch_shell('nsh_c', 0.5)
+    notch('bar_c', 0.5, depth=0.)
     notch_shell('nsh_f', 0.25)
     notch('notch_f', 0.25)
 

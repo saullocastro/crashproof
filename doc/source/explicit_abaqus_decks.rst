@@ -155,10 +155,11 @@ Supported keywords
     * - ``*DAMAGE INITIATION, CRITERION=DUCTILE``, ``SHEAR`` (``KS``),
         ``JOHNSON COOK`` + ``*DAMAGE EVOLUTION, TYPE=DISPLACEMENT`` or
         ``ENERGY``, ``SOFTENING=LINEAR`` or ``EXPONENTIAL``, ``DEGRADATION``,
-        ``*DAMAGE STABILIZATION``; ``MAX DEGRADATION``, ``ELEMENT DELETION``
-        of ``*SECTION CONTROLS``
+        ``MAX DEGRADATION``, ``ELEMENT DELETION`` of ``*SECTION CONTROLS``
       - :class:`~crashproof.explicit.ductile.DuctileDamage` on isotropic
-        plastic shells and solids (not in composite sections)
+        plastic shells and solids (not in composite sections);
+        ``*DAMAGE STABILIZATION`` ignored, as Abaqus/Explicit does (it gives
+        the same history with and without it)
     * - ``*DAMAGE INITIATION, CRITERION=HASHIN``, ``*DAMAGE EVOLUTION,
         TYPE=ENERGY``, ``*DAMAGE STABILIZATION``, ``MAX DEGRADATION``
       - :class:`~crashproof.explicit.ply_damage.PlyDamage`

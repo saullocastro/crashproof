@@ -167,7 +167,9 @@ area). The damage
 `d = 1 - \exp(-\int\bar\sigma_y d\bar u^{pl}/G_f)`),
 :class:`~crashproof.explicit.ductile.DamageEvolution`. Several mechanisms
 combine by the maximum (default) or multiplicatively; an optional viscous
-regularisation `\dot D_v = (D - D_v)/\eta_v` lags the damage.
+regularisation `\dot D_v = (D - D_v)/\eta_v` lags the damage (an API option:
+Abaqus/Explicit, and so the Abaqus reader, ignore ``*DAMAGE STABILIZATION`` for
+ductile damage).
 
 *Deletion and energy.* `D` is bounded by `D_{max}` (``MAX DEGRADATION``); at
 `D_{max}` the point fails and the element is deleted at once (solids: at the

@@ -29,9 +29,9 @@ sys.path.insert(0, ROOT)
 ABQ = os.path.expanduser('~/work/runs_cp_ductile/abaqus')
 OUT = os.path.join(HERE, 'runs')
 EKEYS = ('ALLIE', 'ALLKE', 'ALLWK', 'ALLPD', 'ALLDMD')
-SINGLE = ['t_dl1', 't_dl2', 't_de1', 't_el1', 't_el2', 't_ee1', 't_rate', 't_long', 't_visc', 't_jc',
+SINGLE = ['p_ps', 't_trap', 't_dl1', 't_dl2', 't_de1', 't_el1', 't_el2', 't_ee1', 't_rate', 't_long', 't_visc', 't_jc',
           's_dl1', 's_both', 'c_dl1', 'a_jc', 'a_jcd', 'sh_el1']
-CASES = SINGLE + ['taylor', 'taylor_iso', 'taylor_f', 'notch_c', 'notch_f', 'nsh_c', 'nsh_f']
+CASES = SINGLE + ['taylor', 'taylor_iso', 'taylor_f', 'notch_c', 'notch_f', 'nsh_c', 'nsh_f', 'bar_c']
 
 
 def deck(case):
@@ -69,6 +69,20 @@ def run(case):
         for blk in m.blocks:
             blk.hourglass = hg
         case = case + '_hg_' + hg
+    if os.environ.get('CP_NODAMAGE'):
+        for blk in m.blocks:
+            blk.material = blk.material.material
+        case = case + '_nodmg'
+    gr = os.environ.get('CP_GRADIENT')
+    if gr:
+        for blk in m.blocks:
+            blk.gradient = gr
+        case = case + '_gr_' + gr
+    su = os.environ.get('CP_STRESS_UPDATE')
+    if su:
+        for blk in m.blocks:
+            blk.stress_update = su
+        case = case + '_su_' + su
     s = CrashSolver(m)
     req = m.abaqus.output['node_history']
     hdt = m.abaqus.output.get('hist_dt') or m.T / 200.
@@ -204,7 +218,7 @@ def compare(case):
             k = np.flatnonzero(om < 1.)[-1] if (om < 1.).any() else 0
             res['omega'] = dict(abq=float(om[k]), cp=float(np.interp(ta[k], tc, C['OMEGA'])),
                                 time=float(ta[k]))
-        if 'notch' in case or 'nsh' in case:
+        if 'notch' in case or 'nsh' in case or 'bar' in case:
             res['F']['u_peak_abq'] = float(Ua[np.argmax(np.abs(Fa))])
             res['F']['u_peak_cp'] = float(Uc[np.argmax(np.abs(Fc))])
             # failure displacement: force below 10 % of the peak after the peak

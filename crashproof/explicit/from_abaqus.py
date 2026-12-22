@@ -393,7 +393,7 @@ class _Materials:
                                                     'DAMAGE STABILIZATION')]
         if not opts:
             return m
-        mech, degr, visc = [], set(), 0.
+        mech, degr = [], set()
         for o in opts:
             if o.name == 'DAMAGE INITIATION':
                 crit = o.pname('CRITERION')
@@ -437,9 +437,10 @@ class _Materials:
                 self.rep.mapped(o, '%s, %s softening' % (typ.lower(), soft.lower()))
             else:
                 self.rep.params(o, ())
-                vals = o.floats()
-                visc = vals[0] if vals else 0.
-                self.rep.mapped(o, 'viscous regularisation of the damage, %g s' % visc)
+                # Abaqus/Explicit runs the same history with and without it (checked:
+                # verif/crash/ductile t_visc against t_el1), so the reader drops it too
+                self.rep.ignored(o, 'Abaqus/Explicit does not apply the viscous '
+                                 'regularisation to ductile damage')
         comb = 'maximum'
         if 'MULTIPLICATIVE' in degr:
             comb = 'multiplicative'
@@ -451,7 +452,7 @@ class _Materials:
             if controls.has('MAX DEGRADATION'):
                 dmax = float(controls.p('MAX DEGRADATION'))
             delete = (controls.pname('ELEMENT DELETION') or 'YES') != 'NO'
-        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, viscosity=visc, delete=delete)
+        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, delete=delete)
         out = dc.ductile_material(m, dam, charlen='area' if plane else 'volume')
         out._abaqus_ductile = True
         return out

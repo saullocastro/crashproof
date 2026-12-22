@@ -357,7 +357,10 @@ class DuctileDamage(object):
         Overall damage of several mechanisms (``DEGRADATION`` of ``*DAMAGE EVOLUTION``):
         `D = \max_i d_i` (default) or `D = 1 - \prod_i (1 - d_i)`.
     viscosity : float, optional
-        Viscous regularisation `\eta_v`, s (``*DAMAGE STABILIZATION``); 0 (default): none.
+        Viscous regularisation `\eta_v`, s; 0 (default): none. The regularised damage
+        tends to `D_c` without reaching it, so the deletion test uses the unregularised
+        `D_c`. The Abaqus reader does not set it: Abaqus/Explicit ignores
+        ``*DAMAGE STABILIZATION`` for ductile damage (verified case ``t_visc``).
     delete : bool, optional
         Delete the element when the damage reaches `D_{max}` (``ELEMENT DELETION=YES``,
         default). With False the damage stays at `D_{max}` and the point keeps the residual
@@ -465,7 +468,8 @@ class DuctileDamage(object):
             Dn = Dc
         Dn = torch.where(live, torch.maximum(Dn, Dold), Dold)
         out[:, self.i_D] = Dn
-        failed = live & (Dn >= self.dmax * (1. - 1e-9)) if self.delete else torch.zeros_like(live)
+        Dt = torch.maximum(Dn, Dc)
+        failed = live & (Dt >= self.dmax * (1. - 1e-9)) if self.delete else torch.zeros_like(live)
         return out, failed, 1. - Dn
 
     def damage_of(self, v):

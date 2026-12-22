@@ -349,7 +349,7 @@ def test_reader_maps_ductile_and_adiabatic(tmp_path):
     mat = m.blocks[0].material
     dam = mat.criteria[0]
     assert isinstance(dam, dc.DuctileDamage) and len(dam.mech) == 3
-    assert dam.dmax == 0.9 and dam.combination == 'multiplicative' and dam.viscosity == 1e-6
+    assert dam.dmax == 0.9 and dam.combination == 'multiplicative' and dam.viscosity == 0.
     assert isinstance(dam.mech[2][0], dc.JohnsonCookInitiation)
     assert dam.mech[1][1].alpha == 3. and dam.mech[0][1].softening == 'exponential'
     th = mat.material.thermal
@@ -442,7 +442,9 @@ def test_agent_output_damage_and_temperature(tmp_path):
     from crashproof.explicit.agent_output import AgentOutput
     from crashproof.explicit.solver import CrashSolver
     from crashproof.results import open_run, validate
-    txt = DECK.format(damage=DAMAGE, adiabatic=', adiabatic').replace('Z1, 3, 3, 0.1', 'Z1, 3, 3, 0.4')
+    txt = DECK.format(damage=DAMAGE, adiabatic=', adiabatic')
+    txt = txt.replace('*Boundary\nZ1, 3, 3, 0.1', '*Boundary, amplitude=R\nZ1, 3, 3, 0.4')
+    txt = txt.replace('*Step\n', '*Amplitude, name=R\n0., 0., 1e-5, 1.\n*Step\n')
     m = _read(tmp_path, txt)
     s = CrashSolver(m)
     out = AgentOutput(s, str(tmp_path / 'run'), units=('t', 'mm', 's'), hist_every=20,
