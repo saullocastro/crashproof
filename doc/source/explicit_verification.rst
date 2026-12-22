@@ -666,6 +666,10 @@ Constraints, walls, loads and contact
         (``tests/test_fastener.py``)
       - peak force +0.2 %, failure displacement exact, ALLDMD +1.5 % (output sampling);
         rigid motion 1e-12
+    * - TYPE25 memory (chunked projections, ``contact.CHUNK``)
+      - 30,744-shell crash tube, torch TYPE25 on the CPU, 20 increments, chunked against one
+        block (``verif/crash/contact/type25_memory.py``, ``tests/test_contact_chunk.py``)
+      - ``u`` and energies bitwise equal; peak RSS 2.76 -> 1.22 GB; same time per increment
     * -
       - rotational connector damage: single CONN3D2 ``CARTESIAN, ROTATION`` against
         Abaqus/Explicit 2023, 8 cases (moment initiation on component 4, 6 and a 4-5

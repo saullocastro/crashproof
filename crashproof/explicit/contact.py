@@ -111,6 +111,22 @@ def closest_point_triangle(p, a, b, c):
     return W
 
 
+#: largest number of points evaluated at once by :func:`closest_point_segment` and
+#: :func:`blended_projection` (their temporaries take ~1.6 kB per point: the candidate pairs of
+#: a large TYPE25 run in chunks of this size, peak ~0.4 GB; the functions are row-wise, so the
+#: results do not depend on it)
+CHUNK = 1 << 18
+
+
+def _chunked(fn, *args):
+    r"""``fn`` over chunks of :data:`CHUNK` rows of its tensor arguments, outputs concatenated"""
+    m = args[0].shape[0]
+    outs = [fn(*(a[i:i + CHUNK] for a in args)) for i in range(0, m, CHUNK)]
+    if isinstance(outs[0], tuple):
+        return tuple(torch.cat(z, 0) for z in zip(*outs))
+    return torch.cat(outs, 0)
+
+
 def closest_point_segment(p, xs, tri, sub=False):
     r"""Closest point of 4-node segments to points
 
@@ -141,6 +157,8 @@ def closest_point_segment(p, xs, tri, sub=False):
     ``sum_i h_i = 1`` and ``sum_i h_i x_i = xc``: forces distributed with ``h`` are in force and
     moment balance with the force on the point.
     """
+    if p.shape[0] > CHUNK:
+        return _chunked(lambda a, b, c: closest_point_segment(a, b, c, sub), p, xs, tri)
     m = p.shape[0]
     Wq = torch.as_tensor(_WQ, dtype=p.dtype, device=p.device)
     Wt = torch.as_tensor(_WT, dtype=p.dtype, device=p.device)
@@ -205,6 +223,8 @@ def blended_projection(p, xs, tri, gap):
     discretisation (a frictionless flat face pushes sideways near its diagonals), reproduced
     for parity.
     """
+    if p.shape[0] > CHUNK:
+        return _chunked(blended_projection, p, xs, tri, gap)
     m = p.shape[0]
     Wq = torch.as_tensor(_WQ, dtype=p.dtype, device=p.device)
     Wt = torch.as_tensor(_WT, dtype=p.dtype, device=p.device)
