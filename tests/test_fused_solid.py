@@ -180,3 +180,14 @@ def test_cuda(name):
             _check(name, 400, 'cuda')
     finally:
         set_deterministic(prev)
+
+
+def test_thermal_option_and_jc_temperature_terms():
+    r"""A JC solid without ``thermal`` (and hardening temperature terms that act only through it)
+    keeps its compiled path; with adiabatic heating it stays in torch with a reason"""
+    from crashproof.explicit.plane_stress import AdiabaticHeating, JohnsonCookHardening
+    h = JohnsonCookHardening(a=300., b=500., n=0.3, m=1.0, t_melt=1800., t_ref=293.)
+    mat = J2JohnsonCookSolid(210000., 0.3, 7.85e-9, h)
+    assert fused_solid._material_reason(mat) == ''
+    hot = J2JohnsonCookSolid(210000., 0.3, 7.85e-9, h, thermal=AdiabaticHeating(293., cp=4.5e8))
+    assert 'thermal' in fused_solid._material_reason(hot)

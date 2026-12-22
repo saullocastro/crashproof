@@ -101,9 +101,13 @@ _EXT = {}
 # object with any other attribute (an option added later) stays in torch
 _KNOWN = {
     ElasticSolid: {'E', 'nu', 'rho', 'G', 'K', 'lam', 'wave_modulus'},
-    J2JohnsonCookSolid: {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit'},
-    TabulatedJ2Solid: {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit'},
-    JohnsonCookHardening: {'a', 'b', 'n', 'eps_max', 'sig_max', 'c', 'eps_dot0', 'icc', 'vp', 'fcut'},
+    J2JohnsonCookSolid: {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit',
+                         'thermal'},
+    TabulatedJ2Solid: {'E', 'nu', 'rho', 'G', 'K', 'wave_modulus', 'h', 'pressure', 'rm', 'tol', 'maxit',
+                       'thermal'},
+    # m, t_melt, t_ref act only through the material's ``thermal`` (checked in _material_reason)
+    JohnsonCookHardening: {'a', 'b', 'n', 'eps_max', 'sig_max', 'c', 'eps_dot0', 'icc', 'vp', 'fcut',
+                           'm', 't_melt', 't_ref'},
     TabulatedHardening: {'curves', 'rates', 'scales', 'nrate', 'eps_max', 'fcut', 'vp', 'log_interp', 'a',
                          'c', '_fac', '_dev', '_xs', '_ys', '_r'},
     BilinearTractionSeparation: {'EN', 'ES', 'TN', 'TS', 'GIC', 'GIIC', 'mixed', 'eta', 'alpha', 'd0n',
@@ -160,6 +164,8 @@ def _material_reason(mat):
     r"""Reason why the solid material ``mat`` has no compiled version, ``''`` if it has"""
     if type(mat) not in (ElasticSolid, J2JohnsonCookSolid, TabulatedJ2Solid):
         return 'material %s has no compiled version' % type(mat).__name__
+    if getattr(mat, 'thermal', None) is not None:
+        return 'material %s with adiabatic heating (thermal) has no compiled version' % type(mat).__name__
     if _unknown(mat):
         return 'material %s with attributes unknown to the compiled path: %s' % (
             type(mat).__name__, ', '.join(sorted(_unknown(mat))))
