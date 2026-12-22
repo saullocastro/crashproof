@@ -280,3 +280,25 @@ def test_brick_honeycomb_axes_in_solver():
     mu = 10. / (10. + s.u[1, 0].item()) - 1.
     ref = min(50. * abs(math.log(1 + e)), np.interp(mu, HX, HY))
     assert abs(blk.sig[0, 0].item() + ref) < 2e-3 * ref
+
+
+def test_honeycomb_mu_without_cancellation():
+    """Honeycomb: mu = rho/rho0 - 1 = expm1(-ln V/V0), exact to the last digits also for tiny
+    volume changes (exp(x) - 1 lost ~1e-16/|x| relative)"""
+    import torch as _t
+    from crashproof.explicit.foam import Honeycomb, CurveTable
+    seen = []
+
+    class _C(CurveTable):
+        def __call__(self, x):
+            seen.append(x.clone())
+            return CurveTable.__call__(self, x)
+
+    cv = _C([0., 1.], [1., 1.])
+    hc = Honeycomb(1e-9, (1e3,) * 3, (5e2,) * 3, [cv] + [None] * 5)
+    ev = _t.tensor([-1e-12, -1e-9, 1e-7, -0.3], dtype=_t.float64)
+    deps = _t.zeros(4, 6, dtype=_t.float64)
+    deps[:, 0] = ev
+    hc.update(deps, _t.zeros(4, 6, dtype=_t.float64), hc.sv0(4).to(_t.float64), 1e-6)
+    mu = seen[-1]
+    assert _t.allclose(mu, _t.expm1(-ev), rtol=1e-15, atol=0.)

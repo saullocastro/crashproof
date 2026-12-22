@@ -655,7 +655,9 @@ class Honeycomb(object):
     increments of the element frame are rotated to the material axes by `\boldsymbol A`.
     The element increments (``strain = 'log'``, logarithmic strain in uniaxial stretch) and
     `\mu = \rho/\rho_0 - 1` reproduce OpenRadioss runs with ``Ismstr = 4``; the element axes
-    `r, s, t` are those of :data:`RST`.
+    `r, s, t` are those of :data:`RST`. `\mu = \exp(-\ln(V/V_0)) - 1` is evaluated as
+    ``expm1(-lnv)``, without the cancellation of `\exp(\cdot) - 1` at small volume changes
+    (relative error `10^{-16}/|\ln(V/V_0)|` before; results change at that level only).
     Equations of the OpenRadioss Reference Guide for ``/MAT/LAW28``; the defaults (scale 0
     -> 1, failure strain 0 -> none, function 0 -> no limit) and the tension/shear failure
     tests were confirmed by reading the OpenRadioss source. Dissipated energy density:
@@ -777,7 +779,7 @@ class Honeycomb(object):
         if self.strain == 'small':
             de = _small_increment(de, sv[:, :6])
         eps = sv[:, :6] + de
-        mu = -eps[:, :3].sum(1) if self.small_strain else torch.exp(-lnv) - 1.
+        mu = -eps[:, :3].sum(1) if self.small_strain else torch.expm1(-lnv)    # rho/rho0 - 1
         st = so + mod * de
         s = st.clone()
         for i, cv in enumerate(self.curves):
