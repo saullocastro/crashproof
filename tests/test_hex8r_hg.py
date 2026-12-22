@@ -157,3 +157,45 @@ def test_radioss_pressure_well_conditioned():
         x = float(deps[0, :3].sum())
         ref = m.K * (-x + x * x / 2. - x ** 3 / 6.)
         assert p == pytest.approx(ref, rel=1e-14, abs=0.)
+
+
+# ---------------------------------------------------------------------------------------------
+def test_tabulated_failure_size_function_on_solids():
+    """/FAIL/TAB1 with an element-size function on Hex8R and Tet4: the criteria get the element
+    length V^(1/3) (before: 0), and the failure strain is scaled by g(V^(1/3) / el_ref)"""
+    h = 2.
+    X, conn = _mesh(1, 1, 1, (h, h, h))
+    crit = lambda: TabulatedFailure([([-1., 1.], [0.2, 0.2])], size_fn=([0., 1., 4.], [1., 1., 0.5]),
+                                    el_ref=1.)
+    fm = FailureMaterial(j2(), [crit()])
+    assert fm.charlen_source == 'volume'
+    blk = Hex8R(conn, fm, hourglass='physical')
+    top = np.nonzero(X[:, 2] == h)[0]
+    bot = np.nonzero(X[:, 2] == 0.)[0]
+    pres = [Prescribed(bot, (2,)), Prescribed([0], (0, 1)), Prescribed([1], (1,)),
+            Prescribed(top, (2,), 'velocity', np.full((len(top), 1), 2e3))]
+    s = CrashSolver(CrashModel(X0=X, blocks=[blk], prescribed=pres, T=3e-4, dt_factor=0.9))
+    s.step()
+    assert float(blk.sv[0, fm.i_lc]) == pytest.approx(h, rel=1e-12)
+    while s.t < 3e-4 * (1 - 1e-12) and bool(blk.active[0]):
+        s.step()
+    assert not bool(blk.active[0])
+    # failure strain 0.2 g(2) = 0.2 (1 - 0.5 / 3) = 0.1667: failed before the unscaled 0.2
+    ep = float(blk.sv[0, 0])
+    assert 0.16 < ep < 0.19
+    # Tet4 (element pressure) gets the same length, V^(1/3) of the tetrahedron
+    Xt = np.array([[0., 0., 0.], [h, 0., 0.], [0., h, 0.], [0., 0., h]])
+    t = Tet4(np.arange(4)[None], FailureMaterial(j2(), [crit()]))
+    st = CrashSolver(CrashModel(X0=Xt, blocks=[t], prescribed=[Prescribed([0, 1, 2], (0, 1, 2))],
+                                v0=np.array([[0., 0., 0.]] * 3 + [[0., 0., 10.]]), T=1e-6, dt_factor=0.9))
+    st.step()
+    fmt = t.material
+    assert float(t.sv.reshape(-1, t.sv.shape[-1])[0, fmt.i_lc]) == pytest.approx(
+        (h ** 3 / 6.) ** (1. / 3.), rel=1e-12)
+
+
+def test_shell_failure_keeps_timestep_length():
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress as J2PlaneStress
+    fm = FailureMaterial(J2PlaneStress(E, NU, RHO, JohnsonCookHardening(a=300., b=500., n=1.)),
+                         [TabulatedFailure([([-1., 1.], [0.2, 0.2])])])
+    assert fm.charlen_source == 'timestep'

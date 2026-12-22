@@ -637,6 +637,10 @@ class FailureMaterial(object):
         element-size functions use: for the QEPH shell 8.945 mm on a 10 mm square, the length
         with which the single-element ``/FAIL/TAB1`` with a size function fails at the
         OpenRadioss cycle, ``verif/crash/failure``), not `\sqrt{A}`.
+        Solids (3D materials): ``'volume'``, the element length `V^{1/3}` that the solid
+        blocks (:class:`~crashproof.explicit.hex8r.Hex8R`, Tet4, Penta6) pass, as for the
+        ductile damage; before, solids received no length and size functions were read at
+        `l_e = 0`.
     nsv : int
         State variables per point: those of the material, the total strain (3 or 6), the
         element length of the first increment, the stress before softening (3 or 6, when a
@@ -669,13 +673,13 @@ class FailureMaterial(object):
                  charlen_current=False):
         self.material = material
         self.charlen_current = bool(charlen_current)
-        self.charlen_source = 'timestep'
         self.criteria = list(criteria)
         self.npts = int(npts)
         self.k0 = int(getattr(material, 'nsv', 0))
         if self.k0 < 1:
             raise ValueError('the material needs the plastic strain as state variable 0')
         self.plane = not hasattr(material, 'K') or hasattr(material, 'A11')
+        self.charlen_source = 'timestep' if self.plane else 'volume'
         self.ns = 3 if self.plane else 6
         if weights is None:
             if self.plane and self.npts > 1:

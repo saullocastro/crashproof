@@ -115,7 +115,10 @@ thickness or of the points). The criteria are
   limit curve in the principal in-plane strains (shells).
 
 The size-regularised criteria take as element size the length of the
-element time step (OpenRadioss ``ALDT``) when the material asks for it.
+element time step (OpenRadioss ``ALDT``) on shells, and `V^{1/3}` on solids
+(Hex8R, Tet4, Penta6; ``charlen_source='volume'``, as for the ductile damage;
+until 2026-12 the solids passed no length, so a ``/FAIL/TAB1`` or
+``/FAIL/BIQUAD`` size function on solids was read at zero size).
 :class:`~crashproof.explicit.failure.TimeStepErosion` deletes elements whose
 time step falls below a limit (``/DT/SHELL/DEL``, ``/DT/BRICK/DEL``), which
 keeps a run with a few collapsing elements from stalling. Erosion by
