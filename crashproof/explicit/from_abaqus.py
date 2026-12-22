@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import torch
 
-from crashproof.abaqus import AbaqusInput, _float, _trim, element_face
+from crashproof.abaqus import AbaqusInput, _float, _trim, element_face, element_faces
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 
 __all__ = ['model_from_abaqus', 'solver_from_abaqus', 'AbaqusInfo', 'AbaqusWarning',
@@ -171,6 +171,8 @@ _HARMLESS = {'HEADING': 'title', 'PREPRINT': 'printout control', 'RESTART': 'res
              'PHYSICAL CONSTANTS': 'physical constants (no thermal analysis)'}
 _SHELL_TYPES = {'S4R', 'S4RS', 'S4', 'S3R', 'S3', 'S3RS'}
 _RIGID_TYPES = {'R3D4', 'R3D3'}
+_TETPENTA_TYPES = {'C3D4', 'C3D10M', 'C3D10', 'C3D6'}
+_SOLID_TYPES = {'C3D8R', 'C3D8', 'SC8R'} | _TETPENTA_TYPES
 _SYM = {'ENCASTRE': (1, 2, 3, 4, 5, 6), 'PINNED': (1, 2, 3), 'XSYMM': (1, 5, 6),
         'YSYMM': (2, 4, 6), 'ZSYMM': (3, 4, 5), 'XASYMM': (2, 3, 4), 'YASYMM': (1, 3, 5),
         'ZASYMM': (1, 2, 6)}
@@ -180,6 +182,30 @@ def _hex_volume(xe):
     r"""Volumes of hexahedra (8 points each), by the 1-point rule of the trilinear map"""
     from crashproof.explicit.from_radioss import _hex_volume as hv
     return hv(xe)
+
+
+def _tet_volume(x):
+    r"""Volumes of tetrahedra (``x`` (n, 4, 3))"""
+    return np.einsum('ij,ij->i', np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]),
+                     x[:, 3] - x[:, 0]) / 6.
+
+
+def _solid_volume(xe):
+    r"""Volumes of solid elements by their number of nodes (``xe`` (n, nen, 3)): hexahedra
+    (8), tetrahedra (4), wedges (6, three tetrahedra), ten-node composite tetrahedra (10, the
+    twelve sub-tetrahedra of :class:`~crashproof.explicit.tetpenta.Tet10M`)"""
+    nen = xe.shape[1]
+    if nen == 8:
+        return _hex_volume(xe)
+    if nen == 4:
+        return _tet_volume(xe)
+    if nen == 6:
+        return sum(_tet_volume(xe[:, t]) for t in ([0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]))
+    if nen == 10:
+        from crashproof.explicit.tetpenta import TET10_SUBTETS
+        x11 = np.concatenate((xe, xe[:, 4:10].mean(1, keepdims=True)), 1)
+        return sum(_tet_volume(x11[:, t]) for t in TET10_SUBTETS)
+    raise ValueError(nen)
 
 
 # ------------------------------------------------------------------------------------------
@@ -574,7 +600,7 @@ def _thickness_points(n, rule):
     return (n + 1) // 2, 'gauss'
 
 
-def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r'):
+def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error'):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -595,6 +621,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r'):
         with physical hourglass stabilisation (default, reported as approximated);
         ``'error'`` refuses it (the coupon solver :mod:`crashproof.solver` has the fully
         integrated C3D8 for coupon decks).
+    c3d10 : {'error', 'tet10m'}
+        ``C3D10`` (plain quadratic tetrahedron): refused (default), or ``'tet10m'`` runs it as
+        the composite tetrahedron :class:`~crashproof.explicit.tetpenta.Tet10M` (reported as
+        approximated; same connectivity, a different element).
 
     Returns
     -------
@@ -628,6 +658,15 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r'):
       ``ENHANCED`` -> ``'physical'`` (verified, 1e-3), ``RELAX STIFFNESS`` (default),
       ``STIFFNESS``, ``COMBINED`` -> ``'stiffness'`` (approximated), ``VISCOUS`` ->
       ``'viscous'``); ``C3D8`` see ``c3d8``.
+    - ``*SOLID SECTION`` on ``C3D4`` -> :class:`~crashproof.explicit.tetpenta.Tet4` (constant
+      strain, as C3D4); ``C3D10M`` -> :class:`~crashproof.explicit.tetpenta.Tet10M`
+      (approximated: the composite tetrahedron of Thoutireddy et al. 2002, not the
+      unpublished C3D10M formulation); ``C3D6`` ->
+      :class:`~crashproof.explicit.tetpenta.Penta6` (approximated: six points with mean
+      dilatation; Abaqus/Explicit runs C3D6 as the one-point C3D6R); ``C3D10`` see ``c3d10``.
+      Element faces ``S1``-``S4`` (tetrahedra) and ``S1``-``S5`` (wedges) in surfaces,
+      pressures and general contact; a ten-node face gives four flat triangles with the
+      stiffness `K S^2/(V/8)` of :func:`~crashproof.explicit.tetpenta.face_stiffness`.
     - ``*COHESIVE SECTION, RESPONSE=TRACTION SEPARATION`` on ``COH3D8`` ->
       :class:`~crashproof.explicit.cohesive.Cohesive8` (constitutive thickness `T_0`, first
       data field, default 1; penalty stiffness `E/T_0`; mass density times `T_0` times the
@@ -800,7 +839,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r'):
             conn = np.array([inp.conn[e] for e in sel], np.int64)
             label = '%s%s:%s' % (sec['prefix'], kw.pname('ELSET'), et)
             blk = _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk,
-                                 shell_ithick, c3d8, elem_seg_k, X)
+                                 shell_ithick, c3d8, elem_seg_k, X, c3d10=c3d10)
             if blk is None:
                 if not any(a[0] == 'error' for a in kw.actions):
                     rep.error(kw, 'no block: material %s not mapped' % sec['material'])
@@ -830,11 +869,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r'):
                       % (et, inp.elem_ids[e][0], inp.elem_ids[e][1]))
     for kwe in set(inp.elem_kw):
         et = kwe.pname('TYPE')
-        if et not in _SHELL_TYPES | _RIGID_TYPES | {'C3D8R', 'C3D8', 'SC8R', 'COH3D8', 'MASS',
-                                                     'ROTARYI'}:
-            rep.error(kwe, 'element type %s not supported%s' % (
-                et, ' yet (tetrahedra and pentahedra are being added)'
-                if et in ('C3D4', 'C3D10M', 'C3D10', 'C3D6') else ''))
+        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | {'COH3D8', 'MASS', 'ROTARYI'}:
+            rep.error(kwe, 'element type %s not supported' % et)
 
     # point masses and inertias
     rot_inertia = {}
@@ -1062,7 +1098,7 @@ def _default_amp(kind, T):
 
 
 def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithick, c3d8,
-                   elem_seg_k, X):
+                   elem_seg_k, X, c3d10='error'):
     r"""Element block of one section and element type (``None`` if not supported)"""
     nm = kw.name
     mat_name = sec['material']
@@ -1112,6 +1148,9 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         return None
     if nm == 'SOLID SECTION':
         rep.params(kw, ('ELSET', 'MATERIAL', 'ORIENTATION', 'CONTROLS'))
+        if et in _TETPENTA_TYPES:
+            return _tetpenta_block(kw, et, conn, sel, ctl, mats, mat_name, rep, bulk, c3d10,
+                                   elem_seg_k, Q, X)
         if et not in ('C3D8R', 'C3D8'):
             rep.error(kw, 'solid section on %s' % et)
             return None
@@ -1180,6 +1219,43 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         return blk
     rep.error(kw, '*%s not supported' % nm)
     return None
+
+
+def _tetpenta_block(kw, et, conn, sel, ctl, mats, mat_name, rep, bulk, c3d10, elem_seg_k, Q,
+                    X):
+    r"""Block of :mod:`crashproof.explicit.tetpenta` for ``C3D4``, ``C3D10M``, ``C3D10``,
+    ``C3D6`` (``None`` if refused)"""
+    from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6
+    if et == 'C3D10' and c3d10 != 'tet10m':
+        rep.error(kw, 'C3D10 (quadratic tetrahedron) not supported: use C3D10M, which runs as '
+                  'the composite tetrahedron Tet10M (or c3d10=\'tet10m\')')
+        return None
+    m = mats.get(mat_name, 'solid', ctl, kw)
+    if m is None:
+        return None
+    if ctl is not None and ctl.has('HOURGLASS') and et != 'C3D10M':
+        rep.ignored(ctl, 'HOURGLASS on %s (no hourglass modes)' % et)
+    if et == 'C3D4':
+        blk = Tet4(conn, m, pressure='element', stress_update='jaumann', bulk_viscosity=bulk,
+                   bv_form='abaqus')
+        rep.mapped(kw, 'C3D4 -> Tet4 (constant strain tetrahedron)')
+    elif et == 'C3D6':
+        blk = Penta6(conn, m, stress_update='jaumann', bulk_viscosity=bulk, bv_form='abaqus')
+        rep.approx(kw, 'C3D6 -> Penta6 (6-point wedge with mean dilatation, B-bar); '
+                   'Abaqus/Explicit runs C3D6 as the one-point C3D6R')
+    else:
+        blk = Tet10M(conn, m, stress_update='jaumann', bulk_viscosity=bulk, bv_form='abaqus')
+        if et == 'C3D10':
+            rep.approx(kw, 'C3D10 -> Tet10M (composite tetrahedron, not the quadratic C3D10)')
+        else:
+            rep.approx(kw, 'C3D10M -> Tet10M (composite tetrahedron, not C3D10M)')
+        if ctl is not None and ctl.has('HOURGLASS'):
+            rep.approx(kw, 'hourglass %s of C3D10M not used (Tet10M has no hourglass modes)'
+                       % ctl.pname('HOURGLASS'))
+    if Q is not None and not np.allclose(Q, np.eye(3)):
+        rep.approx(kw, 'orientation not used (isotropic material)')
+    _solid_segs(conn, sel, m, X, elem_seg_k)
+    return blk
 
 
 def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem_seg_k, Q, X):
@@ -1303,8 +1379,11 @@ def _ply_angle(Qp, ref):
 
 
 def _solid_segs(conn, sel, m, X, elem_seg_k):
+    r"""Contact data of the faces of solid elements: ``('solid', K, V)`` with the volume under
+    a segment (that of the element; ``V/8`` for the four triangles of a ten-node face, see
+    :func:`crashproof.explicit.tetpenta.face_stiffness`)"""
     xe = X[conn]
-    vol = _hex_volume(xe)
+    vol = _solid_volume(xe) / (8. if conn.shape[1] == 10 else 1.)
     E = float(getattr(m, 'E', 0.))
     nu = float(getattr(m, 'nu', 0.3))
     K = E / (3. * (1. - 2. * nu))
@@ -1422,7 +1501,7 @@ def _rigid_element_masses(inp, els, X, rep, kw):
                 area = 0.5 * np.linalg.norm(np.cross(xe[2] - xe[0], xe[3] - xe[1]))
             m = rho * t * area
         else:
-            m = rho * float(_hex_volume(xe[None])[0])
+            m = rho * float(_solid_volume(xe[None])[0])
         for n in c:
             out[n] = out.get(n, 0.) + m / len(c)
         if not getattr(kw, '_mass_note', False):
@@ -1534,8 +1613,14 @@ def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block):
             else:
                 rep.error(kw, 'load type %s' % lt)
                 continue
-            segs = np.array([element_face(inp.etype[e], inp.conn[e], face) for e in els],
-                            np.int64)
+            try:
+                fl = [(sg, e) for e in els for sg in element_faces(inp.etype[e], inp.conn[e],
+                                                                   face)]
+            except NotImplementedError as e:
+                rep.error(kw, str(e))
+                continue
+            segs = np.array([f[0] for f in fl], np.int64).reshape(-1, 4)
+            els = np.array([f[1] for f in fl], np.int64)
         # Abaqus: a positive pressure pushes against the outward (brick) or positive (shell)
         # normal; Pressure pushes along the segment normal
         elements = _segment_elements(els, elem_block)
@@ -1794,14 +1879,19 @@ def _exterior(inp, elem_block, rigid_elems):
                 continue
             segs.append(element_face(et, inp.conn[e], 'SPOS'))
             els.append(e)
-        elif et in ('C3D8R', 'C3D8', 'SC8R'):
-            for f in ('S1', 'S2', 'S3', 'S4', 'S5', 'S6'):
-                sg = element_face(et, inp.conn[e], f)
-                brick_faces.setdefault(tuple(sorted(sg)), []).append((sg, e))
+        elif et in _SOLID_TYPES:
+            if e not in elem_block and e not in rigid_elems:
+                continue
+            nf = 4 if et in ('C3D4', 'C3D10M', 'C3D10') else 5 if et == 'C3D6' else 6
+            for k in range(nf):
+                f = 'S%d' % (k + 1)
+                key = tuple(sorted(set(element_face(et, inp.conn[e], f))))
+                brick_faces.setdefault(key, []).append((element_faces(et, inp.conn[e], f), e))
     for key, lst in brick_faces.items():
         if len(lst) == 1:
-            segs.append(lst[0][0])
-            els.append(lst[0][1])
+            for sg in lst[0][0]:
+                segs.append(sg)
+                els.append(lst[0][1])
     return np.array(segs, np.int64).reshape(-1, 4), np.array(els, np.int64)
 
 

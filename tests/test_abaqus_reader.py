@@ -555,7 +555,7 @@ t
     assert {'*FROBNICATE', '*HYPERELASTIC', '*SHELL SECTION', '*ELEMENT', '*DSLOAD'} <= kws
     r = [r for r in m.abaqus.errors() if r['keyword'] == '*SHELL SECTION'][0]
     assert 'FOO' in r['message'] and r['parameters']['FOO'] == '1'
-    assert any('tetrahedra' in r['message'] for r in m.abaqus.errors())
+    assert any('C3D4 elements without a section' in r['message'] for r in m.abaqus.errors())
     ign = [r for r in m.abaqus.report if r['action'] == 'ignored']
     assert any(r['keyword'] == '*HEADING' for r in ign)
     d = json.loads(m.abaqus.to_json(os.path.join(str(tmp_path), 'r.json'), all_keywords=True))

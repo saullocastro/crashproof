@@ -20,7 +20,10 @@ elements), ``*NODE``, ``*ELEMENT``, ``*NSET``/``*ELSET`` (lists, set names,
 ``GENERATE``, ``ELSET=``, ``INSTANCE=``), instance-qualified names
 (``INSTANCE.NAME`` for a set or surface of a part, ``INSTANCE.label`` for a
 node or element), ``*SURFACE`` (element faces ``S1``-``S6``, ``SPOS``,
-``SNEG``; node-based surfaces) and ``*ORIENTATION``. The instance
+``SNEG``; ``S1``-``S4`` of tetrahedra and ``S1``-``S5`` of wedges, numbered so
+that the normal points out of the element, a face of a ten-node tetrahedron
+split into its four flat triangles as for :class:`~crashproof.explicit.tetpenta.Tet10M`;
+node-based surfaces) and ``*ORIENTATION``. The instance
 transformation follows the Abaqus Keywords Reference Guide: the translation
 first, then the rotation by the angle given about the axis through the points
 `a` and `b` (right-handed about `b - a`), in global coordinates; Abaqus/Explicit
@@ -104,6 +107,20 @@ Supported keywords
     * - ``C3D8``
       - :class:`~crashproof.explicit.hex8r.Hex8R` with physical stabilisation
         (approximated; ``c3d8='error'`` refuses it)
+    * - ``*SOLID SECTION`` on ``C3D4``
+      - :class:`~crashproof.explicit.tetpenta.Tet4` (constant strain, as C3D4)
+    * - ``C3D10M``
+      - :class:`~crashproof.explicit.tetpenta.Tet10M` (approximated: the
+        composite tetrahedron of Thoutireddy et al. 2002, not the unpublished
+        C3D10M formulation; stiffer in coarse bending, see
+        :doc:`explicit_elements`); ``HOURGLASS`` of the section controls not
+        used
+    * - ``C3D6``
+      - :class:`~crashproof.explicit.tetpenta.Penta6` (approximated: six points
+        with mean dilatation; Abaqus/Explicit runs C3D6 as the one-point C3D6R)
+    * - ``C3D10``
+      - error by default; ``c3d10='tet10m'`` runs it as
+        :class:`~crashproof.explicit.tetpenta.Tet10M` (approximated)
     * - ``*COHESIVE SECTION`` on ``COH3D8``
       - :class:`~crashproof.explicit.cohesive.Cohesive8`, ``RESPONSE=TRACTION
         SEPARATION``, constitutive thickness `T_0` (stiffness `E/T_0`)
@@ -173,8 +190,14 @@ solver runs ccf3d), anisotropic or orthotropic solid materials, composite
 initiation, ``MAXS`` cohesive initiation, viscous regularisation of cohesive
 laws, analytical rigid surfaces, ``*CONTACT EXCLUSIONS``, cohesive behaviour
 without stiffnesses, more than one step, ``*ADIABATIC``, ``*TRANSFORM``,
-``*PARAMETER``, springs and dashpots, beams, connectors, tetrahedra and
-pentahedra (being added), and every keyword not listed above.
+``*PARAMETER``, springs and dashpots, beams, connectors, ``C3D10`` (unless
+``c3d10='tet10m'``), and every keyword not listed above.
+
+Contact on tetrahedra and wedges: general contact (``ALL EXTERIOR``) takes
+their exterior faces, and element-based surfaces their listed faces, with the
+penalty stiffness `K S^2/V` of the face and its element; each of the four
+triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
+sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own

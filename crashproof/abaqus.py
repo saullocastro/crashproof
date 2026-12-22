@@ -33,7 +33,8 @@ from collections import OrderedDict
 
 import numpy as np
 
-__all__ = ['AbaqusInput', 'Keyword', 'read_keywords', 'HEX_FACES', 'NODES_PER_ELEMENT']
+__all__ = ['AbaqusInput', 'Keyword', 'read_keywords', 'HEX_FACES', 'TET_FACES', 'WEDGE_FACES',
+           'NODES_PER_ELEMENT']
 
 #: Number of nodes of the element types the reader knows (others take all the data fields).
 NODES_PER_ELEMENT = {
@@ -845,9 +846,10 @@ class AbaqusInput:
         Returns
         -------
         segs : (ns, 4) int ndarray
-            Node indices; a triangle repeats its third node; brick faces numbered so that
+            Node indices; a triangle repeats its third node; solid faces numbered so that
             their normal points out of the element, shell faces as the connectivity (``SNEG``
-            reversed).
+            reversed); a face of a ten-node tetrahedron gives four segments (see
+            :func:`element_faces`).
         elems : (ns,) int ndarray
             Element of each segment.
         """
@@ -856,8 +858,9 @@ class AbaqusInput:
             raise NotImplementedError('surface %s is not element-based' % name)
         segs, elems = [], []
         for e, f in s['faces']:
-            segs.append(element_face(self.etype[e], self.conn[e], f))
-            elems.append(e)
+            for sg in element_faces(self.etype[e], self.conn[e], f):
+                segs.append(sg)
+                elems.append(e)
         return np.array(segs, np.int64).reshape(-1, 4), np.array(elems, np.int64)
 
     @property
@@ -872,6 +875,18 @@ class AbaqusInput:
 _SHELL4 = {'S4R', 'S4', 'S4RS', 'S4RSW', 'R3D4', 'M3D4R', 'M3D4', 'SFM3D4R', 'SFM3D4'}
 _SHELL3 = {'S3R', 'S3', 'S3RS', 'R3D3', 'M3D3', 'SFM3D3'}
 _BRICK8 = {'C3D8R', 'C3D8', 'C3D8I', 'SC8R', 'COH3D8', 'C3D8RT'}
+_TET4 = {'C3D4'}
+_TET10 = {'C3D10M', 'C3D10'}
+_WEDGE6 = {'C3D6', 'C3D6R', 'SC6R', 'COH3D6'}
+
+#: Outward faces (0-based nodes) of the tetrahedra and wedges, the Abaqus faces S1-S4 / S1-S5
+#: (Abaqus Analysis User's Guide, *Three-dimensional solid element library*: tetrahedron
+#: faces 1-2-3, 1-4-2, 2-4-3, 3-4-1; wedge faces 1-2-3, 4-6-5, 1-4-5-2, 2-5-6-3, 3-6-4-1), in
+#: reversed order so that the right-hand normal points out of the element.
+TET_FACES = {'S1': [0, 2, 1], 'S2': [0, 1, 3], 'S3': [1, 2, 3], 'S4': [0, 3, 2]}
+WEDGE_FACES = {'S1': [0, 2, 1], 'S2': [3, 4, 5], 'S3': [0, 1, 4, 3], 'S4': [1, 2, 5, 4],
+               'S5': [2, 0, 3, 5]}
+_TET10_MID = {(0, 1): 4, (1, 2): 5, (0, 2): 6, (0, 3): 7, (1, 3): 8, (2, 3): 9}
 
 
 def element_face(et, c, face):
@@ -884,18 +899,31 @@ def element_face(et, c, face):
     c : sequence of int
         Element nodes.
     face : str
-        ``'S1'``-``'S6'`` (bricks), ``'SPOS'``, ``'SNEG'`` or ``''`` (shells, rigid and membrane
-        elements; ``''`` is the double-sided surface, given in the ``SPOS`` order).
+        ``'S1'``-``'S6'`` (bricks), ``'S1'``-``'S4'`` (tetrahedra), ``'S1'``-``'S5'`` (wedges),
+        ``'SPOS'``, ``'SNEG'`` or ``''`` (shells, rigid and membrane elements; ``''`` is the
+        double-sided surface, given in the ``SPOS`` order).
 
     Returns
     -------
     list of 4 int
+        A triangle repeats its third node. For a ten-node tetrahedron, the corner triangle
+        (use :func:`element_faces` for its contact segments).
     """
     face = face.upper()
     if et in _BRICK8:
         if face not in HEX_FACES:
             raise NotImplementedError('face %s of %s' % (face, et))
         return [c[i] for i in HEX_FACES[face]]
+    if et in _TET4 or et in _TET10:
+        if face not in TET_FACES:
+            raise NotImplementedError('face %s of %s' % (face, et))
+        f = [c[i] for i in TET_FACES[face]]
+        return f + f[2:3]
+    if et in _WEDGE6:
+        if face not in WEDGE_FACES:
+            raise NotImplementedError('face %s of %s' % (face, et))
+        f = [c[i] for i in WEDGE_FACES[face]]
+        return f + f[2:3] if len(f) == 3 else f
     if et in _SHELL4:
         if face in ('', 'SPOS'):
             return list(c[:4])
@@ -907,6 +935,41 @@ def element_face(et, c, face):
         if face == 'SNEG':
             return [c[0], c[2], c[1], c[1]]
     raise NotImplementedError('face %s of %s' % (face or '(blank)', et))
+
+
+def element_faces(et, c, face):
+    r"""Contact segments of a face of an element (a list of 4-node segments)
+
+    As :func:`element_face`, except that a face of a ten-node tetrahedron (``C3D10M``,
+    ``C3D10``) gives its four flat triangles (corner, corner, corner, middle), the faces of the
+    composite tetrahedron :class:`crashproof.explicit.tetpenta.Tet10M` and the split of
+    OpenRadioss for ``/TETRA10`` surfaces.
+
+    Parameters
+    ----------
+    et : str
+        Element type.
+    c : sequence of int
+        Element nodes.
+    face : str
+        Face label, see :func:`element_face`.
+
+    Returns
+    -------
+    list of lists of 4 int
+    """
+    if et not in _TET10:
+        return [element_face(et, c, face)]
+    face = face.upper()
+    if face not in TET_FACES:
+        raise NotImplementedError('face %s of %s' % (face, et))
+    a, b, d = TET_FACES[face]
+    mid = lambda i, j: _TET10_MID[(min(i, j), max(i, j))]
+    mab, mbd, mda = mid(a, b), mid(b, d), mid(d, a)
+    out = []
+    for t in ((a, mab, mda), (b, mbd, mab), (d, mda, mbd), (mab, mbd, mda)):
+        out.append([c[t[0]], c[t[1]], c[t[2]], c[t[2]]])
+    return out
 
 
 def coupon_deck(inp):
