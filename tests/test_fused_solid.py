@@ -254,13 +254,14 @@ def test_thermal_option_and_jc_temperature_terms():
                                   't1_nodal_jc', 'tcant_nodal_el', 't10blk_el', 't10blk_jc', 't10blk_jchypo',
                                   't10blk_jc_corot', 't10blk_jc_mean', 't10blk_jc_radioss', 't10cant_el',
                                   'p6blk_el', 'p6blk_jc', 'p6blk_tab3', 'p6blk_jc_point', 'p6blk_jc_point_corot',
-                                  'p6blk_jc_radioss', 'p6cant_el'])
+                                  'p6blk_jc_radioss', 'p6cant_el', 'tcant_nodal_jcero'])
 def test_point_solids(name):
     # Tet4 with the average nodal pressure, Tet10M and Penta6 in the point-solid kernel
     _check(name, 250)
 
 
-@pytest.mark.parametrize('name', ['tblk_nodal_jcero', 'tcant_nodal_jcero', 't10blk_jcero', 't10blk_jcero_all',
+# (tcant_nodal_jcero stays below the erosion strain: in test_point_solids)
+@pytest.mark.parametrize('name', ['tblk_nodal_jcero', 't10blk_jcero', 't10blk_jcero_all',
                                   'p6blk_jcero', 'p6blk_jcero_all'])
 def test_point_solids_erosion(name):
     d = _check(name, 600)
