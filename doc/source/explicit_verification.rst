@@ -289,9 +289,15 @@ Solid, cohesive and line elements
         increment from the same state every 50 increments (``--onestep``)
       - elastic 1e-14; plastic and cracking models 3e-12 to 4e-6 CPU, 3e-12
         to 4e-9 CUDA, the level of two torch runs with a 1e-15 perturbation
-        (``--sens``); one increment 1e-15 to 7e-12 CPU (the larger values
-        from ``pressure = 'radioss'``, :math:`K(e^{-\varepsilon_v}-1)`
-        evaluated by two exp implementations; 6e-15 with ``'hypo'``), 3e-13
+        (``--sens``); one increment 2e-16 to 2e-14 CPU and 3e-15 to 3e-14
+        CUDA since ``pressure = 'radioss'`` is evaluated with ``expm1``
+        (before 7e-12 CPU, 3e-13 CUDA from :math:`K(e^{-\varepsilon_v}-1)`
+        by two exp implementations)
+    * -
+      - Hex8R plastic hourglass scaling (``hg_plastic='tangent'``) with the
+        stiffness and physical forms, both stress updates, and the time step on
+        the current geometry: single elements and cantilevers
+      - whole histories 4e-13 CPU, 3e-14 CUDA; one increment 7e-15 CPU, 9e-15
         CUDA
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
@@ -373,24 +379,30 @@ Materials
       - failure displacement 0.502/0.499 and 0.434/0.429 mm (Abaqus/crashproof);
         ALLPD and ALLDMD within 0.3 and 0.2 %
     * -
-      - notched solid bar (C3D8R/Hex8R), element size 0.5 mm
-      - elastic 1e-4; the unnotched bar 0.02 % (plastic dissipation 2429 and
-        2429). Notched: crashproof 3-4 % stiffer from first yield on and
-        failure later (0.5 mm: 1.4 against 0.64 mm; 0.25 mm: 1.06 against
-        0.60 mm), the same without damage. The notch-root elements deform in
-        hourglass modes and the ``'physical'`` stabilisation of Hex8R holds
-        them back (root PEEQ 0.038 against 0.065; without stabilisation the
-        mesh collapses); Abaqus gives the same force with C3D8. With
-        ``hourglass='stiffness'``, ``hs=0.005``: force 0.7 % up to 0.4 mm, peak
-        1467 against 1451 N, failure 0.70 against 0.64 mm
+      - notched solid bar (C3D8R/Hex8R), element sizes 0.5 and 0.25 mm,
+        ductile initiation + energy law; Hex8R ``'physical'`` with the plastic
+        scaling of the hourglass stiffness (``hg_plastic='tangent'``,
+        ``hg_min=0.03``, the defaults since 2026-12)
+      - force -0.1 to -0.5 % up to the peak (before: +2.5 to +4.6 % with the
+        elastic stabilisation), peak 1447/1451 and 1418/1419 N; failure
+        displacement (Abaqus/crashproof) 0.638/0.635 mm at 0.5 mm (before 1.4)
+        and 0.601/0.585 mm at 0.25 mm (before 1.06); ALLPD 766/775 and
+        712/718; ALLDMD 11.8/7.4 and 7.0/5.1 (lower in crashproof). The
+        unnotched bar 0.01 %. Sensitivity to ``hg_min`` on the 0.5 mm mesh:
+        failure at 0.574, 0.595, 0.635, 0.739 and 0.974 mm for 0, 0.01, 0.03,
+        0.1 and 0.3
     * - Johnson-Cook thermal softening with adiabatic heating
       - single C3D8R/Hex8R elements, with and without Johnson-Cook damage
-        initiation (`d_5`); Taylor bar 0.5 and 0.25 mm
-      - temperature 1e-4, force 0.03-2 % after the start-up oscillation;
-        Taylor bar: plastic dissipation 0.2 %, mean temperature rise 0.5 %;
-        0.5 mm mesh: final shape differs (top 6 %, foot radius 30 %, the
-        same without heating: Hex8R in severe crushing); 0.25 mm mesh stable
-        only with a time-step factor 0.45, then top 1.3 % and foot 4.5 %
+        initiation (`d_5`); Taylor bar 0.5 and 0.25 mm (Hex8R with the plastic
+        hourglass scaling and the time step on the current geometry, the
+        defaults since 2026-12)
+      - temperature 1e-4, force 0.03-2.6 % after the start-up oscillation;
+        Taylor bar 0.5 mm: top displacement -5.387 against -5.388, foot
+        1.240 against 1.201 (3 %), impact-face PEEQ 1.405 against 1.371, ALLPD
+        0.1 %; 0.25 mm: top -5.395 against -5.394, foot 1.244 against 1.229
+        (1.3 %), PEEQ 1.483 against 1.468, ALLPD 0.1 %, mean temperature
+        332.02/332.02 K. Before: 0.5 mm top 6 %, foot 30 %, PEEQ 0.61; 0.25 mm unstable
+        (crushed elements kept the initial time step)
     * - ``/MAT/LAW70`` foam
       - single bricks; crushed blocks
       - 2e-6 to 6e-3 (OpenRadioss); within 2-4 %
