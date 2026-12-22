@@ -88,6 +88,8 @@ class AbaqusInfo:
         :func:`agent_output_from_abaqus`.
     node_sets : dict
         Node sets of the deck (name -> indices into ``model.X0``).
+    fasteners : dict
+        Interaction name -> :class:`~crashproof.explicit.fastener.Fasteners` block.
     """
     input: object = None
     report: list = field(default_factory=list)
@@ -96,6 +98,7 @@ class AbaqusInfo:
     rigid_bodies: dict = field(default_factory=dict)
     output: dict = field(default_factory=dict)
     node_sets: dict = field(default_factory=dict)
+    fasteners: dict = field(default_factory=dict)
 
     def errors(self):
         r"""Report entries with ``action == 'error'``"""
@@ -972,7 +975,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     for si, sec in enumerate(inp.sections):
         kw = sec['kw']
         els = np.asarray(sec['elements'], np.int64)
-        if kw.name in ('MASS', 'ROTARY INERTIA', 'SPRING', 'DASHPOT'):
+        if kw.name in ('MASS', 'ROTARY INERTIA', 'SPRING', 'DASHPOT', 'CONNECTOR SECTION'):
             has_section[els] = True
             continue
         has_section[els] = True
@@ -1024,7 +1027,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                       % (et, inp.elem_ids[e][0], inp.elem_ids[e][1]))
     for kwe in set(inp.elem_kw):
         et = kwe.pname('TYPE')
-        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | {'COH3D8', 'MASS', 'ROTARYI'}:
+        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | {'COH3D8', 'MASS', 'ROTARYI', 'CONN3D2'}:
             rep.error(kwe, 'element type %s not supported' % et)
 
     # point masses and inertias
@@ -1161,6 +1164,13 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             _coupling(inp, kw, scope, rep, rigid)
         elif nm == 'TIE':
             _tie(inp, kw, scope, rep, rigid, elem_seg_k)
+        elif nm == 'FASTENER':
+            fb = _fastener(inp, kw, scope, rep)
+            if fb is not None:
+                blocks.append(fb)
+                info.fasteners[kw.pname('INTERACTION NAME') or 'FASTENER%d' % len(info.fasteners)] = fb
+        elif nm in ('FASTENER PROPERTY', 'CONNECTOR BEHAVIOR'):
+            continue        # read by *FASTENER
         elif nm == 'MPC':
             from crashproof.explicit.rbe import RBE2
             rep.params(kw, ())
@@ -1197,6 +1207,16 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             rep.error(kw, 'parametrised decks not supported')
         elif not kw.actions:
             rep.error(kw, 'keyword not supported')
+
+    for sec in inp.sections:
+        if sec['kw'].name == 'CONNECTOR SECTION' and not sec['kw'].actions:
+            rep.error(sec['kw'], 'connector elements outside *FASTENER not supported')
+    for kw, scope, in_step in model_kws:
+        if kw.name in ('FASTENER PROPERTY', 'CONNECTOR BEHAVIOR') and not kw.actions:
+            rep.ignored(kw, 'not used by a *FASTENER')
+            for o in kw.options:
+                if not o.actions:
+                    rep.ignored(o, 'option of an unused *%s' % kw.name)
 
     # ---------------------------------------------------------------- contact
     for kw, scope, in_step in model_kws:
@@ -1822,6 +1842,288 @@ def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block):
         loads.append(Pressure(segs, value=-val, amplitude=amp, elements=elements,
                               name='*%s %s' % (kw.name, r[0])))
     rep.mapped(kw, 'pressure (follower load)')
+
+
+def _connector_law(inp, ckw, rep, fkw):
+    r""":class:`~crashproof.explicit.fastener.FastenerLaw` of a ``*CONNECTOR SECTION`` (``None``
+    if not mappable; errors reported on the keywords)"""
+    from crashproof.explicit.fastener import FastenerLaw
+    rep.params(ckw, ('ELSET', 'BEHAVIOR'), harmless=('CONTROLS',))
+    rows = [_trim(r) for r in ckw.data if _trim(r)]
+    types = [t.upper() for t in (rows[0] if rows else [])]
+    if len(rows) > 1:
+        rep.error(ckw, 'connector orientations not supported (the fastener frame is used)')
+    rot_types = {'CARDAN', 'ROTATION', 'EULER', 'FLEXION-TORSION'}
+    if types == ['BUSHING']:
+        rep.approx(ckw, 'BUSHING: rotational components as the rotation vector of the relative '
+                   'rotation (not the flexion-torsion angles)')
+    elif not types or types[0] != 'CARTESIAN' or len(types) > 2 or \
+            (len(types) == 2 and types[1] not in rot_types):
+        rep.error(ckw, 'connection type %s not supported (CARTESIAN [+ CARDAN, ROTATION, EULER], '
+                  'BUSHING)' % ', '.join(types))
+        return None
+    elif len(types) == 2 and types[1] != 'ROTATION':
+        rep.approx(ckw, '%s: rotational components as the rotation vector of the relative '
+                   'rotation' % types[1])
+    bname = ckw.pname('BEHAVIOR')
+    beh = None
+    for kw, scope in inp.model_data:
+        if kw.name == 'CONNECTOR BEHAVIOR' and kw.pname('NAME') == bname:
+            beh = kw
+    if beh is None:
+        rep.error(ckw, 'connector behavior %s not defined' % bname)
+        return None
+    rep.params(beh, ('NAME',), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL', 'INTEGRATION'))
+    k = {}
+    init, evol = [], []
+    last = None
+    for o in beh.options:
+        if o.name == 'CONNECTOR ELASTICITY':
+            rep.params(o, ('COMPONENT',), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
+            if o.has('RIGID') or o.has('NONLINEAR') or o.has('DEPENDENCIES') or not o.has('COMPONENT'):
+                rep.error(o, 'only linear uncoupled elasticity (COMPONENT, stiffness)')
+                continue
+            if len(o.data) > 1:
+                rep.error(o, 'temperature-dependent elasticity')
+            k[int(o.p('COMPONENT'))] = o.floats()[0]
+            rep.mapped(o, 'stiffness of component %s' % o.p('COMPONENT'))
+        elif o.name == 'CONNECTOR DAMAGE INITIATION':
+            init.append(dict(kw=o, pot=None))
+            last = init[-1]
+        elif o.name == 'CONNECTOR DAMAGE EVOLUTION':
+            evol.append(dict(kw=o, pot=None))
+            last = evol[-1]
+        elif o.name == 'CONNECTOR POTENTIAL':
+            if last is None or last['pot'] is not None:
+                rep.error(o, 'potential not attached to a damage initiation or evolution')
+            else:
+                last['pot'] = o
+        else:
+            rep.error(o, 'not supported in fastener connectors')
+    for c in (1, 2, 3):
+        if k.get(c, 0.) <= 0:
+            rep.error(beh, 'component %d needs a positive linear elasticity' % c)
+            return None
+    ks = k[1]
+    if k[2] != k[1]:
+        ks = 0.5 * (k[1] + k[2])
+        rep.approx(beh, 'shear stiffness %g and %g replaced by their mean (isotropic shear)'
+                   % (k[1], k[2]))
+    kr = 0.
+    if k.get(4, 0.) or k.get(5, 0.):
+        kr = 0.5 * (k.get(4, 0.) + k.get(5, 0.))
+        if k.get(4, 0.) != k.get(5, 0.):
+            rep.approx(beh, 'bending stiffness %g and %g replaced by their mean' % (k.get(4, 0.), k.get(5, 0.)))
+    kt = k.get(6, 0.)
+    if (kr or kt) and len(types) < 2 and types != ['BUSHING']:
+        rep.error(beh, 'rotational elasticity with a CARTESIAN connection (no rotational components)')
+    law = dict(kn=k[3], ks=ks, kr=kr, kt=kt)
+    if len(init) > 1 or len(evol) > 1:
+        rep.error(beh, 'more than one damage mechanism')
+        return None
+    if init:
+        ik, pot = init[0]['kw'], init[0]['pot']
+        rep.params(ik, ('CRITERION', 'COMPONENT'), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
+        if (ik.pname('CRITERION') or 'FORCE') != 'FORCE':
+            rep.error(ik, 'CRITERION=%s (FORCE only)' % ik.pname('CRITERION'))
+            return None
+        row = (_trim(ik.data[0]) if ik.data else []) + ['', '']
+        lo, up = (float(x) if x not in ('', None) else None for x in row[:2])
+        if lo is not None:
+            rep.approx(ik, 'lower (compression) limit ignored: compression does not damage')
+        if up is None:
+            rep.error(ik, 'no upper limit')
+            return None
+        if ik.has('COMPONENT'):
+            c = int(ik.p('COMPONENT'))
+            if c == 3:
+                law['fn_max'] = up
+            elif c in (1, 2):
+                law['fs_max'] = up
+                rep.approx(ik, 'uncoupled shear limit applied to the shear force magnitude')
+            else:
+                rep.error(ik, 'damage initiation on component %d' % c)
+                return None
+            rep.approx(ik, 'damage of the uncoupled initiation applied to all components')
+        else:
+            if pot is None:
+                rep.error(ik, 'coupled initiation without *CONNECTOR POTENTIAL')
+                return None
+            rep.params(pot, ('EXPONENT', 'OPERATOR'))
+            if (pot.pname('OPERATOR') or 'SUM') != 'SUM':
+                rep.error(pot, 'OPERATOR=%s (SUM only)' % pot.pname('OPERATOR'))
+                return None
+            beta = float(pot.p('EXPONENT', 2.))
+            terms = {}
+            for r in pot.data:
+                r = _trim(r) + [''] * 6
+                if not r[0]:
+                    continue
+                try:
+                    c = int(r[0])
+                except ValueError:
+                    rep.error(pot, 'derived component %s' % r[0])
+                    return None
+                R = float(r[1]) if r[1] else 1.
+                al = float(r[2]) if r[2] else beta
+                H = (r[3] or 'ABS').upper()
+                if (r[4] and float(r[4]) != 0.) or (r[5] and float(r[5]) != 1.):
+                    rep.error(pot, 'shift or sign factor')
+                terms[c] = (R, al, H)
+            if not set(terms) <= {1, 2, 3}:
+                rep.error(pot, 'potential with rotational components')
+                return None
+            if 3 in terms:
+                R, al, H = terms[3]
+                law['fn_max'] = R * up ** (beta / al)
+                law['a'] = al
+                if H == 'ABS':
+                    rep.approx(pot, 'normal term with ABS: compression does not damage')
+            sh = [terms[c] for c in (1, 2) if c in terms]
+            if sh:
+                if len(sh) == 1 or sh[0][:2] != sh[1][:2]:
+                    rep.approx(pot, 'shear terms applied to the shear force magnitude')
+                R, al, H = sh[0]
+                law['fs_max'] = R * up ** (beta / al)
+                law['b'] = al
+                if al != 2.:
+                    rep.approx(pot, 'shear exponent %g on the shear force magnitude' % al)
+            rep.mapped(pot, 'normal/shear interaction of the damage initiation')
+        rep.mapped(ik, 'force-based damage initiation')
+        if not evol:
+            rep.approx(ik, 'damage initiation without evolution: the connector fails at initiation')
+            law['evolution'] = 'none'
+    if evol:
+        ek, pot = evol[0]['kw'], evol[0]['pot']
+        rep.params(ek, ('TYPE', 'SOFTENING'), harmless=('DEGRADATION', 'EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
+        if ek.has('AFFECTED COMPONENTS'):
+            rep.approx(ek, 'AFFECTED COMPONENTS ignored: all components are damaged')
+        if not init:
+            rep.error(ek, 'damage evolution without initiation')
+            return None
+        typ = (ek.pname('TYPE') or 'MOTION')
+        soft = (ek.pname('SOFTENING') or 'LINEAR')
+        v = [float(x) for x in _trim(ek.data[0])] + [0., 0.] if ek.data else [0., 0.]
+        if typ == 'ENERGY':
+            law.update(evolution='energy', G=v[0])
+        elif typ == 'MOTION' and soft in ('LINEAR', 'EXPONENTIAL'):
+            law.update(evolution='linear' if soft == 'LINEAR' else 'exponential', du_f=v[0],
+                       alpha=v[1] if soft == 'EXPONENTIAL' else 1.)
+            if pot is not None:
+                rep.params(pot, ('EXPONENT', 'OPERATOR'))
+                rr = [_trim(r) + ['', '', '', ''] for r in pot.data if _trim(r)]
+                ok = sorted(r[0] for r in rr) == ['1', '2', '3'] and \
+                    all(r[1] in ('', '1', '1.', '1.0') and r[2] in ('', '2', '2.', '2.0') and
+                        r[3].upper() in ('', 'ABS') for r in rr) and float(pot.p('EXPONENT', 2.)) == 2.
+                if ok:
+                    rep.mapped(pot, 'equivalent motion |u| of the damage evolution')
+                else:
+                    rep.approx(pot, 'equivalent motion taken as |u| (components 1, 2, 3, beta = 2)')
+            elif init and init[0]['kw'].has('COMPONENT'):
+                rep.approx(ek, 'motion of the uncoupled component replaced by |u|')
+        else:
+            rep.error(ek, 'TYPE=%s, SOFTENING=%s' % (typ, soft))
+            return None
+        rep.mapped(ek, 'damage evolution (%s)' % law['evolution'])
+    rep.mapped(beh, 'connector behavior of a fastener')
+    rep.mapped(ckw, 'connector of a fastener (%s)' % ', '.join(types))
+    return FastenerLaw(**law, name=bname)
+
+
+def _fastener(inp, kw, scope, rep):
+    r"""``*FASTENER`` -> :class:`~crashproof.explicit.fastener.Fasteners` (``None`` on error)"""
+    from crashproof.explicit.fastener import Fasteners
+    rep.params(kw, ('INTERACTION NAME', 'ELSET', 'PROPERTY', 'REFERENCE NODE SET', 'RADIUS OF INFLUENCE',
+                    'WEIGHTING METHOD', 'UNSORTED', 'ATTACHMENT METHOD', 'COUPLING', 'ADJUST ORIENTATION',
+                    'SEARCH RADIUS', 'NUMBER OF LAYERS'))
+    if (kw.pname('ATTACHMENT METHOD') or 'FACETOFACE') != 'FACETOFACE':
+        rep.error(kw, 'ATTACHMENT METHOD=%s (FACETOFACE only)' % kw.pname('ATTACHMENT METHOD'))
+        return None
+    if (kw.pname('COUPLING') or 'CONTINUUM') != 'CONTINUUM':
+        rep.error(kw, 'COUPLING=%s (CONTINUUM only)' % kw.pname('COUPLING'))
+        return None
+    if kw.has('SEARCH RADIUS'):
+        rep.ignored(kw, 'SEARCH RADIUS: the listed surfaces are searched entirely')
+    rows = [_trim(r) for r in kw.data if _trim(r)]
+    if rows:
+        try:
+            [float(x) for x in rows[0][:3]]
+            rows = rows[1:]
+            rep.approx(kw, 'projection direction ignored: closest point on the nearest surface')
+        except ValueError:
+            pass
+    names = [x for r in rows for x in r]
+    if len(names) < 2:
+        rep.error(kw, 'fasteners without listed surfaces (search zone) not supported')
+        return None
+    surfs = []
+    for nmx in names:
+        try:
+            surfs.append(inp.surface_segments(nmx, scope)[0])
+        except (KeyError, NotImplementedError) as e:
+            rep.error(kw, str(e))
+            return None
+    # property
+    pname = kw.pname('PROPERTY')
+    prop = None
+    for k2, sc2 in inp.model_data:
+        if k2.name == 'FASTENER PROPERTY' and k2.pname('NAME') == pname:
+            prop = k2
+    if prop is None:
+        rep.error(kw, 'fastener property %s not defined' % pname)
+        return None
+    rep.params(prop, ('NAME',))
+    radius = prop.floats(0)[0] if prop.data else 0.
+    if len([r for r in prop.data if _trim(r)]) > 1:
+        rep.ignored(prop, 'constrained degrees of freedom (BEAM MPC fasteners only)')
+    rep.mapped(prop, 'fastener radius %g' % radius)
+    # positioning points and connector section
+    if not kw.has('ELSET'):
+        rep.error(kw, 'fasteners with BEAM MPCs (no ELSET) not supported')
+        return None
+    try:
+        els = inp.elset(kw.pname('ELSET'), scope)
+    except KeyError as e:
+        rep.error(kw, str(e))
+        return None
+    nl = len(surfs) - 1
+    if kw.has('REFERENCE NODE SET'):
+        try:
+            pts = inp.nodes[inp.nset(kw.pname('REFERENCE NODE SET'), scope)]
+        except KeyError as e:
+            rep.error(kw, str(e))
+            return None
+    else:
+        conn = [inp.conn[e] for e in els]
+        if any(inp.etype[e] != 'CONN3D2' for e in els) or not len(els):
+            rep.error(kw, 'the ELSET must contain CONN3D2 connector elements')
+            return None
+        if nl > 1 and len(els) % nl:
+            rep.error(kw, 'number of connectors not a multiple of the number of layers')
+            return None
+        pts = inp.nodes[[c[0] for c in conn[::nl]]]
+    csec = None
+    for sec in inp.sections:
+        if sec['kw'].name == 'CONNECTOR SECTION' and (not len(els) or np.isin(els, sec['elements']).all()):
+            csec = sec['kw']
+    if csec is None:
+        rep.error(kw, 'no *CONNECTOR SECTION covers the connectors of the fastener')
+        return None
+    law = _connector_law(inp, csec, rep, kw)
+    if law is None:
+        return None
+    wm = (kw.pname('WEIGHTING METHOD') or 'UNIFORM').lower()
+    if wm not in ('uniform', 'linear', 'quadratic', 'cubic'):
+        rep.error(kw, 'WEIGHTING METHOD=%s' % wm.upper())
+        return None
+    rinf = float(kw.p('RADIUS OF INFLUENCE')) if kw.has('RADIUS OF INFLUENCE') else None
+    if rinf is None:
+        rep.approx(kw, 'default radius of influence: the largest of the fastener radius and the '
+                   'distance to the farthest node of the facet (Abaqus computes its own)')
+    fb = Fasteners(pts, surfs, law, radius=radius, radius_influence=rinf, weighting=wm,
+                   sort=not kw.has('UNSORTED'), name=kw.pname('INTERACTION NAME') or 'FASTENER')
+    rep.mapped(kw, '%d fasteners, %d layer(s), connector %s' % (len(pts), nl, csec.pname('ELSET')))
+    return fb
 
 
 def _segment_elements(els, elem_block):

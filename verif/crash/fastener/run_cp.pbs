@@ -1,0 +1,10 @@
+#!/bin/bash
+# crashproof runs of the fastener verification decks (CPU)
+#   qsub -v D=<run dir>,CASES="a b" run_cp.pbs
+#PBS -N cp_sw_run
+#PBS -l nodes=1:ppn=4,walltime=03:00:00
+#PBS -j oe
+export OMP_NUM_THREADS=4
+export FEX_BUILD_DIR=$HOME/work/build_cp_spotweld
+cd $HOME/work/cp_spotweld/verif/crash/fastener
+~/bin/pyfex run_cp.py $D $CASES
