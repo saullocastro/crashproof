@@ -81,7 +81,9 @@ def run(m, blk, pull, sec, out, tag):
     def rec(s):
         rows.append((s.t, float(s.u[pidx, 0].mean()), float(s.rf[pidx, 0].sum()), float(sec.T[0]),
                      float(sec.delta[0]), s.E['ALLKE'], s.E['ALLIE'], s.E['ALLWK'], s.E['ALLCT'],
-                     float(blk.F[1, 0])))
+                     float(blk.F[1, 0]))
+                    + tuple(float(v) for c in s.model.contacts
+                            for v in ((c.fn_sum[2], c.ft_sum[0]) if c.fn_sum is not None else (0., 0.))))
     rec(s)
     every = max(1, int(m.T / 400 / s.dt))
     ao.start() if hasattr(ao, 'start') else None
@@ -93,7 +95,8 @@ def run(m, blk, pull, sec, out, tag):
     rec(s)
     ao.close() if hasattr(ao, 'close') else None
     np.savetxt(os.path.join(out, tag + '.csv'), np.array(rows), delimiter=',',
-               header='t,u_pull,rf_pull,bolt_T,delta,ALLKE,ALLIE,ALLWK,ALLCT,bolt_F_el2')
+               header='t,u_pull,rf_pull,bolt_T,delta,ALLKE,ALLIE,ALLWK,ALLCT,bolt_F_el2,'
+               + ','.join('fz_%s,fx_%s' % (c.name, c.name) for c in m.contacts))
     return s
 
 

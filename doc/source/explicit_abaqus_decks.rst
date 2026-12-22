@@ -223,7 +223,10 @@ Supported keywords
         :class:`~crashproof.explicit.contact.Type7`,
         :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
         (penalty contact for Abaqus' kinematic or penalty contact:
-        approximated)
+        approximated); ``*FRICTION`` on a contact pair with the incremental
+        (stick/slip) friction ``iform=2``, as Abaqus' elastic-slip penalty
+        friction: the default viscous form cannot hold a tangential load at
+        rest and halved the slip load of the bolted joint
     * - ``*OUTPUT`` with ``*NODE OUTPUT``, ``*ENERGY OUTPUT``, ``*ELEMENT
         OUTPUT`` (fields)
       - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:

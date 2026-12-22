@@ -980,7 +980,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     ``*CONTACT PAIR`` -> :class:`~crashproof.explicit.contact.Type7` (nodes of the first
     surface on the segments of the second), or with ``*COHESIVE BEHAVIOR`` ->
     :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`. ``*FRICTION`` (Coulomb
-    coefficient). Penalty contact replaces the kinematic contact pairs and the Abaqus penalty
+    coefficient; on a contact pair with the incremental stick/slip formulation ``iform=2``, as
+    the elastic-slip penalty friction of Abaqus, Analysis User's Guide "Frictional behavior";
+    the viscous ``iform=1`` cannot hold a static tangential load). Penalty contact replaces the kinematic contact pairs and the Abaqus penalty
     stiffness (approximated).
     """
     if thickness_rule not in ('simpson', 'trapezoid'):
@@ -2569,11 +2571,13 @@ def _contact_pair(inp, kw, scope, rep, contacts, blocks, elem_seg_k, elem_block,
             s1segs, s1els = inp.surface_segments(r[0], scope)
             ssurf = _surface_from(s1segs, s1els, elem_seg_k, elem_block, X, r[0])
             sec = np.unique(s1segs)
-        ct = Type7(sec, s2, secondary_surface=ssurf, igap=1, fric=fric)
+        # Abaqus penalty friction sticks (elastic slip, then Coulomb): the incremental Type7
+        # formulation; the viscous one (iform 1) has no force at zero sliding speed
+        ct = Type7(sec, s2, secondary_surface=ssurf, igap=1, fric=fric, iform=2 if fric > 0 else 1)
         ct.name = '%s/%s' % (r[0], r[1])
         contacts.append(ct)
         rep.approx(kw, 'contact pair (%s) -> Type7 penalty node-to-surface contact, gap from the '
-                   'shell thicknesses' % mc)
+                   'shell thicknesses%s' % (mc, ', incremental (stick/slip) friction' if fric > 0 else ''))
 
 
 def _shell_sided(inp, segs, els):
