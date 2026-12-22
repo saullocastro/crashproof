@@ -1,0 +1,475 @@
+r"""Compiled solid blocks (:mod:`crashproof.explicit.fused_solid`) against the torch blocks.
+
+Each case is run twice with :class:`~crashproof.explicit.solver.CrashSolver` (same model, torch
+blocks / compiled blocks) for at most ``--n`` increments; printed: the largest relative
+difference ``max |fused - torch| / max(max |torch|, floor)`` over the run of the displacements,
+velocities, reactions, energies (ALLIE, ALLHG, ALLKE, ALLWK, ALLVD, ALLDMD and the plastic
+dissipation) and time steps, and at the end of the states of the blocks (Hex8R: ``sig``,
+``sig_loc``, ``sv`` per column, ``hgs``, ``eint``, ``ehg``, ``evd``, ``edis``, ``V``,
+``active``; Cohesive8: ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``,
+``eint``, ``ese``, ``S``).
+
+Floors for quantities that stay near zero: stresses ``1e-6 E``, hourglass state ``1e-6 E
+L`` (physical) or ``1e-6 E L^2`` (stiffness), separations ``1e-6 TN / EN``, tractions ``1e-6
+TN``, state variables ``1e-9`` (plastic strain) and ``1e-6`` of the largest value over the
+run otherwise; velocities ``1e-6`` of the largest velocity over the run.
+
+    python verif/crash/fused/check_solid.py [names ...] [--n 400] [--device cpu] [--timing]
+
+Cases: single Hex8R elements (distorted, stretched and sheared by a prescribed velocity of the
+top face) per material and option (``h1_*``), multi-element Hex8R cantilevers (``cant_*``),
+single Cohesive8 elements opened in mode I, II and mixed mode to complete decohesion with
+unloading (``c1_*``), a solid double cantilever beam with a cohesive interface (``dcb_*``) and
+a bonded plate (``plate``, also the timing model with ``--timing``).
+"""
+import argparse
+import math
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, ROOT)
+
+from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
+from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
+from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
+from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid  # noqa: E402
+from crashproof.explicit import fused_solid  # noqa: E402
+from crashproof.hex8 import NXI, NETA, NZETA  # noqa: E402
+
+E, NU, RHO = 210000., 0.3, 7.85e-9          # steel, mm tonne s
+XI = np.stack((NXI, NETA, NZETA), 1)
+BOX = (XI + 1.) / 2.
+DIST = BOX + 0.08 * np.random.default_rng(3).standard_normal(BOX.shape)
+
+
+def mesh(nx, ny, nz, size=(1., 1., 1.), z0=0.):
+    r"""Structured hexahedra: nodes (nn, 3), connectivity (ne, 8), node index function"""
+    xs, ys, zs = (np.linspace(0, s, n + 1) for s, n in zip(size, (nx, ny, nz)))
+    idx = lambda i, j, k: (k * (ny + 1) + j) * (nx + 1) + i
+    X = np.array([[x, y, z + z0] for z in zs for y in ys for x in xs])
+    conn = [[idx(i, j, k), idx(i + 1, j, k), idx(i + 1, j + 1, k), idx(i, j + 1, k),
+             idx(i, j, k + 1), idx(i + 1, j, k + 1), idx(i + 1, j + 1, k + 1), idx(i, j + 1, k + 1)]
+            for k in range(nz) for j in range(ny) for i in range(nx)]
+    return X, np.array(conn), idx
+
+
+def jc(**kw):
+    p = dict(a=300., b=500., n=0.3)
+    p.update(kw)
+    return JohnsonCookHardening(**p)
+
+
+def tab(nrate=1, **kw):
+    ep = np.array([0., 0.02, 0.1, 0.3])
+    curves = [(ep, (300. + 400. * ep ** 0.4 * (1 + 0.1 * k)) * 1.) for k in range(nrate)]
+    rates = None if nrate == 1 else list(10. ** np.arange(nrate))
+    return TabulatedHardening(curves, rates=rates, **kw)
+
+
+MATS = {
+    'el': lambda: ElasticSolid(E, NU, RHO),
+    'jc': lambda: J2JohnsonCookSolid(E, NU, RHO, jc()),
+    'jclin': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(), return_mapping='linearised'),
+    'jchypo': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(), pressure='hypo'),
+    'jcn1': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(n=1., b=1000., sig_max=420.)),
+    'jcvp1': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(c=0.02, eps_dot0=1., vp=1)),
+    'jcvp2': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(c=0.02, eps_dot0=1., vp=2, fcut=2e5)),
+    'jcvp3': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(c=0.02, eps_dot0=1., vp=3, icc=2, sig_max=500.)),
+    'jcero': lambda: J2JohnsonCookSolid(E, NU, RHO, jc(eps_max=0.05)),
+    'tab1': lambda: TabulatedJ2Solid(E, NU, RHO, tab()),
+    'tab3': lambda: TabulatedJ2Solid(E, NU, RHO, tab(3, fcut=2e5)),
+    'tab3log': lambda: TabulatedJ2Solid(E, NU, RHO, tab(3, log_interp=True, vp=1, fcut=1e5)),
+    'tabero': lambda: TabulatedJ2Solid(E, NU, RHO, tab(eps_max=0.05), return_mapping='linearised'),
+}
+
+
+def law(**kw):
+    p = dict(EN=1e5, TN=30., TS=40., GIC=0.5, GIIC=1.0, eta=2.)
+    p.update(kw)
+    return BilinearTractionSeparation(**p)
+
+
+# ------------------------------------------------------------------------------------------
+def case_h1(mat='el', vel=(3e3, 1.5e3, 6e3), T=6e-5, v0=200., X=DIST, **kw):
+    r"""One distorted element, bottom face fixed, top face at a constant velocity, random initial
+    velocities of the top nodes (hourglass modes)"""
+    def build(fused):
+        blk = (fused_solid.FusedHex8R if fused else Hex8R)(np.arange(8)[None], MATS[mat](), **kw)
+        rng = np.random.default_rng(7)
+        v0a = np.zeros((8, 3))
+        v0a[4:] = v0 * rng.standard_normal((4, 3))
+        pres = [Prescribed(np.arange(4), (0, 1, 2)),
+                Prescribed(np.arange(4, 8), (0, 1, 2), 'velocity', np.tile(vel, (4, 1)))]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, v0=v0a, dt_factor=0.9)
+    return build
+
+
+def case_cant(mat='el', nx=10, ny=2, nz=2, T=4e-5, v=1.5e4, **kw):
+    r"""Cantilever 10 x 2 x 2 mm (distorted interior nodes), clamped at x = 0, tip velocity
+    impulse in z (and y)"""
+    X, conn, idx = mesh(nx, ny, nz, (10., 2., 2.))
+    rng = np.random.default_rng(5)
+    inner = (X[:, 0] > 0) & (X[:, 0] < 10)
+    X[inner] += 0.04 * rng.standard_normal((int(inner.sum()), 3))
+    fix = np.nonzero(X[:, 0] == 0.)[0]
+    tip = np.nonzero(X[:, 0] == 10.)[0]
+
+    def build(fused):
+        blk = (fused_solid.FusedHex8R if fused else Hex8R)(conn, MATS[mat](), **kw)
+        amp = Amplitude('table', t=np.array([0., T / 4, T / 2, T]), f=np.array([0., 1., 0., 0.]))
+        pres = [Prescribed(fix, (0, 1, 2)),
+                Prescribed(tip, (1, 2), 'velocity', np.tile([0.3 * v, v], (len(tip), 1)), amp)]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
+    return build
+
+
+def _coh_elem(h=0., X=None):
+    q = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0.]]) if X is None else X
+    return np.vstack((q, q + [0, 0, h]))
+
+
+def case_c1(angle=0., dmax=None, h=0., lawkw=None, dist=False, **kw):
+    r"""One cohesive element, bottom fixed, top moved along the direction ``angle`` from the
+    normal (in the x-z plane, a little y): open to 40 % of ``dmax``, close to 10 %, open to
+    ``dmax`` (default 1.3 times the final separation of the direction: softening, unloading
+    and reloading on the secant, complete decohesion)"""
+    a = math.radians(angle)
+    d = np.array([math.sin(a), 0.2 * math.sin(a), math.cos(a)])
+    d = d / np.linalg.norm(d)
+    if dmax is None:
+        c = max(d[2], 0.)
+        _, _, df, _ = law(**(lawkw or {})).closed_form([0.], c, math.sqrt(1. - c * c))
+        dmax = 1.3 * df
+    T = 1e-3
+    q = np.array([[0, 0, 0], [1.2, 0.1, 0], [1.1, 0.9, 0.1], [-0.1, 1, 0.]]) if dist else None
+
+    def build(fused):
+        blk = (fused_solid.FusedCohesive8 if fused else Cohesive8)([list(range(8))], law(**(lawkw or {})),
+                                                                     rho=1e-6, **kw)
+        # displacement path 0 -> 0.4 -> 0.1 -> 1 (times dmax)
+        amp = Amplitude('table', t=np.array([0., 0.25, 0.4, 1.0]) * T, f=np.array([0., 0.4, 0.1, 1.0]))
+        pres = [Prescribed(np.arange(4), (0, 1, 2)),
+                Prescribed(np.arange(4, 8), (0, 1, 2), 'displacement', np.tile(d * dmax, (4, 1)), amp)]
+        X = _coh_elem(h, q)
+        m = CrashModel(X0=X, blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
+        return m
+    return build
+
+
+def case_dcb(nx=40, mat='el', T=2e-4, v=2e3, lawkw=None, **kw):
+    r"""Solid double cantilever beam: two Hex8R arms (nx x 1 x 2 each, 40 x 2 x 1.5 mm) joined
+    over x >= 10 mm by zero-thickness Cohesive8 elements; the arm tips are pulled apart at
+    +-v in z (mode I, crack growth); the end x = 40 is clamped"""
+    L, b, h = 40., 2., 1.5
+    Xl, cl, idl = mesh(nx, 1, 2, (L, b, h), z0=-h)
+    Xu, cu, idu = mesh(nx, 1, 2, (L, b, h), z0=0.)
+    nl = len(Xl)
+    X = np.vstack((Xl, Xu))
+    conn = np.vstack((cl, cu + nl))
+    xs = np.linspace(0, L, nx + 1)
+    coh = [[idl(i, 0, 2), idl(i + 1, 0, 2), idl(i + 1, 1, 2), idl(i, 1, 2),
+            nl + idu(i, 0, 0), nl + idu(i + 1, 0, 0), nl + idu(i + 1, 1, 0), nl + idu(i, 1, 0)]
+           for i in range(nx) if xs[i] >= 10. - 1e-9]
+    fix = np.nonzero(X[:, 0] == L)[0]
+    tipl = np.nonzero((X[:, 0] == 0.) & (np.arange(len(X)) < nl))[0]
+    tipu = np.nonzero((X[:, 0] == 0.) & (np.arange(len(X)) >= nl))[0]
+
+    def build(fused):
+        H = fused_solid.FusedHex8R if fused else Hex8R
+        C = fused_solid.FusedCohesive8 if fused else Cohesive8
+        blk = H(conn, MATS[mat](), **kw)
+        co = C(coh, law(**(lawkw or dict(EN=2e5, TN=40., TS=40., GIC=0.2, GIIC=0.2))), rho=0.)
+        amp = Amplitude('table', t=np.array([0., T / 10, T]), f=np.array([0., 1., 1.]))
+        pres = [Prescribed(fix, (0, 1, 2)),
+                Prescribed(tipl, (2,), 'velocity', -v, amp), Prescribed(tipu, (2,), 'velocity', v, amp)]
+        return CrashModel(X0=X.copy(), blocks=[blk, co], prescribed=pres, T=T, dt_factor=0.9)
+    return build
+
+
+def plate_model(n=60, nz=2, size=60., tply=1., T=2e-5, v=2e4, fused=False, mat='jc', hourglass='viscous',
+                device_bcs=True):
+    r"""Two bonded plates (n x n x nz Hex8R each, size x size x tply mm) joined by n x n
+    zero-thickness Cohesive8 elements, clamped edges, initial transverse velocity of a central
+    patch of the upper plate: 2 n^2 nz hexahedra and n^2 cohesive elements (n = 60: 18,000)"""
+    Xl, cl, idl = mesh(n, n, nz, (size, size, tply), z0=-tply)
+    Xu, cu, idu = mesh(n, n, nz, (size, size, tply), z0=0.)
+    nl = len(Xl)
+    X = np.vstack((Xl, Xu))
+    conn = np.vstack((cl, cu + nl))
+    coh = np.array([[idl(i, j, nz), idl(i + 1, j, nz), idl(i + 1, j + 1, nz), idl(i, j + 1, nz),
+                     nl + idu(i, j, 0), nl + idu(i + 1, j, 0), nl + idu(i + 1, j + 1, 0), nl + idu(i, j + 1, 0)]
+                    for j in range(n) for i in range(n)])
+    edge = np.nonzero((X[:, 0] == 0) | (X[:, 0] == size) | (X[:, 1] == 0) | (X[:, 1] == size))[0]
+    H = fused_solid.FusedHex8R if fused else Hex8R
+    C = fused_solid.FusedCohesive8 if fused else Cohesive8
+    blk = H(conn, MATS[mat](), hourglass=hourglass)
+    co = C(coh, law(EN=2e5, TN=40., TS=50., GIC=0.3, GIIC=0.6), rho=0.)
+    v0 = np.zeros_like(X)
+    c = size / 2
+    patch = (np.arange(len(X)) >= nl) & (np.abs(X[:, 0] - c) < size / 6) & (np.abs(X[:, 1] - c) < size / 6)
+    v0[patch, 2] = -v
+    return CrashModel(X0=X, blocks=[blk, co], prescribed=[Prescribed(edge, (0, 1, 2))], T=T, v0=v0,
+                      dt_factor=0.9)
+
+
+def case_plate(**kw):
+    return lambda fused: plate_model(n=12, T=2e-5, fused=fused, v=2e4, **kw)
+
+
+CASES = {}
+for m in MATS:
+    CASES['h1_%s' % m] = case_h1(m)
+for hg in ('viscous', 'stiffness', 'physical', 'none'):
+    for su in ('corotational', 'jaumann'):
+        CASES['h1_jc_%s_%s' % (hg, su)] = case_h1('jc', hourglass=hg, stress_update=su)
+CASES['h1_el_phys_icpre'] = case_h1('el', hourglass='physical', icpre=True)
+CASES['h1_jc_radioss'] = case_h1('jc', hourglass='viscous', gradient='centre', length='radioss')
+CASES['h1_jc_abaqusbv'] = case_h1('jc', bv_form='abaqus', bulk_viscosity=(0.06, 1.2))
+CASES['h1_el_fast'] = case_h1('el', vel=(2e4, 5e3, -3e4), T=4e-5, v0=2e3)   # large strain, inversion
+for m in ('el', 'jc', 'tab3', 'jcero'):
+    CASES['cant_%s' % m] = case_cant(m)
+CASES['cant_el_phys'] = case_cant('el', hourglass='physical')
+CASES['cant_jc_stiff_jaumann'] = case_cant('jc', hourglass='stiffness', stress_update='jaumann')
+CASES['cant_jc_radioss'] = case_cant('jc', gradient='centre', length='radioss', hourglass='physical', icpre=True)
+for nm, ang in (('I', 0.), ('II', 90.), ('mixed', 45.), ('mixed70', 70.)):
+    CASES['c1_%s' % nm] = case_c1(ang)
+CASES['c1_mixed_power'] = case_c1(45., lawkw=dict(mixed='power', alpha=1.5))
+CASES['c1_mixed_h'] = case_c1(30., h=0.2, dist=True)
+CASES['c1_mixed_initial_noframe'] = case_c1(60., h=0.2, dist=True, area='initial', frame_terms=False)
+CASES['c1_mixed_ndel1'] = case_c1(45., ndel=1, dist=True, lawkw=dict(ES=5e4))
+CASES['c1_compress'] = case_c1(180., dmax=0.002)
+CASES['cant_jclin'] = case_cant('jclin')
+CASES['plate_lin'] = case_plate(mat='jclin')
+CASES['dcb_el'] = case_dcb()
+CASES['dcb_jc_phys'] = case_dcb(mat='jc', hourglass='physical')
+CASES['plate'] = case_plate()
+
+
+def rel(a, b, floor=0.):
+    r"""``max |a - b| / max(max |b|, floor)``; equal entries count as no difference"""
+    a, b = torch.as_tensor(a).double().cpu(), torch.as_tensor(b).double().cpu()
+    if b.numel() == 0:
+        return 0.
+    fin = torch.isfinite(b)
+    s = max(float(b[fin].abs().max()) if bool(fin.any()) else 0., floor)
+    diff = torch.where(a == b, torch.zeros_like(a), (a - b).abs())
+    d = float(diff.max())
+    return d / s if s > 0 else d
+
+
+def _states(model):
+    r"""End states of the blocks with their floors: {name: (tensor, floor)}"""
+    st = {}
+    for k, b in enumerate(model.blocks):
+        if isinstance(b, Hex8R):
+            Em = b.material.E
+            L = float(b.V0.max()) ** (1. / 3.)
+            hgf = 1e-6 * Em * (L if b.hourglass == 'physical' else L * L)
+            st['sig%d' % k] = (b.sig, 1e-6 * Em)
+            st['sloc%d' % k] = (b.sig_loc, 1e-6 * Em)
+            for j in range(b.sv.shape[1]):
+                st['sv%d_%d' % (k, j)] = (b.sv[:, j], 1e-9 if j == 0 else 1e-6 * float(b.sv[:, j].abs().max()))
+            st['hgs%d' % k] = (b.hgs, hgf)
+            for nm in ('eint', 'ehg', 'evd', 'V'):
+                st['%s%d' % (nm, k)] = (getattr(b, nm), 0.)
+            # plastic dissipation: round-off noise of elastic elements against the internal energy
+            st['edis%d' % k] = (b.edis, 1e-9 * float(b.eint.abs().max()))
+            st['act%d' % k] = (b.active.double(), 0.)
+        elif isinstance(b, Cohesive8):
+            m = b.material
+            st['delta%d' % k] = (b.delta, 1e-6 * m.d0n)
+            st['trac%d' % k] = (b.trac, 1e-6 * m.TN)
+            st['kappa%d' % k] = (b.kappa, 1e-6 * m.d0n)
+            st['D%d' % k] = (b.D, 0.)
+            st['failed%d' % k] = (b.failed.double(), 0.)
+            st['act%d' % k] = (b.active.double(), 0.)
+            st['ceint%d' % k] = (b.eint, 0.)
+            st['ese%d' % k] = (b.ese, 0.)
+            st['S%d' % k] = (b.S, 0.)
+    return st
+
+
+EKEYS = ('ALLIE', 'ALLHG', 'ALLKE', 'ALLWK', 'ALLVD', 'ALLDMD', 'ALLPD')
+
+
+def _perturbed(build):
+    r"""The torch model of ``build`` with the initial coordinates scaled by 1 + 1e-15"""
+    def b2(fused):
+        m = build(False)
+        m.X0 = m.X0 * (1. + 1e-15)
+        return m
+    return b2
+
+
+def run_pair(build, n, device='cpu', device_time=None, sens=False):
+    r"""Run a case with the torch and the compiled blocks; return (differences, increments,
+    times, deleted counts)"""
+    out, tm = [], []
+    for fused in (False, True):
+        m = _perturbed(build)(False) if (sens and fused) else build(fused)
+        s = CrashSolver(m, device=device, device_time=device_time)
+        H = {k: [] for k in ('u', 'v', 'rf', 'E', 'dt')}
+        k = 0
+        t0 = time.time()
+        while s.t < m.T * (1 - 1e-12) and k < n:
+            s.step()
+            k += 1
+            H['u'].append(s.u.clone()); H['v'].append(s.v.clone()); H['rf'].append(s.rf.clone())
+            H['E'].append(torch.tensor([float(s.E.get(kk, 0.)) for kk in EKEYS]))
+            H['dt'].append(torch.tensor([float(s.dt)]))
+        if device == 'cuda':
+            torch.cuda.synchronize()
+        tm.append(time.time() - t0)
+        H = {kk: torch.stack([x.cpu() if torch.is_tensor(x) else x for x in v]) for kk, v in H.items()}
+        dl = sum(int((~b.active).sum()) for b in m.blocks if hasattr(b, 'active'))
+        out.append((H, _states(m), k, dl))
+    (H0, S0, k0, d0), (H1, S1, k1, d1) = out
+    vmax = float(H0['v'].abs().max())
+    fl = dict(v=1e-6 * vmax)
+    d = {kk: rel(H1[kk], H0[kk], fl.get(kk, 0.)) for kk in H0}
+    # energies one by one (each against its own scale)
+    ie = float(H0['E'][:, 0].abs().max())
+    for j, kk in enumerate(EKEYS):
+        d[kk] = rel(H1['E'][:, j], H0['E'][:, j], 1e-9 * ie if kk == 'ALLPD' else 0.)
+    del d['E']
+    for kk, (t, f) in S0.items():
+        d[kk] = rel(S1[kk][0], t, f)
+    d['steps'] = '%d/%d' % (k0, k1)
+    d['deleted'] = '%d/%d' % (d0, d1)
+    return d, k0, tm
+
+
+class _Nodes:
+    r"""Node arrays of a solver for direct calls of ``block.forces`` (fint from zero)"""
+
+    def __init__(self, s):
+        self.X0, self.u, self.v, self.mass = s.X0, s.u.clone(), s.v.clone(), s.mass
+        self.fint = torch.zeros_like(s.u)
+
+
+def one_increment(build, n, every=50, device='cpu'):
+    r"""Run the torch model of a case; every ``every`` increments, evaluate one increment of each
+    block with the torch block and with a compiled copy bound to the same state (cloned), and
+    compare the nodal forces and the states. Returns the largest relative differences."""
+    import copy
+    m = build(False)
+    s = CrashSolver(m, device=device)
+    worst = {}
+    k = 0
+    while s.t < m.T * (1 - 1e-12) and k < n:
+        s.step()
+        k += 1
+        if k % every:
+            continue
+        for b in m.blocks:
+            fc = fused_solid.FusedHex8R if type(b) is Hex8R else fused_solid.FusedCohesive8
+            fb = copy.copy(b)
+            for nm, v in vars(b).items():
+                if torch.is_tensor(v):
+                    setattr(fb, nm, v.clone())
+            fb.__class__ = fc
+            fb._bind(s)
+            tb = copy.copy(b)
+            for nm, v in vars(b).items():
+                if torch.is_tensor(v):
+                    setattr(tb, nm, v.clone())
+            n0, n1 = _Nodes(s), _Nodes(s)
+            type(b).forces(tb, n0, s.dt)
+            fb.forces(n1, s.dt)
+            mt = CrashModel(X0=m.X0, blocks=[tb], T=1.)
+            mf = CrashModel(X0=m.X0, blocks=[fb], T=1.)
+            S0, S1 = _states(mt), _states(mf)
+            scale = float(n0.fint.abs().max())
+            d = {'fint': rel(n1.fint, n0.fint, 1e-12 * scale + 1e-300)}
+            for kk, (t, f) in S0.items():
+                d[kk] = rel(S1[kk][0], t, f)
+            for kk, v in d.items():
+                worst[kk] = max(worst.get(kk, 0.), v)
+    return worst, k
+
+
+def timing(n_el=60, steps=200, device='cpu', mat='jc'):
+    r"""Time per increment of the bonded-plate model: torch blocks, compiled blocks with the
+    host-time solver and (CUDA) compiled blocks in the device-time mode; reproducible sums on"""
+    from crashproof.explicit.determinism import set_deterministic
+    set_deterministic(True)
+    res = {}
+    runs = [('torch', False, False), ('fused', True, False)]
+    if device == 'cuda':
+        runs.append(('fused_devtime', True, True))
+    for name, fused, dtm in runs:
+        m = plate_model(n=n_el, fused=fused, mat=mat, T=1.)
+        s = CrashSolver(m, device=device, device_time=dtm)
+        for _ in range(10):
+            s.step()
+        if device == 'cuda':
+            torch.cuda.synchronize()
+        t0 = time.time()
+        for _ in range(steps):
+            s.step()
+        if device == 'cuda':
+            torch.cuda.synchronize()
+        res[name] = (time.time() - t0) / steps
+        res['ne'] = sum(b.ne for b in m.blocks)
+        res['ALLIE_' + name] = float(s.E['ALLIE'])
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('names', nargs='*')
+    ap.add_argument('--n', type=int, default=400)
+    ap.add_argument('--device', default='cpu')
+    ap.add_argument('--timing', action='store_true')
+    ap.add_argument('--n_el', type=int, default=60)
+    ap.add_argument('--steps', type=int, default=200)
+    ap.add_argument('--det', action='store_true', help='reproducible sums (set_deterministic)')
+    ap.add_argument('--sens', action='store_true', help='torch against torch with X0 (1 + 1e-15)')
+    ap.add_argument('--onestep', action='store_true', help='one increment from the same state')
+    a = ap.parse_args()
+    if a.det:
+        from crashproof.explicit.determinism import set_deterministic
+        set_deterministic(True)
+    torch.set_default_dtype(torch.float64)
+    if a.timing:
+        r = timing(a.n_el, a.steps, a.device)
+        print('timing %s: %d elements, %d threads' % (a.device, r['ne'], torch.get_num_threads()))
+        for nm in ('torch', 'fused', 'fused_devtime'):
+            if nm in r:
+                print('  %-14s %.3e s/increment  speed-up %5.1f  ALLIE %.12e'
+                      % (nm, r[nm], r['torch'] / r[nm], r['ALLIE_' + nm]), flush=True)
+        return
+    names = a.names or list(CASES)
+    worst = 0.
+    for nm in names:
+        t0 = time.time()
+        if a.onestep:
+            d, k = one_increment(CASES[nm], a.n, device=a.device)
+            w = max(d.values())
+            worst = max(worst, w)
+            top = sorted(d.items(), key=lambda kv: -kv[1])[:3]
+            print('%-28s one increment every 50 of %d: max %.2e  (%s)' % (nm, k, w, ', '.join('%s %.1e' % kv for kv in top)),
+                  flush=True)
+            continue
+        d, k, tm = run_pair(CASES[nm], a.n, a.device, sens=a.sens)
+        num = {kk: v for kk, v in d.items() if not isinstance(v, str)}
+        w = max(num.values())
+        worst = max(worst, w)
+        top = sorted(num.items(), key=lambda kv: -kv[1])[:3]
+        print('%-28s steps %s deleted %-7s max %.2e  (%s)  torch %.2fs fused %.2fs'
+              % (nm, d['steps'], d['deleted'], w, ', '.join('%s %.1e' % kv for kv in top), tm[0], tm[1]),
+              flush=True)
+    print('WORST %.3e' % worst)
+
+
+if __name__ == '__main__':
+    main()

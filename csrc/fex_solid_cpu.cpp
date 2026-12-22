@@ -1,0 +1,62 @@
+// =======================================================================================
+// fex_solid_cpu.cpp: CPU (OpenMP) build of the solid block forces of fex_solid.h.
+//
+// A torch C++ extension (module fex_solid_cpu) built by crashproof/explicit/fused_solid.py
+// with torch.utils.cpp_extension.load: g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached
+// in $FEX_BUILD_DIR/solid_cpu. Python classes
+//   HexBlock(elem, params): forces(X0, u, v, fint, dt, alpha), forces_dev(X0, u, v, fint, dtv)
+//   CohBlock(elem, params): forces(X0, u, fint, mass), dt(X0, u, mass)
+// Each element writes only its own state and fe rows and each node sums in a fixed order,
+// so the result does not depend on the thread count.
+// =======================================================================================
+#include "fex_solid_bind.h"
+
+struct HexBlock : fexv::HexBlockBase {
+    using fexv::HexBlockBase::HexBlockBase;
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
+        fexv::HexArrays S = with_nodes(X0, u, v, fint);
+        const fexv::HexParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::hex_element(P, S, e, dt, alpha);
+#pragma omp parallel for schedule(static)
+        for (int j = 0; j < S.nb; j++) fexv::gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, j);
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        const double* d = dtv.data_ptr<double>();
+        forces(X0, u, v, fint, d[0], d[1]);
+    }
+};
+
+struct CohBlock : fexv::CohBlockBase {
+    using fexv::CohBlockBase::CohBlockBase;
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor fint, torch::Tensor mass) {
+        fexv::CohArrays S = with_nodes(X0, u, fint, mass);
+        const fexv::CohParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::coh_element(P, S, e);
+#pragma omp parallel for schedule(static)
+        for (int j = 0; j < S.nb; j++) fexv::gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, j);
+    }
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor mass) {
+        fexv::CohArrays S = with_nodes(X0, u, X0, mass);
+        const fexv::CohParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::coh_rows(P, S, e);
+#pragma omp parallel for schedule(static)
+        for (int j = 0; j < S.nb; j++) fexv::gather1(S.nlist, S.nptr, S.nadj, S.rows, S.S, j);
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::coh_dt(S, e);
+    }
+};
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &HexBlock::forces)
+        .def("forces_dev", &HexBlock::forces_dev);
+    pybind11::class_<CohBlock>(m, "CohBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &CohBlock::forces)
+        .def("dt", &CohBlock::dt);
+}

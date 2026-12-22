@@ -1,0 +1,137 @@
+// =======================================================================================
+// fex_solid_bind.h: host-side packing shared by the CPU and CUDA bindings of fex_solid.h.
+//
+// HexBlockBase and CohBlockBase keep the element tensors of one Hex8R or Cohesive8 block (so
+// the pointers stay valid) and the block settings; the CPU (fex_solid_cpu.cpp) and CUDA
+// (fex_solid_cuda.cu) modules derive the classes HexBlock and CohBlock exposed to Python
+// (crashproof/explicit/fused_solid.py) from them. Needs torch/extension.h: host code only.
+// =======================================================================================
+#pragma once
+#include <torch/extension.h>
+#include <vector>
+#include "fex_solid.h"
+
+namespace fexv {
+
+// Settings vector of the Hex8R block (FusedHex8R._params):
+//   0 ne 1 nsv 2 hg 3 su 4 grad 5 bvf 6 len 7 icpre 8 h 9 hq 10 hs 11 dn 12 b_lin 13 b_quad 14 cs
+//   material from 15: 15 type 16 E 17 nu 18 rho 19 G 20 K 21 lam 22 wave 23 pres 24 rm
+//   25 maxit 26 tol 27 htype 28 a 29 b 30 n 31 eps_max 32 sig_max 33 c 34 eps_dot0 35 icc
+//   36 vp 37 nrate 38 logi 39.. rates (MAXRATE) then off (MAXRATE + 1)
+constexpr int NHEXPAR = 39 + 2 * MAXRATE + 1;
+constexpr int NHEX_T = 19;
+constexpr int NCOHPAR = 13;
+constexpr int NCOH_T = 20;
+
+inline HexParams make_hex_params(const std::vector<double>& p) {
+    TORCH_CHECK((int)p.size() == NHEXPAR, "fex_solid: expected ", NHEXPAR, " Hex8R settings");
+    HexParams P;
+    P.ne = (int)p[0]; P.nsv = (int)p[1]; P.hg = (int)p[2]; P.su = (int)p[3]; P.grad = (int)p[4];
+    P.bvf = (int)p[5]; P.len = (int)p[6]; P.icpre = (int)p[7];
+    P.h = p[8]; P.hq = p[9]; P.hs = p[10]; P.dn = p[11]; P.b_lin = p[12]; P.b_quad = p[13]; P.cs = p[14];
+    SolidMat& M = P.m;
+    M.type = (int)p[15]; M.E = p[16]; M.nu = p[17]; M.rho = p[18]; M.G = p[19]; M.K = p[20]; M.lam = p[21];
+    M.wave = p[22]; M.pres = (int)p[23]; M.rm = (int)p[24]; M.maxit = (int)p[25]; M.tol = p[26];
+    M.htype = (int)p[27]; M.a = p[28]; M.b = p[29]; M.n = p[30]; M.eps_max = p[31]; M.sig_max = p[32];
+    M.c = p[33]; M.eps_dot0 = p[34]; M.icc = (int)p[35]; M.vp = (int)p[36]; M.nrate = (int)p[37];
+    M.logi = (int)p[38];
+    for (int k = 0; k < MAXRATE; k++) M.rates[k] = p[39 + k];
+    for (int k = 0; k <= MAXRATE; k++) M.off[k] = (int)p[39 + MAXRATE + k];
+    TORCH_CHECK(P.nsv >= 0 && P.nsv <= MAXSVS, "fex_solid: state variables");
+    TORCH_CHECK(M.type == 0 || P.nsv == 4, "fex_solid: J2 material needs 4 state variables");
+    TORCH_CHECK(M.htype == 0 || (M.nrate >= 1 && M.nrate <= MAXRATE), "fex_solid: number of curves");
+    return P;
+}
+
+// HexBlockBase: element tensors (kept alive) and settings of a Hex8R block.
+//   elem  19 contiguous tensors on the device of the module (shapes in fex_solid.h):
+//          0 conn  1 nlist  2 nptr  3 nadj                         int32
+//          4 sig  5 sig_loc  6 sv  7 hgs  8 eint  9 ehg 10 evd 11 edis 12 V   float64
+//         13 active                                                bool
+//         14 V0 15 J0ci 16 E0 17 a0 18 tab                         float64
+//   plus fe allocated here (ne, 8, 3)
+struct HexBlockBase {
+    std::vector<torch::Tensor> T;
+    torch::Tensor fe;
+    HexParams P;
+    HexArrays A;
+    HexBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_hex_params(p)) {
+        TORCH_CHECK((int)T.size() == NHEX_T, "fex_solid: expected ", NHEX_T, " Hex8R tensors");
+        for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
+        TORCH_CHECK(T[0].numel() == 8 * P.ne && T[4].numel() == 6 * P.ne && T[7].numel() == 12 * P.ne,
+                    "fex_solid: Hex8R element count");
+        TORCH_CHECK(T[6].numel() == P.nsv * P.ne, "fex_solid: Hex8R state variables");
+        fe = torch::zeros({P.ne, 8, 3}, T[4].options());
+        A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
+        A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();
+        A.nb = (int)T[1].numel();
+        A.sig = T[4].data_ptr<double>(); A.sig_loc = T[5].data_ptr<double>();
+        A.sv = P.nsv ? T[6].data_ptr<double>() : nullptr;
+        A.hgs = T[7].data_ptr<double>(); A.eint = T[8].data_ptr<double>(); A.ehg = T[9].data_ptr<double>();
+        A.evd = T[10].data_ptr<double>(); A.edis = T[11].data_ptr<double>(); A.V = T[12].data_ptr<double>();
+        A.active = T[13].data_ptr<bool>();
+        A.V0 = T[14].data_ptr<double>(); A.J0ci = T[15].data_ptr<double>(); A.E0 = T[16].data_ptr<double>();
+        A.a0 = T[17].data_ptr<double>();
+        A.tab = T[18].numel() ? T[18].data_ptr<double>() : nullptr;
+        A.fe = fe.data_ptr<double>();
+    }
+    HexArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
+        for (auto* t : {&X0, &u, &v, &fint})
+            TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kFloat64, "fex_solid: node tensors");
+        HexArrays S = A;
+        S.X0 = X0.data_ptr<double>(); S.u = u.data_ptr<double>(); S.v = v.data_ptr<double>();
+        S.fint = fint.data_ptr<double>();
+        return S;
+    }
+};
+
+// Settings of the Cohesive8 block (FusedCohesive8._params):
+//   0 ne 1 mixed 2 ndel 3 areai 4 frame 5 EN 6 ES 7 GIC 8 GIIC 9 d0n 10 d0s 11 eta 12 alpha
+inline CohParams make_coh_params(const std::vector<double>& p) {
+    TORCH_CHECK((int)p.size() == NCOHPAR, "fex_solid: expected ", NCOHPAR, " Cohesive8 settings");
+    CohParams P;
+    P.ne = (int)p[0]; P.mixed = (int)p[1]; P.ndel = (int)p[2]; P.areai = (int)p[3]; P.frame = (int)p[4];
+    P.EN = p[5]; P.ES = p[6]; P.GIC = p[7]; P.GIIC = p[8]; P.d0n = p[9]; P.d0s = p[10]; P.eta = p[11];
+    P.alpha = p[12];
+    return P;
+}
+
+// CohBlockBase: element tensors and settings of a Cohesive8 block.
+//   elem  20 contiguous tensors:
+//          0 conn  1 nlist  2 nptr  3 nadj                         int32
+//          4 dref  5 A0g  6 wa                                     float64 (set-up values)
+//          7 delta  8 trac  9 kappa 10 D 11 eint 12 ese           float64
+//         13 failed 14 active                                      bool
+//         15 fe 16 rows 17 S 18 dte                                float64
+//         19 (unused, empty)
+struct CohBlockBase {
+    std::vector<torch::Tensor> T;
+    CohParams P;
+    CohArrays A;
+    CohBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_coh_params(p)) {
+        TORCH_CHECK((int)T.size() == NCOH_T, "fex_solid: expected ", NCOH_T, " Cohesive8 tensors");
+        for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
+        TORCH_CHECK(T[0].numel() == 8 * P.ne && T[7].numel() == 12 * P.ne && T[15].numel() == 24 * P.ne &&
+                    T[16].numel() == 8 * P.ne && T[18].numel() == P.ne, "fex_solid: Cohesive8 element count");
+        A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
+        A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();
+        A.nb = (int)T[1].numel();
+        A.dref = T[4].data_ptr<double>(); A.A0g = T[5].data_ptr<double>(); A.wa = T[6].data_ptr<double>();
+        A.delta = T[7].data_ptr<double>(); A.trac = T[8].data_ptr<double>(); A.kappa = T[9].data_ptr<double>();
+        A.D = T[10].data_ptr<double>(); A.eint = T[11].data_ptr<double>(); A.ese = T[12].data_ptr<double>();
+        A.failed = T[13].data_ptr<bool>(); A.active = T[14].data_ptr<bool>();
+        A.fe = T[15].data_ptr<double>(); A.rows = T[16].data_ptr<double>(); A.S = T[17].data_ptr<double>();
+        A.dte = T[18].data_ptr<double>();
+        A.X0 = A.u = A.mass = nullptr; A.fint = nullptr;
+    }
+    CohArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor fint, torch::Tensor mass) const {
+        for (auto* t : {&X0, &u, &fint, &mass})
+            TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kFloat64, "fex_solid: node tensors");
+        CohArrays S = A;
+        S.X0 = X0.data_ptr<double>(); S.u = u.data_ptr<double>(); S.fint = fint.data_ptr<double>();
+        S.mass = mass.data_ptr<double>();
+        return S;
+    }
+};
+
+}  // namespace fexv
