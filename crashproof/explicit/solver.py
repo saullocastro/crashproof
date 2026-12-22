@@ -57,9 +57,19 @@ def dissipation_kind(material):
 
 
 def _dissipated(blocks, kind, zero):
-    r"""Sum of the ``edis`` of the blocks whose material dissipates energy of ``kind``"""
-    sel = [b.edis.sum() for b in blocks
-           if hasattr(b, 'edis') and dissipation_kind(getattr(b, 'material', None)) == kind]
+    r"""Sum of the ``edis`` of the blocks whose material dissipates energy of ``kind``
+
+    The damage part ``edmd`` of the ``edis`` of a plastic material with ductile damage
+    (:class:`~crashproof.explicit.ductile.DuctileDamage`) counts as ``'damage'``."""
+    sel = []
+    for b in blocks:
+        if not hasattr(b, 'edis'):
+            continue
+        dm = getattr(b, 'edmd', None)
+        if dissipation_kind(getattr(b, 'material', None)) == kind:
+            sel.append(b.edis.sum() if dm is None or kind == 'damage' else b.edis.sum() - dm.sum())
+        elif kind == 'damage' and dm is not None:
+            sel.append(dm.sum())
     return sum(sel) if sel else zero
 
 

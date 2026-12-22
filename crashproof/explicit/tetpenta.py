@@ -144,6 +144,7 @@ class _PointSolid:
         z = lambda *s: torch.zeros(*s, dtype=dt, device=dev)
         self.sig, self.sig_loc = z(ne, ng, 6), z(ne, ng, 6)
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
+        self.edmd = z(ne)      # damage part of edis (ductile damage)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.failed_pts = torch.zeros(ne, ng, dtype=torch.bool, device=dev)
         self._dp = z(ne, ng)
@@ -239,8 +240,11 @@ class _PointSolid:
             dR = torch.linalg.solve(I3 - 0.5 * Wt, I3 + 0.5 * Wt)
             sig_old = _stress_voigt(dR @ _tensor(self.sig) @ dR.transpose(-1, -2))
             deps = _voigt(0.5 * (H + H.transpose(-1, -2)))
+        kw = {}
+        if getattr(mat, 'charlen_source', None) == 'volume':   # V^(1/3) (ductile damage)
+            kw['charlen'] = (self.V0 ** (1. / 3.))[:, None].expand(ne, ng).reshape(-1)
         sig_new, sv_new, dener = mat.update(deps.reshape(ne * ng, 6), sig_old.reshape(ne * ng, 6),
-                                            self.sv.reshape(ne * ng, -1), dt)
+                                            self.sv.reshape(ne * ng, -1), dt, **kw)
         sig_new = sig_new.reshape(ne, ng, 6)
         sv_new = sv_new.reshape(ne, ng, -1)
         dener = dener.reshape(ne, ng)
@@ -253,6 +257,9 @@ class _PointSolid:
             fl = torch.zeros(ne, ng, dtype=torch.bool, device=self.dev)
         self.failed_pts = fl
         self.edis = self.edis + (Wm * dener * actf[:, None]).sum(1)
+        dmd = getattr(mat, 'last_dmd', None)
+        if dmd is not None:
+            self.edmd = self.edmd + (Wm * dmd.reshape(ne, ng) * actf[:, None]).sum(1)
         # global stresses at the points
         if self.stress_update == 'corotational':
             self.sig_loc = sig_new

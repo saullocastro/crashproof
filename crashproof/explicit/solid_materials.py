@@ -24,7 +24,7 @@ import math
 
 import torch
 
-from .plane_stress import JohnsonCookHardening, _sv0
+from .plane_stress import JohnsonCookHardening, _sv0, _thermal_check
 
 __all__ = ['J2JohnsonCookSolid']
 
@@ -49,13 +49,20 @@ class J2JohnsonCookSolid(object):
         scheme of OpenRadioss law 2 for solids (checked in its source).
     tol, maxit : float, int, optional
         Relative tolerance and largest number of iterations of ``'newton'``. Defaults 1e-12, 50.
+    thermal : ~crashproof.explicit.plane_stress.AdiabaticHeating, optional
+        Temperature of the points (initial value, adiabatic heating) for the temperature term
+        of the Johnson-Cook hardening (``hardening.m``). Default ``None``: no temperature.
 
     Attributes
     ----------
     nsv : int
         4 state variables: 0, equivalent plastic strain; 1, (filtered) strain rate of the rate
         term, 1/s; 2, flow stress of the last increment, MPa; 3, logarithmic volumetric strain
-        `\sum\operatorname{tr}\Delta\boldsymbol\varepsilon`.
+        `\sum\operatorname{tr}\Delta\boldsymbol\varepsilon`; with ``thermal`` a fifth, 4, the
+        temperature, K (``temperature_index``), raised by
+        :class:`~crashproof.explicit.plane_stress.AdiabaticHeating` with the dissipated energy
+        density of the increment; the flow stress uses the temperature of the start of the
+        increment.
 
     Notes
     -----
@@ -100,7 +107,7 @@ class J2JohnsonCookSolid(object):
     nsv = 4
 
     def __init__(self, E, nu, rho, hardening, pressure='radioss', return_mapping='newton',
-                 tol=1e-12, maxit=50):
+                 tol=1e-12, maxit=50, thermal=None):
         if pressure not in ('radioss', 'hypo') or return_mapping not in ('newton', 'linearised'):
             raise ValueError('pressure or return_mapping')
         self.E, self.nu, self.rho = float(E), float(nu), float(rho)
@@ -109,19 +116,24 @@ class J2JohnsonCookSolid(object):
         self.wave_modulus = self.K + 4. * self.G / 3.
         self.h, self.pressure, self.rm = hardening, pressure, return_mapping
         self.tol, self.maxit = float(tol), int(maxit)
+        self.thermal = _thermal_check(hardening, thermal)
+        if self.thermal is not None:
+            self.nsv = 5
+            self.temperature_index = 4
+            self._heat = self.thermal.heating(rho)
 
     @classmethod
     def from_radioss(cls, E, nu, rho, **fields):
         r"""Material from the fields of ``/MAT/PLAS_JOHNS``, see
         :meth:`~crashproof.explicit.plane_stress.JohnsonCookHardening.radioss_args`; the keyword
         arguments ``pressure`` and ``return_mapping`` are passed on"""
-        kw = {k: fields.pop(k) for k in ('pressure', 'return_mapping') if k in fields}
+        kw = {k: fields.pop(k) for k in ('pressure', 'return_mapping', 'thermal') if k in fields}
         return cls(E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(
             E=E, **fields)), **kw)
 
     def sv0(self, n=None):
         r"""Initial state variables (4,) or (n, 4)"""
-        return _sv0([0., 0., self.h.a, 0.], n)
+        return _sv0([0., 0., self.h.a, 0.] + ([self.thermal.t0] if self.thermal is not None else []), n)
 
     def delete_flag(self, sv):
         r"""Failed points (n,) bool: `\bar\varepsilon_p > \varepsilon_{max}`"""
@@ -162,6 +174,8 @@ class J2JohnsonCookSolid(object):
             al = h.alpha(dt)
             rate = al * torch.sqrt(e2) / dt + (1. - al) * sv[:, 1]
         q = h.rate_factor(rate)
+        if self.thermal is not None:
+            q = q * h.thermal_factor(sv[:, 4])
         sy0, H0 = h.flow(ep, q)
         failed = ep > h.eps_max
         sy0 = torch.where(failed, torch.zeros_like(sy0), sy0)
@@ -209,4 +223,6 @@ class J2JohnsonCookSolid(object):
         else:
             sv1[:, 1] = rate
         sv1[:, 2] = syn
+        if self.thermal is not None:
+            sv1[:, 4] = sv[:, 4] + self._heat * dener
         return sig, sv1, dener

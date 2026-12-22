@@ -38,8 +38,8 @@ import math
 
 import torch
 
-__all__ = ['JohnsonCookHardening', 'ElasticPlaneStress', 'J2JohnsonCookPlaneStress',
-           'jc_from_uts', 'shell_equivalent_strain_rate']
+__all__ = ['JohnsonCookHardening', 'AdiabaticHeating', 'ElasticPlaneStress',
+           'J2JohnsonCookPlaneStress', 'jc_from_uts', 'shell_equivalent_strain_rate']
 
 
 def _sv0(vals, n):
@@ -165,10 +165,18 @@ class JohnsonCookHardening(object):
     fcut : float, optional
         Cut-off frequency of the strain-rate filter, Hz. ``None`` (default): no filtering
         (``vp`` = 2, 3) or 10 kHz (``vp = 1``).
+    m, t_melt, t_ref : float, optional
+        Thermal softening exponent, melting temperature and reference (Abaqus: transition,
+        OpenRadioss: room) temperature, K. Default ``m = 0``: no temperature term. The
+        temperature itself is a state variable of the material (``thermal`` of
+        :class:`J2JohnsonCookPlaneStress` and
+        :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`).
 
     Notes
     -----
-    Flow stress (Johnson and Cook, 1985, Eq. 1 without the temperature term):
+    Flow stress (Johnson and Cook, 1985, Eq. 1; the temperature term `1 - \hat T^m` with
+    :meth:`thermal_factor` when ``m > 0`` multiplies the rate factor `q`, with the temperature
+    of the start of the increment, see :class:`AdiabaticHeating`):
 
     .. math::
 
@@ -191,9 +199,10 @@ class JohnsonCookHardening(object):
     `c \neq 0` (the ``Fsmooth`` flag is then implied), with ``Fcut = 0`` meaning no filtering
     and ``vp = 1`` forcing 10 kHz (in units of 1/s). These conventions and the strain-rate
     definitions were checked against the OpenRadioss source (read only). Not implemented: the
-    temperature term (`m`, `T_{melt}`, `\rho C_p`), the kinematic hardening ``Chard`` and the
+    kinematic hardening ``Chard`` and the
     pressure cut-off ``Pmin``. ``/MAT/PLAS_JOHNS`` has no tension failure strains (they belong
-    to other laws, e.g. ``/MAT/PLAS_TAB``); erosion is by `\varepsilon_{max}` only.
+    to other laws, e.g. ``/MAT/PLAS_TAB``); erosion is by `\varepsilon_{max}` only. With ``m > 0``
+    the temperature term is on (:class:`AdiabaticHeating`).
 
     References
     ----------
@@ -202,7 +211,7 @@ class JohnsonCookHardening(object):
     31-48. https://doi.org/10.1016/0013-7944(85)90052-9
     """
     def __init__(self, a, b=0., n=1., eps_max=math.inf, sig_max=math.inf, c=0., eps_dot0=1.,
-                 icc=1, vp=2, fcut=None):
+                 icc=1, vp=2, fcut=None, m=0., t_melt=math.inf, t_ref=293.):
         if a <= 0:
             raise ValueError('yield stress a must be positive')
         if vp not in (1, 2, 3) or icc not in (1, 2):
@@ -213,6 +222,21 @@ class JohnsonCookHardening(object):
         if fcut is None:
             fcut = 1e4 if vp == 1 else math.inf
         self.fcut = float(fcut)
+        self.m, self.t_melt, self.t_ref = float(m), float(t_melt), float(t_ref)
+        if self.m < 0 or (self.m > 0 and not self.t_melt > self.t_ref):
+            raise ValueError('thermal softening needs m >= 0 and t_melt > t_ref')
+
+    def thermal_factor(self, T):
+        r"""Thermal softening factor `1 - \hat T^m` (n,) of the temperatures ``T`` (n,)
+
+        `\hat T = (T - T_{ref})/(T_{melt} - T_{ref})` bounded to `[0, 1]` (Abaqus: 0 below the
+        transition temperature `T_{ref}`, 1 above the melting temperature); ones when ``m = 0``
+        (no temperature term).
+        """
+        if self.m == 0.:
+            return torch.ones_like(T)
+        th = torch.clamp((T - self.t_ref) / (self.t_melt - self.t_ref), 0., 1.)
+        return 1. - th ** self.m
 
     @staticmethod
     def radioss_args(a=0., b=0., n=0., eps_max=0., sig_max=0., c=0., eps_dot0=0., icc=0, vp=0,
@@ -291,6 +315,63 @@ class JohnsonCookHardening(object):
         return torch.where(capped, smax, s), torch.where(capped, torch.zeros_like(H), H)
 
 
+class AdiabaticHeating(object):
+    r"""Temperature of a material point from its plastic work (adiabatic heating)
+
+    Parameters
+    ----------
+    t0 : float
+        Initial temperature, K.
+    cp : float, optional
+        Specific heat, mJ/(tonne K) = mm^2/(s^2 K) in the mm-tonne-s units (steel: 4.5e8). With
+        ``rho_cp`` neither given, the temperature stays ``t0`` (isothermal).
+    eta : float, optional
+        Taylor-Quinney coefficient (Abaqus ``*INELASTIC HEAT FRACTION``). Default 0.9.
+    rho_cp : float, optional
+        Heat capacity per unit volume `\rho c_p`, MPa/K (OpenRadioss ``rhoC_p``), in place of
+        ``cp``.
+
+    Notes
+    -----
+    Adiabatic heating (no conduction), the Abaqus/Explicit ``ADIABATIC`` analysis (Analysis
+    User's Guide, "Adiabatic analysis"): in each increment
+
+    .. math::
+
+        \Delta T = \frac{\eta\, \Delta w_p}{\rho\, c_p}, \qquad \Delta w_p = \tfrac12
+        (\boldsymbol\sigma^n + \boldsymbol\sigma^{n+1}) : \Delta\boldsymbol\varepsilon^p,
+
+    the plastic work density of the increment (the dissipated energy density ``dener`` of the
+    material) with the density `\rho` of the material. The temperature enters the flow stress
+    through :meth:`JohnsonCookHardening.thermal_factor` with the value of the start of the
+    increment (explicit in the temperature, as the heating of an explicit increment is small).
+    Taylor and Quinney (1934) measured `\eta \approx 0.9` for metals.
+
+    References
+    ----------
+    G. I. Taylor and H. Quinney, The latent energy remaining in a metal after cold working,
+    Proceedings of the Royal Society A 143 (1934) 307-326. https://doi.org/10.1098/rspa.1934.0004
+    """
+    def __init__(self, t0, cp=None, eta=0.9, rho_cp=None):
+        self.t0, self.eta = float(t0), float(eta)
+        self.cp = None if cp is None else float(cp)
+        self.rho_cp = None if rho_cp is None else float(rho_cp)
+        if (self.cp is not None and self.cp <= 0) or (self.rho_cp is not None and self.rho_cp <= 0):
+            raise ValueError('specific heat must be positive')
+
+    def heating(self, rho):
+        r"""Factor `\eta / (\rho c_p)` of the plastic work density, K/MPa (0: isothermal)"""
+        rc = self.rho_cp if self.rho_cp is not None else (
+            None if self.cp is None else float(rho) * self.cp)
+        return 0. if rc is None else self.eta / rc
+
+
+def _thermal_check(hardening, thermal):
+    if thermal is not None and not hasattr(hardening, 'thermal_factor'):
+        raise ValueError('the temperature term needs Johnson-Cook hardening')
+    return thermal
+
+
 class ElasticPlaneStress(object):
     r"""Isotropic linear elasticity in plane stress
 
@@ -360,12 +441,16 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     return_map : {'converged', 'radioss'}, optional
         ``iplas = 1`` only: ``'converged'`` (default), the return iterated to the tolerance;
         ``'radioss'``, the fixed iterations of OpenRadioss (see Notes), to reproduce its results.
+    thermal : AdiabaticHeating, optional
+        Temperature of the points (initial value, adiabatic heating) for the temperature term
+        of the hardening (``hardening.m``). Default ``None``: no temperature.
 
     Attributes
     ----------
     nsv : int
         3 state variables: 0, equivalent plastic strain `\bar\varepsilon_p`; 1, (filtered)
-        strain rate of the rate term, 1/s; 2, flow stress `\sigma_y` of the last increment, MPa.
+        strain rate of the rate term, 1/s; 2, flow stress `\sigma_y` of the last increment, MPa;
+        with ``thermal`` a fourth, 3, the temperature, K (``temperature_index``).
 
     Notes
     -----
@@ -466,8 +551,14 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     """
     nsv = 3
 
-    def __init__(self, E, nu, rho, hardening, iplas=1, tol=1e-12, maxit=50, return_map='converged'):
+    def __init__(self, E, nu, rho, hardening, iplas=1, tol=1e-12, maxit=50, return_map='converged',
+                 thermal=None):
         super().__init__(E, nu, rho)
+        self.thermal = _thermal_check(hardening, thermal)
+        if self.thermal is not None:
+            self.nsv = 4
+            self.temperature_index = 3
+            self._heat = self.thermal.heating(rho)
         if iplas not in (0, 1):
             raise ValueError('iplas must be 0 or 1')
         if return_map not in ('converged', 'radioss'):
@@ -484,8 +575,9 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
             E=E, **fields)), iplas=iplas, return_map=return_map)
 
     def sv0(self, n=None):
-        r"""Initial state variables (3,) or (n, 3): zero plastic strain and rate, flow stress `a`"""
-        return _sv0([0., 0., self.h.a], n)
+        r"""Initial state variables (3,) or (n, 3): zero plastic strain and rate, flow stress `a`
+        (and the initial temperature with ``thermal``)"""
+        return _sv0([0., 0., self.h.a] + ([self.thermal.t0] if self.thermal is not None else []), n)
 
     def delete_flag(self, sv):
         r"""Failed points (n,) bool: `\bar\varepsilon_p \ge \varepsilon_{max}`"""
@@ -551,6 +643,8 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
         ep = sv[:, 0]
         rate = self._rate(deps, sv, dt, epsd)
         q = h.rate_factor(rate)
+        if self.thermal is not None:
+            q = q * h.thermal_factor(sv[:, 3])
         st = sig_old + self.elastic(deps)
         S1t, S2t, tt = st[:, 0] + st[:, 1], st[:, 0] - st[:, 1], st[:, 2]
         A, B = 0.25 * S1t ** 2, 0.75 * S2t ** 2 + 3. * tt ** 2
@@ -610,5 +704,7 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
         else:
             sv1[:, 1] = rate
         sv1[:, 2] = syn
+        if self.thermal is not None:
+            sv1[:, 3] = sv[:, 3] + self._heat * dener
         self.last_yield = yld        # trial stress above the flow stress (read by ShellQEPH)
         return sig, sv1, dener, de33

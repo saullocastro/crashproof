@@ -437,6 +437,7 @@ class Hex8R:
         self.sig, self.sig_loc = z(ne, 6), z(ne, 6)
         self.hgs = z(ne, 3, 4)
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
+        self.edmd = z(ne)      # damage part of edis (materials with last_dmd: ductile damage)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self._c = math.sqrt(self.material.wave_modulus / self.material.rho)
 
@@ -546,7 +547,10 @@ class Hex8R:
             S = dR @ _tensor(self.sig) @ dR.transpose(1, 2)
             sig_old = _stress_voigt(S)
             deps = _voigt(0.5 * (H + H.transpose(1, 2)))
-        sig_new, sv_new, dener = mat.update(deps, sig_old, self.sv, dt)
+        kw = {}
+        if getattr(mat, 'charlen_source', None) == 'volume':
+            kw['charlen'] = self.V0 ** (1. / 3.)     # characteristic length V^(1/3) (ductile damage)
+        sig_new, sv_new, dener = mat.update(deps, sig_old, self.sv, dt, **kw)
         # deletion
         failed = mat.delete_flag(sv_new) if hasattr(mat, 'delete_flag') else torch.zeros_like(act)
         keep = act[:, None]
@@ -557,6 +561,9 @@ class Hex8R:
         w = torch.ones(6, dtype=self.dtype, device=self.dev)
         dW = Vm * 0.5 * ((sig_old + sig_new) * deps * w).sum(1) * act
         self.edis = self.edis + Vm * dener
+        dmd = getattr(mat, 'last_dmd', None)
+        if dmd is not None:
+            self.edmd = self.edmd + Vm * dmd * act
         if self.stress_update == 'corotational':
             self.sig_loc = sig_new
             Sg = E1 @ _tensor(sig_new) @ E1.transpose(1, 2)

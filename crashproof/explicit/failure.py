@@ -96,6 +96,8 @@ class PointState:
         Points on the mid-surface of a shell.
     dt : float
         Time increment, s.
+    temp : (n,) tensor or None
+        Temperature of the points at the end of the increment, K, when the material has one.
     """
     plane: bool
     sig: torch.Tensor
@@ -108,6 +110,7 @@ class PointState:
     lc: torch.Tensor
     mid: torch.Tensor
     dt: float
+    temp: torch.Tensor = None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -670,7 +673,9 @@ class FailureMaterial(object):
         pg = float(p_thick_fail) if p_thick_fail else 1. - 1e-6
         self.p_thick_fail = min(max(pg, -1.), 1.)
         self.softening = any(getattr(c, 'fade_exp', 0.) or getattr(c, 'icoup', 0) == 1
-                             for c in self.criteria)
+                             or getattr(c, 'softening', False) is True for c in self.criteria)
+        # criteria that split the dissipated energy into plastic and damage parts (ductile)
+        self._split = [k for k, c in enumerate(self.criteria) if hasattr(c, 'energy_split')]
         off = self.k0
         self.i_eps = off
         off += self.ns
@@ -684,6 +689,14 @@ class FailureMaterial(object):
             self.i_crit.append(off)
             off += 1 + c.nsv
         self.nsv = off
+        #: index of the equivalent plastic strain in the state variables (output PEEQ)
+        self.plastic_strain_index = 0
+        #: damage dissipation density of the last update (n,), MPa, or None (blocks: ``edmd``)
+        self.last_dmd = None
+        if self._split:
+            k = self._split[0]
+            #: index of the overall damage (stress degradation, output SDEG)
+            self.damage_index = self.i_crit[k] + 1 + self.criteria[k].i_D
 
     def __getattr__(self, name):
         # elastic constants, density, wave modulus etc. of the wrapped material
@@ -770,9 +783,10 @@ class FailureMaterial(object):
             lc = charlen if self.charlen_current else torch.where(lc > 0, lc, charlen)
             sv1[:, self.i_lc] = lc
         rate = svm[:, 1] if k0 > 1 else torch.zeros_like(ep0)
+        ti = getattr(self.material, 'temperature_index', None)
         ctx = PointState(plane=self.plane, sig=sig, triax=triaxiality(sig), dpla=dpla, ep=svm[:, 0],
                          rate=rate, eps=eps, deps=deps, lc=lc, mid=self._mid(sv.shape[0], sv.device),
-                         dt=float(dt))
+                         dt=float(dt), temp=None if ti is None else svm[:, ti])
         scale = None
         for c, i in zip(self.criteria, self.i_crit):
             live = (sv[:, i] < 0.5) & ~failed_old
@@ -787,6 +801,19 @@ class FailureMaterial(object):
         sig_out = torch.where(failed[:, None], self._failed_stress(sig, failed), sig)
         if scale is not None:
             sig_out = sig_out * scale[:, None]
+        if self._split:
+            # plastic and damage dissipation of the degraded stress (DuctileDamage.energy_split)
+            k = self._split[0]
+            c, i = self.criteria[k], self.i_crit[k] + 1
+            D0, D1 = sv[:, i + c.i_D], sv1[:, i + c.i_D]
+            dwp, dwd = c.energy_split(self.material, self.plane, so, sig, D0, D1, out[2])
+            if ti is not None and hasattr(self.material, '_heat'):
+                # adiabatic heating by the plastic work of the degraded stress
+                sv1[:, ti] = sv[:, ti] + self.material._heat * dwp
+            sv1[:, i + c.i_W] = sv[:, i + c.i_W] + dwd
+            dwd = torch.where(failed_old, torch.zeros_like(dwd), dwd)
+            self.last_dmd = dwd
+            out[2] = dwp + dwd
         out[0], out[1] = sig_out, sv1
         out[2] = torch.where(failed_old, torch.zeros_like(out[2]), out[2])
         return tuple(out)

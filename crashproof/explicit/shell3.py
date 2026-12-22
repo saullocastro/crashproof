@@ -269,6 +269,7 @@ class Shell3:
         self.eint = torch.zeros(ne, dtype=dt, device=dev)
         self.ehg = torch.zeros(ne, dtype=dt, device=dev)
         self.edis = torch.zeros(ne, dtype=dt, device=dev)
+        self.edmd = torch.zeros(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.X0 = solver.X0
         g0 = self.geometry(solver.X0[self.c])
@@ -614,6 +615,9 @@ class Shell3:
                 de33 = -deps[..., :2].sum(2) + (1. - 2. * nu) / E * ds
             self.thk = t + t * (self.wN[None, :] * de33).sum(1) * act
         self.edis = self.edis + t * A * (self.wN[None, :] * out[2].reshape(ne, N)).sum(1) * act
+        dmd = getattr(self.material, 'last_dmd', None)
+        if dmd is not None:       # damage part of edis (ductile damage)
+            self.edmd = self.edmd + t * A * (self.wN[None, :] * dmd.reshape(ne, N)).sum(1) * act
         self.sig = sig
         if hasattr(self.material, 'delete_flag'):
             failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
