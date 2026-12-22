@@ -65,6 +65,8 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.admas
     crashproof.explicit.ams
     crashproof.explicit.initial_state
+    crashproof.explicit.handover
+    crashproof.explicit.pretension
     crashproof.explicit.imperfection
     crashproof.explicit.sections
     crashproof.explicit.sensors

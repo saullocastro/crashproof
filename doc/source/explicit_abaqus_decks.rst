@@ -212,6 +212,10 @@ Supported keywords
         :class:`~crashproof.explicit.fastener.FastenerLaw`
         (:doc:`explicit_constraints_contact`); the connector nodes stay as
         free massless nodes
+    * - ``*PRE-TENSION SECTION`` (Abaqus/Standard only)
+      - error with the routes: :class:`~crashproof.explicit.pretension.PretensionSection`
+        or a Standard preload handed over by :mod:`crashproof.explicit.handover`
+        (:doc:`explicit_initial_state`)
     * - ``*CONTACT`` (``ALL EXTERIOR`` or surface pairs, ``*CONTACT PROPERTY
         ASSIGNMENT``), ``*CONTACT PAIR``, ``*SURFACE INTERACTION``,
         ``*FRICTION``, ``*COHESIVE BEHAVIOR``

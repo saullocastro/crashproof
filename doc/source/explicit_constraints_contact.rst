@@ -141,6 +141,76 @@ damping, and the internally computed default radius of influence of Abaqus
 (crashproof takes the largest of the fastener radius and the distance to the
 farthest node of the projection facet: give the radius explicitly).
 
+Bolt pretension
+---------------
+
+A :class:`~crashproof.explicit.pretension.PretensionSection` preloads a bolt
+and then hands it over to the crash phase, as the prescribed assembly loads
+of Abaqus/Standard (Analysis User's Guide 34.5.1, ``*PRE-TENSION SECTION``).
+The section cuts the fastener into two parts and gives the cut one degree of
+freedom, the tightening adjustment :math:`\delta` (shortening positive):
+
+* :class:`~crashproof.explicit.pretension.ElementCut`: beams and springs, the
+  section at the last node of the element, normal from the first to the last
+  node (the Abaqus convention for truss and beam elements);
+* :class:`~crashproof.explicit.pretension.SurfaceCut`: a solid bolt cut by a
+  surface given by its nodes; the *underlying* elements are those given or
+  those whose centroid lies on the side opposite to the normal;
+* :class:`~crashproof.explicit.pretension.FastenerCut`: a
+  :class:`~crashproof.explicit.fastener.Fasteners` connector, whose normal
+  force becomes :math:`k_n (u_3 + \delta)`.
+
+The section nodes are duplicated for the underlying elements (ghost nodes
+:math:`x_g = x_m + \delta n`, :math:`v_g = v_m + \dot\delta n`, same
+rotations); the ghost masses and forces go to the masters, so the nodal
+masses are those of the uncut model, and the force carried across the cut is
+:math:`T = -\sum_g f_g\cdot n`. The run has two phases:
+
+1. load control, :math:`t < t_{lock}`: a preload force :math:`F(t)` acts on
+   :math:`\delta`, integrated as a degree of freedom with the mass of the
+   section nodes, :math:`M_\delta \ddot\delta = F - T - \alpha
+   M_\delta\dot\delta`, so that :math:`T \to F` (the Abaqus ``*CLOAD`` on
+   the pre-tension node). ``damping_ratio`` sets :math:`\alpha` from the
+   stiffness of the cut (:math:`EA/L`, spring or connector stiffness, one
+   layer of solids). Damp the structure too during this phase
+   (:class:`~crashproof.explicit.damping.RayleighDamping` or
+   :class:`~crashproof.explicit.damping.DynamicRelaxation` with ``tstop =
+   t_lock``), so that the preload ends in a static state;
+2. lock, :math:`t \ge t_{lock}`: :math:`\dot\delta = 0` (``*BOUNDARY,
+   FIXED`` on the pre-tension node); the bolt is an ordinary deformable part
+   and its force changes with the loading of the joint.
+
+``mode='adjust'`` prescribes :math:`\delta(t)` instead (``*BOUNDARY`` on the
+pre-tension node) and ``mode='locked'`` starts locked at ``delta0`` (the
+hand-over of a state preloaded elsewhere, :doc:`explicit_initial_state`).
+The work of the adjustment :math:`\int T\,d\delta` enters ``ALLWK``, so
+``ALLKE + ALLIE = ALLWK`` holds through the preload. The run folder gets the
+force across the section, the applied force, the adjustment and its work
+(``<name>_force``, ``_target``, ``_delta``, ``_work``). Sections are attached
+with :func:`~crashproof.explicit.pretension.add_pretension` before the solver
+is built; they go in front of the damping objects in ``model.walls``.
+
+As in Abaqus the normal stays that of the initial geometry; the error of a
+bolt that rotates by :math:`\theta` is a misfit :math:`\delta \sin\theta`
+across the cut (micrometres). Section nodes may not be slaves of rigid
+bodies, RBE2 or ties, nor have prescribed motions; contacts keep the master
+nodes.
+
+Products and keywords (from the manuals read on hpc12 and the public
+OpenRadioss Reference Guide): ``*PRE-TENSION SECTION`` is an Abaqus/Standard
+keyword; Abaqus/Explicit 2023 stops on it ("THE PRE-TENSIONSECTION KEYWORD IS
+NOT AVAILABLE IN Abaqus/Explicit"), so the Abaqus route to a preloaded crash
+run is a Standard preload and an import (``*IMPORT``) or the crashproof
+hand-over, and :func:`~crashproof.explicit.from_abaqus.model_from_abaqus`
+reports the keyword as an error that names both routes. OpenRadioss has
+``/PRELOAD`` (a ``/SECT`` cutting solid elements; force or stress from
+``Tstart``, with the element stiffness reduced at ``Tstart`` and restored by
+``Tstop``) and ``/PRELOAD/AXIAL`` (sets of beams ``/PROP/TYPE3``, ``TYPE18``,
+trusses ``TYPE2`` and springs ``TYPE4``, ``TYPE13``, ``TYPE23``; force
+``Preload f(t)`` ramped along ``f``, stiffness reduced during the preload and
+reset at its end, ``Damp`` 0 to 1). Their mapping is in
+:doc:`explicit_radioss_decks`.
+
 Rigid walls
 -----------
 

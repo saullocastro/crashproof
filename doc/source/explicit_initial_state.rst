@@ -39,6 +39,44 @@ analysis; a pre-stressed plate continued this way agrees with OpenRadioss
 (:doc:`explicit_verification`).
 
 
+Hand-over of a preloaded state from an implicit run
+---------------------------------------------------
+
+A bolted joint is tightened slowly and then crashed fast: the preload is a
+static problem, the crash a dynamic one. :mod:`crashproof.explicit.handover`
+starts the explicit run from the state of an implicit (static) run without a
+transient. The state travels in a *crashproof state file* (HDF5, or ``.npz``
+with the same dataset paths for writers without h5py such as ``abaqus
+python``): node identifiers and displacements (velocities optional), solid
+stresses in global axes, shell stresses at the section points (global axes,
+or the Abaqus default shell axes), beam resultants in the beam axes, plastic
+strains, and the adjustment and force of each pretension section. The format
+table is in the module documentation; it is the format an implicit code such
+as ``structfea`` writes for crashproof.
+
+:func:`~crashproof.explicit.handover.apply_state` makes the deformed
+configuration of the state the reference of the explicit model (as Abaqus
+``*IMPORT, UPDATE=YES``; ``model.u_offset`` keeps the displacement for
+output) and sets the element state when the solver is set up; the initial
+accelerations then include the internal forces of the state, so a static
+state starts at rest. Pretension sections restart locked
+(``mode='locked'``, ``delta0`` from the file). Contact forces are not part of
+the state (Abaqus does not import them either): a contact that carries load
+in the state rebuilds its force from the penetration of the imported
+geometry with its own penalty stiffness, the source of the small start
+transient of the bolted joint (:doc:`explicit_verification`).
+:func:`~crashproof.explicit.handover.state_from_solver` writes the state of a
+crashproof run in the same format; a beam or solid bolt preloaded in
+crashproof, written and started again, stays at rest (kinetic energy below
+:math:`10^{-9}` of the internal energy, force drift below
+:math:`2\cdot 10^{-5}`).
+
+The Abaqus/Standard route: ``verif/crash/pretension/extract_abq.py``
+(``abaqus python``) writes the ``.npz`` state of the last increment of the
+preload step (``U``, shell ``S`` at the section points, beam ``SF``/``SM``,
+pretension node ``U1`` and ``TF1``);
+:func:`~crashproof.explicit.handover.state_from_abaqus_npz` reads it.
+
 Geometric imperfections
 -----------------------
 

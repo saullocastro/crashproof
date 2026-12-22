@@ -243,7 +243,7 @@ def state_from_abaqus_npz(path, model=None):
 
 
 # ------------------------------------------------------------------------------------------------
-def apply_state(model, state, velocities=True):
+def apply_state(model, state, velocities=True, missing='error'):
     r"""Start a model from a preloaded state (call before the solver is built)
 
     Parameters
@@ -253,6 +253,9 @@ def apply_state(model, state, velocities=True):
     state : PreloadState
     velocities : bool
         Set the velocities of the state (default; zero for a static state).
+    missing : {'error', 'skip'}
+        State nodes that are not in the model (e.g. the pre-tension node of Abaqus, which has no
+        element): ``KeyError`` (default) or left out (listed in ``hook.report['skipped_nodes']``).
 
     Returns
     -------
@@ -276,11 +279,11 @@ def apply_state(model, state, velocities=True):
     ids = model_node_ids(model)
     pos = {int(i): k for k, i in enumerate(ids)}
     sid = np.asarray(state.nodes['id'], np.int64)
-    try:
-        idx = np.array([pos[int(i)] for i in sid], np.int64)
-    except KeyError as e:
-        raise KeyError('state node %s not in the model' % e)
-    u = np.asarray(state.nodes['u'], float).reshape(-1, 3)
+    have = np.array([int(i) in pos for i in sid], bool)
+    if not have.all() and missing != 'skip':
+        raise KeyError('state nodes %s not in the model' % sid[~have][:10].tolist())
+    idx = np.array([pos[int(i)] for i in sid[have]], np.int64)
+    u = np.asarray(state.nodes['u'], float).reshape(-1, 3)[have]
     X0 = np.array(model.X0, float)
     X0[idx] += u
     model.X0 = X0
@@ -291,9 +294,10 @@ def apply_state(model, state, velocities=True):
         for key, att in (('v', 'v0'), ('w', 'w0')):
             if key in state.nodes:
                 a = np.zeros_like(X0) if getattr(model, att) is None else np.array(getattr(model, att), float)
-                a[idx] = np.asarray(state.nodes[key], float).reshape(-1, 3)
+                a[idx] = np.asarray(state.nodes[key], float).reshape(-1, 3)[have]
                 setattr(model, att, a)
     hook = StateHook(state)
+    hook.skipped_nodes = sid[~have].tolist()
     model.walls.insert(0, hook)
     return hook
 
@@ -339,6 +343,8 @@ class StateHook:
                 sel = np.asarray(sel)
                 getattr(self, '_' + kind)(s, b, rows, {k: np.asarray(v)[sel] for k, v in d.items()})
             rep[kind] = len(ids)
+        if getattr(self, 'skipped_nodes', None):
+            rep['skipped_nodes'] = self.skipped_nodes
         self.report = rep
 
     # -- solids ------------------------------------------------------------------------------

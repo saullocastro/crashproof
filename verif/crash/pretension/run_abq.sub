@@ -1,0 +1,15 @@
+#!/bin/bash
+#PBS -N cp_pt_lap
+#PBS -q guest
+#PBS -l nodes=1:ppn=1,mem=4gb,walltime=02:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load abaqus/2023hf7 > /dev/null 2>&1
+D=$HOME/work/runs_cp_pretension/abq_lap
+mkdir -p $D; cp lap_std.inp lap_imp.inp extract_abq.py $D/; cd $D
+abaqus job=lap_std input=lap_std.inp cpus=1 double=both interactive ask_delete=OFF > lap_std.stdout 2>&1
+echo "std exit $?"; tail -3 lap_std.sta
+abaqus python extract_abq.py lap_std.odb > extract_std.log 2>&1; echo "extract std $?"
+abaqus job=lap_imp oldjob=lap_std input=lap_imp.inp cpus=1 double=both interactive ask_delete=OFF > lap_imp.stdout 2>&1
+echo "imp exit $?"; tail -3 lap_imp.sta
+abaqus python extract_abq.py lap_imp.odb > extract_imp.log 2>&1; echo "extract imp $?"

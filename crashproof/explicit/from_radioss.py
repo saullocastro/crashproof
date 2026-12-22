@@ -1398,6 +1398,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     TYPE25, ``grnd_IDs`` as secondary nodes with the gap of their shells) through
     :meth:`~crashproof.explicit.contact_extra.Type24.from_card`.
 
+    **Bolt preload.** ``/PRELOAD/AXIAL`` and ``/PRELOAD`` become
+    :class:`~crashproof.explicit.pretension.PretensionSection` objects in ``model.walls``
+    (``model.radioss.preloads``), see :func:`_preloads_from_deck`.
+
     **Tied interface.** ``/INTER/TYPE2`` (:func:`read_type2_card`; secondary nodes
     ``grnd_IDs``, main surface ``surf_IDm``) becomes a kinematic
     :class:`~crashproof.explicit.tied.TiedType2` in ``model.rigid`` (``model.radioss.ties``),

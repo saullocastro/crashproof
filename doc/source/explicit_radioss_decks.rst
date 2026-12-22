@@ -146,6 +146,26 @@ The energies follow the OpenRadioss bookkeeping in the time-history writer
 (:doc:`explicit_overview`).
 
 
+Bolt preload
+------------
+
+``/PRELOAD/AXIAL`` (``Set_ID`` a ``/GRBEAM`` or ``/GRSPRI`` group) becomes one
+:class:`~crashproof.explicit.pretension.PretensionSection` per element at its
+second node, force ``Preload f(t)``, locked at the last abscissa of ``f``;
+``Damp`` is used as the damping ratio of the adjustment (1 when blank: the
+Reference Guide does not define its meaning). ``/PRELOAD`` on a ``/SECT``
+with a node group and a brick group becomes a surface cut with that brick
+group as the underlying side and the local ``z`` of ``N1 N2 N3`` as normal
+(``Itype`` 2: the stress times the area of the section faces), with the
+force ramped smoothly from ``Tstart`` to ``(Tstart + Tstop)/2`` (or along
+``Fct_ID``) and locked at ``Tstop``. OpenRadioss reaches the preload
+differently, by lowering the element stiffness during the preload and
+restoring it at ``Tstop`` (Reference Guide); the history during the ramp
+differs, the locked state is the same static preload. Not read: sensors,
+``/SET`` groups, trusses (no truss block), moving-frame sections
+(:doc:`explicit_constraints_contact`).
+
+
 .. _explicit-not-supported:
 
 What is not reproduced, and why

@@ -528,6 +528,35 @@ Constraints, walls, loads and contact
         energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
         the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
         in the plastic hat walls)
+    * - bolt pretension (:class:`~crashproof.explicit.pretension.PretensionSection`)
+      - beam, solid (surface cut) and fastener sections: preload, lock, adjust mode,
+        locked section carrying added load, energy balance ``ALLIE = ALLWK``
+        (``tests/test_pretension.py``)
+      - preload 1e-6 to 2e-3 (solid: stress 100.2 / 100 MPa); adjustment ``FL/EA`` 5e-4;
+        energy balance 1e-3
+    * -
+      - OpenRadioss ``/PRELOAD/AXIAL`` (beam) and ``/PRELOAD`` (Hex8 bolt cut by a
+        ``/SECT``), P = 10 kN, decks of ``verif/crash/pretension/or_decks.py`` read by
+        :func:`~crashproof.explicit.from_radioss.model_from_radioss`, against OpenRadioss
+      - preload after the ramp: beam 10000 / 9998 N (OpenRadioss mean, oscillating
+        9925-10053, undamped); solid 9999 / 9705-9772 N (OpenRadioss force taken as the
+        time derivative of the section output, see the notes); here the bolt is at rest
+        (kinetic energy 1e-8 of the strain energy)
+    * - hand-over of a preloaded state (:mod:`~crashproof.explicit.handover`)
+      - beam and solid bolts: preload run, state file (``.h5``, ``.npz``), new model
+        started from it (``tests/test_pretension.py``)
+      - at rest: kinetic energy < 1e-9 of the strain energy, preload drift 1e-9 (beam),
+        2e-5 (solid)
+    * -
+      - bolted lap joint (S4R plates, B31 bolt coupled to washers, three friction pairs
+        mu = 0.2), P = 10 kN then 1 mm pull, against Abaqus/Standard (``*PRE-TENSION
+        SECTION``) and Abaqus/Explicit ``*IMPORT`` of that state (``verif/crash/pretension``,
+        ``results/summary.txt``)
+      - preload 10000 N in all cases; adjustment 0.0113 / 0.0070 mm (penalty contact
+        compliance). Slip load 2020 / 3937 N (open: about mu P, one interface, where Abaqus has
+        about 2 mu P). Hand-over of the Standard state, locked: the bolt drops to 6180 N
+        (Abaqus/Explicit ``*IMPORT``: 3900 N), the contact pressure is not in the state; with
+        a 1 ms force-controlled settle 9962 N, at rest at the start of the pull (KE 3e-8 mJ)
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in
