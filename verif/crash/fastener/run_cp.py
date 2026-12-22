@@ -2,6 +2,8 @@
 
     pyfex run_cp.py <run dir> <case> [<case> ...]
 
+The rotations of the reference node are held (see the note in the code).
+
 Columns: time, U and RF of the reference node (all dofs), the force and damage of each connector
 (local f1 f2 f3, d), ALLWK ALLIE ALLKE ALLDMD ALLPD, dt.
 """
@@ -10,6 +12,7 @@ import numpy as np, torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 from crashproof.explicit.from_abaqus import model_from_abaqus
 from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.model import Prescribed
 
 warnings.simplefilter('ignore')
 torch.set_num_threads(int(os.environ.get('OMP_NUM_THREADS', '1')))
@@ -18,6 +21,12 @@ for case in sys.argv[2:]:
     m = model_from_abaqus(os.path.join(D, case, case + '.inp'))
     fa = list(m.abaqus.fasteners.values())[0]
     rn = int(m.abaqus.node_sets['REF'][0])
+    # The decks hold the rotations of REF (*BOUNDARY, TYPE=VELOCITY, REF 4..6 = 0). from_abaqus
+    # drops rotational boundary conditions on a *COUPLING reference node without elements
+    # (reader bug reported in cp_spotweld_report.md, tests/test_reader_coupling_rot_bc.py), which
+    # leaves the grip free to roll; hold them here so both codes solve the same problem.
+    if not any(rn in p.nodes and 3 in p.dofs for p in m.prescribed):
+        m.prescribed.append(Prescribed(np.array([rn]), (3, 4, 5), 'fixed'))
     s = CrashSolver(m)
     nout = 400
     rows, t0, k = [], time.time(), 0
