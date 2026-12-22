@@ -192,7 +192,9 @@ def run_pair(case, n=None, device='cpu', **kw):
     fl = dict(FLOORS, sig=1e-6 * ha.MAT['E2'], rf=1e-6 * ha.MAT['E2'] * 0.2 * 0.5)
     d = mx.rel(fl)
     summ = dict(deleted='%d/%d' % (sum(int((~b.active).sum()) for b in B0), sum(int((~b.active).sum()) for b in B1)),
-                dmax=_dmax(B0), ALLDMD=(s0.E['ALLDMD'], s1.E['ALLDMD']), ties=ties[0])
+                dmax=_dmax(B0), ALLDMD=(s0.E['ALLDMD'], s1.E['ALLDMD']),
+                # CCF3DPlaneStress declares no dissipation kind: its edis counts in ALLPD
+                Edis=(s0.E['ALLDMD'] + s0.E['ALLPD'], s1.E['ALLDMD'] + s1.E['ALLPD']), ties=ties[0])
     return d, k, tm, summ
 
 

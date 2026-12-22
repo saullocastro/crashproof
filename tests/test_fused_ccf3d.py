@@ -53,14 +53,14 @@ def test_fibre_modes_to_deletion(name):
     sm = _single(name)
     assert sm['dmax'][0] > 0.99          # d1 to the fibre failure, point and element deleted
     assert sm['deleted'] == '1/1'
-    assert sm['ALLDMD'][0] > 0.
+    assert sm['Edis'][0] > 0.          # dissipated energy (ALLPD, see check_ccf3d.run_pair)
 
 
 @pytest.mark.parametrize('name', ['mt', 'mc', 'sh'])
 def test_matrix_modes(name):
     sm = _single(name)
     assert max(sm['dmax'][1], sm['dmax'][2]) > 0.9
-    assert sm['ALLDMD'][0] > 0.
+    assert sm['Edis'][0] > 0.          # dissipated energy (ALLPD, see check_ccf3d.run_pair)
 
 
 @pytest.mark.parametrize('name', ['ft_eta', 'mc_eta', 'ft_dmax', 'sh_l', 'ft_qeph', 'mc_qeph'])
