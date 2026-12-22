@@ -486,10 +486,19 @@ the stored energy at any strain (``'rate'``, the branch dissipation rate
 `g_i\|\boldsymbol\tau^D_0 - \hat{\boldsymbol\zeta}_i\|^2/(2\mu_0\tau_i)`,
 is the same in small strain and overestimates it at large strain).
 
+*Mullins effect.* :class:`~crashproof.explicit.hyperelastic.Mullins` is the
+pseudo-elastic softening of Ogden and Roxburgh (1999) in the form of the
+Abaqus ``*MULLINS EFFECT`` (``r, m, beta``): `U = \eta\tilde U + \phi(\eta)
++ U^{vol}`, `\eta = 1 - \operatorname{erf}((U_m - \tilde U)/(m + \beta
+U_m))/r` with the largest deviatoric energy `U_m` of the history, the damage
+function `\phi` in closed form; the energy `\phi` is reported in
+``ALLDMD``, as Abaqus does (checked to 3e-4).
+
 *Readers.* ``*HYPERELASTIC`` with ``NEO HOOKE``, ``MOONEY-RIVLIN``,
 ``POLYNOMIAL`` (``N`` 1, 2), ``REDUCED POLYNOMIAL``, ``YEOH``, ``OGDEN`` and
 ``ARRUDA-BOYCE`` and the coefficients on the data lines (``TEST DATA INPUT``
 and the test-data keywords are errors: no fitting), ``MODULI``;
+``*MULLINS EFFECT`` (``DEFINITION=CONSTANTS``) on ``*HYPERELASTIC``;
 ``*VISCOELASTIC, TIME=PRONY`` with direct coefficients on ``*HYPERELASTIC``
 or isotropic ``*ELASTIC``. OpenRadioss: ``/MAT/LAW42`` (``OGDEN``, card layout
 of the public Reference Guide; Radioss writes `\mu_p/\alpha_p` where Abaqus
@@ -565,6 +574,9 @@ References
   https://doi.org/10.1016/0022-5096(93)90013-6
 - Yeoh, O. H. (1993). Some forms of the strain energy function for rubber.
   Rubber Chemistry and Technology, 66(5), 754-771.
+- Ogden, R. W. and Roxburgh, D. G. (1999). A pseudo-elastic model for the
+  Mullins effect in filled rubber. Proceedings of the Royal Society of London
+  A, 455, 2861-2877. https://doi.org/10.1098/rspa.1999.0431
 - Simo, J. C. (1987). On a fully three-dimensional finite-strain
   viscoelastic damage model: formulation and computational aspects. Computer
   Methods in Applied Mechanics and Engineering, 60(2), 153-173.

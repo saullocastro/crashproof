@@ -33,6 +33,11 @@ Prony viscoelasticity (every node prescribed on u = a(t) H X unless stated):
   with the finite stretch and shear H of ``vh_relax_og``, f = sin^3, period 1 ms, 3 cycles
   (rotating principal axes: checks the finite-strain transport of the Prony history).
 
+Mullins effect (``*MULLINS EFFECT``, multi-point smooth step 0 -> 0.6 -> 0.2 -> 1 -> 0 over
+4 ms): ``mr_mullins`` (Mooney-Rivlin, r, m, beta = 2, 0.1, 0.1; uniaxial, free lateral faces,
+stretch up to 2) and ``og3_mullins`` (Ogden N = 3, 1.5, 0.05, 0.2; every node on f(t) H X with
+the H of ``vh_relax_og``).
+
 Structure: ``pad_<mat>``: quarter of a rubber pad 40 x 40 x 10 mm (2 mm C3D8R, ENHANCED,
 bottom bonded, symmetry planes x = 0, y = 0), struck by a rigid flat plate (R3D4, ``*RIGID
 BODY``, quarter mass 0.125 kg) at 3 m/s; general contact ALL EXTERIOR, frictionless. ``mat``:
@@ -116,7 +121,7 @@ def chunks(vals, n=8):
             for i in range(0, len(vals), n)]
 
 
-def material(name, form=None, data=None, prony=None, moduli=None, elastic=None):
+def material(name, form=None, data=None, prony=None, moduli=None, elastic=None, mullins=None):
     s = ['*Material, name=%s' % name, '*Density', '%g,' % RHO]
     if elastic is not None:
         s += ['*Elastic' + (', moduli=%s' % moduli if moduli else ''), '%g, %g' % elastic]
@@ -125,12 +130,14 @@ def material(name, form=None, data=None, prony=None, moduli=None, elastic=None):
         s += chunks(data)
     if prony:
         s += ['*Viscoelastic, time=PRONY'] + ['%g, %g, %g' % p for p in prony]
+    if mullins:
+        s += ['*Mullins Effect', '%g, %g, %g' % mullins]
     return s
 
 
 def energy_out(T, n=200, extra=()):
     return (['*Output, history, time interval=%.6g' % (T / n)] + list(extra)
-            + ['*Energy Output', 'ALLIE, ALLKE, ALLWK, ALLSE, ALLCD, ALLAE, ALLVD, ETOTAL'])
+            + ['*Energy Output', 'ALLIE, ALLKE, ALLWK, ALLSE, ALLCD, ALLAE, ALLVD, ALLDMD, ETOTAL'])
 
 
 def single(case, mat, bcs, T, amp):
@@ -150,6 +157,9 @@ def single(case, mat, bcs, T, amp):
 
 
 SMOOTH = ['*Amplitude, name=AMP, definition=SMOOTH STEP', '0., 0., %g, 1.' % T_SE]
+#: load, unload, reload beyond the first maximum, unload (Mullins cases)
+SMOOTH_MUL = ['*Amplitude, name=AMP, definition=SMOOTH STEP',
+              '0., 0., 1e-3, 0.6, 2e-3, 0.2, 3e-3, 1.', '4e-3, 0.']
 
 
 def mode_bcs(mode):
@@ -272,6 +282,13 @@ def all_cases():
         for m in MODES:
             out['%s_%s' % (f, m)] = single('%s_%s' % (f, m), mat, mode_bcs(m), T_SE, SMOOTH)
     out.update(visco_cases())
+    mul = SMOOTH_MUL
+    b = [(n, d, 0.) for n, d, v in mode_bcs('ut') if v == 0.] + \
+        [(n, d, 1.0) for n, d, v in mode_bcs('ut') if v != 0.]
+    out['mr_mullins'] = single('mr_mullins', material('RUB', *FORMS['mr'], mullins=(2., 0.1, 0.1)),
+                               b, 4e-3, mul)
+    out['og3_mullins'] = single('og3_mullins', material('RUB', *FORMS['og3'], mullins=(1.5, 0.05, 0.2)),
+                                full_bcs(H_OG), 4e-3, mul)
     out['pad_yeoh'] = pad('pad_yeoh', material('RUB', *FORMS['yeoh']))
     out['pad_mrv'] = pad('pad_mrv', material('RUB', 'mooney-rivlin', [0.4, 0.1, 0.004],
                                              prony=[(0.3, 0.0, 1e-3)]))

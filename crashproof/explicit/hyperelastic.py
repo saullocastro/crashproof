@@ -13,6 +13,8 @@ linear elasticity:
   :func:`neo_hooke`, :func:`mooney_rivlin`, :func:`reduced_polynomial` and :func:`yeoh`;
 * :class:`OgdenHyperelastic`: Ogden, `N \le 3` (any `N` works);
 * :class:`ArrudaBoyceHyperelastic`: Arruda-Boyce (eight-chain), Abaqus five-term series;
+* :class:`Mullins`: Ogden-Roxburgh softening of filled rubber on unloading (Abaqus
+  ``*MULLINS EFFECT``) on a hyperelastic material;
 * :class:`Viscoelastic`: Prony series in shear and bulk on a hyperelastic material (finite
   strain, Abaqus Theory Guide) or on :class:`~crashproof.explicit.hex8r.ElasticSolid` (linear).
 
@@ -41,7 +43,7 @@ import math
 import torch
 
 __all__ = ['PolynomialHyperelastic', 'OgdenHyperelastic', 'ArrudaBoyceHyperelastic',
-           'Viscoelastic', 'neo_hooke', 'mooney_rivlin', 'reduced_polynomial', 'yeoh',
+           'Viscoelastic', 'Mullins', 'neo_hooke', 'mooney_rivlin', 'reduced_polynomial', 'yeoh',
            'ARRUDA_BOYCE_C']
 
 #: Coefficients of the five-term series of the Arruda-Boyce strain energy (Abaqus Theory Guide)
@@ -781,6 +783,121 @@ class Viscoelastic(object):
         dener = 0.5 * (sv[:, -1] + rate) * dt
         sv1[:, -1] = rate
         return sig, sv1, dener
+
+
+class Mullins(object):
+    r"""Mullins effect (Ogden-Roxburgh pseudo-elastic softening, Abaqus ``*MULLINS EFFECT``) on
+    a hyperelastic material
+
+    Parameters
+    ----------
+    base : material
+        :class:`PolynomialHyperelastic`, :class:`OgdenHyperelastic` or
+        :class:`ArrudaBoyceHyperelastic`.
+    r, m, beta : float
+        Parameters of the damage variable (Abaqus data line ``r, m, beta``): `r > 1`, `m \ge 0`,
+        `\beta \ge 0`, `m + \beta > 0`.
+
+    Attributes
+    ----------
+    rho, G, K, nu, E, wave_modulus, uses_F
+        Those of ``base`` (initial moduli).
+    nsv : int
+        4: the effective moduli of ``base``, the largest deviatoric energy `U_m` reached and the
+        damage energy `\phi(\eta)`.
+    dissipation : str
+        ``'damage'``: the energy `\phi(\eta)` is reported in ``ALLDMD``.
+
+    Notes
+    -----
+    Ogden and Roxburgh (1999); Abaqus Analysis User's Guide, Mullins effect. With the deviatoric
+    strain energy `\tilde U` of ``base`` and its largest value over the history `U_m`,
+
+    .. math::
+        U = \eta\,\tilde U(\bar{\boldsymbol b}) + \phi(\eta) + U^{vol}(J), \qquad
+        \eta = 1 - \frac1r\operatorname{erf}\left(\frac{U_m - \tilde U}{m + \beta U_m}\right),
+
+    so `\boldsymbol\tau = \eta\boldsymbol\tau^{iso} + \boldsymbol\tau^{vol}`: `\eta = 1` on the
+    primary loading path, softer unloading and reloading below `U_m`. The damage function
+    with `\phi'(\eta) = -\tilde U`, `\phi(1) = 0` is, with `y = (U_m - \tilde U)/(m + \beta U_m)`,
+
+    .. math::
+        \phi(\eta) = (1 - \eta)\,U_m - \frac{m + \beta U_m}{r\sqrt\pi}\left(1 - e^{-y^2}\right),
+
+    (from `\int_0^X\operatorname{erf}^{-1}(x)\,dx = (1 - e^{-\operatorname{erf}^{-1}(X)^2})/
+    \sqrt\pi`). The increments of `\phi` (per current volume) are returned as the dissipated
+    energy, so ALLIE - ALLDMD `= \eta\tilde U + U^{vol}`; whether Abaqus books `\phi` in ALLDMD
+    or in ALLSE is shown in the verification.
+
+    References
+    ----------
+    - R. W. Ogden and D. G. Roxburgh, A pseudo-elastic model for the Mullins effect in filled
+      rubber, Proc. R. Soc. Lond. A 455 (1999) 2861-2877. https://doi.org/10.1098/rspa.1999.0431
+    - Dassault Systemes, Abaqus Analysis User's Guide 2023, Mullins effect.
+    """
+
+    dissipation = 'damage'
+    nsv = 4
+
+    def __init__(self, base, r, m, beta):
+        if not getattr(base, 'uses_F', False) or isinstance(base, (Viscoelastic, Mullins)):
+            raise ValueError('Mullins needs a hyperelastic base material')
+        self.r, self.m, self.beta = float(r), float(m), float(beta)
+        if self.r <= 1. or self.m < 0. or self.beta < 0. or self.m + self.beta <= 0.:
+            raise ValueError('Mullins: r > 1, m >= 0, beta >= 0, m + beta > 0')
+        self.base = base
+        self.uses_F = True
+        for a in ('rho', 'G', 'K', 'nu', 'E', 'wave_modulus'):
+            setattr(self, a, getattr(base, a))
+
+    def sv0(self, n=None):
+        r"""Initial state variables: initial moduli, `U_m = 0`, `\phi = 0`"""
+        s = _sv0(n, 4)
+        s[..., 0], s[..., 1] = self.K, self.G
+        return s
+
+    def delete_flag(self, sv):
+        r"""Failed points (n,) bool: never"""
+        return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
+
+    def wave_modulus_points(self, sv):
+        r"""Time-step modulus at the points, as the hyperelastic base"""
+        return torch.clamp(sv[:, 0] + 4. * sv[:, 1] / 3., min=self.wave_modulus)
+
+    def eta(self, Ut, Um):
+        r"""Damage variable `\eta` of the deviatoric energy ``Ut`` and its maximum ``Um``"""
+        return 1. - torch.erf((Um - Ut) / (self.m + self.beta * Um)) / self.r
+
+    def update(self, deps, sig_old, sv, dt, F=None):
+        r"""Stress update from ``F``, see the material interface
+
+        Returns
+        -------
+        sig : (n, 6) tensor
+            Cauchy stress.
+        sv : (n, 4) tensor
+            State variables.
+        dener : (n,) tensor
+            Increment of the damage energy `\phi` per current volume.
+        """
+        if F is None:
+            raise ValueError('Mullins needs the deformation gradient: use it in Hex8R, Tet4, '
+                             'Tet10M or Penta6')
+        bm = self.base
+        J = torch.linalg.det(F)
+        b = F @ F.transpose(-1, -2)
+        Ut = bm._w_iso(b, J)
+        Um = torch.maximum(sv[:, 2], Ut)
+        den = self.m + self.beta * Um
+        y = (Um - Ut) / den
+        eta = 1. - torch.erf(y) / self.r
+        tau = eta[:, None, None] * bm._tau_iso(b, J) + bm._vol(J)[:, None, None] * _eye(F)
+        sig = _stress_voigt(tau / J[:, None, None])
+        phi = (1. - eta) * Um - den / (self.r * math.sqrt(math.pi)) * (-torch.expm1(-y * y))
+        sv1 = sv.clone()
+        sv1[:, :2] = _Hyperelastic._track(deps, sig_old, sig, sv)[:, :2]
+        sv1[:, 2], sv1[:, 3] = Um, phi
+        return sig, sv1, (phi - sv[:, 3]) / J
 
 
 def _scaled_elastic(m, fs, fk):

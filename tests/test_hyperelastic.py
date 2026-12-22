@@ -19,7 +19,7 @@ import pytest
 import torch
 
 from crashproof.explicit.hyperelastic import (
-    PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyceHyperelastic, Viscoelastic, neo_hooke,
+    PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyceHyperelastic, Viscoelastic, Mullins, neo_hooke,
     mooney_rivlin, yeoh, reduced_polynomial)
 from crashproof.explicit.hex8r import Hex8R, ElasticSolid
 from crashproof.explicit.tetpenta import Tet4, Penta6, Tet10M, box_mesh
@@ -449,3 +449,51 @@ def test_radioss_cards():
     assert math.isclose(m.G, 3.) and math.isclose(m.K, 100.) and np.allclose(m.g, [2. / 3.]) and m.tau == [1e-3]
     with pytest.raises(NotImplementedError):
         _hyper_material('LAW69', 3, ['x', f20('1e-9')], Issues())
+
+
+def test_mullins():
+    base = mooney_rivlin(0.4, 0.1, 0.04, RHO)
+    m = Mullins(base, 2., 0.1, 0.1)
+    I3 = torch.eye(3, dtype=DT)
+    H = torch.tensor([[0.5, 0.2, 0.], [0., -0.15, 0.], [0., 0., -0.1]], dtype=DT)
+    # quasi-static path 0 -> 1 -> 0.4 -> 1 -> 1.3 -> 0 of a(t) F = I + a H, energy balance
+    a = np.concatenate([np.linspace(0, 1, 400), np.linspace(1, 0.4, 300)[1:], np.linspace(0.4, 1, 300)[1:],
+                        np.linspace(1, 1.3, 200)[1:], np.linspace(1.3, 0., 500)[1:]])
+    sv, sig = m.sv0(1), torch.zeros(1, 6, dtype=DT)
+    work, D, sig_up, sig_down = 0., 0., None, None
+    for n in range(1, len(a)):
+        F0, F1 = I3 + a[n - 1] * H, I3 + a[n] * H
+        Fm = 0.5 * (F0 + F1)
+        L = (F1 - F0) @ torch.linalg.inv(Fm)
+        de = 0.5 * (L + L.T)
+        deps = torch.stack((de[0, 0], de[1, 1], de[2, 2], 2 * de[0, 1], 2 * de[1, 2], 2 * de[0, 2]))[None]
+        Jm = float(torch.linalg.det(Fm))
+        s1, sv, d = m.update(deps, sig, sv, 1e-6, F=F1[None])
+        work += Jm * 0.5 * float(((s1 + sig) * deps).sum())
+        D += Jm * float(d[0]) * float(torch.linalg.det(F1)) / Jm
+        sig = s1
+        if n == 279:                      # a = 0.7 on the primary loading
+            sig_up = s1.clone()
+        if n == 699 + 149:                # a = 0.7 on reloading after unloading to 0.4: softer
+            sig_down = s1.clone()
+    assert abs(a[279] - 0.7) < 2e-3 and abs(a[699 + 149] - 0.7) < 2e-3
+    assert float(sig_down[0, 0]) < 0.97 * float(sig_up[0, 0])
+    # stress-free at F = I with only the volumetric part; work = eta U + phi + U_vol (= phi at the end)
+    assert float(sig.abs().max()) < 1e-12
+    assert abs(work - float(sv[0, 3])) < 2e-4 * abs(work) and work > 0
+    # phi'(eta) = -U~ (finite differences along an unloading at fixed U_m)
+    Um = torch.tensor([1.0], dtype=DT)
+    U1, U2 = torch.tensor([0.5], dtype=DT), torch.tensor([0.5 + 1e-6], dtype=DT)
+    def phi(U):
+        den = m.m + m.beta * Um
+        y = (Um - U) / den
+        eta = 1. - torch.erf(y) / m.r
+        return eta, (1. - eta) * Um - den / (m.r * math.sqrt(math.pi)) * (-torch.expm1(-y * y))
+    e1, p1 = phi(U1)
+    e2, p2 = phi(U2)
+    assert abs(float((p2 - p1) / (e2 - e1)) + 0.5) < 1e-5
+
+
+def test_abaqus_reader_mullins(tmp_path):
+    m = _abaqus_material(tmp_path, '*Hyperelastic, mooney-rivlin\n0.4, 0.1, 0.04\n*Mullins Effect\n2., 0.1, 0.1')
+    assert type(m) is Mullins and m.r == 2. and type(m.base) is PolynomialHyperelastic

@@ -569,7 +569,8 @@ class _Materials:
         from crashproof.explicit.tabulated import TabulatedJ2Solid
         rho = self._density(kw)
         self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
-        if kw.option('HYPERELASTIC') is not None or kw.option('VISCOELASTIC') is not None:
+        if kw.option('HYPERELASTIC') is not None or kw.option('VISCOELASTIC') is not None \
+                or kw.option('MULLINS EFFECT') is not None:
             m = self._solid_hyper(kw, rho)
             m.abaqus_name = kw.pname('NAME')
             return m
@@ -654,7 +655,8 @@ class _Materials:
 
     def _solid_hyper(self, kw, rho):
         r"""Solid material of ``*HYPERELASTIC`` and/or ``*VISCOELASTIC, TIME=PRONY`` (on
-        ``*HYPERELASTIC`` or isotropic ``*ELASTIC``)"""
+        ``*HYPERELASTIC`` or isotropic ``*ELASTIC``), or ``*HYPERELASTIC`` with ``*MULLINS
+        EFFECT``"""
         from crashproof.explicit.hex8r import ElasticSolid
         from crashproof.explicit.hyperelastic import Viscoelastic
         h, ve = kw.option('HYPERELASTIC'), kw.option('VISCOELASTIC')
@@ -691,7 +693,23 @@ class _Materials:
             m = Viscoelastic(m, g, k, tau, moduli='long_term' if moduli == 'LONG TERM'
                              else 'instantaneous')
             self.rep.mapped(ve, 'Prony series, %d terms (%s moduli)' % (len(rows), moduli.lower()))
-        self._check_options(kw, {'DENSITY', 'ELASTIC', 'HYPERELASTIC', 'VISCOELASTIC'})
+        mu = kw.option('MULLINS EFFECT')
+        if mu is not None:
+            from crashproof.explicit.hyperelastic import Mullins
+            self.rep.params(mu, ('DEFINITION',), harmless=('DEPENDENCIES',))
+            if h is None or ve is not None:
+                raise _MatError('*MULLINS EFFECT only on *HYPERELASTIC without *VISCOELASTIC', mu)
+            if (mu.pname('DEFINITION') or 'CONSTANTS') != 'CONSTANTS':
+                raise _MatError('*MULLINS EFFECT, DEFINITION=%s (only CONSTANTS)'
+                                % mu.p('DEFINITION'), mu)
+            v = mu.floats()
+            if len(v) > 4:
+                self.rep.approx(mu, 'temperature-dependent data: first set used')
+            r, mm, beta = (v + [0.] * 3)[:3]
+            m = Mullins(m, r, mm, beta)
+            self.rep.mapped(mu, 'Ogden-Roxburgh (Mullins)')
+        self._check_options(kw, {'DENSITY', 'ELASTIC', 'HYPERELASTIC', 'VISCOELASTIC',
+                                 'MULLINS EFFECT'})
         return m
 
     def _cohesive(self, kw, controls, T0=1.):
