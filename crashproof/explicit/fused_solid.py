@@ -326,7 +326,9 @@ class FusedHex8R(Hex8R):
              0 if self.stress_update == 'corotational' else 1, 0 if self.gradient == 'fb' else 1,
              0 if self.bv_form == 'radioss' else 1, 0 if self.length == 'fb' else 1, 1 if self.icpre else 0,
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]
-        return [float(x) for x in p + _material_params(self.material, extra)]
+        p = p + _material_params(self.material, extra)
+        p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
+        return [float(x) for x in p]
 
     def _alpha(self, dt):
         h = getattr(self.material, 'h', None)

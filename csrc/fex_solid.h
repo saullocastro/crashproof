@@ -95,9 +95,10 @@ struct SolidMat {
 //   bvf      0 'radioss', 1 'abaqus';  len  0 'fb', 1 'radioss'
 //   h, hq, hs, dn, icpre   hourglass coefficients;  b_lin, b_quad  bulk viscosity
 //   cs       sqrt(wave_modulus / rho) (Hex8R._c)
+//   hgpl     0 hg_plastic 'elastic', 1 'tangent';  hgmin  hg_min
 struct HexParams {
-    int ne, nsv, hg, su, grad, bvf, len, icpre;
-    double h, hq, hs, dn, b_lin, b_quad, cs;
+    int ne, nsv, hg, su, grad, bvf, len, icpre, hgpl;
+    double h, hq, hs, dn, b_lin, b_quad, cs, hgmin;
     SolidMat m;
 };
 
@@ -594,6 +595,28 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
         for (int i = 0; i < 3; i++) fe[a][i] = St[3 * i] * b1[a][0] + St[3 * i + 1] * b1[a][1] + St[3 * i + 2] * b1[a][2];
     double dEh = 0.;
     if (P.hg != 3) {
+        // shear modulus of the hourglass stiffness increment (Hex8R._hg_modulus)
+        double Ghg = M.G;
+        if (P.hgpl == 1) {
+            double tr = (deps[0] + deps[1] + deps[2]) / 3.;
+            double dsm = ((snew[0] - sold[0]) + (snew[1] - sold[1]) + (snew[2] - sold[2])) / 3.;
+            double num = 0., den = 0., wk = 0.;
+            for (int i = 0; i < 6; i++) {
+                double de = i < 3 ? deps[i] - tr : 0.5 * deps[i];
+                double ds = i < 3 ? (snew[i] - sold[i]) - dsm : snew[i] - sold[i];
+                double w = i < 3 ? 1. : 2.;
+                num += ds * de * w;
+                den += de * de * w;
+                wk += 0.5 * (sold[i] + snew[i]) * deps[i];
+            }
+            bool plastic = (dener > 1e-8 * fabs(wk)) && (den > 0.) && act;
+            if (plastic) {
+                double Ge = 0.5 * num / den;
+                Ge = fmax(Ge, P.hgmin * M.G);
+                Ge = fmin(Ge, M.G);
+                Ghg = Ge;
+            }
+        }
         double gam[4][8], gx[4][3];
         for (int k = 0; k < 4; k++) {
             double G[8];
@@ -624,6 +647,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
         if (P.hg == 0 || P.hg == 1) {
             double cv = (P.h / 4.) * rho * pow(V1s, 2. / 3.);
             double ks = P.hg == 1 ? (P.hs / 4.) * M.wave * pow(V1s, 1. / 3.) : 0.;
+            if (P.hgpl == 1) ks = ks * (Ghg / M.G);
             double acc2 = 0.;
             for (int i = 0; i < 3; i++)
                 for (int k = 0; k < 4; k++) {
@@ -642,7 +666,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
                 for (int k = 0; k < 4; k++) {
                     r[i][k] = qd[i][k] / 8.;
                     hold[i][k] = hg[4 * i + k];
-                    double hn = hold[i][k] + M.G * r[i][k] * dt * actf;
+                    double hn = hold[i][k] + Ghg * r[i][k] * dt * actf;
                     hg[4 * i + k] = hn;
                     y[i][k] = hn + cd * r[i][k];
                     ym[i][k] = 0.5 * (hold[i][k] + hn) + cd * r[i][k];

@@ -73,6 +73,20 @@ def test_cantilever_plastic(name):
     _check(name, 300, tol=1e-10)
 
 
+@pytest.mark.parametrize('name', ['h1_jc_stiffness_corotational_tan', 'h1_jc_stiffness_jaumann_tan',
+                                  'h1_jc_physical_corotational_tan', 'h1_jc_physical_jaumann_tan',
+                                  'h1_tab3_physical_tan', 'h1_el_physical_tan'])
+def test_hex_plastic_hourglass(name):
+    # hg_plastic = 'tangent' and time_step = 'current': compiled = torch
+    _check(name, 250)
+
+
+@pytest.mark.parametrize('name', ['cant_jc_phys_tan', 'cant_jc_phys_tan_radioss'])
+def test_cantilever_plastic_hourglass(name):
+    _one_increment(name, 300)
+    _check(name, 300, tol=1e-10)
+
+
 @pytest.mark.parametrize('name', ['c1_I', 'c1_II', 'c1_mixed', 'c1_mixed_power', 'c1_mixed_h',
                                   'c1_mixed_initial_noframe', 'c1_mixed_ndel1', 'c1_compress'])
 def test_cohesive_single(name):
@@ -166,7 +180,8 @@ def test_cohesive_time_step_and_device_time_support():
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
-@pytest.mark.parametrize('name', ['h1_jc', 'h1_tab3', 'h1_jcero', 'ts1_jc', 'c1_mixed', 'dcb_el', 'plate'])
+@pytest.mark.parametrize('name', ['h1_jc', 'h1_tab3', 'h1_jcero', 'ts1_jc', 'c1_mixed', 'dcb_el', 'plate',
+                                  'h1_jc_physical_jaumann_tan', 'h1_jc_stiffness_corotational_tan'])
 def test_cuda(name):
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)

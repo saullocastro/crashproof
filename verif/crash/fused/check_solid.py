@@ -326,6 +326,17 @@ for m in ('el', 'jc', 'tab3', 'jcero'):
 CASES['cant_el_phys'] = case_cant('el', hourglass='physical')
 CASES['cant_jc_stiff_jaumann'] = case_cant('jc', hourglass='stiffness', stress_update='jaumann')
 CASES['cant_jc_radioss'] = case_cant('jc', gradient='centre', length='radioss', hourglass='physical', icpre=True)
+# plastic scaling of the hourglass stiffness (hg_plastic = 'tangent') and the current time step
+for hg in ('stiffness', 'physical'):
+    for su in ('corotational', 'jaumann'):
+        CASES['h1_jc_%s_%s_tan' % (hg, su)] = case_h1('jc', hourglass=hg, stress_update=su, hg_plastic='tangent',
+                                                       hg_min=0.05, time_step='current')
+CASES['h1_tab3_physical_tan'] = case_h1('tab3', hourglass='physical', hg_plastic='tangent', time_step='current')
+CASES['h1_el_physical_tan'] = case_h1('el', hourglass='physical', hg_plastic='tangent')
+CASES['cant_jc_phys_tan'] = case_cant('jc', hourglass='physical', hg_plastic='tangent', hg_min=0.05,
+                                      time_step='current')
+CASES['cant_jc_phys_tan_radioss'] = case_cant('jc', gradient='centre', length='radioss', hourglass='physical',
+                                              icpre=True, hg_plastic='tangent', time_step='current')
 for nm, ang in (('I', 0.), ('II', 90.), ('mixed', 45.), ('mixed70', 70.)):
     CASES['c1_%s' % nm] = case_c1(ang)
 CASES['c1_mixed_power'] = case_c1(45., lawkw=dict(mixed='power', alpha=1.5))

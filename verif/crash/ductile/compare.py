@@ -88,6 +88,19 @@ def run(case):
         for blk in m.blocks:
             blk.stress_update = su
         case = case + '_su_' + su
+    tags = []
+    for env, attr, conv in (('CP_HGPL', 'hg_plastic', str), ('CP_HGMIN', 'hg_min', float),
+                            ('CP_TS', 'time_step', str)):
+        val = os.environ.get(env)
+        if val:
+            for blk in m.blocks:
+                setattr(blk, attr, conv(val))
+            tags.append('%s=%s' % (attr, val))
+    if os.environ.get('CP_DTF'):
+        m.dt_factor = float(os.environ['CP_DTF'])
+        tags.append('dtf=' + os.environ['CP_DTF'])
+    if tags:                  # variant runs: '<case>+<tags>' (Abaqus reference of <case>)
+        case = case + '+' + ','.join(tags)
     s = CrashSolver(m)
     req = m.abaqus.output['node_history']
     hdt = m.abaqus.output.get('hist_dt') or m.T / 200.
@@ -152,6 +165,7 @@ def run(case):
 
 
 def _abq(case):
+    case = case.split('+')[0]
     fn = os.path.join(ABQ, case, case + '_hist.csv')
     head = open(fn).readline().strip().split(',')
     data = np.loadtxt(fn, delimiter=',', skiprows=1, ndmin=2)
@@ -174,14 +188,15 @@ def compare(case):
     ta, tc = A[:, 0], C['time']
     res = dict(cp=json.load(open(os.path.join(OUT, case + '_cp.json'))))
     if case.startswith('taylor'):
-        fld = os.path.join(ABQ, case, case + '_field.csv')
+        base = case.split('+')[0]
+        fld = os.path.join(ABQ, base, base + '_field.csv')
         if os.path.exists(fld):
             F = {r.split(',')[0]: [float(x) for x in r.split(',')[1:]]
                  for r in open(fld).read().split()[1:]}
             for v in ('TEMP', 'PEEQ'):
                 res[v + '_mean'] = dict(abq=F[v][0], cp=res['cp'][v + '_mean'])
                 res[v + '_max'] = dict(abq=F[v][1], cp=res['cp'][v + '_max'])
-            P = np.loadtxt(os.path.join(ABQ, case, case + '_profile.csv'), delimiter=',',
+            P = np.loadtxt(os.path.join(ABQ, base, base + '_profile.csv'), delimiter=',',
                            skiprows=1, ndmin=2)
             P = P[np.argsort(P[:, 0])]
             pc = np.array(res['cp']['profile'])

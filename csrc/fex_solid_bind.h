@@ -18,14 +18,19 @@ namespace fexv {
 //   material from 15: 15 type 16 E 17 nu 18 rho 19 G 20 K 21 lam 22 wave 23 pres 24 rm
 //   25 maxit 26 tol 27 htype 28 a 29 b 30 n 31 eps_max 32 sig_max 33 c 34 eps_dot0 35 icc
 //   36 vp 37 nrate 38 logi 39.. rates (MAXRATE) then off (MAXRATE + 1)
+//   then (Hex8R only, entries NHEXPAR, NHEXPAR + 1) hgpl, hgmin
 constexpr int NHEXPAR = 39 + 2 * MAXRATE + 1;
 constexpr int NHEX_T = 20;
 constexpr int NCOHPAR = 13;
 constexpr int NCOH_T = 20;
 
 inline HexParams make_hex_params(const std::vector<double>& p) {
-    TORCH_CHECK((int)p.size() == NHEXPAR, "fex_solid: expected ", NHEXPAR, " Hex8R settings");
+    TORCH_CHECK((int)p.size() == NHEXPAR || (int)p.size() == NHEXPAR + 2, "fex_solid: expected ", NHEXPAR,
+                " (material) or ", NHEXPAR + 2, " Hex8R settings");
     HexParams P;
+    bool hx = (int)p.size() == NHEXPAR + 2;
+    P.hgpl = hx ? (int)p[NHEXPAR] : 0;
+    P.hgmin = hx ? p[NHEXPAR + 1] : 0.;
     P.ne = (int)p[0]; P.nsv = (int)p[1]; P.hg = (int)p[2]; P.su = (int)p[3]; P.grad = (int)p[4];
     P.bvf = (int)p[5]; P.len = (int)p[6]; P.icpre = (int)p[7];
     P.h = p[8]; P.hq = p[9]; P.hs = p[10]; P.dn = p[11]; P.b_lin = p[12]; P.b_quad = p[13]; P.cs = p[14];

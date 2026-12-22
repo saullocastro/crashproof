@@ -200,6 +200,19 @@ class Hex8R:
         Characteristic length of the time step and of the bulk viscosity: ``'fb'`` (default)
         `V / \sqrt{2\sum_I |\boldsymbol b_I|^2}`, or ``'radioss'``, `V / A_{max}` with the
         largest face area (OpenRadioss solids).
+    hg_plastic : {'tangent', 'elastic'}
+        Shear modulus of the increments of the elastic hourglass forces of ``'physical'`` and
+        ``'stiffness'``: ``'tangent'`` (default), the effective modulus `G^*` of the material
+        increment at the point when it is inelastic, `G` otherwise; ``'elastic'``, always the
+        elastic `G` (the form before 2026-12). See Notes.
+    hg_min : float
+        Lower bound of `G^*/G`, default 0.03 (chosen on the notched bar against Abaqus: 0.01
+        fails 7 % early, 0.1 16 % late; see Notes).
+    time_step : {'auto', 'current', 'initial'}
+        Element time step on the current geometry, density and volumetric strain rate
+        (``'current'``) or on the initial geometry (``'initial'``); ``'auto'`` (default) is
+        ``'current'`` for materials with state variables (inelastic) and ``'initial'`` for
+        the elastic ones (:meth:`time_step_mode`). See Notes.
 
     Attributes
     ----------
@@ -327,10 +340,47 @@ class Hex8R:
     The hourglass energy grows by `\Delta t \sum Q_{i\alpha} \dot q_{i\alpha}` with the elastic
     parts at the mean of their values at the start and the end of the increment.
 
+    **Hourglass stiffness in plasticity** (``hg_plastic = 'tangent'``). The elastic
+    stabilisation keeps the elastic `G` in the plastic zone, where the material itself has
+    almost no shear stiffness: notched solids are then 3-4 % too stiff after first yield and
+    fail far too late, crushed elements of a Taylor bar barely deform. As in the nonlinear
+    form of the assumed-strain stabilisation (Belytschko and Bindeman 1991, 1993; Puso 2000),
+    where the stabilisation follows the current material stiffness, the increment of the
+    elastic hourglass forces (``hgs``) takes the effective shear modulus of the point's
+    increment,
+
+    .. math::
+        G^* = \frac{\Delta\boldsymbol s : \Delta\boldsymbol e}
+        {2\,\Delta\boldsymbol e : \Delta\boldsymbol e}, \qquad
+        \Delta\boldsymbol{q}^{hg} \mathrel{+}= \min(G, \max(h_{min} G, G^*))\,
+        \dot{\boldsymbol r}\Delta t,
+
+    with `\Delta\boldsymbol s` the change of the stress deviator over the increment (after
+    the return mapping, with damage when the material softens) and `\Delta\boldsymbol e` the
+    deviatoric strain increment; the stiffness form scales its coefficient by `G^*/G`. An
+    increment is inelastic when the dissipated energy density exceeds `10^{-8}` of the stress
+    work density (round-off of elastic J2 increments stays elastic); elastic increments and
+    elastic materials keep `G` exactly, so elastic results do not change. The already
+    accumulated hourglass forces are kept (no return mapping of the hourglass stress). The
+    secant-in-the-increment form of `G^*` is the choice made here; the papers cited state the
+    principle (stabilisation with the current material stiffness), their exact nonlinear
+    formulas were not consulted. Verified on the notched bar and the Taylor bar against
+    Abaqus/Explicit C3D8R with ENHANCED hourglass control (``verif/crash/ductile``).
+    With the softer stabilisation, crushed elements become much thinner than their initial
+    size, so the time step must follow the geometry (``time_step = 'current'``): with the
+    initial step the 0.5 mm Taylor bar inverts elements.
+
     **Masses**: `m_I = \rho_0 V_0 / 8` per node (times the mass-scaling factor).
-    **Time step** (:meth:`stable_dt`): `\Delta t_e = (L / c)(\sqrt{1 + b_{lin}^2} - b_{lin})`
-    on the initial geometry (Abaqus/Explicit and OpenRadioss both reduce the step by the linear
-    bulk viscosity in this way; OpenRadioss uses ``length = 'radioss'``).
+    **Time step** (:meth:`stable_dt`): `\Delta t_e = (L / c)(\sqrt{1 + \xi^2} - \xi)`,
+    `\xi = b_{lin}` on the initial geometry (Abaqus/Explicit and OpenRadioss both reduce the
+    step by the linear bulk viscosity in this way; OpenRadioss uses ``length = 'radioss'``).
+    ``time_step = 'current'`` (``stable_dt_current``, every increment, as both codes do): `L`
+    of the current geometry, `c = \sqrt{(\lambda + 2G) V / (\rho_0 V_0)}` with the current
+    density, and `\xi = b_{lin} + b_{quad}^2 (L/c) \max(0, -\dot\varepsilon_v)` with
+    `\dot\varepsilon_v = \sum_I \boldsymbol v_I \cdot \boldsymbol b_I / V` (the damping
+    fraction of the bulk viscosity in the stability limit of the Abaqus Theory Manual, Bulk
+    viscosity). Without it a Taylor bar with 0.25 mm elements becomes unstable at the impact
+    face (the crushed elements keep the step of the undeformed ones).
     **Erosion**: an element is deleted when the material's ``delete_flag`` is set at its point,
     or when its volume is not positive; it then gives no force and its state is frozen.
 
@@ -349,6 +399,14 @@ class Hex8R:
     - Flanagan, D. P. and Belytschko, T., A uniform strain hexahedron and quadrilateral with
       orthogonal hourglass control, International Journal for Numerical Methods in Engineering,
       17(5), 679-706, 1981. https://doi.org/10.1002/nme.1620170504
+    - Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the 4-node
+      quadrilateral with 1-point quadrature for nonlinear problems, Computer Methods in Applied
+      Mechanics and Engineering, 88(3), 311-340, 1991.
+    - Puso, M. A., A highly efficient enhanced assumed strain physically stabilized hexahedral
+      element, International Journal for Numerical Methods in Engineering, 49(8), 1029-1064,
+      2000.
+    - Dassault Systemes, Abaqus Theory Guide 2023 (Explicit dynamic analysis: stability limit;
+      Bulk viscosity).
     - Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the eight node
       hexahedral element, Computer Methods in Applied Mechanics and Engineering, 105(2),
       225-260, 1993. https://doi.org/10.1016/0045-7825(93)90124-G
@@ -366,7 +424,8 @@ class Hex8R:
 
     def __init__(self, conn, material, hourglass='viscous', h=0.1, hq=100., hs=0.05, dn=0.1,
                  icpre=False, stress_update='corotational', gradient='fb',
-                 bulk_viscosity=(0.05, 1.1), bv_form='radioss', length='fb'):
+                 bulk_viscosity=(0.05, 1.1), bv_form='radioss', length='fb',
+                 hg_plastic='tangent', hg_min=0.03, time_step='auto'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 8)
         self.ne = len(self.conn)
         self.material = material
@@ -382,6 +441,9 @@ class Hex8R:
             float(dn), bool(icpre)
         self.b_lin, self.b_quad = (float(x) for x in bulk_viscosity)
         self.bv_form, self.length = bv_form, length
+        if hg_plastic not in ('elastic', 'tangent') or time_step not in ('auto', 'initial', 'current'):
+            raise ValueError('hg_plastic or time_step')
+        self.hg_plastic, self.hg_min, self.time_step = hg_plastic, float(hg_min), time_step
 
     @classmethod
     def radioss(cls, conn, material, isolid=1, h=0.1, dn=0.1, icpre=0, qa=1.1, qb=0.05,
@@ -440,6 +502,9 @@ class Hex8R:
         self.edmd = z(ne)      # damage part of edis (materials with last_dmd: ductile damage)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self._c = math.sqrt(self.material.wave_modulus / self.material.rho)
+        self.__dict__.pop('stable_dt_current', None)
+        if self.time_step_mode() == 'current':
+            self.stable_dt_current = self._stable_dt_current
 
     # -----------------------------------------------------------------------------------------
     def gradients(self, xe):
@@ -495,6 +560,49 @@ class Hex8R:
         r"""Element time steps on the initial geometry (before the safety factor), see Notes"""
         f = math.sqrt(1. + self.b_lin ** 2) - self.b_lin
         return self.char_length() / self._c * f
+
+    def time_step_mode(self):
+        r"""``'initial'`` or ``'current'``: ``time_step``, with ``'auto'`` resolved to
+        ``'current'`` for materials with state variables (inelastic) and ``'initial'`` for the
+        elastic ones"""
+        if self.time_step != 'auto':
+            return self.time_step
+        return 'current' if int(getattr(self.material, 'nsv', 0)) > 0 else 'initial'
+
+    def _stable_dt_current(self, solver):
+        r"""Element time steps on the current geometry (``time_step = 'current'``), see Notes;
+        eroded elements give `+\infty`"""
+        x1 = (solver.X0 + solver.u)[self.c]
+        b, V = self.gradients(x1)
+        ok = self.active & (V > 0)
+        Vs = torch.where(ok, V, torch.ones_like(V))
+        L = self.char_length(x1, b, Vs)
+        c = torch.sqrt(self.material.wave_modulus * Vs / (self.material.rho * self.V0))
+        ev = torch.einsum('eai,eai->e', solver.v[self.c], b) / Vs          # tr of the mean L
+        xi = self.b_lin + self.b_quad ** 2 * (L / c) * torch.clamp(-ev, min=0.)
+        dte = L / c * (torch.sqrt(1. + xi * xi) - xi)
+        return torch.where(ok, dte, torch.full_like(dte, math.inf))
+
+    def _hg_modulus(self, deps, sig_old, sig_new, dener, act):
+        r"""Shear modulus of the hourglass stiffness increment (``hg_plastic``), see Notes
+
+        Returns the elastic `G` (float) for ``'elastic'``, else an (ne,) tensor.
+        """
+        G = self.material.G
+        if self.hg_plastic == 'elastic':
+            return G
+        tr = deps[:, :3].sum(1, keepdim=True) / 3.
+        de = torch.cat((deps[:, :3] - tr, 0.5 * deps[:, 3:]), 1)        # deviator, tensor shear
+        ds = sig_new - sig_old
+        ds = torch.cat((ds[:, :3] - ds[:, :3].mean(1, keepdim=True), ds[:, 3:]), 1)
+        w = torch.tensor([1., 1., 1., 2., 2., 2.], dtype=deps.dtype, device=deps.device)
+        num = (ds * de * w).sum(1)
+        den = (de * de * w).sum(1)
+        work = (0.5 * (sig_old + sig_new) * deps).sum(1).abs()
+        plastic = (dener > 1e-8 * work) & (den > 0.) & act      # not the round-off of elastic steps
+        Ge = 0.5 * num / torch.where(plastic, den, torch.ones_like(den))
+        Ge = torch.clamp(Ge, min=self.hg_min * G, max=G)
+        return torch.where(plastic, Ge, torch.full_like(Ge, G))
 
     # -----------------------------------------------------------------------------------------
     def _frame(self, xe):
@@ -588,7 +696,8 @@ class Hex8R:
         fe = torch.einsum('eij,eaj->eai', St, b1)
         # hourglass
         if self.hourglass != 'none':
-            fh, dEh = self._hourglass(x1, b1, V1s, ve, E1, rho, dt, act)
+            Ghg = self._hg_modulus(deps, sig_old, sig_new, dener, act)
+            fh, dEh = self._hourglass(x1, b1, V1s, ve, E1, rho, dt, act, Ghg)
             fe = fe + fh
             self.ehg = self.ehg + dEh
         else:
@@ -599,7 +708,7 @@ class Hex8R:
         index_add(s.fint, c.flatten(), fe.reshape(-1, 3))
         self.active = act & ~failed
 
-    def _hourglass(self, x1, b1, V1, ve, E1, rho, dt, act):
+    def _hourglass(self, x1, b1, V1, ve, E1, rho, dt, act, Ghg=None):
         r"""Hourglass nodal forces (global axes) and hourglass energy increment"""
         Gm = self.Gam                                                            # (4, 8)
         gx = torch.einsum('ka,eai->eki', Gm, x1)                                  # Gamma . x_j
@@ -616,13 +725,17 @@ class Hex8R:
             Qv = cv[:, None, None] * (cs + self.hq * self.h / 4. * qd.abs()) * qd
             if self.hourglass == 'stiffness':
                 ks = (self.hs / 4.) * mat.wave_modulus * V1 ** (1. / 3.)
+                if torch.is_tensor(Ghg):
+                    ks = ks * (Ghg / mat.G)
                 self.hgs = hold + ks[:, None, None] * qd * dt * actf
             Q = Qv + self.hgs
             dE = dt * ((Qv + 0.5 * (hold + self.hgs)) * qd).sum((1, 2))
             Qf = Q
         else:                                                                     # physical
             r = qd / 8.
-            G = mat.G
+            G = Ghg if torch.is_tensor(Ghg) else mat.G
+            if torch.is_tensor(G):
+                G = G[:, None, None]
             self.hgs = hold + G * r * dt * actf
             cd = self.dn * rho * cs * V1 ** (1. / 3.) / 200.
             M = lambda y: self._phys_M(y)

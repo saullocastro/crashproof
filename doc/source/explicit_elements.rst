@@ -140,6 +140,21 @@ foam and honeycomb cores, impactors and fillers; with the Jaumann update and
 the Abaqus bulk viscosity it is the Abaqus C3D8R. The node numbering is
 that of C3D8R and ``/BRICK``. For bending-dominated solids prefer the
 physical stabilisation, or the fully integrated C3D8 of the coupon solver.
+
+In plasticity the stiffness and physical forms take, for the increment of
+their elastic hourglass forces, the effective shear modulus of the
+material's increment, `G^* = \Delta\boldsymbol s:\Delta\boldsymbol e /
+(2\Delta\boldsymbol e:\Delta\boldsymbol e)`, bounded by `[0.03\,G, G]`
+(``hg_plastic='tangent'``, ``hg_min``; the stabilisation follows the current
+material stiffness, after Belytschko and Bindeman 1991 and Puso 2000).
+Elastic increments keep `G`. With the elastic modulus in the plastic zone
+(``hg_plastic='elastic'``, the form before 2026-12) a notched bar was 3-4 %
+too stiff and failed at twice the Abaqus displacement, and the crushed
+elements of a Taylor bar barely deformed. Inelastic blocks also take their
+time step on the current geometry, density and compression rate
+(``time_step='auto'``), as Abaqus/Explicit and OpenRadioss do; with the
+initial step the crushed impact face of a Taylor bar became unstable.
+Elastic blocks keep the initial step, so their results do not change.
 :class:`~crashproof.explicit.foam.Hex8RAxes` is the same block handing its
 element frames to an orthotropic material.
 
