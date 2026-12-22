@@ -1,0 +1,20 @@
+#!/bin/bash
+# Abaqus/Explicit runs of the fastener verification, 1 core (5 tokens)
+#   qsub -v D=<run dir>,CASES="a b" run_abq.sub     (each case in D/<case>/<case>.inp)
+#PBS -N cp_sw_abq
+#PBS -q guest
+#PBS -l nodes=1:ppn=1,mem=4gb,walltime=03:00:00
+#PBS -j oe
+module load abaqus/2023hf7 > /dev/null 2>&1
+X=$HOME/work/cp_spotweld/verif/crash/fastener/extract_hist.py
+for C in $CASES; do
+  cd $D/$C || continue
+  rm -f $C.odb $C.lck $C.sta $C.msg $C.dat
+  T0=$(date +%s)
+  abaqus job=$C input=$C.inp cpus=1 double=both interactive ask_delete=OFF > abaqus_stdout.log 2>&1
+  EX=$?
+  T1=$(date +%s)
+  [ -f $C.odb ] && abaqus python $X $C.odb > extract.log 2>&1
+  { echo "case: $C"; echo "wall_s: $((T1-T0))"; echo "exit_status: $EX"; echo "sta_last: $(tail -2 $C.sta 2>/dev/null | tr '\n' ' ')"; } > run_record.txt
+  rm -f $C.com $C.prt $C.sim $C.mdl $C.stt $C.res $C.abq $C.pac $C.sel 2>/dev/null
+done
