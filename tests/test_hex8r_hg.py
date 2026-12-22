@@ -176,7 +176,9 @@ def test_tabulated_failure_size_function_on_solids():
             Prescribed(top, (2,), 'velocity', np.full((len(top), 1), 2e3))]
     s = CrashSolver(CrashModel(X0=X, blocks=[blk], prescribed=pres, T=3e-4, dt_factor=0.9))
     s.step()
-    assert float(blk.sv[0, fm.i_lc]) == pytest.approx(h, rel=1e-12)
+    # V^(1/3) at the end of the first increment (stored from then on)
+    assert float(blk.sv[0, fm.i_lc]) == pytest.approx(float(blk.V[0]) ** (1. / 3.), rel=1e-12)
+    assert float(blk.sv[0, fm.i_lc]) == pytest.approx(h, rel=1e-3)
     while s.t < 3e-4 * (1 - 1e-12) and bool(blk.active[0]):
         s.step()
     assert not bool(blk.active[0])
