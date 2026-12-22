@@ -10,6 +10,8 @@ reproducible sums (``set_deterministic(True)``):
 * ``hex_thermal``: Hex8R with adiabatic heating and thermal softening
 * ``hex_ductile``: Hex8R with a FailureMaterial (ductile initiation, displacement evolution)
 * ``tet4_ductile``: Tet4 (element pressure) with the same FailureMaterial
+* ``hex_nh``: Hex8R, Neo-Hooke rubber (patch at 10 m/s)
+* ``tet4_mr``: Tet4 (average nodal pressure), Mooney-Rivlin rubber (patch at 10 m/s)
 
 Both runs start from the same model and run ``--steps`` increments after 10 warm-up increments;
 printed: elements, ms per increment of each, the speed-up, and the internal energy of both runs
@@ -44,7 +46,10 @@ ROWS = {
     'hex_thermal': (24, 'hex', Hex8R, 'jcth', {}),
     'hex_ductile': (24, 'hex', Hex8R, 'duc', {}),
     'tet4_ductile': (16, 'tet4', Tet4, 'duc', {}),
+    'hex_nh': (24, 'hex', Hex8R, 'nh', {}),
+    'tet4_mr': (16, 'tet4', Tet4, 'mr', dict(pressure='nodal')),
 }
+VEL = {'nh': -1e4, 'mr': -1e4}       # rubber: 10 m/s (the J2 rows 200 m/s)
 
 
 def model(row, scale, fused):
@@ -63,7 +68,7 @@ def model(row, scale, fused):
     v0 = np.zeros_like(X)
     c = n / 2.
     patch = np.isclose(X[:, 2], nz) & (np.abs(X[:, 0] - c) < n / 6) & (np.abs(X[:, 1] - c) < n / 6)
-    v0[patch, 2] = -2e5
+    v0[patch, 2] = VEL.get(mat, -2e5)
     return CrashModel(X0=X, blocks=[blk], prescribed=[Prescribed(bot, (0, 1, 2))], v0=v0, T=1., dt_factor=0.9)
 
 

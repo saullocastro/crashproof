@@ -9,7 +9,7 @@
 #SBATCH --time=03:30:00
 #SBATCH --output=/scratch/%u/cp_fused_more_runs/%x_%j.out
 # blocks compiled by cp_fused_more (Tet4 nodal pressure, Tet10M, Penta6; thermal J2 and
-# FailureMaterial with DuctileDamage) on CUDA: fused vs torch (reproducible sums on) on the new
+# FailureMaterial with DuctileDamage; Neo-Hooke and Mooney-Rivlin) on CUDA: fused vs torch (reproducible sums on) on the new
 # cases of check_solid.py, one increment from the same state on the multi-element cases, the
 # CUDA tests of tests/test_fused_solid.py, then the time per increment (time_more.py).
 # STAGE: cases, onestep, tests, time (default all).
@@ -26,7 +26,7 @@ python -c "import torch, time; t=time.time(); from crashproof.explicit.fused_sol
 NEW=$(python -c "
 import sys; sys.path.insert(0, 'verif/crash/fused'); import check_solid as cs
 p = ('tblk_', 't10', 'p6', 't1_nodal', 'tcant_nodal')
-m = ('jcth', 'duc', 'shear', 'jcd')
+m = ('jcth', 'duc', 'shear', 'jcd', '_nh', '_mr')
 print(' '.join(k for k in cs.CASES if k.startswith(p) or any(x in k for x in m)))")
 if [[ $STAGE == *cases* ]]; then
 echo "== cases, fused vs torch on CUDA $(date)"
@@ -34,7 +34,7 @@ python verif/crash/fused/check_solid.py --device cuda --det --n ${NSTEP:-400} ${
 fi
 if [[ $STAGE == *onestep* ]]; then
 echo "== one increment from the same state on CUDA $(date)"
-python verif/crash/fused/check_solid.py --device cuda --det --onestep --n 400 tcant_nodal_jc t10cant_jc p6cant_jc t10cant_jc_corot_mean cant_duc tcant_duc cant_jcth
+python verif/crash/fused/check_solid.py --device cuda --det --onestep --n 400 tcant_nodal_jc t10cant_jc p6cant_jc t10cant_jc_corot_mean cant_duc tcant_duc cant_jcth cant_nh tcant_mr t10blk_nh tblk_nodal_mr
 fi
 if [[ $STAGE == *tests* ]]; then
 echo "== CUDA tests $(date)"
