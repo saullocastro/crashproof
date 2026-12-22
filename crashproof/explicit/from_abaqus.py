@@ -217,6 +217,8 @@ class _Materials:
     def __init__(self, inp, rep):
         self.inp, self.rep = inp, rep
         self.cache = {}
+        self.adiabatic = False      # *DYNAMIC, EXPLICIT, ADIABATIC or *ADIABATIC in the step
+        self.t0 = 0.                # initial temperature (*INITIAL CONDITIONS, TYPE=TEMPERATURE)
 
     def get(self, name, use, controls=None, where=None):
         r"""Material ``name`` for ``use`` in ``('shell', 'solid', 'cohesive')``; ``None`` if
@@ -296,12 +298,13 @@ class _Materials:
                                     'equivalent plastic strain rate of the previous increment '
                                     '(Abaqus: within the return mapping)')
             if m != 0.:
-                self.rep.mapped(p, 'Johnson-Cook; temperature term inactive (no temperature '
-                                'field: T = 0 below the transition temperature)')
+                self.rep.mapped(p, 'Johnson-Cook with the temperature term (m = %g, melting %g, '
+                                'transition %g)' % (m, Tm, Tt))
             else:
                 self.rep.mapped(p, 'Johnson-Cook')
             h = JohnsonCookHardening(A, B, n if B else 1., c=c, eps_dot0=e0 or 1., vp=1,
-                                     fcut=math.inf)
+                                     fcut=math.inf, m=m, t_melt=Tm if m else math.inf,
+                                     t_ref=Tt)
             return 'jc', h
         if hard != 'ISOTROPIC':
             raise _MatError('*PLASTIC, HARDENING=%s' % hard, p)
@@ -335,6 +338,124 @@ class _Materials:
         ext = max(10., 10. * abs(last)) + last
         return (np.r_[ep, ext], np.r_[sy, sy[-1]])
 
+    def _thermal(self, kw, kind, h):
+        r"""Temperature of the points (:class:`AdiabaticHeating`) or ``None``
+
+        Needed by the Johnson-Cook temperature term (``m != 0``), the ``d5`` term of the
+        Johnson-Cook damage initiation, or an adiabatic step (temperature output).
+        """
+        from crashproof.explicit.plane_stress import AdiabaticHeating
+        sh = kw.option('SPECIFIC HEAT')
+        ihf = kw.option('INELASTIC HEAT FRACTION')
+        for o in (sh, ihf):
+            if o is not None:
+                self.rep.params(o, (), harmless=('DEPENDENCIES',))
+        jcd5 = any(o.pname('CRITERION') == 'JOHNSON COOK' and (o.floats() + [0.] * 5)[4] != 0.
+                   for o in kw.options_named('DAMAGE INITIATION'))
+        need = (kind == 'jc' and (h.m != 0. or jcd5)) or (self.adiabatic and sh is not None)
+        if not need:
+            for o in (sh, ihf):
+                if o is not None:
+                    self.rep.ignored(o, 'no adiabatic heating (not an ADIABATIC step) and no '
+                                     'temperature-dependent property')
+            return None
+        if kind != 'jc':
+            for o in (sh, ihf):
+                if o is not None:
+                    self.rep.approx(o, 'temperature not computed: only the Johnson-Cook hardening '
+                                    'has a temperature term')
+            return None
+        cp, eta = None, 0.9
+        if self.adiabatic:
+            if sh is None:
+                raise _MatError('adiabatic step without *SPECIFIC HEAT', kw)
+            v = [r for r in sh.data if _trim(r)]
+            if len(v) > 1:
+                self.rep.approx(sh, 'temperature-dependent specific heat: first value used')
+            cp = sh.floats(0)[0]
+            if ihf is not None:
+                vals = ihf.floats()
+                eta = vals[0] if vals else 0.9
+                self.rep.mapped(ihf, 'Taylor-Quinney coefficient %g' % eta)
+            self.rep.mapped(sh, 'adiabatic heating, c_p = %g' % cp)
+        else:
+            for o in (sh, ihf):
+                if o is not None:
+                    self.rep.ignored(o, 'not an ADIABATIC step: the temperature stays at its '
+                                     'initial value')
+        return AdiabaticHeating(self.t0, cp=cp, eta=eta)
+
+    def _ductile(self, kw, m, controls, plane):
+        r"""``m`` wrapped with the ductile damage of its ``*DAMAGE INITIATION`` (``DUCTILE``,
+        ``SHEAR``, ``JOHNSON COOK``), ``*DAMAGE EVOLUTION`` and ``*DAMAGE STABILIZATION``"""
+        from crashproof.explicit import ductile as dc
+        opts = [o for o in kw.options if o.name in ('DAMAGE INITIATION', 'DAMAGE EVOLUTION',
+                                                    'DAMAGE STABILIZATION')]
+        if not opts:
+            return m
+        mech, degr, visc = [], set(), 0.
+        for o in opts:
+            if o.name == 'DAMAGE INITIATION':
+                crit = o.pname('CRITERION')
+                rows = [[_float(f) for f in _trim(r)] for r in o.data if _trim(r)]
+                if crit in ('DUCTILE', 'SHEAR'):
+                    self.rep.params(o, ('CRITERION', 'KS') if crit == 'SHEAR' else ('CRITERION',))
+                    if o.has('DEPENDENCIES') or any(len(r) > 3 for r in rows):
+                        raise _MatError('*DAMAGE INITIATION with temperature or field columns', o)
+                    if crit == 'DUCTILE':
+                        ini = dc.DuctileInitiation(rows)
+                    else:
+                        ini = dc.ShearInitiation(rows, ks=float(o.p('KS', 0.) or 0.))
+                    self.rep.mapped(o, '%s criterion, %d rows' % (crit.lower(), len(rows)))
+                elif crit == 'JOHNSON COOK':
+                    self.rep.params(o, ('CRITERION',))
+                    v = (o.floats() + [0.] * 8)[:8]
+                    ini = dc.JohnsonCookInitiation(*v[:5], t_melt=v[5] if v[4] else math.inf,
+                                                   t_ref=v[6], eps_dot0=v[7] or 1.)
+                    self.rep.mapped(o, 'Johnson-Cook criterion')
+                else:
+                    raise _MatError('*DAMAGE INITIATION, CRITERION=%s for an isotropic metal '
+                                    '(DUCTILE, SHEAR, JOHNSON COOK)' % crit, o)
+                mech.append([ini, None])
+            elif o.name == 'DAMAGE EVOLUTION':
+                if not mech or mech[-1][1] is not None:
+                    raise _MatError('*DAMAGE EVOLUTION without its *DAMAGE INITIATION', o)
+                self.rep.params(o, ('TYPE', 'SOFTENING', 'DEGRADATION'))
+                typ = o.pname('TYPE') or 'DISPLACEMENT'
+                soft = o.pname('SOFTENING') or 'LINEAR'
+                if typ not in ('DISPLACEMENT', 'ENERGY') or soft not in ('LINEAR', 'EXPONENTIAL'):
+                    raise _MatError('*DAMAGE EVOLUTION, TYPE=%s, SOFTENING=%s (DISPLACEMENT or '
+                                    'ENERGY, LINEAR or EXPONENTIAL)' % (typ, soft), o)
+                rows = [r for r in o.data if _trim(r)]
+                if len(rows) > 1:
+                    raise _MatError('*DAMAGE EVOLUTION with rate, temperature or mode '
+                                    'dependence', o)
+                v = o.floats() + [0., 0.]
+                mech[-1][1] = dc.DamageEvolution(typ.lower(), v[0], soft.lower(),
+                                                 alpha=v[1] if typ == 'DISPLACEMENT' else 0.)
+                degr.add(o.pname('DEGRADATION') or 'MAXIMUM')
+                self.rep.mapped(o, '%s, %s softening' % (typ.lower(), soft.lower()))
+            else:
+                self.rep.params(o, ())
+                vals = o.floats()
+                visc = vals[0] if vals else 0.
+                self.rep.mapped(o, 'viscous regularisation of the damage, %g s' % visc)
+        comb = 'maximum'
+        if 'MULTIPLICATIVE' in degr:
+            comb = 'multiplicative'
+            if 'MAXIMUM' in degr:
+                self.rep.approx(kw, 'DEGRADATION=MAXIMUM and MULTIPLICATIVE mixed: all '
+                                'mechanisms combined multiplicatively')
+        dmax, delete = 1., True
+        if controls is not None:
+            if controls.has('MAX DEGRADATION'):
+                dmax = float(controls.p('MAX DEGRADATION'))
+            delete = (controls.pname('ELEMENT DELETION') or 'YES') != 'NO'
+        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, viscosity=visc, delete=delete)
+        out = dc.ductile_material(m, dam, charlen='area' if plane else 'volume')
+        out._abaqus_ductile = True
+        return out
+
     # uses
     def _shell(self, kw, controls):
         from crashproof.explicit.plane_stress import (ElasticPlaneStress,
@@ -350,13 +471,19 @@ class _Materials:
             kind, h = self._hardening(kw, None)
             used |= {'PLASTIC', 'RATE DEPENDENT'}
             self.rep.mapped(e, 'isotropic')
+            th = self._thermal(kw, kind, h)
+            used |= {'SPECIFIC HEAT', 'INELASTIC HEAT FRACTION'}
             if kind is None:
                 m = ElasticPlaneStress(E, nu, rho)
             elif kind == 'jc':
-                m = J2JohnsonCookPlaneStress(E, nu, rho, h, iplas=1, return_map='converged')
+                m = J2JohnsonCookPlaneStress(E, nu, rho, h, iplas=1, return_map='converged',
+                                             thermal=th)
             else:
                 m = TabulatedJ2PlaneStress(E, nu, rho, h, iplas=1, return_map='converged')
-            self._damage(kw, None, used, controls)
+            if kind is None:
+                self._damage(kw, None, used, controls)
+            else:
+                m = self._ductile(kw, m, controls, plane=True)
         elif typ in ('LAMINA', 'ENGINEERING CONSTANTS'):
             if typ == 'LAMINA':
                 E1, E2, nu12, G12, G13, G23 = (v + [0.] * 6)[:6]
@@ -372,7 +499,8 @@ class _Materials:
                 E1, E2, nu12, G12, rho, G13=G13 or None, G23=G23 or None, nu13=nu13, nu23=nu23)
         else:
             raise _MatError('*ELASTIC, TYPE=%s for shells' % typ, e)
-        used |= {'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION'}
+        used |= {'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION',
+                 'SPECIFIC HEAT', 'INELASTIC HEAT FRACTION'}
         self._check_options(kw, used)
         m.abaqus_name = kw.pname('NAME')
         return m
@@ -444,15 +572,21 @@ class _Materials:
         E, nu = (v + [0., 0.])[:2]
         self.rep.mapped(e, 'isotropic')
         kind, h = self._hardening(kw, None)
+        th = self._thermal(kw, kind, h)
         if kind is None:
             m = ElasticSolid(E, nu, rho)
         elif kind == 'jc':
-            m = J2JohnsonCookSolid(E, nu, rho, h, pressure='hypo', return_mapping='newton')
+            m = J2JohnsonCookSolid(E, nu, rho, h, pressure='hypo', return_mapping='newton',
+                                   thermal=th)
         else:
             m = TabulatedJ2Solid(E, nu, rho, h, pressure='hypo', return_mapping='newton')
-        self._damage(kw, None, set(), controls)
+        if kind is None:
+            self._damage(kw, None, set(), controls)
+        else:
+            m = self._ductile(kw, m, controls, plane=False)
         self._check_options(kw, {'DENSITY', 'ELASTIC', 'PLASTIC', 'RATE DEPENDENT',
-                                 'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION'})
+                                 'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION',
+                                 'SPECIFIC HEAT', 'INELASTIC HEAT FRACTION'})
         m.abaqus_name = kw.pname('NAME')
         return m
 
@@ -771,8 +905,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             rep.error(step['kw'], 'not a *DYNAMIC, EXPLICIT step')
         for k in dyn:
             rep.params(k, ('EXPLICIT', 'ELEMENT BY ELEMENT', 'DIRECT USER CONTROL',
-                           'FIXED TIME INCREMENTATION', 'SCALE FACTOR', 'GLOBAL'),
+                           'FIXED TIME INCREMENTATION', 'SCALE FACTOR', 'GLOBAL', 'ADIABATIC'),
                        harmless=('IMPROVED DT METHOD',))
+            if k.has('ADIABATIC'):
+                mats.adiabatic = True
             v = [_float(s) for s in (k.data[0] if k.data else [])] + [0.] * 4
             T = v[1] if v[1] > 0 else T
             if k.has('SCALE FACTOR'):
@@ -814,6 +950,14 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                         rep.approx(k, 'per-element mass scaling to DT %g (the crashproof form: '
                                    'mass added per element at every increment where the element '
                                    'time step is below DT)' % dt_min_target)
+
+    if step is not None and any(k.name == 'ADIABATIC' for k in step['keywords']):
+        mats.adiabatic = True
+    # initial temperatures (before the materials: their initial state)
+    T0n = _initial_temperatures(inp)
+    if T0n is not None:
+        fin = T0n[np.isfinite(T0n)]
+        mats.t0 = float(fin.mean()) if fin.size else 0.
 
     # ---------------------------------------------------------------- sections -> blocks
     rigid_elems = set()
@@ -981,6 +1125,17 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                     w0[nodes] = w * k
                     have_w0 = True
                 rep.mapped(kw, 'rotating velocity (no translational part on the line)')
+            elif typ == 'TEMPERATURE':
+                thermal = [b for b in blocks if getattr(b.material, 'temperature_index', None)
+                           is not None]
+                fin = T0n[np.isfinite(T0n)]
+                if thermal and fin.size and np.ptp(fin) > 0.:
+                    rep.approx(kw, 'non-uniform initial temperature: the mean %g K at all points'
+                               % mats.t0)
+                elif thermal:
+                    rep.mapped(kw, 'initial temperature %g K of the points' % mats.t0)
+                else:
+                    rep.ignored(kw, 'no material with a temperature')
             else:
                 rep.error(kw, 'TYPE=%s' % typ)
         elif nm == 'CLOAD':
@@ -1034,7 +1189,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         elif nm == 'ORIENTATION':
             continue
         elif nm == 'ADIABATIC':
-            rep.error(kw, 'adiabatic heating not modelled')
+            rep.mapped(kw, 'adiabatic heating of the materials with *SPECIFIC HEAT')
         elif nm == 'TRANSFORM':
             rep.error(kw, 'nodal transformations not supported')
         elif nm == 'PARAMETER':
@@ -1105,6 +1260,27 @@ def _default_amp(kind, T):
     if kind == 'RAMP':
         return Amplitude('table', t=np.array([0., T]), f=np.array([0., 1.]))
     return Amplitude('const')
+
+
+def _initial_temperatures(inp):
+    r"""Nodal initial temperatures of ``*INITIAL CONDITIONS, TYPE=TEMPERATURE`` (nan where not
+    given), or ``None`` without such keywords"""
+    T = None
+    for kw, scope in inp.model_data:
+        if kw.name != 'INITIAL CONDITIONS' or kw.pname('TYPE') != 'TEMPERATURE':
+            continue
+        if T is None:
+            T = np.full(inp.nn, np.nan)
+        for row in kw.data:
+            r = _trim(row)
+            if not r:
+                continue
+            try:
+                nodes = inp.node_ref(r[0], scope)
+            except KeyError:
+                continue
+            T[nodes] = _float(r[1]) if len(r) > 1 else 0.
+    return T
 
 
 def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithick, c3d8,
@@ -1310,6 +1486,9 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
             m = mats.get(mname, 'shell', ctl, kw)
             if m is None:
                 return None
+            if getattr(m, '_abaqus_ductile', False):
+                rep.error(kw, 'ductile damage in a composite section not supported')
+                return None
             npt, rule = _thickness_points(n, integ)
             plies.append((t, angle, m, npt, rule, n))
         rules = set(p[4] for p in plies)
@@ -1340,6 +1519,9 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
         else:
             from crashproof.explicit.shell4 import MAX_THICKNESS_POINTS
             material, N = m, n
+            if getattr(m, '_abaqus_ductile', False):
+                from crashproof.explicit.ductile import with_points
+                material = with_points(m, n)
             if n > MAX_THICKNESS_POINTS:
                 rep.error(kw, '%d section points: the shells take at most %d'
                           % (n, MAX_THICKNESS_POINTS))
