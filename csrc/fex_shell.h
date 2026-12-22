@@ -60,14 +60,15 @@
 #else
 #define FEX_HD
 #endif
+#include "ccf3d.cuh"   // CCF3DProps, ccf3d_init, ccf3d_vumat (CCF3DPlaneStress plies)
 
 namespace fexs {
 
 constexpr int MAXN = 32;        // points through the thickness (thickness_rule: 1..10; layered
                                 // sections up to 32)
 constexpr int MAXSV = 3;        // state variables per point (J2 Johnson-Cook: 3)
-constexpr int MAXSVL = 27;      // state variables per point of a layered section (TsaiWuCompSh: 10,
-                                // PlyDamage: 27)
+constexpr int MAXSVL = 31;      // state variables per point of a layered section (TsaiWuCompSh: 10,
+                                // PlyDamage: 27, CCF3DPlaneStress: 31)
 constexpr int MAXPLY = 4;       // ply materials of a layered section
 
 // Plane-stress material of the points.
@@ -93,8 +94,9 @@ struct PSMat {
 
 // Ply material of a layered section (one entry per material object of the section).
 //   type     0 OrthotropicPlaneStress, 1 TsaiWuCompSh (OpenRadioss /MAT/COMPSH, Iform 0),
-//            2 PlyDamage (crashproof/explicit/ply_damage.py)
-//   nsv      state variables of the ply (0, 10 or 27)
+//            2 PlyDamage (crashproof/explicit/ply_damage.py), 3 CCF3DPlaneStress (its constants
+//            in ShellParams.ccf, same index as the ply material)
+//   nsv      state variables of the ply (0, 10, 27 or 31)
 //   E1, E2, nu12, nu21, G12, Q00, Q01, Q11, Q22, nu13, nu23   elastic constants and the
 //            reduced stiffness (reduced_stiffness) of the ply
 //   F1 .. F12   Tsai-Wu coefficients; b, n, fmax, wpref, wpmax (already divided by wpref)
@@ -142,7 +144,9 @@ struct PlyMat {
 //   kdrill   factor k of the drilling stresses (ShellQEPH.kdrill)
 //   zeta, wN, wM   points and weights through the thickness (thickness_rule)
 // Layered section (m.type 2):
-//   nply, ply  ply materials; grp (N,) ply material of each point
+//   nply, ply  ply materials (ply: MAXPLY entries in a read-only buffer of the block, device
+//            memory on CUDA; see ShellBlockBase); grp (N,) ply material of each point
+//   ccf      MAXPLY CCF3DProps in the same buffer (entry j used when ply[j].type == 3)
 //   lay_rule  deletion rule of the section (LayeredSection.delete_flag): 0 weight of the failed
 //            points >= lay_thr (p_thick_fail >= 0), 1 number of failed points >= lay_nfc
 //            (p_thick_fail < 0), 2 TsaiWuCompSh.element_failed of the single ply material
@@ -160,7 +164,8 @@ struct ShellParams {
     int nply, lay_rule, lay_nfc, lay_nf, lay_io, lay_epsd, lay_imm;
     double lay_thr;
     int grp[MAXN];
-    PlyMat ply[MAXPLY];
+    const PlyMat* ply;             // MAXPLY entries (device buffer; null without a layered section)
+    const CCF3DProps* ccf;         // MAXPLY entries (device buffer; null without a layered section)
     double dtdel;   // time-step deletion threshold (Shell4.dt_delete_threshold; 0: off)
     int dtdam;      // 1: time step on the damaged moduli (Shell4.dt_damaged)
     double dtfloor; // floor of the stiffness ratio of the damaged time step (Shell4.dt_damaged_floor)
@@ -700,6 +705,44 @@ FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so
     de33 = -M.nu13 * ds0 / M.E1 - M.nu23 * ds1 / M.E2;
 }
 
+// ccf_update: CCF3DPlaneStress.update of one point in the ply axes (ply type 3); arguments as
+// ply_update, C the ccf3d constants of the ply material, lc the characteristic length (sqrt(A),
+// replaced by PROPS l when > 0 inside ccf3d_core), sv1 (31) a copy of sv on entry.
+// Notes:
+//   Plane stress (CCF3DPlaneStress.thickness_strain): with eps = e0 + (d11, d22, ., d12, 0, 0),
+//   e0 = SDV 25-30 and q_i = 1 - d_i of the start of the increment (SDV 5-7, clamped to
+//   [0, 0.999999]), the effective stress shat33 is linear in eps33, so sigma33 = (1 - d3) shat33 = 0
+//   gives the thickness strain increment
+//     d33 = -shat33(eps|eps33=0) / shat33(e_33) - e0_33,
+//   both terms the third row of the adjugate solve of ccf3d_core (same expressions as the torch
+//   _effstr). Then the 3D VUMAT update (ccf3d_vumat) with de = (d11, d22, d33, d12, 0, 0) and
+//   s0 = (s11, s22, 0, s12, 0, 0) (engineering shear, ccfcore order 11, 22, 33, 12, 13, 23);
+//   s = (s1_11, s1_22, s1_12), dener the increment of SDV 19 (dissipated energy density),
+//   de33 = d33. The transverse shear strains are zero (the section's Gts carries them).
+FEX_HD inline void ccf_update(const CCF3DProps& C, const double* d, const double* so, const double* sv,
+                              double dt, double lc, double* s, double* sv1, double& dener, double& de33) {
+    const double q1 = 1.0 - fmin(fmax(sv[4], 0.0), 0.999999);
+    const double q2 = 1.0 - fmin(fmax(sv[5], 0.0), 0.999999);
+    const double q3 = 1.0 - fmin(fmax(sv[6], 0.0), 0.999999);
+    const double m11 = C.m11, m22 = C.m22, m33 = C.m33;
+    const double m12 = C.c12 * q2, m13 = C.c13 * q3, m21 = C.c12 * q1;
+    const double m23 = C.c23 * q3, m31 = C.c13 * q1, m32 = C.c23 * q2;
+    const double a11 = m22 * m33 - m23 * m32, a21 = m23 * m31 - m21 * m33, a31 = m21 * m32 - m22 * m31;
+    const double a32 = m12 * m31 - m11 * m32, a33 = m11 * m22 - m12 * m21;
+    const double det = m11 * a11 + m12 * a21 + m13 * a31;
+    const double e1 = sv[24] + d[0], e2 = sv[25] + d[1];
+    const double a0 = a31 * e1 / det + a32 * e2 / det + a33 * 0.0 / det;
+    const double b = a31 * 0.0 / det + a32 * 0.0 / det + a33 * 1.0 / det;
+    const double d33 = -a0 / b - sv[26];
+    const double de6[6] = {d[0], d[1], d33, d[2], 0., 0.};
+    const double s06[6] = {so[0], so[1], 0., so[2], 0., 0.};
+    double s6[6];
+    ccf3d_vumat<0>(C, de6, s06, sv1, dt, lc, s6);
+    s[0] = s6[0]; s[1] = s6[1]; s[2] = s6[3];
+    dener = sv1[18] - sv[18];
+    de33 = d33;
+}
+
 // Failure counters of the points of one element for the deletion rule of the section
 // (LayeredSection.delete_flag, TsaiWuCompSh.element_failed).
 struct LayFail {
@@ -712,6 +755,10 @@ struct LayFail {
 FEX_HD inline void ply_fail_count(const PlyMat& M, const double* sv1, double w, LayFail& L) {
     if (M.type == 2) {   // PlyDamage.delete_flag: failed point
         if (sv1[23] > 0.5) { L.npf += 1; L.wpf += w; }
+        return;
+    }
+    if (M.type == 3) {   // CCF3DPlaneStress.delete_flag: deletion flag (SDV 31) zero
+        if (sv1[30] < 0.5) { L.npf += 1; L.wpf += w; }
         return;
     }
     if (M.type != 1) return;
@@ -837,11 +884,13 @@ struct PlasticFactors {
 //   Nn, Mn, Qn  out resultants at the end of the increment
 //   pf          out plastic factors (computed when qeph and the material is J2)
 //   qeph        1: add the QEPH membrane damping and compute pf
-//   LAY         layered section (P.m.type 2): LayeredSection.update at the points, the
-//               transverse shear stiffness Gts and the deletion rule of the section
+//   LAY         0 point material; 1 layered section (P.m.type 2): LayeredSection.update at the
+//               points, the transverse shear stiffness Gts and the deletion rule of the section;
+//               2 the same with CCF3DPlaneStress plies (a separate instance, so the ccf3d code
+//               does not enter the kernels of the other sections)
 // Returns:
 //   the element activity after the erosion update
-template <bool LAY>
+template <int LAY>
 FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e, double* de, double* dk,
                               double* dg, double A, double dt, double alpha, double* Nn, double* Mn,
                               double* Qn, PlasticFactors& pf, int qeph) {
@@ -882,7 +931,12 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
             rot_stress(sg, c, sn_, false, sl);
             for (int j = 0; j < Mp.nsv; j++) { svo[j] = sv[j]; sv1[j] = sv[j]; }
             double dener, de33;
-            ply_update(Mp, dl, sl, svo, dt, epsd, lcA, sp, sv1, dener, de33);
+            if constexpr (LAY == 2) {   // section with CCF3DPlaneStress plies
+                if (Mp.type == 3) ccf_update(P.ccf[P.grp[k]], dl, sl, svo, dt, lcA, sp, sv1, dener, de33);
+                else ply_update(Mp, dl, sl, svo, dt, epsd, lcA, sp, sv1, dener, de33);
+            } else {
+                ply_update(Mp, dl, sl, svo, dt, epsd, lcA, sp, sv1, dener, de33);
+            }
             rot_stress(sp, c, sn_, true, sn);
             for (int i = 0; i < 3; i++) sg[i] = sn[i];
             for (int j = 0; j < Mp.nsv; j++) sv[j] = sv1[j];
@@ -1171,7 +1225,7 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 // returns the threshold of the time-step deletion, P.dtdel or, with the per-element ratio
 // P.dtrel, max(P.dtdel, P.dtrel dte0) with dte0 the time step of the element on X0.
 // (LAY false: blocks without a layered section, no damaged moduli.)
-template <bool LAY>
+template <int LAY>
 FEX_HD inline double dt_options(const ShellParams& P, const ShellArrays& S, int e, const double* bx,
                                 const double* by, double& dte) {
     if (!(P.dtdam || P.dtrel > 0.)) return P.dtdel;
@@ -1654,7 +1708,7 @@ FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e,
 
 // qeph_element: one increment of element e (ShellQEPH.forces): state update, nodal forces and
 // moments in fe, time step of the current geometry in dte.
-template <bool LAY>
+template <int LAY>
 FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     double xe[4][3], ve[4][3], we[4][3];
     load_element(S, e, xe, ve, we);
@@ -1760,7 +1814,7 @@ FEX_HD inline void qeph_dt(const ShellParams& P, const ShellArrays& S, int e) {
     QGeom g;
     qeph_geom(xe, P.N, g);
     double dte = S.active[e] ? qeph_dt_of(P, g) : INFINITY;
-    if (P.dtdam && S.active[e]) dt_options<true>(P, S, e, g.bx, g.by, dte);
+    if (P.dtdam && S.active[e]) dt_options<1>(P, S, e, g.bx, g.by, dte);
     S.dte[e] = dte;
 }
 
@@ -1790,7 +1844,7 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 }
 
 // bt_element: one increment of element e (Shell4.forces).
-template <bool LAY>
+template <int LAY>
 FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     const double Gm[4] = {1., -1., 1., -1.};
     double xe[4][3], ve[4][3], we[4][3];
@@ -1949,7 +2003,7 @@ FEX_HD inline void bt_dt(const ShellParams& P, const ShellArrays& S, int e) {
     double R[3][3], bx[4], by[4], xl[4], yl[4], zl[4];
     double A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
     double dte = S.active[e] ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
-    if (P.dtdam && S.active[e]) dt_options<true>(P, S, e, bx, by, dte);
+    if (P.dtdam && S.active[e]) dt_options<1>(P, S, e, bx, by, dte);
     S.dte[e] = dte;
 }
 
@@ -1974,8 +2028,9 @@ FEX_HD inline void gather_node(const ShellArrays& S, int j) {
     }
 }
 
-// shell_element: dispatch on the block kind (LAY: layered section, P.m.type 2).
-template <bool LAY>
+// shell_element: dispatch on the block kind (LAY: 1 layered section, P.m.type 2; 2 with
+// CCF3DPlaneStress plies; 0 otherwise).
+template <int LAY>
 FEX_HD inline void shell_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     if (P.kind == 1) qeph_element<LAY>(P, S, e, dt, alpha);
     else bt_element<LAY>(P, S, e, dt, alpha);

@@ -316,7 +316,19 @@ distance of the node from its centre; the rotational term only while the
 rotations are free), after the rule of the OpenRadioss nodal time step for
 rigid bodies (the stiffness reported to the main node, checked with the mass
 of the body). Rigid-body nodes that carry mass keep it, so those models are
-unchanged; the compiled TYPE25 takes the same masses.
+unchanged; the compiled TYPE25 takes the same masses. The secondary nodes of
+a :class:`~crashproof.explicit.tied.TiedType2` give their mass to the main
+nodes and keep none; when they enter a contact (a skin tied to a solid, then
+hit) they get the effective mass of the tie, `(\sum_j H_j^2/m_j)^{-1}` over
+the nodes of their main segment (shape functions `H_j`), which is exact for
+the lumped masses: the contact force at the node goes to the main nodes as
+`H_j F`, and the node moves with `\sum_j H_j a_j`. A tied skin whose nodes
+coincide with the block nodes then moves as the same skin merged onto the
+block (``tests/test_contact_masses_tied.py``); before, the time step fell to
+zero. The contact masses are formed on the device without synchronisation
+(the rigid-body shares once, in the first, eager increment), so they also run
+on CUDA and inside the CUDA graphs of the device-time mode
+(``tests/test_contact_masses_cuda.py``).
 
 
 Cohesive (tiebreak) contact between stacked shells

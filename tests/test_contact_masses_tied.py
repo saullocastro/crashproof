@@ -1,0 +1,160 @@
+r"""Contact time step at tied secondary nodes without mass (:func:`crashproof.explicit.rigid.contact_masses`)
+
+A shell skin is tied (:class:`~crashproof.explicit.tied.TiedType2`) to the top face of a block of
+solids, so its nodes give their mass to the block nodes and keep none; an elastic impactor block
+falls onto the skin. The contact pairs then have a massless secondary side:
+
+- the contact masses give the tied secondary nodes without mass the effective mass of the tie,
+  `(\sum_j H_j^2/m_j)^{-1}` over the nodes of their main segment, and keep every other mass;
+- with Type7 and Type25 the contact time step stays finite (before: `\Delta t \to 0`, also
+  checked) and the tied skin, whose nodes coincide with the block nodes, moves as the same skin
+  merged onto the block nodes (same impactor motion, time steps and energies); the compiled
+  TYPE25 takes the same masses.
+"""
+import numpy as np
+import pytest
+import torch
+
+from crashproof.explicit.contact import Surface, Type7, Type25
+from crashproof.explicit.hex8r import ElasticSolid, Hex8R
+from crashproof.explicit.model import CrashModel, Prescribed
+from crashproof.explicit.plane_stress import ElasticPlaneStress
+from crashproof.explicit.rigid import contact_masses
+from crashproof.explicit.shell4 import Shell4
+from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.tied import TiedType2
+
+
+@pytest.fixture(autouse=True)
+def _f64():
+    old = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float64)
+    yield
+    torch.set_default_dtype(old)
+
+
+def _grid(n, L, z, x0=0.):
+    xs = np.linspace(x0, x0 + L, n + 1)
+    return [[x, y, z] for y in xs for x in xs]
+
+
+def tied_model(kind='type25', v=-5000., tie=True):
+    r"""Block 4 x 4 x 2 mm (Hex8R 2 x 2 x 1, bottom fixed); a 0.2 mm Shell4 skin (2 x 2) on its
+    top face, nodes tied to it; an elastic Hex8R impactor 3 x 3 x 1 mm (1 x 1 x 1) 0.05 mm above
+    the skin with velocity ``v``; contact skin/impactor (Type25 or Type7 with the skin nodes as
+    secondary nodes)"""
+    n = 2
+    X = []
+    lo = _grid(n, 4., 0.) + _grid(n, 4., 2.)
+    X += lo
+    g = lambda i, j, k: k * (n + 1) ** 2 + j * (n + 1) + i
+    hconn = [[g(i, j, 0), g(i + 1, j, 0), g(i + 1, j + 1, 0), g(i, j + 1, 0),
+              g(i, j, 1), g(i + 1, j, 1), g(i + 1, j + 1, 1), g(i, j + 1, 1)] for j in range(n) for i in range(n)]
+    top = np.array([[g(i, j, 1), g(i + 1, j, 1), g(i + 1, j + 1, 1), g(i, j + 1, 1)]
+                    for j in range(n) for i in range(n)])
+    s0 = len(X)
+    if tie:
+        X += _grid(n, 4., 2.)    # skin nodes, coincident with the block top
+        sk = lambda i, j: s0 + j * (n + 1) + i
+    else:                        # (reference) the skin on the block nodes, no tie
+        sk = lambda i, j: g(i, j, 1)
+    sconn = np.array([[sk(i, j), sk(i + 1, j), sk(i + 1, j + 1), sk(i, j + 1)] for j in range(n) for i in range(n)])
+    skin = np.unique(sconn)
+    i0 = len(X)
+    X += _grid(1, 3., 2.05, 0.5) + _grid(1, 3., 3.05, 0.5)
+    imp = np.arange(i0, i0 + 8)
+    iconn = np.array([[i0, i0 + 1, i0 + 3, i0 + 2, i0 + 4, i0 + 5, i0 + 7, i0 + 6]])
+    ibot = np.array([[i0, i0 + 2, i0 + 3, i0 + 1]])         # normal down
+    X = np.array(X, float)
+    nn = len(X)
+    steel = ElasticSolid(210000., 0.3, 7.85e-9)
+    blk = Hex8R(np.array(hconn), steel, hourglass='physical')
+    shl = Shell4(sconn, 0.2, ElasticPlaneStress(70000., 0.3, 2.7e-9), N=3)
+    ib = Hex8R(iconn, steel, hourglass='physical')
+    tie = TiedType2(skin, top) if tie else None
+    K = 210000. / (3 * (1 - 0.6))
+    kt = K * 4. / 2.
+    if kind == 'type25':
+        ct = Type25(Surface(sconn, kseg=kt), Surface(ibot, kseg=kt))
+    else:
+        ct = Type7(skin, Surface(ibot, kseg=kt), ks=kt, gap_min=0.01)
+    rot = np.zeros(nn, bool)
+    rot[skin] = True
+    bot = np.arange((n + 1) ** 2)
+    v0 = np.zeros((nn, 3))
+    v0[imp, 2] = v
+    m = CrashModel(X0=X, rot=rot, blocks=[blk, shl, ib], rigid=[tie] if tie else [], contacts=[ct],
+                   prescribed=[Prescribed(bot, (0, 1, 2), 'fixed')], v0=v0, T=1.)
+    return m, tie, ct, imp
+
+
+def test_tied_contact_masses_values():
+    m, tie, ct, imp = tied_model()
+    s = CrashSolver(m)
+    sec = tie.sec
+    assert float(s.mass[sec].abs().max()) == 0.          # the tie took the skin masses
+    mc = contact_masses(s)
+    ref = 1. / ((tie.H ** 2) / s.mass[tie.seg]).sum(1)
+    assert torch.allclose(mc[sec], ref, rtol=1e-14, atol=0.)
+    assert float(mc[sec].min()) > 0.
+    other = torch.ones(s.nn, dtype=torch.bool)
+    other[sec] = False
+    assert torch.equal(mc[other], s.mass[other])          # every other node keeps its mass
+
+
+def _impact(kind, tied_masses=True, T=4e-5, tie=True):
+    m, t, ct, imp = tied_model(kind, tie=tie)
+    s = CrashSolver(m)
+    if not tied_masses:                                   # the contact masses before the fix
+        s._contact_mass_tied = []
+    dt0 = s.dt
+    dts, pmax = [], 0
+    while s.t < T and len(dts) < 20000:
+        s.step()
+        dts.append(s.dt)
+        pmax = max(pmax, ct.npairs)
+    return s, ct, imp, dt0, dts, pmax
+
+
+@pytest.mark.parametrize('kind', ['type25', 'type7'])
+def test_massless_tied_nodes_collapse_without_the_tied_masses(kind):
+    s, ct, imp, dt0, dts, pmax = _impact(kind, tied_masses=False, T=4e-5)
+    assert pmax > 0
+    assert min(dts) < 1e-3 * dt0                          # the time step collapses (open since D194)
+
+
+@pytest.mark.parametrize('kind', ['type25', 'type7'])
+def test_impact_on_tied_massless_nodes(kind):
+    # the skin nodes coincide with the block nodes, so the tied skin must move as the same skin
+    # merged onto the block nodes (which carry the masses): same impactor motion and energies
+    s, ct, imp, dt0, dts, pmax = _impact(kind)
+    r, ctr, impr, dtr0, dtsr, pmr = _impact(kind, tie=False)
+    assert pmax > 0 and pmr > 0                           # contact took place
+    assert min(dts) > 0.3 * dt0                           # no collapse of the time step
+    assert ct.stable_dt() > 0.
+    assert dts == pytest.approx(dtsr, rel=1e-12)
+    vz = float(s.v[torch.as_tensor(imp), 2].mean())
+    assert vz > 0.                                        # the impactor bounced back
+    i, ir = torch.as_tensor(imp), torch.as_tensor(impr)   # the impactor nodes of each model
+    assert torch.allclose(s.u[i], r.u[ir], rtol=0., atol=1e-9 * float(r.u[ir].abs().max()))
+    for q in ('ALLIE', 'ALLCT', 'ALLHG'):
+        assert s.E[q] == pytest.approx(r.E[q], rel=1e-9, abs=1e-12)
+
+
+def test_fused_type25_same_tied_contact_masses():
+    fc = pytest.importorskip('crashproof.explicit.fused_contact')
+    m1, t1, c1, _ = tied_model()
+    m2, t2, c2, _ = tied_model()
+    c2.__class__ = fc.FusedType25
+    try:
+        s1, s2 = CrashSolver(m1), CrashSolver(m2)
+    except (RuntimeError, OSError, ImportError) as e:      # extension not buildable here
+        pytest.skip(str(e))
+    pmax = 0
+    for _ in range(300):
+        s1.step()
+        s2.step()
+        pmax = max(pmax, c1.npairs)
+    assert pmax > 0
+    assert torch.allclose(s1.u, s2.u, rtol=0, atol=1e-12 * float(s1.u.abs().max()))
+    assert c2.stable_dt() == pytest.approx(c1.stable_dt(), rel=1e-12)

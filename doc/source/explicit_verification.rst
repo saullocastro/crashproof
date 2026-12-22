@@ -127,6 +127,52 @@ Shell elements
         every 5 increments
       - histories 2e-11 CPU, 5e-11 CUDA (ALLDMD equal to 6 digits); one
         increment 8e-16 CPU
+    * - compiled shell blocks with CCF3DPlaneStress plies
+        (:mod:`~crashproof.explicit.fused_shell`)
+      - single elements of ``verif/crash/composite_damage`` per mode (ft, fc,
+        mt, mc, shear) to full damage and deletion, viscosity, ``dmax``,
+        characteristic length, QEPH, laminate with orthotropic plies; 8
+        sections (CCF3D alone, ``P_thick_fail``, ply count, length, viscosity,
+        sandwich, two materials, CCF3D with PlyDamage, Tsai-Wu and orthotropic
+        plies) on the shell cases of ``check_composite.py`` and impulse plates
+        to damage and erosion (``verif/crash/fused/check_ccf3d.py``, 13 + 249
+        cases)
+      - singles 4e-14 CPU; shell cases 1.5e-13 CPU; state variables 7
+        (:math:`d_3`) and 16 (fracture-plane angle) excluded: they follow the
+        sign of round-off under :math:`\sigma_{33} = 0`, without effect on
+        the stress
+    * -
+      - [0/45/-45/90]s double-notched laminate to fibre failure (21,010
+        increments, 46 deleted; with orthotropic 90-degree plies and
+        viscosity 20,567 increments, 8 deleted): histories; one increment of
+        the blocks from the same state every 50 increments (``--onestep 50``)
+      - histories u 5e-9, energies 1e-8, damage 1e-6, same deleted elements
+        (round-off grown through the damage thresholds; mixed laminate
+        6.5e-12); one increment: stresses, state, forces 1e-14, internal
+        moments 1.5e-10 (relative to their largest value)
+    * -
+      - composite crash tube of 30,744 shells with CCF3D plies (weak plies,
+        random initial velocities; ``tube_ccf3d.py``), 300 increments with
+        damage to d6 0.78: histories; one increment of the layered blocks
+        every 25 increments
+      - histories 2.4e-11 CPU, 5.2e-11 CUDA; one increment 7e-16 CPU and
+        CUDA
+    * -
+      - time per increment of the CCF3D tube, torch against the compiled
+        layered blocks and the full compiled model (``tube_ccf3d.py --mode
+        time --blocks``; deck strengths / weak plies with damage)
+      - CPU 1 thread: layered-block forces 804 -> 63.5 ms / 2,793 -> 618 ms,
+        increment 4,432 -> 113 ms / 4,562 -> 187 ms (full model); A100 MIG
+        1g.10gb: forces 53.2 -> 2.96 ms / 70.5 -> 6.13 ms, increment 265 ->
+        5.19 ms / 279 -> 6.46 ms; PlyDamage tube unchanged by the ply buffer
+        (5.04 ms before, 5.07-5.09 ms after) (logs ``tube_ccf3d_cpu_1074842.txt``,
+        ``gpu_more_2203026.txt``)
+    * -
+      - unchanged results of the layered blocks that compiled before (ply data
+        moved from the kernel arguments to a device buffer):
+        ``bitwise_shell.py``, all ``check_composite``, ``check_plydamage`` and
+        shell cases, old (31cd578) against new build
+      - bitwise equal CPU (241 cases, 6,177 arrays)
     * - time-step deletion of the four-node shells
         (:func:`~crashproof.explicit.shell4.set_dt_delete`), torch and
         compiled
@@ -164,6 +210,25 @@ Shell elements
       - ALLCT = stored energy to 5e-3 of the peak at every increment, initial
         kinetic energy given back (the default law: error > 0.1 of the peak);
         compiled = torch < 1e-12 CPU, 2.7e-12 CUDA
+    * - contact masses of massless tied secondary nodes
+        (:func:`~crashproof.explicit.rigid.contact_masses`)
+      - Shell4 skin tied (TiedType2) to a Hex8R block with massless skin
+        nodes, hit by a Hex8R impactor (TYPE25 and TYPE7 torch, TYPE25
+        compiled), against the same model with the skin merged into the
+        block (``tests/test_contact_masses_tied.py``)
+      - time steps equal to 1e-12, impactor displacements and ALLIE, ALLCT,
+        ALLHG 1e-9; without the rule the contact time step drops below
+        1e-3 of the initial one
+    * - contact masses of rigid and tied nodes on CUDA, CUDA graphs
+      - masses on CUDA against CPU; rigid-impactor and tied impacts on CUDA
+        (torch TYPE25 and TYPE7, compiled TYPE25); rigid impact in device
+        time with CUDA graphs and reproducible sums
+        (``tests/test_contact_masses_cuda.py``)
+      - masses CUDA = CPU to 1e-15; time steps and displacements CUDA =
+        CPU within 1e-9 (tolerance of the tests; rigid-plate Type7 impact
+        over its first 70 increments: it then loses its lateral symmetry,
+        a 1e-15 perturbation on the CPU grows by 2.6 per increment); device
+        time on CPU = host time to 1e-12
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the
@@ -364,6 +429,16 @@ Solid, cohesive and line elements
         Neo-Hooke 13.9 -> 0.85 ms, Tet4 Mooney-Rivlin 9.4 -> 0.86 ms; eight
         times as many elements: speed-ups 13 to 28 (logs
         ``more_cpu_1074795.txt``, ``more_gpu_2198885.txt``)
+    * -
+      - compiled Hex8R on the CPU after profiling (callgrind: half of the
+        instructions in the slow path of glibc 2.17 ``pow`` for bases near 1
+        in the polar rotation, a third in the gradients): polar iteration
+        stopped at a bitwise fixed point or 2-cycle, shape derivatives from a
+        table (``profile_hex.py``, ``bitwise_solid.py``)
+      - bitwise equal to the build before (198 cases, 4,088 arrays); CPU 1
+        thread, 6,912 elements, compiled increment 56.5 -> 51.2 ms (JC), 57.0
+        -> 51.6 ms (thermal), 61.3 -> 51.8 ms (ductile), 57.8 -> 52.3 ms
+        (Neo-Hooke); torch 134 to 147 ms (log ``hex_wall_1074835.txt``)
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)

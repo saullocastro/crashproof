@@ -14,7 +14,7 @@
 namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
-constexpr int NPLYPAR = 67;
+constexpr int NPLYPAR = 90;
 constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR;
 constexpr int NELEM_T = 27;
 
@@ -33,11 +33,16 @@ constexpr int NELEM_T = 27;
 //     PlyDamage: 38 crit 39 tshear 40 visc 41 XT 42 XC 43 YT 44 YC 45 SL 46 alpha 47 ST2
 //     48 kmc 49 ppt 50 ppc 51 pppc 52 RppA 53 tau21c 54 kA 55 cC 56 c2 57 alft 58-61 Gc
 //     (ft, fc, mt, mc) 62-65 eta 66 failm (failure = 'fibre+matrix')
+//     CCF3DPlaneStress (type 3): 67-89 the 23 PROPS (ccf3d_init builds the constants)
 //   last four (NPARAM - 4 .. NPARAM - 1): dtdel, the time-step deletion threshold (0: off);
 //   dtdam (1: time step on the damaged moduli); dtfloor; dtrel (per-element deletion ratio)
-inline ShellParams make_params(const std::vector<double>& p) {
+// The ply materials go to Y and the ccf3d constants to C (MAXPLY entries each, host memory);
+// P.ply and P.ccf are set by ShellBlockBase to the copy on the device of the block.
+inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DProps* C) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
+    P.ply = nullptr;
+    P.ccf = nullptr;
     P.kind = (int)p[0]; P.ne = (int)p[1]; P.N = (int)p[2]; P.nsv = (int)p[3]; P.ishell = (int)p[4];
     P.frame = (int)p[5]; P.rotcorr = (int)p[6]; P.hgE = (int)p[7]; P.ithick = (int)p[8]; P.proj = (int)p[9];
     P.hm = p[10]; P.hf = p[11]; P.hr = p[12]; P.kshear = p[13]; P.dn = p[14]; P.dm = p[15];
@@ -59,7 +64,7 @@ inline ShellParams make_params(const std::vector<double>& p) {
     for (int k = 0; k < MAXN; k++) P.grp[k] = (int)p[L + 8 + k];
     for (int j = 0; j < MAXPLY; j++) {
         const double* q = p.data() + L + 8 + MAXN + NPLYPAR * j;
-        PlyMat& Y = P.ply[j];
+        PlyMat& Y = Y0[j];
         Y.type = (int)q[0]; Y.nsv = (int)q[1];
         Y.E1 = q[2]; Y.E2 = q[3]; Y.nu12 = q[4]; Y.nu21 = q[5]; Y.G12 = q[6];
         Y.Q00 = q[7]; Y.Q01 = q[8]; Y.Q11 = q[9]; Y.Q22 = q[10]; Y.nu13 = q[11]; Y.nu23 = q[12];
@@ -76,6 +81,7 @@ inline ShellParams make_params(const std::vector<double>& p) {
         Y.kA = q[54]; Y.cC = q[55]; Y.c2 = q[56]; Y.alft = q[57];
         for (int i = 0; i < 4; i++) { Y.Gc[i] = q[58 + i]; Y.eta[i] = q[62 + i]; }
         Y.failm = (int)q[66];
+        if (Y.type == 3) ccf3d_init(q + 67, C[j]);
         TORCH_CHECK(Y.nsv <= MAXSVL, "fex_shell: too many ply state variables");
     }
     P.dtdel = p[NPARAM - 4];
@@ -86,7 +92,7 @@ inline ShellParams make_params(const std::vector<double>& p) {
     if (P.m.type == 2) {
         TORCH_CHECK(P.nply >= 1 && P.nply <= MAXPLY, "fex_shell: number of ply materials");
         for (int k = 0; k < P.N; k++)
-            TORCH_CHECK(P.grp[k] >= 0 && P.grp[k] < P.nply && P.ply[P.grp[k]].nsv <= P.nsv, "fex_shell: ply map");
+            TORCH_CHECK(P.grp[k] >= 0 && P.grp[k] < P.nply && Y0[P.grp[k]].nsv <= P.nsv, "fex_shell: ply map");
         TORCH_CHECK(P.nsv <= MAXSVL, "fex_shell: too many state variables");
     } else {
         TORCH_CHECK(P.N <= 10, "fex_shell: N out of range");
@@ -105,11 +111,39 @@ inline ShellParams make_params(const std::vector<double>& p) {
 //          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
 //          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current)
 //   p     settings vector (make_params)
+// The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) are kept in the uint8 tensor
+// mats on the device of the block and reached through the pointers P.ply and P.ccf, so the
+// kernel parameter block (ShellParams, ShellArrays and two doubles; 4 KB limit) does not grow
+// with the ply models. lay: 0 point material, 1 layered section, 2 layered section with
+// CCF3DPlaneStress plies (template argument LAY of shell_element).
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
+    torch::Tensor mats;
+    int lay = 0;
     ShellParams P;
     ShellArrays A;
-    ShellBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_params(p)) {
+    static ShellParams params_and_mats(const std::vector<double>& p, const torch::Tensor& like, torch::Tensor& mats,
+                                       int& lay) {
+        const int64_t nb = (int64_t)(MAXPLY * (sizeof(PlyMat) + sizeof(CCF3DProps)));
+        torch::Tensor h = torch::zeros({nb}, torch::dtype(torch::kUInt8));
+        PlyMat* Y = reinterpret_cast<PlyMat*>(h.data_ptr<uint8_t>());
+        CCF3DProps* C = reinterpret_cast<CCF3DProps*>(h.data_ptr<uint8_t>() + MAXPLY * sizeof(PlyMat));
+        ShellParams P = make_params(p, Y, C);
+        lay = 0;
+        if (P.m.type == 2) {
+            lay = 1;
+            for (int j = 0; j < P.nply; j++) if (Y[j].type == 3) lay = 2;
+        }
+        mats = h.to(like.device());
+        const uint8_t* b = mats.data_ptr<uint8_t>();
+        if (P.m.type == 2) {
+            P.ply = reinterpret_cast<const PlyMat*>(b);
+            P.ccf = reinterpret_cast<const CCF3DProps*>(b + MAXPLY * sizeof(PlyMat));
+        }
+        return P;
+    }
+    ShellBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p)
+        : T(elem), P(params_and_mats(p, elem.at(0), mats, lay)) {
         TORCH_CHECK((int)T.size() == NELEM_T, "fex_shell: expected ", NELEM_T, " element tensors");
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_shell: tensors must be contiguous");
         A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();

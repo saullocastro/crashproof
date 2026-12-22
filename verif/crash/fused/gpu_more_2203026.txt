@@ -1,0 +1,31 @@
+# A100 MIG 1g.10gb (DelftBlue job 2203026): CCF3D tube compare/onestep/timing, PlyDamage tube old/new build
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
+== build Tue Dec 22 21:28:59 CET 2026
+built in 20 s
+== CCF3D tube, compiled shells vs torch on CUDA Tue Dec 22 21:31:41 CET 2026
+blocks: ['FusedShellQEPH', 'FusedShellQEPH', 'FusedShellQEPH']; compiled: 3; layered: 2
+incr    50 t 0.0058523 ms: deleted 0/0 ALLDMD 0/0 | u 6.2e-13 v 4.5e-11 w 4.8e-12 E 1.6e-18 dt 4.6e-16 sig 6.8e-12 r 4.1e-12 d 1.3e-11 phi 2.7e-11 psi 0.0e+00 W 5.9e-12 l 1.0e-14 ff 0.0e+00 eps 1.1e-11 dl 0.0e+00 thk 3.6e-15 off 0.0e+00 edis 1.6e-12 act 0.0e+00 ties 39869 (29 s)
+largest d1 0.554 d2 0.664 d6 0.776; failed points 0
+largest relative difference: 5.16e-11
+== CCF3D tube, one increment of the layered blocks from the same state on CUDA Tue Dec 22 21:37:34 CET 2026
+incr    25 t 0.0029259 ms: 3 blocks, deleted 0, ALLDMD 0, largest d1 0.556 d2 0.650, largest one-increment difference of the layered blocks 5.96e-16 (1.edis)
+incr    50 t 0.0058523 ms: 3 blocks, deleted 0, ALLDMD 0, largest d1 0.556 d2 0.650, largest one-increment difference of the layered blocks 5.32e-16 (1.fint)
+incr    75 t 0.0087785 ms: 3 blocks, deleted 0, ALLDMD 0, largest d1 0.556 d2 0.650, largest one-increment difference of the layered blocks 5.71e-16 (1.mint)
+largest one-increment differences: 0.Mres 4.8e-16 0.Nres 4.9e-16 0.Qres 2.3e-16 0.active 0.0e+00 0.edis 3.4e-16 0.edrill 0.0e+00 0.ehg 1.4e-16 0.eint 3.1e-16 0.estab 5.0e-16 0.fint 5.6e-16 0.hgd 0.0e+00 0.hgs 2.7e-16 0.mdr 0.0e+00 0.mint 7.4e-16 0.off 0.0e+00 0.sig 4.7e-16 0.sv 7.4e-18 0.tau 1.4e-16 0.thk 1.9e-16 1.Mres 4.4e-16 1.Nres 5.0e-16 1.Qres 2.8e-16 1.active 0.0e+00 1.edis 6.0e-16 1.edrill 0.0e+00 1.ehg 1.3e-16 1.eint 3.9e-16 1.estab 3.8e-16 1.fint 6.0e-16 1.hgd 0.0e+00 1.hgs 2.3e-16 1.mdr 0.0e+00 1.mint 6.5e-16 1.off 0.0e+00 1.sig 3.7e-16 1.sv 1.5e-17 1.tau 1.7e-16 1.thk 1.9e-16 2.Mres 1.4e-26 2.Nres 3.8e-14 2.Qres 4.1e-14 2.active 0.0e+00 2.edis 1.5e-30 2.edrill 4.9e-24 2.ehg 4.2e-26 2.eint 2.2e-19 2.estab 4.7e-23 2.fint 7.0e-07 2.hgd 7.3e-15 2.hgs 1.3e-14 2.mdr 0.0e+00 2.mint 2.9e-07 2.off 0.0e+00 2.sig 3.2e-14 2.sv 8.7e-19 2.tau 4.1e-14 2.thk 0.0e+00; tie entries (state variables 7, 16) that differ: 161146
+== CCF3D tube timing (deck strengths; weak plies) Tue Dec 22 21:42:44 CET 2026
+torch ccf3d: 30744 shells, 200 increments, 264.529 ms per increment, layered-block forces 53.161 ms, t = 0.025755 ms, ALLDMD 0 mJ, ALLIE 1.49205e-21, deleted 0
+fused ccf3d: 30744 shells, 200 increments, 199.497 ms per increment, layered-block forces 2.963 ms, t = 0.025755 ms, ALLDMD 0 mJ, ALLIE 1.49196e-21, deleted 0
+full  ccf3d: 30744 shells, 200 increments, 5.194 ms per increment, layered-block forces nan ms, t = 0.025755 ms, ALLDMD 0 mJ, ALLIE 9.9821e-23, deleted 0
+torch ccf3d: 30744 shells, 200 increments, 279.030 ms per increment, layered-block forces 70.514 ms, t = 0.025752 ms, ALLDMD 0 mJ, ALLIE 1268.96, deleted 0
+fused ccf3d: 30744 shells, 200 increments, 201.281 ms per increment, layered-block forces 6.130 ms, t = 0.025752 ms, ALLDMD 0 mJ, ALLIE 1268.96, deleted 0
+full  ccf3d: 30744 shells, 200 increments, 6.455 ms per increment, layered-block forces nan ms, t = 0.025752 ms, ALLDMD 0 mJ, ALLIE 1268.96, deleted 0
+== PlyDamage tube timing, new build (ply buffer) Tue Dec 22 21:54:59 CET 2026
+fused hashin: 30744 shells, 200 increments, 199.752 ms per increment, t = 0.025752 ms, ALLDMD 12.3809 mJ, ALLIE 1269.73, ALLKE 4.68505e+06, deleted 0
+full  hashin: 30744 shells, 200 increments, 5.092 ms per increment, t = 0.025752 ms, ALLDMD 12.3809 mJ, ALLIE 1269.73, ALLKE 4.68505e+06, deleted 0
+== PlyDamage tube timing, old build 31cd578 (plies in the kernel arguments) Tue Dec 22 21:59:20 CET 2026
+fused hashin: 30744 shells, 200 increments, 199.607 ms per increment, t = 0.025752 ms, ALLDMD 12.3809 mJ, ALLIE 1269.73, ALLKE 4.68505e+06, deleted 0
+full  hashin: 30744 shells, 200 increments, 5.042 ms per increment, t = 0.025752 ms, ALLDMD 12.3809 mJ, ALLIE 1269.73, ALLKE 4.68505e+06, deleted 0
+== PlyDamage tube timing, new build again Tue Dec 22 22:33:53 CET 2026
+fused hashin: 30744 shells, 200 increments, 199.469 ms per increment, t = 0.025752 ms, ALLDMD 12.3809 mJ, ALLIE 1269.73, ALLKE 4.68505e+06, deleted 0
+full  hashin: 30744 shells, 200 increments, 5.073 ms per increment, t = 0.025752 ms, ALLDMD 12.3809 mJ, ALLIE 1269.73, ALLKE 4.68505e+06, deleted 0
+== done Tue Dec 22 22:38:25 CET 2026
