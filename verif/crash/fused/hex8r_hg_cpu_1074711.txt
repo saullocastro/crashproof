@@ -1,0 +1,90 @@
+== check_solid cpu
+h1_jc                        steps 400/400 deleted 0/0     max 5.99e-16  (rf 6.0e-16, ALLHG 3.8e-16, ehg0 3.0e-16)  torch 3.36s fused 0.74s
+h1_jclin                     steps 400/400 deleted 0/0     max 7.98e-16  (rf 8.0e-16, sv0_0 7.9e-16, sig0 3.9e-16)  torch 3.22s fused 0.74s
+h1_jchypo                    steps 400/400 deleted 0/0     max 1.10e-15  (rf 1.1e-15, sv0_0 1.0e-15, sig0 6.1e-16)  torch 3.34s fused 0.74s
+h1_jcn1                      steps 400/400 deleted 0/0     max 7.98e-16  (rf 8.0e-16, sig0 4.0e-16, sloc0 4.0e-16)  torch 3.27s fused 0.74s
+h1_jcvp1                     steps 400/400 deleted 0/0     max 9.99e-16  (rf 1.0e-15, sig0 5.3e-16, sloc0 5.3e-16)  torch 3.37s fused 0.73s
+h1_jcvp2                     steps 400/400 deleted 0/0     max 7.99e-16  (rf 8.0e-16, ALLHG 3.8e-16, ehg0 3.0e-16)  torch 3.37s fused 0.74s
+h1_jcvp3                     steps 400/400 deleted 0/0     max 7.98e-16  (rf 8.0e-16, ALLHG 3.8e-16, sv0_0 3.4e-16)  torch 3.28s fused 0.74s
+h1_jcero                     steps 157/157 deleted 1/1     max 5.07e-16  (rf 5.1e-16, ALLHG 3.4e-16, ehg0 3.4e-16)  torch 1.31s fused 0.29s
+h1_tab1                      steps 400/400 deleted 0/0     max 7.98e-16  (rf 8.0e-16, sv0_0 4.5e-16, sig0 4.0e-16)  torch 3.16s fused 0.74s
+h1_tab3                      steps 400/400 deleted 0/0     max 1.16e-15  (sv0_0 1.2e-15, rf 8.0e-16, ALLHG 3.8e-16)  torch 3.64s fused 0.74s
+h1_tab3log                   steps 400/400 deleted 0/0     max 1.90e-15  (sv0_1 1.9e-15, rf 1.0e-15, sv0_0 6.7e-16)  torch 3.81s fused 0.74s
+h1_tabero                    steps 156/156 deleted 1/1     max 5.09e-16  (rf 5.1e-16, ALLHG 3.4e-16, ehg0 3.4e-16)  torch 1.24s fused 0.28s
+h1_jc_viscous_corotational   steps 400/400 deleted 0/0     max 5.99e-16  (rf 6.0e-16, ALLHG 3.8e-16, ehg0 3.0e-16)  torch 3.36s fused 0.74s
+h1_jc_viscous_jaumann        steps 400/400 deleted 0/0     max 9.00e-15  (sv0_0 9.0e-15, rf 1.4e-15, sv0_2 1.2e-15)  torch 2.82s fused 0.73s
+h1_jc_stiffness_corotational steps 400/400 deleted 0/0     max 8.44e-16  (hgs0 8.4e-16, rf 6.0e-16, sig0 2.6e-16)  torch 3.39s fused 0.74s
+h1_jc_stiffness_jaumann      steps 400/400 deleted 0/0     max 4.36e-13  (hgs0 4.4e-13, ALLHG 1.1e-13, ehg0 1.1e-13)  torch 2.84s fused 0.73s
+h1_jc_physical_corotational  steps 400/400 deleted 0/0     max 7.21e-16  (ALLHG 7.2e-16, ehg0 7.2e-16, rf 6.0e-16)  torch 3.92s fused 0.73s
+h1_jc_physical_jaumann       steps 400/400 deleted 0/0     max 4.22e-13  (hgs0 4.2e-13, ALLHG 1.8e-13, ehg0 1.8e-13)  torch 3.47s fused 0.73s
+h1_jc_none_corotational      steps 400/400 deleted 0/0     max 5.99e-16  (rf 6.0e-16, sig0 2.6e-16, sloc0 2.6e-16)  torch 2.96s fused 0.73s
+h1_jc_none_jaumann           steps 400/400 deleted 0/0     max 9.00e-15  (sv0_0 9.0e-15, rf 1.4e-15, sv0_2 1.2e-15)  torch 2.54s fused 0.73s
+h1_el_phys_icpre             steps 400/400 deleted 0/0     max 5.70e-16  (rf 5.7e-16, sig0 3.0e-16, sloc0 3.0e-16)  torch 3.33s fused 0.40s
+h1_jc_radioss                steps 400/400 deleted 0/0     max 4.98e-16  (sv0_0 5.0e-16, rf 3.0e-16, ALLHG 2.3e-16)  torch 3.26s fused 0.73s
+h1_jc_abaqusbv               steps 400/400 deleted 0/0     max 7.05e-16  (rf 7.1e-16, ALLWK 3.9e-16, sv0_0 3.4e-16)  torch 3.38s fused 0.74s
+h1_el_fast                   steps 400/400 deleted 0/0     max 4.86e-16  (rf 4.9e-16, ALLIE 4.1e-16, eint0 4.1e-16)  torch 2.64s fused 0.40s
+cant_el                      steps 400/400 deleted 0/0     max 2.57e-15  (eint0 2.6e-15, sloc0 9.3e-16, sig0 9.3e-16)  torch 3.60s fused 0.55s
+cant_jc                      steps 400/400 deleted 0/0     max 7.38e-15  (sv0_1 7.4e-15, sv0_3 1.8e-15, sloc0 1.5e-15)  torch 4.35s fused 0.93s
+cant_tab3                    steps 400/400 deleted 0/0     max 3.35e-15  (sv0_1 3.4e-15, sv0_3 3.2e-15, sloc0 2.2e-15)  torch 4.37s fused 0.93s
+cant_jcero                   steps 400/400 deleted 0/0     max 7.38e-15  (sv0_1 7.4e-15, sv0_3 1.8e-15, sloc0 1.5e-15)  torch 4.10s fused 0.92s
+cant_el_phys                 steps 400/400 deleted 0/0     max 3.58e-15  (v 3.6e-15, ehg0 2.4e-15, eint0 2.2e-15)  torch 4.04s fused 0.53s
+cant_jc_stiff_jaumann        steps 400/400 deleted 0/0     max 1.24e-14  (sv0_1 1.2e-14, sv0_0 4.2e-15, ehg0 3.4e-15)  torch 3.57s fused 0.89s
+cant_jc_radioss              steps 322/322 deleted 0/0     max 9.49e-15  (sv0_1 9.5e-15, hgs0 2.2e-15, sloc0 2.2e-15)  torch 4.10s fused 0.75s
+h1_jc_stiffness_corotational_tan steps 400/400 deleted 0/0     max 5.99e-16  (rf 6.0e-16, ALLHG 4.0e-16, ehg0 4.0e-16)  torch 3.09s fused 0.72s
+h1_jc_stiffness_jaumann_tan  steps 400/400 deleted 0/0     max 9.00e-15  (sv0_0 9.0e-15, rf 1.4e-15, sv0_2 1.2e-15)  torch 2.50s fused 0.73s
+h1_jc_physical_corotational_tan steps 400/400 deleted 0/0     max 5.99e-16  (rf 6.0e-16, sig0 2.6e-16, sloc0 2.6e-16)  torch 4.09s fused 0.74s
+h1_jc_physical_jaumann_tan   steps 400/400 deleted 0/0     max 9.00e-15  (sv0_0 9.0e-15, rf 1.4e-15, sv0_2 1.2e-15)  torch 3.58s fused 0.73s
+h1_tab3_physical_tan         steps 400/400 deleted 0/0     max 1.16e-15  (sv0_0 1.2e-15, hgs0 8.4e-16, rf 8.0e-16)  torch 4.52s fused 0.74s
+h1_el_physical_tan           steps 400/400 deleted 0/0     max 5.63e-16  (rf 5.6e-16, sig0 3.0e-16, sloc0 3.0e-16)  torch 3.35s fused 0.40s
+cant_jc_phys_tan             steps 400/400 deleted 0/0     max 1.27e-14  (sv0_1 1.3e-14, hgs0 3.6e-15, ehg0 3.3e-15)  torch 5.04s fused 0.96s
+cant_jc_phys_tan_radioss     steps 322/322 deleted 0/0     max 9.49e-15  (sv0_1 9.5e-15, hgs0 2.2e-15, sloc0 2.2e-15)  torch 4.26s fused 0.78s
+c1_I                         steps 299/299 deleted 1/1     max 1.49e-16  (dt 1.5e-16, u 0.0e+00, v 0.0e+00)  torch 0.86s fused 0.34s
+c1_II                        steps 299/299 deleted 1/1     max 1.70e-14  (rf 1.7e-14, ALLDMD 6.7e-15, ALLKE 2.1e-16)  torch 0.89s fused 0.34s
+c1_mixed                     steps 299/299 deleted 1/1     max 6.43e-15  (rf 6.4e-15, ALLDMD 2.6e-15, ALLWK 1.8e-16)  torch 0.90s fused 0.34s
+c1_mixed70                   steps 299/299 deleted 1/1     max 1.63e-14  (rf 1.6e-14, ALLDMD 6.2e-15, ALLKE 2.4e-16)  torch 0.85s fused 0.35s
+c1_mixed_power               steps 299/299 deleted 1/1     max 5.24e-15  (rf 5.2e-15, ALLDMD 1.6e-15, ALLKE 4.4e-16)  torch 0.89s fused 0.34s
+c1_mixed_h                   steps 317/317 deleted 1/1     max 1.17e-14  (rf 1.2e-14, ALLDMD 6.4e-15, ALLIE 1.3e-15)  torch 0.93s fused 0.36s
+c1_mixed_initial_noframe     steps 310/310 deleted 1/1     max 1.48e-14  (rf 1.5e-14, ALLDMD 7.4e-15, ALLIE 8.7e-16)  torch 0.83s fused 0.35s
+c1_mixed_ndel1               steps 309/309 deleted 1/1     max 1.02e-14  (rf 1.0e-14, ALLDMD 4.1e-15, ALLIE 5.3e-16)  torch 0.91s fused 0.35s
+c1_compress                  steps 352/352 deleted 0/0     max 2.12e-16  (ALLKE 2.1e-16, dt 1.5e-16, v 1.1e-16)  torch 1.03s fused 0.40s
+cant_jclin                   steps 400/400 deleted 0/0     max 5.98e-15  (sv0_1 6.0e-15, sv0_3 2.1e-15, sloc0 2.0e-15)  torch 4.23s fused 0.94s
+cant_jchypo                  steps 400/400 deleted 0/0     max 7.31e-15  (sv0_1 7.3e-15, sv0_3 4.2e-15, evd0 1.5e-15)  torch 4.45s fused 0.94s
+tsc_jchypo                   steps 400/400 deleted 0/0     max 3.73e-14  (evd0 3.7e-14, sv0_1 2.8e-14, sv0_0 6.5e-15)  torch 6.05s fused 0.48s
+plate_lin                    steps 284/284 deleted 4/4     max 9.75e-10  (sv0_1 9.7e-10, trac1 1.4e-10, rf 4.5e-11)  torch 6.11s fused 1.74s
+ts1_el                       steps 400/400 deleted 0/0     max 6.85e-16  (rf 6.9e-16, evd0 5.5e-16, dt 4.3e-16)  torch 4.49s fused 0.40s
+ts1_jc                       steps 400/400 deleted 0/0     max 8.76e-16  (rf 8.8e-16, sv0_0 6.3e-16, ALLIE 6.0e-16)  torch 4.83s fused 0.40s
+ts1_tab3                     steps 400/400 deleted 0/0     max 8.85e-16  (sv0_0 8.9e-16, rf 8.6e-16, evd0 5.5e-16)  torch 5.26s fused 0.40s
+ts1_jcero                    steps 156/156 deleted 1/1     max 8.35e-16  (rf 8.4e-16, evd0 5.5e-16, dt 4.7e-16)  torch 1.90s fused 0.15s
+ts1_jc_N1                    steps 400/400 deleted 0/0     max 6.57e-16  (rf 6.6e-16, evd0 5.5e-16, dt 4.3e-16)  torch 4.95s fused 0.40s
+ts1_jc_N5_radioss            steps 400/400 deleted 0/0     max 8.34e-16  (sv0_0 8.3e-16, sv0_2 4.0e-16, rf 3.3e-16)  torch 4.35s fused 0.40s
+ts1_jcero_all                steps 162/162 deleted 1/1     max 6.97e-16  (rf 7.0e-16, sv0_1 5.2e-16, dt 4.8e-16)  torch 1.95s fused 0.16s
+tsc_el                       steps 400/400 deleted 0/0     max 2.19e-14  (evd0 2.2e-14, v 6.1e-15, rf 2.3e-15)  torch 5.64s fused 0.48s
+tsc_jc                       steps 400/400 deleted 0/0     max 2.97e-14  (evd0 3.0e-14, sv0_1 2.9e-14, sv0_0 6.8e-15)  torch 6.07s fused 0.48s
+tsc_tab3                     steps 400/400 deleted 0/0     max 1.10e-13  (evd0 1.1e-13, sv0_1 7.8e-15, v 5.4e-15)  torch 6.50s fused 0.48s
+tsc_jcero                    steps 400/400 deleted 0/0     max 2.97e-14  (evd0 3.0e-14, sv0_1 2.9e-14, sv0_0 6.8e-15)  torch 6.06s fused 0.48s
+tsc_jc_N3_centre             steps 400/400 deleted 0/0     max 7.10e-15  (sv0_1 7.1e-15, evd0 5.8e-15, sv0_0 2.8e-15)  torch 5.65s fused 0.48s
+tsc_jclin_N5                 steps 400/400 deleted 0/0     max 5.19e-14  (evd0 5.2e-14, sv0_1 2.8e-14, sv0_3 3.7e-15)  torch 5.97s fused 0.48s
+t1_el                        steps 400/400 deleted 0/0     max 2.24e-15  (rf 2.2e-15, sig0 1.5e-15, ALLIE 1.2e-15)  torch 1.37s fused 0.41s
+t1_jc                        steps 400/400 deleted 0/0     max 3.19e-15  (sv0_0 3.2e-15, rf 7.9e-16, sig0 6.2e-16)  torch 1.88s fused 0.41s
+t1_tab3                      steps 400/400 deleted 0/0     max 1.66e-15  (sv0_0 1.7e-15, rf 1.0e-15, sig0 9.0e-16)  torch 2.26s fused 0.41s
+t1_jcero                     steps 188/188 deleted 1/1     max 1.39e-15  (sv0_0 1.4e-15, rf 6.3e-16, sig0 6.0e-16)  torch 0.87s fused 0.19s
+t1_jchypo                    steps 400/400 deleted 0/0     max 2.11e-15  (rf 2.1e-15, sv0_0 1.5e-15, ALLIE 9.3e-16)  torch 1.83s fused 0.41s
+t1_jc_corot                  steps 400/400 deleted 0/0     max 4.31e-16  (dt 4.3e-16, rf 2.0e-16, ALLIE 9.8e-17)  torch 3.02s fused 0.41s
+t1_jc_radioss                steps 400/400 deleted 0/0     max 7.12e-15  (sv0_0 7.1e-15, sv0_2 1.0e-15, rf 9.7e-16)  torch 1.87s fused 0.41s
+tcant_el                     steps 400/400 deleted 0/0     max 5.87e-15  (eint0 5.9e-15, sig0 3.8e-15, evd0 3.3e-15)  torch 2.03s fused 0.48s
+tcant_jc                     steps 400/400 deleted 0/0     max 6.88e-14  (sv0_1 6.9e-14, sv0_2 5.4e-15, sv0_0 3.7e-15)  torch 2.72s fused 0.49s
+tcant_jcero                  steps 400/400 deleted 0/0     max 6.88e-14  (sv0_1 6.9e-14, sv0_2 5.4e-15, sv0_0 3.7e-15)  torch 2.73s fused 0.49s
+tcant_jc_corot               steps 400/400 deleted 0/0     max 5.51e-14  (sv0_1 5.5e-14, evd0 2.0e-15, sv0_0 2.0e-15)  torch 4.65s fused 0.73s
+dcb_el                       steps 400/400 deleted 0/0     max 3.11e-10  (rf 3.1e-10, v 1.3e-10, trac1 7.1e-11)  torch 5.33s fused 0.71s
+dcb_jc_phys                  steps 400/400 deleted 0/0     max 1.05e-08  (sv0_1 1.0e-08, rf 5.3e-10, trac1 1.8e-10)  torch 7.13s fused 1.25s
+plate                        steps 284/284 deleted 4/4     max 9.75e-10  (sv0_1 9.7e-10, trac1 1.4e-10, rf 4.5e-11)  torch 6.08s fused 1.72s
+WORST 1.047e-08
+== onestep
+cant_jc                      one increment every 50 of 400: max 6.08e-15  (sv0_1 6.1e-15, fint 1.4e-15, V0 8.0e-16)  torch/perturbed torch 5.09e-15 (sv0_1 5.1e-15, fint 8.1e-16)
+cant_jc_phys_tan             one increment every 50 of 400: max 7.23e-15  (sv0_1 7.2e-15, fint 1.1e-15, V0 8.0e-16)  torch/perturbed torch 4.35e-15 (sv0_1 4.3e-15, fint 7.0e-16)
+cant_jc_phys_tan_radioss     one increment every 50 of 322: max 1.80e-16  (ehg0 1.8e-16, hgs0 1.1e-16, sv0_1 6.0e-17)  torch/perturbed torch 6.15e-15 (sv0_1 6.2e-15, fint 7.2e-16)
+cant_jc_radioss              one increment every 50 of 322: max 1.80e-16  (ehg0 1.8e-16, hgs0 1.1e-16, sv0_1 6.0e-17)  torch/perturbed torch 6.15e-15 (sv0_1 6.2e-15, fint 7.2e-16)
+dcb_jc_phys                  one increment every 50 of 400: max 1.99e-14  (sv0_1 2.0e-14, V0 3.4e-15, ese0 1.6e-15)  torch/perturbed torch 1.38e-14 (sv0_1 1.4e-14, fint 1.1e-15)
+plate                        one increment every 50 of 284: max 1.06e-14  (sv0_1 1.1e-14, fint 5.4e-15, trac0 2.3e-15)  torch/perturbed torch 5.28e-15 (sv0_1 5.3e-15, fint 3.0e-15)
+WORST 1.992e-14
+JOB_END

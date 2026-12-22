@@ -392,7 +392,12 @@ class Hex8R:
     ``stress_update = 'jaumann'`` to 2e-4 of the stress (the Green-Naghdi update differs by
     0.4 %); ``'physical'`` agrees with the ENHANCED hourglass control of C3D8R to 1e-3 on a
     10 x 2 x 2 cantilever, while with one element through the thickness ENHANCED is 9 % stiffer
-    and ``'physical'`` is within 1.2 % of the Timoshenko deflection.
+    and ``'physical'`` is within 1.2 % of the Timoshenko deflection. These elastic cases are
+    unchanged by ``hg_plastic`` and ``time_step``. Elastic-plastic, against Abaqus/Explicit
+    C3D8R with ENHANCED hourglass control (``verif/crash/ductile``): a notched bar with ductile
+    damage (0.5 and 0.25 mm) within 0.5 % up to the peak force, failure at 0.635 and 0.585 mm
+    against 0.638 and 0.601 mm; a Taylor bar (0.5 and 0.25 mm) with final length within 0.02 %
+    and foot radius within 3 and 1.3 %.
 
     References
     ----------

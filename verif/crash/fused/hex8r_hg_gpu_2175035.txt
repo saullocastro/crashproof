@@ -1,0 +1,31 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
+  MIG 1g.10gb     Device  0: (UUID: MIG-d67f86a4-da70-5966-89f9-b9abec42f63e)
+== cases (new hourglass/time-step options + materials), fused vs torch on CUDA Tue Dec 22 09:39:04 CET 2026
+h1_el                        steps 778/778 deleted 0/0     max 7.53e-16  (rf 7.5e-16, ALLIE 2.3e-16, eint0 2.3e-16)  torch 6.53s fused 1.09s
+h1_jc                        steps 810/810 deleted 0/0     max 2.55e-15  (sv0_0 2.6e-15, rf 1.1e-15, sig0 6.2e-16)  torch 8.44s fused 1.58s
+h1_jchypo                    steps 810/810 deleted 0/0     max 3.63e-15  (rf 3.6e-15, sloc0 3.0e-15, sig0 2.9e-15)  torch 8.34s fused 1.59s
+h1_tab3                      steps 810/810 deleted 0/0     max 1.98e-15  (sv0_0 2.0e-15, rf 1.0e-15, sv0_2 2.7e-16)  torch 9.47s fused 1.59s
+h1_jc_physical_jaumann       steps 810/810 deleted 0/0     max 1.03e-14  (sv0_0 1.0e-14, sv0_2 1.5e-15, rf 1.2e-15)  torch 8.17s fused 1.59s
+h1_jc_stiffness_corotational_tan steps 810/810 deleted 0/0     max 2.55e-15  (sv0_0 2.6e-15, rf 1.1e-15, sig0 6.2e-16)  torch 8.41s fused 1.59s
+h1_jc_stiffness_jaumann_tan  steps 810/810 deleted 0/0     max 1.03e-14  (sv0_0 1.0e-14, sv0_2 1.5e-15, rf 1.2e-15)  torch 6.79s fused 1.59s
+h1_jc_physical_corotational_tan steps 810/810 deleted 0/0     max 2.55e-15  (sv0_0 2.6e-15, rf 1.1e-15, sig0 6.2e-16)  torch 9.78s fused 1.59s
+h1_jc_physical_jaumann_tan   steps 810/810 deleted 0/0     max 1.03e-14  (sv0_0 1.0e-14, sv0_2 1.5e-15, rf 1.2e-15)  torch 8.17s fused 1.59s
+h1_tab3_physical_tan         steps 810/810 deleted 0/0     max 1.98e-15  (sv0_0 2.0e-15, rf 1.0e-15, hgs0 6.4e-16)  torch 10.90s fused 1.59s
+h1_el_physical_tan           steps 778/778 deleted 0/0     max 7.49e-16  (rf 7.5e-16, ALLWK 3.4e-16, V0 1.9e-16)  torch 7.90s fused 0.90s
+cant_el_phys                 steps 506/506 deleted 0/0     max 4.27e-15  (eint0 4.3e-15, ehg0 3.5e-15, v 3.2e-15)  torch 6.12s fused 0.58s
+cant_jc                      steps 506/506 deleted 0/0     max 6.85e-15  (sv0_1 6.9e-15, sv0_3 2.0e-15, sig0 1.9e-15)  torch 5.71s fused 1.00s
+cant_jc_phys_tan             steps 506/506 deleted 0/0     max 3.13e-14  (sv0_1 3.1e-14, ehg0 5.5e-15, evd0 4.2e-15)  torch 6.21s fused 1.00s
+cant_jc_phys_tan_radioss     steps 322/322 deleted 0/0     max 1.30e-14  (sv0_1 1.3e-14, hgs0 4.9e-15, sig0 4.2e-15)  torch 4.00s fused 0.67s
+WORST 3.127e-14
+== one increment from the same state on CUDA Tue Dec 22 09:56:26 CET 2026
+cant_jc                      one increment every 50 of 506: max 4.72e-15  (sv0_1 4.7e-15, fint 1.6e-15, sv0_0 8.6e-16)  torch/perturbed torch 3.76e-15 (sv0_1 3.8e-15, fint 7.1e-16)
+cant_jc_phys_tan             one increment every 50 of 506: max 8.67e-15  (sv0_1 8.7e-15, fint 1.2e-15, sig0 4.8e-16)  torch/perturbed torch 2.85e-15 (sv0_1 2.9e-15, fint 4.5e-16)
+cant_jc_phys_tan_radioss     one increment every 50 of 322: max 2.53e-15  (sv0_1 2.5e-15, fint 1.2e-15, sv0_3 4.4e-16)  torch/perturbed torch 3.23e-15 (sv0_1 3.2e-15, fint 5.7e-16)
+cant_jc_radioss              one increment every 50 of 322: max 2.53e-15  (sv0_1 2.5e-15, fint 1.2e-15, sv0_3 4.4e-16)  torch/perturbed torch 3.23e-15 (sv0_1 3.2e-15, fint 5.7e-16)
+dcb_jc_phys                  one increment every 50 of 2440: max 2.58e-14  (sv0_1 2.6e-14, sv0_3 1.1e-15, fint 1.1e-15)  torch/perturbed torch 1.67e-14 (sv0_1 1.7e-14, fint 8.6e-16)
+plate                        one increment every 50 of 284: max 7.66e-15  (sv0_1 7.7e-15, fint 3.0e-15, trac0 2.3e-15)  torch/perturbed torch 7.95e-15 (sv0_1 8.0e-15, fint 4.5e-15)
+WORST 2.577e-14
+== CUDA tests Tue Dec 22 10:01:17 CET 2026
+.........                                                                [100%]
+9 passed, 58 deselected in 232.11s (0:03:52)
+== done Tue Dec 22 10:05:55 CET 2026
