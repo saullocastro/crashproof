@@ -10,7 +10,11 @@ nodal displacements (all nodes), first time step.
 Results (OpenRadioss latest-20260615, ``max |ours - OR| / max |OR|`` of the nodal
 displacements; :meth:`TShell8.radioss`): membrane 2.9e-7, cantilever strip 7.8e-4 (N = 2 and
 ``Inpts = 3``, which OpenRadioss also sets to 2 for /MAT/LAW1), free twist 1.0e-5, Johnson-Cook
-aluminium membrane 8.4e-5 and strip bent to a hinge (N = 5) 1.1e-3. Cases governed by the
+aluminium membrane 8.4e-5 and strip ``al_bend`` (N = 5) 1.1e-3 (it stays elastic: tip 0.5 mm).
+Plastic cases (``hg_plastic`` 'tangent', default; 'elastic' in brackets): ``al_hinge`` (tip
+pushed 15 mm) displacements 1.6e-2 (1.6e-2), plastic work 1.083 against 1.094 J (1.106);
+``al_plate`` (clamped plate at 30 m/s, N = 3) displacements 0.66 (0.67), plastic work 0.0985
+against 0.1023 J (0.0974); the plate differs as the elastic plates do (below). Cases governed by the
 stabilisation differ: clamped 4 x 4 plates with an initial velocity 0.21 (regular), 0.23
 (distorted), with a few per cent per period and more damping in OpenRadioss; free elements in
 single hourglass modes: membrane and trilinear in-plane modes 4-5 % longer periods here,
@@ -192,6 +196,17 @@ def _cases():
     X, conn, nm = slab(1, 1, (10., 10.), 1.)
     C['al_membrane'] = dict(C['membrane'], mat=AL, prop=dict(inpts=5), T=0.1,
                             funct=[(1,) + tuple(ramp(0.01, 2.))])
+    # 6. genuinely plastic (al_bend stays elastic: root strain at 0.5 mm tip deflection is
+    # about 0.6e-3 < 4.8e-3): the strip with its tip pushed 15 mm (a root hinge) and the clamped
+    # plate hit by 30 m/s (N = 3)
+    X, conn, nm = slab(5, 1, (50., 10.), 2.)
+    C['al_hinge'] = dict(X=X, conn=conn, T=0.5, mat=AL, prop=dict(inpts=5), bcs=[('111', cl)],
+                         impvel=[(1, 'Z', tip, 1.)], funct=[(1,) + tuple(ramp(0.05, 30.))])
+    X, conn, nm = slab(4, 4, (20., 20.), 1.)
+    edge = [k for k in range(len(X)) if X[k, 0] in (0., 20.) or X[k, 1] in (0., 20.)]
+    inner = [k for k in range(len(X)) if k not in edge]
+    C['al_plate'] = dict(X=X, conn=conn, T=0.1, mat=AL, prop=dict(inpts=3), bcs=[('111', edge)],
+                         inivel=[((0., 0., 30.), inner)])
     return C
 
 

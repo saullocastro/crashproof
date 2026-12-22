@@ -91,6 +91,13 @@ class TShell8:
     erosion : {'any', 'all'}
         Delete the element when any point (default; OpenRadioss thick shells, read in its
         source) or all points through the thickness have failed.
+    hg_plastic : {'tangent', 'elastic'}
+        Shear modulus of the increments of the elastic stabilisation forces: ``'tangent'``
+        (default), the mean over the points through the thickness of the effective modulus
+        `G^*` of each point's increment (as :class:`Hex8R`), `G` when no point is inelastic;
+        ``'elastic'``, always the elastic `G` (the form before 2026-12). See Notes.
+    hg_min : float
+        Lower bound of `G^*/G` at each point, default 0.03 (the value of :class:`Hex8R`).
 
     Attributes
     ----------
@@ -196,7 +203,32 @@ class TShell8:
     `\xi\eta` that is a pure twist carries no shear), the thickness strains that vary in the
     plane, the in-plane (membrane) hourglass modes and the trilinear modes. The damping is
     `c_d = d_n\rho c V^{1/3}/200` as in :class:`Hex8R`. The stabilisation is elastic, with the
-    shear modulus of the material.
+    shear modulus of the material in elastic increments.
+
+    **Stabilisation in plasticity** (``hg_plastic = 'tangent'``). As in :class:`Hex8R`
+    (``hg_plastic``, Notes there), the increment of the elastic stabilisation forces
+    ``hgs`` takes an effective shear modulus instead of `G` when the material increment is
+    inelastic. Each point `k` gives `G_k = \min(G, \max(h_{min} G, G^*_k))`,
+    `G^*_k = \Delta\boldsymbol s_k : \Delta\boldsymbol e_k / (2\,\Delta\boldsymbol e_k :
+    \Delta\boldsymbol e_k)` when its increment is inelastic (dissipation above `10^{-8}` of
+    the stress work), `G_k = G` otherwise, and the element uses the thickness mean
+
+    .. math::
+        G_{hg} = \frac{\sum_k w_k G_k}{\sum_k w_k}
+        \quad\text{(} G_{hg} = G \text{ exactly when no point is inelastic)},
+
+    since the stabilised modes (membrane hourglass, the transverse shears of twist, the
+    trilinear mode) act over the whole thickness. The mean over the points is the choice
+    made here (one stabilisation per element, as the one-point hexahedron); elastic results
+    are unchanged bit for bit. Without it the stabilisation of a plastic shell keeps the
+    elastic stiffness of the material where the points have almost none.
+
+    **Element length of failure criteria.** A material with ``charlen_source`` (e.g.
+    :class:`~crashproof.explicit.failure.FailureMaterial`, :func:`~crashproof.explicit.ductile.ductile_material`)
+    receives ``charlen`` at every point: ``'volume'`` (the default of the 3D materials)
+    `V^{1/3}` of the current volume, as :class:`Hex8R`; ``'area'`` the square root of the
+    mid-surface area `4|\boldsymbol J_{,1}\times\boldsymbol J_{,2}|` (centre Jacobian, the
+    in-plane size of the shell); ``'timestep'`` the characteristic length of the time step.
 
     **Bulk viscosity, mass, time step**: as :class:`Hex8R` (``bv_form = 'radioss'``), with the
     volumetric strain rate of `\bar{\boldsymbol L}`; the pressure `q` is added to all the
@@ -256,7 +288,7 @@ class TShell8:
     """
 
     def __init__(self, conn, material, N=2, dn=0.1, bulk_viscosity=(0.05, 1.1),
-                 length='radioss', gradient='fb', erosion='any'):
+                 length='radioss', gradient='fb', erosion='any', hg_plastic='tangent', hg_min=0.03):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 8)
         self.ne = len(self.conn)
         self.material = material
@@ -269,6 +301,9 @@ class TShell8:
         self.dn = float(dn)
         self.b_lin, self.b_quad = (float(x) for x in bulk_viscosity)
         self.length, self.erosion = length, erosion
+        if hg_plastic not in ('elastic', 'tangent'):
+            raise ValueError('hg_plastic')
+        self.hg_plastic, self.hg_min = hg_plastic, float(hg_min)
 
     @classmethod
     def radioss(cls, conn, material, inpts=0, dn=0., qa=0., qb=0., elastic=None):
@@ -449,8 +484,13 @@ class TShell8:
         deps = dc[:, None, :] + self.zt[None, :, None] * dh[:, None, :]           # (ne, N, 6)
         mat = self.material
         sig_old = self.sig_loc
+        kw = {}
+        src = getattr(mat, 'charlen_source', None)
+        if src in ('volume', 'area', 'timestep'):
+            lc = self._charlen(src, x1, g1, V1s)
+            kw['charlen'] = lc[:, None].expand(ne, N).reshape(-1)
         sig_new, sv_new, dener = mat.update(deps.reshape(ne * N, 6), sig_old.reshape(ne * N, 6),
-                                            self.sv.reshape(ne * N, -1), dt)
+                                            self.sv.reshape(ne * N, -1), dt, **kw)
         sig_new = sig_new.reshape(ne, N, 6)
         sv_new = sv_new.reshape(ne, N, -1)
         dener = dener.reshape(ne, N)
@@ -494,7 +534,8 @@ class TShell8:
         fl_loc = torch.zeros(ne, 8, 3, dtype=self.dtype, device=self.dev)
         fl_loc[..., :2] = torch.einsum('eik,eka->eai', Qb, g1['gam'][:, :2]) / 8.
         # stabilisation
-        fh, dEh = self._stabilise(g1, vl1, E1, rho, dt, act)
+        Ghg = self._hg_modulus(deps, sig_old, sig_new, dener, act)
+        fh, dEh = self._stabilise(g1, vl1, E1, rho, dt, act, Ghg)
         fl_loc = fl_loc + fh
         fe = fe + torch.einsum('eij,eaj->eai', E1, fl_loc)
         self.ehg = self.ehg + dEh
@@ -505,14 +546,41 @@ class TShell8:
         dead = fl.any(1) if self.erosion == 'any' else fl.all(1)
         self.active = act & ~dead
 
-    def _stabilise(self, g1, vl, E1, rho, dt, act):
-        r"""Local nodal stabilisation forces (ne, 8, 3) and the stabilisation energy increment"""
+    def _charlen(self, src, x1, g1, V1s):
+        r"""Element length (ne,) passed to the material as ``charlen`` (``charlen_source``
+        ``src``), see Notes"""
+        if src == 'volume':
+            return V1s ** (1. / 3.)
+        if src == 'timestep':
+            return self.char_length(x1, g1['b'], V1s)
+        J = g1['J']
+        return torch.sqrt(4. * torch.linalg.norm(torch.cross(J[:, :, 0], J[:, :, 1], dim=-1), dim=-1))
+
+    def _hg_modulus(self, deps, sig_old, sig_new, dener, act):
+        r"""Shear modulus of the stabilisation increment (``hg_plastic``), see Notes: the
+        elastic `G` (float) for ``'elastic'``, else an (ne,) tensor"""
+        G = self.material.G
+        if self.hg_plastic == 'elastic':
+            return G
+        ne, N = self.ne, self.N
+        Gk = Hex8R._hg_modulus(self, deps.reshape(ne * N, 6), sig_old.reshape(ne * N, 6),
+                               sig_new.reshape(ne * N, 6), dener.reshape(ne * N),
+                               act[:, None].expand(ne, N).reshape(-1)).reshape(ne, N)
+        Gm = (Gk * self.wt[None]).sum(1) / self.wt.sum()
+        return torch.where((Gk != G).any(1), Gm, torch.full_like(Gm, G))
+
+    def _stabilise(self, g1, vl, E1, rho, dt, act, Ghg=None):
+        r"""Local nodal stabilisation forces (ne, 8, 3) and the stabilisation energy increment;
+        ``Ghg`` the shear modulus of the increment (float or (ne,) tensor, default `G`)"""
         gam = g1['gam']
         actf = act.to(self.dtype)[:, None, None]
         qd = torch.einsum('eka,eai->eik', gam, vl) * actf                         # (ne, 3, 4)
         r = qd / 8.
         hold = self.hgs
-        self.hgs = hold + self.material.G * r * dt * actf
+        G = self.material.G if Ghg is None else Ghg
+        if torch.is_tensor(G):
+            G = G[:, None, None]
+        self.hgs = hold + G * r * dt * actf
         V1 = torch.where(act, g1['V'], torch.ones_like(g1['V']))
         cd = self.dn * rho * self._c * V1 ** (1. / 3.) / 200.
         Q = self._M(self.hgs + cd[:, None, None] * r)
