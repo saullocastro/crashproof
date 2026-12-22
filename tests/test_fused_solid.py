@@ -178,9 +178,12 @@ def test_fuse_model_and_unsupported():
     assert fused_shell.fuse_model(m3, solids=False) == 0 and type(m3.blocks[0]) is Hex8R
     mt4 = check_solid.case_tcant()(False)
     mt4.blocks.append(check_solid.Tet4(mt4.blocks[0].conn[:2], mt4.blocks[0].material, pressure='nodal'))
+    mt4.blocks.append(check_solid.Tet10M(np.arange(10)[None], mt4.blocks[0].material))
+    mt4.blocks.append(check_solid.Penta6(np.arange(6)[None], mt4.blocks[0].material))
     rep = []
-    assert fused_shell.fuse_model(mt4, report=rep) == 1 and type(mt4.blocks[0]) is fused_solid.FusedTet4
-    assert rep[0][0] == 1 and 'nodal' in rep[0][2]
+    assert fused_shell.fuse_model(mt4, report=rep) == 4 and not rep
+    assert [type(b) for b in mt4.blocks] == [fused_solid.FusedTet4, fused_solid.FusedTet4,
+                                             fused_solid.FusedTet10M, fused_solid.FusedPenta6]
     m4 = check_solid.case_tsc()(False)
     assert fused_solid.fuse_solids(m4) == (1, []) and type(m4.blocks[0]) is fused_solid.FusedTShell8
 
@@ -209,7 +212,10 @@ def test_cohesive_time_step_and_device_time_support():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 @pytest.mark.parametrize('name', ['h1_jc', 'h1_tab3', 'h1_jcero', 'ts1_jc', 'c1_mixed', 'dcb_el', 'plate',
                                   'h1_jc_physical_jaumann_tan', 'h1_jc_stiffness_corotational_tan',
-                                  'ts1_jc_N5_radioss', 'ts1_jc_N3_hgmin'])
+                                  'ts1_jc_N5_radioss', 'ts1_jc_N3_hgmin',
+                                  'tblk_nodal_jc', 'tblk_nodal_jcero', 't10blk_jc', 't10blk_jc_corot', 'p6blk_jc',
+                                  'p6blk_jc_point_corot', 'h1_jcth', 't1_jcth', 'h1_duc', 'h1_shear_energy',
+                                  'h1_jcd_multi', 'ts1_duc_N3_area', 't10blk_duc_npts4', 'p6blk_duc'])
 def test_cuda(name):
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
@@ -226,11 +232,82 @@ def test_cuda(name):
 
 
 def test_thermal_option_and_jc_temperature_terms():
-    r"""A JC solid without ``thermal`` (and hardening temperature terms that act only through it)
-    keeps its compiled path; with adiabatic heating it stays in torch with a reason"""
+    r"""A JC solid with or without ``thermal`` (adiabatic heating, thermal softening) has a
+    compiled path; another heating object stays in torch with a reason"""
     from crashproof.explicit.plane_stress import AdiabaticHeating, JohnsonCookHardening
     h = JohnsonCookHardening(a=300., b=500., n=0.3, m=1.0, t_melt=1800., t_ref=293.)
     mat = J2JohnsonCookSolid(210000., 0.3, 7.85e-9, h)
     assert fused_solid._material_reason(mat) == ''
     hot = J2JohnsonCookSolid(210000., 0.3, 7.85e-9, h, thermal=AdiabaticHeating(293., cp=4.5e8))
-    assert 'thermal' in fused_solid._material_reason(hot)
+    assert fused_solid._material_reason(hot) == ''
+
+    class Heating(AdiabaticHeating):
+        pass
+    hot2 = J2JohnsonCookSolid(210000., 0.3, 7.85e-9, h, thermal=Heating(293., cp=4.5e8))
+    assert 'Heating' in fused_solid._material_reason(hot2)
+
+
+@pytest.mark.parametrize('name', ['tblk_nodal_el', 'tblk_nodal_jc', 'tblk_nodal_tab3', 'tblk_nodal_jc_corot',
+                                  't1_nodal_jc', 'tcant_nodal_el', 't10blk_el', 't10blk_jc', 't10blk_jchypo',
+                                  't10blk_jc_corot', 't10blk_jc_mean', 't10blk_jc_radioss', 't10cant_el',
+                                  'p6blk_el', 'p6blk_jc', 'p6blk_tab3', 'p6blk_jc_point', 'p6blk_jc_point_corot',
+                                  'p6blk_jc_radioss', 'p6cant_el'])
+def test_point_solids(name):
+    # Tet4 with the average nodal pressure, Tet10M and Penta6 in the point-solid kernel
+    _check(name, 250)
+
+
+@pytest.mark.parametrize('name', ['tblk_nodal_jcero', 'tcant_nodal_jcero', 't10blk_jcero', 't10blk_jcero_all',
+                                  'p6blk_jcero', 'p6blk_jcero_all'])
+def test_point_solids_erosion(name):
+    d = _check(name, 600)
+    n0, n1 = d['deleted'].split('/')
+    assert n0 == n1 and int(n0) > 0
+
+
+@pytest.mark.parametrize('name', ['tcant_nodal_jc', 'tcant_nodal_jc_radioss', 't10cant_jc', 't10cant_jc_corot_mean',
+                                  'p6cant_jc'])
+def test_point_solids_plastic(name):
+    _one_increment(name, 300)
+    _check(name, 300, tol=1e-10)
+
+
+@pytest.mark.parametrize('name', ['h1_jcth', 'h1_jcth_vp1', 't1_jcth', 'ts1_jcth', 'tblk_nodal_jcth', 't10blk_jcth_vp1',
+                                  'p6blk_jcth', 'cant_jcth'])
+def test_thermal_compiled(name):
+    # adiabatic heating and thermal softening of J2JohnsonCookSolid in the compiled kernels
+    _check(name, 300)
+
+
+@pytest.mark.parametrize('name', ['h1_duc', 'h1_duc_rate_exp', 'h1_shear_energy', 'h1_jcd_multi', 'h1_duc_th',
+                                  'h1_duc_nodel', 'h1_duc_phys_tan', 'h1_duc_corot', 'h1_duc_first', 't1_duc',
+                                  't1_shear_energy', 't1_duc_th', 'ts1_duc', 'ts1_jcd_multi', 'ts1_duc_N3_timestep',
+                                  'ts1_duc_N3_area', 'ts1_duc_N3_npts3', 'ts1_duc_first', 'tblk_nodal_duc',
+                                  'tblk_nodal_duc_rate_exp', 't10blk_duc', 't10blk_duc_npts4', 't10blk_jcd_multi',
+                                  't10blk_duc_first', 'p6blk_duc', 'p6blk_duc_npts6', 'p6blk_shear_energy'])
+def test_ductile_compiled(name):
+    # FailureMaterial with DuctileDamage (Abaqus ductile / shear / Johnson-Cook initiation,
+    # damage evolution, deletion) in the compiled kernels: states, ALLDMD and deletions
+    d = _check(name, 400)
+    n0, n1 = d['deleted'].split('/')
+    assert n0 == n1
+
+
+def test_ductile_reasons_and_edmd():
+    from crashproof.explicit.ductile import DuctileDamage, DuctileInitiation, DamageEvolution, with_points
+    mk = check_solid.MATS['duc']
+    assert fused_solid._material_reason(mk()) == ''
+    # four mechanisms, an OpenRadioss criterion next to it, points per element that do not match
+    mat = J2JohnsonCookSolid(check_solid.E, check_solid.NU, check_solid.RHO, check_solid.jc())
+    many = DuctileDamage([(DuctileInitiation([(0.1, 0.)]), DamageEvolution('energy', 1.))] * 4)
+    assert 'mechanisms' in fused_solid._material_reason(FailureMaterial(mat, [many]))
+    two = FailureMaterial(mat, [mk().criteria[0], JohnsonCookFailure(d1=0.1)])
+    assert 'DuctileDamage' in fused_solid._material_reason(two)
+    assert 'npts' in fused_solid._material_reason(with_points(mk(), 3), 4)
+    # the damage dissipation of the elements (edmd, ALLDMD) is updated by the kernel
+    from crashproof.explicit.solver import CrashSolver
+    m = check_solid.CASES['h1_duc'](True)
+    s = CrashSolver(m)
+    while s.t < m.T * (1 - 1e-12):
+        s.step()
+    assert float(m.blocks[0].edmd[0]) > 0 and not bool(m.blocks[0].active[0])
