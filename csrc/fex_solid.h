@@ -60,6 +60,7 @@
 #pragma once
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 #ifdef __CUDACC__
 #define FEX_HD __host__ __device__
@@ -227,9 +228,23 @@ FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
         for (int j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
 }
 
+#ifndef __CUDA_ARCH__
+// same9: the nine entries bitwise equal (+0 and -0 differ, as they may in the next iteration)
+inline bool same9(const double* a, const double* b) { return memcmp(a, b, 9 * sizeof(double)) == 0; }
+#endif
+
 // polar_rotation of crashproof.hex8: 8 scaled Newton iterations R <- (g R + R^-T / g) / 2
+// Host build: the iteration is a fixed map R_{k+1} = f(R_k), so once R_{k+1} equals R_k bitwise
+// the remaining iterations reproduce it, and once R_{k+1} equals R_{k-1} they alternate; the
+// loop then returns R_8 directly (bitwise the result of the 8 iterations). This skips the calls
+// of pow(|det|, -1/3) with det next to 1 of the converged iterations, which take the slow
+// multi-precision path of glibc 2.17 (verif/crash/fused/profile_hex.py). The device build runs
+// the 8 iterations.
 FEX_HD inline void polar_rotation(const double* F, double* R) {
     for (int k = 0; k < 9; k++) R[k] = F[k];
+#ifndef __CUDA_ARCH__
+    double Rp[9];   // R_{k-1}
+#endif
     for (int it = 0; it < 8; it++) {
         double Ri[9];
         double det = inv3(R, Ri);
@@ -237,6 +252,15 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
         double Rn[9];
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) Rn[3 * i + j] = 0.5 * (gam * R[3 * i + j] + Ri[3 * j + i] / gam);
+#ifndef __CUDA_ARCH__
+        if (same9(Rn, R)) return;                       // fixed point: R_8 = R
+        if (it > 0 && same9(Rn, Rp)) {                  // 2-cycle R_{it-1}, R_it, R_{it-1}, ...
+            // R_{it+1} = R_{it-1}; R_8 = R_{it-1} when 8 - (it + 1) is even, else R_it (= R)
+            if ((7 - it) % 2 == 0) for (int k = 0; k < 9; k++) R[k] = Rn[k];
+            return;
+        }
+        for (int k = 0; k < 9; k++) Rp[k] = R[k];
+#endif
         for (int k = 0; k < 9; k++) R[k] = Rn[k];
     }
 }
@@ -734,15 +758,38 @@ FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
 // Hex8R
 // =======================================================================================
 
+#ifndef __CUDA_ARCH__
+// The values shape_d(g, a, j) in a table, filled once with the same expression (host build; the
+// device build evaluates shape_d in place).
+struct HexShapeTable {
+    double v[8][8][3];
+    HexShapeTable() {
+        for (int g = 0; g < 8; g++)
+            for (int a = 0; a < 8; a++)
+                for (int j = 0; j < 3; j++) v[g][a][j] = shape_d(g, a, j);
+    }
+};
+inline const HexShapeTable& hex_shape_table() {
+    static const HexShapeTable t;
+    return t;
+}
+#endif
+
 // Hex8R.gradients: b (8, 3) and the volume of the positions x (8, 3)
+// (host build: the shape derivatives from hex_shape_table, the same numbers in the same order)
 FEX_HD inline double hex_gradients(int grad, const double x[8][3], double b[8][3]) {
     if (grad == 0) {
         double V = 0.;
         for (int a = 0; a < 8; a++) b[a][0] = b[a][1] = b[a][2] = 0.;
         for (int g = 0; g < 8; g++) {
-            double J[9], C[9], dN[8][3];
+            double J[9], C[9];
+#ifdef __CUDA_ARCH__
+            double dN[8][3];
             for (int a = 0; a < 8; a++)
                 for (int j = 0; j < 3; j++) dN[a][j] = shape_d(g, a, j);
+#else
+            const double (*dN)[3] = hex_shape_table().v[g];
+#endif
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 3; j++) {
                     double s = 0.;
