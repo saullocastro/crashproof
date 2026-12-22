@@ -1,0 +1,20 @@
+# Hex8R CPU 1 thread, before (31cd578)
+hex_jc       torch    ne   6912  step  146.341 ms  forces  114.284 ms  stable_dt   26.445 ms  (per increment)
+hex_jc       compiled ne   6912  step   56.473 ms  forces   50.496 ms  stable_dt    6.026 ms  (per increment)
+hex_thermal  torch    ne   6912  step  144.644 ms  forces  114.483 ms  stable_dt   29.279 ms  (per increment)
+hex_thermal  compiled ne   6912  step   56.996 ms  forces   48.068 ms  stable_dt    5.977 ms  (per increment)
+hex_ductile  torch    ne   6912  step  140.806 ms  forces  124.759 ms  stable_dt   20.339 ms  (per increment)
+hex_ductile  compiled ne   6912  step   61.267 ms  forces   53.409 ms  stable_dt    6.274 ms  (per increment)
+hex_nh       torch    ne   6912  step  133.746 ms  forces  103.234 ms  stable_dt   25.111 ms  (per increment)
+hex_nh       compiled ne   6912  step   57.827 ms  forces   50.066 ms  stable_dt    6.326 ms  (per increment)
+# after
+hex_jc       torch    ne   6912  step  140.633 ms  forces  113.705 ms  stable_dt   22.625 ms  (per increment)
+hex_jc       compiled ne   6912  step   51.185 ms  forces   46.942 ms  stable_dt    3.896 ms  (per increment)
+hex_thermal  torch    ne   6912  step  135.221 ms  forces  114.357 ms  stable_dt   26.356 ms  (per increment)
+hex_thermal  compiled ne   6912  step   51.562 ms  forces   43.581 ms  stable_dt    3.545 ms  (per increment)
+hex_ductile  torch    ne   6912  step  134.335 ms  forces  120.212 ms  stable_dt   22.310 ms  (per increment)
+hex_ductile  compiled ne   6912  step   51.835 ms  forces   46.050 ms  stable_dt    3.739 ms  (per increment)
+hex_nh       torch    ne   6912  step  146.606 ms  forces  118.403 ms  stable_dt   26.681 ms  (per increment)
+hex_nh       compiled ne   6912  step   52.317 ms  forces   46.592 ms  stable_dt    3.995 ms  (per increment)
+# bitwise_solid
+compared 4088 arrays (198 cases), 0 differ; 0 arrays in one file only

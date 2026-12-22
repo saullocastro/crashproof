@@ -8,7 +8,9 @@ on the card, massless plate nodes) and ``test_contact_masses_tied`` (skin tied t
   increments as the host-time mode (the contact masses are the same tensors);
 - CUDA (skipped without a GPU): the contact masses equal those of the CPU; the torch run
   (Type25, Type7) and the compiled device-time run with CUDA graphs equal the CPU runs to
-  round-off, with no collapse of the time step.
+  round-off, with no collapse of the time step (the rigid-plate Type7 impact loses its
+  lateral symmetry after the first contact increments: its displacements are compared at
+  increment 70, before round-off has grown).
 """
 import os
 import sys
@@ -44,13 +46,22 @@ def _fuse(m):
     return m
 
 
-def _run(m, n, **kw):
+def _run(m, n, track=None, snap=None, **kw):
+    r"""Run n increments; with ``track`` (a contact) also its largest number of pairs; with
+    ``snap`` the displacements after that increment in ``s.u_snap``"""
     s = CrashSolver(m, **kw)
     dt0 = float(s.dt)
     dts = []
-    for _ in range(n):
+    pmax = 0
+    for k in range(n):
         s.step()
         dts.append(float(s.dt))
+        if track is not None:
+            pmax = max(pmax, int(track.npairs))
+        if snap is not None and k + 1 == snap:
+            s.u_snap = s.u.clone()
+    if track is not None:
+        return s, dt0, dts, pmax
     return s, dt0, dts
 
 
@@ -97,12 +108,20 @@ def test_tied_contact_masses_cuda():
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
 @pytest.mark.parametrize('mass_on', ['node', 'card'])
 def test_rigid_impact_cuda_torch(kind, mass_on):
-    s0, dt0, dts0 = _run(trc._model(kind, mass_on)[0], 400)
+    # Type7: the frictionless impact of the plate breaks its lateral symmetry from increment
+    # ~55 (contact from 50); a 1e-15 perturbation of X0 on the CPU grows by 2.6 per increment
+    # to 1e-2 at increment 100, so the displacements are compared at increment 70, the time
+    # steps over the whole run
+    snap = 70 if kind == 'type7' else None
+    s0, dt0, dts0 = _run(trc._model(kind, mass_on)[0], 400, snap=snap)
     m1, rb, ct = trc._model(kind, mass_on)
-    s1, dt1, dts1 = _run(m1, 400, device='cuda', device_time=False)
+    s1, dt1, dts1 = _run(m1, 400, snap=snap, device='cuda', device_time=False)
     assert ct.npairs > 0 or float(s1.u[rb.master, 2].cpu()) > -1.
     assert min(dts1) > 0.3 * dt1
-    assert _close(s1.u, s0.u, 1e-9)
+    if snap:
+        assert _close(s1.u_snap, s0.u_snap, 1e-9)
+    else:
+        assert _close(s1.u, s0.u, 1e-9)
     assert dts1 == pytest.approx(dts0, rel=1e-9)
 
 
@@ -111,8 +130,8 @@ def test_rigid_impact_cuda_torch(kind, mass_on):
 def test_tied_impact_cuda_torch(kind):
     s0, dt0, dts0 = _run(tcm.tied_model(kind)[0], 400)
     m1, tie, ct, imp = tcm.tied_model(kind)
-    s1, dt1, dts1 = _run(m1, 400, device='cuda', device_time=False)
-    assert ct.npairs > 0
+    s1, dt1, dts1, pmax = _run(m1, 400, track=ct, device='cuda', device_time=False)
+    assert pmax > 0                      # the impactor hit the tied skin (contact over by the end)
     assert min(dts1) > 0.3 * dt1
     assert _close(s1.u, s0.u, 1e-9)
     assert dts1 == pytest.approx(dts0, rel=1e-9)
@@ -126,8 +145,8 @@ def test_tied_impact_cuda_fused_type25():
     s0, _, dts0 = _run(m0, 400)
     m1, tie, ct, imp = tcm.tied_model()
     fuse_contacts(m1)
-    s1, dt1, dts1 = _run(m1, 400, device='cuda', device_time=False)
-    assert type(ct).__name__ == 'FusedType25' and ct.npairs > 0
+    s1, dt1, dts1, pmax = _run(m1, 400, track=ct, device='cuda', device_time=False)
+    assert type(ct).__name__ == 'FusedType25' and pmax > 0
     assert min(dts1) > 0.3 * dt1
     assert _close(s1.u, s0.u, 1e-9)
 
