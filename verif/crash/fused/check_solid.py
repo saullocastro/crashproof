@@ -43,6 +43,7 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
 from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
+from crashproof.explicit.tetpenta import Tet4  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid  # noqa: E402
@@ -167,6 +168,52 @@ def case_tsc(mat='el', T=1.5e-4, v=4e3, **kw):
         amp = Amplitude('table', t=np.array([0., T / 4, T / 2, T]), f=np.array([0., 1., 0., 0.]))
         vz = np.where(X[tip, 1] > 2., 1., 0.6)[:, None] * np.array([[0.1, 1.]]) * v
         pres = [Prescribed(fix, (0, 1, 2)), Prescribed(tip, (1, 2), 'velocity', vz, amp)]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
+    return build
+
+
+KUHN = ((0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6))
+
+
+def tets_of(X, conn):
+    r"""Six tetrahedra per hexahedron (Kuhn split along the diagonal 1-7), positive volumes"""
+    out = []
+    for h in conn:
+        for t in KUHN:
+            q = [h[i] for i in t]
+            d = np.linalg.det(np.array([X[q[k]] - X[q[0]] for k in (1, 2, 3)]))
+            out.append(q if d > 0 else [q[0], q[2], q[1], q[3]])
+    return np.array(out)
+
+
+def case_t1(mat='el', vel=(3e3, 1.5e3, 6e3), T=5e-5, **kw):
+    r"""One distorted tetrahedron, three nodes fixed, the fourth at a constant velocity"""
+    X = np.array([[0., 0., 0.], [1.1, 0.1, 0.], [0.2, 0.9, 0.05], [0.3, 0.25, 0.95]])
+
+    def build(fused):
+        blk = (fused_solid.FusedTet4 if fused else Tet4)(np.arange(4)[None], MATS[mat](), **kw)
+        pres = [Prescribed(np.arange(3), (0, 1, 2)), Prescribed(np.array([3]), (0, 1, 2), 'velocity',
+                                                                np.array([vel]))]
+        return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
+    return build
+
+
+def case_tcant(mat='el', T=4e-5, v=1.5e4, **kw):
+    r"""Tetrahedral cantilever 10 x 2 x 2 mm (10 x 2 x 2 hexahedra split in six), clamped at
+    x = 0, tip velocity impulse"""
+    X, hconn, _ = mesh(10, 2, 2, (10., 2., 2.))
+    rng = np.random.default_rng(5)
+    inner = (X[:, 0] > 0) & (X[:, 0] < 10)
+    X[inner] += 0.04 * rng.standard_normal((int(inner.sum()), 3))
+    conn = tets_of(X, hconn)
+    fix = np.nonzero(X[:, 0] == 0.)[0]
+    tip = np.nonzero(X[:, 0] == 10.)[0]
+
+    def build(fused):
+        blk = (fused_solid.FusedTet4 if fused else Tet4)(conn, MATS[mat](), **kw)
+        amp = Amplitude('table', t=np.array([0., T / 4, T / 2, T]), f=np.array([0., 1., 0., 0.]))
+        pres = [Prescribed(fix, (0, 1, 2)),
+                Prescribed(tip, (1, 2), 'velocity', np.tile([0.3 * v, v], (len(tip), 1)), amp)]
         return CrashModel(X0=X.copy(), blocks=[blk], prescribed=pres, T=T, dt_factor=0.9)
     return build
 
@@ -299,6 +346,13 @@ for m in ('el', 'jc', 'tab3', 'jcero'):
     CASES['tsc_%s' % m] = case_tsc(m)
 CASES['tsc_jc_N3_centre'] = case_tsc('jc', N=3, gradient='centre')
 CASES['tsc_jclin_N5'] = case_tsc('jclin', N=5)
+for m in ('el', 'jc', 'tab3', 'jcero', 'jchypo'):
+    CASES['t1_%s' % m] = case_t1(m)
+CASES['t1_jc_corot'] = case_t1('jc', stress_update='corotational')
+CASES['t1_jc_radioss'] = case_t1('jc', bv_form='radioss', bulk_viscosity=(0.05, 1.1))
+for m in ('el', 'jc', 'jcero'):
+    CASES['tcant_%s' % m] = case_tcant(m)
+CASES['tcant_jc_corot'] = case_tcant('jc', stress_update='corotational')
 CASES['dcb_el'] = case_dcb()
 CASES['dcb_jc_phys'] = case_dcb(mat='jc', hourglass='physical')
 CASES['plate'] = case_plate()
@@ -320,13 +374,15 @@ def _states(model):
     r"""End states of the blocks with their floors: {name: (tensor, floor)}"""
     st = {}
     for k, b in enumerate(model.blocks):
-        if isinstance(b, (Hex8R, TShell8)):
+        if isinstance(b, (Hex8R, TShell8, Tet4)):
             Em = b.material.E
             L = float(b.V0.max()) ** (1. / 3.)
             hgf = 1e-6 * Em * (L if getattr(b, 'hourglass', 'physical') == 'physical' else L * L)
+            if isinstance(b, Tet4):
+                b.hgs = torch.zeros(1, dtype=torch.float64)
             st['sig%d' % k] = (b.sig, 1e-6 * Em)
             st['sloc%d' % k] = (b.sig_loc, 1e-6 * Em)
-            if isinstance(b, TShell8):
+            if isinstance(b, (TShell8, Tet4)):
                 st['failed%d' % k] = (b.failed_pts.double(), 0.)
             svf = b.sv.reshape(-1, b.sv.shape[-1]) if b.sv.numel() else b.sv.reshape(b.ne, 0)
             for j in range(svf.shape[1]):
@@ -426,7 +482,7 @@ def one_increment(build, n, every=50, device='cpu'):
             continue
         for b in m.blocks:
             fc = {Hex8R: fused_solid.FusedHex8R, Cohesive8: fused_solid.FusedCohesive8,
-                  TShell8: fused_solid.FusedTShell8}[type(b)]
+                  TShell8: fused_solid.FusedTShell8, Tet4: fused_solid.FusedTet4}[type(b)]
             fb = copy.copy(b)
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):

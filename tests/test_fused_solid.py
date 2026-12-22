@@ -28,11 +28,20 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 TOL = 1e-12
 
 
-def _check(name, n, device='cpu'):
+def _check(name, n, device='cpu', tol=TOL):
     d, k, _ = check_solid.run_pair(check_solid.CASES[name], n, device)
-    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > TOL}
+    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol}
     assert not bad, (name, bad)
     return d
+
+
+def _one_increment(name, n, tol=TOL):
+    # one increment of each block from the same state (compiled and torch), every 50 increments
+    # of a torch run; the full histories of multi-element runs differ more, as two torch runs
+    # whose coordinates differ by 1e-15 do (round-off grown by yielding, softening, crack growth)
+    dd, k = check_solid.one_increment(check_solid.CASES[name], n)
+    bad = {kk: v for kk, v in dd.items() if not kk.startswith('sens_') and v > tol}
+    assert not bad, (name, bad)
 
 
 @pytest.mark.parametrize('name', ['h1_el', 'h1_jc', 'h1_jclin', 'h1_jchypo', 'h1_jcn1', 'h1_jcvp1', 'h1_jcvp2',
@@ -53,9 +62,15 @@ def test_hex_erosion(name):
     assert d['deleted'] == '1/1'
 
 
-@pytest.mark.parametrize('name', ['cant_jc', 'cant_el_phys', 'cant_jc_stiff_jaumann'])
+@pytest.mark.parametrize('name', ['cant_el', 'cant_el_phys'])
 def test_cantilever(name):
-    _check(name, 150)
+    _check(name, 300)
+
+
+@pytest.mark.parametrize('name', ['cant_jc', 'cant_jc_stiff_jaumann'])
+def test_cantilever_plastic(name):
+    _one_increment(name, 300)
+    _check(name, 300, tol=1e-10)
 
 
 @pytest.mark.parametrize('name', ['c1_I', 'c1_II', 'c1_mixed', 'c1_mixed_power', 'c1_mixed_h',
@@ -82,9 +97,21 @@ def test_tshell_strip():
     _check('tsc_el', 400)
 
 
+@pytest.mark.parametrize('name', ['t1_el', 't1_jc', 't1_tab3', 't1_jchypo', 't1_jc_corot', 't1_jc_radioss'])
+def test_tet4_single(name):
+    _check(name, 300)
+
+
+def test_tet4_erosion_and_cantilever():
+    d = _check('t1_jcero', 1500)
+    assert d['deleted'] == '1/1'
+    _check('tcant_el', 300)
+
+
 def test_dcb():
     # solid arms (Hex8R) and a cohesive interface (Cohesive8), crack growth
-    _check('dcb_el', 600)
+    _one_increment('dcb_el', 1200)
+    _check('dcb_el', 600, tol=1e-8)
 
 
 def test_fuse_model_and_unsupported():
@@ -108,6 +135,11 @@ def test_fuse_model_and_unsupported():
         fused_solid.fuse_solids(m2, strict=True)
     m3 = check_solid.case_dcb()(False)
     assert fused_shell.fuse_model(m3, solids=False) == 0 and type(m3.blocks[0]) is Hex8R
+    mt4 = check_solid.case_tcant()(False)
+    mt4.blocks.append(check_solid.Tet4(mt4.blocks[0].conn[:2], mt4.blocks[0].material, pressure='nodal'))
+    rep = []
+    assert fused_shell.fuse_model(mt4, report=rep) == 1 and type(mt4.blocks[0]) is fused_solid.FusedTet4
+    assert rep[0][0] == 1 and 'nodal' in rep[0][2]
     m4 = check_solid.case_tsc()(False)
     assert fused_solid.fuse_solids(m4) == (1, []) and type(m4.blocks[0]) is fused_solid.FusedTShell8
 

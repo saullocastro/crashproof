@@ -196,4 +196,62 @@ struct TshBlockBase {
     }
 };
 
+// Settings vector of the Tet4 block (FusedTet4._params):
+//   0 ne 1 nsv 2 su 3 bvf 4 ero 5 b_lin 6 b_quad 7 cs 8 dtf, then the material as entries
+//   15.. of the Hex8R vector
+constexpr int NTETPAR = 9 + (NHEXPAR - 15);
+constexpr int NTET_T = 20;
+
+inline TetParams make_tet_params(const std::vector<double>& p) {
+    TORCH_CHECK((int)p.size() == NTETPAR, "fex_solid: expected ", NTETPAR, " Tet4 settings");
+    TetParams P;
+    P.ne = (int)p[0]; P.nsv = (int)p[1]; P.su = (int)p[2]; P.bvf = (int)p[3]; P.ero = (int)p[4];
+    P.b_lin = p[5]; P.b_quad = p[6]; P.cs = p[7]; P.dtf = p[8];
+    std::vector<double> h(NHEXPAR, 0.);
+    for (int k = 15; k < NHEXPAR; k++) h[k] = p[9 + k - 15];
+    h[1] = p[1];
+    P.m = make_hex_params(h).m;
+    return P;
+}
+
+// TetBlockBase: element tensors and settings of a Tet4 block (pressure = 'element').
+//   elem  20 contiguous tensors:
+//          0 conn (ne, 4)  1 nlist  2 nptr  3 nadj                 int32
+//          4 sig  5 sig_loc (ne, 1, 6)  6 sv (ne, 1, nsv)  7 _dp (ne, 1)  8 eint  9 evd
+//         10 edis 11 V                                             float64
+//         12 active  13 failed_pts (ne, 1)                         bool
+//         14 V0 15 J0i (ne, 3, 3) 16 mfrac (ne, 4) 17 tab           float64
+//         18 fe (ne, 4, 3) 19 dte (ne,)                            float64
+struct TetBlockBase {
+    std::vector<torch::Tensor> T;
+    TetParams P;
+    TetArrays A;
+    TetBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_tet_params(p)) {
+        TORCH_CHECK((int)T.size() == NTET_T, "fex_solid: expected ", NTET_T, " Tet4 tensors");
+        for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
+        TORCH_CHECK(T[0].numel() == 4 * P.ne && T[4].numel() == 6 * P.ne && T[6].numel() == P.nsv * P.ne &&
+                    T[16].numel() == 4 * P.ne && T[18].numel() == 12 * P.ne && T[19].numel() == P.ne,
+                    "fex_solid: Tet4 element count");
+        A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
+        A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();
+        A.nb = (int)T[1].numel();
+        A.sig = T[4].data_ptr<double>(); A.sig_loc = T[5].data_ptr<double>();
+        A.sv = P.nsv ? T[6].data_ptr<double>() : nullptr;
+        A.dp = T[7].data_ptr<double>(); A.eint = T[8].data_ptr<double>(); A.evd = T[9].data_ptr<double>();
+        A.edis = T[10].data_ptr<double>(); A.V = T[11].data_ptr<double>();
+        A.active = T[12].data_ptr<bool>(); A.failed = T[13].data_ptr<bool>();
+        A.V0 = T[14].data_ptr<double>(); A.J0i = T[15].data_ptr<double>(); A.mfrac = T[16].data_ptr<double>();
+        A.tab = T[17].numel() ? T[17].data_ptr<double>() : nullptr;
+        A.fe = T[18].data_ptr<double>(); A.dte = T[19].data_ptr<double>();
+    }
+    TetArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint) const {
+        for (auto* t : {&X0, &u, &v, &fint})
+            TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kFloat64, "fex_solid: node tensors");
+        TetArrays S = A;
+        S.X0 = X0.data_ptr<double>(); S.u = u.data_ptr<double>(); S.v = v.data_ptr<double>();
+        S.fint = fint.data_ptr<double>();
+        return S;
+    }
+};
+
 }  // namespace fexv

@@ -6,7 +6,7 @@
 // in $FEX_BUILD_DIR/solid_cpu. Python classes
 //   HexBlock(elem, params): forces(X0, u, v, fint, dt, alpha), forces_dev(X0, u, v, fint, dtv)
 //   CohBlock(elem, params): forces(X0, u, fint, mass), dt(X0, u, mass)
-//   TshBlock(elem, params): forces, forces_dev as HexBlock, dt(X0, u)
+//   TshBlock, TetBlock(elem, params): forces, forces_dev as HexBlock, dt(X0, u)
 // Each element writes only its own state and fe rows and each node sums in a fixed order,
 // so the result does not depend on the thread count.
 // =======================================================================================
@@ -74,6 +74,29 @@ struct TshBlock : fexv::TshBlockBase {
     }
 };
 
+struct TetBlock : fexv::TetBlockBase {
+    using fexv::TetBlockBase::TetBlockBase;
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
+        fexv::TetArrays S = with_nodes(X0, u, v, fint);
+        const fexv::TetParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::tet_element(P, S, e, dt, alpha);
+#pragma omp parallel for schedule(static)
+        for (int j = 0; j < S.nb; j++) fexv::gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, j);
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        const double* d = dtv.data_ptr<double>();
+        forces(X0, u, v, fint, d[0], d[1]);
+    }
+    void dt(torch::Tensor X0, torch::Tensor u) {
+        fexv::TetArrays S = with_nodes(X0, u, u, X0);
+        const fexv::TetParams& P = this->P;
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < P.ne; e++) fexv::tet_dt(P, S, e);
+    }
+};
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -88,4 +111,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces", &TshBlock::forces)
         .def("forces_dev", &TshBlock::forces_dev)
         .def("dt", &TshBlock::dt);
+    pybind11::class_<TetBlock>(m, "TetBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &TetBlock::forces)
+        .def("forces_dev", &TetBlock::forces_dev)
+        .def("dt", &TetBlock::dt);
 }

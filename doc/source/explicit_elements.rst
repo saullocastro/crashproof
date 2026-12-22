@@ -231,8 +231,10 @@ splits degenerated eight-node bricks (the reader does it for a part of
 degenerated ``/BRICK`` with ``degenerated_bricks='split'``; the default
 keeps them as ``Hex8R``, as before).
 
-Not yet available for these blocks: fused C++/CUDA kernels (the torch path
-runs on CPU and GPU), selective mass scaling
+Not yet available for these blocks: compiled C++/CUDA kernels for
+``Tet10M``, ``Penta6`` and the nodal-pressure ``Tet4`` (the torch path runs
+on CPU and GPU; ``Tet4`` with element pressure has one, see
+:ref:`explicit-compiled-solids`), selective mass scaling
 (:mod:`~crashproof.explicit.ams`) and the ``/INIBRI`` initial state.
 
 
@@ -254,6 +256,62 @@ very stiff penalties shorten the increment. Between stacked shell layers
 with non-matching meshes, the same law is available as a cohesive contact
 (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`, see
 :doc:`explicit_constraints_contact`).
+
+
+.. _explicit-compiled-solids:
+
+Compiled solid blocks
+---------------------
+
+:mod:`~crashproof.explicit.fused_solid` gives compiled versions (C++ with
+OpenMP on the CPU, CUDA on the GPU, one thread per element) of
+:class:`~crashproof.explicit.hex8r.Hex8R`,
+:class:`~crashproof.explicit.tshell.TShell8`,
+:class:`~crashproof.explicit.tetpenta.Tet4` (element pressure) and
+:class:`~crashproof.explicit.cohesive.Cohesive8`, as
+:mod:`~crashproof.explicit.fused_shell` does for the shells. The compiled
+blocks (``FusedHex8R``, ``FusedTShell8``, ``FusedTet4``, ``FusedCohesive8``)
+are subclasses of the torch blocks with the same parameters and state
+attributes; only ``forces`` (and the time step on the current geometry) run in
+the extension, so the solver, the output and the restart files see the same
+blocks. Each element writes its nodal forces into its own rows of a work
+array; a second loop adds them node by node in the order of the torch
+``index_add_``, without atomic operations, so a run is reproducible on the
+GPU as well. With every block, contact and rigid body compiled and only
+fixed supports, the solver runs in its device-time mode (no host
+synchronisation in the increment).
+
+``fuse_model(model)`` (:func:`crashproof.explicit.fused_shell.fuse_model`)
+switches the eligible shell and solid blocks in place before the solver is
+created (``solids=False`` keeps the solids in torch); ``report=[]`` receives
+one line per block that stays in torch, with the reason. Covered: all
+options of the four blocks; the materials
+:class:`~crashproof.explicit.hex8r.ElasticSolid`,
+:class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` and
+:class:`~crashproof.explicit.tabulated.TabulatedJ2Solid` (Johnson-Cook or
+tabulated hardening up to 16 curves, both pressure laws and return mappings,
+all strain-rate options, failure strain and erosion); the bilinear
+traction-separation law with BK or power-law mixed mode, damage, deletion
+and ``ALLDMD``. Not covered (the block stays in torch): failure criteria
+around the material (:class:`~crashproof.explicit.failure.FailureMaterial`),
+the other solid materials (foams, honeycomb, orthotropic, ccf3d),
+``Hex8RAxes``, ``Tet10M``, ``Penta6``, the average nodal pressure of
+``Tet4``, and materials or hardening laws with attributes the compiled path
+does not know (options added after it, e.g. damage or thermal softening).
+
+The kernels are line-by-line ports of the torch blocks. Single elements
+agree with the torch blocks to 1e-14 over whole runs, and one increment from
+the same state to 1e-15 to 1e-11. The largest one-increment differences are
+those of the ``'radioss'`` pressure of the J2 solids, `K(e^{-\varepsilon_v}
+- 1)`, which loses digits at small volumetric strains (a one-ulp difference
+of ``exp`` grows by `1/\varepsilon_v`; with ``pressure = 'hypo'`` the
+difference is 6e-15). The histories of models that yield, soften or crack
+differ more, at the level of two torch runs whose coordinates differ by
+1e-15 (the table in :doc:`explicit_verification`). Times per increment on a
+MIG slice of an A100 (1g.10gb), bonded plates of J2 hexahedra with a
+cohesive interface, reproducible sums on: 18,000 elements 22.7 ms (torch),
+1.65 ms (compiled), 1.20 ms (compiled, device-time mode); 50,000 elements
+53.7, 3.10 and 2.70 ms (``verif/crash/fused/check_solid.py --timing``).
 
 
 Beams, springs and joints

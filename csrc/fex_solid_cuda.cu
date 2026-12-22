@@ -60,6 +60,19 @@ __global__ void k_tsh_dt(fexv::TshParams P, fexv::TshArrays S) {
     if (e < P.ne) fexv::tsh_dt(P, S, e);
 }
 
+__global__ void k_tet(fexv::TetParams P, fexv::TetArrays S, double dt, double alpha) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::tet_element(P, S, e, dt, alpha);
+}
+__global__ void k_tet_dev(fexv::TetParams P, fexv::TetArrays S, const double* dtv) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::tet_element(P, S, e, dtv[0], dtv[1]);
+}
+__global__ void k_tet_dt(fexv::TetParams P, fexv::TetArrays S) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) fexv::tet_dt(P, S, e);
+}
+
 struct HexBlock : fexv::HexBlockBase {
     int block_e = 64, block_n = 128;
     using fexv::HexBlockBase::HexBlockBase;
@@ -133,6 +146,35 @@ struct TshBlock : fexv::TshBlockBase {
     }
 };
 
+struct TetBlock : fexv::TetBlockBase {
+    int block_e = 64, block_n = 128;
+    using fexv::TetBlockBase::TetBlockBase;
+    void launch(const fexv::TetArrays& S, double dt, double alpha, const double* dtv) {
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e, gn = (S.nb + block_n - 1) / block_n;
+        if (ge > 0) {
+            if (dtv) k_tet_dev<<<ge, block_e, 0, stream>>>(P, S, dtv);
+            else k_tet<<<ge, block_e, 0, stream>>>(P, S, dt, alpha);
+        }
+        if (gn > 0) k_gather3<<<gn, block_n, 0, stream>>>(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
+        launch(with_nodes(X0, u, v, fint), dt, alpha, nullptr);
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_solid: dtv");
+        launch(with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>());
+    }
+    void dt(torch::Tensor X0, torch::Tensor u) {
+        fexv::TetArrays S = with_nodes(X0, u, u, X0);
+        auto stream = c10::cuda::getCurrentCUDAStream();
+        int ge = (P.ne + block_e - 1) / block_e;
+        if (ge > 0) k_tet_dt<<<ge, block_e, 0, stream>>>(P, S);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -153,4 +195,11 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("dt", &TshBlock::dt)
         .def_readwrite("block_e", &TshBlock::block_e)
         .def_readwrite("block_n", &TshBlock::block_n);
+    pybind11::class_<TetBlock>(m, "TetBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
+        .def("forces", &TetBlock::forces)
+        .def("forces_dev", &TetBlock::forces_dev)
+        .def("dt", &TetBlock::dt)
+        .def_readwrite("block_e", &TetBlock::block_e)
+        .def_readwrite("block_n", &TetBlock::block_n);
 }

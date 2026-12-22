@@ -1265,4 +1265,191 @@ FEX_HD inline void tsh_dt(const TshParams& P, const TshArrays& S, int e) {
     S.dte[e] = S.active[e] ? d : INFINITY;
 }
 
+
+// =======================================================================================
+// Tet4 (constant strain tetrahedron, pressure = 'element'; tetpenta.py _PointSolid / Tet4)
+// =======================================================================================
+
+// Tet4 settings.
+//   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus';  ero 0 'any', 1 'all'
+//   b_lin, b_quad, cs, dtf  bulk viscosity, sqrt(wave_modulus / rho), sqrt(1 + b_lin^2) - b_lin
+struct TetParams {
+    int ne, nsv, su, bvf, ero;
+    double b_lin, b_quad, cs, dtf;
+    SolidMat m;
+};
+
+struct TetArrays {
+    const double *X0, *u, *v;
+    double* fint;
+    const int32_t* conn;
+    const int32_t *nlist, *nptr, *nadj;
+    int nb;
+    double *sig, *sig_loc, *sv, *dp, *eint, *evd, *edis, *V;
+    bool *active, *failed;
+    const double *V0, *J0i, *mfrac, *tab;
+    double *fe, *dte;
+};
+
+// Tet4._geom: gradient vectors b (4, 3) (V grad N) and volume of the positions x (4, 3)
+FEX_HD inline double tet_geom(const double x[4][3], double b[4][3]) {
+    double Ed[9], adj[9];
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 3; i++) Ed[3 * k + i] = x[k + 1][i] - x[0][i];
+    double V = det3(Ed) / 6.;
+    adjugate(Ed, adj);
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 3; i++) b[k + 1][i] = adj[3 * i + k] / 6.;
+    for (int i = 0; i < 3; i++) b[0][i] = -((b[1][i] + b[2][i]) + b[3][i]);
+    return V;
+}
+
+// _PointSolid.char_length of one point: 2 / sqrt(sum_I |b_I|^2 / (W m_I))
+FEX_HD inline double tet_char_length(const double b[4][3], double W, const double* mf) {
+    double Wc = W > 0 ? W : INFINITY;
+    double s = 0.;
+    for (int a = 0; a < 4; a++) s += (b[a][0] * b[a][0] + b[a][1] * b[a][1] + b[a][2] * b[a][2]) / (Wc * mf[a]);
+    return 2. / sqrt(s);
+}
+
+// _PointSolid._frame of Tet4: R(C J0^-1), C the corner Jacobian (columns x_k - x_0)
+FEX_HD inline void tet_frame(const TetArrays& S, int e, const double x[4][3], double R[9]) {
+    double C[9], F[9];
+    for (int i = 0; i < 3; i++)
+        for (int k = 0; k < 3; k++) C[3 * i + k] = x[k + 1][i] - x[0][i];
+    matmul3(C, S.J0i + 9 * e, F);
+    polar_rotation(F, R);
+}
+
+// tet_element: _PointSolid.forces of Tet4 (pressure = 'element') for element e
+FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, double dt, double alpha) {
+    const int32_t* cn = S.conn + 4 * e;
+    double ve[4][3], x1[4][3], du[4][3], xm[4][3];
+    for (int a = 0; a < 4; a++) {
+        int n = cn[a];
+        for (int i = 0; i < 3; i++) {
+            ve[a][i] = S.v[3 * n + i];
+            x1[a][i] = S.X0[3 * n + i] + S.u[3 * n + i];
+            du[a][i] = dt * ve[a][i];
+            xm[a][i] = x1[a][i] - 0.5 * du[a][i];
+        }
+    }
+    double bm[4][3], b1[4][3];
+    double Wm0 = tet_geom(xm, bm), W10 = tet_geom(x1, b1);
+    bool act = S.active[e] && Wm0 > 0 && W10 > 0;
+    double actf = act ? 1. : 0.;
+    double Wm = act ? Wm0 : 1., W1 = act ? W10 : 1.;
+    double Vm = Wm, V1 = W1;
+    double H[9];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            double s = 0.;
+            for (int a = 0; a < 4; a++) s += du[a][i] * bm[a][j];
+            H[3 * i + j] = s / Wm * actf;
+        }
+    const SolidMat& M = P.m;
+    double E1[9], deps[6], sold[6];
+    double* sig = S.sig + 6 * e;
+    double* sloc = S.sig_loc + 6 * e;
+    if (P.su == 0) {
+        double Em[9], T1[9], Hl[9];
+        tet_frame(S, e, xm, Em);
+        tet_frame(S, e, x1, E1);
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) T1[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                Hl[3 * i + j] = T1[3 * i] * Em[j] + T1[3 * i + 1] * Em[3 + j] + T1[3 * i + 2] * Em[6 + j];
+        voigt_sym(Hl, deps);
+        for (int i = 0; i < 6; i++) sold[i] = sloc[i];
+    } else {
+        double A[9], B[9], Ai[9], dR[9], T[9], Sr[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                double w = 0.5 * (H[3 * i + j] - H[3 * j + i]);
+                double I = i == j ? 1. : 0.;
+                A[3 * i + j] = I - 0.5 * w;
+                B[3 * i + j] = I + 0.5 * w;
+            }
+        inv3(A, Ai);
+        matmul3(Ai, B, dR);
+        tensor_of(sig, T);
+        rotate_t(dR, T, Sr);
+        sold[0] = Sr[0]; sold[1] = Sr[4]; sold[2] = Sr[8]; sold[3] = Sr[1]; sold[4] = Sr[5]; sold[5] = Sr[2];
+        voigt_sym(H, deps);
+    }
+    double snew[6], sv1[MAXSVS], dener;
+    double* sv = S.sv + P.nsv * e;
+    double svz[MAXSVS] = {0., 0., 0., 0.};
+    solid_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, snew, sv1, dener);
+    if (!act) {
+        for (int i = 0; i < 6; i++) snew[i] = sold[i];
+    } else {
+        for (int k = 0; k < P.nsv; k++) sv[k] = sv1[k];
+    }
+    bool fl = P.nsv ? solid_delete(M, sv) : false;
+    S.failed[e] = fl;
+    S.edis[e] = S.edis[e] + Wm * dener * actf;
+    double Sg[9], Ts[9];
+    tensor_of(snew, Ts);
+    if (P.su == 0) {
+        for (int i = 0; i < 6; i++) sloc[i] = snew[i];
+        rotate_t(E1, Ts, Sg);
+    } else {
+        for (int k = 0; k < 9; k++) Sg[k] = Ts[k];
+    }
+    if (act) {
+        sig[0] = Sg[0]; sig[1] = Sg[4]; sig[2] = Sg[8]; sig[3] = Sg[1]; sig[4] = Sg[5]; sig[5] = Sg[2];
+    }
+    // element pressure: the shift dp of the stress used in the forces is p - p (zero)
+    double p = (Sg[0] + Sg[4] + Sg[8]) / 3.;
+    double dpo = S.dp[e];
+    double dp = act ? p - p : dpo;
+    double acc = 0.;
+    for (int i = 0; i < 6; i++) {
+        double w = i < 3 ? 1. : 0.;
+        double sou = sold[i] + dpo * w, snu = snew[i] + dp * w;
+        acc += 0.5 * (sou + snu) * deps[i];
+    }
+    double dW = Wm * acc * actf;
+    S.dp[e] = dp;
+    // bulk viscosity on the mean volumetric rate
+    double rho = M.rho * S.V0[e] / V1;
+    double ev = (H[0] + H[4] + H[8]);
+    ev = (Wm * ev) / Vm / dt;
+    double L = tet_char_length(b1, W1, S.mfrac + 4 * e);
+    double cs = P.cs, q;
+    if (P.bvf == 0) {
+        double ad = -ev > 0. ? -ev : 0.;
+        q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * cs);
+    } else {
+        q = -P.b_lin * rho * cs * L * ev + rho * sq(P.b_quad * L * ev) * (ev < 0 ? 1. : 0.);
+    }
+    q = q * actf;
+    double dvd = -q * ev * dt * Vm * actf;
+    S.evd[e] = S.evd[e] + dvd;
+    double Su[9];
+    for (int k = 0; k < 9; k++) Su[k] = Sg[k] + ((k % 4 == 0) ? dp : 0.);
+    double* fo = S.fe + 12 * e;
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) {
+            double f = Su[3 * i] * b1[a][0] + Su[3 * i + 1] * b1[a][1] + Su[3 * i + 2] * b1[a][2];
+            fo[3 * a + i] = (f - q * b1[a][i]) * actf;
+        }
+    S.eint[e] = S.eint[e] + dW + dvd + 0.;
+    if (act) S.V[e] = V1;
+    S.active[e] = act && !fl;
+}
+
+// tet_dt: _PointSolid.stable_dt_current of Tet4 for element e
+FEX_HD inline void tet_dt(const TetParams& P, const TetArrays& S, int e) {
+    const int32_t* cn = S.conn + 4 * e;
+    double x[4][3], b[4][3];
+    for (int a = 0; a < 4; a++)
+        for (int i = 0; i < 3; i++) x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
+    double W = tet_geom(x, b);
+    double d = tet_char_length(b, W, S.mfrac + 4 * e) / P.cs * P.dtf;
+    S.dte[e] = (S.active[e] && W > 0) ? d : INFINITY;
+}
+
 }  // namespace fexv
