@@ -35,11 +35,11 @@ def _check(name, n, device='cpu', tol=TOL):
     return d
 
 
-def _one_increment(name, n, tol=TOL):
+def _one_increment(name, n, tol=TOL, device='cpu'):
     # one increment of each block from the same state (compiled and torch), every 50 increments
     # of a torch run; the full histories of multi-element runs differ more, as two torch runs
     # whose coordinates differ by 1e-15 do (round-off grown by yielding, softening, crack growth)
-    dd, k = check_solid.one_increment(check_solid.CASES[name], n)
+    dd, k = check_solid.one_increment(check_solid.CASES[name], n, device=device)
     bad = {kk: v for kk, v in dd.items() if not kk.startswith('sens_') and v > tol}
     assert not bad, (name, bad)
 
@@ -171,6 +171,12 @@ def test_cuda(name):
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:
-        _check(name, 400, 'cuda')
+        if name in ('dcb_el', 'plate'):
+            # crack growth: one increment from the same state to 1e-12, the whole history to the
+            # level of two torch runs (CUDA 400 increments: dcb_el 2e-10, plate 5e-11)
+            _one_increment(name, 400, device='cuda')
+            _check(name, 400, 'cuda', tol=1e-8)
+        else:
+            _check(name, 400, 'cuda')
     finally:
         set_deterministic(prev)

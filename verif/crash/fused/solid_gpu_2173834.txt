@@ -1,0 +1,155 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-1a190b76-3989-59e2-b58f-fd4579324fa3)
+== build Tue Dec 22 06:29:03 CET 2026
+built in 1009 s
+== cases, fused vs torch on CUDA Tue Dec 22 06:49:27 CET 2026
+h1_el                        steps 778/778 deleted 0/0     max 7.53e-16  (rf 7.5e-16, ALLIE 2.3e-16, eint0 2.3e-16)  torch 6.29s fused 0.99s
+h1_jc                        steps 778/778 deleted 0/0     max 1.21e-15  (rf 1.2e-15, sv0_0 3.6e-16, sv0_1 1.9e-16)  torch 7.17s fused 0.86s
+h1_jclin                     steps 778/778 deleted 0/0     max 1.01e-15  (rf 1.0e-15, sv0_0 3.6e-16, sig0 3.1e-16)  torch 6.74s fused 0.87s
+h1_jchypo                    steps 778/778 deleted 0/0     max 3.16e-15  (sv0_0 3.2e-15, rf 2.2e-15, sig0 1.9e-15)  torch 7.17s fused 0.86s
+h1_jcn1                      steps 778/778 deleted 0/0     max 1.01e-15  (rf 1.0e-15, sv0_0 3.6e-16, sig0 3.1e-16)  torch 6.89s fused 0.86s
+h1_jcvp1                     steps 778/778 deleted 0/0     max 2.10e-15  (sv0_1 2.1e-15, sv0_0 1.7e-15, rf 1.3e-15)  torch 7.15s fused 0.86s
+h1_jcvp2                     steps 778/778 deleted 0/0     max 1.41e-15  (rf 1.4e-15, sv0_0 2.4e-16, ALLWK 2.2e-16)  torch 7.19s fused 0.87s
+h1_jcvp3                     steps 778/778 deleted 0/0     max 1.41e-15  (rf 1.4e-15, sig0 3.1e-16, sloc0 3.1e-16)  torch 6.99s fused 0.86s
+h1_jcero                     steps 778/778 deleted 1/1     max 2.15e-15  (rf 2.2e-15, sv0_0 5.5e-16, ALLHG 3.4e-16)  torch 7.00s fused 0.86s
+h1_tab1                      steps 778/778 deleted 0/0     max 1.21e-15  (rf 1.2e-15, ALLIE 2.2e-16, eint0 2.2e-16)  torch 6.96s fused 0.87s
+h1_tab3                      steps 778/778 deleted 0/0     max 1.21e-15  (rf 1.2e-15, sv0_0 9.9e-16, sig0 4.6e-16)  torch 8.23s fused 0.87s
+h1_tab3log                   steps 778/778 deleted 0/0     max 8.89e-15  (sv0_1 8.9e-15, rf 1.2e-15, sv0_0 1.1e-15)  torch 8.24s fused 0.87s
+h1_tabero                    steps 778/778 deleted 1/1     max 2.16e-15  (rf 2.2e-15, ALLIE 3.6e-16, ALLHG 3.4e-16)  torch 6.75s fused 0.87s
+h1_jc_viscous_corotational   steps 778/778 deleted 0/0     max 1.21e-15  (rf 1.2e-15, sv0_0 3.6e-16, sv0_1 1.9e-16)  torch 7.18s fused 0.87s
+h1_jc_viscous_jaumann        steps 778/778 deleted 0/0     max 6.68e-15  (sv0_0 6.7e-15, rf 1.4e-15, sv0_2 9.2e-16)  torch 5.62s fused 0.86s
+h1_jc_stiffness_corotational steps 778/778 deleted 0/0     max 1.21e-15  (rf 1.2e-15, hgs0 5.1e-16, ALLHG 4.5e-16)  torch 7.21s fused 0.86s
+h1_jc_stiffness_jaumann      steps 778/778 deleted 0/0     max 6.68e-15  (sv0_0 6.7e-15, rf 1.4e-15, sv0_2 9.2e-16)  torch 5.66s fused 0.87s
+h1_jc_physical_corotational  steps 778/778 deleted 0/0     max 1.20e-15  (rf 1.2e-15, sv0_0 3.6e-16, ALLIE 2.2e-16)  torch 8.53s fused 0.86s
+h1_jc_physical_jaumann       steps 778/778 deleted 0/0     max 6.68e-15  (sv0_0 6.7e-15, rf 1.4e-15, sv0_2 9.2e-16)  torch 6.97s fused 0.87s
+h1_jc_none_corotational      steps 778/778 deleted 0/0     max 1.21e-15  (rf 1.2e-15, sv0_0 3.6e-16, sv0_1 1.9e-16)  torch 6.91s fused 0.86s
+h1_jc_none_jaumann           steps 778/778 deleted 0/0     max 6.68e-15  (sv0_0 6.7e-15, rf 1.4e-15, sv0_2 9.2e-16)  torch 5.36s fused 0.87s
+h1_el_phys_icpre             steps 778/778 deleted 0/0     max 7.49e-16  (rf 7.5e-16, ALLHG 7.3e-16, ehg0 7.3e-16)  torch 7.60s fused 0.86s
+h1_jc_radioss                steps 537/537 deleted 0/0     max 1.04e-15  (rf 1.0e-15, ALLHG 3.6e-16, ehg0 3.6e-16)  torch 4.97s fused 0.60s
+h1_jc_abaqusbv               steps 785/785 deleted 0/0     max 1.94e-15  (sv0_0 1.9e-15, rf 1.2e-15, sv0_2 5.5e-16)  torch 7.25s fused 0.87s
+h1_el_fast                   steps 519/519 deleted 1/1     max 3.76e-16  (ALLIE 3.8e-16, eint0 3.8e-16, sig0 2.6e-16)  torch 4.16s fused 0.58s
+cant_el                      steps 506/506 deleted 0/0     max 3.27e-15  (eint0 3.3e-15, evd0 1.6e-15, v 1.3e-15)  torch 4.72s fused 0.55s
+cant_jc                      steps 506/506 deleted 0/0     max 4.97e-12  (sv0_1 5.0e-12, sv0_3 2.3e-13, rf 1.6e-13)  torch 4.76s fused 0.55s
+cant_tab3                    steps 506/506 deleted 0/0     max 6.03e-13  (sv0_1 6.0e-13, sv0_3 2.3e-13, rf 1.5e-13)  torch 5.50s fused 0.55s
+cant_jcero                   steps 506/506 deleted 0/0     max 4.97e-12  (sv0_1 5.0e-12, sv0_3 2.3e-13, rf 1.6e-13)  torch 4.76s fused 0.55s
+cant_el_phys                 steps 506/506 deleted 0/0     max 4.27e-15  (eint0 4.3e-15, ehg0 3.5e-15, v 3.2e-15)  torch 5.07s fused 0.55s
+cant_jc_stiff_jaumann        steps 506/506 deleted 0/0     max 3.36e-12  (sv0_1 3.4e-12, sv0_3 2.8e-13, sig0 1.5e-13)  torch 3.72s fused 0.55s
+cant_jc_radioss              steps 322/322 deleted 0/0     max 3.02e-12  (sv0_1 3.0e-12, sv0_3 6.3e-13, v 3.9e-13)  torch 3.62s fused 0.35s
+c1_I                         steps 299/299 deleted 1/1     max 1.19e-16  (rf 1.2e-16, ALLDMD 1.1e-16, u 0.0e+00)  torch 3.54s fused 0.38s
+c1_II                        steps 299/299 deleted 1/1     max 1.66e-14  (rf 1.7e-14, ALLDMD 6.4e-15, ALLWK 3.3e-16)  torch 1.09s fused 0.38s
+c1_mixed                     steps 299/299 deleted 1/1     max 1.76e-14  (rf 1.8e-14, ALLDMD 1.1e-14, ALLWK 1.1e-15)  torch 1.09s fused 0.38s
+c1_mixed70                   steps 299/299 deleted 1/1     max 1.99e-14  (rf 2.0e-14, ALLDMD 1.1e-14, ALLIE 6.2e-16)  torch 1.09s fused 0.38s
+c1_mixed_power               steps 299/299 deleted 1/1     max 2.28e-14  (rf 2.3e-14, ALLDMD 1.4e-14, ALLWK 8.1e-16)  torch 1.10s fused 0.38s
+c1_mixed_h                   steps 317/317 deleted 1/1     max 1.51e-14  (rf 1.5e-14, ALLDMD 8.1e-15, ALLIE 1.7e-15)  torch 1.16s fused 0.40s
+c1_mixed_initial_noframe     steps 310/310 deleted 1/1     max 1.73e-14  (rf 1.7e-14, ALLDMD 8.1e-15, ALLIE 1.2e-15)  torch 1.02s fused 0.39s
+c1_mixed_ndel1               steps 309/309 deleted 1/1     max 1.49e-14  (rf 1.5e-14, ALLDMD 7.5e-15, ALLIE 8.9e-16)  torch 1.13s fused 0.39s
+c1_compress                  steps 352/352 deleted 0/0     max 2.78e-16  (ALLWK 2.8e-16, ALLDMD 2.8e-16, rf 1.4e-16)  torch 1.28s fused 0.44s
+cant_jclin                   steps 506/506 deleted 0/0     max 3.29e-12  (sv0_1 3.3e-12, sv0_3 3.1e-13, rf 1.6e-13)  torch 4.49s fused 0.55s
+cant_jchypo                  steps 506/506 deleted 0/0     max 1.04e-14  (sv0_1 1.0e-14, sv0_3 5.4e-15, sloc0 1.9e-15)  torch 4.74s fused 0.55s
+tsc_jchypo                   steps 2355/2355 deleted 0/0     max 3.44e-13  (sv0_1 3.4e-13, evd0 1.3e-14, v 9.0e-15)  torch 34.19s fused 2.69s
+plate_lin                    steps 284/284 deleted 4/4     max 9.22e-10  (sv0_1 9.2e-10, trac1 1.2e-10, rf 5.0e-11)  torch 3.28s fused 0.31s
+ts1_el                       steps 667/667 deleted 0/0     max 1.03e-15  (rf 1.0e-15, ALLHG 5.5e-16, ehg0 4.1e-16)  torch 8.65s fused 0.77s
+ts1_jc                       steps 667/667 deleted 0/0     max 1.19e-15  (rf 1.2e-15, ALLHG 5.5e-16, ALLIE 4.3e-16)  torch 9.46s fused 0.77s
+ts1_tab3                     steps 667/667 deleted 0/0     max 1.04e-15  (rf 1.0e-15, sv0_0 9.1e-16, sv0_1 6.0e-16)  torch 10.42s fused 0.77s
+ts1_jcero                    steps 156/156 deleted 1/1     max 1.53e-15  (rf 1.5e-15, sv0_0 5.5e-16, dt 4.7e-16)  torch 2.22s fused 0.18s
+ts1_jc_N1                    steps 667/667 deleted 0/0     max 7.95e-16  (rf 7.9e-16, sv0_0 7.5e-16, sig0 4.7e-16)  torch 9.45s fused 0.77s
+ts1_jc_N5_radioss            steps 667/667 deleted 0/0     max 1.37e-15  (sv0_0 1.4e-15, rf 8.0e-16, dt 6.7e-16)  torch 8.86s fused 0.77s
+ts1_jcero_all                steps 162/162 deleted 1/1     max 1.25e-15  (rf 1.3e-15, sv0_0 7.9e-16, dt 6.4e-16)  torch 2.26s fused 0.19s
+tsc_el                       steps 2355/2355 deleted 0/0     max 2.41e-14  (v 2.4e-14, evd0 1.1e-14, ALLIE 7.4e-15)  torch 31.33s fused 2.68s
+tsc_jc                       steps 2355/2355 deleted 0/0     max 6.56e-11  (sv0_1 6.6e-11, evd0 2.1e-12, v 1.2e-12)  torch 33.77s fused 2.68s
+tsc_tab3                     steps 2355/2355 deleted 0/0     max 2.70e-11  (evd0 2.7e-11, sv0_1 1.4e-11, v 1.1e-12)  torch 37.46s fused 2.69s
+tsc_jcero                    steps 2355/2355 deleted 0/0     max 6.56e-11  (sv0_1 6.6e-11, evd0 2.1e-12, v 1.2e-12)  torch 33.77s fused 2.69s
+tsc_jc_N3_centre             steps 2357/2357 deleted 0/0     max 1.12e-10  (sv0_1 1.1e-10, evd0 1.6e-12, v 1.0e-12)  torch 31.66s fused 2.68s
+tsc_jclin_N5                 steps 2355/2355 deleted 0/0     max 8.35e-11  (sv0_1 8.3e-11, evd0 1.5e-12, v 7.0e-13)  torch 32.85s fused 2.68s
+t1_el                        steps 842/842 deleted 0/0     max 4.83e-15  (rf 4.8e-15, sig0 1.7e-15, ALLIE 8.5e-16)  torch 3.53s fused 0.96s
+t1_jc                        steps 842/842 deleted 0/0     max 2.32e-15  (sv0_0 2.3e-15, rf 1.3e-15, ALLIE 7.1e-16)  torch 4.53s fused 0.96s
+t1_tab3                      steps 842/842 deleted 0/0     max 4.47e-15  (sv0_0 4.5e-15, sv0_2 4.0e-15, rf 2.3e-15)  torch 5.68s fused 0.96s
+t1_jcero                     steps 188/188 deleted 1/1     max 3.05e-15  (sv0_0 3.0e-15, rf 1.6e-15, sig0 6.0e-16)  torch 1.02s fused 0.21s
+t1_jchypo                    steps 842/842 deleted 0/0     max 3.31e-15  (rf 3.3e-15, ALLWK 1.7e-15, sv0_0 1.5e-15)  torch 4.52s fused 0.96s
+t1_jc_corot                  steps 842/842 deleted 0/0     max 9.48e-16  (rf 9.5e-16, dt 4.3e-16, sv0_1 3.5e-16)  torch 8.10s fused 0.96s
+t1_jc_radioss                steps 834/834 deleted 0/0     max 2.73e-15  (sv0_0 2.7e-15, rf 1.1e-15, dt 4.3e-16)  torch 4.47s fused 0.95s
+tcant_el                     steps 826/826 deleted 0/0     max 7.86e-15  (eint0 7.9e-15, sig0 7.8e-15, rf 5.1e-15)  torch 3.53s fused 0.93s
+tcant_jc                     steps 826/826 deleted 0/0     max 5.20e-12  (sv0_1 5.2e-12, v 1.8e-13, rf 6.7e-14)  torch 4.73s fused 0.93s
+tcant_jcero                  steps 826/826 deleted 0/0     max 5.20e-12  (sv0_1 5.2e-12, v 1.8e-13, rf 6.7e-14)  torch 4.73s fused 0.93s
+tcant_jc_corot               steps 826/826 deleted 0/0     max 7.69e-12  (sv0_1 7.7e-12, v 2.1e-13, rf 6.9e-14)  torch 8.35s fused 0.92s
+dcb_el                       steps 2440/2440 deleted 10/10   max 1.44e-09  (trac1 1.4e-09, delta1 7.3e-10, kappa1 7.3e-10)  torch 26.74s fused 2.98s
+dcb_jc_phys                  steps 2440/2440 deleted 12/12   max 3.59e-09  (sv0_1 3.6e-09, evd0 3.4e-10, v 2.3e-10)  torch 33.42s fused 2.98s
+plate                        steps 284/284 deleted 4/4     max 9.22e-10  (sv0_1 9.2e-10, trac1 1.2e-10, rf 5.0e-11)  torch 3.36s fused 0.29s
+WORST 3.591e-09
+== one increment from the same state on CUDA Tue Dec 22 07:06:55 CET 2026
+cant_jc                      one increment every 50 of 506: max 4.56e-15  (sv0_1 4.6e-15, sv0_0 1.1e-15, fint 9.3e-16)  torch/perturbed torch 2.37e-15 (sv0_1 2.4e-15, fint 1.1e-15)
+cant_jchypo                  one increment every 50 of 506: max 6.45e-15  (sv0_1 6.5e-15, fint 1.4e-15, sv0_0 9.0e-16)  torch/perturbed torch 2.93e-15 (sv0_1 2.9e-15, fint 5.3e-16)
+tsc_jc                       one increment every 50 of 2355: max 3.99e-14  (sv0_1 4.0e-14, evd0 4.4e-15, sv0_3 9.0e-16)  torch/perturbed torch 2.42e-14 (sv0_1 2.4e-14, evd0 4.3e-15)
+tcant_jc                     one increment every 50 of 826: max 2.42e-14  (sig0 2.4e-14, fint 8.0e-15, sv0_1 3.3e-15)  torch/perturbed torch 4.66e-15 (sv0_1 4.7e-15, fint 4.3e-16)
+dcb_el                       one increment every 50 of 2440: max 1.58e-15  (fint 1.6e-15, evd0 6.3e-16, sig0 5.7e-16)  torch/perturbed torch 1.23e-15 (fint 1.2e-15, evd0 5.2e-16)
+dcb_jc_phys                  one increment every 50 of 2440: max 2.96e-13  (sig0 3.0e-13, sloc0 3.0e-13, fint 2.9e-13)  torch/perturbed torch 1.53e-13 (fint 1.5e-13, sig0 1.5e-13)
+plate                        one increment every 50 of 284: max 5.78e-15  (ese0 5.8e-15, sv0_1 5.1e-15, trac0 5.0e-15)  torch/perturbed torch 6.83e-15 (sv0_1 6.8e-15, fint 2.4e-15)
+WORST 2.957e-13
+== CUDA tests Tue Dec 22 07:13:53 CET 2026
+.....FF                                                                  [100%]
+=================================== FAILURES ===================================
+______________________________ test_cuda[dcb_el] _______________________________
+
+name = 'dcb_el'
+
+    @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
+    @pytest.mark.parametrize('name', ['h1_jc', 'h1_tab3', 'h1_jcero', 'ts1_jc', 'c1_mixed', 'dcb_el', 'plate'])
+    def test_cuda(name):
+        from crashproof.explicit.determinism import set_deterministic
+        prev = set_deterministic(True)
+        try:
+>           _check(name, 400, 'cuda')
+
+tests/test_fused_solid.py:174: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'dcb_el', n = 400, device = 'cuda', tol = 1e-12
+
+    def _check(name, n, device='cpu', tol=TOL):
+        d, k, _ = check_solid.run_pair(check_solid.CASES[name], n, device)
+        bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol}
+>       assert not bad, (name, bad)
+E       AssertionError: ('dcb_el', {'v': 6.416473516401844e-11, 'rf': 1.5532307622851785e-10, 'sig0': 6.515026174491184e-12, 'sloc0': 6.5137830685249924e-12, ...})
+E       assert not {'v': 6.416473516401844e-11, 'rf': 1.5532307622851785e-10, 'sig0': 6.515026174491184e-12, 'sloc0': 6.5137830685249924e-12, ...}
+
+tests/test_fused_solid.py:34: AssertionError
+_______________________________ test_cuda[plate] _______________________________
+
+name = 'plate'
+
+    @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
+    @pytest.mark.parametrize('name', ['h1_jc', 'h1_tab3', 'h1_jcero', 'ts1_jc', 'c1_mixed', 'dcb_el', 'plate'])
+    def test_cuda(name):
+        from crashproof.explicit.determinism import set_deterministic
+        prev = set_deterministic(True)
+        try:
+>           _check(name, 400, 'cuda')
+
+tests/test_fused_solid.py:174: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'plate', n = 400, device = 'cuda', tol = 1e-12
+
+    def _check(name, n, device='cpu', tol=TOL):
+        d, k, _ = check_solid.run_pair(check_solid.CASES[name], n, device)
+        bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol}
+>       assert not bad, (name, bad)
+E       AssertionError: ('plate', {'v': 6.164041448558542e-12, 'rf': 4.966940786650024e-11, 'sig0': 4.783890887109373e-12, 'sloc0': 4.785419538132508e-12, ...})
+E       assert not {'v': 6.164041448558542e-12, 'rf': 4.966940786650024e-11, 'sig0': 4.783890887109373e-12, 'sloc0': 4.785419538132508e-12, ...}
+
+tests/test_fused_solid.py:34: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_fused_solid.py::test_cuda[dcb_el] - AssertionError: ('dcb_e...
+FAILED tests/test_fused_solid.py::test_cuda[plate] - AssertionError: ('plate'...
+2 failed, 5 passed, 49 deselected in 309.54s (0:05:09)
+== timing, bonded plates n=60 Tue Dec 22 07:20:09 CET 2026
+timing cuda: 18000 elements, 2 threads
+  torch          2.263e-02 s/increment  speed-up   1.0  ALLIE 4.394762821936e+02
+  fused          1.637e-03 s/increment  speed-up  13.8  ALLIE 4.394762821936e+02
+  fused_devtime  1.191e-03 s/increment  speed-up  19.0  ALLIE 4.394762821936e+02
+== timing, bonded plates n=100 Tue Dec 22 07:25:26 CET 2026
+timing cuda: 50000 elements, 2 threads
+  torch          5.356e-02 s/increment  speed-up   1.0  ALLIE 4.282438908803e+02
+  fused          3.089e-03 s/increment  speed-up  17.3  ALLIE 4.282438908803e+02
+  fused_devtime  2.699e-03 s/increment  speed-up  19.8  ALLIE 4.282438908803e+02
+== done Tue Dec 22 07:30:06 CET 2026

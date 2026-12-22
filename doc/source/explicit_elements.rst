@@ -312,6 +312,9 @@ MIG slice of an A100 (1g.10gb), bonded plates of J2 hexahedra with a
 cohesive interface, reproducible sums on: 18,000 elements 22.7 ms (torch),
 1.65 ms (compiled), 1.20 ms (compiled, device-time mode); 50,000 elements
 53.7, 3.10 and 2.70 ms (``verif/crash/fused/check_solid.py --timing``).
+On four CPU threads (hpc12) the same models take 96.8 and 38.6 ms (18,000
+elements) and 205 and 97.6 ms (50,000 elements), torch and compiled
+(speed-ups 2.5 and 2.1).
 
 
 Beams, springs and joints
