@@ -156,11 +156,71 @@ replays the device-time increment from CUDA graphs
       - 6.42
       - 5.83
       - 5.56
+    * - mixed, 14,700 elements
+      - 50 to 150
+      - fp64
+      - A100 80GB, full
+      - 49.9
+      - 5.83
+      - 2.76
+      - 2.44
+      - 1.29
+    * - mixed, 84,400 elements
+      - 50 to 150
+      - fp64
+      - A100 80GB, full
+      - 53.7
+      - 6.34
+      - 3.18
+      - 2.49
+      - 1.89
+    * - mixed, 84,400 elements
+      - 150 to 350
+      - fp64
+      - A100 80GB, full
+      - 53.8
+      - 6.26
+      - 3.15
+      - 2.53
+      - 1.84
 
-Means of two runs in one job (torch and torch ties: one run), which
-differ by less than 1 % here. The compiled contact exists in fp64 only. Before
-:class:`~crashproof.explicit.fused_contact.FusedType25` updated its nodal
-arrays in place, the same job gave 1.68, 5.83 and 5.58 ms with graphs and
-2.39, 6.04 and 5.80 ms in device time: the graphs gain 0.02 to 0.03 ms, and
-the device-time mode without graphs loses 0.03 ms on the large model (one more
-copy of the contact force).
+Means of two runs in one job (torch and torch ties: one run), which differ by
+less than 1 % on the slice and by up to 2 % on the full GPU. The compiled
+contact exists in fp64 only. On the full A100 the small model is limited by
+the kernel launches from Python, so the graphs nearly halve its increment; on
+the slice the large model is limited by the kernels, and the graphs save 5 %.
+
+:class:`~crashproof.explicit.fused_contact.FusedType25` updates its nodal
+arrays in place, which leaves the graphs 5.2 MB per increment less to copy
+back at 84,400 elements. The effect on the time is small. With graphs, the
+version before took (rows in the order of the table) 1.68, 5.83 and 5.58 ms
+on the slice and 1.29, 1.87 and 1.83 ms on the full GPU: a gain of at most
+0.03 ms on the slice and none that can be measured on the full GPU.
+
+The open-hole coupon of the previous section with the fused solver
+(:class:`~crashproof.fused.FusedSolver`, ``verif/bench_fused.py``, 2000
+increments before damage). Its increment is one compiled call, so there are no
+CUDA graphs to switch on:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Model
+      - Precision
+      - A100, MIG 1g.10gb
+      - A100 80GB, full
+    * - coupon, 45,780 elements
+      - fp64
+      - 4.60 ms
+      - 0.76 ms
+    * - coupon, 45,780 elements
+      - fp32
+      - 3.23 ms
+      - 0.61 ms
+    * - coupon, 45,780 elements
+      - mixed
+      - 3.62 ms
+      - 0.64 ms
+
+These are the current code; the 0.96 ms (full) and 5.3 ms (slice) quoted
+elsewhere are from an earlier version.

@@ -1,0 +1,24 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+name, driver_version, clocks.max.sm [MHz], utilization.gpu [%]
+NVIDIA A100 80GB PCIe, 620.70.10, 1410 MHz, [N/A]
+gpu020.ethernet.delftblue
+Thu Dec 24 00:37:11 CET 2026
+ed48b81
+rigid_cuda         1.0 s  built or current
+cuda_mixed         3.2 s  built or current
+7 of 7 modules in 3.2 s on 2 cores
+e59d175
+rigid_cuda         0.8 s  built or current
+cuda_fp32          3.6 s  built or current
+7 of 7 modules in 3.6 s on 2 cores
+== coupon Thu Dec 24 00:41:32 CET 2026
+B=1 block_e=64 fp64: 4.6025 ms/inc (4.6025 per coupon) -> 203663 inc: 15.62 min per batch, 15.62 min per coupon
+B=1 block_e=64 fp64: 4.5993 ms/inc (4.5993 per coupon) -> 203663 inc: 15.61 min per batch, 15.61 min per coupon
+B=1 block_e=64 fp64: 4.6004 ms/inc (4.6004 per coupon) -> 203663 inc: 15.62 min per batch, 15.62 min per coupon
+B=1 block_e=64 fp32: 3.2340 ms/inc (3.2340 per coupon) -> 203663 inc: 10.98 min per batch, 10.98 min per coupon
+B=1 block_e=64 fp32: 3.2346 ms/inc (3.2346 per coupon) -> 203663 inc: 10.98 min per batch, 10.98 min per coupon
+B=1 block_e=64 mixed: 3.6218 ms/inc (3.6218 per coupon) -> 203663 inc: 12.29 min per batch, 12.29 min per coupon
+B=1 block_e=64 mixed: 3.6218 ms/inc (3.6218 per coupon) -> 203663 inc: 12.29 min per batch, 12.29 min per coupon
+Thu Dec 24 00:43:59 CET 2026
+G4 DONE
