@@ -104,3 +104,63 @@ throughput than one coupon at a time.
 On the CPU, the torch reference took 5.4 ms per increment on the block of
 256 elements and 0.82 s per increment on a coupon, on one core; the CPU path
 is meant for tests and development.
+
+Crash solver: device time and CUDA graphs
+-----------------------------------------
+
+Milliseconds per increment of the general explicit solver
+(:class:`~crashproof.explicit.solver.CrashSolver`) on the mixed model of
+``verif/crash/fused/time_mixed.py`` (hexahedra, shells, tied interfaces and
+TYPE25 contact, with plastic flow and contact during the timed increments),
+with reproducible sums (``set_deterministic``). *Default* is the mode with the
+time increment on the host, *device time* keeps it on the GPU, and *graphs*
+replays the device-time increment from CUDA graphs
+(:mod:`~crashproof.explicit.step_graph`).
+
+.. list-table::
+    :header-rows: 1
+
+    * - Model
+      - Increments timed
+      - Precision
+      - Device
+      - torch
+      - Compiled, torch ties
+      - Compiled, default
+      - Compiled, device time (graphs off)
+      - Compiled, graphs on
+    * - mixed, 14,700 elements
+      - 50 to 150
+      - fp64
+      - A100, MIG 1g.10gb
+      - 49.4
+      - 5.75
+      - 2.93
+      - 2.36
+      - 1.67
+    * - mixed, 84,400 elements
+      - 50 to 150
+      - fp64
+      - A100, MIG 1g.10gb
+      - 114
+      - 9.57
+      - 6.65
+      - 6.07
+      - 5.80
+    * - mixed, 84,400 elements
+      - 150 to 350
+      - fp64
+      - A100, MIG 1g.10gb
+      - 116
+      - 9.44
+      - 6.42
+      - 5.83
+      - 5.56
+
+Means of two runs in one job (torch and torch ties: one run), which
+differ by less than 1 % here. The compiled contact exists in fp64 only. Before
+:class:`~crashproof.explicit.fused_contact.FusedType25` updated its nodal
+arrays in place, the same job gave 1.68, 5.83 and 5.58 ms with graphs and
+2.39, 6.04 and 5.80 ms in device time: the graphs gain 0.02 to 0.03 ms, and
+the device-time mode without graphs loses 0.03 ms on the large model (one more
+copy of the contact force).

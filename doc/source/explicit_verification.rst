@@ -263,6 +263,14 @@ Shell elements
         (``bitwise_devtime.py``); on CUDA the graphs against the device time
       - bitwise equal on the CPU; graphs = device time in ALLIE to all 13
         printed digits (14,700 and 84,400 elements)
+    * - TYPE25 nodal arrays (``stifn``, ``f_prev``, ``u_prev``) updated in place
+        (:class:`~crashproof.explicit.fused_contact.FusedType25`)
+      - all TYPE25 cases of ``tests/test_fused_contact.py``, crash tube, tied
+        joints and impact, mixed model; states every 20 increments, before
+        and after the change, and without and with CUDA graphs
+        (``bitwise_build.py``, groups ``contact rigid tied graph``)
+      - bitwise equal: 7,648 arrays on the CPU, 9,094 on CUDA; graphs = device
+        time in all 1,508 arrays; one capture per run
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the

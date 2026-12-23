@@ -1,0 +1,108 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+name, driver_version, clocks.max.sm [MHz], utilization.gpu [%]
+NVIDIA A100 80GB PCIe, 620.70.10, 1410 MHz, [N/A]
+gpu020.ethernet.delftblue
+Thu Dec 24 00:11:52 CET 2026
+ed48b81
+cuda_fp32          2.8 s  built or current
+rigid_cuda         1.1 s  built or current
+7 of 7 modules in 3.0 s on 2 cores
+e59d175
+cuda_mixed         1.9 s  built or current
+cuda_fp32          2.3 s  built or current
+7 of 7 modules in 2.3 s on 2 cores
+== mixed base repeat 1 scale 1 warm 50 steps 100 Thu Dec 24 00:14:10 CET 2026
+mixed model cuda, scale 1: 14700 elements, 2 threads, 100 timed increments after 50
+  compiled                     3.010 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time False
+  compiled, device time        2.433 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+  compiled, CUDA graphs        1.679 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+== mixed new repeat 1 scale 1 warm 50 steps 100 Thu Dec 24 00:15:20 CET 2026
+mixed model cuda, scale 1: 14700 elements, 2 threads, 100 timed increments after 50
+  torch                       49.373 ms/increment    1.0x  ALLIE 4.728936986798e+03  ALLCT 6.685718e+02  device_time False (block Hex8R is not compiled)
+  compiled, ties torch         5.751 ms/increment    8.6x  ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time False (tied interface tube-base is not compiled)
+  compiled                     2.938 ms/increment   16.8x  ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time False
+  compiled, device time        2.371 ms/increment   20.8x  ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+  compiled, CUDA graphs        1.673 ms/increment   29.5x  ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+== mixed base repeat 1 scale 2 warm 50 steps 100 Thu Dec 24 00:15:50 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 100 timed increments after 50
+  compiled                     6.633 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time False
+  compiled, device time        6.043 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+  compiled, CUDA graphs        5.829 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+== mixed new repeat 1 scale 2 warm 50 steps 100 Thu Dec 24 00:16:07 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 100 timed increments after 50
+  torch                      114.495 ms/increment    1.0x  ALLIE 2.626429512862e+03  ALLCT 7.060737e+02  device_time False (block Hex8R is not compiled)
+  compiled, ties torch         9.569 ms/increment   12.0x  ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time False (tied interface tube-base is not compiled)
+  compiled                     6.658 ms/increment   17.2x  ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time False
+  compiled, device time        6.072 ms/increment   18.9x  ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+  compiled, CUDA graphs        5.805 ms/increment   19.7x  ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+== mixed base repeat 1 scale 2 warm 150 steps 200 Thu Dec 24 00:16:36 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 200 timed increments after 150
+  compiled                     6.379 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time False
+  compiled, device time        5.795 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+  compiled, CUDA graphs        5.583 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+== mixed new repeat 1 scale 2 warm 150 steps 200 Thu Dec 24 00:16:51 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 200 timed increments after 150
+  torch                      116.016 ms/increment    1.0x  ALLIE 5.222507401173e+03  ALLCT 7.164432e+02  device_time False (block Hex8R is not compiled)
+  compiled, ties torch         9.436 ms/increment   12.3x  ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time False (tied interface tube-base is not compiled)
+  compiled                     6.435 ms/increment   18.0x  ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time False
+  compiled, device time        5.827 ms/increment   19.9x  ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+  compiled, CUDA graphs        5.562 ms/increment   20.9x  ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+== mixed base repeat 2 scale 1 warm 50 steps 100 Thu Dec 24 00:17:52 CET 2026
+mixed model cuda, scale 1: 14700 elements, 2 threads, 100 timed increments after 50
+  compiled                     2.929 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time False
+  compiled, device time        2.352 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+  compiled, CUDA graphs        1.677 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+== mixed new repeat 2 scale 1 warm 50 steps 100 Thu Dec 24 00:18:05 CET 2026
+mixed model cuda, scale 1: 14700 elements, 2 threads, 100 timed increments after 50
+  compiled                     2.931 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time False
+  compiled, device time        2.355 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+  compiled, CUDA graphs        1.673 ms/increment   ALLIE 4.728936996239e+03  ALLCT 6.685718e+02  device_time True
+== mixed base repeat 2 scale 2 warm 50 steps 100 Thu Dec 24 00:18:18 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 100 timed increments after 50
+  compiled                     6.629 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time False
+  compiled, device time        6.043 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+  compiled, CUDA graphs        5.825 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+== mixed new repeat 2 scale 2 warm 50 steps 100 Thu Dec 24 00:18:29 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 100 timed increments after 50
+  compiled                     6.647 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time False
+  compiled, device time        6.072 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+  compiled, CUDA graphs        5.801 ms/increment   ALLIE 2.626429537678e+03  ALLCT 7.060737e+02  device_time True
+== mixed base repeat 2 scale 2 warm 150 steps 200 Thu Dec 24 00:18:40 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 200 timed increments after 150
+  compiled                     6.373 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time False
+  compiled, device time        5.796 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+  compiled, CUDA graphs        5.578 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+== mixed new repeat 2 scale 2 warm 150 steps 200 Thu Dec 24 00:18:53 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 200 timed increments after 150
+  compiled                     6.405 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time False
+  compiled, device time        5.826 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+  compiled, CUDA graphs        5.557 ms/increment   ALLIE 5.222507507041e+03  ALLCT 7.164430e+02  device_time True
+== profile base Thu Dec 24 00:19:07 CET 2026
+== graphs: 5.808 ms/increment, ALLIE 3.728885434226e+03, inc 250
+   captures total 3, in timed window 0: []
+   all captures: ['inc 1 a1 67.2 ms', 'inc 1 a2 43.2 ms', 'inc 1 b 42.3 ms']
+   phase a1: 9 rebound slots, 0.67 MB copied back per replay; largest ['dict.0 0.41 MB', 'dict.1 0.23 MB', 'dict.2 0.03 MB', 'CrashSolver._wk 0.00 MB', 'CrashSolver._ph_dt 0.00 MB', 'CrashSolver._dt_e
+   phase a2: 7 rebound slots, 0.27 MB copied back per replay; largest ['dict.cptr 0.20 MB', 'dict.cj 0.02 MB', 'dict.ci 0.02 MB', 'dict.cj 0.01 MB', 'dict.ci 0.01 MB', 'dict.cptr 0.00 MB', 'FusedType2
+   phase b: 27 rebound slots, 14.16 MB copied back per replay; largest ['CrashSolver._acc_presc 4.47 MB', 'CrashSolver.wdot 2.24 MB', 'FusedType25.u_prev 2.24 MB', 'FusedType25.f_prev 2.24 MB', 'Crash
+   contact buf_gen 9, rebuilds None
+                                                        Name    Self CPU %      Self CPU   CPU total %     CPU total  CPU time avg     Self CUDA   Self CUDA %    CUDA total  CUDA time avg    # of Call
+Self CPU time total: 327.031ms
+Self CUDA time total: 113.033ms
+
+== profile new Thu Dec 24 00:19:17 CET 2026
+== graphs: 5.782 ms/increment, ALLIE 3.728885434226e+03, inc 250
+   captures total 3, in timed window 0: []
+   all captures: ['inc 1 a1 67.5 ms', 'inc 1 a2 42.6 ms', 'inc 1 b 47.5 ms']
+   phase a1: 9 rebound slots, 0.67 MB copied back per replay; largest ['dict.0 0.41 MB', 'dict.1 0.23 MB', 'dict.2 0.03 MB', 'CrashSolver._wk 0.00 MB', 'CrashSolver._ph_dt 0.00 MB', 'CrashSolver._dt_e
+   phase a2: 7 rebound slots, 0.27 MB copied back per replay; largest ['dict.cptr 0.20 MB', 'dict.cj 0.02 MB', 'dict.ci 0.02 MB', 'dict.cj 0.01 MB', 'dict.ci 0.01 MB', 'dict.cptr 0.00 MB', 'FusedType2
+   phase b: 24 rebound slots, 8.94 MB copied back per replay; largest ['CrashSolver._acc_presc 4.47 MB', 'CrashSolver.wdot 2.24 MB', 'CrashSolver.a 2.24 MB', 'FusedType25.impulse_t 0.00 MB', 'FusedTyp
+   contact buf_gen 9, rebuilds None
+                                                        Name    Self CPU %      Self CPU   CPU total %     CPU total  CPU time avg     Self CUDA   Self CUDA %    CUDA total  CUDA time avg    # of Call
+Self CPU time total: 115.345ms
+Self CUDA time total: 112.628ms
+
+...                                                                      [100%]
+3 passed, 25 deselected in 13.93s
+Thu Dec 24 00:19:57 CET 2026
+G4 DONE

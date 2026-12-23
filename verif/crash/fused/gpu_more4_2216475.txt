@@ -1,0 +1,27 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+name, driver_version, clocks.max.sm [MHz], utilization.gpu [%]
+NVIDIA A100 80GB PCIe, 620.70.10, 1410 MHz, [N/A]
+gpu020.ethernet.delftblue
+Wed Dec 23 23:40:07 CET 2026
+ed48b81
+contact_cuda      19.7 s  built or current
+solid_cuda        37.8 s  built or current
+7 of 7 modules in 106.3 s on 2 cores
+e59d175
+contact_cuda      17.4 s  built or current
+solid_cuda        37.8 s  built or current
+7 of 7 modules in 118.8 s on 2 cores
+== states base Wed Dec 23 23:48:36 CET 2026
+graph1.tube: 1 captures, 198 replays, contact buffers [9], rebound nodal arrays of the contact: ['f_prev', 'stifn', 'u_prev']
+graph1.impact: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: ['f_prev', 'stifn', 'u_prev']
+graph1.mixed: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: ['f_prev', 'stifn', 'u_prev']
+9094 arrays, device cuda, from /scratch/saullogiovanip/cp_gpu_more4_base -> /scratch/saullogiovanip/cp_gpu_more4_runs/cuda_base.npz
+/scratch/saullogiovanip/cp_gpu_more4_runs/cuda_base.npz: graphs off against on: 1508 arrays, 0 differ []
+== states new Wed Dec 23 23:51:58 CET 2026
+graph1.tube: 1 captures, 198 replays, contact buffers [9], rebound nodal arrays of the contact: []
+graph1.impact: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: []
+graph1.mixed: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: []
+9094 arrays, device cuda, from /scratch/saullogiovanip/cp_gpu_more4 -> /scratch/saullogiovanip/cp_gpu_more4_runs/cuda_new.npz
+/scratch/saullogiovanip/cp_gpu_more4_runs/cuda_new.npz: graphs off against on: 1508 arrays, 0 differ []
+{'contact': 5016, 'graph0': 1508, 'graph1': 1508, 'rigid': 302, 'tied': 760} arrays, 0 differ, 0 in one file only
