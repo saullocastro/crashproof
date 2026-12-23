@@ -410,12 +410,12 @@ def test_run_rad_run_dir(tmp_path):
     assert len(r.frames()[0]) == 3
 
 
-def _coupon_deck(tmp_path):
-    txt = open(os.path.join(DATA, 'se_ny_shear.inp')).read()
+def _coupon_deck(tmp_path, base='se_ny_shear'):
+    txt = open(os.path.join(DATA, base + '.inp')).read()
     txt = txt.replace('*End Assembly', '*Nset, nset=TOPRPT, instance=I\n5, 6, 7, 8\n*End Assembly')
-    for n in (5, 6, 7, 8):
-        for c, v in ((1, 1), (2, 0), (3, 0)):
-            txt = txt.replace('N%d, %d, %d, %d\n' % (n, c, c, v), '' if n > 5 else 'TOPRPT, %d, %d, %d\n' % (c, c, v))
+    import re
+    txt = re.sub(r'(?m)^N[678], [123], [123], [^\n]*\n', '', txt)            # top nodes as one group TOPRPT
+    txt = re.sub(r'(?m)^N5, ([123]), ', r'TOPRPT, \1, ', txt)
     p = tmp_path / 'cpn.inp'
     p.write_text(txt)
     return str(p)
@@ -453,6 +453,22 @@ def test_run_coupon_run_dir(tmp_path):
     assert man['inputs'][0]['sha256'] is not None
 
 
+@pytest.mark.parametrize('fused', [False, True])
+def test_run_coupon_damage_energy(tmp_path, fused):
+    r"""Coupon driver on the ccf3d single element (torch and fused, per-coupon energies): the ccf3d
+    dissipation is in the ALLDMD column, ALLPD = 0, ALLSE = ALLIE - ALLPD - ALLDMD (D200)"""
+    deck = _coupon_deck(tmp_path, 'se_ccf_shear')
+    od = tmp_path / 'out'
+    p = subprocess.run([PY, os.path.join(ROOT, 'verif', 'run_coupon.py'), deck, '--out-dir', str(od),
+                        '--n-hist', '20', '--n-frames', '2'] + (['--fused'] if fused else []), cwd=ROOT,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    assert p.returncode == 0, p.stdout[-3000:]
+    a = np.genfromtxt(od / 'cpn_fd.csv', delimiter=',', names=True)
+    assert a.dtype.names[-1] == 'ALLDMD'
+    assert np.all(a['ALLPD'] == 0.) and a['ALLDMD'][-1] > 0.05 * a['ALLIE'][-1]
+    assert np.allclose(a['ALLSE'], a['ALLIE'] - a['ALLPD'] - a['ALLDMD'], rtol=0., atol=1e-7 * a['ALLIE'].max())  # %.8g
+
+
 def test_coupon_output_batch_layout(tmp_path):
     r"""Batch layout: coupon quantities prefixed, one fields group per coupon"""
     from crashproof.build import model_from_deck
@@ -466,7 +482,7 @@ def test_coupon_output_batch_layout(tmp_path):
         s.step()
         h = s.history()
         row = [s.t, -h['U_TOPRPT'][0], -h['RF_TOPRPT'][0]] + [h[k] for k in ('ALLWK', 'ALLSE', 'ALLPD', 'ALLVD',
-                                                                               'ALLKE', 'ALLIE')]
+                                                                               'ALLKE', 'ALLIE', 'ALLDMD')]
         co.history_row([row, [x * 2 for x in row]], [0, 0])
         if i % 10 == 9:
             for k in (0, 1):

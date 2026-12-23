@@ -39,8 +39,11 @@ Material interface (tensors on the solver device, fp64):
     frame. ``sv`` (n, nsdv): state variables; ``dt``: increment, s;
     ``charlen`` (n,): characteristic length, mm. Returns the stress ``s1``
     (n, 6), the new state ``sv1`` (n, nsdv) and ``ener`` (n,), the
-    cumulative inelastic (dissipated) energy per unit reference volume, MPa;
-    ALLPD is the sum of ``ener`` times the reference volume of the points.
+    cumulative inelastic (dissipated) energy per unit reference volume, MPa.
+``dissipation`` (optional class attribute)
+    Kind of ``ener``: ``'plastic'`` (default; summed in ``ALLPD``),
+    ``'damage'`` (summed in ``ALLDMD``) or ``'none'``; see
+    :meth:`crashproof.solver.Solver.dissipated`.
 """
 import numpy as np
 import torch
@@ -87,6 +90,9 @@ class ElasticIso(object):
     frame. The wave modulus is `\lambda + 2\mu`.
 
     """
+    #: kind of the dissipated energy ``ener``: no dissipation (see :meth:`crashproof.solver.Solver.dissipated`)
+    dissipation = 'none'
+
     def __init__(self, E, nu, rho, name=''):
         self.E, self.nu, self.rho, self.name = float(E), float(nu), float(rho), name
         self.lam, self.mu = lame(self.E, self.nu)
@@ -150,6 +156,9 @@ class ElasticOrtho(object):
     `C_{11}`, `C_{22}`, `C_{33}`.
 
     """
+    #: kind of the dissipated energy ``ener``: no dissipation (see :meth:`crashproof.solver.Solver.dissipated`)
+    dissipation = 'none'
+
     def __init__(self, E1, E2, E3, nu12, nu13, nu23, G12, G13, G23, rho, name='',
                  frame='gn'):
         S = np.zeros((6, 6))
@@ -228,6 +237,9 @@ class J2PerfectPlastic(object):
     the plastic work of the increment, added to state variable 1.
 
     """
+    #: kind of the dissipated energy ``ener``: plastic work (ALLPD) (see :meth:`crashproof.solver.Solver.dissipated`)
+    dissipation = 'plastic'
+
     def __init__(self, E, nu, sy, rho, name=''):
         self.E, self.nu, self.sy, self.rho, self.name = float(E), float(nu), float(sy), float(rho), name
         self.lam, self.mu = lame(self.E, self.nu)

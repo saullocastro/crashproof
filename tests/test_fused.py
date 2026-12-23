@@ -24,7 +24,7 @@ Once an element is deleted, both implementations freeze its state: no material u
 its SDVs, point deletion flags, frame and dissipated energy keep the values of the increment in
 which it was deleted, and its strain is no longer accumulated. :func:`test_deleted_state_frozen`
 checks this after all ccf3d elements are deleted (the torch Solver used to keep updating them:
-ALLPD 2.353 vs 1.932 after 300 increments here).
+ALLPD 2.353 vs 1.932 after 300 increments here, now ALLPD + ALLDMD).
 """
 import os
 import sys
@@ -42,7 +42,7 @@ from test_solver_patch import block  # noqa: E402
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 TOL = 1e-12
-ENERGIES = ('ALLIE', 'ALLWK', 'ALLKE', 'ALLVD', 'ALLPD')
+ENERGIES = ('ALLIE', 'ALLWK', 'ALLKE', 'ALLVD', 'ALLPD', 'ALLDMD')
 
 
 def model():
@@ -113,7 +113,8 @@ def test_fused_equals_torch(runs, n):
             assert float((svr - svf)[lv].abs().max()) <= TOL * float(svr.abs().max())
     if n == 200:
         assert bool(o['eact'][0].all())
-        assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']
+        for k in ('ALLPD', 'ALLDMD'):
+            assert abs(hr[k] - hf[k]) <= TOL * abs(hr[k]), k
 
 
 def test_no_deletion_without_delete_variable():
@@ -154,7 +155,9 @@ def test_deleted_state_frozen(runs):
     for svr, svf in o['sv']:
         assert close(svr, svf)
     hr, hf = o['hist']
-    assert abs(hr['ALLPD'] - hf['ALLPD']) <= TOL * hr['ALLPD']
+    assert hr['ALLDMD'] > 0.
+    for k in ('ALLPD', 'ALLDMD'):
+        assert abs(hr[k] - hf[k]) <= TOL * abs(hr[k]), k
 
 
 @pytest.mark.parametrize('precision', ['fp32', 'mixed'])
@@ -174,7 +177,7 @@ def test_reduced_precision(precision):
         fr.advance(20)
         h64, hr = f64.history(), fr.history()
         assert abs(h64['RF_TOP'][0] - hr['RF_TOP'][0]) <= 1e-3 * max(abs(h64['RF_TOP'][0]), 1e-3)
-        for k in ('ALLIE', 'ALLWK', 'ALLPD'):
+        for k in ('ALLIE', 'ALLWK', 'ALLPD', 'ALLDMD'):
             assert abs(h64[k] - hr[k]) <= 1e-3 * max(abs(h64[k]), 1e-6), k
     assert torch.equal(f64.eact, fr.eact)
     assert float((f64.u - fr.u).abs().max()) <= 1e-4 * float(f64.u.abs().max())

@@ -35,6 +35,10 @@ not reproduce to round-off; the difference grows with the plastic flow. Measured
 force 2.1e-4, shear force history 7.0e-4, end normal force 5.0 % (the normal force of simple
 shear is a second-order effect of the stress rate: 22 % with the Green-Naghdi frame), ALLIE
 5.4e-6, ALLPD 2.2e-4, ALLWK 5.1e-4. Asserted: 3e-4, 1e-3, 6 %, 1e-5, 5e-4 and 1e-3.
+
+Energies. Abaqus books the inelastic energy of the VUMAT in ``ALLPD``; the solver books the
+ccf3d dissipation in ``ALLDMD`` (damage, lead decision D200) and the nylon plastic work in
+``ALLPD``, so the Abaqus ``ALLPD`` is compared with the solver's ``ALLPD + ALLDMD``.
 """
 import os
 import sys
@@ -85,5 +89,17 @@ def test_single_element_vs_abaqus(case):
     assert abs(F[-1, 0] - Fa[-1, 0]) <= t_end * sc[0]
     assert np.abs(F[:, 0] - Fa[:, 0]).max() <= t_hist * sc[0]
     assert abs(F[-1, 1] - Fa[-1, 1]) <= t_norm * sc[1]
+    # Abaqus books the inelastic energy of a VUMAT in ALLPD; the solver splits it into the plastic
+    # ALLPD (nylon, J2) and the damage ALLDMD (ccf3d, D200), see crashproof.solver.Solver.dissipated
+    hist = dict(hist, ALLPD=hist['ALLPD'] + hist['ALLDMD'])
     for k, tol in t_en.items():
         assert abs(hist[k] - float(en[k])) <= tol * abs(float(en[k])), k
+
+
+def test_single_element_dissipation_split():
+    r"""ccf3d dissipation is ALLDMD only, J2 (nylon) dissipation ALLPD only, and ALLSE = ALLIE -
+    ALLPD - ALLDMD (coupon solver, lead decision D200)"""
+    for case, kind, zero in (('se_ccf_shear', 'ALLDMD', 'ALLPD'), ('se_ny_shear', 'ALLPD', 'ALLDMD')):
+        F, Fa, hist, en = run(case)
+        assert hist[zero] == 0. and hist[kind] > 0.05 * hist['ALLIE'], case
+        assert hist['ALLSE'] == hist['ALLIE'] - hist['ALLPD'] - hist['ALLDMD']

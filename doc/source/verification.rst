@@ -9,6 +9,11 @@ read unchanged by :func:`.model_from_deck`; the solver uses its own stable
 increment, so the number of increments differs from Abaqus. The scripts are
 in ``verif/``; their outputs are kept with the project that uses the solver.
 
+In the tables below, ``ALLPD`` is the total dissipation of the materials, as
+the Abaqus ``ALLPD`` of a VUMAT deck. Since 2026-12-23 the solver splits it
+into ``ALLPD`` (nylon) and ``ALLDMD`` (``ccf3d``), see :doc:`energies`; the
+compared value is their sum (``tests/test_single_element_abaqus.py``).
+
 
 Material point
 --------------

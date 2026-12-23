@@ -155,12 +155,12 @@ SCHEMA = {
                 'ALLHG': {'dimension': 'energy', 'description': 'hourglass energy'},
                 'ALLWK': {'dimension': 'energy', 'description': 'external work incl. reactions'},
                 'ALLCT': {'dimension': 'energy', 'description': 'contact energy'},
-                'ALLPD': {'dimension': 'energy', 'description': 'plastic dissipation (general solver); plastic/damage '
-                                                                 'dissipation (coupon)'},
-                'ALLDMD': {'dimension': 'energy', 'description': 'energy dissipated by damage (general solver)'},
+                'ALLPD': {'dimension': 'energy', 'description': 'plastic dissipation (coupon runs before 2026-12-23: '
+                                                                 'plastic and damage dissipation)'},
+                'ALLDMD': {'dimension': 'energy', 'description': 'energy dissipated by damage'},
                 'ALLCD': {'dimension': 'energy', 'description': 'energy dissipated by viscoelasticity (general solver, '
                                                                  'as the Abaqus creep dissipation ALLCD)'},
-                'ALLSE': {'dimension': 'energy', 'description': 'ALLIE - ALLPD (coupon)'},
+                'ALLSE': {'dimension': 'energy', 'description': 'ALLIE - ALLPD - ALLDMD (coupon)'},
                 'ALLVD': {'dimension': 'energy', 'description': 'viscous dissipation (coupon)'},
                 'energy_error': {'dimension': 'ratio', 'description': 'energy balance error (summary definition)'},
                 'eroded_elements': {'dimension': 'count'},

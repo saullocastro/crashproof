@@ -657,7 +657,8 @@ class Solver(object):
         ``ALLWK`` `\mathrel{+}= \sum \tfrac{1}{2}(r^n + r^{n+1}) \Delta u`
         over the prescribed dofs;
         ``ALLKE`` `= \tfrac{1}{2}\sum m |\boldsymbol{v}^{n+1/2}|^2`.
-        ``ALLPD`` and ``ALLSE`` are computed in :meth:`history`.
+        ``ALLPD``, ``ALLDMD`` and ``ALLSE`` are computed in :meth:`history`
+        (see :meth:`dissipated`).
 
         **Deletion.** A point is deleted when its material's deletion flag
         (state variable ``delete_sdv``) is not positive. With ``del_mode ==
@@ -805,21 +806,46 @@ class Solver(object):
         self.inc += 1
 
     # ------------------------------------------------------------------
-    def allpd(self):
-        r"""Energy dissipated by the materials, ``ALLPD``
+    def dissipated(self, kind='plastic'):
+        r"""Energy dissipated by the materials of one kind, in mJ
+
+        Parameters
+        ----------
+        kind : str, optional
+            ``'plastic'`` (default, ``ALLPD``), ``'damage'`` (``ALLDMD``) or
+            ``None`` (all materials).
 
         Returns
         -------
-        0-d tensor
-            `\sum_g w_g \det\boldsymbol{J}^0_g`, with `w_g` the cumulative
-            dissipated energy per unit reference volume returned by the
-            material update (``ener``), in mJ.
+        0-d tensor or float
+            `\sum_g w_g \det\boldsymbol{J}^0_g` over the points of the
+            materials whose ``dissipation`` attribute is ``kind``, with `w_g`
+            the cumulative dissipated energy per unit reference volume
+            returned by the material update (``ener``).
 
+        Notes
+        -----
+        The kind of a material is its class attribute ``dissipation``:
+        ``'damage'`` for the ccf3d VUMAT
+        (:class:`crashproof.materials.ccf3d_mat.CCF3D`, damage only, no
+        plastic strain), ``'plastic'`` for
+        :class:`crashproof.materials.basic.J2PerfectPlastic` and for a
+        material without the attribute, ``'none'`` for the elastic materials.
+        This is the split of :func:`crashproof.explicit.solver.dissipation_kind`
+        of the general solver (lead decision D200). Abaqus books the inelastic
+        energy of a VUMAT (``enerInelas``) in ``ALLPD`` whatever its nature:
+        the Abaqus ``ALLPD`` of a deck with the ccf3d VUMAT compares with
+        ``ALLPD + ALLDMD`` here.
         """
         s = 0.
         for g in self.groups:
-            s = s + (g['ener'] * self.detJ0[g['idx']]).sum()
+            if kind is None or getattr(g['mat'], 'dissipation', 'plastic') == kind:
+                s = s + (g['ener'] * self.detJ0[g['idx']]).sum()
         return s
+
+    def allpd(self):
+        r"""Plastic dissipation ``ALLPD``, :meth:`dissipated` of kind ``'plastic'``"""
+        return self.dissipated('plastic')
 
     def history(self):
         r"""Output of the current increment: reactions, displacements and energies
@@ -830,8 +856,9 @@ class Solver(object):
             ``time``, ``inc``, ``dt`` (the last increment); for each node group
             ``k`` of the model, ``RF_k`` (3,) the sum of the reactions (N) and
             ``U_k`` (3,) the mean displacement (mm); the energies ``ALLIE``,
-            ``ALLKE``, ``ALLVD``, ``ALLWK``, ``ALLPD`` and ``ALLSE =
-            ALLIE - ALLPD``, in mJ. Values are host floats and numpy arrays
+            ``ALLKE``, ``ALLVD``, ``ALLWK``, ``ALLPD`` (plastic dissipation),
+            ``ALLDMD`` (damage dissipation, see :meth:`dissipated`) and
+            ``ALLSE = ALLIE - ALLPD - ALLDMD``, in mJ. Values are host floats and numpy arrays
             (one synchronisation).
 
         """
@@ -841,6 +868,7 @@ class Solver(object):
             out['U_' + k] = self.u[nodes].mean(0).cpu().numpy()
         for k, v in self.E.items():
             out[k] = float(v)
-        out['ALLPD'] = float(self.allpd())
-        out['ALLSE'] = out['ALLIE'] - out['ALLPD']
+        out['ALLPD'] = float(self.dissipated('plastic'))
+        out['ALLDMD'] = float(self.dissipated('damage'))
+        out['ALLSE'] = out['ALLIE'] - out['ALLPD'] - out['ALLDMD']
         return out

@@ -30,8 +30,10 @@ vectorised over `n` points: the strain increment ``de`` and the old stress
 material frame), the state ``sv`` (`n` x ``nsdv``), the increment ``dt``
 and the characteristic length ``charlen`` (`n`), see :doc:`c3d8_element`.
 It returns the new stress, the new state and ``ener``, the cumulative
-dissipated energy per unit reference volume, from which ``ALLPD`` is
-summed, see :doc:`energies`. The solver calls ``update`` once per material
+dissipated energy per unit reference volume, from which ``ALLPD`` (plastic
+materials) or ``ALLDMD`` (damage materials, class attribute
+``dissipation = 'damage'``, the ``ccf3d`` VUMAT) is summed, see
+:doc:`energies`. The solver calls ``update`` once per material
 group with all the points of its elements.
 
 The fused increment does not call these objects: it implements the same

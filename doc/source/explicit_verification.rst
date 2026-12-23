@@ -219,6 +219,14 @@ Shell elements
       - time steps equal to 1e-12, impactor displacements and ALLIE, ALLCT,
         ALLHG 1e-9; without the rule the contact time step drops below
         1e-3 of the initial one
+    * - energy balance of the hard TYPE25 impact of the same model (merged skin)
+      - trapezoidal work of the contact forces and of the impactor's nodal forces
+        against ``ALLCT`` and its internal energy
+        (``test_bulk_viscosity_energy_trapezoid``)
+      - ``ALLCT`` = contact work to 1e-9; the +27 % excess of ALLIE + ALLKE + ALLCT
+        over the initial kinetic energy is the end-of-increment bulk viscosity work
+        of the one-element impactor (0.34 mJ booked, 0.13 mJ done by its forces);
+        with ``bv_energy='trapezoid'`` booked = done and the balance is 0.7 %
     * - contact masses of rigid and tied nodes on CUDA, CUDA graphs
       - masses on CUDA against CPU; rigid-impactor and tied impacts on CUDA
         (torch TYPE25 and TYPE7, compiled TYPE25); rigid impact in device
@@ -433,7 +441,13 @@ Solid, cohesive and line elements
         against torch 4e-14 to 2e-11, cantilevers 1.1e-7 (cant_nh, before 1.5e-3)
         and 5.7e-7 (tcant_mr, before 4.3e-5); torch against torch with a 1e-15
         perturbation 4e-14 to 1.1e-11, cantilevers 8.7e-7 and 4.4e-5 (before
-        1.3e-4, 2.5e-2); one increment 8e-13 to 2e-9. CUDA not rerun
+        1.3e-4, 2.5e-2); one increment 8e-13 to 2e-9. CUDA not rerun.
+        The 4.4e-5 of tcant_mr is in the time step only: its displacements differ
+        by 1.3e-11 after 2950 increments; the time step tracks the secant shear
+        modulus :math:`\hat\mu` of the increment, a ratio of differences that
+        amplifies round-off; with the shear part from :math:`\mu_0` the time
+        steps agree to 6e-12 (``tests/test_hyper_dt_sensitivity.py``); kept, as
+        :math:`\hat\mu` keeps the time step conservative when the rubber stiffens
     * -
       - OpenRadioss failure criteria compiled in a FailureMaterial on J2
         solids (``verif/crash/fused/check_fail.py``, 115 cases):
@@ -736,7 +750,12 @@ Constraints, walls, loads and contact
       - force plateau (OpenRadioss = `\sigma_{max} A` = 6.000 / 1.200 kN): -2.5 % / -8.7 %;
         slip at the plateau 0.114/0.109 and 0.184/0.182 mm; 0.02 GPa: rupture at 0.341/0.346 ms,
         slip 0.308/0.302 mm; 0.1 GPa: rupture 0.414/0.446 ms (OpenRadioss slips to 0.37 mm,
-        beyond its ``Max_T_Dist``, not explained); stiffness of the tie not documented
+        beyond its ``Max_T_Dist``, not explained: the Reference Guide defines T_Dist only as
+        the tangential relative displacement, with no filter (``Ifiltr`` 0) or offset, and
+        OpenRadioss breaks 0.03 ms later, the extra slip at the plateau rate);
+        stiffness of the tie not documented;
+        tie energy = work of its forces to 1e-12; energy balance 4.8 / 2.2 % with the shells'
+        ``hg_energy='radioss'``, 0.3 / 0.2 % with ``'trapezoid'`` (same motion)
     * -
       - tie rupture (:class:`~crashproof.explicit.tied.TieRupture`): no-rupture run unchanged,
         release in lap shear, interaction criterion (``tests/test_tied_rupture.py``)

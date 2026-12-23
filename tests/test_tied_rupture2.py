@@ -100,3 +100,43 @@ def test_reader(tmp_path):
     s = CrashSolver(m)
     assert float(tie.A.sum()) == pytest.approx(60.)            # quarter areas of the shells
     assert float(tie.k[0]) == pytest.approx(TYPE2_RUPTURE_STFAC * 210.)   # E t of both sides
+
+
+def test_lap_joint_energy_balance(tmp_path):
+    r"""The energy balance of the OpenRadioss TYPE2-rupture lap joint (r21, to 0.6 ms): the tie
+    books exactly the work of its forces (released elastic energy and sliding included in
+    ``eint``); the 2-5 % gap of the comparison runs is the end-of-increment integration of the
+    elastic membrane hourglass work (``hg_energy='radioss'``, the reader's default, as
+    OpenRadioss reports it), which grows once the rupture sets the plates ringing. With
+    ``hg_energy='trapezoid'`` the same motion closes the balance within 0.5 %."""
+    import or_type2_rupture as ot
+    from crashproof.explicit.from_radioss import model_from_radioss
+    ot.decks(str(tmp_path))
+    out = {}
+    for hg in ('radioss', 'trapezoid'):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_radioss(str(tmp_path / 'r21' / 'R21_0000.rad'), str(tmp_path / 'r21' / 'R21_0001.rad'),
+                                   strict=False, hg_energy=hg)
+        m.T = 0.6
+        tie = m.radioss.ties[1]
+        orig = tie.forces
+        cap = {}
+
+        def wrap(sv, dt, orig=orig):
+            f0 = sv.fint.clone()
+            orig(sv, dt)
+            cap['f'] = sv.fint - f0
+        tie.forces = wrap
+        s = CrashSolver(m)
+        f_old, u_old, W = torch.zeros_like(s.u), s.u.clone(), 0.
+        while s.t < m.T * (1 - 1e-12):
+            s.step()
+            W += float((0.5 * (f_old + cap['f']) * (s.u - u_old)).sum())
+            f_old, u_old = cap['f'], s.u.clone()
+        E = s.E
+        assert not bool(tie.active.any())                       # all ties broke
+        assert float(tie.eint.sum()) == pytest.approx(W, rel=1e-12)
+        out[hg] = (abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) / E['ALLWK'], s.u)
+    assert torch.equal(out['radioss'][1], out['trapezoid'][1])
+    assert out['radioss'][0] > 0.015 and out['trapezoid'][0] < 0.005

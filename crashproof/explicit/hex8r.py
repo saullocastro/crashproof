@@ -225,6 +225,12 @@ class Hex8R:
         (``'current'``) or on the initial geometry (``'initial'``); ``'auto'`` (default) is
         ``'current'`` for materials with state variables (inelastic) and ``'initial'`` for
         the elastic ones (:meth:`time_step_mode`). See Notes.
+    bv_energy : {'end', 'trapezoid'}
+        Integration of the bulk viscosity work: ``'end'`` (default, the pressure of the end of
+        the increment, as the compiled block) or ``'trapezoid'`` (mean of the pressures at the
+        start and the end, consistent with the trapezoidal work of the nodal forces); see
+        Notes. Torch only: the compiled block (:mod:`~crashproof.explicit.fused_solid`) keeps
+        ``'end'``.
 
     Attributes
     ----------
@@ -294,7 +300,19 @@ class Hex8R:
     the forms of the OpenRadioss bulk viscosity of solids (both terms in compression only;
     convention confirmed by reading its source) and of Abaqus/Explicit (linear term always,
     quadratic in compression; Abaqus Analysis User's Guide, Bulk viscosity), after von Neumann
-    and Richtmyer (1950). Its work is added to ``eint`` and kept in ``evd``.
+    and Richtmyer (1950). Its work is added to ``eint`` and kept in ``evd``: with
+    ``bv_energy = 'end'``, `\Delta e_{vd} = -q^{n+1}\dot\varepsilon_v \Delta t\, V^{n+1/2}`;
+    with ``'trapezoid'``, `-\tfrac12(q^n + q^{n+1})\dot\varepsilon_v \Delta t\, V^{n+1/2}`.
+    The pressure `q^{n+1}` acts through the nodal forces from `t^{n+1}` on, so the
+    trapezoidal work of these forces over the increment (the measure of ``ALLWK``, ``ALLCT``
+    and of the stress work) contains `\tfrac12(q^n + q^{n+1})`. The two agree while `q` varies
+    smoothly over many increments; when it jumps within a few increments they do not: a
+    one-element Hex8R impactor hitting a skin at 5 m/s with a time-step factor 0.9 books 0.34
+    mJ of internal energy with ``'end'`` where its nodal forces do 0.13 mJ of work: the
+    excess, +24 % of the initial kinetic energy in the energy balance, is the bulk viscosity
+    work (contact energy exact); with ``'trapezoid'`` both are 0.131 mJ and the balance closes
+    to 0.7 % (``tests/test_contact_masses_tied.py``,
+    ``test_bulk_viscosity_energy_trapezoid``).
 
     **Hourglass rates.** The orthogonal hourglass vectors of Flanagan and Belytschko (1981)
 
@@ -450,8 +468,11 @@ class Hex8R:
     def __init__(self, conn, material, hourglass='viscous', h=0.1, hq=100., hs=0.05, dn=0.1,
                  icpre=False, stress_update='corotational', gradient='fb',
                  bulk_viscosity=(0.05, 1.1), bv_form='radioss', length='fb',
-                 hg_plastic='tangent', hg_min=0.03, time_step='auto'):
+                 hg_plastic='tangent', hg_min=0.03, time_step='auto', bv_energy='end'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 8)
+        if bv_energy not in ('end', 'trapezoid'):
+            raise ValueError('bv_energy must be end or trapezoid')
+        self.bv_energy = bv_energy
         self.ne = len(self.conn)
         self.material = material
         if hourglass not in ('viscous', 'stiffness', 'physical', 'none'):
@@ -527,6 +548,7 @@ class Hex8R:
         self.hgs = z(ne, 3, 4)
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
         self.edmd = z(ne)      # damage part of edis (materials with last_dmd: ductile damage)
+        self._q_old = z(ne)    # bulk viscosity pressure of the last increment (bv_energy 'trapezoid')
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self._c = math.sqrt(self.material.wave_modulus / self.material.rho)
         self.__dict__.pop('stable_dt_current', None)
@@ -744,7 +766,11 @@ class Hex8R:
         else:
             q = -self.b_lin * rho * cs * L * ev + rho * (self.b_quad * L * ev) ** 2 * (ev < 0)
         q = q * act
-        dvd = -q * ev * dt * Vm * act
+        if self.bv_energy == 'trapezoid':
+            dvd = -0.5 * (self._q_old + q) * ev * dt * Vm * act
+            self._q_old = q
+        else:
+            dvd = -q * ev * dt * Vm * act
         self.evd = self.evd + dvd
         St = Sg - q[:, None, None] * torch.eye(3, dtype=self.dtype, device=self.dev)
         fe = torch.einsum('eij,eaj->eai', St, b1)

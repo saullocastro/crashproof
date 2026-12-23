@@ -11,7 +11,9 @@ output adds no synchronisation of the fused solver.
 
 Histories (``history.h5``): ``time``, ``increment``, ``dt``, ``wall_s`` and per coupon ``u``
 (shortening of the top grip), ``F`` (compressive force), ``ALLWK``, ``ALLSE``, ``ALLPD``,
-``ALLVD``, ``ALLKE``, ``ALLIE`` and ``eroded_elements``; a batch prefixes the coupon
+``ALLVD``, ``ALLKE``, ``ALLIE``, ``ALLDMD`` and ``eroded_elements`` (``ALLPD`` the plastic
+dissipation of the nylon, ``ALLDMD`` the damage dissipation of the ccf3d plies, see
+:meth:`crashproof.solver.Solver.dissipated`; before 2026-12-23 ``ALLPD`` held both); a batch prefixes the coupon
 quantities with ``<coupon>/``. Fields (``fields.h5``): the mesh of each coupon (a batch: one
 group per coupon) and the element fields of ``verif/run_coupon.py`` per frame, plus the nodal
 displacements ``node/U``. Units: tonne, mm, s (N, mJ, MPa), those of the decks.
@@ -24,9 +26,11 @@ from crashproof.results.writer import ELEMENT_TYPES, RunWriter
 
 HIST = [('u', 'length', 'shortening of the top grip (reference point RPT)'),
         ('F', 'force', 'compressive force on the top grip (minus the reaction)'),
-        ('ALLWK', 'energy', 'external work'), ('ALLSE', 'energy', 'recoverable strain energy ALLIE - ALLPD'),
-        ('ALLPD', 'energy', 'plastic and damage dissipation'), ('ALLVD', 'energy', 'viscous dissipation'),
-        ('ALLKE', 'energy', 'kinetic energy'), ('ALLIE', 'energy', 'internal energy')]
+        ('ALLWK', 'energy', 'external work'),
+        ('ALLSE', 'energy', 'recoverable strain energy ALLIE - ALLPD - ALLDMD'),
+        ('ALLPD', 'energy', 'plastic dissipation'), ('ALLVD', 'energy', 'viscous dissipation'),
+        ('ALLKE', 'energy', 'kinetic energy'), ('ALLIE', 'energy', 'internal energy'),
+        ('ALLDMD', 'energy', 'damage dissipation')]
 
 FIELD_DIMS = {
     'd1': ('ratio', 'fibre damage (SDV 5), mean over the points'), 'd2': ('ratio', 'matrix damage, mean'),
@@ -119,7 +123,7 @@ class CouponOutput:
         H.define('wall_s', 'wall_time', 'wall seconds since the start of the output')
         for nm in self.names:
             for k, d, desc in HIST:
-                H.define(self.q(nm, k), d, desc, key=k in ('u', 'F', 'ALLKE', 'ALLIE', 'ALLWK', 'ALLPD'))
+                H.define(self.q(nm, k), d, desc, key=k in ('u', 'F', 'ALLKE', 'ALLIE', 'ALLWK', 'ALLPD', 'ALLDMD'))
             H.define(self.q(nm, 'eroded_elements'), 'count', 'deleted elements of the coupon')
         self.fields = None
         self._eroded = [0] * len(names)
@@ -136,7 +140,7 @@ class CouponOutput:
 
     # -- during the run ------------------------------------------------------------------------
     def history_row(self, rows, eroded):
-        r"""One history row: ``rows[k] = [t, u, F, ALLWK, ALLSE, ALLPD, ALLVD, ALLKE, ALLIE]`` of
+        r"""One history row: ``rows[k] = [t, u, F, ALLWK, ALLSE, ALLPD, ALLVD, ALLKE, ALLIE, ALLDMD]`` of
         coupon ``k`` (the row of its ``_fd.csv``), ``eroded[k]`` its deleted elements"""
         s = self.s
         t = float(rows[0][0])

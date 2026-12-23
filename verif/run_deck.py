@@ -58,7 +58,7 @@ def main():
         if s.t >= tnext * (1 - 1e-9) or s.t >= m.T * (1 - 1e-12):
             h = s.history()
             rows.append([h['time'], h['inc'], h['dt']] + sum([[h['U_' + g][0], h['RF_' + g][0]] for g in groups], [])
-                        + [h[k] for k in ('ALLIE', 'ALLSE', 'ALLPD', 'ALLKE', 'ALLWK', 'ALLVD')])
+                        + [h[k] for k in ('ALLIE', 'ALLSE', 'ALLPD', 'ALLKE', 'ALLWK', 'ALLVD', 'ALLDMD')])
             tnext += dth
             if len(rows) % 20 == 0:
                 print('t %.4e inc %d wall %.1f s' % (s.t, s.inc, time.time() - t0), flush=True)
@@ -66,7 +66,7 @@ def main():
             break
     wall = time.time() - t0
     hdr = ['time', 'inc', 'dt'] + sum([['U1_' + g, 'RF1_' + g] for g in groups], []) + \
-        ['ALLIE', 'ALLSE', 'ALLPD', 'ALLKE', 'ALLWK', 'ALLVD']
+        ['ALLIE', 'ALLSE', 'ALLPD', 'ALLKE', 'ALLWK', 'ALLVD', 'ALLDMD']
     np.savetxt(a.out + '_hist.csv', np.array(rows), delimiter=',', header=','.join(hdr), comments='', fmt='%.10e')
     print('done: %d increments, wall %.1f s (%.3f ms per increment)' % (s.inc, wall, 1e3 * wall / max(1, s.inc)))
 

@@ -158,3 +158,48 @@ def test_fused_type25_same_tied_contact_masses():
     assert pmax > 0
     assert torch.allclose(s1.u, s2.u, rtol=0, atol=1e-12 * float(s1.u.abs().max()))
     assert c2.stable_dt() == pytest.approx(c1.stable_dt(), rel=1e-12)
+
+
+def _energy_ratio(bv_energy, T=2e-5):
+    r"""Merged-skin Type25 impact to ``T`` with the bulk viscosity work of the Hex8R blocks
+    integrated as ``bv_energy``: (ALLIE + ALLKE + ALLCT) / initial ALLKE, contact energy, the
+    work of the impactor's nodal forces (trapezoidal) and its internal energy, displacements"""
+    m, t, ct, imp = tied_model('type25', tie=False)
+    ib = m.blocks[2]
+    for b in (m.blocks[0], ib):
+        b.bv_energy = bv_energy
+    s = CrashSolver(m)
+    s._E_ke()
+    ke0 = s.E['ALLKE']
+    orig = ib.forces
+    cap = {}
+
+    def wrap(sv, dt):
+        f0 = sv.fint.clone()
+        orig(sv, dt)
+        cap['f'] = sv.fint - f0
+    ib.forces = wrap
+    f_old, u_old, W, Wc, fc_old = torch.zeros_like(s.u), s.u.clone(), 0., 0., torch.zeros_like(s.u)
+    while s.t < T:
+        s.step()
+        du = s.u - u_old
+        W += float((0.5 * (f_old + cap['f']) * du).sum())
+        Wc += float((0.5 * (fc_old + s.fcont) * du).sum())
+        f_old, fc_old, u_old = cap['f'], s.fcont.clone(), s.u.clone()
+    E = s.E
+    return (E['ALLIE'] + E['ALLKE'] + E['ALLCT']) / ke0, E['ALLCT'], -Wc, W, float(ib.eint.sum()), s.u
+
+
+def test_bulk_viscosity_energy_trapezoid():
+    r"""The +25 % energy excess of the hard Type25 impact (merged skin, also with the tie) is the
+    bulk viscosity booking of the one-element Hex8R impactor, not the contact: ALLCT equals the
+    trapezoidal work of the contact forces in both cases; with ``bv_energy='end'`` the
+    impactor books 0.34 mJ against 0.13 mJ of work of its nodal forces (balance +27 %), with
+    ``'trapezoid'`` its internal energy equals that work and the balance closes within 1 %.
+    The motion does not depend on the option."""
+    r_end, ct_e, wc_e, w_e, ie_e, u_e = _energy_ratio('end')
+    r_tr, ct_t, wc_t, w_t, ie_t, u_t = _energy_ratio('trapezoid')
+    assert torch.equal(u_e, u_t)
+    assert ct_e == pytest.approx(wc_e, rel=1e-9) and ct_t == pytest.approx(wc_t, rel=1e-9)
+    assert r_end > 1.2 and ie_e > 2. * w_e
+    assert abs(r_tr - 1.) < 0.01 and ie_t == pytest.approx(w_t, rel=1e-3)
