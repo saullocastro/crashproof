@@ -516,7 +516,10 @@ Abaqus ``*MULLINS EFFECT`` (``r, m, beta``): `U = \eta\tilde U + \phi(\eta)
 + U^{vol}`, `\eta = 1 - \operatorname{erf}((U_m - \tilde U)/(m + \beta
 U_m))/r` with the largest deviatoric energy `U_m` of the history, the damage
 function `\phi` in closed form; the energy `\phi` is reported in
-``ALLDMD``, as Abaqus does (checked to 3e-4).
+``ALLDMD``, as Abaqus does (checked to 3e-4). With `m = 0` the argument
+of ``erf`` is `0/0` while the point has never been loaded (`U_m = 0`); it is
+taken as 0 (`\eta = 1`) in torch and in the compiled kernel (before, the
+stress was NaN at `F = I`).
 
 *Readers.* ``*HYPERELASTIC`` with ``NEO HOOKE``, ``MOONEY-RIVLIN``,
 ``POLYNOMIAL`` (``N`` 1, 2), ``REDUCED POLYNOMIAL``, ``YEOH``, ``OGDEN`` and
