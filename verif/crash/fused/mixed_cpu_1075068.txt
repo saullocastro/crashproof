@@ -1,0 +1,11 @@
+mixed model cpu, scale 1: 14700 elements, 1 threads, 20 timed increments after 50
+  torch                      276.735 ms/increment    1.0x  ALLIE 2.539853077276e+03  ALLCT 6.711200e+02  device_time False (block Hex8R is not compiled)
+  compiled, ties torch        50.107 ms/increment    5.5x  ALLIE 2.539853077332e+03  ALLCT 6.711200e+02  device_time False (tied interface tube-base is not compiled)
+  compiled                    44.092 ms/increment    6.3x  ALLIE 2.539853077332e+03  ALLCT 6.711200e+02  device_time False
+  compiled, device time       50.715 ms/increment    5.5x  ALLIE 2.539853077332e+03  ALLCT 6.711200e+02  device_time True
+mixed model cpu, scale 0.5: 2875 elements, 1 threads, 20 timed increments after 50
+  torch                       86.551 ms/increment    1.0x  ALLIE 4.667873486489e+03  ALLCT 6.405415e+02  device_time False (block Hex8R is not compiled)
+  compiled, ties torch        14.759 ms/increment    5.9x  ALLIE 4.667873486489e+03  ALLCT 6.405415e+02  device_time False (tied interface tube-base is not compiled)
+  compiled                    11.792 ms/increment    7.3x  ALLIE 4.667873486489e+03  ALLCT 6.405415e+02  device_time False
+  compiled, device time       11.631 ms/increment    7.4x  ALLIE 4.667873486489e+03  ALLCT 6.405415e+02  device_time True
+JOB_END
