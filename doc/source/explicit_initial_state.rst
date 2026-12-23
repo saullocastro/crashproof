@@ -70,7 +70,9 @@ A state written by crashproof carries the penetrations of its own penalty
 contacts and restarts at rest; a state of an implicit run with another
 contact law (Abaqus/Standard) has no penetration, and the clamping is lost
 until the penalty contacts have penetrated (bolted joint: 10 000 to 6 180 N),
-hence the force-controlled settle after such a hand-over. Stick friction
+hence the force-controlled settle after such a hand-over with a version 1
+file. Format version 2 (below) carries the contact state and removes the
+settle step. Stick friction
 forces are not carried and start at zero; the hourglass forces of the
 one-point shells are (``elements/shell/hourglass``).
 :func:`~crashproof.explicit.handover.state_from_solver` writes the state of a
@@ -85,8 +87,40 @@ energy :math:`10^{-7}` of the internal energy, bolt force drift
 The Abaqus/Standard route: ``verif/crash/pretension/extract_abq.py``
 (``abaqus python``) writes the ``.npz`` state of the last increment of the
 preload step (``U``, shell ``S`` at the section points, beam ``SF``/``SM``,
-pretension node ``U1`` and ``TF1``);
+pretension node ``U1`` and ``TF1``, and per contact pair and secondary node
+``COPEN``, ``CNORMF`` (magnitude and direction), ``CPRESS``, ``CNAREA`` with
+``*CONTACT OUTPUT`` requested in the deck);
 :func:`~crashproof.explicit.handover.state_from_abaqus_npz` reads it.
+
+**Contact state (format version 2).** A group ``contact/<pair>/`` per contact
+pair holds the secondary node identifiers, their signed gap (Abaqus ``COPEN``
+sign, negative for an overclosure) and, recommended, their normal force
+(``CNORMF``), optionally the normal, pressure and area, main facet and its
+local coordinates. The gap alone is not enough: with a penalty or augmented
+contact the force follows from the stiffness of the code that wrote the
+state, and the importing code has another one. When the file has the force,
+:func:`~crashproof.explicit.handover.apply_state` gives every secondary node
+of a matching :class:`~crashproof.explicit.contact.Type7` an initial contact
+offset :math:`p_{imp}`: its pairs act with the penetration :math:`p + p_{imp}`,
+:math:`p_{imp}` solved per node so that the elastic force of the Type7 law,
+:math:`\sum_j k_{0,j} g_j q_j / (g_j - q_j)` with :math:`q_j = p_j + p_{imp}`,
+equals the force of the file at :math:`t = 0`. The offset stays while the node
+is in contact and is dropped when it leaves (at zero force, so without work);
+it is a fraction of the penalty penetration, far below the gap. Its elastic
+energy at :math:`t = 0` is booked in ``ALLCT``, as the strain energy of the
+imported stresses is the initial ``ALLIE``, so the energy balance holds from
+:math:`t = 0`. Groups are matched to contacts by their ``secondary`` and
+``main`` attributes (the reader names a ``*CONTACT PAIR`` contact
+``'SECONDARY/MAIN'``), else by name, else by their nodes. A file with gaps
+only uses the overclosure with crashproof's own penalty (a warning: it does
+not give back the clamping force of another code). Friction starts from zero
+tangential force; other contact types (Type25, Type24, Type11, cohesive,
+compiled contacts) start as with a version 1 file, with a warning.
+:func:`~crashproof.explicit.handover.state_from_solver` writes the
+``contact/`` groups of the Type7 contacts of a run (round trip). On the
+bolted lap joint the Standard state with its contact forces starts with the
+plate clamping force of Abaqus and is pulled without a settle step
+(``verif/crash/pretension``, ``tests/test_handover_v2.py``).
 
 Geometric imperfections
 -----------------------

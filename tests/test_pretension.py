@@ -326,7 +326,7 @@ def test_state_round_trip_contact_at_rest(tmp_path):
     write_state(tmp_path / 's.h5', st)
     st = read_state(tmp_path / 's.h5')
     m2, blk2, ct2 = _beam_on_plate(T=2e-4)
-    apply_state(m2, st)
+    apply_state(m2, st, contact=False)     # as a version 1 file (v2: tests/test_handover_v2.py)
     s2 = CrashSolver(m2)
     assert float(s2.fcont[4, 2]) == pytest.approx(fc, rel=1e-9)
     assert ct2.energy == 0. and ct2.impulse_n.abs().max().item() == 0.

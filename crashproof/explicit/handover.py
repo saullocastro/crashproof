@@ -62,6 +62,35 @@ dataset                                 content
 ``pretension/<name>/force`` (k,)        force across it
 ======================================  ==================================================
 
+File format version 2 (contact)
+-------------------------------
+Version 2 adds an optional group ``contact/<pair>/`` per contact pair (lead specification D203,
+``notes/handover_v2_spec.md`` of the project); root attribute ``version = 2``; a version 1 file
+is a version 2 file without ``contact/`` and is still read. Group attributes ``secondary``,
+``main`` (surface or node-set names) and ``formulation`` (free text); in an ``.npz`` file they
+are the keys ``contact/<pair>/attrs/<name>`` (also read: ``contact/<pair>/@<name>``).
+
+======================================  ==================================================
+dataset                                 content
+======================================  ==================================================
+``node_id`` (nc,) int                   secondary node identifiers (required)
+``gap`` (nc,)                           signed normal gap to the main surface, < 0
+                                        overclosure (Abaqus ``COPEN``; required)
+``force`` (nc,)                         normal contact force on the node, >= 0 (Abaqus
+                                        ``CNORMF`` magnitude; recommended: with it the
+                                        importer reproduces the contact force exactly)
+``normal`` (nc, 3)                      unit main-surface normal, from main to secondary
+``pressure``, ``area`` (nc,)            contact pressure and nodal area (force = pressure
+                                        times area without ``force``)
+``main_element`` (nc,) int              main facet (element identifier) of the projection
+``xi`` (nc, 2)                          local coordinates of the projection on it
+``slip`` (nc, 2)                        accumulated slip (reserved; not used)
+======================================  ==================================================
+
+:func:`apply_state` starts the matching :class:`~crashproof.explicit.contact.Type7` contacts
+with the normal forces of the file at ``t = 0`` (initial contact offset, see its Notes), so a
+preloaded joint starts in equilibrium without a settle step.
+
 Element identifiers are matched with ``elem_id`` of the blocks (models read by
 :func:`~crashproof.explicit.from_abaqus.model_from_abaqus` or
 :func:`~crashproof.explicit.from_radioss.model_from_radioss`); blocks without ``elem_id`` are
@@ -79,7 +108,17 @@ __all__ = ['PreloadState', 'read_state', 'write_state', 'apply_state', 'state_fr
            'state_from_abaqus_npz', 'model_node_ids', 'abaqus_shell_axes']
 
 FORMAT = 'crashproof-state'
-VERSION = 1
+VERSION = 2
+#: datasets of a ``contact/<pair>/`` group (format version 2) and their trailing shapes
+CONTACT_DATASETS = {'node_id': (), 'gap': (), 'force': (), 'normal': (3,), 'pressure': (),
+                    'area': (), 'main_element': (), 'xi': (2,), 'slip': (2,)}
+CONTACT_ATTRS = ('secondary', 'main', 'formulation')
+
+
+def _text(v):
+    r"""A string attribute as ``str`` (bytes from Python 2 ``abaqus python`` npz files, 0-d arrays)"""
+    v = np.asarray(v).item() if isinstance(v, np.ndarray) else v
+    return v.decode() if isinstance(v, bytes) else v
 
 
 class PreloadState:
@@ -93,14 +132,21 @@ class PreloadState:
         ``{'solid' | 'shell' | 'beam': {name: array}}``.
     pretension : dict
         ``{name: {'delta': (k,), 'force': (k,)}}``.
+    contact : dict
+        ``{pair: {dataset: array}}`` (format version 2; empty for a version 1 file).
+    contact_attrs : dict
+        ``{pair: {'secondary': str, 'main': str, 'formulation': str}}``.
     attrs : dict
         ``time``, ``source``, ``units``.
     """
 
-    def __init__(self, nodes=None, elements=None, pretension=None, attrs=None):
+    def __init__(self, nodes=None, elements=None, pretension=None, attrs=None, contact=None,
+                 contact_attrs=None):
         self.nodes = nodes or {}
         self.elements = elements or {}
         self.pretension = pretension or {}
+        self.contact = contact or {}
+        self.contact_attrs = contact_attrs or {}
         self.attrs = dict(format=FORMAT, version=VERSION, time=0., source='', units='')
         self.attrs.update(attrs or {})
 
@@ -111,10 +157,15 @@ class PreloadState:
             out.update({'elements/%s/%s' % (kind, k): v for k, v in d.items()})
         for nm, d in self.pretension.items():
             out.update({'pretension/%s/%s' % (nm, k): v for k, v in d.items()})
+        for nm, d in self.contact.items():
+            out.update({'contact/%s/%s' % (nm, k): v for k, v in d.items()})
         return out
 
     @classmethod
-    def from_flat(cls, d, attrs=None):
+    def from_flat(cls, d, attrs=None, group_attrs=None):
+        r"""State from ``{path: array}`` (``attrs/<k>``: root attributes of an npz file;
+        ``contact/<pair>/attrs/<k>`` or ``contact/<pair>/@<k>``: attributes of a contact group in
+        an npz file; ``group_attrs``: ``{group path: {k: v}}`` of an HDF5 file)"""
         st = cls(attrs=attrs)
         for path, v in d.items():
             p = path.split('/')
@@ -125,41 +176,107 @@ class PreloadState:
                 st.elements.setdefault(p[1], {})[p[2]] = v
             elif p[0] == 'pretension':
                 st.pretension.setdefault(p[1], {})[p[2]] = np.atleast_1d(v)
+            elif p[0] == 'contact':
+                if len(p) == 4 and p[2] == 'attrs':
+                    st.contact_attrs.setdefault(p[1], {})[p[3]] = _text(v)
+                elif p[2].startswith('@'):
+                    st.contact_attrs.setdefault(p[1], {})[p[2][1:]] = _text(v)
+                else:
+                    st.contact.setdefault(p[1], {})[p[2]] = v
             elif p[0] == 'attrs':
-                st.attrs[p[1]] = v.item() if v.ndim == 0 else v
+                st.attrs[p[1]] = _text(v) if v.ndim == 0 else v
+        for g, a in (group_attrs or {}).items():
+            p = g.split('/')
+            if p[0] == 'contact' and len(p) == 2:
+                st.contact_attrs.setdefault(p[1], {}).update({k: _text(x) for k, x in a.items()})
+        for nm in st.contact:
+            st.contact_attrs.setdefault(nm, {})
+        st.check_contact()
         return st
+
+    def check_contact(self):
+        r"""Check the ``contact/`` groups against the format (required datasets, shapes, signs)
+
+        Raises ``ValueError`` for a missing ``node_id`` or ``gap``, a length mismatch, a wrong
+        trailing shape or a negative ``force``; unknown datasets are kept (not checked).
+        """
+        for nm, d in self.contact.items():
+            for k in ('node_id', 'gap'):
+                if k not in d:
+                    raise ValueError('contact/%s: dataset %s missing (required)' % (nm, k))
+            nc = len(np.atleast_1d(d['node_id']))
+            for k, v in d.items():
+                if k not in CONTACT_DATASETS:
+                    continue
+                v = np.atleast_1d(np.asarray(v))
+                if v.shape[0] != nc or v.shape[1:] != CONTACT_DATASETS[k]:
+                    raise ValueError('contact/%s/%s: shape %s, expected %s' % (
+                        nm, k, v.shape, (nc,) + CONTACT_DATASETS[k]))
+            if 'force' in d and (np.asarray(d['force']) < 0).any():
+                raise ValueError('contact/%s/force: negative values (the format has the '
+                                 'magnitude, >= 0)' % nm)
+
+    def contact_force(self, pair):
+        r"""Normal force of each node of a contact group, or ``None`` without ``force`` and
+        without ``pressure`` and ``area`` (then only the gap is known)"""
+        d = self.contact[pair]
+        if 'force' in d:
+            return np.asarray(d['force'], float).reshape(-1)
+        if 'pressure' in d and 'area' in d:
+            return (np.asarray(d['pressure'], float) * np.asarray(d['area'], float)).reshape(-1)
+        return None
 
 
 def write_state(path, state):
     r"""Write ``state`` to ``path`` (``.h5``: HDF5 with gzip; ``.npz``: numpy archive)"""
+    state.check_contact()
     flat = state.flat()
+    attrs = dict(state.attrs, format=FORMAT, version=VERSION)
     if str(path).endswith('.npz'):
-        extra = {'attrs/%s' % k: np.asarray(v) for k, v in state.attrs.items()}
+        extra = {'attrs/%s' % k: np.asarray(v) for k, v in attrs.items()}
+        for nm, a in state.contact_attrs.items():
+            extra.update({'contact/%s/attrs/%s' % (nm, k): np.asarray(v) for k, v in a.items()})
         np.savez(path, **flat, **extra)
         return
     import h5py
     with h5py.File(path, 'w') as f:
-        for k, v in state.attrs.items():
+        for k, v in attrs.items():
             f.attrs[k] = v
         for k, v in flat.items():
             v = np.asarray(v)
             f.create_dataset(k, data=v, compression='gzip' if v.size > 64 else None)
+        for nm, a in state.contact_attrs.items():
+            g = f.require_group('contact/%s' % nm)
+            for k, v in a.items():
+                g.attrs[k] = v
 
 
 def read_state(path):
-    r"""Read a state file (``.h5`` or ``.npz``) into a :class:`PreloadState`"""
+    r"""Read a state file (``.h5`` or ``.npz``, format version 1 or 2) into a :class:`PreloadState`"""
     if str(path).endswith('.npz'):
         with np.load(path) as z:
             d = {k: z[k] for k in z.files}
-        return PreloadState.from_flat(d)
-    import h5py
-    d = {}
-    with h5py.File(path, 'r') as f:
-        attrs = {k: (v.decode() if isinstance(v, bytes) else v) for k, v in f.attrs.items()}
-        if attrs.get('format') != FORMAT:
-            raise ValueError('%s: not a crashproof state file' % path)
-        f.visititems(lambda name, obj: d.__setitem__(name, obj[()]) if hasattr(obj, 'shape') else None)
-    return PreloadState.from_flat(d, attrs)
+        st = PreloadState.from_flat(d)
+    else:
+        import h5py
+        d = {}
+        ga = {}
+        with h5py.File(path, 'r') as f:
+            attrs = {k: _text(v) for k, v in f.attrs.items()}
+            if attrs.get('format') != FORMAT:
+                raise ValueError('%s: not a crashproof state file' % path)
+
+            def visit(name, obj):
+                if hasattr(obj, 'shape'):
+                    d[name] = obj[()]
+                elif len(obj.attrs):
+                    ga[name] = dict(obj.attrs)
+            f.visititems(visit)
+        st = PreloadState.from_flat(d, attrs, ga)
+    v = int(np.asarray(st.attrs.get('version', 1)))
+    if v not in (1, 2):
+        raise ValueError('%s: state file version %d (this reader: 1 and 2)' % (path, v))
+    return st
 
 
 # ------------------------------------------------------------------------------------------------
@@ -237,16 +354,23 @@ def state_from_abaqus_npz(path, model=None):
 
     The shell stresses ``S11 S22 S12`` of the Abaqus default local axes are kept as
     ``stress_local`` (converted in :func:`apply_state` with the element geometry); the
-    pretension node ``U1`` and ``TF1`` go to ``pretension/bolt``.
+    pretension node ``U1`` and ``TF1`` go to ``pretension/bolt``; the ``contact/`` groups
+    (``COPEN``, ``CNORMF``, ``CPRESS``, ``CNAREA`` per secondary node, format version 2) are kept,
+    without the nodes whose ``COPEN`` is Abaqus' no-value ``-3.4e38``.
     """
     with np.load(path) as z:
         d = {k: z[k] for k in z.files}
     st = PreloadState.from_flat(d, dict(source='Abaqus/Standard odb: %s' % path))
+    for nm, c in st.contact.items():
+        # Abaqus writes COPEN = -3.4e38 (no value) for secondary nodes without a partner
+        ok = np.abs(np.asarray(c['gap'], float)) < 1e30
+        if not ok.all():
+            st.contact[nm] = {k: np.asarray(v)[ok] for k, v in c.items()}
     return st
 
 
 # ------------------------------------------------------------------------------------------------
-def apply_state(model, state, velocities=True, missing='error'):
+def apply_state(model, state, velocities=True, missing='error', contact=True):
     r"""Start a model from a preloaded state (call before the solver is built)
 
     Parameters
@@ -259,6 +383,9 @@ def apply_state(model, state, velocities=True, missing='error'):
     missing : {'error', 'skip'}
         State nodes that are not in the model (e.g. the pre-tension node of Abaqus, which has no
         element): ``KeyError`` (default) or left out (listed in ``hook.report['skipped_nodes']``).
+    contact : bool
+        Use the ``contact/`` groups of a version 2 file (default): the contacts start with the
+        normal forces of the file (see Notes). ``False``: as a version 1 file.
 
     Returns
     -------
@@ -274,13 +401,38 @@ def apply_state(model, state, velocities=True, missing='error'):
     are in equilibrium with it; the displacements of the explicit run are measured from it
     (``model.u_offset`` keeps `u` for output). With the stresses, the solver computes the
     initial accelerations from the internal forces (:func:`~crashproof.explicit.initial_state.
-    initial_accelerations`), so a state in static equilibrium starts at rest. Contact forces are
-    not part of the state (as with ``*IMPORT``): the contacts are evaluated at ``t = 0`` on the
-    deformed geometry, so they find their forces again when the state carries the penetrations
-    of their penalty (a state written by :func:`state_from_solver`); a state from an implicit
-    run with another contact law (e.g. Abaqus/Standard) has no such penetration, and the
-    clamping is lost until the contacts have penetrated (see the verification of the bolted
-    joint). Friction forces that held the state (stick) are not carried and start at zero.
+    initial_accelerations`), so a state in static equilibrium starts at rest, with the contact
+    forces at ``t = 0`` (:func:`~crashproof.explicit.initial_state._contact_cycle0`).
+
+    **Contact (format version 2).** Without ``contact/`` (a version 1 file) the contacts find
+    their forces from their own penetrations of the imported geometry: right for a state of the
+    same contact law (:func:`state_from_solver`), but a state of another contact law (e.g. the
+    Abaqus/Standard penalty) has other penetrations, and the clamping is lost until the
+    contacts have penetrated (bolted joint: a 1 ms settle step was needed). With ``contact/``
+    each group is matched to a contact of the model (by its ``secondary`` and ``main``
+    attributes, else by the group name, else by its nodes) and, for
+    :class:`~crashproof.explicit.contact.Type7`, every secondary node of the group gets an
+    initial contact offset `p_{imp}` (``passes[0].pimp``): its pairs act with the penetration
+    `p + p_{imp}` (active while `d < g + p_{imp}` and `p + p_{imp} > 0`), `p_{imp}` solved
+    per node (bisection, round-off) so that the elastic normal force at ``t = 0``,
+
+    .. math::
+        \sum_j k_{0,j} \frac{g_j q_j}{g_j - q_j} = F_{file}, \qquad q_j = p_j + p_{imp} > 0,
+
+    is the ``force`` of the file (``pressure * area`` without it). The offset stays while the
+    node is in contact and is dropped when it leaves contact (the force is then zero, so the
+    drop does no work); it is a fraction of the penetration of the penalty, far below the gap
+    (``hook.contact_report``: ``offset_over_gap``). The elastic energy of the offset
+    penalty at ``t = 0`` is added to the contact energy (``ALLCT``), as the elastic energy of
+    the element stresses is the initial ``ALLIE``, so the energy balance holds from ``t = 0``.
+    A node with zero force keeps a vanishing penetration (``1e-9 g``) where the geometry
+    penetrates, so it starts without force. Nodes of the group outside the contact's search
+    reach (two gaps) lose their force (``lost_force``). Gap-only groups: the overclosure
+    ``-gap`` becomes the penetration of the closest pair with this contact's own penalty
+    (approximate; warning). The deactivation of initial penetrations (``Inacti`` 1, 5, 6) is
+    not applied to the nodes of the file. Friction starts from zero tangential force (the
+    ``slip`` dataset is not used). Other contact types (Type25, Type24, Type11, cohesive,
+    compiled contacts) start as with a version 1 file, with a warning.
     """
     ids = model_node_ids(model)
     pos = {int(i): k for k, i in enumerate(ids)}
@@ -305,6 +457,8 @@ def apply_state(model, state, velocities=True, missing='error'):
     hook = StateHook(state)
     hook.skipped_nodes = sid[~have].tolist()
     model.walls.insert(0, hook)
+    if contact and state.contact:
+        _apply_contact(model, state, pos, missing, hook.contact_report)
     return hook
 
 
@@ -319,6 +473,7 @@ class StateHook:
     def __init__(self, state):
         self.state = state
         self.report = {}
+        self.contact_report = []     # one dict per contact group, filled at the contact setup
 
     def update_velocity(self, s, dtavg, dt=None):
         pass
@@ -351,6 +506,8 @@ class StateHook:
             rep[kind] = len(ids)
         if getattr(self, 'skipped_nodes', None):
             rep['skipped_nodes'] = self.skipped_nodes
+        if st.contact:
+            rep['contact'] = self.contact_report
         self.report = rep
 
     # -- solids ------------------------------------------------------------------------------
@@ -438,13 +595,22 @@ def _voigt(S):
 
 
 # ------------------------------------------------------------------------------------------------
-def state_from_solver(solver, source='crashproof'):
+def state_from_solver(solver, source='crashproof', contact=True):
     r"""The current state of a solver as a :class:`PreloadState`
 
     Displacements include ``model.u_offset`` (a run started by :func:`apply_state`); shell
     stresses in global axes at the section points; beam resultants in the beam local axes;
     the adjustment and force of the pretension sections in ``model.walls``. Ghost nodes of
     pretension sections are left out (they are created again by the sections).
+
+    With ``contact`` (default), one ``contact/<name>`` group per
+    :class:`~crashproof.explicit.contact.Type7` contact (``/`` in the name becomes ``-``;
+    attributes ``secondary`` and ``main`` from a name ``'SEC/MAIN'`` of the Abaqus reader):
+    every secondary node with a candidate main segment, its signed gap ``-(p + p_imp)`` to the
+    closest segment (negative: penetration of the penalty, with a hand-over offset still
+    active), the normal force of the last increment summed over its pairs (``>= 0``), the
+    normal of the closest pair (from the main surface to the node) and its main element (deck
+    number) when the surface knows its elements. Other contact types are left out (warning).
     """
     s = solver
     m = s.model
@@ -502,4 +668,267 @@ def state_from_solver(solver, source='crashproof'):
     for w in m.walls:
         if hasattr(w, 'cut') and hasattr(w, 'delta'):
             pre[w.name] = dict(delta=w.delta.detach().cpu().numpy(), force=w.T.detach().cpu().numpy())
-    return PreloadState(nodes, elements, pre, dict(time=float(s.t), source=source))
+    con, cat = {}, {}
+    if contact:
+        import warnings
+        for c in m.contacts:
+            if not _is_type7(c):
+                warnings.warn('state_from_solver: contact %s (%s) not written (Type7 only)'
+                              % (getattr(c, 'name', '?'), type(c).__name__))
+                continue
+            nm = _group_name(c.name)
+            con[nm], cat[nm] = _contact_state(s, c, ids)
+    return PreloadState(nodes, elements, pre, dict(time=float(s.t), source=source), con, cat)
+
+
+# ------------------------------------------------------------------------------------------------
+# contact (format version 2)
+# ------------------------------------------------------------------------------------------------
+def _group_name(name):
+    r"""Name of the ``contact/`` group of a contact (``/`` is a group separator: ``-``)"""
+    return str(name).replace('/', '-').strip() or 'general'
+
+
+def _pair_surfaces(name):
+    r"""``(secondary, main)`` from a contact name ``'SEC/MAIN'`` (Abaqus reader), else ``(name, '')``"""
+    p = str(name).split('/')
+    return (p[0], p[1]) if len(p) == 2 else (str(name), '')
+
+
+def _is_type7(c):
+    from .contact import Type7
+    return isinstance(c, Type7) and type(c)._pass_forces is Type7._pass_forces
+
+
+def _match_contact(contacts, pair, attrs, node_idx):
+    r"""Contact of the model for the file group ``pair``: by the ``secondary``/``main``
+    attributes, else by the group name, else the only contact whose secondary nodes hold at least
+    half of the group's nodes; ``None`` if there is none"""
+    sec = str(attrs.get('secondary', '') or '').upper()
+    main = str(attrs.get('main', '') or '').upper()
+    if sec:
+        for c in contacts:
+            s2, m2 = _pair_surfaces(getattr(c, 'name', ''))
+            if s2.upper() == sec and (m2.upper() == main or not main):
+                return c
+    for c in contacts:
+        if _group_name(getattr(c, 'name', '')).upper() == pair.upper():
+            return c
+    hits = []
+    for c in contacts:
+        sn = getattr(c, 'secondary_np', None)
+        if sn is not None and len(node_idx) and np.isin(node_idx, sn).mean() >= 0.5:
+            hits.append(c)
+    return hits[0] if len(hits) == 1 else None
+
+
+def _type7_pairs(c, solver, x, reach=None):
+    r"""Narrow-phase geometry of the candidate pairs of a :class:`~crashproof.explicit.contact.
+    Type7` at the positions ``x``, without changing its search state; ``reach`` extends the
+    candidate search (length)"""
+    p = c.passes[0]
+    xc = p.xcap
+    if reach is not None:
+        p.xcap = max(xc, float(reach))
+    try:
+        ip, jm = c._broad(p, x, solver)
+    finally:
+        p.xcap = xc
+    g = c._narrow(p, x, ip, jm)
+    base = ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
+    if 'cexcl' in g:
+        base = base & ~g['cexcl']
+    return p, g, base
+
+
+def _type7_force(c, p, g, q):
+    r"""Elastic normal force and energy of Type7 pairs with penetrations ``q`` (``q > 0``)"""
+    K = c._combine(p.km[g['jm']], p.ks[g['isec']], scale_ks=False)
+    k0 = 0.5 * K
+    gap = g['gap']
+    act = q > 0
+    s = ((gap - q) / gap).clamp_min(1e-10)
+    f = torch.where(act, k0 * gap * q / (gap - q).clamp_min(1e-10 * gap), torch.zeros_like(q))
+    e = torch.where(act, k0 * gap ** 2 * (s - 1. - torch.log(s)), torch.zeros_like(q))
+    return f, e
+
+
+def _init_type7(c, solver, idx, F, gap_file, label, rep):
+    r"""Initial contact offset ``p.pimp`` of a Type7 so that the node forces are ``F`` at t = 0"""
+    from .contact import _scatter_first_min
+    from .contact import segmented_sum
+    dev, dt = solver.dev, solver.dtype
+    p0 = c.passes[0]
+    nsec = len(p0.sec)
+    loc = {int(n): k for k, n in enumerate(p0.sec.cpu().numpy())}
+    inside = np.array([int(n) in loc for n in idx], bool)
+    k_np = np.array([loc[int(n)] for n in idx[inside]], np.int64)
+    r = dict(pair=label, contact=c.name, nodes=int(len(idx)), not_secondary=int((~inside).sum()))
+    kk = torch.as_tensor(k_np, device=dev)
+    # the imported state decides: no deactivation or initial-penetration offset of these nodes
+    p0.off[kk] = False
+    p0.p0[kk] = 0.
+    x = solver.X0 + solver.u
+    gmax = float(p0.gmax)
+    p, g, base = _type7_pairs(c, solver, x, reach=gmax)
+    ip, gap = g['isec'], g['gap']
+    d = g['r'].norm(dim=-1)          # closest-point distance (the blended one stops at the gap)
+    pen = gap - d
+    want = torch.zeros(nsec, dtype=torch.bool, device=dev)
+    want[kk] = True
+    use = base & want[ip]
+    if not (c._blend and c.inacti not in (5, 6)):
+        sel = _scatter_first_min(ip, d, nsec, use)
+        m = torch.zeros_like(use)
+        m[sel] = True
+        use = m
+    ids = torch.nonzero(use).reshape(-1)
+    g = {k: (v[ids] if torch.is_tensor(v) and v.dim() > 0 and len(v) == len(ip) else v)
+         for k, v in g.items()}
+    ip, d, gap, pen = g['isec'], d[ids], g['gap'], pen[ids]
+    have = torch.zeros(nsec, dtype=torch.bool, device=dev)
+    have[ip] = True
+    Ft = torch.zeros(nsec, dtype=dt, device=dev)
+    if F is not None:
+        Ft[kk] = torch.as_tensor(np.asarray(F, float)[inside], dtype=dt, device=dev)
+    pmax = torch.full((nsec,), -float('inf'), dtype=dt, device=dev).scatter_reduce(
+        0, ip, pen, 'amax', include_self=True)
+    dmin = torch.full((nsec,), float('inf'), dtype=dt, device=dev).scatter_reduce(
+        0, ip, d, 'amin', include_self=True)
+    gn = torch.zeros(nsec, dtype=dt, device=dev).scatter_reduce(0, ip, gap, 'amax', include_self=False)
+    xo = torch.zeros(nsec, dtype=dt, device=dev)
+    tiny = 1e-9 * gn
+    if F is None:
+        # gap only: the file's overclosure with this contact's own penalty (closest pair)
+        q = torch.zeros(nsec, dtype=dt, device=dev)
+        q[kk] = torch.as_tensor(-np.asarray(gap_file, float)[inside], dtype=dt, device=dev)
+        xo = torch.where(have & (q > 0), q - pmax, xo)
+        zero = have & (q <= 0)
+    else:
+        lo = torch.where(have, -pmax, xo)
+        hi = torch.where(have, dmin * (1. - 1e-12), xo)
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            f, _e = _type7_force(c, p, g, pen + mid[ip])
+            fs = segmented_sum(ip, f[:, None], nsec)[:, 0]
+            up = fs < Ft
+            lo = torch.where(up, mid, lo)
+            hi = torch.where(up, hi, mid)
+        xo = torch.where(have, 0.5 * (lo + hi), xo)
+        zero = have & (Ft <= 0)
+    # nodes without force: a vanishing elastic penetration (tracked, no force) where the
+    # geometry penetrates, nothing otherwise
+    xo = torch.where(zero, torch.where(pmax > 0, tiny - pmax, torch.zeros_like(xo)), xo)
+    xo = torch.where(have, xo, torch.zeros_like(xo))
+    lost = want & ~have & (Ft > 0)
+    q = pen + xo[ip]
+    f, e = _type7_force(c, p, g, q)
+    fs = segmented_sum(ip, f[:, None], nsec)[:, 0]
+    old = getattr(p0, 'pimp', None)
+    if old is not None:                  # several groups on one contact
+        xo = torch.where(want, xo, old)
+    p0.pimp = xo if bool((xo != 0).any()) else None
+    p0.xcap = max(float(p0.xcap), float(xo.max().clamp_min(0.)) if nsec else 0.)
+    e0 = float(e.sum())
+    c.energy = c.energy + e0
+    r.update(force_file=float(Ft[kk].sum()) if F is not None else None,
+             force_t0=float(fs.sum()), energy_t0=e0,
+             offset_max=float(xo.abs().max()) if nsec else 0.,
+             offset_over_gap=float((xo.abs() / gn.clamp_min(1e-300)).max()) if nsec else 0.,
+             open_with_force=int((want & have & (pmax <= 0) & (Ft > 0)).sum()),
+             lost_nodes=int(lost.sum()), lost_force=float(Ft[lost].sum()))
+    rep.append(r)
+    return r
+
+
+class _ContactInit:
+    r"""Wraps ``contact.setup``: after the contact's own setup, sets the imported contact state
+    (removed from the instance after the call)"""
+
+    def __init__(self, c, items, rep):
+        self.c, self.items, self.rep = c, items, rep
+
+    def __call__(self, solver):
+        c = self.c
+        del c.setup                          # the class method again
+        c.setup(solver)
+        for label, idx, F, gap in self.items:
+            _init_type7(c, solver, idx, F, gap, label, self.rep)
+
+
+def _apply_contact(model, state, pos, missing, report):
+    r"""Attach the contact groups of ``state`` to the contacts of ``model`` (see :func:`apply_state`)"""
+    import warnings
+    items = {}
+    for pair, d in state.contact.items():
+        attrs = state.contact_attrs.get(pair, {})
+        sid = np.asarray(d['node_id'], np.int64).reshape(-1)
+        ok = np.array([int(i) in pos for i in sid], bool)
+        if not ok.all() and missing != 'skip':
+            raise KeyError('contact/%s: nodes %s not in the model' % (pair, sid[~ok][:10].tolist()))
+        idx = np.array([pos[int(i)] for i in sid[ok]], np.int64)
+        c = _match_contact(model.contacts, pair, attrs, idx)
+        if c is None:
+            warnings.warn('hand-over: contact/%s (secondary %r, main %r) matches no contact of the '
+                          'model; its contact data are not used' % (pair, attrs.get('secondary'),
+                                                                     attrs.get('main')))
+            report.append(dict(pair=pair, contact=None))
+            continue
+        if not _is_type7(c):
+            warnings.warn('hand-over: contact/%s -> %s (%s): initial contact forces are set for '
+                          'Type7 contacts only; this contact starts as with a version 1 file (its '
+                          'forces from its own penetrations of the imported geometry)'
+                          % (pair, getattr(c, 'name', '?'), type(c).__name__))
+            report.append(dict(pair=pair, contact=getattr(c, 'name', None), applied=False))
+            continue
+        F = state.contact_force(pair)
+        if F is None:
+            warnings.warn('hand-over: contact/%s has no force (nor pressure and area): the gap is '
+                          'used with the penalty of %s, which does not give back the clamping force '
+                          'of the code that wrote the state (approximate)' % (pair, c.name))
+        else:
+            F = F[ok]
+        if 'slip' in d:
+            warnings.warn('hand-over: contact/%s/slip (friction state) is not used: friction '
+                          'starts from zero tangential force' % pair)
+        gap = np.asarray(d['gap'], float).reshape(-1)[ok]
+        items.setdefault(id(c), (c, []))[1].append((pair, idx, F, gap))
+    for c, lst in items.values():
+        c.setup = _ContactInit(c, lst, report)
+
+
+def _contact_state(solver, c, ids):
+    r"""``(datasets, attrs)`` of the ``contact/`` group of a Type7 contact of a solver"""
+    from .contact import _scatter_first_min
+    from .contact import segmented_sum
+    s = solver
+    p = c.passes[0]
+    nsec = len(p.sec)
+    x = s.X0 + s.u
+    p, g, base = _type7_pairs(c, s, x)
+    ip, gap = g['isec'], g['gap']
+    d = g['r'].norm(dim=-1)
+    pim = getattr(p, 'pimp', None)
+    pen = gap - d + (pim[ip] if pim is not None else 0.)
+    sel = _scatter_first_min(ip, d, nsec, base)
+    k = ip[sel]
+    fl = getattr(p, 'fn_last', None)
+    if fl is not None:
+        fn = segmented_sum(fl[0], fl[1][:, None], nsec)[:, 0].clamp_min(0.)
+    else:
+        f, _e = _type7_force(c, p, g, pen)
+        fn = segmented_sum(ip[base], f[base][:, None], nsec)[:, 0]
+    sec = p.sec[k].cpu().numpy()
+    out = dict(node_id=np.asarray(ids)[sec], gap=(-pen[sel]).detach().cpu().numpy(),
+               force=fn[k].detach().cpu().numpy(), normal=g['n'][sel].detach().cpu().numpy())
+    ms = c.main_surf
+    if getattr(ms, 'elements', None):
+        eid = np.full(len(ms.segs_np), -1, np.int64)
+        for blk, el, sg in ms.elements:
+            be = getattr(blk, 'elem_id', None)
+            eid[np.asarray(sg)] = np.asarray(be)[np.asarray(el)] if be is not None else np.asarray(el)
+        out['main_element'] = eid[g['jm'][sel].cpu().numpy()]
+    sname, mname = _pair_surfaces(c.name)
+    attrs = dict(secondary=sname, main=mname,
+                 formulation='crashproof Type7 node-to-surface penalty, F = k0 g p / (g - p)')
+    return out, attrs

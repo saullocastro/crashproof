@@ -854,7 +854,11 @@ class _Interface:
             r = xp - xc
             d = r.norm(dim=-1)
             if getattr(self, '_blend', False):
-                blend = blended_projection(xp, xs, tri, self._pair_gap(p, ip, jm))
+                gb = self._pair_gap(p, ip, jm)
+                pim = getattr(p, 'pimp', None)
+                if pim is not None:     # hand-over offset: blend within g + max(p_imp, 0)
+                    gb = gb + pim[ip].clamp_min(0.)
+                blend = blended_projection(xp, xs, tri, gb)
             nseg = segment_normal(xs)
             nA = nseg
             sef = getattr(p, 'seg_edge_free', None)
@@ -916,6 +920,44 @@ class _Interface:
             valid = valid & inner
         g['valid'] = valid
         return g
+
+    # --- initial contact offset of a hand-over (crashproof.explicit.handover) ---
+    def _import_offset(self, p, g, pen, valid):
+        r"""Penetrations and validity with the initial contact offset of an imported state
+
+        :func:`crashproof.explicit.handover.apply_state` sets ``p.pimp`` (per secondary
+        entity, length) so that the normal force of each node at ``t = 0`` is the force of the
+        state file; the penetration of each pair becomes `p + p_{imp}` and the pair is active
+        while `d < g + p_{imp}` and `p + p_{imp} > 0` (the other conditions of :meth:`_narrow`
+        unchanged; with the OpenRadioss projection, which clamps the penetration at 0, the
+        positive part of the offset extends the gap of :func:`blended_projection` in
+        :meth:`_narrow`). The offset is dropped when its entity leaves contact
+        (:meth:`_import_forget`). No change without ``p.pimp``.
+        """
+        pim = getattr(p, 'pimp', None)
+        if pim is None:
+            return pen, valid
+        ip, jm = g['isec'], g['jm']
+        x = pim[ip]
+        base = ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
+        if 'cexcl' in g:
+            base = base & ~g['cexcl']
+        if getattr(self, '_blend', False) and p.kind == 'ns':
+            # the blended penetration (clamped at 0) was taken within g + max(p_imp, 0)
+            pen = pen + x.clamp_max(0.)
+        else:
+            pen = pen + x
+        return pen, base & (pen > 0)
+
+    @staticmethod
+    def _import_forget(p, kept):
+        r"""Drop the hand-over offset of the secondary entities not in ``kept`` (out of contact)"""
+        pim = getattr(p, 'pimp', None)
+        if pim is None:
+            return
+        new = torch.zeros_like(pim)
+        new[kept] = pim[kept]
+        p.pimp = new if bool((new != 0).any()) else None
 
     # --- force assembly ---
     def _assemble(self, solver, contribs, dt):
@@ -1424,6 +1466,7 @@ class Type7(_Interface):
         ip, valid = g['isec'], g['valid'].clone()
         gap, d = g['gap'], g['d']
         pen = gap - d
+        pen, valid = self._import_offset(p, g, pen, valid)
         if getattr(self, 'release_offset', True):
             pen, gap, valid = self._release_offset(p, ip, pen, gap, valid)
         # initial penetrations (Inacti 5, 6): reduce P0 towards the penetration, subtract it
@@ -1447,8 +1490,10 @@ class Type7(_Interface):
             newp0 = torch.zeros_like(p.p0)
             newp0[ip[sel]] = p0n[sel]
             p.p0 = newp0
+        self._import_forget(p, ip[sel])
         if len(sel) == 0:
             p.ft.zero_()
+            p.fn_last = None
             return None
         g = {k: (v[sel] if torch.is_tensor(v) and v.dim() > 0 and len(v) == len(ip) else v)
              for k, v in g.items()}
@@ -1471,6 +1516,7 @@ class Type7(_Interface):
         else:   # no damping at all, as OpenRadioss with VIS_S = 0
             c = torch.zeros_like(vn)
         Fn = fel - c * vn
+        p.fn_last = (isec, Fn)        # normal force of the pairs (state export, handover)
         self.edamp += float((c * vn * vn).sum()) * dt
         # friction
         vt = vrel - vn[:, None] * n
