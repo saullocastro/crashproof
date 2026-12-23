@@ -173,8 +173,8 @@ On hpc12 (home directory on NFS, 80 to 290 ms per file opened on a compute node)
 a CPU module needed about 30 s of processor time, half of it to parse the torch
 headers, but 11 to 69 minutes of wall time. Now the
 kernel units take about 10 s each and the seven CPU modules together, built from
-scratch by ``crashproof.ext_build`` on 4 cores, 3.4 to 8.2 minutes depending on the
-node; modules that are current load in seconds.
+scratch by ``crashproof.ext_build`` on 4 cores, 3 to 8 minutes depending on the
+node; modules that are current load in 4 to 7 seconds.
 
 **Cache.** A module is loaded without calling ``ninja`` when the contents of its
 sources and of the headers of ``csrc`` they include, the flags, the compiler, the
