@@ -113,7 +113,10 @@ def main():
         set_deterministic(True)
     rows = cases()
     if a.device == 'cuda':
-        r = rows[4]
+        # the point-mass block of the spin and pull models returns CPU tensors (test helper)
+        rows = [r for r in rows if not r[0].startswith(('prescribed', 'static'))]
+    if a.device == 'cuda':
+        r = rows[2]
         rows.append((r[0] + ', CUDA graphs', r[1], r[2], r[3], dict(device_time=True, cuda_graph=True), r[5]))
     print('compiled tied interface vs torch, compiled on %s (torch on cpu)' % a.device)
     print('%-48s %6s %10s %-12s %10s %10s' % ('case', 'incr', 'state', '(where)', 'force/imp', 'ALLIE'))
