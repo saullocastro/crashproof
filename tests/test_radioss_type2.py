@@ -58,7 +58,8 @@ def test_reader_builds_the_same_tie(tmp_path, case, sf):
     assert torch.isfinite(s.u).all()
 
 
-@pytest.mark.parametrize('sf', [21, 25, 1])
+# Spotflag 20-22 (rupture) are read since TiedType2Rupture: tests/test_tied_rupture2.py
+@pytest.mark.parametrize('sf', [25, 1])
 def test_unsupported_formulations_reported(tmp_path, sf):
     extra = None
     p, _ = _deck(tmp_path, 'lap', spotflag=sf, extra=extra)
