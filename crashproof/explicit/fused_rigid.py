@@ -28,48 +28,32 @@ The increment and the mean increment are passed in a device tensor ``[dt, dtavg]
 from Python numbers or copied from device scalars (the device-time mode of
 :class:`~crashproof.explicit.solver.CrashSolver`), so the calls can be captured in a CUDA graph.
 """
-import os
-import shutil
 
 import numpy as np
 import torch
-from torch.utils.cpp_extension import load
 
+from ..ext_build import load_ext
 from .rigid import RigidBody
 
 __all__ = ['FusedRigidBody', 'RigidGroup', 'fuse_rigid']
 
-CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
-_EXT = {}
 _STATE = ('R', 'pi', 'V', 'w', 'F', 'Mc', 'A', 'wdot', 'rf', 'rm')
 
 
 def _ext(device):
-    r"""Compiled extension module for a device type, built on first use (as
-    :func:`crashproof.explicit.fused_shell._ext`)"""
-    kind = 'cuda' if device.type == 'cuda' else 'cpu'
-    if kind in _EXT:
-        return _EXT[kind]
-    build = os.environ.get('FEX_BUILD_DIR', os.path.join(os.path.expanduser('~'), '.cache', 'crashproof_build'))
-    build = os.path.join(build, 'rigid_' + kind)
-    os.makedirs(build, exist_ok=True)
-    if 'CXX' not in os.environ:
-        gxx = shutil.which('x86_64-conda-linux-gnu-g++')
-        if gxx:
-            os.environ['CXX'] = gxx
-    flags = ['-O3', '-std=c++17']
-    if kind == 'cpu':
-        mod = load(name='fex_rigid_cpu', sources=[os.path.join(CSRC, 'fex_rigid_cpu.cpp')], extra_cflags=flags,
-                   extra_include_paths=[CSRC], build_directory=build, verbose=False)
-    else:
-        os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.0')
-        cuflags = ['-O3', '-std=c++17', '-arch=sm_80', '-lineinfo']
-        if os.environ.get('FEX_NOFMAD'):
-            cuflags.append('-fmad=false')
-        mod = load(name='fex_rigid_cuda', sources=[os.path.join(CSRC, 'fex_rigid_cuda.cu')], extra_cflags=flags,
-                   extra_cuda_cflags=cuflags, extra_include_paths=[CSRC], build_directory=build, verbose=False)
-    _EXT[kind] = mod
-    return mod
+    r"""Compiled extension module for a device type, built on first
+    use (:func:`crashproof.ext_build.load_ext`)
+
+    Parameters
+    ----------
+    device : torch.device
+        ``'cuda'`` selects the CUDA module, anything else the CPU one.
+
+    Returns
+    -------
+    module
+    """
+    return load_ext('rigid_' + ('cuda' if device.type == 'cuda' else 'cpu'))
 
 
 class RigidGroup:

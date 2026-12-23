@@ -1,6 +1,6 @@
 // =======================================================================================
 // fex_rigid_cpu.cpp: CPU build of the rigid-body updates of fex_rigid.h (module fex_rigid_cpu,
-// built by crashproof/explicit/fused_rigid.py: g++ -O3 -std=c++17). Functions (tensor lists in
+// built by crashproof/ext_build.py: g++ -O3 -std=c++17, light torch headers). Functions (tensor lists in
 // fex_rigid_bind.h):
 //   velocity(body, node, dtv)       update_velocity of all bodies (master and slave velocities)
 //   acceleration(body, node, dtv)   force sums, accelerations, reactions, kinetic energy
@@ -13,6 +13,7 @@
 //   tie_reactions(tie, node, rotc, dtv)     reactions at prescribed main dofs, impulses
 // The interface sums run over the secondary nodes in their order.
 // =======================================================================================
+#define FEX_TORCH_LIGHT
 #include "fex_rigid_bind.h"
 #include "fex_tied_bind.h"
 

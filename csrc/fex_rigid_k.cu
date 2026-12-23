@@ -1,16 +1,14 @@
 // =======================================================================================
-// fex_rigid_cuda.cu: CUDA build of the rigid-body updates of fex_rigid.h (module
-// fex_rigid_cuda, built by crashproof/explicit/fused_rigid.py: nvcc -O3 -std=c++17 -arch=sm_80).
+// fex_rigid_k.cu: CUDA kernels of the rigid bodies of fex_rigid.h and of the tied interface of
+// fex_tied.h. No torch headers, see fex_rigid_launch.h.
 // One thread block per body: thread 0 does the 3x3 algebra of the body, the block the per-node
-// work; the force sums are block reductions in a fixed order (deterministic). Functions as in
-// fex_rigid_cpu.cpp; launches go to the current torch stream (no synchronisation).
-// Tied interface (fex_tied.h): one thread per secondary node or main node; the interface sums
-// are one block reduction over the secondary nodes in a fixed order (deterministic).
+// work; the force sums are block reductions in a fixed order (deterministic).
+// Tied interface: one thread per secondary node or main node; the interface sums are one block
+// reduction over the secondary nodes in a fixed order (deterministic).
 // =======================================================================================
-#include "fex_rigid_bind.h"
-#include "fex_tied_bind.h"
-#include <c10/cuda/CUDAStream.h>
+#include "fex_rigid_launch.h"
 
+namespace {
 constexpr int NT = 256;
 
 __global__ void k_velocity(fexr::RigidArrays B, fexr::NodeArrays N, const double* dtv) {
@@ -63,38 +61,6 @@ __global__ void k_reactions(fexr::RigidArrays B, fexr::NodeArrays N) {
     for (int k = B.nptr[b] + threadIdx.x; k < B.nptr[b + 1]; k += blockDim.x) fexr::rigid_reaction_node(B, N, b, k);
 }
 
-static void velocity(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node, torch::Tensor dtv) {
-    fexr::RigidArrays B = fexr::make_body(body);
-    fexr::NodeArrays N = fexr::make_nodes(node);
-    if (B.nb == 0) return;
-    k_velocity<<<B.nb, NT, 0, c10::cuda::getCurrentCUDAStream()>>>(B, N, dtv.data_ptr<double>());
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
-}
-
-static void collect(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node) {
-    fexr::RigidArrays B = fexr::make_body(body);
-    fexr::NodeArrays N = fexr::make_nodes(node);
-    if (B.nb == 0) return;
-    k_collect<<<B.nb, NT, 0, c10::cuda::getCurrentCUDAStream()>>>(B, N);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
-}
-
-static void acceleration(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node, torch::Tensor dtv) {
-    fexr::RigidArrays B = fexr::make_body(body);
-    fexr::NodeArrays N = fexr::make_nodes(node);
-    if (B.nb == 0) return;
-    k_acceleration<<<B.nb, NT, 0, c10::cuda::getCurrentCUDAStream()>>>(B, N, dtv.data_ptr<double>());
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
-}
-
-static void reactions(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node) {
-    fexr::RigidArrays B = fexr::make_body(body);
-    fexr::NodeArrays N = fexr::make_nodes(node);
-    if (B.nb == 0) return;
-    k_reactions<<<B.nb, NT, 0, c10::cuda::getCurrentCUDAStream()>>>(B, N);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
-}
-
 __global__ void k_tie_velocity(fext::TieArrays T, fext::TieNodes N, const double* dtv) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < T.ns) fext::tie_velocity_node(T, N, i, dtv[0]);
@@ -139,48 +105,38 @@ __global__ void k_tie_reactions(fext::TieArrays T, fext::TieNodes N, const doubl
     if (q < 6) T.impulse[q] = T.impulse[q] + T.sums[3 + q] * dtv[0];
 }
 
-static inline int nblk(int n) { return (n + NT - 1) / NT; }
+inline int nblk(int n) { return (n + NT - 1) / NT; }
+}  // namespace
 
-static void tie_velocity(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
-                         torch::Tensor dtv) {
-    fext::TieArrays T = fext::make_tie(tie, rotc);
-    fext::TieNodes N = fext::make_tie_nodes(node);
-    if (T.ns == 0) return;
-    k_tie_velocity<<<nblk(T.ns), NT, 0, c10::cuda::getCurrentCUDAStream()>>>(T, N, dtv.data_ptr<double>());
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
+namespace fexr {
+void launch_velocity(const RigidArrays& B, const NodeArrays& N, const double* dtv, cudaStream_t st) {
+    if (B.nb > 0) k_velocity<<<B.nb, NT, 0, st>>>(B, N, dtv);
 }
+void launch_collect(const RigidArrays& B, const NodeArrays& N, cudaStream_t st) {
+    if (B.nb > 0) k_collect<<<B.nb, NT, 0, st>>>(B, N);
+}
+void launch_acceleration(const RigidArrays& B, const NodeArrays& N, const double* dtv, cudaStream_t st) {
+    if (B.nb > 0) k_acceleration<<<B.nb, NT, 0, st>>>(B, N, dtv);
+}
+void launch_reactions(const RigidArrays& B, const NodeArrays& N, cudaStream_t st) {
+    if (B.nb > 0) k_reactions<<<B.nb, NT, 0, st>>>(B, N);
+}
+}  // namespace fexr
 
-static void tie_acceleration(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc) {
-    fext::TieArrays T = fext::make_tie(tie, rotc);
-    fext::TieNodes N = fext::make_tie_nodes(node);
+namespace fext {
+void launch_tie_velocity(const TieArrays& T, const TieNodes& N, const double* dtv, cudaStream_t st) {
+    if (T.ns > 0) k_tie_velocity<<<nblk(T.ns), NT, 0, st>>>(T, N, dtv);
+}
+void launch_tie_acceleration(const TieArrays& T, const TieNodes& N, cudaStream_t st) {
     if (T.ns == 0) return;
-    auto st = c10::cuda::getCurrentCUDAStream();
     k_tie_force<<<nblk(T.ns), NT, 0, st>>>(T, N);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
     k_tie_main<<<nblk(T.nq), NT, 0, st>>>(T, N);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
     k_tie_accel<<<nblk(T.ns), NT, 0, st>>>(T, N);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
     k_tie_sums<<<1, NT, 0, st>>>(T);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
-
-static void tie_reactions(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
-                          torch::Tensor dtv) {
-    fext::TieArrays T = fext::make_tie(tie, rotc);
-    fext::TieNodes N = fext::make_tie_nodes(node);
+void launch_tie_reactions(const TieArrays& T, const TieNodes& N, const double* dtv, cudaStream_t st) {
     if (T.ns == 0) return;
     int n = T.nq > 6 ? T.nq : 6;
-    k_tie_reactions<<<nblk(n), NT, 0, c10::cuda::getCurrentCUDAStream()>>>(T, N, dtv.data_ptr<double>());
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    k_tie_reactions<<<nblk(n), NT, 0, st>>>(T, N, dtv);
 }
-
-PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
-    m.def("tie_velocity", &tie_velocity);
-    m.def("tie_acceleration", &tie_acceleration);
-    m.def("tie_reactions", &tie_reactions);
-    m.def("velocity", &velocity);
-    m.def("acceleration", &acceleration);
-    m.def("collect", &collect);
-    m.def("reactions", &reactions);
-}
+}  // namespace fext

@@ -1,14 +1,16 @@
 // =======================================================================================
 // fex_cpu.cpp: CPU (OpenMP) build of the fused increment of fex_core.h.
 //
-// A torch C++ extension (module fex_cpu) built by crashproof/fused.py (_ext) with
-// torch.utils.cpp_extension.load: g++ -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp, linked with
+// A torch C++ extension (module fex_cpu) built by crashproof/ext_build.py from this binding
+// (light torch headers) and fex_cpu_loops.cpp (no torch headers): g++ -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp, linked with
 // -fopenmp, JIT on first use and cached in $FEX_BUILD_DIR/cpu (default
 // ~/.cache/crashproof_build/cpu). Python entry points: set_mats, advance. The thread count is that
 // of OpenMP (OMP_NUM_THREADS). Without FMA contraction (x86-64 default) the host build
 // follows the source order of operations.
 // =======================================================================================
+#define FEX_TORCH_LIGHT
 #include "fex_bind_common.h"
+#include "fex_cpu_loops.h"
 
 static fex::Mats g_mats;   // material table of the module, set by set_mats
 
@@ -40,19 +42,7 @@ void set_mats(std::vector<int64_t> types, std::vector<int64_t> gn, std::vector<d
 std::vector<double> advance(std::vector<torch::Tensor> T, int64_t ne, int64_t nn, double b1, double b2,
                             int64_t del_any, double jdel, int64_t del_inv, double t, double dt_prev, double dt, double T_amp, int64_t n_inc) {
     fex::Arrays A = fex::make_arrays(T, ne, nn, b1, b2, del_any, jdel, del_inv);
-    for (int64_t k = 0; k < n_inc; k++) {
-        double amp, ampdd;
-        fex::smooth_step(t + dt, T_amp, amp, ampdd);
-        double dtavg = 0.5 * (dt + dt_prev);
-#pragma omp parallel for schedule(static)
-        for (int n = 0; n < A.nn; n++) fex::node_predict(A, n, dt, dtavg, amp);
-#pragma omp parallel for schedule(static)
-        for (int e = 0; e < A.ne; e++) fex::element(A, g_mats, e, dt);
-#pragma omp parallel for schedule(static)
-        for (int n = 0; n < A.nn; n++) fex::node_force(A, n, ampdd);
-        t += dt;
-        dt_prev = dt;
-    }
+    fex::loop_advance(A, g_mats, t, dt_prev, dt, T_amp, n_inc);
     return {t, dt_prev};
 }
 

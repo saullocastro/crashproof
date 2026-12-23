@@ -3,11 +3,11 @@
 //
 // T25Base keeps the tensors of the passes of one TYPE25 interface (so the pointers stay
 // valid), their candidate lists and the gather lists; the CPU (fex_contact_cpu.cpp) and CUDA
-// (fex_contact_cuda.cu) modules derive the class Type25Kernels exposed to Python
-// (crashproof/explicit/fused_contact.py) from it. Needs torch/extension.h: host code only.
+// (fex_contact_cuda.cpp) modules derive the class Type25Kernels exposed to Python
+// (crashproof/explicit/fused_contact.py) from it. Needs torch (fex_torch.h): host code only.
 // =======================================================================================
 #pragma once
-#include <torch/extension.h>
+#include "fex_torch.h"
 #include <vector>
 #include "fex_contact.h"
 
@@ -41,10 +41,6 @@ inline T* ptr_or_null(const torch::Tensor& t) {
 //   22 p0 23 pold 24 kold 25 ft 26 side (float64) 27 hseg (int64) 28 sel (int32) 29 out (float64)
 //   30 pshift (float64)
 // flags: kind, has_excl, has_piece, has_dedupe
-struct PassSet {
-    PassArrays p[MAXPASS];
-};
-
 struct T25Base {
     T25Params P;
     std::vector<std::vector<torch::Tensor>> T;   // per pass: static, state and output tensors

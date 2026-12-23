@@ -12,9 +12,10 @@
 //
 // Build and call: header only, written once for the host and the device (FEX_HD expands to
 // __host__ __device__ under nvcc). It is included by fex_bind_common.h and compiled into
-// two torch C++ extensions by crashproof/fused.py (torch.utils.cpp_extension.load, JIT,
+// two torch C++ extensions by crashproof/ext_build.py (torch.utils.cpp_extension.load, JIT,
 // cached in $FEX_BUILD_DIR or ~/.cache/crashproof_build/{cpu,cuda}):
-//   fex_cpu.cpp   g++   -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp
+//   fex_cpu.cpp, fex_cpu_loops.cpp
+//                 g++   -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp
 //   fex_cuda.cu   nvcc  -O3 -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo
 //                       (+ -fmad=false when the environment variable FEX_NOFMAD is set)
 // FEX_HAVE_CCF3D includes ccf3d.cuh and enables the material type CCF; without it a CCF

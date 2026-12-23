@@ -1,0 +1,31 @@
+// =======================================================================================
+// fex_shell_k.cuh: CUDA element kernel of the shell blocks for one LAY of shell_element,
+// included by fex_shell_k0.cu .. fex_shell_k3.cu with FEX_LAY and FEX_LAUNCH defined. LAY: 0 point
+// materials, 1 layered section, 2 layered section with CCF3DPlaneStress plies, 3 point material
+// with FLD criteria (separate instantiations, so the register use of one does not change with
+// the others).
+// =======================================================================================
+#include "fex_shell_launch.h"
+
+// kernel parameter block within the 4 KB limit of the kernel arguments (under 2 kB with MAXN = 32
+// and MAXFLD = 4; the ply materials are in the device buffer ShellBlockBase::mats, reached through
+// P.ply and P.ccf)
+static_assert(sizeof(fexs::ShellParams) + sizeof(fexs::ShellArrays) + 2 * sizeof(double) + sizeof(void*) <= 4096,
+              "fex_shell: kernel parameters above 4 KB");
+
+namespace {
+__global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, double alpha, const double* dtv) {
+    int e = blockIdx.x * blockDim.x + threadIdx.x;
+    if (e < P.ne) {
+        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha;
+        fexs::shell_element<FEX_LAY>(P, S, e, d0, d1);
+    }
+}
+}  // namespace
+
+namespace fexs {
+void FEX_LAUNCH(const ShellParams& P, const ShellArrays& S, double dt, double alpha, const double* dtv, int be,
+                cudaStream_t st) {
+    k_shell<<<(P.ne + be - 1) / be, be, 0, st>>>(P, S, dt, alpha, dtv);
+}
+}  // namespace fexs

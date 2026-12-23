@@ -1,0 +1,63 @@
+// =======================================================================================
+// fex_contact_cuda.cpp: CUDA build of the TYPE25 contact kernels of fex_contact.h, torch binding.
+//
+// A torch C++/CUDA extension (module fex_contact_cuda) built by crashproof/ext_build.py from this
+// file (host C++, light torch headers) and the kernel unit fex_contact_k.cu (no torch headers,
+// fex_contact_launch.h): nvcc -O3 -std=c++17 -arch=sm_80 -lineinfo (+ -fmad=false with
+// FEX_NOFMAD), TORCH_CUDA_ARCH_LIST 8.0 by default, cached in $FEX_BUILD_DIR/contact_cuda.
+// Python class Type25Kernels as in fex_contact_cpu.cpp; launches go to the current torch
+// stream (no synchronisation).
+// =======================================================================================
+#define FEX_TORCH_LIGHT
+#include "fex_contact_bind.h"
+#include "fex_contact_launch.h"
+#include <c10/cuda/CUDAStream.h>
+#include <c10/cuda/CUDAException.h>
+
+struct Type25Kernels : fexc::T25Base {
+    int block_s = 64, block_n = 128;
+    using fexc::T25Base::T25Base;
+    void broad(int p, int mode, torch::Tensor X0, torch::Tensor u, torch::Tensor skeys, torch::Tensor sidx,
+               torch::Tensor large, torch::Tensor cnt, torch::Tensor cptr, torch::Tensor cj, std::vector<double> lo,
+               double h, std::vector<int64_t> dims, double margin, double slack) {
+        TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
+        fexc::NodeArrays N = nodes(X0, u, X0, X0, X0, X0);
+        fexc::Grid g = grid(skeys, sidx, large, lo, h, dims, margin, slack);
+        if (S.p[p].nsec == 0) return;
+        fexc::launch_broad(S.p[p], N, g, mode, fexc::ptr_or_null<int32_t>(cnt), fexc::ptr_or_null<int32_t>(cptr),
+                           fexc::ptr_or_null<int32_t>(cj), block_s, c10::cuda::getCurrentCUDAStream().stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void launch(const fexc::NodeArrays& N, double dt, double alpha, double dtK, const double* dtv) {
+        cudaStream_t st = c10::cuda::getCurrentCUDAStream().stream();
+        for (int p = 0; p < npass; p++) fexc::launch_secondary(P, S.p[p], N, dt, alpha, dtK, dtv, block_s, st);
+        fexc::launch_gather(G, S, N, block_n, st);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
+                torch::Tensor stifn, double dt, double alpha, double dtK) {
+        check_ready();
+        launch(nodes(X0, u, v, mass, f, stifn), dt, alpha, dtK, nullptr);
+    }
+    // forces with dtv = [dt, alpha, dtK] in device memory (device-time mode, CUDA graphs)
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
+                    torch::Tensor stifn, torch::Tensor dtv) {
+        check_ready();
+        TORCH_CHECK(dtv.numel() >= 3 && dtv.is_contiguous() && dtv.is_cuda(), "fex_contact: dtv");
+        launch(nodes(X0, u, v, mass, f, stifn), 0., 0., 0., dtv.data_ptr<double>());
+    }
+};
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
+        .def(pybind11::init<std::vector<double>>())
+        .def("add_pass", &Type25Kernels::add_pass)
+        .def("set_xcap", &Type25Kernels::set_xcap)
+        .def("set_candidates", &Type25Kernels::set_candidates)
+        .def("set_gather", &Type25Kernels::set_gather)
+        .def("broad", &Type25Kernels::broad)
+        .def("forces", &Type25Kernels::forces)
+        .def("forces_dev", &Type25Kernels::forces_dev)
+        .def_readwrite("block_s", &Type25Kernels::block_s)
+        .def_readwrite("block_n", &Type25Kernels::block_n);
+}

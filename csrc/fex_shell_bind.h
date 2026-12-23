@@ -2,12 +2,12 @@
 // fex_shell_bind.h: host-side packing shared by the CPU and CUDA bindings of fex_shell.h.
 //
 // ShellBlockBase keeps the element tensors of one shell block (so the pointers stay valid)
-// and the block settings; the CPU (fex_shell_cpu.cpp) and CUDA (fex_shell_cuda.cu) modules
+// and the block settings; the CPU (fex_shell_cpu.cpp) and CUDA (fex_shell_cuda.cpp) modules
 // derive the class ShellBlock exposed to Python (crashproof/explicit/fused_shell.py) from it.
-// Needs torch/extension.h: host code only.
+// Needs torch (fex_torch.h): host code only.
 // =======================================================================================
 #pragma once
-#include <torch/extension.h>
+#include "fex_torch.h"
 #include <vector>
 #include "fex_shell.h"
 

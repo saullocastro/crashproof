@@ -25,7 +25,7 @@
 // The order of the floating-point operations follows the torch expressions, so that the CPU
 // build equals the reference to round-off (reductions inside torch may still sum in another
 // order). Wrapped by crashproof/explicit/fused_shell.py; bindings fex_shell_cpu.cpp and
-// fex_shell_cuda.cu. All arithmetic in fp64.
+// fex_shell_cuda.cpp. All arithmetic in fp64.
 //
 // Flat array conventions (row-major, C-contiguous; ne elements, nn nodes, N points):
 //   X0, u, v, w, fint, mint (nn, 3)   solver node arrays (global axes)

@@ -1,0 +1,168 @@
+"""The build and cache of the compiled extensions (:mod:`crashproof.ext_build`): what makes a cached
+module valid, which units are compiled again after a change, and the lock against a killed builder.
+The compiler is not called: ``load`` and the import of the library are replaced.
+"""
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from crashproof import ext_build as eb  # noqa: E402
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    r"""Copy of ``csrc``, its own build directory, and a ``load`` that records the objects it had to
+    make"""
+    src = tmp_path / 'csrc'
+    shutil.copytree(eb.CSRC, src)
+    made = []
+
+    def load(name, sources, build_directory, **kw):
+        new = []
+        for s in sources:
+            o = os.path.join(build_directory, os.path.splitext(os.path.basename(s))[0] + '.o')
+            if not os.path.exists(o):
+                open(o, 'w').close()
+                new.append(os.path.basename(s))
+        with open(os.path.join(build_directory, name + '.so'), 'a') as f:
+            f.write('x')
+        made.append(sorted(new))
+        return 'built'
+    monkeypatch.setattr(eb, 'CSRC', str(src))
+    monkeypatch.setattr(eb, 'load', load)
+    monkeypatch.setattr(eb, '_import_module_from_library', lambda *a: 'cached')
+    monkeypatch.setattr(eb, '_EXT', {})
+    monkeypatch.setenv('FEX_BUILD_DIR', str(tmp_path / 'build'))
+
+    def get(key='shell_cpu'):
+        eb._EXT.clear()
+        return eb.load_ext(key)
+    get.src, get.made, get.build = src, made, tmp_path / 'build'
+    return get
+
+
+def test_sources_exist_and_kernels_have_no_torch():
+    for key, (files, _, _) in eb.MODULES.items():
+        for f in files:
+            p = os.path.join(eb.CSRC, f)
+            assert os.path.exists(p), f
+            if key != 'cuda' and not re.search(r'_(cpu|cuda)\.cpp$', f):
+                todo, seen = [p], set()
+                while todo:
+                    q = todo.pop()
+                    if q in seen:
+                        continue
+                    seen.add(q)
+                    txt = open(q).read()
+                    assert not re.search(r'#\s*include\s*<(torch|ATen|c10|pybind11)', txt), (f, q)
+                    todo += [os.path.join(eb.CSRC, i) for i in eb._INC.findall(txt)]
+
+
+def test_cache_is_used_only_when_nothing_changed(fake, monkeypatch):
+    assert fake() == 'built' and len(fake.made[-1]) == 5
+    assert fake() == 'cached' and len(fake.made) == 1
+    monkeypatch.setenv('CXX', '/other/g++')              # another compiler
+    assert fake() == 'built'
+    n = len(fake.made)
+    with open(fake.build / 'shell_cpu' / 'fex_shell_cpu.so', 'a') as f:      # another library
+        f.write('y')
+    assert fake() == 'built' and len(fake.made) == n + 1
+
+
+def test_changed_unit_is_rebuilt_even_with_an_old_date(fake):
+    fake()
+    p = fake.src / 'fex_shell_loops2.cpp'
+    st = os.stat(p)
+    p.write_text(p.read_text() + '// changed\n')
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))     # e.g. restored with its old date
+    assert fake() == 'built' and fake.made[-1] == ['fex_shell_loops2.cpp']
+
+
+def test_changed_header_rebuilds_the_units_that_include_it(fake):
+    fake()
+    p = fake.src / 'fex_shell.h'                          # indirect include of all units
+    p.write_text(p.read_text() + '// changed\n')
+    assert fake() == 'built' and len(fake.made[-1]) == 5
+    p = fake.src / 'fex_shell_bind.h'                     # the binding only
+    p.write_text(p.read_text() + '// changed\n')
+    assert fake() == 'built' and fake.made[-1] == ['fex_shell_cpu.cpp']
+    p = fake.src / 'fex_contact.h'                        # another module
+    p.write_text(p.read_text() + '// changed\n')
+    assert fake() == 'cached'
+
+
+def test_copied_build_directory_is_not_trusted(fake, monkeypatch):
+    fake()
+    new = str(fake.build) + '_copy'
+    shutil.copytree(fake.build, new)
+    monkeypatch.setenv('FEX_BUILD_DIR', new)
+    assert fake() == 'built'                              # ninja decides (it knows the paths)
+
+
+def test_build_directory_without_stamp_is_built_from_scratch(fake):
+    fake()
+    os.remove(fake.build / 'shell_cpu' / 'stamp.json')
+    assert fake() == 'built' and len(fake.made[-1]) == 5
+
+
+def test_variant_sources_follow_csrc(fake, monkeypatch):
+    from crashproof import fused
+    monkeypatch.setattr(fused, 'CSRC', str(fake.src))
+    assert fake('cpu_fp32') == 'built' and fake('cpu_fp32') == 'cached'
+    p = fake.src / 'fex_core.h'
+    p.write_text(p.read_text() + '// changed\n')
+    assert fake('cpu_fp32') == 'built' and len(fake.made[-1]) == 2
+
+
+def test_stale_lock_is_taken_over_and_live_lock_is_waited_for(fake, monkeypatch, capsys):
+    monkeypatch.setattr(eb, 'STALE', 1.5)
+    monkeypatch.setattr(eb, 'BEAT', 0.2)
+    d = fake.build / 'shell_cpu'
+    d.mkdir(parents=True)
+    for f in ('fex_lock', 'lock'):                        # left by a killed job
+        (d / f).write_text('')
+    assert fake() == 'built' and 'stale lock' in capsys.readouterr().err
+    assert not (d / 'fex_lock').exists() and not (d / 'lock').exists()
+    # a live builder: the other process waits longer than STALE, then uses its result
+    live = eb._Lock(str(d / 'fex_lock'))
+    stamp = (d / 'stamp.json').read_text()
+    os.remove(d / 'stamp.json')
+    assert live.acquire(lambda: False)
+
+    def finish():
+        time.sleep(2.5)
+        (d / 'stamp.json').write_text(stamp)
+        live.release()
+    th = threading.Thread(target=finish)
+    th.start()
+    n = len(fake.made)
+    assert fake() == 'cached' and len(fake.made) == n
+    th.join()
+
+
+def test_build_reports_every_failure(fake, monkeypatch, capsys):
+    ok = eb.load
+
+    def load(name, **kw):
+        if 'contact' in name:
+            raise RuntimeError('no compiler')
+        return ok(name=name, **kw)
+    monkeypatch.setattr(eb, 'load', load)
+    monkeypatch.delenv('MAX_JOBS', raising=False)
+    assert eb.main(['contact_cpu', 'rigid_cpu']) == 1
+    assert 'no compiler' in capsys.readouterr().out and 'MAX_JOBS' not in os.environ
+    assert json.load(open(fake.build / 'rigid_cpu' / 'stamp.json'))['sig']['units']
+    assert not (fake.build / 'contact_cpu' / 'fex_lock').exists()
+
+
+def test_cores(monkeypatch):
+    monkeypatch.setenv('PBS_NUM_PPN', '1')
+    assert eb.cores() == 1

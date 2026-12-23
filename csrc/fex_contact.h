@@ -17,7 +17,7 @@
 //   _Interface._assemble (segmented_sum).
 // The order of the floating-point operations follows the torch expressions, so that the CPU
 // build equals the reference to round-off. Wrapped by crashproof/explicit/fused_contact.py;
-// bindings fex_contact_cpu.cpp and fex_contact_cuda.cu. All arithmetic in fp64.
+// bindings fex_contact_cpu.cpp and fex_contact_cuda.cpp. All arithmetic in fp64.
 //
 // Thread layout and sums. The narrow phase runs one thread per secondary entity over its
 // candidate list (CSR cptr/cj, increasing main index, the order of the torch candidates): the
@@ -798,5 +798,10 @@ FEX_HD inline void t25_gather(const GatherArrays& G, const PassArrays* passes, c
     for (int c = 0; c < 3; c++) N.f[3 * nd + c] = f[c];
     N.stifn[nd] = st;
 }
+
+// the passes of one interface, by value in the parameter block of the CUDA gather kernel
+struct PassSet {
+    PassArrays p[MAXPASS];
+};
 
 }  // namespace fexc

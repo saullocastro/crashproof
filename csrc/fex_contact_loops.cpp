@@ -1,0 +1,19 @@
+// fex_contact_loops.cpp: CPU loops of the TYPE25 contact, see fex_contact_loops.h
+#include "fex_contact_loops.h"
+
+namespace fexc {
+void loop_broad(const PassArrays& A, const NodeArrays& N, const Grid& g, int mode, int32_t* cnt,
+                const int32_t* cptr, int32_t* cj) {
+#pragma omp parallel for schedule(dynamic, 64)
+    for (int i = 0; i < A.nsec; i++) t25_broad(A, N, g, i, mode, cnt, cptr, cj);
+}
+void loop_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha,
+                    double dtK) {
+#pragma omp parallel for schedule(dynamic, 64)
+    for (int i = 0; i < A.nsec; i++) t25_secondary(P, A, N, i, dt, alpha, dtK);
+}
+void loop_gather(const GatherArrays& G, const PassArrays* ps, const NodeArrays& N) {
+#pragma omp parallel for schedule(static)
+    for (int n = 0; n < G.nn; n++) t25_gather(G, ps, N, n);
+}
+}  // namespace fexc

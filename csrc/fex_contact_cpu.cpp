@@ -1,9 +1,9 @@
 // =======================================================================================
 // fex_contact_cpu.cpp: CPU (OpenMP) build of the TYPE25 contact kernels of fex_contact.h.
 //
-// A torch C++ extension (module fex_contact_cpu) built by crashproof/explicit/fused_contact.py
-// with torch.utils.cpp_extension.load: g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached
-// in $FEX_BUILD_DIR/contact_cpu. Python class Type25Kernels(params) with
+// A torch C++ extension (module fex_contact_cpu) built by crashproof/ext_build.py from this
+// binding (light torch headers) and fex_contact_loops.cpp (no torch headers): g++ -O3 -std=c++17
+// -fopenmp, JIT on first use, cached in $FEX_BUILD_DIR/contact_cpu. Python class Type25Kernels(params) with
 //   add_pass(tensors, flags) -> int            register a pass (layout in fex_contact_bind.h)
 //   set_xcap(pass, xcap)                       largest gap extension of the 'shift' jump law
 //   set_candidates(pass, cptr, cj, ci)         candidate lists of a pass (CSR, int32)
@@ -18,7 +18,9 @@
 // Each secondary entity writes only its own history and output rows and each node sums in a
 // fixed order, so the result does not depend on the thread count.
 // =======================================================================================
+#define FEX_TORCH_LIGHT
 #include "fex_contact_bind.h"
+#include "fex_contact_loops.h"
 
 struct Type25Kernels : fexc::T25Base {
     using fexc::T25Base::T25Base;
@@ -28,27 +30,15 @@ struct Type25Kernels : fexc::T25Base {
         TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
         fexc::NodeArrays N = nodes(X0, u, X0, X0, X0, X0);
         fexc::Grid g = grid(skeys, sidx, large, lo, h, dims, margin, slack);
-        const fexc::PassArrays A = S.p[p];
-        int32_t* c = fexc::ptr_or_null<int32_t>(cnt);
-        const int32_t* cp = fexc::ptr_or_null<int32_t>(cptr);
-        int32_t* cjp = fexc::ptr_or_null<int32_t>(cj);
-#pragma omp parallel for schedule(dynamic, 64)
-        for (int i = 0; i < A.nsec; i++) fexc::t25_broad(A, N, g, i, mode, c, cp, cjp);
+        fexc::loop_broad(S.p[p], N, g, mode, fexc::ptr_or_null<int32_t>(cnt), fexc::ptr_or_null<int32_t>(cptr),
+                         fexc::ptr_or_null<int32_t>(cj));
     }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                 torch::Tensor stifn, double dt, double alpha, double dtK) {
         check_ready();
         fexc::NodeArrays N = nodes(X0, u, v, mass, f, stifn);
-        const fexc::T25Params& P = this->P;
-        for (int p = 0; p < npass; p++) {
-            const fexc::PassArrays A = S.p[p];
-#pragma omp parallel for schedule(dynamic, 64)
-            for (int i = 0; i < A.nsec; i++) fexc::t25_secondary(P, A, N, i, dt, alpha, dtK);
-        }
-        const fexc::GatherArrays G = this->G;
-        const fexc::PassArrays* ps = S.p;
-#pragma omp parallel for schedule(static)
-        for (int n = 0; n < G.nn; n++) fexc::t25_gather(G, ps, N, n);
+        for (int p = 0; p < npass; p++) fexc::loop_secondary(P, S.p[p], N, dt, alpha, dtK);
+        fexc::loop_gather(G, S.p, N);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                     torch::Tensor stifn, torch::Tensor dtv) {

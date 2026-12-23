@@ -11,7 +11,7 @@
 // project, D147): the per-point arithmetic is the same code, only the threads that run it
 // change.
 //
-// A torch C++/CUDA extension (module fex_cuda) built by crashproof/fused.py (_ext) with
+// A torch C++/CUDA extension (module fex_cuda) built by crashproof/ext_build.py with
 // torch.utils.cpp_extension.load: host g++ -O3 -DFEX_HAVE_CCF3D -std=c++17; nvcc -O3
 // -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo, plus -fmad=false when the environment
 // variable FEX_NOFMAD is set (nvcc otherwise contracts a*b+c into FMA, which changes the

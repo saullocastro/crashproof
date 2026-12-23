@@ -1,7 +1,7 @@
 // =======================================================================================
 // fex_tied.h: kinematic tied interface of the general explicit solver
 // (crashproof/explicit/tied.py, TiedType2 without rupture; OpenRadioss /INTER/TYPE2) as
-// device code shared by the CPU (fex_rigid_cpu.cpp) and CUDA (fex_rigid_cuda.cu) builds of
+// device code shared by the CPU (fex_rigid_cpu.cpp) and CUDA (fex_rigid_cuda.cpp) builds of
 // the rigid extension. The per-increment updates of one interface run without host
 // synchronisation; the time increment comes from device memory (dtv), so the calls can be
 // captured in a CUDA graph.

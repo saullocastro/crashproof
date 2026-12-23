@@ -1,6 +1,6 @@
 // =======================================================================================
 // fex_tied_bind.h: host-side packing of the tied interface (fex_tied.h), shared by the CPU and
-// CUDA bindings of the rigid extension (fex_rigid_cpu.cpp, fex_rigid_cuda.cu). Stateless as
+// CUDA bindings of the rigid extension (fex_rigid_cpu.cpp, fex_rigid_cuda.cpp). Stateless as
 // fex_rigid_bind.h: every call receives the tensors of the interface
 // (crashproof/explicit/fused_tied.py, FusedTiedType2) and of the solver.
 //
@@ -15,7 +15,7 @@
 //   dtv   float64 tensor on the device: [dt]
 // =======================================================================================
 #pragma once
-#include <torch/extension.h>
+#include "fex_torch.h"
 #include <vector>
 #include "fex_tied.h"
 

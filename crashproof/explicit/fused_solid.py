@@ -128,7 +128,7 @@ Hex8R, and ``failed_pts`` of TShell8 and the point solids (with ``_dp``), ``edmd
 and the point solids; ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
 ``S`` of Cohesive8), so states can be read and compared in the same way.
 
-The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
+The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in
 ``$FEX_BUILD_DIR/solid_cpu`` or ``solid_cuda`` (default ``~/.cache/crashproof_build``);
 ``TORCH_CUDA_ARCH_LIST`` defaults to ``8.0`` and ``FEX_NOFMAD`` adds ``-fmad=false``, as in
 :mod:`crashproof.explicit.fused_shell`.
@@ -144,13 +144,11 @@ The formulations are those of the torch blocks and materials; see
 :class:`~crashproof.explicit.ductile.DuctileDamage` for the references.
 """
 import math
-import os
-import shutil
 
 import numpy as np
 import torch
-from torch.utils.cpp_extension import load
 
+from ..ext_build import load_ext
 from .cohesive import BilinearTractionSeparation, Cohesive8
 from .hex8r import ElasticSolid, Hex8R
 from .tshell import TShell8
@@ -168,7 +166,6 @@ from .ductile import (DuctileDamage, DuctileInitiation, ShearInitiation, Johnson
 __all__ = ['FusedHex8R', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTet10M', 'FusedPenta6',
            'fuse_solids', 'supported', 'why_not']
 
-CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
 MAXNT = 9          # points through the thickness of TShell8
 MAXSVS = 120       # state variables per point (csrc/fex_solid.h)
@@ -181,7 +178,6 @@ NMATX0 = 24 + 16 * MAXMECH + 3   # material extension of the settings vectors (f
 NHYPX = 15 + 5 * MAXHT + 4 * MAXHD + 7 * MAXPRONY   # then the hyperelastic materials, Prony, Mullins
 NFAILX = 3 + 4 * MAXCRIT   # then the entries of the failure criteria of a FailureMaterial
 NMATX = NMATX0 + NHYPX + NFAILX
-_EXT = {}
 
 # attributes of the material and hardening classes that the compiled path reproduces; an
 # object with any other attribute (an option added later) stays in torch
@@ -231,8 +227,9 @@ _KNOWN = {
 
 
 def _ext(device):
-    r"""Compiled extension module (classes ``HexBlock``, ``CohBlock``) for a device type, built
-    on first use
+    r"""Compiled extension module (classes ``HexBlock``, ``CohBlock``, ``TshBlock``, ``TetBlock``,
+    ``PtBlock``) for a device type, built on first
+    use (:func:`crashproof.ext_build.load_ext`)
 
     Parameters
     ----------
@@ -243,35 +240,7 @@ def _ext(device):
     -------
     module
     """
-    kind = 'cuda' if device.type == 'cuda' else 'cpu'
-    if kind in _EXT:
-        return _EXT[kind]
-    build = os.environ.get('FEX_BUILD_DIR', os.path.join(os.path.expanduser('~'), '.cache', 'crashproof_build'))
-    build = os.path.join(build, 'solid_' + kind)
-    os.makedirs(build, exist_ok=True)
-    if 'CXX' not in os.environ:
-        gxx = shutil.which('x86_64-conda-linux-gnu-g++')
-        if gxx:
-            os.environ['CXX'] = gxx
-    flags = ['-O3', '-std=c++17']
-    if kind == 'cpu':
-        mod = load(name='fex_solid_cpu', sources=[os.path.join(CSRC, 'fex_solid_cpu.cpp')],
-                   extra_cflags=flags + ['-fopenmp'], extra_ldflags=['-fopenmp'], extra_include_paths=[CSRC],
-                   build_directory=build, verbose=False)
-    else:
-        os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.0')
-        cuflags = ['-O3', '-std=c++17', '-arch=sm_80', '-lineinfo']
-        if os.environ.get('FEX_NOFMAD'):
-            cuflags.append('-fmad=false')
-        # the torch binding (host C++) and four kernel translation units without torch headers,
-        # compiled in parallel by ninja (MAX_JOBS, default the number of CPUs)
-        srcs = ['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
-                'fex_solid_kpt6.cu']
-        mod = load(name='fex_solid_cuda', sources=[os.path.join(CSRC, f) for f in srcs],
-                   extra_cflags=flags, extra_cuda_cflags=cuflags, extra_include_paths=[CSRC],
-                   build_directory=build, verbose=False)
-    _EXT[kind] = mod
-    return mod
+    return load_ext('solid_' + ('cuda' if device.type == 'cuda' else 'cpu'))
 
 
 def _unknown(obj):

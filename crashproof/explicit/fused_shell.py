@@ -98,26 +98,24 @@ the device of the block and reached from the kernel through two pointers of ``Sh
 (``ply``, ``ccf``), the same for every thread, read-only. The kernel parameter block
 (``ShellParams``, ``ShellArrays`` and two doubles) is therefore 1,536 bytes (3,496 before, with
 the plies inside), well under the 4 KB limit of kernel arguments (a ``static_assert`` in
-``csrc/fex_shell_cuda.cu``), and further ply models only grow the buffer. The arithmetic does
+``csrc/fex_shell_k.cuh``), and further ply models only grow the buffer. The arithmetic does
 not change: the blocks that compiled before give bitwise the same results on the CPU
 (``verif/crash/fused/bitwise_shell.py``). The CUDA kernels are separate template instances
 (``LAY`` 0 point material, 1 layered section, 2 layered section with CCF3DPlaneStress plies),
 so the ccf3d code does not enter the register use of the other blocks.
 
-The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
+The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in
 ``$FEX_BUILD_DIR/shell_cpu`` or ``shell_cuda`` (default ``~/.cache/crashproof_build``);
 ``TORCH_CUDA_ARCH_LIST`` defaults to ``8.0`` and ``FEX_NOFMAD`` adds ``-fmad=false``, as in
 :mod:`crashproof.fused`.
 """
 import math
-import os
-import shutil
 import weakref
 
 import numpy as np
 import torch
-from torch.utils.cpp_extension import load
 
+from ..ext_build import load_ext
 from .composite import CCF3DPlaneStress, LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
 from .failure import FailureMaterial, FLDFailure
 from .ply_damage import HashinCriterion, PlyDamage, PuckCriterion
@@ -126,7 +124,6 @@ from .shell4 import Shell4, ShellQEPH
 
 __all__ = ['FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported', 'why_not']
 
-CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXN = 32          # points through the thickness of the compiled block (csrc/fex_shell.h)
 MAXN_RULE = 10     # thickness_rule (non-layered materials; 11-15 points run in the torch block)
 MAXPLY = 4         # ply materials of a layered section
@@ -134,11 +131,11 @@ MAXSVL = 31        # state variables per point of a layered section
 NPLYPAR = 90       # settings per ply material (layout in csrc/fex_shell_bind.h)
 MAXFLD = 4         # FLD criteria of a FailureMaterial on a point material
 NFAILP = 6 + 5 * MAXFLD + MAXN   # its settings (layout in csrc/fex_shell_bind.h)
-_EXT = {}
 
 
 def _ext(device):
-    r"""Compiled extension module (``ShellBlock`` class) for a device type, built on first use
+    r"""Compiled extension module (``ShellBlock`` class) for a device type, built on first
+    use (:func:`crashproof.ext_build.load_ext`)
 
     Parameters
     ----------
@@ -149,31 +146,7 @@ def _ext(device):
     -------
     module
     """
-    kind = 'cuda' if device.type == 'cuda' else 'cpu'
-    if kind in _EXT:
-        return _EXT[kind]
-    build = os.environ.get('FEX_BUILD_DIR', os.path.join(os.path.expanduser('~'), '.cache', 'crashproof_build'))
-    build = os.path.join(build, 'shell_' + kind)
-    os.makedirs(build, exist_ok=True)
-    if 'CXX' not in os.environ:
-        gxx = shutil.which('x86_64-conda-linux-gnu-g++')
-        if gxx:
-            os.environ['CXX'] = gxx
-    flags = ['-O3', '-std=c++17']
-    if kind == 'cpu':
-        mod = load(name='fex_shell_cpu', sources=[os.path.join(CSRC, 'fex_shell_cpu.cpp')],
-                   extra_cflags=flags + ['-fopenmp'], extra_ldflags=['-fopenmp'], extra_include_paths=[CSRC],
-                   build_directory=build, verbose=False)
-    else:
-        os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.0')
-        cuflags = ['-O3', '-std=c++17', '-arch=sm_80', '-lineinfo']
-        if os.environ.get('FEX_NOFMAD'):
-            cuflags.append('-fmad=false')
-        mod = load(name='fex_shell_cuda', sources=[os.path.join(CSRC, 'fex_shell_cuda.cu')],
-                   extra_cflags=flags, extra_cuda_cflags=cuflags, extra_include_paths=[CSRC],
-                   build_directory=build, verbose=False)
-    _EXT[kind] = mod
-    return mod
+    return load_ext('shell_' + ('cuda' if device.type == 'cuda' else 'cpu'))
 
 
 def _ply_supported(m):

@@ -3,7 +3,7 @@
 //
 // The bindings are stateless: every call receives the tensors of the rigid-body group
 // (crashproof/explicit/fused_rigid.py, RigidGroup) and of the solver, so that restarts and
-// tensors reassigned by the solver need no re-registration. Needs torch/extension.h.
+// tensors reassigned by the solver need no re-registration. Needs torch (fex_torch.h).
 //
 //   body  list of 19 tensors: 0 nptr 1 nodes 2 flags (int32), 3 rho 4 M 5 Jp 6 R 7 Rold 8 pi 9 V 10 w
 //         11 F 12 Mc 13 A 14 wdot 15 rf 16 rm 17 ke (float64), 18 err (int32)
@@ -13,7 +13,7 @@
 //   dtv   float64 tensor on the device: [dt, dtavg]
 // =======================================================================================
 #pragma once
-#include <torch/extension.h>
+#include "fex_torch.h"
 #include <vector>
 #include "fex_rigid.h"
 

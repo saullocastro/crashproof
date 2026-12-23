@@ -58,35 +58,32 @@ are kept on the device and read back (one synchronisation) only when the attribu
 The only per-increment host synchronisation inside :meth:`forces` is the rebuild test of the
 torch interface (the largest nodal displacement since the last rebuild); a rebuild adds a few.
 
-The extension is compiled on first use with ``torch.utils.cpp_extension.load`` and cached in
+The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in
 ``$FEX_BUILD_DIR/contact_cpu`` or ``contact_cuda`` (default ``~/.cache/crashproof_build``);
 ``TORCH_CUDA_ARCH_LIST`` defaults to ``8.0`` and ``FEX_NOFMAD`` adds ``-fmad=false``, as in
 :mod:`crashproof.explicit.fused_shell`.
 """
 import math
-import os
-import shutil
 
 import torch
-from torch.utils.cpp_extension import load
 
+from ..ext_build import load_ext
 from .contact import Type25
 from .rigid import contact_masses
 
 __all__ = ['FusedType25', 'fuse_contacts', 'supported']
 
-CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 NOUT = 22
 O_FN, O_FT, O_EEL, O_CVV, O_DISS, O_FTV, O_DTC, O_SEL = 14, 17, 10, 11, 12, 13, 20, 21
 # relative slack of the distance filter of the broad phase (round-off of the distances)
 SLACK = 1e-9
 # main entities whose half extent exceeds this multiple of the median go to the "large" list
 LARGE = 4.
-_EXT = {}
 
 
 def _ext(device):
-    r"""Compiled extension module (``Type25Kernels`` class) for a device type, built on first use
+    r"""Compiled extension module (``Type25Kernels`` class) for a device type, built on first
+    use (:func:`crashproof.ext_build.load_ext`)
 
     Parameters
     ----------
@@ -97,31 +94,7 @@ def _ext(device):
     -------
     module
     """
-    kind = 'cuda' if device.type == 'cuda' else 'cpu'
-    if kind in _EXT:
-        return _EXT[kind]
-    build = os.environ.get('FEX_BUILD_DIR', os.path.join(os.path.expanduser('~'), '.cache', 'crashproof_build'))
-    build = os.path.join(build, 'contact_' + kind)
-    os.makedirs(build, exist_ok=True)
-    if 'CXX' not in os.environ:
-        gxx = shutil.which('x86_64-conda-linux-gnu-g++')
-        if gxx:
-            os.environ['CXX'] = gxx
-    flags = ['-O3', '-std=c++17']
-    if kind == 'cpu':
-        mod = load(name='fex_contact_cpu', sources=[os.path.join(CSRC, 'fex_contact_cpu.cpp')],
-                   extra_cflags=flags + ['-fopenmp'], extra_ldflags=['-fopenmp'], extra_include_paths=[CSRC],
-                   build_directory=build, verbose=False)
-    else:
-        os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.0')
-        cuflags = ['-O3', '-std=c++17', '-arch=sm_80', '-lineinfo']
-        if os.environ.get('FEX_NOFMAD'):
-            cuflags.append('-fmad=false')
-        mod = load(name='fex_contact_cuda', sources=[os.path.join(CSRC, 'fex_contact_cuda.cu')],
-                   extra_cflags=flags, extra_cuda_cflags=cuflags, extra_include_paths=[CSRC],
-                   build_directory=build, verbose=False)
-    _EXT[kind] = mod
-    return mod
+    return load_ext('contact_' + ('cuda' if device.type == 'cuda' else 'cpu'))
 
 
 def supported(contact):

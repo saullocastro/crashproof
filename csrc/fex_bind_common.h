@@ -3,11 +3,11 @@
 //
 // Contents: make_mats (material table from the Python lists) and make_arrays (Arrays of
 // pointers from the 29 state tensors). Included by fex_cpu.cpp and fex_cuda.cu, which
-// crashproof/fused.py compiles with torch.utils.cpp_extension.load (JIT; flags in the header
-// of fex_core.h). Needs torch/extension.h, so it is host code only.
+// crashproof/ext_build.py compiles with torch.utils.cpp_extension.load (JIT; flags in the header
+// of fex_core.h). Needs torch (fex_torch.h), so it is host code only.
 // =======================================================================================
 #pragma once
-#include <torch/extension.h>
+#include "fex_torch.h"
 #include <vector>
 #include "fex_core.h"
 

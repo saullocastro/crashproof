@@ -1,0 +1,63 @@
+// =======================================================================================
+// fex_rigid_cuda.cpp: CUDA build of the rigid-body updates of fex_rigid.h and of the tied interface
+// of fex_tied.h, torch binding (module fex_rigid_cuda, built by crashproof/ext_build.py from this
+// file, host C++ with the light torch headers, and the kernel unit fex_rigid_k.cu, nvcc -O3
+// -std=c++17 -arch=sm_80, no torch headers, fex_rigid_launch.h). Functions as in
+// fex_rigid_cpu.cpp; launches go to the current torch stream (no synchronisation).
+// =======================================================================================
+#define FEX_TORCH_LIGHT
+#include "fex_rigid_bind.h"
+#include "fex_tied_bind.h"
+#include "fex_rigid_launch.h"
+#include <c10/cuda/CUDAStream.h>
+#include <c10/cuda/CUDAException.h>
+
+using Tensors = std::vector<torch::Tensor>;
+static cudaStream_t stream() { return c10::cuda::getCurrentCUDAStream().stream(); }
+
+static void velocity(Tensors body, Tensors node, torch::Tensor dtv) {
+    fexr::launch_velocity(fexr::make_body(body), fexr::make_nodes(node), dtv.data_ptr<double>(), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void collect(Tensors body, Tensors node) {
+    fexr::launch_collect(fexr::make_body(body), fexr::make_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void acceleration(Tensors body, Tensors node, torch::Tensor dtv) {
+    fexr::launch_acceleration(fexr::make_body(body), fexr::make_nodes(node), dtv.data_ptr<double>(), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void reactions(Tensors body, Tensors node) {
+    fexr::launch_reactions(fexr::make_body(body), fexr::make_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void tie_velocity(Tensors tie, Tensors node, int64_t rotc, torch::Tensor dtv) {
+    fext::launch_tie_velocity(fext::make_tie(tie, rotc), fext::make_tie_nodes(node), dtv.data_ptr<double>(),
+                              stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void tie_acceleration(Tensors tie, Tensors node, int64_t rotc) {
+    fext::launch_tie_acceleration(fext::make_tie(tie, rotc), fext::make_tie_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void tie_reactions(Tensors tie, Tensors node, int64_t rotc, torch::Tensor dtv) {
+    fext::launch_tie_reactions(fext::make_tie(tie, rotc), fext::make_tie_nodes(node), dtv.data_ptr<double>(),
+                               stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("tie_velocity", &tie_velocity);
+    m.def("tie_acceleration", &tie_acceleration);
+    m.def("tie_reactions", &tie_reactions);
+    m.def("velocity", &velocity);
+    m.def("acceleration", &acceleration);
+    m.def("collect", &collect);
+    m.def("reactions", &reactions);
+}
