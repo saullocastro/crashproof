@@ -149,10 +149,7 @@ def test_fused_type25_same_tied_contact_masses():
     m1, t1, c1, _ = tied_model()
     m2, t2, c2, _ = tied_model()
     c2.__class__ = fc.FusedType25
-    try:
-        s1, s2 = CrashSolver(m1), CrashSolver(m2)
-    except (RuntimeError, OSError, ImportError) as e:      # extension not buildable here
-        pytest.skip(str(e))
+    s1, s2 = CrashSolver(m1), CrashSolver(m2)
     pmax = 0
     for _ in range(300):
         s1.step()

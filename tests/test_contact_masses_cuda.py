@@ -72,12 +72,9 @@ def _close(a, b, rtol):
 
 @pytest.mark.parametrize('mass_on', ['node', 'card'])
 def test_rigid_device_time_cpu(mass_on):
-    try:
-        mf, rb, ct = trc._model('type25', mass_on)
-        _fuse(mf)
-        sd, dt0, dts = _run(mf, 400, device_time=True)
-    except (RuntimeError, OSError, ImportError) as e:      # extensions not buildable here
-        pytest.skip(str(e))
+    mf, rb, ct = trc._model('type25', mass_on)
+    _fuse(mf)
+    sd, dt0, dts = _run(mf, 400, device_time=True)
     mh, rb2, ct2 = trc._model('type25', mass_on)
     _fuse(mh)
     sh, dth0, dtsh = _run(mh, 400, device_time=False)

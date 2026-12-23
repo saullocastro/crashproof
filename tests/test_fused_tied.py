@@ -59,10 +59,7 @@ def _fuse_tie(m):
 
 
 def _solver(m, **kw):
-    try:
-        return CrashSolver(m, **kw)
-    except (RuntimeError, OSError, ImportError) as e:      # extension not buildable here
-        pytest.skip(str(e))
+    return CrashSolver(m, **kw)
 
 
 def _close(a, b, rel, what, scale=0.):
