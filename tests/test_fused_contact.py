@@ -449,11 +449,11 @@ def test_nodal_arrays_updated_in_place(device, tmp_path):
     ptr = {k: getattr(ct, k).data_ptr() for k in _NODAL}
     assert len(set(ptr.values())) == 3 and s.u.data_ptr() not in ptr.values()
     on = 0
-    for _ in range(200):
+    for _ in range(400):                        # the contact closes after about 350 increments
         s.step()
         on += ct.npairs > 0
         assert torch.equal(ct.u_prev, s.u) and torch.equal(ct.f_prev, s.fcont)
-    assert on > 0
+    assert on > 0 and ct.stifn.any() and ct.f_prev.any()
     assert {k: getattr(ct, k).data_ptr() for k in _NODAL} == ptr
     save_restart(s, str(tmp_path / 'r.rst'))
     s2, ct2 = make()
