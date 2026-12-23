@@ -2,6 +2,8 @@ crashproof explicit preload: KE at start of pull 1.916e-08 mJ
 crashproof hand-over of Standard state: KE at start of pull 5.109e-01 mJ
 crashproof hand-over + 1 ms settle: KE at start of pull 3.686e-08 mJ
 crashproof hand-over v2 (contact): KE at start of pull 1.929e-07 mJ
+hand-over v1, Type25: KE at start of pull 2.372e-01 mJ
+hand-over v2 (contact), Type25: KE at start of pull 1.929e-07 mJ
 crashproof state v2 -> pull: KE at start of pull 3.126e-06 mJ
 case                                      preload N   delta mm     slip N  bolt@slip N   rms/slip   max/slip
 Abaqus/Standard                             10000.0  7.036e-03     3936.8       9912.8     0.0000     0.0000
@@ -10,6 +12,8 @@ crashproof explicit preload                 10000.0  1.130e-02     3928.6       
 crashproof hand-over of Standard state       9999.7  7.036e-03     2453.9       6216.3     0.3619     0.3843
 crashproof hand-over + 1 ms settle          10000.0  1.133e-02     3935.1       9979.1     0.0510     0.2143
 crashproof hand-over v2 (contact)            9999.7  7.036e-03     3962.1      10046.2     0.0521     0.2090
+hand-over v1, Type25                         9999.7  7.036e-03     3092.0       7846.5     0.2062     0.2790
+hand-over v2 (contact), Type25               9999.7  7.036e-03     4033.3      10222.8     0.0562     0.2103
 crashproof state v2 -> pull                 10000.0  1.130e-02     3928.8       9960.6     0.0510     0.2179
 
 contact normal forces, N: washer-plate pairs and plate-plate pair at the start of the pull; plate-plate at pull u = (0.1, 0.3, 1.0) mm; energy balance max|E_tot - E_tot(start)| / IE(start); largest KE in the first 5 % of the pull (mJ)
@@ -18,6 +22,8 @@ Abaqus/Standard (CFNM)                  9999.0    9999.6    9999.0    9706.1    
 hand-over v1, no settle                 2417.6    2252.6    2417.8    6115.4    6098.5    6090.5   3.64e-02   2.62e+00
 hand-over v1 + 1 ms settle             10000.0   10000.1   10000.0    9903.2    9840.3    9736.7   1.34e-05   4.22e-03
 hand-over v2 (contact), no settle       9999.0    9999.6    9999.0    9873.4    9848.1    9842.4   5.37e-04   1.42e-02
+hand-over v1, Type25, no settle         4833.8    4504.3    4834.2    8114.6    7688.9    7728.2   1.75e-02   1.04e+00
+hand-over v2, Type25, no settle         9999.0    9999.6    9999.0   10029.2   10040.9   10064.5   5.36e-04   1.63e-02
 crashproof explicit preload            10000.0   10001.6   10000.0    9890.3    9828.6    9714.1   1.36e-05   8.31e-03
 crashproof state v2 -> pull            10000.0   10001.6   10000.0    9890.9    9828.5    9714.2   1.42e-05   1.44e-03
 

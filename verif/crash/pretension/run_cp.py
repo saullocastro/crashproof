@@ -3,6 +3,8 @@ r"""crashproof runs of the bolted lap joint (see make_decks.py)
     python run_cp.py preload  OUTDIR   # explicit preload (load control, damped), lock, pull
     python run_cp.py handover OUTDIR STATE.npz   # start from the Abaqus/Standard state, pull
     python run_cp.py handover_v2 OUTDIR STATE.npz   # the same with its contact forces (v2)
+    python run_cp.py handover_t25_v1 OUTDIR STATE.npz   # the contact pairs as Type25, v1 state
+    python run_cp.py handover_t25_v2 OUTDIR STATE.npz   # the same with the contact forces (v2)
     python run_cp.py handover_settle OUTDIR STATE.npz   # v1 state, 1 ms settle step, pull
     python run_cp.py roundtrip OUTDIR  # crashproof preload -> state file -> restart at rest
 
@@ -21,6 +23,7 @@ import torch
 
 from crashproof.explicit.from_abaqus import model_from_abaqus
 from crashproof.explicit.beam import Beam
+from crashproof.explicit.contact import Type25
 from crashproof.explicit.solver import CrashSolver
 from crashproof.explicit.pretension import ElementCut, PretensionSection, add_pretension
 from crashproof.explicit.damping import RayleighDamping, add_damping
@@ -68,6 +71,26 @@ def build(t0_pull):
     return m, blk, pull
 
 
+def to_type25(m):
+    r"""The Type7 contact pairs of the model as Type25 (same surfaces, stiffness and friction)"""
+    for i, c in enumerate(m.contacts):
+        c.sec_surf.name, c.main_surf.name = c.name.split('/')
+        m.contacts[i] = Type25(c.sec_surf, c.main_surf, fric=c.fric)
+        m.contacts[i].name = c.name
+
+
+def resultants(c):
+    r"""Normal (z) and tangential (x) force of a contact pair on its first surface. ``fn_sum`` of
+    Type25 adds its two passes, whose forces have opposite signs: its nodal forces are summed over
+    the nodes of the first surface instead"""
+    if c.fn_sum is None:
+        return 0., 0.
+    if isinstance(c, Type25):
+        f = c.f_prev[c.passes[0].sec].sum(0)
+        return f[2], f[0]
+    return c.fn_sum[2], c.ft_sum[0]
+
+
 def probes(pull, sec):
     return [node_probe('pull_u', pull, 'U', comp=0),
             node_probe('pull_rf', pull, 'RF', comp=0, reduce='sum')]
@@ -84,8 +107,7 @@ def run(m, blk, pull, sec, out, tag):
         rows.append((s.t, float(s.u[pidx, 0].mean()), float(s.rf[pidx, 0].sum()), float(sec.T[0]),
                      float(sec.delta[0]), s.E['ALLKE'], s.E['ALLIE'], s.E['ALLWK'], s.E['ALLCT'],
                      float(blk.F[1, 0]))
-                    + tuple(float(v) for c in s.model.contacts
-                            for v in ((c.fn_sum[2], c.ft_sum[0]) if c.fn_sum is not None else (0., 0.))))
+                    + tuple(float(v) for c in s.model.contacts for v in resultants(c)))
     rec(s)
     every = max(1, int(m.T / 400 / s.dt))
     ao.start() if hasattr(ao, 'start') else None
@@ -111,12 +133,14 @@ def preload(out):
     return run(m, blk, pull, sec, out, 'preload'), sec
 
 
-def handover(out, state_path, tag='handover', contact=False):
+def handover(out, state_path, tag='handover', contact=False, type25=False):
     r"""Start from the state file and pull at once; ``contact``: use its contact data (format
     version 2: the contacts start with the normal forces of the file), else as version 1"""
     st = (ho.state_from_abaqus_npz(state_path) if state_path.endswith('.npz')
           else ho.read_state(state_path))
     m, blk, pull = build(0.)
+    if type25:
+        to_type25(m)
     hook = ho.apply_state(m, st, missing='skip', contact=contact)   # the pre-tension node 9999
     d0 = st.pretension['bolt']['delta']
     sec = PretensionSection(ElementCut(blk, 1), mode='locked', delta0=d0, name='bolt')
@@ -192,6 +216,8 @@ if __name__ == '__main__':
     elif mode == 'handover_v2':
         handover(out, sys.argv[3], tag=sys.argv[4] if len(sys.argv) > 4 else 'handover_v2',
                  contact=True)
+    elif mode in ('handover_t25_v1', 'handover_t25_v2'):
+        handover(out, sys.argv[3], tag=mode, contact=mode.endswith('v2'), type25=True)
     elif mode == 'handover_settle':
         handover_settle(out, sys.argv[3])
     elif mode == 'roundtrip':
