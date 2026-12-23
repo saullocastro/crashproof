@@ -236,6 +236,25 @@ Shell elements
         (``tests/test_determinism.py``, ``repro_probe.py``)
       - bitwise equal histories (without the option the nodal masses differ
         at set-up); CPU unchanged; no cost per increment on the tube
+    * - compiled tied interface
+        (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`)
+      - compiled and torch tie in lockstep: free shell lap joint
+        (``Spotflag`` 0 with rotational coupling, 4), main nodes in
+        prescribed rigid rotation (quadrilateral and triangle), static pull
+        with prescribed main nodes, tied-skin impact with compiled blocks and
+        TYPE25 in the device-time mode, Abaqus ``*TIE`` and OpenRadioss
+        ``/INTER/TYPE2`` decks (``tests/test_fused_tied.py``,
+        ``check_tied.py``); CUDA with reproducible sums, device time and CUDA
+        graphs
+      - whole histories of ``u, v, w, a, wdot``, masses, inertias and
+        reactions 0 (bitwise) to 4.1e-13 CPU, 2e-14 to 7.5e-14 CUDA (lap
+        joints); interface force and impulses 3e-14; logs
+        ``tied_cpu_1074955.txt``, ``gpu_more2_2204326.txt``
+    * - time per increment of a mixed model
+      - Hex8R base block (J2), Shell4 tube tied to it, shell cap tied to the
+        tube with rotational coupling, elastic Hex8R impactor with TYPE25
+        (``time_mixed.py``)
+      - see :doc:`explicit_elements` (compiled solids) and the report table
     * - reproducible sums in the cohesive contact (``'filtered'``, ``'normals'``)
       - two bonded plates pulled apart to release; cost per increment with
         torch blocks (``det_cost.py``, A100 MIG)

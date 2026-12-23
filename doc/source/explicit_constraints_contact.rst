@@ -71,6 +71,24 @@ Read from the decks that OpenRadioss runs (lap joints with ``Spotflag`` 0 and
 3e-7 to 2.4e-5, closer than the hand-built models of the same joints (2.6e-4 for the lap
 joint; the cause of that difference was not traced).
 
+A tie without rupture also has a compiled version,
+:class:`~crashproof.explicit.fused_tied.FusedTiedType2` (``csrc/fex_tied.h``,
+in the rigid-body extension, CPU and CUDA), switched on by
+:func:`~crashproof.explicit.fused_rigid.fuse_rigid` (``ties=True``, the
+default) or :func:`~crashproof.explicit.fused_tied.fuse_ties`. Its increment
+does the operations of the torch tie in the same order (one thread per
+secondary node for the velocities and the net forces, one per main node for
+the transferred force, moment and inertia, summed over the entries of the
+node in the order of ``index_add_``) without host synchronisation and with the
+increment in device memory, so tied models (``*TIE`` of
+:func:`~crashproof.explicit.from_abaqus.from_abaqus`, ``/INTER/TYPE2`` of the
+OpenRadioss reader) run in the device-time mode of the solver and its CUDA
+graphs when everything else is compiled. Only the interface output sums
+(``force`` and the ``/TH/INTER`` impulses) are summed in a different, fixed
+order. A tie with ``rupture`` stays in torch (the reason is reported by
+:func:`~crashproof.explicit.fused_tied.why_not` and by
+``CrashSolver.device_time_support``) and keeps the model in the default mode.
+
 These objects use the interface of the rigid bodies, so they need no change
 of the solver; a node may belong to only one of them (the OpenRadioss
 hierarchy of constraints is not reproduced and is reported as an error), and
