@@ -49,6 +49,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -84,13 +85,19 @@ _INC = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
 
 
 def cores():
-    r"""Number of CPUs this process may use: the CPU affinity (the cpuset of a batch job), and not
-    more than the job asked for (``PBS_NUM_PPN``, ``SLURM_CPUS_PER_TASK``)"""
+    r"""Number of CPUs this process may use: the CPU affinity, and not more than the batch job asked
+    for: the slots of this host in ``PBS_NODEFILE`` (``PBS_NUM_PPN`` is 1 when the job names its
+    node), ``SLURM_CPUS_PER_TASK``"""
     n = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else (os.cpu_count() or 1)
-    for k in ('PBS_NUM_PPN', 'SLURM_CPUS_PER_TASK'):
-        v = os.environ.get(k, '')
-        if v.isdigit() and int(v) > 0:
-            n = min(n, int(v))
+    v = os.environ.get('SLURM_CPUS_PER_TASK', '')
+    if v.isdigit() and int(v) > 0:
+        n = min(n, int(v))
+    try:
+        with open(os.environ.get('PBS_NODEFILE', '')) as f:
+            slots = [ln.strip().split('.')[0] for ln in f if ln.strip()]
+        n = min(n, slots.count(socket.gethostname().split('.')[0]) or n)
+    except OSError:
+        pass
     return max(n, 1)
 
 

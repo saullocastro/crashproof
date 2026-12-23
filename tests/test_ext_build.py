@@ -170,6 +170,18 @@ def test_variant_sources_of_the_package_after_a_test():
     assert os.path.dirname(eb.CSRC) == os.path.dirname(os.path.dirname(os.path.abspath(eb.__file__)))
 
 
-def test_cores(monkeypatch):
-    monkeypatch.setenv('PBS_NUM_PPN', '1')
-    assert eb.cores() == 1
+def test_cores(monkeypatch, tmp_path):
+    monkeypatch.setattr(os, 'sched_getaffinity', lambda pid: set(range(64)), raising=False)
+    for k in ('PBS_NODEFILE', 'SLURM_CPUS_PER_TASK'):
+        monkeypatch.delenv(k, raising=False)
+    assert eb.cores() == 64
+    host = eb.socket.gethostname().split('.')[0]
+    nodes = tmp_path / 'nodes'
+    nodes.write_text('other\n' * 8 + (host + '\n') * 4)
+    monkeypatch.setenv('PBS_NODEFILE', str(nodes))
+    monkeypatch.setenv('PBS_NUM_PPN', '1')               # what Torque sets for nodes=<name>:ppn=4
+    assert eb.cores() == 4
+    nodes.write_text('other\n')                          # not on a node of the job
+    assert eb.cores() == 64
+    monkeypatch.setenv('SLURM_CPUS_PER_TASK', '2')
+    assert eb.cores() == 2
