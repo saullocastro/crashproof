@@ -392,8 +392,8 @@ Solid, cohesive and line elements
     * -
       - rigid ball (10 m/s) on a block, Type25 contact, elastic and J2
       - energy balance 5e-4 or better, residual contact energy below 4e-4 of the impact energy (5e-3
-        before nodes beside a face were left out); penetration < 2 % of the element
-        size; restitution 0.97-0.98 elastic
+        before nodes beside a face were left out); penetration < 2 % of the element size;
+        restitution 0.97-0.98 elastic
     * - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - single elements in all modes
       - 1e-13 (closed form); 2-3e-7 (OpenRadioss ``LAW117``); 5-7e-8
@@ -910,13 +910,13 @@ Constraints, walls, loads and contact
         faces; state imported with and without contact data into 0.1, 1 and 5 times the penalty;
         one-sided file; opening and closing; nodes beside a solid face; sudden load
         (``tests/test_handover_type25.py``)
-      - with contact data: nodal contact forces at t = 0 to 1e-8 F, at rest afterwards (KE < 5e-7
-        of IE, from the import of the element stresses), energy balance 1e-6; opening and
-        closing: balance within 2 % at 0.2 of the element time step (error proportional to the
-        step squared). Without contact data and the same penalty: forces to 1e-4 F; another
-        penalty: off by more than 30 %. Compiled = torch to 1e-11 over 10
-        increments (then round-off decides ties of the pair selection: forces to 1e-3 F).
-        Sudden load, 0.45 of the step: balance within 0.4 % of the work, with every jump law
+      - with contact data: nodal contact forces at t = 0 to 1e-8 F, at rest afterwards (KE < 5e-7 of
+        IE, from the import of the element stresses), energy balance 1e-6; opening and closing:
+        balance within 2 % at 0.2 of the element time step (error proportional to the step squared).
+        Without contact data and the same penalty: forces to 1e-4 F; another penalty: off by more
+        than 30 %. Compiled = torch to 1e-11 over 10 increments (then round-off decides ties of the
+        pair selection: forces to 1e-3 F), on the CPU and on CUDA. Sudden load, 0.45 of the step:
+        balance within 0.4 % of the work, with every jump law
     * - TYPE25 on solid faces: which nodes are in contact
         (:func:`~crashproof.explicit.contact.in_front`)
       - nodes at, below and beside the border of a flat strip; concave (10 to 90 degrees) and
@@ -928,10 +928,14 @@ Constraints, walls, loads and contact
       - bolted lap joint with its three contact pairs as TYPE25 (``verif/crash/pretension``,
         ``handover_t25_v1`` / ``_v2``), Abaqus/Standard state, no settle step
       - v2: normal forces at t = 0 9999.0 / 9999.6 / 9999.0 N = Abaqus, KE 1.9e-7 mJ (as Type7),
-        energy balance 5e-4 of IE; pull: plate-plate force 10029 / 10041 / 10065 N at u = 0.1 /
-        0.3 / 1 mm (Abaqus 9706 / 9731 / 9772, Type7 9873 / 9848 / 9842), slip 4033 N (Abaqus
-        3937, +2.5 %; Type7 3962), force-displacement RMS 0.056 of the slip load. v1: 4834 /
-        4504 / 4834 N at t = 0 (twice Type7: two passes), slip 3092 N
+        energy balance 5e-4 of IE; pull: plate-plate force 10029 / 10041 / 10065 N at u = 0.1 / 0.3
+        / 1 mm (Abaqus 9706 / 9731 / 9772, Type7 9873 / 9848 / 9842), slip 4033 N (Abaqus 3937, +2.5
+        %; Type7 3962), force-displacement RMS 0.056 of the slip load. v1: 4834 / 4504 / 4834 N at t
+        = 0 (twice Type7: two passes), slip 3092 N. The late slip comes from the second pass, which
+        the one-sided file leaves at touch without force (:doc:`explicit_initial_state`): mean force
+        over u = 0.3 to 1 mm 4046 N, with that pass switched off 3978 N, Type7 3977 N; friction
+        force / normal force = 0.2 in all of them. CUDA (compiled, A100 MIG) = CPU to 2e-3 N over
+        the pull
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in

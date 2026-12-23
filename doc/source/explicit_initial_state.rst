@@ -141,6 +141,29 @@ surface in a file of a one-sided contact) start without force, otherwise the
 clamping would count twice. ``istf = 7`` with contact data is refused
 (``tests/test_handover_type25.py``).
 
+With a one-sided file the second pass of TYPE25 therefore starts just at touch,
+without force: it resists closing from the first increment and has nothing to
+release on opening. In a locked bolted joint loaded in shear, where the plates
+tilt, this changes the bolt tension and with it the slip load, although the
+friction force is the friction coefficient times the normal force at every
+stage. Bolted lap joint of ``verif/crash/pretension``, mean bolt tension over the
+slip (Abaqus 9913 N):
+
+============================================== ======== ================== ===========
+start of the pull                              TYPE25   TYPE25, first pass Type7
+============================================== ======== ================== ===========
+contact forces of the (one-sided) file         10220 N  10051 N            10046 N
+the same, contact stiffness x 4                10118 N  --                 10021 N
+own penetrations, bolt force held for 1 ms     9512 N   9986 N             9988 N
+the same, contact stiffness x 4                9800 N   --                 --
+============================================== ======== ================== ===========
+
+With one pass TYPE25 gives the tension of Type7, so the difference is that of
+the two-pass penalty contact, and it falls as the penalty stiffness grows. The
+penetration-jump law, the time step and the gap adjustment change the tension by
+less than 5 N. When the slip load of a joint matters, use Type7 for the clamped
+pair, or a stiffer TYPE25.
+
 Geometric imperfections
 -----------------------
 

@@ -64,7 +64,7 @@ coupons; the units of the OpenRadioss deck for the general solver.
 - Initial stresses, strains and thicknesses (`/INISHE`, `/INIBRI`, `/INISTA`), geometric
   imperfections from linear buckling modes (with structfea), measured fields and triggers.
 - Section forces, sensors and stop criteria (incl. stop at arrest), Rayleigh damping and relaxation,
-  bit-for-bit restart, VTK output.
+  bit-for-bit restart (torch and compiled), VTK output.
 - OpenRadioss starter and engine deck reader and model builder (`model_from_radioss`), with the
   OpenRadioss algorithmic conventions available as options for one-to-one comparisons.
 
@@ -108,7 +108,7 @@ difference over the history relative to the largest OpenRadioss value) and Abaqu
 | Rigid bodies, rigid walls, RBE2/RBE3 | 2e-4 to 4e-4, 1e-7, 1e-4 (energy up to 4e-3) |
 | QA decks box1_42 (140 shells, rigid impactor, wall), CRA2AV4 (768 shells, TYPE7, walls) | 1e-5 to 1e-4; internal energy 8.6e-4 |
 | QA deck AMS/boxbeam without AMS (897 shells, TYPE7) | internal energy within 0.2 % up to 0.4 ms |
-| Restart | bit for bit |
+| Restart, torch and compiled | bit for bit |
 
 Not reproduced: the shell drilling stiffness (`Idrill = 1`) and the HSEPH stabilisation factors, whose
 formulations exist only in the OpenRadioss (AGPL) source; their effect is measured with OpenRadioss
