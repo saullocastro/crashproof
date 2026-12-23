@@ -416,6 +416,36 @@ Solid, cohesive and line elements
         perturbation 4e-14 to 1.1e-11, cantilevers 8.7e-7 and 4.4e-5 (before
         1.3e-4, 2.5e-2); one increment 8e-13 to 2e-9. CUDA not rerun
     * -
+      - the other hyperelastic materials compiled
+        (``verif/crash/fused/check_hyper.py``, 84 cases): polynomial
+        (full N = 2 with two :math:`D_i`, Yeoh with three, reduced N = 6,
+        incompressible default), Ogden (N = 3 with negative
+        :math:`\alpha`, ``volumetric='log'``, two :math:`D_i`), Arruda-Boyce;
+        finite-strain Prony series on each (instantaneous / long-term moduli,
+        ``'balance'`` / ``'rate'`` dissipation, 1 to 10 terms) and Mullins on
+        each, stretched and brought back; Hex8R (both updates and gradients,
+        stiffness and physical hourglass), Tet4 (both pressures), Tet10M,
+        Penta6 (point and mean), cantilevers
+      - CPU, whole runs against torch (``fused/hyper_cpu_1074927.txt``):
+        single elements and blocks 5e-14 to 2.5e-11, the largest in the
+        tracked shear modulus of the time step (displacements, stresses and
+        energies below 2e-12), torch against torch with a 1e-15 perturbation
+        6e-14 to 2.9e-10; cantilevers 3.7e-10 to 1.8e-4 (time step), torch
+        against torch 7e-10 to 2.2e-4. One increment from the same state
+        (``fused/hyper_onestep_cpu_1074946.txt``): stresses and forces 2e-14
+        (single elements) to 1e-13 (blocks), tracked modulus up to 2.6e-11,
+        all within the response of torch to a round-off perturbation.
+        Ogden: the eigen-decomposition by Jacobi rotations (``eigh`` in
+        torch) changes nothing beyond round-off. CUDA: tests written
+        (``tests/test_fused_hyper.py -k cuda``), not run here
+    * -
+      - linear Prony series on ElasticSolid (Radioss ``/MAT/LAW34``)
+        compiled on Hex8R (both updates), TShell8, Tet4 (both pressures),
+        Tet10M, Penta6 and cantilevers; tensor state rotated with the Jaumann
+        update
+      - whole runs 1e-15 to 6e-14 (torch against torch 4e-15 to 3.4e-14);
+        one increment 4e-16 to 1.4e-14
+    * -
       - time per increment, torch against compiled, box clamped at the bottom
         hit at 200 m/s (rubber 10 m/s), reproducible sums
         (``verif/crash/fused/time_more.py``)

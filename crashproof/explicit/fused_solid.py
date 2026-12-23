@@ -47,10 +47,21 @@ Supported (:func:`why_not` gives the reason when a block is not):
   (exactly), all options (``volumetric`` ``'point'`` / ``'mean'``, both stress updates and
   bulk-viscosity forms, ``erosion`` ``'any'`` / ``'all'``), the time step on the current
   geometry; the same materials as Hex8R (point-solid kernel ``csrc/fex_solid_pt.h``).
-* Hyperelastic materials (Hex8R and the point solids): Neo-Hooke and Mooney-Rivlin
-  (:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` with the `C_{10}`,
-  `C_{01}` terms and one `D_1`, no Prony series), with the deformation gradient of the torch
-  block and the time step on the effective tangent (``wave_modulus_points``).
+* Hyperelastic materials (Hex8R and the point solids, not TShell8), with the deformation
+  gradient of the torch block and the time step on the effective tangent
+  (``wave_modulus_points``):
+  :class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` with any terms `C_{ij}`
+  and `D_i` (Neo-Hooke, Mooney-Rivlin, full and reduced polynomial, Yeoh; at most
+  ``MAXHT = 10`` terms and ``MAXHD = 6`` `D_i`),
+  :class:`~crashproof.explicit.hyperelastic.OgdenHyperelastic` (both ``volumetric`` forms, at
+  most ``MAXHT`` pairs; principal stretches by Jacobi rotations in the kernel, ``eigh`` in
+  torch), :class:`~crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic`; each alone, in
+  a :class:`~crashproof.explicit.hyperelastic.Viscoelastic` (finite-strain Prony series, both
+  ``moduli`` and ``dissipation_form`` options, at most ``MAXPRONY = 10`` terms) or in a
+  :class:`~crashproof.explicit.hyperelastic.Mullins`. Also the linear Prony series
+  (:class:`~crashproof.explicit.hyperelastic.Viscoelastic` on
+  :class:`~crashproof.explicit.hex8r.ElasticSolid`, its tensor state rotated with the
+  Jaumann update) on all the solid blocks above including TShell8.
 * Materials of all the solid blocks above: also
   :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` with ``thermal``
   (:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`: adiabatic heating, thermal
@@ -86,10 +97,10 @@ Supported (:func:`why_not` gives the reason when a block is not):
 Not supported (the blocks stay in torch, :func:`fuse_model` reports them):
 :class:`~crashproof.explicit.failure.FLDFailure` (a shell criterion; its torch ``evaluate``
 raises on solids), more than one DuctileDamage or more than ``MAXCRIT`` criteria in a
-FailureMaterial, more than ``MAXSVS = 48`` state variables, a FailureMaterial around a material
-other than the J2 solids, other solid materials (foams, honeycomb, orthotropic
-and ccf3d solids, the other hyperelastic forms (polynomial of higher order, Yeoh, Ogden,
-Arruda-Boyce), viscoelastic and Mullins materials), materials or hardening laws with attributes
+FailureMaterial, a FailureMaterial around a material other than the J2 solids (e.g. a
+hyperelastic or viscoelastic one), other solid materials (foams, honeycomb, orthotropic
+and ccf3d solids), hyperelastic materials with more terms than the limits above,
+any hyperelastic material on TShell8, materials or hardening laws with attributes
 the compiled path does not know (e.g. options added later),
 :class:`~crashproof.explicit.foam.Hex8RAxes`, other traction-separation laws.
 
@@ -101,8 +112,14 @@ and the solve of the Jaumann rotation increment (LU in torch, the adjugate here)
 differences of order `10^{-16}` per increment; for Tet10M also the 4 x 4 inverse and solve
 of its projection (LU in torch, Gauss-Jordan here), for the shear criterion of the ductile
 damage and the Cockcroft-Latham criterion the principal stresses (``eigvalsh`` in torch,
-Jacobi rotations here), and ``exp``, ``log``, ``pow`` of the vectorised torch functions against
-those of the C library (one ulp). The nodal
+Jacobi rotations here), for Ogden the
+eigenvalues and eigenvectors of `\boldsymbol b` (``eigh`` in torch, Jacobi rotations here)
+and for the finite-strain Prony series the inverse of `\bar{\boldsymbol F}` (LU in torch,
+the adjugate here); powers follow the special cases of ``torch.pow`` (exponents 0, 1, 2, 3,
+1/2, -1/2, -1, -2), ``pow`` otherwise (torch's vectorised CPU ``pow`` may differ in the last
+bit). Close to `\boldsymbol F = \boldsymbol 1` the Ogden stress is formed from the
+differences of nearly equal stretches, so there the round-off of the eigenvalues (both
+solvers) is amplified by the inverse of the strain (relative `10^{-16}/\varepsilon`). The nodal
 pressure of Tet4 is summed at each node from zero in the order of ``index_add_``. The torch
 block reassigns its state attributes
 at every increment; the compiled block updates the same tensors in place (``sig``,
@@ -143,7 +160,8 @@ from .solid_materials import J2JohnsonCookSolid
 from .tabulated import TabulatedHardening, TabulatedJ2Solid
 from .failure import (FailureMaterial, JohnsonCookFailure, TabulatedFailure, BiquadFailure,
                       CockcroftLathamFailure, FLDFailure)
-from .hyperelastic import PolynomialHyperelastic
+from .hyperelastic import (PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyceHyperelastic, Viscoelastic,
+                           Mullins)
 from .ductile import (DuctileDamage, DuctileInitiation, ShearInitiation, JohnsonCookInitiation,
                       DamageEvolution)
 
@@ -153,11 +171,14 @@ __all__ = ['FusedHex8R', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTe
 CSRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'csrc')
 MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
 MAXNT = 9          # points through the thickness of TShell8
-MAXSVS = 48        # state variables per point (csrc/fex_solid.h)
+MAXSVS = 120       # state variables per point (csrc/fex_solid.h)
 MAXMECH = 3        # mechanisms of a DuctileDamage criterion
 MAXCRIT = 6        # criteria of a FailureMaterial
+MAXHT = 10         # terms of a hyperelastic strain energy (C_ij; Ogden mu_i, alpha_i)
+MAXHD = 6          # volumetric terms D_i of a hyperelastic material
+MAXPRONY = 10      # Prony terms of a Viscoelastic material
 NMATX0 = 24 + 16 * MAXMECH + 3   # material extension of the settings vectors (fex_solid_bind.h)
-NHYPX = 0          # then the entries of the other hyperelastic forms, Prony and Mullins
+NHYPX = 15 + 5 * MAXHT + 4 * MAXHD + 7 * MAXPRONY   # then the hyperelastic materials, Prony, Mullins
 NFAILX = 3 + 4 * MAXCRIT   # then the entries of the failure criteria of a FailureMaterial
 NMATX = NMATX0 + NHYPX + NFAILX
 _EXT = {}
@@ -192,6 +213,13 @@ _KNOWN = {
     CockcroftLathamFailure: {'c0', 'alpha'},
     PolynomialHyperelastic: {'C', 'rho', 'form', 'compressibility_default', 'G', 'K', 'lam', 'nu', 'E',
                              'wave_modulus', 'D', 'abaqus_name'},
+    OgdenHyperelastic: {'mu', 'alpha', 'volumetric', 'rho', 'form', 'compressibility_default', 'G', 'K', 'lam',
+                        'nu', 'E', 'wave_modulus', 'D', 'abaqus_name'},
+    ArrudaBoyceHyperelastic: {'mu', 'lam_m', '_k', 'Dab', 'rho', 'form', 'compressibility_default', 'G', 'K',
+                              'lam', 'nu', 'E', 'wave_modulus', 'D', 'abaqus_name'},
+    Viscoelastic: {'base', 'g', 'k', 'tau', 'moduli', 'dissipation_form', 'uses_F', 'rho', 'G', 'K', 'nu', 'E',
+                   'wave_modulus', 'nsv', 'sv_tensors', 'abaqus_name'},
+    Mullins: {'base', 'r', 'm', 'beta', 'uses_F', 'rho', 'G', 'K', 'nu', 'E', 'wave_modulus', 'abaqus_name'},
     # m, t_melt, t_ref act only through the material's ``thermal`` (checked in _material_reason)
     JohnsonCookHardening: {'a', 'b', 'n', 'eps_max', 'sig_max', 'c', 'eps_dot0', 'icc', 'vp', 'fcut',
                            'm', 't_melt', 't_ref'},
@@ -307,19 +335,54 @@ def _criterion_reason(fm, c):
     return ''
 
 
+_HYPER = (PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyceHyperelastic)
+
+
+def _hyper_base_reason(mat):
+    r"""Reason why the hyperelastic material ``mat`` (a base of :data:`_HYPER`) has no compiled
+    version, ``''`` if it has"""
+    if _unknown(mat):
+        return 'hyperelastic material with attributes unknown to the compiled path: %s' % ', '.join(
+            sorted(_unknown(mat)))
+    nt = {PolynomialHyperelastic: lambda: len(mat.C), OgdenHyperelastic: lambda: len(mat.mu),
+          ArrudaBoyceHyperelastic: lambda: len(mat._k)}[type(mat)]()
+    if nt > MAXHT:
+        return 'hyperelastic material %s with %d terms: at most %d compile (MAXHT)' % (mat.form, nt, MAXHT)
+    if len(mat.D) > MAXHD:
+        return 'hyperelastic material %s with %d volumetric terms D_i: at most %d compile (MAXHD)' % (
+            mat.form, len(mat.D), MAXHD)
+    return ''
+
+
+def _hyper_reason(mat):
+    r"""Reason why the hyperelastic material, Viscoelastic or Mullins ``mat`` has no compiled
+    version, ``''`` if it has"""
+    t = type(mat)
+    if t in _HYPER:
+        return _hyper_base_reason(mat)
+    if _unknown(mat):
+        return '%s with attributes unknown to the compiled path: %s' % (t.__name__, ', '.join(sorted(_unknown(mat))))
+    base = mat.base
+    if t is Viscoelastic and len(mat.tau) > MAXPRONY:
+        return 'Viscoelastic with %d Prony terms: at most %d compile (MAXPRONY)' % (len(mat.tau), MAXPRONY)
+    if t is Viscoelastic and not mat.uses_F:
+        if type(base) is not ElasticSolid or _unknown(base):
+            return 'Viscoelastic on %s has no compiled version' % type(base).__name__
+        return ''
+    if type(base) not in _HYPER:
+        return '%s on %s has no compiled version' % (t.__name__, type(base).__name__)
+    return _hyper_base_reason(base)
+
+
 def _material_reason(mat, ng=1):
     r"""Reason why the solid material ``mat`` (on a block with ``ng`` points per element) has no
     compiled version, ``''`` if it has"""
     if type(mat) is FailureMaterial:
+        if type(mat.material) in _HYPER + (Viscoelastic, Mullins):
+            return 'FailureMaterial on %s has no compiled version' % type(mat.material).__name__
         return _failure_reason(mat, ng)
-    if type(mat) is PolynomialHyperelastic:
-        if _unknown(mat):
-            return 'hyperelastic material with attributes unknown to the compiled path: %s' % ', '.join(
-                sorted(_unknown(mat)))
-        if not set(mat.C) <= {(1, 0), (0, 1)} or len(mat.D) != 1 or not mat.D[0] > 0.:
-            return ('hyperelastic material %s: only Neo-Hooke and Mooney-Rivlin (C10, C01, one D) have a '
-                    'compiled version' % mat.form)
-        return ''
+    if type(mat) in _HYPER + (Viscoelastic, Mullins):
+        return _hyper_reason(mat)
     if type(mat) not in (ElasticSolid, J2JohnsonCookSolid, TabulatedJ2Solid):
         return 'material %s has no compiled version' % type(mat).__name__
     th = getattr(mat, 'thermal', None)
@@ -360,7 +423,7 @@ def why_not(block):
     if t in (Hex8R, FusedHex8R):
         return _material_reason(block.material)
     if t in (TShell8, FusedTShell8):
-        if type(block.material) is PolynomialHyperelastic:
+        if getattr(block.material, 'uses_F', False):
             return 'TShell8 takes no hyperelastic material'
         return _material_reason(block.material, block.N)
     if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, Penta6, FusedPenta6):
@@ -570,7 +633,53 @@ def _ext_params(m, extra, csrc_ok=('volume',)):
     if type(m) is PolynomialHyperelastic:
         k = 24 + 16 * MAXMECH
         x[k:k + 3] = [m.C.get((1, 0), 0.), m.C.get((0, 1), 0.), m.D[0]]
+    if type(m) in _HYPER + (Viscoelastic, Mullins):
+        x[NMATX0:NMATX0 + NHYPX] = _hyper_params(m)
     return [float(v) for v in x]
+
+
+def _hyper_params(m):
+    r"""The ``NHYPX`` settings of a hyperelastic material, Viscoelastic or Mullins ``m`` (layout
+    in ``csrc/fex_solid_bind.h``, MatExt in ``csrc/fex_solid.h``); the coefficients are formed
+    as in the torch expressions of :mod:`crashproof.explicit.hyperelastic`"""
+    h = [0.] * NHYPX
+    t = type(m)
+    base = m.base if t in (Viscoelastic, Mullins) else m
+    T0, D0, P0 = 15, 15 + 5 * MAXHT, 15 + 5 * MAXHT + 4 * MAXHD
+    if type(base) in _HYPER:
+        bt = type(base)
+        h[0] = _HYPER.index(bt)
+        if bt is PolynomialHyperelastic:
+            terms = [(i, j, c, 0., 0.) for (i, j), c in base.C.items()]
+        elif bt is OgdenHyperelastic:
+            terms = [(0, 0, 2. * mu / a, a, 2. * mu / a ** 2) for mu, a in zip(base.mu, base.alpha)]
+        else:
+            terms = [(i, 0, k, (i + 1) * k, 0.) for i, k in enumerate(base._k)]
+        h[2] = len(terms)
+        for n, y in enumerate(terms):
+            h[T0 + 5 * n:T0 + 5 * n + 5] = list(y)
+        if bt is ArrudaBoyceHyperelastic:
+            h[3], h[8] = 2, base.Dab
+        elif bt is OgdenHyperelastic and base.volumetric == 'log':
+            h[3], h[7] = 1, base.K
+        else:
+            vol = [(i, 2. * i / D, 2. * i * (2 * i - 1) / D, D) for i, D in enumerate(base.D, 1) if D > 0.]
+            h[4] = len(vol)
+            for n, y in enumerate(vol):
+                h[D0 + 4 * n:D0 + 4 * n + 4] = list(y)
+    if t is Viscoelastic:
+        h[1] = 1 if m.uses_F else 0
+        h[5] = len(m.tau)
+        h[6] = 0 if m.dissipation_form == 'balance' else 1
+        h[9], h[10] = 1. - sum(m.g), 1. - sum(m.k)
+        G, K = m.base.G, m.base.K
+        for n, (g, k, tau) in enumerate(zip(m.g, m.k, m.tau)):
+            h[P0 + 7 * n:P0 + 7 * n + 7] = [tau, g, k, g / (2. * G * tau), k / (K * tau), g / (4. * G),
+                                            k / (2. * K)]
+    if t is Mullins:
+        h[1] = 2
+        h[11:15] = [m.r, m.m, m.beta, m.r * math.sqrt(math.pi)]
+    return h
 
 
 def _material_params(m, extra):
@@ -579,10 +688,11 @@ def _material_params(m, extra):
     from :func:`_tab_buffer`"""
     nrate, rates, off = extra[:3]
     m = _base(m)
-    hyper = type(m) is PolynomialHyperelastic
-    j2 = type(m) not in (ElasticSolid, PolynomialHyperelastic)
-    lam = m.lam if not j2 else m.K - 2. * m.G / 3.
-    p = [2 if hyper else (1 if j2 else 0), m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
+    hyper = getattr(m, 'uses_F', False)
+    lvisc = type(m) is Viscoelastic and not hyper
+    j2 = type(m) not in (ElasticSolid,) + _HYPER + (Viscoelastic, Mullins)
+    lam = m.base.lam if type(m) in (Viscoelastic, Mullins) else (m.lam if not j2 else m.K - 2. * m.G / 3.)
+    p = [2 if hyper else (3 if lvisc else (1 if j2 else 0)), m.E, m.nu, m.rho, m.G, m.K, lam, m.wave_modulus]
     if j2:
         h = m.h
         tabh = type(h) is TabulatedHardening

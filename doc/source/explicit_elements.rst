@@ -322,30 +322,41 @@ with one :class:`~crashproof.explicit.ductile.DuctileDamage` criterion (the
 Abaqus ductile, shear and Johnson-Cook initiation, up to three mechanisms,
 displacement or energy evolution, linear or exponential, maximum or
 multiplicative combination, maximum degradation, viscosity, deletion, the
-``ALLDMD`` split and heating by the plastic part) or with the OpenRadioss
-criteria of :mod:`~crashproof.explicit.failure`
+``ALLDMD`` split and heating by the plastic part), the hyperelastic
+or with the OpenRadioss criteria of :mod:`~crashproof.explicit.failure`
 (:class:`~crashproof.explicit.failure.JohnsonCookFailure`,
 :class:`~crashproof.explicit.failure.TabulatedFailure`,
 :class:`~crashproof.explicit.failure.BiquadFailure`,
 :class:`~crashproof.explicit.failure.CockcroftLathamFailure`, all their solid
 options), up to six criteria in any mix with at most one ``DuctileDamage``
 (stress of failed points by the largest ``ifail_so``, product of the
-softening scales, deletion by the criteria with ``ifail_so = 1``), the Neo-Hooke and
-Mooney-Rivlin forms of
-:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` (one
-`D_1 > 0`, no Prony series or Mullins effect; not on ``TShell8``) with the
-deformation gradient of the block and the time step on the bulk tangent
-`K_t(J)` and the tracked shear modulus; the bilinear
+softening scales, deletion by the criteria with ``ifail_so = 1``); the hyperelastic
+materials (not on ``TShell8``) with the deformation gradient of the block
+and the time step on the bulk tangent `K_t(J)` and the tracked shear
+modulus:
+:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` with any
+`C_{ij}` and `D_i` (Neo-Hooke, Mooney-Rivlin, full and reduced polynomial,
+Yeoh; up to 10 terms and 6 `D_i`),
+:class:`~crashproof.explicit.hyperelastic.OgdenHyperelastic` (up to 10
+pairs, both volumetric forms; the principal stretches by Jacobi rotations
+in the kernel where torch calls ``eigh``) and
+:class:`~crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic`, each
+alone, with the finite-strain Prony series
+(:class:`~crashproof.explicit.hyperelastic.Viscoelastic`, up to 10 terms,
+both ``moduli`` and both ``dissipation_form``) or with the Mullins effect
+(:class:`~crashproof.explicit.hyperelastic.Mullins`); the linear Prony
+series on :class:`~crashproof.explicit.hex8r.ElasticSolid` (Radioss
+``/MAT/LAW34``) on all the solid blocks, its stress tensors rotated with
+the Jaumann update as in torch; the bilinear
 traction-separation law with BK or power-law mixed mode, damage, deletion
 and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
 (elements up to the material pressure; the volume-weighted pressure summed
 at each node in a fixed order; the elements with the averaged pressure), so
 it is reproducible as well. Not covered (the block stays in torch):
 ``FLDFailure`` (a shell criterion), FailureMaterials with two
-``DuctileDamage`` criteria, more than six criteria or more than 48 state
-variables per point, the other solid materials
-(foams, honeycomb, orthotropic, ccf3d, the other hyperelastic forms and the
-viscoelastic and Mullins wrappers),
+``DuctileDamage`` criteria or more than six criteria, the other solid materials
+(foams, honeycomb, orthotropic, ccf3d), hyperelastic materials beyond the
+term limits above, a FailureMaterial on a hyperelastic material,
 ``Hex8RAxes``, and materials or hardening laws with attributes the compiled
 path does not know (options added after it).
 

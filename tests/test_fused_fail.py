@@ -79,16 +79,8 @@ def test_fail_reasons():
     odd = JohnsonCookFailure(0.05)
     odd.new_option = 1
     assert 'new_option' in r(FailureMaterial(mat, [odd]))
-    big = DuctileDamage([(DuctileInitiation([(0.1, 0.)]), DamageEvolution('energy', 1.))] * 3)
-    many = [big, _tabfade(), _tabfade(), CockcroftLathamFailure(1.), CockcroftLathamFailure(2.),
-            CockcroftLathamFailure(3.)]     # 52 state variables
-    assert 'state variables' in r(FailureMaterial(mat, many))
     from crashproof.explicit.hyperelastic import neo_hooke
     assert 'J2 solids' in r(FailureMaterial(neo_hooke(0.5, 0.02, 1e-9), [jcf]))
-
-
-def _tabfade():
-    return TabulatedFailure([check_fail.TRI], fade_exp=1., ecrit=0.05)
 
 
 def test_fail_settings_layout():

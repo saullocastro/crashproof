@@ -698,8 +698,7 @@ def one_increment(build, n, every=50, device='cpu'):
             for nm, v in vars(b).items():
                 if torch.is_tensor(v):
                     setattr(pb, nm, v.clone())
-            adv = getattr(b.material, 'mtype', None) == 'hyperelastic' or \
-                type(b.material).__name__ in ('PolynomialHyperelastic', 'NeoHooke', 'MooneyRivlin')
+            adv = bool(getattr(b.material, 'uses_F', False))      # deformation-gradient materials
             n0, n1, n2 = _Nodes(s, adv), _Nodes(s, adv), _Nodes(s, adv)
             n2.v = n2.v * (1. + 1e-15)        # torch with the velocities perturbed by 1e-15
             if adv:

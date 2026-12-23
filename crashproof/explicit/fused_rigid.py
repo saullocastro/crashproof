@@ -294,18 +294,32 @@ class FusedRigidBody(RigidBody):
         return h
 
 
-def fuse_rigid(model):
+def fuse_rigid(model, ties=True, report=None):
     r"""Switch the :class:`~crashproof.explicit.rigid.RigidBody` objects of a model (exactly that
-    class) to :class:`FusedRigidBody`, in place, before the solver is created
+    class) to :class:`FusedRigidBody`, in place, before the solver is created, and (with
+    ``ties``) the tied interfaces without rupture to
+    :class:`~crashproof.explicit.fused_tied.FusedTiedType2`
+    (:func:`~crashproof.explicit.fused_tied.fuse_ties`)
+
+    Parameters
+    ----------
+    model : CrashModel
+    ties : bool, optional
+        Also switch the :class:`~crashproof.explicit.tied.TiedType2` interfaces. Default ``True``.
+    report : list, optional
+        Receives ``(index, name, reason)`` of the tied interfaces that stay in torch.
 
     Returns
     -------
     int
-        Number of bodies switched.
+        Number of bodies and interfaces switched.
     """
     n = 0
     for r in model.rigid:
         if type(r) is RigidBody:
             r.__class__ = FusedRigidBody
             n += 1
+    if ties:
+        from .fused_tied import fuse_ties
+        n += fuse_ties(model, report=report)
     return n

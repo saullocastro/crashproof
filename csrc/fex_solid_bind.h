@@ -25,12 +25,16 @@ constexpr int NHEX_T = 23;
 //   0 therm 1 tm 2 t_ref 3 t_melt 4 heat 5 fm 6 k0 7 nsv 8 i_eps 9 i_lc 10 i_sig 11 i_crit
 //   12 ccur 13 npts 14 ti 15 hsplit 16 csrc 17 nmech 18 comb 19 del 20 i_D 21 i_W 22 dmax
 //   23 visc, then per mechanism k (16 entries from 24 + 16 k): ini evo kind soft ftoff ks
-//   d1 d2 d3 d4 d5 jtm jtr jed0 val alpha; then c10 c01 d1 (hyperelastic, type 2);
-//   then NHYPX entries of the other hyperelastic forms, Prony series and Mullins effect (from
-//   NMATX0), then NFAILX entries of the failure criteria of a FailureMaterial (from NMATX0 + NHYPX):
+//   d1 d2 d3 d4 d5 jtm jtr jed0 val alpha; then c10 c01 d1 (Neo-Hooke / Mooney-Rivlin, not read);
+//   then NHYPX entries of the hyperelastic materials, Prony series and Mullins effect (from
+//   NMATX0, MatExt): 0 hb 1 hw 2 nt 3 hvol 4 nd 5 np 6 pdf 7 hK 8 hDab 9 omg 10 omk 11 mr 12 mm
+//   13 mbeta 14 mrsp, per term k < MAXHT (from 15 + 5 k) hti htj tc t1 t2, per volumetric term
+//   k < MAXHD (from 15 + 5 MAXHT + 4 k) dex dc1 dc2 dD, per Prony term k < MAXPRONY (from
+//   15 + 5 MAXHT + 4 MAXHD + 7 k) ptau pg pk pg2 pk2 pg4 pk4;
+//   then NFAILX entries of the failure criteria of a FailureMaterial (from NMATX0 + NHYPX):
 //   0 ncrit 1 fsoft 2 fmode, then per criterion c (4 entries from 3 + 4 c) ctype cic cdel cpoff
 constexpr int NMATX0 = 24 + 16 * MAXMECH + 3;
-constexpr int NHYPX = 0;
+constexpr int NHYPX = 15 + 5 * MAXHT + 4 * MAXHD + 7 * MAXPRONY;
 constexpr int NFAILX = 3 + 4 * MAXCRIT;
 constexpr int NMATX = NMATX0 + NHYPX + NFAILX;
 inline MatExt parse_ext(const double* x) {
@@ -48,6 +52,25 @@ inline MatExt parse_ext(const double* x) {
         X.jtm[k] = y[11]; X.jtr[k] = y[12]; X.jed0[k] = y[13]; X.val[k] = y[14]; X.alpha[k] = y[15];
     }
     X.c10 = x[24 + 16 * MAXMECH]; X.c01 = x[25 + 16 * MAXMECH]; X.d1 = x[26 + 16 * MAXMECH];
+    const double* h = x + NMATX0;
+    X.hb = (int)h[0]; X.hw = (int)h[1]; X.nt = (int)h[2]; X.hvol = (int)h[3]; X.nd = (int)h[4];
+    X.np = (int)h[5]; X.pdf = (int)h[6]; X.hK = h[7]; X.hDab = h[8]; X.omg = h[9]; X.omk = h[10];
+    X.mr = h[11]; X.mm = h[12]; X.mbeta = h[13]; X.mrsp = h[14];
+    for (int k = 0; k < MAXHT; k++) {
+        const double* y = h + 15 + 5 * k;
+        X.hti[k] = (int)y[0]; X.htj[k] = (int)y[1]; X.tc[k] = y[2]; X.t1[k] = y[3]; X.t2[k] = y[4];
+    }
+    for (int k = 0; k < MAXHD; k++) {
+        const double* y = h + 15 + 5 * MAXHT + 4 * k;
+        X.dex[k] = (int)y[0]; X.dc1[k] = y[1]; X.dc2[k] = y[2]; X.dD[k] = y[3];
+    }
+    for (int k = 0; k < MAXPRONY; k++) {
+        const double* y = h + 15 + 5 * MAXHT + 4 * MAXHD + 7 * k;
+        X.ptau[k] = y[0]; X.pg[k] = y[1]; X.pk[k] = y[2]; X.pg2[k] = y[3]; X.pk2[k] = y[4]; X.pg4[k] = y[5];
+        X.pk4[k] = y[6];
+    }
+    TORCH_CHECK(X.nt >= 0 && X.nt <= MAXHT && X.nd >= 0 && X.nd <= MAXHD && X.np >= 0 && X.np <= MAXPRONY,
+                "fex_solid: hyperelastic terms");
     const double* f = x + NMATX0 + NHYPX;       // failure criteria of the FailureMaterial
     X.ncrit = (int)f[0]; X.fsoft = (int)f[1]; X.fmode = (int)f[2];
     for (int c = 0; c < MAXCRIT; c++) {
@@ -85,9 +108,11 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
     for (int k = 0; k <= MAXRATE; k++) M.off[k] = (int)p[39 + MAXRATE + k];
     M.x = parse_ext(p.data() + NHEXPAR + 2);
     TORCH_CHECK(P.nsv >= 0 && P.nsv <= MAXSVS, "fex_solid: state variables");
-    TORCH_CHECK(M.type == 0 || P.nsv == (M.type == 2 ? 2 : (M.x.fm ? M.x.nsv : (M.x.therm ? 5 : 4))),
+    const int hsv = M.x.hw == 1 ? 15 + 10 * M.x.np : (M.x.hw == 2 ? 4 : 2);
+    TORCH_CHECK(M.type == 0 || P.nsv == (M.type == 2 ? hsv : (M.type == 3 ? 7 + 7 * M.x.np :
+                                         (M.x.fm ? M.x.nsv : (M.x.therm ? 5 : 4)))),
                 "fex_solid: state variables of the material");
-    TORCH_CHECK(M.type != 2 || M.x.d1 > 0., "fex_solid: hyperelastic D1");
+    TORCH_CHECK(M.type != 2 || (M.x.nt >= 1 && (M.x.hvol != 0 || M.x.nd >= 1)), "fex_solid: hyperelastic terms");
     TORCH_CHECK(M.htype == 0 || (M.nrate >= 1 && M.nrate <= MAXRATE), "fex_solid: number of curves");
     return P;
 }
