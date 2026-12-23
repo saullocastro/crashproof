@@ -575,7 +575,9 @@ Solid, cohesive and line elements
         cases, shells (``bitwise_solid.py``, ``bitwise_shell.py``), contact, rigid
         bodies, ties and the base increment in the three precisions
         (``bitwise_build.py``): 21,975 arrays, all bitwise equal. CUDA, shells
-        (6,177), contact, rigid bodies and ties (4,776 arrays): bitwise equal
+        (6,177), contact, rigid bodies and ties (4,776 arrays): bitwise equal;
+        base increment in the three precisions, every element kernel (2,700
+        arrays): bitwise equal
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)

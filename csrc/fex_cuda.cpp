@@ -8,7 +8,7 @@
 // otherwise stall whole warps of the element kernel); k_force (nodes). The results are
 // bit-identical to the single element kernel k_element (runs/kernel_profile of the paper
 // project, D147): the per-point arithmetic is the same code, only the threads that run it
-// change.
+// change (fp64 build; the fp32 and mixed builds round the two differently).
 //
 // A torch C++/CUDA extension (module fex_cuda) built by crashproof/ext_build.py from this file (host
 // C++, light torch headers) and the kernel units fex_cuda_k{n,g,o,j,c,s}.cu (no torch headers,

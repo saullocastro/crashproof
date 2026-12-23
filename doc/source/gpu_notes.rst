@@ -78,8 +78,43 @@ were built last, with the torch headers partly in the file cache):
       - 134 s
       - 7 s
 
-The results are bitwise those of the old modules (``bitwise_shell.py --device
-cuda``, ``bitwise_build.py --device cuda``). The kernel units take 2 to 8 s each; the rest is the binding. A module that is
+The base module (coupon solver) and its fp32 and mixed builds are split too:
+binding ``fex_cuda.cpp``; kernels ``fex_cuda_kn.cu`` (nodes), ``fex_cuda_kg.cu`` (all
+elements, any material), ``fex_cuda_ko.cu``, ``fex_cuda_kj.cu``, ``fex_cuda_kc.cu`` (one material
+kind each: any other, J2, ccf3d) and ``fex_cuda_ks.cu`` (ccf3d plane search); launch
+functions in ``fex_cuda_launch.h``. A ``__constant__`` variable belongs to one
+translation unit, so each kernel unit has a copy of the material table
+(``fex_cuda_mats.cuh``) and ``set_mats`` fills all of them. From scratch on two CPU
+cores of DelftBlue:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Module
+      - One unit with torch (CPU node, jobs ``2215624`` to ``2215626``)
+      - Split (GPU node, job ``2215627``)
+      - Split (that CPU node, job ``2215748``)
+    * - base, fp64
+      - 525 s
+      - 60 s
+      - 35 s
+    * - base, fp32
+      - 525 s
+      - 50 s
+      - 17 s
+    * - base, mixed
+      - 525 s
+      - 43 s
+      - 13 s
+
+The old modules were built at the same time, the split ones one after the other
+with the torch headers partly in the file cache (on the GPU node the fp64 module
+came first). All seven CUDA modules together,
+``python -m crashproof.ext_build --cuda``, take 93 s on that CPU node; the three
+base modules are loaded in 1.4 s when they are current.
+
+The results of all these modules are bitwise those of the old ones (``bitwise_shell.py
+--device cuda``, ``bitwise_build.py --device cuda``). The kernel units take 2 to 8 s each; the rest is the binding. A module that is
 current is loaded in less than half a second (:doc:`implementation`).
 
 

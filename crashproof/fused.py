@@ -239,8 +239,10 @@ class FusedSolver(Solver):
     (elements grouped by ``elist``/``kseg``: J2 with the Jaumann frame,
     ccf3d with the Green-Naghdi frame, any other), and the ccf3d plane
     search of the points that need it in a pass of its own
-    (``csrc/fex_cuda_ks.cu``); the results are bit-identical to one kernel over
-    all elements.
+    (``csrc/fex_cuda_ks.cu``); in fp64 the results are bit-identical to one
+    kernel over all elements, with ``'fp32'`` and ``'mixed'`` they agree to the
+    precision of these builds (about 1e-4 after 300 increments of the block of
+    ``tests/test_fused.py``).
 
     **Deletion.** As in the torch solver, a point is deleted only if its
     material has a deletion state variable (``delete_sdv``, from ``*Depvar,
