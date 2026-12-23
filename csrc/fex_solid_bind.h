@@ -31,10 +31,11 @@ constexpr int NHEX_T = 23;
 //   13 mbeta 14 mrsp, per term k < MAXHT (from 15 + 5 k) hti htj tc t1 t2, per volumetric term
 //   k < MAXHD (from 15 + 5 MAXHT + 4 k) dex dc1 dc2 dD, per Prony term k < MAXPRONY (from
 //   15 + 5 MAXHT + 4 MAXHD + 7 k) ptau pg pk pg2 pk2 pg4 pk4;
-//   then NFAILX entries of the failure criteria of a FailureMaterial (from NMATX0 + NHYPX)
+//   then NFAILX entries of the failure criteria of a FailureMaterial (from NMATX0 + NHYPX):
+//   0 ncrit 1 fsoft 2 fmode, then per criterion c (4 entries from 3 + 4 c) ctype cic cdel cpoff
 constexpr int NMATX0 = 24 + 16 * MAXMECH + 3;
 constexpr int NHYPX = 15 + 5 * MAXHT + 4 * MAXHD + 7 * MAXPRONY;
-constexpr int NFAILX = 0;
+constexpr int NFAILX = 3 + 4 * MAXCRIT;
 constexpr int NMATX = NMATX0 + NHYPX + NFAILX;
 inline MatExt parse_ext(const double* x) {
     MatExt X;
@@ -70,8 +71,18 @@ inline MatExt parse_ext(const double* x) {
     }
     TORCH_CHECK(X.nt >= 0 && X.nt <= MAXHT && X.nd >= 0 && X.nd <= MAXHD && X.np >= 0 && X.np <= MAXPRONY,
                 "fex_solid: hyperelastic terms");
+    const double* f = x + NMATX0 + NHYPX;       // failure criteria of the FailureMaterial
+    X.ncrit = (int)f[0]; X.fsoft = (int)f[1]; X.fmode = (int)f[2];
+    for (int c = 0; c < MAXCRIT; c++) {
+        X.ctype[c] = (int)f[3 + 4 * c]; X.cic[c] = (int)f[4 + 4 * c];
+        X.cdel[c] = (int)f[5 + 4 * c]; X.cpoff[c] = (int)f[6 + 4 * c];
+    }
     TORCH_CHECK(X.nmech >= 0 && X.nmech <= MAXMECH, "fex_solid: damage mechanisms");
-    TORCH_CHECK(!X.fm || (X.nsv <= MAXSVS && X.nmech >= 1), "fex_solid: FailureMaterial state variables");
+    TORCH_CHECK(!X.fm || (X.nsv <= MAXSVS && X.ncrit >= 1 && X.ncrit <= MAXCRIT && X.fmode >= 1 && X.fmode <= 3),
+                "fex_solid: FailureMaterial state variables and criteria");
+    for (int c = 0; X.fm && c < X.ncrit; c++)
+        TORCH_CHECK(X.ctype[c] >= 0 && X.ctype[c] <= 4 && X.cic[c] > 0 && X.cic[c] < X.nsv &&
+                    (X.ctype[c] != 0 || (X.nmech >= 1 && X.cic[c] == X.i_crit)), "fex_solid: failure criterion");
     return X;
 }
 constexpr int NCOHPAR = 13;

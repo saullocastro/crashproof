@@ -323,6 +323,14 @@ Abaqus ductile, shear and Johnson-Cook initiation, up to three mechanisms,
 displacement or energy evolution, linear or exponential, maximum or
 multiplicative combination, maximum degradation, viscosity, deletion, the
 ``ALLDMD`` split and heating by the plastic part), the hyperelastic
+or with the OpenRadioss criteria of :mod:`~crashproof.explicit.failure`
+(:class:`~crashproof.explicit.failure.JohnsonCookFailure`,
+:class:`~crashproof.explicit.failure.TabulatedFailure`,
+:class:`~crashproof.explicit.failure.BiquadFailure`,
+:class:`~crashproof.explicit.failure.CockcroftLathamFailure`, all their solid
+options), up to six criteria in any mix with at most one ``DuctileDamage``
+(stress of failed points by the largest ``ifail_so``, product of the
+softening scales, deletion by the criteria with ``ifail_so = 1``); the hyperelastic
 materials (not on ``TShell8``) with the deformation gradient of the block
 and the time step on the bulk tangent `K_t(J)` and the tracked shear
 modulus:
@@ -344,10 +352,9 @@ traction-separation law with BK or power-law mixed mode, damage, deletion
 and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
 (elements up to the material pressure; the volume-weighted pressure summed
 at each node in a fixed order; the elements with the averaged pressure), so
-it is reproducible as well. Not covered (the block stays in torch): the
-OpenRadioss failure criteria of :mod:`~crashproof.explicit.failure`
-(``/FAIL/JOHNSON``, ``TAB1``, ``BIQUAD``, ``COCKCROFT``, ``FLD``) and
-FailureMaterials with more than one criterion, the other solid materials
+it is reproducible as well. Not covered (the block stays in torch):
+``FLDFailure`` (a shell criterion), FailureMaterials with two
+``DuctileDamage`` criteria or more than six criteria, the other solid materials
 (foams, honeycomb, orthotropic, ccf3d), hyperelastic materials beyond the
 term limits above, a FailureMaterial on a hyperelastic material,
 ``Hex8RAxes``, and materials or hardening laws with attributes the compiled
