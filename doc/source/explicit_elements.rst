@@ -143,7 +143,12 @@ vectors of the same paper, and three hourglass controls: viscous
 Belytschko and Bindeman (1993) as described for the HEPH element
 (``Isolid 24``). The stress update is corotational (Green-Naghdi rotation of
 the centre deformation gradient) or Jaumann (Hughes-Winget increment), the
-bulk viscosity has the OpenRadioss or the Abaqus form. It is the solid of
+bulk viscosity has the OpenRadioss or the Abaqus form (its work integrated
+with the end-of-increment pressure, ``bv_energy='end'``, the default and the
+compiled block, or with the mean of the start and end pressures,
+``'trapezoid'``, consistent with the work of the nodal forces when the
+pressure jumps within a few increments, as in a hard impact; see
+:class:`~crashproof.explicit.hex8r.Hex8R`). It is the solid of
 foam and honeycomb cores, impactors and fillers; with the Jaumann update and
 the Abaqus bulk viscosity it is the Abaqus C3D8R. The node numbering is
 that of C3D8R and ``/BRICK``. For bending-dominated solids prefer the
