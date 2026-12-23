@@ -838,7 +838,7 @@ def initial_accelerations(solver):
     for b in m.blocks:
         b.forces(s, 1e-300)
     for b, e in zip(m.blocks, e0):
-        b.eint = e
+        b.eint.copy_(e)             # in place: a compiled block works on this memory
     for c in m.contacts:
         _contact_cycle0(s, c)
     fnet = s.fext + s.fcont - s.fint

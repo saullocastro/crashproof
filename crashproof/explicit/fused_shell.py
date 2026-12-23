@@ -335,6 +335,11 @@ class _FusedShellMixin:
         self._blk = _ext(dev).ShellBlock(self._T, self._params())
         self._u_ref, self._u_ver = None, -1
 
+    def restored(self, solver):
+        r"""After :func:`~crashproof.explicit.restart.load_restart`: the element time steps of the last
+        :meth:`forces` call are evaluated again on the restored geometry"""
+        self._u_ref, self._u_ver = None, -1
+
     def _params(self):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_shell_bind.h``)"""
         fm = self.material if type(self.material) is FailureMaterial else None

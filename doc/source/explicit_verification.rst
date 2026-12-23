@@ -1073,6 +1073,14 @@ Whole decks, output and control
     * - restart
       - run interrupted and continued
       - bit for bit
+    * - restart and hand-over with compiled blocks
+      - 26 cases (Shell4, ShellQEPH, layered sections, Hex8R, TShell8, Tet4, Tet10M, Penta6,
+        Cohesive8, TYPE25, rigid bodies, ties; default and device-time mode): compiled run
+        continued from a file against the uninterrupted compiled run; a torch file continued
+        compiled; ``ALLIE`` after a hand-over, compiled against torch
+        (``tests/test_restart_compiled.py``)
+      - every entry of the state bit for bit on the CPU; torch file 1e-9; ``ALLIE`` 1e-9 (before:
+        the compiled solids went on from the unrestored state, ``ALLIE`` 4 % low)
     * - energy balance
       - spring-mass system; impulse of a step in a prescribed velocity
       - energy balance second order in the increment; the work of the

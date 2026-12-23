@@ -912,7 +912,7 @@ class TimeStepErosion(object):
             dte = b.stable_dt_current(solver)
             kill = b.active & (self.fscale * dte < self.tmin)
             if bool(kill.any()):
-                b.active = b.active & ~kill
+                b.active.copy_(b.active & ~kill)        # in place: a compiled block works on this memory
                 if hasattr(b, 'off'):
-                    b.off = torch.where(kill, torch.zeros_like(b.off), b.off)
+                    b.off.copy_(torch.where(kill, torch.zeros_like(b.off), b.off))
                 self.deleted[id(b)] = self.deleted.get(id(b), 0) + int(kill.sum())

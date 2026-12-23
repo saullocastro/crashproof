@@ -107,6 +107,14 @@ class RigidGroup:
         self._empty = torch.zeros(0, **f64)
         self.built = True
 
+    def restored(self, solver):
+        r"""After :func:`~crashproof.explicit.restart.load_restart` of a run with stacked bodies into a
+        solver before its first increment: the state is in the group, drop the bodies' own copies"""
+        if self.built:
+            for r in self.bodies:
+                for name in _STATE + ('ke',):
+                    r.__dict__.pop(name, None)
+
     def _body(self):
         return [self.nptr, self.nodes, self.flags, self.rho, self.M, self.Jp, self.R, self.Rold, self.pi, self.V,
                 self.w, self.F, self.Mc, self.A, self.wdot, self.rf, self.rm, self.ke, self.err]

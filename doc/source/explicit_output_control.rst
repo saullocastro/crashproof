@@ -75,6 +75,14 @@ uninterrupted one bit for bit on the same device and build.
 :class:`~crashproof.explicit.restart.RestartWriter` writes restart files at
 intervals during a run.
 
+The kernels of the compiled blocks and contacts keep the addresses of their
+state, so :func:`~crashproof.explicit.restart.load_restart` copies the restored
+values into the same memory, and rebuilds the candidate lists of the compiled
+contact from the saved ones. Compiled runs continue bit for bit as well
+(``tests/test_restart_compiled.py``). A file of a torch run can be continued
+with compiled blocks and contacts, to round-off; a file with a compiled
+contact, rigid body or tie needs these compiled in the new model.
+
 
 VTK output
 ----------

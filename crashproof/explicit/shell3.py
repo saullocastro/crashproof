@@ -253,7 +253,7 @@ class Shell3:
         self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
         self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
         self.wM = torch.as_tensor(wM, dtype=dt, device=dev)
-        self.thk = torch.as_tensor(self.t0, dtype=dt, device=dev)
+        self.thk = torch.as_tensor(self.t0, dtype=dt, device=dev).clone()
         self.sig = torch.zeros(ne, N, 3, dtype=dt, device=dev)
         nsv = int(getattr(self.material, 'nsv', 0))
         if hasattr(self.material, 'sv0'):

@@ -19,6 +19,17 @@ writers such as :class:`~crashproof.explicit.agent_output.AgentOutput`, whose ru
 part of the state; they keep the positions of the other monitors when they come last in
 ``model.monitors``). Tensors are written in one ``torch.save`` call, so tensors that share
 storage (``block.X0`` and ``solver.X0``) share it again after loading.
+
+**Compiled objects.** The kernels of the compiled blocks and contacts
+(:mod:`~crashproof.explicit.fused_shell`, :mod:`~crashproof.explicit.fused_solid`,
+:mod:`~crashproof.explicit.fused_contact`) work on the memory they were given when the solver was
+built. A restored value of such a tensor is therefore copied into that memory and the attribute
+keeps its tensor (:class:`_Bound`); the candidate and gather lists of a compiled contact are
+rebuilt from the saved candidates (:meth:`FusedType25.restored
+<crashproof.explicit.fused_contact.FusedType25.restored>`). The kernel-side attributes
+:data:`KERNEL_KEEP` are not written. A file of a torch run can be continued with compiled blocks
+and contacts (to round-off); a file with compiled contacts or rigid bodies needs them compiled in
+the new model too.
 """
 import numbers
 
@@ -29,6 +40,11 @@ FORMAT = 1
 _LEAF_TYPES = (torch.Tensor, np.ndarray, numbers.Number, str, bytes, type(None), np.generic)
 #: model attributes that are input rather than state (kept from the new model on loading)
 MODEL_KEEP = ('T', 'radioss')
+#: attributes tied to the kernels or graphs of one solver, neither written nor read: lists of the
+#: bound tensors, candidate and gather buffers (rebuilt) and their counter, cached references to
+#: blocks and ties, CUDA graphs
+KERNEL_KEEP = frozenset(('_T', '_ftensors', '_kidx', '_bufs', '_gbufs', '_gather', '_alive_idx', '_graph',
+                         'buf_gen', '_contact_mass_tied', 'solver_id'))
 
 
 def _is_leaf(x, depth=0):
@@ -74,7 +90,7 @@ def _walk(x, path, out, seen, skip_names=()):
     if d is None:
         return
     for k, v in d.items():
-        if k in skip_names:
+        if k in skip_names or k in KERNEL_KEEP:
             continue
         _walk(v, path + (('a', k),), out, seen)
 
@@ -125,7 +141,7 @@ def save_restart(solver, path, extra=None, meta=None):
     """
     st = state_of(solver, extra)
     keys = list(st)
-    torch.save({'format': FORMAT, 'keys': keys, 'values': [st[k] for k in keys],
+    torch.save({'format': FORMAT, 'keys': keys, 'values': [st[k] for k in keys], 'types': _types(solver.model),
                 't': solver.t, 'inc': solver.inc, 'meta': meta or {}}, path)
     return {'t': solver.t, 'inc': solver.inc, 'n': len(keys)}
 
@@ -150,6 +166,54 @@ def _set(obj, path, value):
         return type(obj)(lst) if type(obj) is tuple else type(obj)(*lst)
     obj[k] = child
     return obj
+
+
+def _types(model):
+    r"""Class names of the blocks, contacts and rigid bodies of a model"""
+    return {k: [type(x).__name__ for x in getattr(model, k)] for k in ('blocks', 'contacts', 'rigid')}
+
+
+def _check_types(saved, model):
+    r"""Raise when the file has compiled contacts or rigid bodies where ``model`` has torch ones (their
+    state is kept under other names)"""
+    for kind in ('contacts', 'rigid'):
+        for i, (a, b) in enumerate(zip(saved.get(kind, []), _types(model)[kind])):
+            if a.startswith('Fused') and not b.startswith('Fused'):
+                raise ValueError('restart: model.%s[%d] is compiled in the file (%s) and not in the model (%s): call '
+                                 'fuse_model / fuse_contacts / fuse_rigid on the new model' % (kind, i, a, b))
+
+
+class _Bound:
+    r"""The tensors that the kernels of a model hold, recorded before a restart file is read
+
+    The compiled blocks list them in ``_T``, the passes of a compiled contact in ``_ftensors``.
+    An attribute belongs to them when it shares their memory (the attribute may be a part of the
+    bound tensor, as the row ``evd`` of the ``(2, ne)`` buffer of ``bv_energy = 'trapezoid'``).
+    """
+
+    def __init__(self, model):
+        self.items = []
+        objs = list(model.blocks)
+        for c in model.contacts:
+            objs += list(getattr(c, 'passes', None) or [])
+        for o in objs:
+            bound = o.__dict__.get('_T') or o.__dict__.get('_ftensors') or []
+            mem = {t.untyped_storage().data_ptr() for t in bound if t.numel()}
+            for k, t in o.__dict__.items():
+                if isinstance(t, torch.Tensor) and t.numel() and t.untyped_storage().data_ptr() in mem:
+                    self.items.append((o, k, t))
+
+    def restore(self):
+        r"""Copy the values read from the file into the bound tensors and set these again"""
+        for o, k, t in self.items:
+            new = o.__dict__[k]
+            if new is t:
+                continue
+            if new.shape != t.shape:
+                raise ValueError('restart: %s.%s has the shape %s in the file and %s in the model'
+                                 % (type(o).__name__, k, tuple(new.shape), tuple(t.shape)))
+            t.copy_(new)
+            o.__dict__[k] = t
 
 
 def load_restart(solver, path, extra=None, strict=True):
@@ -178,14 +242,20 @@ def load_restart(solver, path, extra=None, strict=True):
     Tensors are moved to ``solver.dev``. Model attributes in :data:`MODEL_KEEP` (the end time
     ``T``, the deck information) are those of the new model: to continue to a later time, set
     ``model.T`` before or after loading. Entries of the new objects that are not in the file
-    keep their values (e.g. an object added after the save).
+    keep their values (e.g. an object added after the save). Compiled blocks and contacts continue
+    from the restored state (see the module docstring).
     """
     d = torch.load(path, map_location=solver.dev, weights_only=False)
     if d.get('format') != FORMAT:
         raise ValueError('restart format %r' % d.get('format'))
+    if strict:
+        _check_types(d.get('types') or {}, solver.model)
+    bound = _Bound(solver.model)
     roots = {'solver': solver, 'model': solver.model, 'extra': extra or {}}
     missing = []
     for key, val in zip(d['keys'], d['values']):
+        if any(kind == 'a' and k in KERNEL_KEEP for kind, k in key[1:]):
+            continue                            # (files written before these were left out)
         root = roots[key[0][1]]
         try:
             if key[0][1] == 'extra' and len(key) == 2:
@@ -195,9 +265,16 @@ def load_restart(solver, path, extra=None, strict=True):
             if strict:
                 raise ValueError('restart entry %s: %s' % (_fmt(key), e)) from e
             missing.append(_fmt(key))
-    g = solver.__dict__.get('_graph')
-    if g is not None:
-        g.reset()                               # CUDA graphs of the old tensors
+    bound.restore()
+    m = solver.model
+    group = solver.__dict__.get('_rigid_group')
+    for x in list(m.blocks) + list(m.contacts) + ([group] if group is not None else []):
+        if hasattr(x, 'restored'):
+            x.restored(solver)
+    # device-time mode: its work arrays and CUDA graphs are made again at the next increment
+    solver.__dict__.pop('_graph', None)
+    if '_dev_ready' in solver.__dict__:
+        solver._dev_ready = False
     return {'t': d['t'], 'inc': d['inc'], 'meta': d['meta'], 'missing': missing}
 
 

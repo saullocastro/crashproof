@@ -228,6 +228,36 @@ class FusedType25(Type25):
             self.__dict__['_dv_' + name] = torch.tensor(float(v), **f64)
         self.stifn = torch.zeros(self.nn, **f64)
 
+    def restored(self, solver):
+        r"""After :func:`~crashproof.explicit.restart.load_restart`: the kernels get the restored
+        candidate lists and the gather lists made from them. A file of a torch run has no lists of the
+        compiled broad phase; the candidates are then searched at the next increment."""
+        if getattr(self, '_kz', None) is None:
+            return
+        f64 = dict(dtype=torch.float64, device=self.dev)
+        for name in self._DEV:                      # floats in a file of the torch contact
+            v = self.__dict__['_dv_' + name]
+            if not isinstance(v, torch.Tensor):
+                self.__dict__['_dv_' + name] = torch.tensor(float(v), **f64)
+        ok = all(self._own_cand(p) for p in self.passes)
+        if not ok or self.inc_build < 0:
+            self.inc_build = -10 ** 9
+            return
+        for p in self.passes:
+            cptr, cj, _ = [t.clone() for t in p._cand32]
+            a, b = self._buf(p, 'cptr', len(cptr)), self._buf(p, 'cj', len(cj))
+            a.copy_(cptr)
+            b.copy_(cj)
+            self._set_cand(p, a[1:] - a[:-1], b, a)
+        self._build_gather()
+
+    @staticmethod
+    def _own_cand(p):
+        r"""``True`` if ``p._cand32`` holds the current candidates ``p.cand`` of the pass"""
+        c = p.__dict__.get('_cand32')
+        return c is not None and p.cand is not None and torch.equal(c[2].long(), p.cand[0]) \
+            and torch.equal(c[1].long(), p.cand[1])
+
     # --- deletion switches without host synchronisation ---
     def _alive(self, s, cache):
         if id(s) in cache:
