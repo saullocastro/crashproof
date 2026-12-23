@@ -315,7 +315,9 @@ class RigidBody:
     whole body, and ``pi^{1/2} = pi^0 + dt/2 M_c^0`` (exact free fall).
 
     Limits: one body per node (rigid bodies sharing nodes, including a master of one body being
-    a node of another, raise ``ValueError``); slaves must not have prescribed dofs; no sensors,
+    a node of another, raise ``ValueError``); no node shared with a kinematic tie
+    (:class:`~crashproof.explicit.tied.TiedType2`, ``ValueError``); slaves must not have
+    prescribed dofs; no sensors,
     no rigid-wall flag, no failure (``Ifail``); a master moved by ``icog = 1, 2`` should not be
     connected to elements (they were set up on the initial position).
 
@@ -376,6 +378,8 @@ class RigidBody:
         owner[nd] = self.id
         self.nodes = nd
         self.s = torch.as_tensor(self.slaves, device=dev)
+        from .tied import check_rigid_ties
+        check_rigid_ties(solver)
         if len(self.slaves) and bool(solver.presc[self.s].any()):
             raise ValueError(f'{self.name}: slave nodes with prescribed degrees of freedom')
         x = solver.X0 + solver.u

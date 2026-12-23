@@ -97,6 +97,51 @@ def shape4(s, t):
                             (1 - s) * (1 + t)], -1)
 
 
+def check_rigid_ties(solver):
+    r"""Refuse a :class:`TiedType2` that shares nodes with a rigid body (see its Notes)
+
+    Called at the end of the set-up of each tie and each
+    :class:`~crashproof.explicit.rigid.RigidBody`, so that the order of the two does not matter.
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        Reads ``_tie_links``, the (secondary, main) node pairs of the ties set up so far (main nodes
+        with a non-zero weight), and ``rigid_owner``.
+
+    Raises
+    ------
+    ValueError
+        With the names of the tie and the body and the node numbers of the deck.
+    """
+    ties, owner = getattr(solver, '_tie_links', None), getattr(solver, 'rigid_owner', None)
+    if not ties or owner is None:
+        return
+    own = owner.cpu().numpy()
+    for name, links in ties:
+        for col in (1, 0):
+            hit = own[links[:, col]] >= 0
+            if not hit.any():
+                continue
+            from .handover import model_node_ids
+            ids = np.asarray(model_node_ids(solver.model))
+            lab = lambda k: int(ids[k]) if k < len(ids) else int(k)
+            s_, m_ = [sorted({lab(k) for k in links[hit, c]}) for c in (0, 1)]
+            more = lambda x: '%s%s' % (x[:10], ' ... (%d nodes)' % len(x) if len(x) > 10 else '')
+            k = int(own[links[hit, col]][0])
+            body = [r.name for r in solver.model.rigid if getattr(r, 'id', None) == k and hasattr(r, 'slaves')]
+            body = body[0] if body else 'number %d' % k
+            if col == 1:
+                raise ValueError(
+                    'tie on a rigid body: secondary nodes %s of the tie %s are tied to segments with the nodes %s of '
+                    'the rigid body %s; the forces of the tie would be lost. Add the secondary nodes to the slave '
+                    'nodes of the rigid body instead' % (more(s_), name, more(m_), body))
+            raise ValueError(
+                'tie on a rigid body: secondary nodes %s of the tie %s are nodes of the rigid body %s; their forces '
+                'would act twice. Exchange the main and secondary side of the tie and add its secondary nodes to the '
+                'rigid body, or leave these nodes out of one of the two' % (more(s_), name, body))
+
+
 def _tri_bary_dist(P, A, B, C):
     r"""Barycentric coordinates of the projection of ``P`` on the plane of triangles ``ABC``
     (weights of ``B`` and ``C``, unclipped) and the distance from ``P`` to the closed triangle
@@ -310,7 +355,14 @@ class TiedType2:
     prescribed degrees of freedom or belong to two interfaces (``ValueError``). Chained ties are
     refused too (``ValueError`` with the node numbers): a node may not be tied to a segment whose
     nodes are secondary nodes of another tie, because each tie transfers its forces once per
-    increment and the second transfer would be lost.
+    increment and the second transfer would be lost. For the same reason a tie may not share
+    nodes with a :class:`~crashproof.explicit.rigid.RigidBody` (``ValueError``, in either order of
+    the two): the body sums the nodal forces of the elements and contacts of its nodes, without
+    the forces a tie moves to them, so a node tied to a segment on a rigid body would pull on
+    nothing; and a secondary node that is itself a node of the body would give its force to both.
+    Add such secondary nodes to the slaves of the body, which is the same connection, or use the
+    penalty tie :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, whose forces are nodal
+    forces like those of an element.
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
@@ -373,6 +425,7 @@ class TiedType2:
             raise ValueError('%s: secondary nodes already tied by another interface' % self.name)
         solver._tied_secondary[self.sec] = True
         self._check_chain(solver, sec, seg, (np.abs(H) > 1e-9) | (np.abs(H2) > 1e-9))
+        check_rigid_ties(solver)
         # rotational coupling: standard formulation, at main nodes with rotations
         self.rotc = self.spotflag != 4 and bool(solver.rot[self.seg].any())
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None

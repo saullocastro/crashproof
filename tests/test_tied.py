@@ -347,3 +347,58 @@ def test_chained_ties_refused_abaqus(tmp_path):
         m = model_from_abaqus(p)
     with pytest.raises(ValueError, match=r'nodes \[21, 22, 23, 24\] of the tie tie T2 .*\[11, 12, 13, 14\].*tie T1'):
         CrashSolver(m)
+
+
+# ---- ties on rigid bodies ----
+def _tied_to_a_body(order='tie first', reverse=False, tie=None):
+    r"""A free rigid plate (nodes 0-3, master 4, 0.4 kg) and a node (5) of 0.1 kg on it"""
+    from crashproof.explicit.rigid import RigidBody
+    X = np.array([[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [1, 1, 0], [1, 1, 0.]])
+    if reverse:         # the secondary node is a slave of the body, the segment is free
+        X = np.vstack([X, X[:4] + [0, 0, 0.]])
+        tie, sl = TiedType2([5], [[6, 7, 8, 9]], name='T'), [0, 1, 2, 3, 5]
+    else:
+        tie, sl = tie or TiedType2([5], [[0, 1, 2, 3]], name='T'), [0, 1, 2, 3]
+    body = RigidBody(4, sl, name='PLATE')
+    pen = not isinstance(tie, TiedType2)
+    r = [body] if pen else [tie, body] if order == 'tie first' else [body, tie]
+    return CrashModel(X0=X, blocks=[PointMasses(np.r_[np.full(4, 0.1), 0., np.full(len(X) - 5, 0.1)], np.zeros(len(X)))]
+                      + ([tie] if pen else []), rigid=r, T=0.02, loads=[Load(np.array([5]), 2, 5.)])
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('order', ['tie first', 'body first'])
+def test_tie_on_a_rigid_body_refused(order, fused, monkeypatch):
+    r"""Main nodes that are slaves of a rigid body: refused in both orders (without the check the force
+    of the tied node is lost: the plate does not move)"""
+    from crashproof.explicit import tied
+
+    def model(**kw):
+        m = _tied_to_a_body(order, **kw)
+        if fused:
+            from crashproof.explicit.fused_rigid import fuse_rigid
+            from crashproof.explicit.fused_tied import fuse_ties
+            assert fuse_ties(m) == 1 and fuse_rigid(m) == 1
+        return m
+    with pytest.raises(ValueError, match=r'secondary nodes \[5\] of the tie T are tied to segments with the nodes '
+                                         r'\[0, 1, 2, 3\] of the rigid body PLATE; the forces of the tie would be lost'):
+        CrashSolver(model())
+    with pytest.raises(ValueError, match=r'secondary nodes \[5\] of the tie T are nodes of the rigid body PLATE'):
+        CrashSolver(model(reverse=True))
+    monkeypatch.setattr(tied, 'check_rigid_ties', lambda s: None)
+    s = CrashSolver(model())
+    s.run()
+    assert float(s.u[:4].abs().max()) == 0.
+
+
+def test_penalty_tie_on_a_rigid_body():
+    r"""The penalty tie adds its forces to the nodal forces, which the body collects: the plate and the
+    node move with F / (M + m)"""
+    from crashproof.explicit.tied_rupture import TiedType2Rupture
+    lim = ([0., 1e3], [1e9, 1e9])
+    m = _tied_to_a_body(tie=TiedType2Rupture([5], np.array([[0, 1, 2, 3]]), lim, lim, 1e6, area=1., dsearch=1.))
+    s = CrashSolver(m)
+    s.run()
+    assert float(s.t) == pytest.approx(0.02)
+    ref = 0.5 * 5. / 0.5 * s.t ** 2
+    assert np.allclose(s.u[:4, 2].numpy(), ref, rtol=5e-3) and float(s.u[5, 2]) == pytest.approx(ref, rel=2e-2)
