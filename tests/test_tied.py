@@ -250,3 +250,100 @@ def test_errors():
         CrashSolver(m)
     with pytest.raises(NotImplementedError):
         TiedType2([4], [[0, 1, 2, 3]], spotflag=25)
+
+
+# ---- chained ties ----
+def _stack():
+    r"""Base hexahedron (nodes 0-7), a free layer (8-11) on its top face and a node (12) on the layer"""
+    q = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+    X = np.vstack([q, q + [0, 0, 1.], q + [0, 0, 1.], [[.5, .5, 1.]]])
+    from crashproof.explicit.hex8r import ElasticSolid, Hex8R
+    return X, Hex8R(np.arange(8)[None], ElasticSolid(210000., .3, 7.85e-9))
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('order', ['outer first', 'inner first'])
+def test_chained_ties_refused(order, fused):
+    X, blk = _stack()
+    outer = TiedType2([12], [[8, 9, 10, 11]], name='OUTER')
+    inner = TiedType2(np.arange(8, 12), [[4, 5, 6, 7]], name='INNER')
+    m = CrashModel(X0=X, blocks=[blk], rigid=[outer, inner] if order == 'outer first' else [inner, outer], T=1.,
+                   added_mass=np.r_[np.zeros(8), np.full(5, 1e-9)])
+    if fused:
+        from crashproof.explicit.fused_tied import fuse_ties
+        assert fuse_ties(m) == 2
+    with pytest.raises(ValueError, match=r'chained ties: secondary nodes \[12\] of the tie OUTER .*nodes '
+                                         r'\[8, 9, 10, 11\], which are secondary nodes of the tie INNER'):
+        CrashSolver(m)
+
+
+def test_tie_beside_tied_nodes_is_no_chain():
+    r"""A node on the free edge of a segment whose other nodes are tied takes no part of them"""
+    X, blk = _stack()
+    X = np.vstack([X, [[1., 0., 1.], [1., 1., 1.]]])
+    X[12] = [1., .5, 1.]
+    # segment 8-13-14-11: nodes 8 and 11 tied to the base, the node 12 on the edge 13-14
+    m = CrashModel(X0=X, blocks=[blk], T=1., added_mass=np.r_[np.zeros(8), np.full(7, 1e-9)],
+                   rigid=[TiedType2([8, 11], [[4, 5, 6, 7]]), TiedType2([12], [[8, 13, 14, 11]])])
+    CrashSolver(m)
+
+
+ABQ_CHAIN = """
+*Node
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+11, 0., 0., 0.1
+12, 1., 0., 0.1
+13, 1., 1., 0.1
+14, 0., 1., 0.1
+21, 0.1, 0.1, 0.2
+22, 0.9, 0.1, 0.2
+23, 0.9, 0.9, 0.2
+24, 0.1, 0.9, 0.2
+*Element, type=S4R, elset=A
+1, 1, 2, 3, 4
+*Element, type=S4R, elset=B
+2, 11, 12, 13, 14
+*Element, type=S4R, elset=C
+3, 21, 22, 23, 24
+*Elset, elset=ALL
+A, B, C
+*Shell Section, elset=ALL, material=STEEL
+0.1, 5
+*Surface, name=SA
+A, SPOS
+*Surface, name=SBL
+B, SNEG
+*Surface, name=SBU
+B, SPOS
+*Surface, name=SC
+C, SNEG
+*Material, name=STEEL
+*Density
+7.85e-9,
+*Elastic
+210000., 0.3
+*Tie, name=T1, position tolerance=0.2
+SBL, SA
+*Tie, name=T2, position tolerance=0.2
+SC, SBU
+*Step, name=s, nlgeom=YES
+*Dynamic, Explicit
+, 1e-5
+*End Step
+"""
+
+
+def test_chained_ties_refused_abaqus(tmp_path):
+    import warnings
+    from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
+    p = str(tmp_path / 'chain.inp')
+    with open(p, 'w') as f:
+        f.write(ABQ_CHAIN.strip('\n') + '\n')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        m = model_from_abaqus(p)
+    with pytest.raises(ValueError, match=r'nodes \[21, 22, 23, 24\] of the tie tie T2 .*\[11, 12, 13, 14\].*tie T1'):
+        CrashSolver(m)

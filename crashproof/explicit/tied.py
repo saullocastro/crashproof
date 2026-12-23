@@ -307,7 +307,10 @@ class TiedType2:
     the main nodes in ``solver.mass`` and ``solver.Ir``; the kinetic energy of the secondary nodes
     is therefore carried by the main nodes (``solver.ke_mask`` is False at the secondary nodes).
     Not combined with selective mass scaling (``model.ams``). Secondary nodes may not have
-    prescribed degrees of freedom or belong to two interfaces (``ValueError``).
+    prescribed degrees of freedom or belong to two interfaces (``ValueError``). Chained ties are
+    refused too (``ValueError`` with the node numbers): a node may not be tied to a segment whose
+    nodes are secondary nodes of another tie, because each tie transfers its forces once per
+    increment and the second transfer would be lost.
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
@@ -369,6 +372,7 @@ class TiedType2:
         if bool(solver._tied_secondary[self.sec].any()):
             raise ValueError('%s: secondary nodes already tied by another interface' % self.name)
         solver._tied_secondary[self.sec] = True
+        self._check_chain(solver, sec, seg, (np.abs(H) > 1e-9) | (np.abs(H2) > 1e-9))
         # rotational coupling: standard formulation, at main nodes with rotations
         self.rotc = self.spotflag != 4 and bool(solver.rot[self.seg].any())
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None
@@ -404,6 +408,43 @@ class TiedType2:
             off = ((solver.X0[self.sec] - (self.H[:, :, None] * P).sum(1)) * nrm).sum(1)
             diag = torch.linalg.norm(P[:, 2] - P[:, 0], dim=1)
             self.side = torch.where(off.abs() > 1e-6 * diag, torch.sign(off), torch.zeros_like(off))
+
+    def _check_chain(self, solver, sec, seg, used):
+        r"""Refuse chained ties: a secondary node tied to a segment whose nodes are tied themselves
+
+        Each tie moves the forces of its secondary nodes to its main nodes once per increment, from
+        the nodal forces of the elements and contacts; a main node that is a secondary node of another
+        tie would keep the force it receives (it has no mass), in either order of the ties.
+
+        Parameters
+        ----------
+        sec : (ns,) int array
+            Secondary nodes of this tie.
+        seg : (ns, 4) int array
+            Their main segments.
+        used : (ns, 4) bool array
+            Main nodes with a non-zero weight (a tied node of the segment that takes no part of the
+            force is no chain).
+        """
+        ties = solver.__dict__.setdefault('_tie_links', [])
+        i, j = np.nonzero(used)
+        links = np.stack((sec[i], seg[i, j]), 1)                # (secondary, main) node pairs
+        for name, old in ties:
+            # this tie on nodes tied by an earlier one, or an earlier one on nodes tied by this one
+            for (na, a), (nb, b) in (((self.name, links), (name, old)), ((name, old), (self.name, links))):
+                hit = np.isin(a[:, 1], b[:, 0])
+                if hit.any():
+                    from .handover import model_node_ids
+                    ids = np.asarray(model_node_ids(solver.model))
+                    lab = lambda k: int(ids[k]) if k < len(ids) else int(k)
+                    s_, m_ = [sorted({lab(k) for k in a[hit, c]}) for c in (0, 1)]
+                    more = lambda x: '%s%s' % (x[:10], ' ... (%d nodes)' % len(x) if len(x) > 10 else '')
+                    raise ValueError(
+                        'chained ties: secondary nodes %s of the tie %s are tied to segments with the nodes %s, which '
+                        'are secondary nodes of the tie %s; the forces of the first would be lost. Tie them directly to '
+                        'the main surface of %s, or exchange the main and secondary side of one tie'
+                        % (more(s_), na, more(m_), nb, nb))
+        ties.append((self.name, links))
 
     # -----------------------------------------------------------------------------------------
     def _offset(self, solver):

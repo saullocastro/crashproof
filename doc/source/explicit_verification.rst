@@ -787,6 +787,12 @@ Constraints, walls, loads and contact
     * - TYPE2 tied interface
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
+    * - chained ties
+      - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
+        torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no
+        false alarm (``tests/test_tied.py``, ``tests/test_radioss_type2.py``)
+      - refused when the solver is built, naming the nodes of the deck (before: the force of the
+        second tie was lost)
     * -
       - the same joints read by :func:`~crashproof.explicit.from_radioss.model_from_radioss`
         (``Spotflag`` 0, 4, ``dsearch``; ``or_tied_compare.py --reader``)

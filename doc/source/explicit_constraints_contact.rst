@@ -62,6 +62,14 @@ TYPE2 (``Spotflag`` 25-28) are not implemented. The OpenRadioss reader maps
 ``TieRupture`` has no TYPE2 counterpart; set it on the tie after reading
 (``model.radioss.ties[id].rupture``) when the force criterion is wanted.
 
+Chained ties are refused when the solver is built, with the node numbers of
+the deck: a node may not be tied to a segment whose nodes are secondary nodes
+of another tie. Each tie hands the forces of its secondary nodes to its main
+nodes once per increment, so the force that arrives at a node tied itself
+would be lost. Tie both to the same main surface, or exchange the main and
+the secondary side of one tie. This holds for ``*TIE`` and ``/INTER/TYPE2``
+of the readers and for the compiled ties.
+
 **TYPE2 with rupture** (``Spotflag`` 20-22, glue and spot welds with
 failure): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, a block
 of penalty ties between each secondary node and its projection, with the law

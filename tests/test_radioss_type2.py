@@ -84,3 +84,20 @@ def test_flags_reported(tmp_path):
         m = model_from_radioss(p, strict=False)
     u = ' '.join(m.radioss.unsupported)
     assert 'Level 1' in u and 'Idel2 = 2' in u
+
+
+def test_chained_ties_refused(tmp_path):
+    r"""A second TYPE2 whose secondary node is a main node of the first: refused at the set-up, with the
+    node numbers of the deck"""
+    c = otc.build('lap')
+    n = int(np.asarray(c['main'])[0][0])
+    used = set(np.asarray(c['main']).ravel().tolist()) | set(np.asarray(c['sec']).ravel().tolist())
+    seg = [q for q in np.asarray(c['conn']).tolist() if not used & set(q)][0]
+    f = '%10d'
+    extra = ['/GRNOD/NODE/7', 'g7', f % (n + 1), '/SURF/SEG/8', 'main2', f % 1 + ''.join(f % (k + 1) for k in seg),
+             '/INTER/TYPE2/2', 'tie2', f % 7 + f % 8 + (f % 0) * 5 + ' ' * 10 + '%20.10g' % 1e3]
+    p, _ = _deck(tmp_path, 'lap', extra=extra)
+    m = model_from_radioss(p)
+    assert sum(isinstance(r, TiedType2) for r in m.rigid) == 2
+    with pytest.raises(ValueError, match=r'chained ties: .*the nodes \[%d\], which are secondary nodes' % (n + 1)):
+        CrashSolver(m)
