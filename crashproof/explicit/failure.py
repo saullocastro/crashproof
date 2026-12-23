@@ -915,4 +915,5 @@ class TimeStepErosion(object):
                 b.active.copy_(b.active & ~kill)        # in place: a compiled block works on this memory
                 if hasattr(b, 'off'):
                     b.off.copy_(torch.where(kill, torch.zeros_like(b.off), b.off))
+                dte.masked_fill_(kill, math.inf)        # the compiled shells keep and reuse this tensor
                 self.deleted[id(b)] = self.deleted.get(id(b), 0) + int(kill.sum())
