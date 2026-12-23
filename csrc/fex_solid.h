@@ -25,6 +25,9 @@
 //   crashproof/explicit/failure.py          FailureMaterial.update, element_failed
 //   crashproof/explicit/ductile.py          DuctileDamage.evaluate, energy_split, initiation
 //                                         criteria, DamageEvolution.damage
+//   crashproof/explicit/hyperelastic.py     _Hyperelastic.update / kirchhoff / _track, the
+//                                         polynomial, Ogden and Arruda-Boyce forms,
+//                                         Viscoelastic (finite and linear), Mullins
 //   crashproof/explicit/cohesive.py         Cohesive8.geometry / forces / _row_sums /
 //                                         _dt_of_mass, frame_forces,
 //                                         BilinearTractionSeparation.update
