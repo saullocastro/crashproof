@@ -332,6 +332,10 @@ class _FusedShellMixin:
         fm = self.material
         crv = [torch.cat([c.x.double(), c.y.double()]) for c in fm.criteria] if type(fm) is FailureMaterial else []
         self._T.append(torch.cat(crv).to(dev).contiguous() if crv else torch.zeros(0, **f64))
+        # viscous hourglass forces of the last increment (hg_visc_energy 'trapezoid')
+        if self.hg_visc_energy == 'trapezoid':
+            self.hgv = self.hgv.contiguous()
+        self._T.append(self.hgv if self.hg_visc_energy == 'trapezoid' else torch.zeros(0, **f64))
         self._blk = _ext(dev).ShellBlock(self._T, self._params())
         self._u_ref, self._u_ver = None, -1
 

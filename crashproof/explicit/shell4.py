@@ -435,6 +435,11 @@ class Shell4:
     hg_energy : str
         Integration of the work of the elastic hourglass forces: ``'trapezoid'`` (default) or
         ``'radioss'`` (end-of-increment force, as OpenRadioss); see Notes.
+    hg_visc_energy : {'end', 'trapezoid'}
+        Integration of the work of the viscous hourglass forces: with their value at the end of
+        the increment (default) or the mean of its two ends, which is the work they do in the
+        discrete energy balance; see Notes. The motion is the same. Read at :meth:`setup`, so it
+        can also be set as an attribute of the blocks made by a reader.
     wave_speed : float, optional
         Wave speed `c` of the element time step. Default `\sqrt{E/\rho}`, the value OpenRadioss
         uses for its 4-node shells with ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` (element time step
@@ -604,7 +609,12 @@ class Shell4:
     of its values at the start and the end of the increment (``hg_energy = 'trapezoid'``, which
     keeps the energy balance); OpenRadioss takes the end value (``'radioss'``), which adds
     `\tfrac12 K \Delta q^2` per increment, e.g. +45 % of the energy of a free membrane hourglass
-    oscillation after two periods at `\omega \Delta t = 0.07`.
+    oscillation after two periods at `\omega \Delta t = 0.07`. The viscous parts are booked with
+    their end values, `F_v^{n+1} \dot q\,\Delta t`; the central-difference scheme takes the work
+    `\tfrac12(F_v^n + F_v^{n+1})\,\dot q\,\Delta t` out of the motion, and ``hg_visc_energy =
+    'trapezoid'`` books that (the forces `F_v` of the last increment are kept in ``hgv``, zero at
+    the start). The difference is of first order in the increment and one-signed only while the
+    rates grow or decay.
 
     *Hourglass stiffness and damage.* The elastic hourglass stiffnesses use the modulus ``E``
     and Poisson's ratio of the material (for a layered section the thickness-weighted
@@ -812,7 +822,7 @@ class Shell4:
     def __init__(self, conn, t, material, N=5, ishell=1, hm=0.01, hf=0.01, hr=0.01,
                  shear_factor=5. / 6., ithick=False, frame='bisector', rotation_correction='full',
                  hg_energy='trapezoid', wave_speed=None, drilling=0., drill_geometry=None,
-                 thickness_rule='trapezoid'):
+                 thickness_rule='trapezoid', hg_visc_energy='end'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -835,6 +845,9 @@ class Shell4:
         if hg_energy not in ('trapezoid', 'radioss'):
             raise ValueError(hg_energy)
         self.hg_energy = hg_energy
+        if hg_visc_energy not in ('end', 'trapezoid'):
+            raise ValueError('hg_visc_energy must be end or trapezoid')
+        self.hg_visc_energy = hg_visc_energy
         self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
         self._pass_epsd = _accepts(material.update, 'epsd')
         self._pass_charlen = _accepts(material.update, 'charlen')
@@ -897,6 +910,10 @@ class Shell4:
         self.hgf = torch.zeros(ne, 3, dtype=dt, device=dev)
         self.eint = torch.zeros(ne, dtype=dt, device=dev)
         self.ehg = torch.zeros(ne, dtype=dt, device=dev)
+        if self.hg_visc_energy == 'trapezoid':
+            # viscous hourglass forces of the last increment: Shell4 (x, y, z, rx, ry, -), QEPH the
+            # six generalised forces v1, v2, vf1, vf2, vc5, vc6
+            self.hgv = torch.zeros(ne, 6, dtype=dt, device=dev)
         self.edis = torch.zeros(ne, dtype=dt, device=dev)
         self.edmd = torch.zeros(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
@@ -1381,6 +1398,11 @@ class Shell4:
         Ry = cr * ry.abs() * ry
         e = dt * ((hel[:, 0] + Fx - self.hgf[:, 0]) * qx + (hel[:, 1] + Fy - self.hgf[:, 1]) * qy
                   + (hel[:, 2] + Fz - self.hgf[:, 2]) * qz + Rx * rx + Ry * ry)
+        if self.hg_visc_energy == 'trapezoid':
+            Fv = torch.stack((cm * qx.abs() * qx, cm * qy.abs() * qy, cf * qz.abs() * qz, Rx, Ry, torch.zeros_like(Rx)), 1)
+            r = torch.stack((qx, qy, qz, rx, ry, torch.zeros_like(rx)), 1)
+            e = dt * ((hel * r[:, :3]).sum(1) + (0.5 * (self.hgv + Fv) * r).sum(1))
+            self.hgv = Fv
         return (Fx[:, None] * gam, Fy[:, None] * gam, Fz[:, None] * gam,
                 Rx[:, None] * Gm, Ry[:, None] * Gm, e)
 
@@ -1455,7 +1477,7 @@ class ShellQEPH(Shell4):
         Cumulative internal energy: work of the resultants (with the membrane damping), elastic
         energy of the hourglass stresses and work of the hourglass damping.
     ehg : (ne,) tensor
-        Work of the hourglass damping. OpenRadioss reports no hourglass energy for this element
+        Work of the hourglass damping (``hg_visc_energy``). OpenRadioss reports no hourglass energy for this element
         (the damping work only enters its part balance), and its internal energy is
         ``eint - ehg`` with the hourglass part of the previous cycle (its energy balance is
         evaluated before the hourglass forces).
@@ -1589,7 +1611,9 @@ class ShellQEPH(Shell4):
     **Energies.** Resultants as in :class:`Shell4`; elastic hourglass energy by the
     trapezoidal rule, `\tfrac12(\boldsymbol F^n + \boldsymbol F^{n+1})\cdot\Delta\boldsymbol q`
     (elastic parts, the old stresses with the geometry of the end of the increment); damping
-    work `\boldsymbol F_v\cdot\Delta\boldsymbol q` in :attr:`ehg`.
+    work `\boldsymbol F_v\cdot\Delta\boldsymbol q` in :attr:`ehg`, with the end value of
+    `\boldsymbol F_v` or, with ``hg_visc_energy = 'trapezoid'``, the mean of its values at the two
+    ends of the increment (see :class:`Shell4`).
 
     **Masses and time step.** `m_I = \rho t A/4`, `I_I = m_I (A + t^2)/12`. Time step
     (OpenRadioss conventions for ``Ishell = 24``, checked against its runs): `\Delta t_e =
@@ -1668,11 +1692,12 @@ class ShellQEPH(Shell4):
     def __init__(self, conn, t, material, N=5, dn=0.015, dm=0.015, shear_factor=5. / 6.,
                  ithick=False, projection=True, wave_speed=None, idrill=0, drilling=0.,
                  drilling_model=None, kdrill=1e-3, drill_coupling='none', drill_geometry=None,
-                 thickness_rule='trapezoid'):
+                 thickness_rule='trapezoid', hg_visc_energy='end'):
         super().__init__(conn, t, material, N=N, ishell=1, hm=0., hf=0., hr=0.,
                          shear_factor=shear_factor, ithick=ithick, frame='bisector',
                          rotation_correction='none', wave_speed=wave_speed, drilling=drilling,
-                         drill_geometry=drill_geometry, thickness_rule=thickness_rule)
+                         drill_geometry=drill_geometry, thickness_rule=thickness_rule,
+                         hg_visc_energy=hg_visc_energy)
         self.dn = float(dn)
         self.dm = float(dm)
         self.dt_damping = max(self.dn, self.dm)
@@ -2193,8 +2218,13 @@ class ShellQEPH(Shell4):
         vc6 = A / 16. * dot(hk, hk) * c2v * q[:, 5] * t
         e_new = 0.5 * (t * (n1 * dq[:, 0] + n2 * dq[:, 1]) + 0.25 * (nc5 * dq[:, 4] + nc6 * dq[:, 5])
                        + t3 * (nf1 * dq[:, 2] - nf2 * dq[:, 3]))
-        e_vis = t * (v1 * dq[:, 0] + v2 * dq[:, 1]) + t3 * (vf1 * dq[:, 2] - vf2 * dq[:, 3]) \
-            + 0.25 * (vc5 * dq[:, 4] + vc6 * dq[:, 5])
+        w1, w2, wf1, wf2, wc5, wc6 = v1, v2, vf1, vf2, vc5, vc6
+        if self.hg_visc_energy == 'trapezoid':
+            Fv = torch.stack((v1, v2, vf1, vf2, vc5, vc6), 1)
+            w1, w2, wf1, wf2, wc5, wc6 = (0.5 * (self.hgv + Fv)).unbind(1)
+            self.hgv = Fv
+        e_vis = t * (w1 * dq[:, 0] + w2 * dq[:, 1]) + t3 * (wf1 * dq[:, 2] - wf2 * dq[:, 3]) \
+            + 0.25 * (wc5 * dq[:, 4] + wc6 * dq[:, 5])
         if zhu:
             Fz = self._zhu_gen(S, Sd, A, t, off, t3)
             ez_new = 0.5 * (Fz * dz).sum(1)

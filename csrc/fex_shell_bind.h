@@ -17,7 +17,7 @@ namespace fexs {
 constexpr int NPLYPAR = 90;
 constexpr int NFAILP = 6 + 5 * MAXFLD + MAXN;
 constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR + NFAILP;
-constexpr int NELEM_T = 28;
+constexpr int NELEM_T = 29;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
@@ -122,7 +122,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 }
 
 // ShellBlockBase: the element tensors (kept alive here) and settings of one block.
-//   elem  26 contiguous tensors on the device of the module (shapes in fex_shell.h):
+//   elem  29 contiguous tensors on the device of the module (shapes in fex_shell.h):
 //          0 conn  1 nlist  2 nptr  3 nadj                         int32
 //          4 thk  5 sig  6 sv  7 off                               float64
 //          8 active                                                bool
@@ -132,6 +132,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current)
 //          27 fld  FLD curves of a FailureMaterial (P.fm; layout at ShellArrays::fld), float64
 //                  (empty otherwise)
+//          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end')
 //   p     settings vector (make_params)
 // The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) are kept in the uint8 tensor
 // mats on the device of the block and reached through the pointers P.ply and P.ccf, so the
@@ -198,6 +199,8 @@ struct ShellBlockBase {
         } else {
             A.fld = nullptr;
         }
+        TORCH_CHECK(T[28].numel() == 0 || T[28].numel() == 6 * P.ne, "fex_shell: viscous hourglass forces");
+        A.hgv = T[28].numel() ? T[28].data_ptr<double>() : nullptr;
         TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");
     }
     // nodes: pointers to the solver node tensors of this call

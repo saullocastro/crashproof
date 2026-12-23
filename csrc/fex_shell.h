@@ -42,6 +42,8 @@
 //   eint, ehg, edis, estab (ne,)  cumulative energies       in/out (estab QEPH only)
 //   mdr        (ne, 4)    drilling moments                  in/out
 //   edrill     (ne,)      drilling energy                   in/out
+//   hgv        (ne, 6)    viscous hourglass forces of the last increment (hg_visc_energy
+//                         'trapezoid'; null: their work is booked with the end value)   in/out
 //   hgd        (ne, 7)    QEPH drilling stresses of Zhu and Zacharia (ShellQEPH.hgd)   in/out
 //   lc, ls     (ne, N)    layered section: cos, sin of the ply angle of each point (from the
 //                         element axis e1; LayeredSection._cs)
@@ -198,7 +200,7 @@ struct ShellArrays {
     double *thk, *sig, *sv, *off;
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
-    double *mdr, *edrill, *hgd;
+    double *mdr, *edrill, *hgd, *hgv;
     const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
                                    // null: on the current area and thickness
     const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point
@@ -1737,6 +1739,14 @@ FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, in
                           + t3 * (nf1 * dq[2] - nf2 * dq[3]));
     double e_vis = t * (v1 * dq[0] + v2 * dq[1]) + t3 * (vf1 * dq[2] - vf2 * dq[3])
                    + 0.25 * (vc5 * dq[4] + vc6 * dq[5]);
+    if (S.hgv) {   // mean of the damping forces of both ends of the increment
+        double* o = S.hgv + 6 * e;
+        const double w[6] = {v1, v2, vf1, vf2, vc5, vc6};
+        double m[6];
+        for (int i = 0; i < 6; i++) { m[i] = 0.5 * (o[i] + w[i]); o[i] = w[i]; }
+        e_vis = t * (m[0] * dq[0] + m[1] * dq[1]) + t3 * (m[2] * dq[2] - m[3] * dq[3])
+                + 0.25 * (m[4] * dq[4] + m[5] * dq[5]);
+    }
     if (zhu) {
         zhu_gen(Sv, Sd, A, t, off, t3, Fz);
         double s = 0., sd = 0.;
@@ -2042,6 +2052,14 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
         double Rx = cr * fabs(rx) * rx, Ry = cr * fabs(ry) * ry;
         double eh = dt * ((hel[0] + Fx - hgf[0]) * qx + (hel[1] + Fy - hgf[1]) * qy
                           + (hel[2] + Fz - hgf[2]) * qz + Rx * rx + Ry * ry);
+        if (S.hgv) {   // mean of the viscous forces of both ends of the increment
+            double* o = S.hgv + 6 * e;
+            const double w[5] = {cm * fabs(qx) * qx, cm * fabs(qy) * qy, cf * fabs(qz) * qz, Rx, Ry};
+            const double r[5] = {qx, qy, qz, rx, ry};
+            double s = hel[0] * qx + hel[1] * qy + hel[2] * qz;
+            for (int i = 0; i < 5; i++) { s += 0.5 * (o[i] + w[i]) * r[i]; o[i] = w[i]; }
+            eh = dt * s;
+        }
         for (int a = 0; a < 4; a++) {
             fx[a] = fx[a] + Fx * gam[a];
             fy[a] = fy[a] + Fy * gam[a];

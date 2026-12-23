@@ -168,6 +168,15 @@ def _variants():
     V['al_plate_impulse+v4normal'] = ('al_plate_impulse_dist', dict(frame='v4', rotation_correction='normal'))
     V['bend_warp4+full'] = ('bend_warp4', dict(rotation_correction='full'))
     V['bend_warp4+none'] = ('bend_warp4', dict(rotation_correction='none'))
+    # viscous hourglass work with the mean force of the increment
+    V['qal_plate_impulse+hgv'] = ('qal_plate_impulse_dist', dict(hg_visc_energy='trapezoid'))
+    V['al_plate_impulse+hgv'] = ('al_plate_impulse_dist', dict(hg_visc_energy='trapezoid'))
+    V['q_free_hourglass_warp+hgv'] = ('q_free_hourglass_warp', dict(hg_visc_energy='trapezoid'))
+    V['bend_warp4+hgv'] = ('bend_warp4', dict(hg_visc_energy='trapezoid'))
+    V['al_plate_impulse+erosion+hgv'] = ('al_plate_impulse', dict(mat=jc(iplas=1, eps_max=0.004),
+                                                                  hg_visc_energy='trapezoid'))
+    V['qal_plate_impulse+hgv+zhu'] = ('qal_plate_impulse_dist', dict(drilling_model='zhu',
+                                                                    hg_visc_energy='trapezoid'))
     # drilling penalty (Shell4.drilling; drill-excited cases are DRILL_CASES)
     V['qal_plate_impulse+drill'] = ('qal_plate_impulse_dist', dict(drilling=1.))
     V['al_plate_impulse+drill'] = ('al_plate_impulse_dist', dict(drilling=1.))
