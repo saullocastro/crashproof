@@ -425,6 +425,8 @@ def why_not(block):
     """
     t = type(block)
     if t in (Hex8R, FusedHex8R):
+        if getattr(block, 'bv_energy', 'end') != 'end':
+            return "bv_energy='%s' has no compiled version (the kernel books the bulk viscosity with q^{n+1})" % block.bv_energy
         return _material_reason(block.material)
     if t in (TShell8, FusedTShell8):
         if getattr(block.material, 'uses_F', False):

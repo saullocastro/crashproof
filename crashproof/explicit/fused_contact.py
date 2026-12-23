@@ -384,7 +384,9 @@ class FusedType25(Type25):
         bufs = p.__dict__.setdefault('_bufs', {})
         b = bufs.get(name)
         if b is None or b.numel() < max(n, 1):
-            cap = max(n, 1) if b is None else max(n, int(1.5 * b.numel()) + 1)
+            # first allocation with headroom: the candidate count grows in the first increments of an
+            # impact, and every reallocation forces a recapture of the CUDA graphs
+            cap = max(int(1.5 * n) + 64, 1) if b is None else max(n, int(1.5 * b.numel()) + 1)
             if name in ('cj', 'ci'):
                 cap = max(cap, 1024)
             b = torch.zeros(cap, dtype=torch.int32, device=self.dev)

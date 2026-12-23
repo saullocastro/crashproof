@@ -203,3 +203,15 @@ def test_bulk_viscosity_energy_trapezoid():
     assert ct_e == pytest.approx(wc_e, rel=1e-9) and ct_t == pytest.approx(wc_t, rel=1e-9)
     assert r_end > 1.2 and ie_e > 2. * w_e
     assert abs(r_tr - 1.) < 0.01 and ie_t == pytest.approx(w_t, rel=1e-3)
+
+
+def test_bulk_viscosity_energy_not_fused():
+    r"""The compiled Hex8R kernel books the bulk viscosity with q^{n+1} (``bv_energy='end'``), so
+    :func:`fused_solid.why_not` refuses a block with ``'trapezoid'`` (it stays in torch) instead of
+    converting it and changing its energy booking silently."""
+    from crashproof.explicit import fused_solid
+    m, t, ct, imp = tied_model('type25', tie=False)
+    b = m.blocks[2]
+    assert 'bv_energy' not in fused_solid.why_not(b)
+    b.bv_energy = 'trapezoid'
+    assert 'bv_energy' in fused_solid.why_not(b)
