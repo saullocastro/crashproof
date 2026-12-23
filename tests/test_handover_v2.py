@@ -250,6 +250,6 @@ def test_matching_and_fallback(preloaded):
         secondary_np = np.array([NE, 2 * NE + 1])
     m3, _, _ = two_bolts(T=1e-5)
     m3.contacts = [Other()]
-    with pytest.warns(UserWarning, match='Type7 contacts only'):
+    with pytest.warns(UserWarning, match='Type7 and Type25 contacts only'):
         hook = apply_state(m3, st)
     assert hook.contact_report[0]['applied'] is False

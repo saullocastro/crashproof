@@ -114,13 +114,32 @@ imported stresses is the initial ``ALLIE``, so the energy balance holds from
 ``'SECONDARY/MAIN'``), else by name, else by their nodes. A file with gaps
 only uses the overclosure with crashproof's own penalty (a warning: it does
 not give back the clamping force of another code). Friction starts from zero
-tangential force; other contact types (Type25, Type24, Type11, cohesive,
-compiled contacts) start as with a version 1 file, with a warning.
+tangential force; other contact types (Type24, Type11, cohesive) start as
+with a version 1 file, with a warning.
 :func:`~crashproof.explicit.handover.state_from_solver` writes the
-``contact/`` groups of the Type7 contacts of a run (round trip). On the
+``contact/`` groups of the Type7 and Type25 contacts of a run (round trip). On the
 bolted lap joint the Standard state with its contact forces starts with the
 plate clamping force of Abaqus and is pulled without a settle step
 (``verif/crash/pretension``, ``tests/test_handover_v2.py``).
+
+**Hand-over through a TYPE25 contact** (torch and compiled). Outside a
+hand-over :class:`~crashproof.explicit.contact.Type25` ignores initial
+penetrations (``inacti`` 0), which would remove the clamping of an imported
+state. :func:`~crashproof.explicit.handover.apply_state` therefore lets the
+penetrations of the imported geometry act when the file has no contact data
+(as for Type7), and otherwise adjusts the gap of every secondary node,
+:math:`\Delta g_{s,i} = F_{file,i}/k - (g_s + g_m - d)_{t=0}`, so that the
+linear law gives the force of the file at :math:`t = 0`. The adjustment
+stays in the gap for the whole run, so the force remains a function of the
+distance and a contact that opens and closes conserves energy. On solid faces
+a gap is only enlarged; where the own penalty gives more than the force of the
+file, the pair keeps the stiffness :math:`F_{file}/p` at its true depth
+:math:`p` until it opens. The contact is
+symmetric: the nodes of each surface are secondary in one pass, each group is
+given to the pass that has its nodes, and nodes that no group lists (the main
+surface in a file of a one-sided contact) start without force, otherwise the
+clamping would count twice. ``istf = 7`` with contact data is refused
+(``tests/test_handover_type25.py``).
 
 Geometric imperfections
 -----------------------
