@@ -82,6 +82,15 @@ the force at exactly :math:`\sigma_{max} A` and so does this tie (within
 transmits less than :math:`\sigma_{max} A`, depending on the time step.
 Brick-face areas (``Spotflag`` 22) are not computed (the ``Area`` of the card is
 used) and the ties carry no moments.
+The tie books in its ``eint`` exactly the work of its forces (elastic energy,
+limited sliding; the elastic energy at rupture stays in ``eint``). In the
+lap-joint runs the energy balance misses 2-5 % of ``ALLWK`` at 1 ms with the
+reader's default ``hg_energy='radioss'`` of the shells: that convention
+integrates the elastic membrane hourglass work with the end-of-increment
+force, as OpenRadioss reports it, which adds `\tfrac12 K\Delta q^2` per
+increment once the rupture sets the plates ringing; with
+``hg_energy='trapezoid'`` the same motion closes the balance to 0.3 %
+(``tests/test_tied_rupture2.py::test_lap_joint_energy_balance``).
 Read from the decks that OpenRadioss runs (lap joints with ``Spotflag`` 0 and
 4 and with a search distance, an edge joint; ``or_tied_compare.py
 --reader``), displacements, reactions and energies agree with OpenRadioss to

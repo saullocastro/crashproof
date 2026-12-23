@@ -23,7 +23,12 @@ Usage::
 ``model_from_radioss`` and prints: the plateau of the clamp force (the
 force from the time derivative of the ``REACX`` impulses; plateau mean over 0.15-0.3 ms), the relative slip of the first
 secondary node at the plateau, the time and slip of the rupture (impulse of the interface
-constant), and the energy balance of the crashproof run. The plateau is the documented law
+constant), and the energy balance of the crashproof run (``max |ALLWK - ALLIE - ALLKE| /
+max ALLWK``, run with ``hg_energy='trapezoid'``: the reader's default ``'radioss'`` integrates
+the elastic membrane hourglass work with the end-of-increment force, as OpenRadioss reports it,
+which over-books the hourglass energy once the rupture sets the plates ringing, 2-5 % of
+ALLWK at 1 ms; the forces and the motion are the same with both, and the tie books exactly
+the work of its forces, ``tests/test_tied_rupture2.py::test_lap_joint_energy_balance``). The plateau is the documented law
 (`\sigma_{max}` times the secondary area); the stiffness of OpenRadioss' tie is not documented,
 so the slip before the plateau is not compared.
 """
@@ -104,7 +109,7 @@ def run_cp(d, name):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         m = model_from_radioss(os.path.join(d, name, U + '_0000.rad'), os.path.join(d, name, U + '_0001.rad'),
-                               strict=False)
+                               strict=False, hg_energy='trapezoid')
     tie = m.radioss.ties[1]
     s = CrashSolver(m)
     T, Fx, SL, NF, E = [], [], [], [], []
