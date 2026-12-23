@@ -189,20 +189,35 @@ def test_handover_energy_of_compiled_blocks(shell, device):
         assert x == pytest.approx(y, rel=1e-9)
 
 
-@pytest.mark.parametrize('name', ['tcant_el', 'shell_dist'])
-def test_time_step_erosion_reaches_the_kernel(name):
-    mk = _shell('al_plate_impulse_dist') if name == 'shell_dist' else check_solid.CASES[name]
+@pytest.mark.parametrize('device', DEVICES)
+@pytest.mark.parametrize('name', ['tcant_el', 'shell_dist', 'qeph_dist'])
+def test_time_step_erosion_reaches_the_kernel(name, device):
+    r"""The deleted elements carry no force in the kernels and no longer limit the time step"""
+    mk = {'shell_dist': _shell('al_plate_impulse_dist'), 'qeph_dist': _shell('qal_plate_impulse_dist')}.get(
+        name) or check_solid.CASES[name]
     out = []
     for fused in (False, True):
-        s = _run(CrashSolver(mk(fused)), 20)
+        s = _run(CrashSolver(mk(fused), device=device if fused else 'cpu'), 20)
         b = s.model.blocks[0]
+        ptr = b.active.data_ptr()
         dte = b.stable_dt_current(s).clone()
         er = TimeStepErosion(0.5 * float(dte.min() + dte.max()), fscale=1.)
         er(s)
         dead = ~b.active
         assert 0 < int(dead.sum()) == sum(er.deleted.values()) < len(dead)
-        _run(s, 20)
+        # the memory of the kernel, and the smallest time step of the elements left (before the erosion
+        # a deleted element had it)
+        assert b.active.data_ptr() == ptr and b.active.device.type == s.dev.type
+        d1 = b.stable_dt_current(s)
+        assert bool(torch.isinf(d1[dead]).all()) and int(torch.argmin(dte)) in torch.nonzero(dead).reshape(-1).tolist()
+        dt0 = s.model.dt_factor * float(dte.min())
+        s.step()
+        assert s.dt > 1.001 * dt0 or s.nodal_dt is not None
+        e_dead = b.eint[dead].clone()
+        _run(s, 19)
+        assert torch.equal(b.eint[dead], e_dead)
         assert int((~b.active).sum()) >= int(dead.sum())
-        out.append((s.u.clone(), b.active.clone()))
+        out.append((s.u.cpu().clone(), b.active.cpu().clone(), float(s.t)))
     assert torch.equal(out[0][1], out[1][1])
-    assert float((out[0][0] - out[1][0]).abs().max()) < 1e-10 * float(out[0][0].abs().max())
+    assert out[1][2] == pytest.approx(out[0][2], rel=1e-10)
+    assert float((out[0][0] - out[1][0]).abs().max()) < (1e-10 if device == 'cpu' else 1e-9) * float(out[0][0].abs().max())
