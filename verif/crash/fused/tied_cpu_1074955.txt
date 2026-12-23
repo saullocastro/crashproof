@@ -1,0 +1,9 @@
+compiled tied interface vs torch, compiled on cpu (torch on cpu)
+case                                               incr      state (where)       force/imp      ALLIE
+lap joint, Spotflag 0 (rotations)                    87   8.06e-15 wdot@48        4.46e-16   0.00e+00  (24 s)
+lap joint, Spotflag 4                                87   0.00e+00                2.57e-16   0.00e+00  (1 s)
+prescribed rigid spin (quad + tria)                 100   0.00e+00                0.00e+00   0.00e+00  (1 s)
+static pull, prescribed main                         12   0.00e+00                0.00e+00   0.00e+00  (0 s)
+tied-skin impact, all compiled, device time         300   2.61e-15 u@299          2.30e-16   4.34e-16  (22 s)
+Abaqus *TIE deck (S4R lap)                          115   1.73e-14 a@113          2.70e-14   4.97e-16  (2 s)
+OpenRadioss /INTER/TYPE2 deck (lap)                 200   4.10e-13 wdot@177       2.83e-16   1.65e-16  (4 s)

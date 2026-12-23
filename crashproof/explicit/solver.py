@@ -24,7 +24,8 @@ uses in addition ``block.forces_dev(solver, dt)`` (``dt`` a device scalar), the 
 ``contact.pre_dev(solver)``, ``need_rebuild_dev(flag)``, ``rebuild_dev(solver, dt)``,
 ``post_dev(solver, dt)`` and ``stable_dt_t()``, ``energy_t()`` (device scalars), and
 ``rigid.kinetic_energy_t()``; compiled implementations: :mod:`crashproof.explicit.fused_shell`,
-:mod:`crashproof.explicit.fused_contact`, :mod:`crashproof.explicit.fused_rigid`. CUDA graphs of
+:mod:`crashproof.explicit.fused_contact`, :mod:`crashproof.explicit.fused_rigid`,
+:mod:`crashproof.explicit.fused_tied`. CUDA graphs of
 the increment: :mod:`crashproof.explicit.step_graph`.
 """
 import math
@@ -195,7 +196,8 @@ class CrashSolver:
     increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
     increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
-    shell blocks, compiled TYPE25 contacts active over the whole run, compiled rigid bodies,
+    shell blocks, compiled TYPE25 contacts active over the whole run, compiled rigid bodies and
+    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`),
     only ``'fixed'`` prescribed dofs, no loads, walls, selective or conventional mass scaling or
     added mass. ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
     """
@@ -374,7 +376,13 @@ class CrashSolver:
             if not (c.tstart <= 0. and c.tstop >= m.T):
                 return False, 'contact %s not active over the whole run' % type(c).__name__
         from crashproof.explicit.fused_rigid import FusedRigidBody
+        from crashproof.explicit.fused_tied import FusedTiedType2, why_not as tie_why_not
         for r in m.rigid:
+            if isinstance(r, FusedTiedType2):
+                continue
+            if type(r).__name__ == 'TiedType2':
+                return False, 'tied interface %s is not compiled%s' % (
+                    r.name, ': ' + tie_why_not(r) if tie_why_not(r) else '')
             if not isinstance(r, FusedRigidBody):
                 return False, 'rigid body %s is not compiled' % type(r).__name__
         return True, ''

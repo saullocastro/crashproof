@@ -1,0 +1,61 @@
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-1a190b76-3989-59e2-b58f-fd4579324fa3)
+== build Wed Dec 23 00:24:53 CET 2026
+built in 2169 s
+== CUDA tests, tie Wed Dec 23 01:03:25 CET 2026
+....                                                                     [100%]
+4 passed, 8 deselected in 255.12s (0:04:15)
+................                                                         [100%]
+16 passed, 15 deselected in 1111.70s (0:18:31)
+== check_tied on CUDA Wed Dec 23 01:27:36 CET 2026
+compiled tied interface vs torch, compiled on cuda (torch on cpu)
+case                                               incr      state (where)       force/imp      ALLIE
+lap joint, Spotflag 0 (rotations)                    87   2.06e-14 wdot@71        1.21e-15   2.57e-16  (56 s)
+lap joint, Spotflag 4                                87   7.48e-14 wdot@82        1.33e-15   5.45e-16  (1 s)
+Traceback (most recent call last):
+  File "/scratch/saullogiovanip/cp_gpu_more2/verif/crash/fused/check_tied.py", line 129, in <module>
+    main()
+  File "/scratch/saullogiovanip/cp_gpu_more2/verif/crash/fused/check_tied.py", line 122, in main
+    inc, w, wn, eo, ie, sf = history(mk, fuse, n, kw, start, a.device)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch/saullogiovanip/cp_gpu_more2/verif/crash/fused/check_tied.py", line 79, in history
+    sf = CrashSolver(mf, device=device, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch/saullogiovanip/cp_gpu_more2/crashproof/explicit/solver.py", line 260, in __init__
+    m += mb
+RuntimeError: Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!
+== mixed model scale 1 Wed Dec 23 01:31:09 CET 2026
+mixed model cuda, scale 1: 14700 elements, 2 threads, 100 timed increments after 20
+  torch                       39.572 ms/increment    1.0x  ALLIE 1.893919150000e-26  ALLCT 0.000000e+00  device_time False (block Hex8R is not compiled)
+  compiled, ties torch         5.711 ms/increment    6.9x  ALLIE 1.971351560931e-26  ALLCT 0.000000e+00  device_time False (tied interface tube-base is not compiled)
+  compiled                     2.924 ms/increment   13.5x  ALLIE 1.971351560931e-26  ALLCT 0.000000e+00  device_time False
+  compiled, device time        2.310 ms/increment   17.1x  ALLIE 1.971351560931e-26  ALLCT 0.000000e+00  device_time True
+  compiled, CUDA graphs        1.757 ms/increment   22.5x  ALLIE 1.971351560931e-26  ALLCT 0.000000e+00  device_time True
+== mixed model scale 2 Wed Dec 23 01:34:24 CET 2026
+mixed model cuda, scale 2: 84400 elements, 2 threads, 100 timed increments after 20
+  torch                      111.299 ms/increment    1.0x  ALLIE 1.124548218232e-26  ALLCT 0.000000e+00  device_time False (block Hex8R is not compiled)
+  compiled, ties torch         9.803 ms/increment   11.4x  ALLIE 9.506888947053e-27  ALLCT 0.000000e+00  device_time False (tied interface tube-base is not compiled)
+  compiled                     6.581 ms/increment   16.9x  ALLIE 9.506888947053e-27  ALLCT 0.000000e+00  device_time False
+  compiled, device time        5.942 ms/increment   18.7x  ALLIE 9.506888947053e-27  ALLCT 0.000000e+00  device_time True
+  compiled, CUDA graphs        6.570 ms/increment   16.9x  ALLIE 9.506888947053e-27  ALLCT 0.000000e+00  device_time True
+== plate n=60 MAXSVS 40 (current) Wed Dec 23 01:37:49 CET 2026
+timing cuda: 18000 elements, 2 threads
+  torch          2.490e-02 s/increment  speed-up   1.0  ALLIE 3.889195512529e+02
+  fused          1.778e-03 s/increment  speed-up  14.0  ALLIE 3.889195512529e+02
+  fused_devtime  1.309e-03 s/increment  speed-up  19.0  ALLIE 3.889195512529e+02
+== plate n=60 MAXSVS 4 (variant) Wed Dec 23 01:40:20 CET 2026
+timing cuda: 18000 elements, 2 threads
+  torch          2.486e-02 s/increment  speed-up   1.0  ALLIE 3.889195512529e+02
+  fused          1.758e-03 s/increment  speed-up  14.1  ALLIE 3.889195512529e+02
+  fused_devtime  1.297e-03 s/increment  speed-up  19.2  ALLIE 3.889195512529e+02
+== plate n=100 MAXSVS 40 (current) Wed Dec 23 01:53:16 CET 2026
+timing cuda: 50000 elements, 2 threads
+  torch          5.990e-02 s/increment  speed-up   1.0  ALLIE 3.347741225826e+02
+  fused          3.345e-03 s/increment  speed-up  17.9  ALLIE 3.347741225826e+02
+  fused_devtime  2.962e-03 s/increment  speed-up  20.2  ALLIE 3.347741225826e+02
+== plate n=100 MAXSVS 4 (variant) Wed Dec 23 01:56:35 CET 2026
+timing cuda: 50000 elements, 2 threads
+  torch          5.997e-02 s/increment  speed-up   1.0  ALLIE 3.347741225826e+02
+  fused          3.341e-03 s/increment  speed-up  18.0  ALLIE 3.347741225826e+02
+  fused_devtime  2.948e-03 s/increment  speed-up  20.3  ALLIE 3.347741225826e+02
+== done Wed Dec 23 01:59:46 CET 2026

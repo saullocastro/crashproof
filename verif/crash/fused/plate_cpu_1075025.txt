@@ -1,0 +1,57 @@
+== host n12-47 Wed Dec 23 01:37:18 CET 2026
+1
+== mixed model, 1 thread Wed Dec 23 01:37:31 CET 2026
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<frozen runpy>", line 291, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "verif/crash/fused/time_mixed.py", line 191, in <module>
+    main()
+  File "verif/crash/fused/time_mixed.py", line 180, in main
+    res = time_runs(a.device, a.scale, a.steps, a.warm, a.only)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "verif/crash/fused/time_mixed.py", line 155, in time_runs
+    s = CrashSolver(m, device=device, **kw)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/saullogiovanip/work/cp_gpu_more2/crashproof/explicit/solver.py", line 251, in __init__
+    b.setup(self)
+  File "/home/saullogiovanip/work/cp_gpu_more2/crashproof/explicit/fused_solid.py", line 609, in setup
+    self._bind(solver)
+  File "/home/saullogiovanip/work/cp_gpu_more2/crashproof/explicit/fused_solid.py", line 627, in _bind
+    self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: fex_solid: expected 149 Hex8R settings
+== plate n=60, 1 threads, MAXSVS 120 (current, merged) Wed Dec 23 02:34:07 CET 2026
+timing cpu: 18000 elements, 1 threads
+  torch          3.352e-01 s/increment  speed-up   1.0  ALLIE 2.535753563612e+02
+  fused          1.105e-01 s/increment  speed-up   3.0  ALLIE 2.535753563612e+02
+== plate n=60, 1 threads, MAXSVS 4 (variant) Wed Dec 23 03:05:32 CET 2026
+timing cpu: 18000 elements, 1 threads
+  torch          3.466e-01 s/increment  speed-up   1.0  ALLIE 2.535753563612e+02
+  fused          1.134e-01 s/increment  speed-up   3.1  ALLIE 2.535753563612e+02
+== plate n=100, 1 threads, MAXSVS 120 (current, merged) Wed Dec 23 03:31:43 CET 2026
+timing cpu: 50000 elements, 1 threads
+  torch          8.833e-01 s/increment  speed-up   1.0  ALLIE 2.425548608856e+02
+  fused          2.994e-01 s/increment  speed-up   3.0  ALLIE 2.425548608856e+02
+== plate n=100, 1 threads, MAXSVS 4 (variant) Wed Dec 23 03:33:46 CET 2026
+timing cpu: 50000 elements, 1 threads
+  torch          9.164e-01 s/increment  speed-up   1.0  ALLIE 2.425548608856e+02
+  fused          3.007e-01 s/increment  speed-up   3.0  ALLIE 2.425548608856e+02
+== plate n=60, 4 threads, MAXSVS 120 (current, merged) Wed Dec 23 03:36:14 CET 2026
+timing cpu: 18000 elements, 4 threads
+  torch          1.312e-01 s/increment  speed-up   1.0  ALLIE 2.535753563612e+02
+  fused          4.676e-02 s/increment  speed-up   2.8  ALLIE 2.535753563612e+02
+== plate n=60, 4 threads, MAXSVS 4 (variant) Wed Dec 23 03:38:33 CET 2026
+timing cpu: 18000 elements, 4 threads
+  torch          1.300e-01 s/increment  speed-up   1.0  ALLIE 2.535753563612e+02
+  fused          3.518e-02 s/increment  speed-up   3.7  ALLIE 2.535753563612e+02
+== plate n=100, 4 threads, MAXSVS 120 (current, merged) Wed Dec 23 03:39:37 CET 2026
+timing cpu: 50000 elements, 4 threads
+  torch          2.796e-01 s/increment  speed-up   1.0  ALLIE 2.425548608856e+02
+  fused          8.960e-02 s/increment  speed-up   3.1  ALLIE 2.425548608856e+02
+== plate n=100, 4 threads, MAXSVS 4 (variant) Wed Dec 23 03:40:55 CET 2026
+timing cpu: 50000 elements, 4 threads
+  torch          2.657e-01 s/increment  speed-up   1.0  ALLIE 2.425548608856e+02
+  fused          8.728e-02 s/increment  speed-up   3.0  ALLIE 2.425548608856e+02
+== done Wed Dec 23 03:42:13 CET 2026

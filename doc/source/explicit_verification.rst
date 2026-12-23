@@ -236,6 +236,25 @@ Shell elements
         (``tests/test_determinism.py``, ``repro_probe.py``)
       - bitwise equal histories (without the option the nodal masses differ
         at set-up); CPU unchanged; no cost per increment on the tube
+    * - compiled tied interface
+        (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`)
+      - compiled and torch tie in lockstep: free shell lap joint
+        (``Spotflag`` 0 with rotational coupling, 4), main nodes in
+        prescribed rigid rotation (quadrilateral and triangle), static pull
+        with prescribed main nodes, tied-skin impact with compiled blocks and
+        TYPE25 in the device-time mode, Abaqus ``*TIE`` and OpenRadioss
+        ``/INTER/TYPE2`` decks (``tests/test_fused_tied.py``,
+        ``check_tied.py``); CUDA with reproducible sums, device time and CUDA
+        graphs
+      - whole histories of ``u, v, w, a, wdot``, masses, inertias and
+        reactions 0 (bitwise) to 4.1e-13 CPU, 2e-14 to 7.5e-14 CUDA (lap
+        joints); interface force and impulses 3e-14; logs
+        ``tied_cpu_1074955.txt``, ``gpu_more2_2204326.txt``
+    * - time per increment of a mixed model
+      - Hex8R base block (J2), Shell4 tube tied to it, shell cap tied to the
+        tube with rotational coupling, elastic Hex8R impactor with TYPE25
+        (``time_mixed.py``)
+      - see :doc:`explicit_elements` (compiled solids) and the report table
     * - reproducible sums in the cohesive contact (``'filtered'``, ``'normals'``)
       - two bonded plates pulled apart to release; cost per increment with
         torch blocks (``det_cost.py``, A100 MIG)
@@ -415,6 +434,60 @@ Solid, cohesive and line elements
         and 5.7e-7 (tcant_mr, before 4.3e-5); torch against torch with a 1e-15
         perturbation 4e-14 to 1.1e-11, cantilevers 8.7e-7 and 4.4e-5 (before
         1.3e-4, 2.5e-2); one increment 8e-13 to 2e-9. CUDA not rerun
+    * -
+      - OpenRadioss failure criteria compiled in a FailureMaterial on J2
+        solids (``verif/crash/fused/check_fail.py``, 115 cases):
+        JohnsonCookFailure (rate term, ``ifail_so`` 1, 2, 3, ``epsf_min``,
+        ``d5`` with heating), TabulatedFailure (one curve with ``dn = 2``;
+        three rates with size function, band limits, fading), BiquadFailure
+        (``sflag`` 1 and 2, ``mflag``, size function, softening),
+        CockcroftLathamFailure (``c0`` of both signs, ``alpha``), and up to
+        five criteria together with a DuctileDamage (softening of three,
+        mixed ``ifail_so``, thermal); Hex8R (both updates, physical
+        hourglass), TShell8 (lengths from volume, time step and area,
+        ``npts``), Tet4 (both pressures), Tet10M (point, mean, ``npts``),
+        Penta6, cantilevers
+      - CPU, whole runs against torch (``fused/fail_cpu_1075045.txt``): 112
+        cases 3e-16 to 1.1e-13 with the same deletion increments and counts;
+        three ill-conditioned blocks (points failed with ``ifail_so`` 2 or 3
+        keep only a pressure, no deletion) 7.8e-13, 1.3e-12 and 6.6e-2, the
+        same as torch against torch with a 1e-15 perturbation (7.8e-13,
+        7.8e-13, 5.5e-2; ``fused/fail_sens_cpu_1075045.txt``). One increment
+        from the same state (``fused/fail_onestep_cpu_1075045.txt``) 4e-16 to
+        1.9e-14, torch against perturbed torch 4e-16 to 6.5e-15. Previously
+        compiled cases bitwise unchanged (``bitwise_solid.py``, 198 cases,
+        4088 arrays). CUDA: tests written (``tests/test_fused_fail.py -k
+        cuda``), not run here
+    * -
+      - the other hyperelastic materials compiled
+        (``verif/crash/fused/check_hyper.py``, 84 cases): polynomial
+        (full N = 2 with two :math:`D_i`, Yeoh with three, reduced N = 6,
+        incompressible default), Ogden (N = 3 with negative
+        :math:`\alpha`, ``volumetric='log'``, two :math:`D_i`), Arruda-Boyce;
+        finite-strain Prony series on each (instantaneous / long-term moduli,
+        ``'balance'`` / ``'rate'`` dissipation, 1 to 10 terms) and Mullins on
+        each, stretched and brought back; Hex8R (both updates and gradients,
+        stiffness and physical hourglass), Tet4 (both pressures), Tet10M,
+        Penta6 (point and mean), cantilevers
+      - CPU, whole runs against torch (``fused/hyper_cpu_1074927.txt``):
+        single elements and blocks 5e-14 to 2.5e-11, the largest in the
+        tracked shear modulus of the time step (displacements, stresses and
+        energies below 2e-12), torch against torch with a 1e-15 perturbation
+        6e-14 to 2.9e-10; cantilevers 3.7e-10 to 1.8e-4 (time step), torch
+        against torch 7e-10 to 2.2e-4. One increment from the same state
+        (``fused/hyper_onestep_cpu_1074946.txt``): stresses and forces 2e-14
+        (single elements) to 1e-13 (blocks), tracked modulus up to 2.6e-11,
+        all within the response of torch to a round-off perturbation.
+        Ogden: the eigen-decomposition by Jacobi rotations (``eigh`` in
+        torch) changes nothing beyond round-off. CUDA: tests written
+        (``tests/test_fused_hyper.py -k cuda``), not run here
+    * -
+      - linear Prony series on ElasticSolid (Radioss ``/MAT/LAW34``)
+        compiled on Hex8R (both updates), TShell8, Tet4 (both pressures),
+        Tet10M, Penta6 and cantilevers; tensor state rotated with the Jaumann
+        update
+      - whole runs 1e-15 to 6e-14 (torch against torch 4e-15 to 3.4e-14);
+        one increment 4e-16 to 1.4e-14
     * -
       - time per increment, torch against compiled, box clamped at the bottom
         hit at 200 m/s (rubber 10 m/s), reproducible sums

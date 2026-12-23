@@ -322,22 +322,41 @@ with one :class:`~crashproof.explicit.ductile.DuctileDamage` criterion (the
 Abaqus ductile, shear and Johnson-Cook initiation, up to three mechanisms,
 displacement or energy evolution, linear or exponential, maximum or
 multiplicative combination, maximum degradation, viscosity, deletion, the
-``ALLDMD`` split and heating by the plastic part), the Neo-Hooke and
-Mooney-Rivlin forms of
-:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` (one
-`D_1 > 0`, no Prony series or Mullins effect; not on ``TShell8``) with the
-deformation gradient of the block and the time step on the bulk tangent
-`K_t(J)` and the tracked shear modulus; the bilinear
+``ALLDMD`` split and heating by the plastic part), the hyperelastic
+or with the OpenRadioss criteria of :mod:`~crashproof.explicit.failure`
+(:class:`~crashproof.explicit.failure.JohnsonCookFailure`,
+:class:`~crashproof.explicit.failure.TabulatedFailure`,
+:class:`~crashproof.explicit.failure.BiquadFailure`,
+:class:`~crashproof.explicit.failure.CockcroftLathamFailure`, all their solid
+options), up to six criteria in any mix with at most one ``DuctileDamage``
+(stress of failed points by the largest ``ifail_so``, product of the
+softening scales, deletion by the criteria with ``ifail_so = 1``); the hyperelastic
+materials (not on ``TShell8``) with the deformation gradient of the block
+and the time step on the bulk tangent `K_t(J)` and the tracked shear
+modulus:
+:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` with any
+`C_{ij}` and `D_i` (Neo-Hooke, Mooney-Rivlin, full and reduced polynomial,
+Yeoh; up to 10 terms and 6 `D_i`),
+:class:`~crashproof.explicit.hyperelastic.OgdenHyperelastic` (up to 10
+pairs, both volumetric forms; the principal stretches by Jacobi rotations
+in the kernel where torch calls ``eigh``) and
+:class:`~crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic`, each
+alone, with the finite-strain Prony series
+(:class:`~crashproof.explicit.hyperelastic.Viscoelastic`, up to 10 terms,
+both ``moduli`` and both ``dissipation_form``) or with the Mullins effect
+(:class:`~crashproof.explicit.hyperelastic.Mullins`); the linear Prony
+series on :class:`~crashproof.explicit.hex8r.ElasticSolid` (Radioss
+``/MAT/LAW34``) on all the solid blocks, its stress tensors rotated with
+the Jaumann update as in torch; the bilinear
 traction-separation law with BK or power-law mixed mode, damage, deletion
 and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
 (elements up to the material pressure; the volume-weighted pressure summed
 at each node in a fixed order; the elements with the averaged pressure), so
-it is reproducible as well. Not covered (the block stays in torch): the
-OpenRadioss failure criteria of :mod:`~crashproof.explicit.failure`
-(``/FAIL/JOHNSON``, ``TAB1``, ``BIQUAD``, ``COCKCROFT``, ``FLD``) and
-FailureMaterials with more than one criterion, the other solid materials
-(foams, honeycomb, orthotropic, ccf3d, the other hyperelastic forms and the
-viscoelastic and Mullins wrappers),
+it is reproducible as well. Not covered (the block stays in torch):
+``FLDFailure`` (a shell criterion), FailureMaterials with two
+``DuctileDamage`` criteria or more than six criteria, the other solid materials
+(foams, honeycomb, orthotropic, ccf3d), hyperelastic materials beyond the
+term limits above, a FailureMaterial on a hyperelastic material,
 ``Hex8RAxes``, and materials or hardening laws with attributes the compiled
 path does not know (options added after it).
 
@@ -369,6 +388,26 @@ elements) and 205 and 97.6 ms (50,000 elements), torch and compiled
 than torch and ``Hex8R`` about 2 times; on an A100 MIG slice 11 to 28 times
 (``verif/crash/fused/time_more.py``, the table in
 :doc:`explicit_verification`).
+
+Re-timed after the state arrays per point grew from 4 to 40 and then 120
+entries (``MAXSVS``, for the failure criteria and the Prony series), with the
+same tree built with ``MAXSVS = 4`` as reference: the bonded plates take
+1.78 / 1.31 ms (compiled / device time, 18,000 elements) and 3.36 / 2.97 ms
+(50,000) on the A100 slice against 1.77 / 1.30 and 3.33 / 2.95 ms with 4
+entries (within 1 %), and on one CPU thread 110 and 299 ms against 113 and
+301 ms; the larger arrays cost nothing measurable (logs
+``gpu_more2_2204855.txt``, ``plate_cpu_1075025.txt``).
+
+A mixed model of a whole increment (``verif/crash/fused/time_mixed.py``: a
+J2 Hex8R base block, a J2 Shell4 tube tied to it, a shell cap tied to the
+tube with rotational coupling, an elastic Hex8R impactor in TYPE25 contact
+with the shells, plastic flow and contact during the timed increments) takes
+on the A100 slice, 14,700 elements: 47.6 ms (torch), 5.69 ms (compiled
+blocks and contact, torch ties), 2.90 ms (all compiled), 2.34 ms (device
+time), 1.78 ms (CUDA graphs), a speed-up of 27; 84,400 elements: 113, 9.5,
+6.6, 6.0 and 6.6 ms. The compiled tie
+(:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
+the compiled model with torch ties and makes the device-time mode possible.
 
 
 Beams, springs and joints

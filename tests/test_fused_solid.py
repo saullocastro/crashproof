@@ -22,7 +22,7 @@ from crashproof.explicit.hex8r import Hex8R  # noqa: E402
 from crashproof.explicit.cohesive import Cohesive8  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
-from crashproof.explicit.failure import FailureMaterial, JohnsonCookFailure  # noqa: E402
+from crashproof.explicit.failure import FailureMaterial, FLDFailure  # noqa: E402
 from crashproof.explicit.foam import Hex8RAxes  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
@@ -160,17 +160,17 @@ def test_fuse_model_and_unsupported():
     rep = []
     assert fused_shell.fuse_model(m, report=rep) == 2 and not rep
     assert type(m.blocks[0]) is fused_solid.FusedHex8R and type(m.blocks[1]) is fused_solid.FusedCohesive8
-    # failure criteria, a subclass of the block, an option unknown to the compiled path
+    # a shell failure criterion on a solid, a subclass of the block, an option unknown to the compiled path
     mat = J2JohnsonCookSolid(check_solid.E, check_solid.NU, check_solid.RHO, check_solid.jc())
     m2 = check_solid.case_dcb()(False)
-    m2.blocks[0].material = FailureMaterial(mat, [JohnsonCookFailure(d1=0.1)])
+    m2.blocks[0].material = FailureMaterial(mat, [FLDFailure(([-0.1, 0., 0.1], [0.3, 0.2, 0.3]))])
     m2.blocks.append(Hex8RAxes(m2.blocks[0].conn[:1], mat))
     other = check_solid.jc()
     other.new_option = 1.
     m2.blocks.append(Hex8R(m2.blocks[0].conn[:1], J2JohnsonCookSolid(1., 0.3, 1., other)))
     rep = []
     assert fused_shell.fuse_model(m2, report=rep) == 1
-    assert [r[0] for r in rep] == [0, 2, 3] and 'FailureMaterial' in rep[0][2] and 'new_option' in rep[2][2]
+    assert [r[0] for r in rep] == [0, 2, 3] and 'FLDFailure' in rep[0][2] and 'new_option' in rep[2][2]
     assert type(m2.blocks[0]) is Hex8R and type(m2.blocks[1]) is fused_solid.FusedCohesive8
     with pytest.raises(NotImplementedError):
         fused_solid.fuse_solids(m2, strict=True)
@@ -301,11 +301,11 @@ def test_ductile_reasons_and_edmd():
     from crashproof.explicit.ductile import DuctileDamage, DuctileInitiation, DamageEvolution, with_points
     mk = check_solid.MATS['duc']
     assert fused_solid._material_reason(mk()) == ''
-    # four mechanisms, an OpenRadioss criterion next to it, points per element that do not match
+    # four mechanisms, two DuctileDamage criteria, points per element that do not match
     mat = J2JohnsonCookSolid(check_solid.E, check_solid.NU, check_solid.RHO, check_solid.jc())
     many = DuctileDamage([(DuctileInitiation([(0.1, 0.)]), DamageEvolution('energy', 1.))] * 4)
     assert 'mechanisms' in fused_solid._material_reason(FailureMaterial(mat, [many]))
-    two = FailureMaterial(mat, [mk().criteria[0], JohnsonCookFailure(d1=0.1)])
+    two = FailureMaterial(mat, [mk().criteria[0], mk().criteria[0]])
     assert 'DuctileDamage' in fused_solid._material_reason(two)
     assert 'npts' in fused_solid._material_reason(with_points(mk(), 3), 4)
     # the damage dissipation of the elements (edmd, ALLDMD) is updated by the kernel
@@ -347,6 +347,7 @@ def test_hyperelastic_reasons():
                                                   PolynomialHyperelastic)
     assert fused_solid._material_reason(neo_hooke(0.5, 0.02, 1e-9)) == ''
     assert fused_solid._material_reason(PolynomialHyperelastic({(1, 0): 0.5}, [0.], 1e-9)) == ''   # K0 = 20 mu0
-    assert 'Neo-Hooke' in fused_solid._material_reason(yeoh(0.5, -0.01, 0.001, [0.02], 1e-9))
-    assert 'no compiled' in fused_solid._material_reason(OgdenHyperelastic([1.], [2.], [0.02], 1e-9))
-    assert 'no compiled' in fused_solid._material_reason(Viscoelastic(neo_hooke(0.5, 0.02, 1e-9), [0.3], [0.], [1e-3]))
+    # the other forms, Prony series and Mullins compile too (tests/test_fused_hyper.py)
+    assert fused_solid._material_reason(yeoh(0.5, -0.01, 0.001, [0.02], 1e-9)) == ''
+    assert fused_solid._material_reason(OgdenHyperelastic([1.], [2.], [0.02], 1e-9)) == ''
+    assert fused_solid._material_reason(Viscoelastic(neo_hooke(0.5, 0.02, 1e-9), [0.3], [0.], [1e-3])) == ''

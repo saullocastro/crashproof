@@ -7,8 +7,14 @@
 //   collect(body, node)             force sums F, Mc only
 //   reactions(body, node)           reactions into the solver's rf, rm
 // The sums run over the nodes of each body in their order (master first).
+// Tied interface (fex_tied.h, tensor lists in fex_tied_bind.h), one interface per call:
+//   tie_velocity(tie, node, rotc, dtv)      velocities of the secondary nodes
+//   tie_acceleration(tie, node, rotc)       transferred forces, main and secondary accelerations
+//   tie_reactions(tie, node, rotc, dtv)     reactions at prescribed main dofs, impulses
+// The interface sums run over the secondary nodes in their order.
 // =======================================================================================
 #include "fex_rigid_bind.h"
+#include "fex_tied_bind.h"
 
 static void velocity(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node, torch::Tensor dtv) {
     fexr::RigidArrays B = fexr::make_body(body);
@@ -61,7 +67,41 @@ static void reactions(std::vector<torch::Tensor> body, std::vector<torch::Tensor
         for (int k = B.nptr[b]; k < B.nptr[b + 1]; k++) fexr::rigid_reaction_node(B, N, b, k);
 }
 
+static void tie_velocity(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
+                         torch::Tensor dtv) {
+    fext::TieArrays T = fext::make_tie(tie, rotc);
+    fext::TieNodes N = fext::make_tie_nodes(node);
+    double dt = dtv.data_ptr<double>()[0];
+    for (int i = 0; i < T.ns; i++) fext::tie_velocity_node(T, N, i, dt);
+}
+
+static void tie_acceleration(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc) {
+    fext::TieArrays T = fext::make_tie(tie, rotc);
+    fext::TieNodes N = fext::make_tie_nodes(node);
+    for (int i = 0; i < T.ns; i++) fext::tie_force_node(T, N, i);
+    for (int q = 0; q < T.nq; q++) fext::tie_main_node(T, N, q);
+    for (int i = 0; i < T.ns; i++) fext::tie_accel_node(T, N, i);
+    double s[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+    for (int i = 0; i < T.ns; i++) {
+        for (int c = 0; c < 3; c++) s[c] += T.fsec[3 * i + c];
+        for (int c = 0; c < 6; c++) s[3 + c] += T.fnft[6 * i + c];
+    }
+    for (int c = 0; c < 9; c++) T.sums[c] = s[c];
+}
+
+static void tie_reactions(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
+                          torch::Tensor dtv) {
+    fext::TieArrays T = fext::make_tie(tie, rotc);
+    fext::TieNodes N = fext::make_tie_nodes(node);
+    for (int q = 0; q < T.nq; q++) fext::tie_reaction_node(T, N, q);
+    double dt = dtv.data_ptr<double>()[0];
+    for (int c = 0; c < 6; c++) T.impulse[c] = T.impulse[c] + T.sums[3 + c] * dt;
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("tie_velocity", &tie_velocity);
+    m.def("tie_acceleration", &tie_acceleration);
+    m.def("tie_reactions", &tie_reactions);
     m.def("velocity", &velocity);
     m.def("acceleration", &acceleration);
     m.def("collect", &collect);

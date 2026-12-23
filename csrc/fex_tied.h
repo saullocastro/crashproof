@@ -1,0 +1,247 @@
+// =======================================================================================
+// fex_tied.h: kinematic tied interface of the general explicit solver
+// (crashproof/explicit/tied.py, TiedType2 without rupture; OpenRadioss /INTER/TYPE2) as
+// device code shared by the CPU (fex_rigid_cpu.cpp) and CUDA (fex_rigid_cuda.cu) builds of
+// the rigid extension. The per-increment updates of one interface run without host
+// synchronisation; the time increment comes from device memory (dtv), so the calls can be
+// captured in a CUDA graph.
+//
+// Formulas as in TiedType2.update_velocity / update_acceleration / reactions (see its
+// docstring), in the same order of operations:
+//   tie_velocity_node  (one secondary node i)  v_s = sum_j H_j v_j (+ Rodrigues offset term),
+//                      w_s = wbar (with rotations)
+//   tie_force_node     (one secondary node i)  net force fs, moment ms + d x fs, offset d,
+//                      inertia term Is + |d|^2 ms, normal/tangential parts of fs (output)
+//   tie_main_node      (one main node q)  Fm, Mm and the inertia increment summed over the
+//                      CSR list of its (secondary, corner) entries in increasing flat index
+//                      k = 4 i + j (the order of index_add_ in the torch class), then a, Ir, wd
+//                      of the main node
+//   tie_accel_node     (one secondary node i)  interpolated a (+ wdbar x d) and wd
+//   tie_reaction_node  (one main node q)  rf -= Fm, rm -= Mm at prescribed dofs
+// The interface sums (total force, the normal and tangential sums of /TH/INTER) are summed
+// over the secondary nodes in a fixed order by the callers (CPU loop, CUDA block reduction).
+//
+// Host code (FEX_HD = __host__ __device__ under nvcc) only uses plain C arithmetic.
+// =======================================================================================
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+#ifdef __CUDACC__
+#define FEX_HD __host__ __device__
+#else
+#define FEX_HD
+#endif
+
+namespace fext {
+
+struct TieArrays {
+    int ns;                  // secondary nodes
+    int nq;                  // main nodes (distinct nodes of the segments, increasing)
+    int rotc;                // 1: rotational coupling (standard formulation, main rotations)
+    const int32_t* sec;      // (ns) secondary nodes
+    const int32_t* seg;      // (ns, 4) segment nodes
+    const double* H;         // (ns, 4) shape functions (force, velocity)
+    const double* H2;        // (ns, 4) shape functions of the mass transfer (clipped)
+    const double* rmask;     // (ns, 4) 1 at main nodes with rotations and H != 0 (rotc)
+    const double* ms;        // (ns) secondary masses
+    const double* Is;        // (ns) secondary rotary inertias
+    const int32_t* mn;       // (nq) main nodes
+    const int32_t* qptr;     // (nq + 1) start of each main node in qent
+    const int32_t* qent;     // flat entries k = 4 i + j of each main node, increasing
+    const double* Ir_base;   // (nn) rotary inertia without the tie (rotc)
+    double* fsec;            // (ns, 3) net force of the secondary nodes (tied part)
+    double* msec;            // (ns, 3) net moment of the secondary nodes
+    double* dsec;            // (ns, 3) offsets (current geometry; work array)
+    double* mom;             // (ns, 3) ms + d x fs (work array)
+    double* Ins;             // (ns) Is + |d|^2 ms (work array)
+    double* fnft;            // (ns, 6) normal and tangential parts of fs (work array)
+    double* Fm;              // (nn, 3) transferred forces at the main nodes
+    double* Mm;              // (nn, 3) transferred moments at the main nodes
+    double* sums;            // (9) force sum, normal sum, tangential sum
+    double* impulse;         // (6) time integral of the normal and tangential sums
+    const double* mass;      // (nn) solver masses (main nodes include the secondary masses)
+    double* Ir;              // (nn) solver rotary inertias (main-node values updated)
+    const bool* presc;       // (nn, 6) prescribed dofs
+};
+
+struct TieNodes {
+    const double* X0;
+    const double* u;
+    double* v;
+    double* w;
+    const double* fext;
+    const double* fcont;
+    const double* fint;
+    const double* mext;
+    const double* mcont;
+    const double* mint;
+    const bool* rot;
+    double* a;
+    double* wd;
+    double* rfs;
+    double* rms;
+};
+
+FEX_HD inline void tcross(const double* a, const double* b, double* c) {
+    c[0] = a[1] * b[2] - a[2] * b[1];
+    c[1] = a[2] * b[0] - a[0] * b[2];
+    c[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+// sum_j H_j f_j over the segment of secondary node i (f: (nn, 3))
+FEX_HD inline void tie_interp(const TieArrays& T, int i, const double* f, double* out) {
+    for (int c = 0; c < 3; c++) {
+        double x = 0.;
+        for (int j = 0; j < 4; j++) x += T.H[4 * i + j] * f[3 * T.seg[4 * i + j] + c];
+        out[c] = x;
+    }
+}
+
+// offset d = x_s - sum_j H_j x_j, current geometry
+FEX_HD inline void tie_offset(const TieArrays& T, const TieNodes& N, int i, double* d) {
+    int s = T.sec[i];
+    for (int c = 0; c < 3; c++) {
+        double xc = 0.;
+        for (int j = 0; j < 4; j++) {
+            int q = T.seg[4 * i + j];
+            xc += T.H[4 * i + j] * (N.X0[3 * q + c] + N.u[3 * q + c]);
+        }
+        d[c] = (N.X0[3 * s + c] + N.u[3 * s + c]) - xc;
+    }
+}
+
+// TiedType2.update_velocity for secondary node i
+FEX_HD inline void tie_velocity_node(const TieArrays& T, const TieNodes& N, int i, double dt) {
+    int s = T.sec[i];
+    double v[3];
+    tie_interp(T, i, N.v, v);
+    if (T.rotc) {
+        double wbar[3], d[3];
+        tie_interp(T, i, N.w, wbar);
+        tie_offset(T, N, i, d);
+        if (dt > 0.) {
+            double th[3] = {dt * wbar[0], dt * wbar[1], dt * wbar[2]};
+            double phi2 = th[0] * th[0] + th[1] * th[1] + th[2] * th[2];
+            double c1, c2;
+            if (phi2 < 1e-8) {
+                c1 = 1. - phi2 / 6. + phi2 * phi2 / 120.;
+                c2 = 0.5 - phi2 / 24. + phi2 * phi2 / 720.;
+            } else {
+                double phi = sqrt(phi2);
+                c1 = sin(phi) / phi;
+                c2 = (1. - cos(phi)) / phi2;
+            }
+            double txd[3], ttxd[3];
+            tcross(th, d, txd);
+            tcross(th, txd, ttxd);
+            for (int c = 0; c < 3; c++) v[c] = v[c] + (c1 * txd[c] + c2 * ttxd[c]) / dt;
+        }
+        double r = N.rot[s] ? 1. : 0.;
+        for (int c = 0; c < 3; c++) N.w[3 * s + c] = wbar[c] * r;
+    }
+    for (int c = 0; c < 3; c++) N.v[3 * s + c] = v[c];
+}
+
+// first pass of TiedType2.update_acceleration for secondary node i: net force and moment,
+// offset, moment about the projection, inertia term, normal/tangential parts (n+1 geometry)
+FEX_HD inline void tie_force_node(const TieArrays& T, const TieNodes& N, int i) {
+    int s = T.sec[i];
+    double fs[3], m[3];
+    for (int c = 0; c < 3; c++) {
+        fs[c] = (N.fext[3 * s + c] + N.fcont[3 * s + c]) - N.fint[3 * s + c];
+        m[c] = (N.mext[3 * s + c] + N.mcont[3 * s + c]) - N.mint[3 * s + c];
+        T.fsec[3 * i + c] = fs[c];
+        T.msec[3 * i + c] = m[c];
+    }
+    if (T.rotc) {
+        double d[3], dxf[3];
+        tie_offset(T, N, i, d);
+        tcross(d, fs, dxf);
+        for (int c = 0; c < 3; c++) {
+            T.dsec[3 * i + c] = d[c];
+            T.mom[3 * i + c] = m[c] + dxf[c];
+        }
+        T.Ins[i] = T.Is[i] + (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * T.ms[i];
+    }
+    // normal of the segment from its diagonals, current geometry
+    const int32_t* g = T.seg + 4 * i;
+    double e1[3], e2[3], nr[3];
+    for (int c = 0; c < 3; c++) {
+        e1[c] = (N.X0[3 * g[2] + c] + N.u[3 * g[2] + c]) - (N.X0[3 * g[0] + c] + N.u[3 * g[0] + c]);
+        e2[c] = (N.X0[3 * g[3] + c] + N.u[3 * g[3] + c]) - (N.X0[3 * g[1] + c] + N.u[3 * g[1] + c]);
+    }
+    tcross(e1, e2, nr);
+    double ln = sqrt(nr[0] * nr[0] + nr[1] * nr[1] + nr[2] * nr[2]);
+    ln = ln > 1e-300 ? ln : 1e-300;
+    for (int c = 0; c < 3; c++) nr[c] = nr[c] / ln;
+    double fn = fs[0] * nr[0] + fs[1] * nr[1] + fs[2] * nr[2];
+    for (int c = 0; c < 3; c++) {
+        double x = fn * nr[c];
+        T.fnft[6 * i + c] = x;
+        T.fnft[6 * i + 3 + c] = fs[c] - x;
+    }
+}
+
+// second pass for main node q (row of mn): transferred force, moment and inertia (sums over
+// its entries in increasing flat order from 0, as index_add_), then a, Ir, wd of the node
+FEX_HD inline void tie_main_node(const TieArrays& T, const TieNodes& N, int q) {
+    int n = T.mn[q];
+    double F[3] = {0., 0., 0.}, M[3] = {0., 0., 0.}, add = 0.;
+    for (int e = T.qptr[q]; e < T.qptr[q + 1]; e++) {
+        int k = T.qent[e], i = k >> 2;
+        double h = T.H[k];
+        for (int c = 0; c < 3; c++) F[c] += h * T.fsec[3 * i + c];
+        if (T.rotc) {
+            double hr = h * T.rmask[k];
+            for (int c = 0; c < 3; c++) M[c] += hr * T.mom[3 * i + c];
+            add += T.H2[k] * T.rmask[k] * T.Ins[i];
+        }
+    }
+    double m = T.mass[n] > 0. ? T.mass[n] : 1.;
+    for (int c = 0; c < 3; c++) {
+        T.Fm[3 * n + c] = F[c];
+        N.a[3 * n + c] += F[c] / m;
+    }
+    if (T.rotc) {
+        double Ir = T.Ir_base[n] + add;
+        T.Ir[n] = Ir;
+        double Is = Ir > 0. ? Ir : 1.;
+        double r = N.rot[n] ? 1. : 0.;
+        for (int c = 0; c < 3; c++) {
+            T.Mm[3 * n + c] = M[c];
+            double mnet = (N.mext[3 * n + c] + N.mcont[3 * n + c]) - N.mint[3 * n + c];
+            N.wd[3 * n + c] = (mnet + M[c]) / Is * r;
+        }
+    }
+}
+
+// third pass for secondary node i: interpolated accelerations
+FEX_HD inline void tie_accel_node(const TieArrays& T, const TieNodes& N, int i) {
+    int s = T.sec[i];
+    double a[3];
+    tie_interp(T, i, N.a, a);
+    if (T.rotc) {
+        double wdb[3], c3[3];
+        tie_interp(T, i, N.wd, wdb);
+        tcross(wdb, T.dsec + 3 * i, c3);
+        double r = N.rot[s] ? 1. : 0.;
+        for (int c = 0; c < 3; c++) {
+            N.a[3 * s + c] = a[c] + c3[c];
+            N.wd[3 * s + c] = wdb[c] * r;
+        }
+    } else {
+        for (int c = 0; c < 3; c++) N.a[3 * s + c] = a[c];
+    }
+}
+
+// TiedType2.reactions for main node q
+FEX_HD inline void tie_reaction_node(const TieArrays& T, const TieNodes& N, int q) {
+    int n = T.mn[q];
+    for (int c = 0; c < 3; c++) {
+        if (T.presc[6 * n + c]) N.rfs[3 * n + c] -= T.Fm[3 * n + c];
+        if (T.presc[6 * n + 3 + c]) N.rms[3 * n + c] -= T.Mm[3 * n + c];
+    }
+}
+
+}  // namespace fext
