@@ -87,9 +87,10 @@ dataset                                 content
 ``slip`` (nc, 2)                        accumulated slip (reserved; not used)
 ======================================  ==================================================
 
-:func:`apply_state` starts the matching :class:`~crashproof.explicit.contact.Type7` contacts
-with the normal forces of the file at ``t = 0`` (initial contact offset, see its Notes), so a
-preloaded joint starts in equilibrium without a settle step.
+:func:`apply_state` starts the matching :class:`~crashproof.explicit.contact.Type7` and
+:class:`~crashproof.explicit.contact.Type25` contacts with the normal forces of the file at
+``t = 0`` (initial contact offset, see its Notes), so a preloaded joint starts in equilibrium
+without a settle step.
 
 Element identifiers are matched with ``elem_id`` of the blocks (models read by
 :func:`~crashproof.explicit.from_abaqus.model_from_abaqus` or
@@ -431,8 +432,48 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     ``-gap`` becomes the penetration of the closest pair with this contact's own penalty
     (approximate; warning). The deactivation of initial penetrations (``Inacti`` 1, 5, 6) is
     not applied to the nodes of the file. Friction starts from zero tangential force (the
-    ``slip`` dataset is not used). Other contact types (Type25, Type24, Type11, cohesive,
-    compiled contacts) start as with a version 1 file, with a warning.
+    ``slip`` dataset is not used). Other contact types (Type24, Type11, cohesive) start as with a
+    version 1 file, with a warning.
+
+    **Type25** (torch and compiled). Its setup ignores initial penetrations by default
+    (``inacti`` 0: they are stored as a reference `p_0`), which would remove the clamping of the
+    state. In a hand-over:
+
+    - without contact data (a version 1 file, or ``contact=False``) the references `p_0` are
+      cleared, so the contact finds its forces from its own penetrations of the imported geometry,
+      as Type7 does. ``inacti = 5`` asked for by the user is kept, with a warning;
+    - with contact data the law is linear, `F = k (g_s + g_m - d)`, and every secondary node `i`
+      gets a gap adjustment
+
+      .. math::
+          \Delta g_{s,i} = F_{file,i} / k - (g_s + g_m - d)_{t=0},
+
+      with the stiffness `k` and distance `d` of its closest pair, so its force at ``t = 0`` is
+      that of the file. The adjustment is part of the gap for the whole run (Type7 drops its
+      offset when the node leaves contact): the force stays a function of the distance, so
+      opening and closing again neither create nor lose energy. Type25 has two passes (the nodes of
+      each surface against the other one); each group goes to the pass whose secondary nodes it
+      lists. The nodes (and edges) that no group lists, e.g. those of the main surface in a file
+      of a one-sided contact, start with zero force: where they penetrate, their gap is reduced
+      by the penetration, otherwise the clamping would be counted twice;
+    - on solid faces a gap is only enlarged. Where the contact's own penalty gives more than the
+      force of the file, the pair starts at its true depth `p` with the stiffness `F_{file} / p`
+      (0 without force), which the penetration-jump laws keep until the pair opens; afterwards
+      the contact's own stiffness holds. With ``penetration_jump=False`` this raises
+      ``NotImplementedError``;
+    - the pairs that touch at ``t = 0`` start with a history (penetration and full stiffness).
+      Otherwise the default penetration-jump law takes them for pairs that appear at a depth and
+      gives them no stiffness;
+    - a solid face takes a node beside it, below its plane, for penetrating by its lateral
+      distance (up to half of the segment size). These pairs are not part of the clamping: they
+      get no force, or with a force in the file (a state of crashproof) that force with the low
+      stiffness of the penetration-jump law, `F_{file} / p`;
+    - a node selects one pair per pass, so of a node listed in several groups of one pass only the
+      largest force is kept (warning, ``lost_force``);
+    - a Type25 that no group of a file with contact data matches keeps its ``inacti`` rule, with
+      a warning when that removes a penetration;
+    - ``istf = 7`` with contact data raises ``NotImplementedError`` (its stiffness follows the
+      time step, so the force of the file cannot be set beforehand).
     """
     ids = model_node_ids(model)
     pos = {int(i): k for k, i in enumerate(ids)}
@@ -459,6 +500,12 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     model.walls.insert(0, hook)
     if contact and state.contact:
         _apply_contact(model, state, pos, missing, hook.contact_report)
+    else:
+        for c in model.contacts:
+            if _is_type25(c):
+                r = dict(pair=None, contact=c.name)
+                hook.contact_report.append(r)
+                c._import_state = _Type25Init('own', [], r, None)
     return hook
 
 
@@ -513,7 +560,7 @@ class StateHook:
             rep[kind] = len(ids)
         if getattr(self, 'skipped_nodes', None):
             rep['skipped_nodes'] = self.skipped_nodes
-        if st.contact:
+        if st.contact or self.contact_report:
             rep['contact'] = self.contact_report
         self.report = rep
 
@@ -610,8 +657,13 @@ def state_from_solver(solver, source='crashproof', contact=True):
     the adjustment and force of the pretension sections in ``model.walls``. Ghost nodes of
     pretension sections are left out (they are created again by the sections).
 
-    With ``contact`` (default), one ``contact/<name>`` group per
-    :class:`~crashproof.explicit.contact.Type7` contact (``/`` in the name becomes ``-``;
+    With ``contact`` (default), the ``contact/`` groups. For
+    :class:`~crashproof.explicit.contact.Type25` one group per node-to-surface pass that has nodes
+    near the other surface (``<surface 1>-<surface 2>`` and ``<surface 2>-<surface 1>``): the
+    gap to the closest segment and the elastic normal force `k p` of the last increment; its
+    edge-to-edge forces have no place in the format (warning if there are any). For Type7 one
+    ``contact/<name>`` group per :class:`~crashproof.explicit.contact.Type7` contact (``/`` in
+    the name becomes ``-``;
     attributes ``secondary`` and ``main`` from a name ``'SEC/MAIN'`` of the Abaqus reader):
     every secondary node with a candidate main segment, its signed gap ``-(p + p_imp)`` to the
     closest segment (negative: penetration of the penalty, with a hand-over offset still
@@ -679,8 +731,14 @@ def state_from_solver(solver, source='crashproof', contact=True):
     if contact:
         import warnings
         for c in m.contacts:
+            if _is_type25(c):
+                for nm, d, a in _contact_state25(s, c, ids):
+                    while nm in con:
+                        nm += '_'
+                    con[nm], cat[nm] = d, a
+                continue
             if not _is_type7(c):
-                warnings.warn('state_from_solver: contact %s (%s) not written (Type7 only)'
+                warnings.warn('state_from_solver: contact %s (%s) not written (Type7 and Type25 only)'
                               % (getattr(c, 'name', '?'), type(c).__name__))
                 continue
             nm = _group_name(c.name)
@@ -707,10 +765,24 @@ def _is_type7(c):
     return isinstance(c, Type7) and type(c)._pass_forces is Type7._pass_forces
 
 
+def _is_type25(c):
+    r"""Type25 or its compiled version (not Type24, whose gaps and passes differ)"""
+    from .contact import Type25
+    return type(c) is Type25 or type(c).__name__ == 'FusedType25'
+
+
+def _secondary_nodes(c):
+    r"""Nodes that can be secondary in the contact ``c`` before its setup, ``None`` if unknown"""
+    if _is_type25(c):
+        return np.unique(np.concatenate([s.segs_np.reshape(-1) for s in (c.surf1, c.surf2) if s is not None]))
+    return getattr(c, 'secondary_np', None)
+
+
 def _match_contact(contacts, pair, attrs, node_idx):
     r"""Contact of the model for the file group ``pair``: by the ``secondary``/``main``
-    attributes, else by the group name, else the only contact whose secondary nodes hold at least
-    half of the group's nodes; ``None`` if there is none"""
+    attributes (Type25: the names of its surfaces, in either order), else by the group name, else
+    the only contact whose secondary nodes hold at least half of the group's nodes; ``None`` if
+    there is none"""
     sec = str(attrs.get('secondary', '') or '').upper()
     main = str(attrs.get('main', '') or '').upper()
     if sec:
@@ -718,12 +790,18 @@ def _match_contact(contacts, pair, attrs, node_idx):
             s2, m2 = _pair_surfaces(getattr(c, 'name', ''))
             if s2.upper() == sec and (m2.upper() == main or not main):
                 return c
+        for c in contacts:
+            if _is_type25(c) and main:
+                s1 = c.surf1.name.upper()
+                s2 = c.surf2.name.upper() if c.surf2 is not None else s1
+                if (sec, main) in ((s1, s2), (s2, s1)):
+                    return c
     for c in contacts:
         if _group_name(getattr(c, 'name', '')).upper() == pair.upper():
             return c
     hits = []
     for c in contacts:
-        sn = getattr(c, 'secondary_np', None)
+        sn = _secondary_nodes(c)
         if sn is not None and len(node_idx) and np.isin(node_idx, sn).mean() >= 0.5:
             hits.append(c)
     return hits[0] if len(hits) == 1 else None
@@ -859,8 +937,303 @@ class _ContactInit:
         c = self.c
         del c.setup                          # the class method again
         c.setup(solver)
-        for label, idx, F, gap in self.items:
+        for label, idx, F, gap, _attrs in self.items:
             _init_type7(c, solver, idx, F, gap, label, self.rep)
+
+
+class _Type25Init:
+    r"""Imported contact state of a Type25, called at the end of ``Type25.setup`` (before the
+    compiled interface copies the pass data)
+
+    ``mode`` ``'file'``: the groups ``items`` of the file; ``'own'``: no contact data, the
+    contact's own penetrations act; ``'unmatched'``: the file has contact data but none for this
+    contact, which keeps its ``inacti`` rule.
+    """
+
+    def __init__(self, mode, items, r, rep):
+        self.mode, self.items, self.r, self.rep = mode, items, r, rep
+
+    def __call__(self, c, solver):
+        import warnings
+        if self.mode == 'file':
+            return _init_type25(c, solver, self.items, self.rep)
+        n = sum(int((p.p0 > 0).sum()) for p in c.passes)
+        pmax = max([float(p.p0.max()) for p in c.passes if len(p.sec)], default=0.)
+        self.r.update(penetrating=n, penetration_max=pmax, own_penetrations=False)
+        if self.mode == 'own' and c.inacti != 5:
+            for p in c.passes:
+                _type25_clear(c, solver, p)
+            _type25_history(c, solver)
+            self.r['own_penetrations'] = True
+        elif n:
+            warnings.warn('hand-over: contact %s (Type25) starts without the force of %d initial penetrations '
+                          '(largest %.3g): %s' % (c.name, n, pmax, 'inacti = 5' if self.mode == 'own' else
+                                                  'the contact data of the file have no group for it'))
+
+
+def _type25_reach(c, solver, p, reach, beside=False):
+    r"""Pairs of the pass ``p`` of a Type25 that touch when its gaps are extended by ``reach``:
+    ``(g, pen)``, the narrow-phase data of these pairs and their penetrations with the real gaps
+    (negative: open); the state of the contact does not change
+
+    Pairs of a solid face with a node beside it are left out (``beside``: only these): Type25
+    measures the depth of a node below the plane of a solid face by its distance to the closest
+    point, also when that point lies on the border and the node is not in front of the face, so a
+    node beside the clamped area seems to penetrate by its lateral distance. In a run these pairs
+    appear at a depth and get a low stiffness (penetration-jump law)."""
+    keep = p.gs, c.margin, p.gmax_pair, getattr(c, '_x', None)
+    x = solver.X0 + solver.u
+    try:
+        p.gs, c.margin, p.gmax_pair, c._x = p.gs + reach, 0., p.gmax_pair + reach, x
+        ip, jm = c._broad(p, x, solver)
+        g = c._narrow(p, x, ip, jm)
+        pen, n, valid = c._penetration(p, g)
+    finally:
+        p.gs, c.margin, p.gmax_pair, c._x = keep
+    g['n'] = n
+    if p.kind == 'ns':
+        front = ~p.solid[jm] | (g['sdist'].abs() >= 0.5 * g['d'])
+        valid = valid & (front != beside)
+    elif beside:
+        valid = torch.zeros_like(valid)
+    ids = torch.nonzero(valid).reshape(-1)
+    g = {k: (v[ids] if torch.is_tensor(v) and v.dim() > 0 and len(v) == len(ip) else v)
+         for k, v in g.items()}
+    return g, pen[ids] - reach
+
+
+def _type25_clear(c, solver, p):
+    r"""Clear the initial penetrations ``p0`` that the setup of a Type25 ignores. With the default
+    penetration-jump law nothing else is needed for the nodes beside a solid face (see
+    :func:`_type25_reach`): they appear at a depth and get no stiffness. The other laws would push
+    them out with full stiffness, so there they keep their ``p0``."""
+    if c.penetration_jump and not c.jump_shift:
+        p.p0.zero_()
+    elif len(p.sec) and len(p.main):
+        g, _ = _type25_reach(c, solver, p, 0.)
+        front = torch.zeros(len(p.sec), dtype=torch.bool, device=solver.dev)
+        front[g['isec']] = True
+        p.p0[front] = 0.
+
+
+def _type25_history(c, solver):
+    r"""Pair history (penetration ``pold``, stiffness ``kold``) of the pairs of a Type25 that touch
+    at ``t = 0``
+
+    The default penetration-jump law (``penetration_jump=True``) gives a pair without history that
+    appears at a depth `p` the stiffness `k \Delta p / p`, with the closing displacement
+    `\Delta p` of the increment: zero for a state at rest, i.e. no clamping force. The pairs of an
+    imported state were in contact before, with their full stiffness."""
+    from .contact import _scatter_first_min
+    for p in c.passes:
+        p.pold.zero_()
+        p.kold.zero_()
+        if len(p.sec) == 0 or len(p.main) == 0:
+            continue
+        g, pen = _type25_reach(c, solver, p, 0.)
+        ip = g['isec']
+        pe = pen - p.p0[ip]
+        sel = _scatter_first_min(ip, g['d'], len(p.sec), pe > 0)       # as Type25._pass_forces
+        if len(sel) == 0:
+            continue
+        g = {k: (v[sel] if torch.is_tensor(v) and v.dim() > 0 and len(v) == len(ip) else v)
+             for k, v in g.items()}
+        i, jm = g['isec'], g['jm']
+        if c.istf == 7:
+            ms, mm = c._masses(solver, g)
+            K = c.stfac_mdt * ms * mm / (ms + mm).clamp_min(1e-300) / solver.dt ** 2
+        else:
+            K = c._combine(p.km[jm], p.ks[i], scale_ks=True)
+        p.pold[i], p.kold[i] = pe[sel], 0.5 * K
+
+
+def _type25_pass(c, attrs, idx):
+    r"""Node-to-surface pass of a Type25 whose secondary nodes a group of the file lists: by the
+    surface names, else the pass that holds most of the nodes ``idx``"""
+    ns = [p for p in c.passes if p.kind == 'ns']
+    if len(ns) == 2 and c.surf1.name.upper() != c.surf2.name.upper():
+        sec = str(attrs.get('secondary', '') or '').upper()
+        for p, s in zip(ns, (c.surf1, c.surf2)):
+            if sec and s.name.upper() == sec:
+                return p
+    hits = [int(np.isin(idx, p.sec.cpu().numpy()).sum()) for p in ns]
+    return ns[int(np.argmax(hits))]
+
+
+def _init_type25(c, solver, items, rep):
+    r"""Secondary gaps of a Type25 so that its node forces at ``t = 0`` are those of the file (see
+    :func:`apply_state`)"""
+    import warnings
+    from .contact import _scatter_first_min
+    dev, dt = solver.dev, solver.dtype
+    want = {id(p): (torch.full((len(p.sec),), -1, dtype=torch.long, device=dev),       # group
+                    torch.zeros(len(p.sec), dtype=dt, device=dev),                    # force or
+                    torch.zeros(len(p.sec), dtype=torch.bool, device=dev),            # penetration
+                    []) for p in c.passes}
+    for label, idx, F, gap, attrs in items:
+        p = _type25_pass(c, attrs, idx)
+        grp, val, own, lst = want[id(p)]
+        loc = torch.full((solver.nn,), -1, dtype=torch.long, device=dev)
+        loc[p.sec] = torch.arange(len(p.sec), device=dev)
+        kk = loc[torch.as_tensor(idx, device=dev)]
+        inside = kk >= 0
+        v = torch.as_tensor(np.maximum(-np.asarray(gap, float), 0.) if F is None else np.asarray(F, float),
+                            dtype=dt, device=dev)
+        r = dict(pair=label, contact=c.name, nodes=len(idx), not_secondary=int((~inside).sum()),
+                 force_file=float(v.sum()) if F is not None else None,
+                 lost_nodes=0, lost_force=0.)
+        if F is not None and not bool(inside.all()):
+            r['lost_nodes'] = int((v[~inside] > 0).sum())
+            r['lost_force'] = float(v[~inside].sum())
+        kk, v = kk[inside], v[inside]
+        dup = (grp[kk] >= 0) & (val[kk] > 0) & (v > 0)
+        if bool(dup.any()):
+            fl = float(torch.minimum(val[kk][dup], v[dup]).sum())
+            r['lost_nodes'] += int(dup.sum())
+            r['lost_force'] += fl
+            warnings.warn('hand-over: contact/%s: %d nodes have forces in several groups of the pass of contact '
+                          '%s; Type25 keeps one pair per node, the smaller forces (sum %.6g) are lost'
+                          % (label, int(dup.sum()), c.name, fl))
+        take = (grp[kk] < 0) | (v > val[kk])
+        kk, v = kk[take], v[take]
+        grp[kk], val[kk], own[kk] = len(lst), v, F is None
+        lst.append(r)
+        rep.append(r)
+    e0 = 0.
+    others, omax = 0, 0.
+    sides = []
+    for p in c.passes:
+        grp, val, own, lst = want[id(p)]
+        nsec = len(p.sec)
+        _type25_clear(c, solver, p)
+        if nsec == 0 or len(p.main) == 0:
+            continue
+        g, pen = _type25_reach(c, solver, p, float(p.gmax_pair))
+        ip = g['isec']
+        none = torch.full((nsec,), -float('inf'), dtype=dt, device=dev)
+        pmax = none.scatter_reduce(0, ip, pen, 'amax', include_self=True)
+        # nodes without force: no pair may penetrate
+        delta = torch.where(pmax > 0, -pmax, torch.zeros_like(pmax))
+        # closest touching pair of each node: penetration, and whether its face is solid
+        st = _scatter_first_min(ip, g['d'], nsec, pen > 0)
+        depth, solid = torch.zeros_like(pmax), torch.zeros(nsec, dtype=torch.bool, device=dev)
+        depth[ip[st]] = pen[st]
+        if p.kind == 'ns':
+            solid[ip[st]] = p.solid[g['jm'][st]]
+        kfile = torch.zeros_like(pmax)
+        free = (grp < 0) & (pmax > 0)
+        others += int(free.sum())
+        omax = max(omax, float(pmax[free].max()) if bool(free.any()) else 0.)
+        # nodes with force: the closest pair (the one the contact selects) takes q = F / k
+        sel = _scatter_first_min(ip, g['d'], nsec, val[ip] > 0)
+        i = ip[sel]
+        k = 0.5 * c._combine(p.km[g['jm'][sel]], p.ks[i], scale_ks=True)
+        ok = k > 0
+        i, k, pn, gn = i[ok], k[ok], pen[sel][ok], g['gap'][sel][ok] - float(p.gmax_pair)
+        q = torch.where(own[i], val[i], val[i] / k)
+        delta[i] = q - pn
+        e = 0.5 * k * q * q
+        # solid faces: a reduced gap would leave an open node below the plane of the face, where
+        # Type25 pairs it with the next face at its lateral distance; the pair starts at its true
+        # depth with the stiffness F / p instead, which it keeps until it opens
+        soft = solid & (delta < 0)
+        if bool(soft.any()):
+            if not c.penetration_jump:
+                raise NotImplementedError('hand-over: contact %s (Type25, solid faces) with penetration_jump = '
+                                          'False: its stiffness cannot be reduced to the forces of the file '
+                                          '(use the default law, or contact=False)' % c.name)
+            kfile[i] = k * q / depth[i].clamp_min(1e-300)
+            js = torch.nonzero(soft).reshape(-1)
+            sides.append((p, js, depth[js], kfile[js]))
+            delta = torch.where(soft, torch.zeros_like(delta), delta)
+            e = torch.where(soft[i], 0.5 * k * q * depth[i], e)
+        p.gs = p.gs + delta
+        up = float(delta.max().clamp_min(0.))
+        p.gmax, p.gmax_pair = p.gmax + up, p.gmax_pair + up
+        e0 += float(e.sum())
+        done = torch.zeros(nsec, dtype=torch.bool, device=dev)
+        done[i] = True
+        side = None
+        if c.penetration_jump and not c.jump_shift and bool(((val > 0) & ~own & ~done).any()):
+            # forces of nodes beside a solid face: the low stiffness F / p at the depth p, as the
+            # penetration-jump law had given them (no gap adjustment, no stored energy booked)
+            gb, pb = _type25_reach(c, solver, p, 0., beside=True)
+            ib = gb['isec']
+            sb = _scatter_first_min(ib, gb['d'], nsec, (val[ib] > 0) & ~own[ib] & ~done[ib] & (pb > 0))
+            if len(sb):
+                side = (ib[sb], pb[sb])
+                sides.append((p,) + side + (val[ib[sb]] / pb[sb],))
+                done[ib[sb]] = True
+        for j, r in enumerate(lst):
+            m = grp[i] == j
+            lost = (grp == j) & (val > 0) & ~done
+            if r['force_file'] is not None:
+                r['lost_nodes'] += int(lost.sum())
+                r['lost_force'] += float(val[lost].sum())
+            if side is not None:
+                r['beside'] = int((grp[side[0]] == j).sum())
+            fb = float(val[side[0]][grp[side[0]] == j].sum()) if side is not None else 0.
+            r.update(force_t0=float((k * q)[m].sum()) + fb, energy_t0=float(e[m].sum()),
+                     offset_max=float(delta[i][m].abs().max()) if bool(m.any()) else 0.,
+                     reduced_stiffness=int(soft[i][m].sum()),
+                     gap_max=float(gn[m].max()) if bool(m.any()) else 0.,
+                     open_with_force=int((pn[m] <= 0).sum()))
+    _type25_history(c, solver)
+    for p, i, pen, k in sides:
+        p.pold[i], p.kold[i] = pen, k
+    # a contact switched by fuse_contacts still has its torch value as a plain attribute, which
+    # its setup reads after this call
+    e = c.__dict__.pop('energy', None)
+    c.energy = (c.energy if e is None else e) + e0
+    if others:
+        rep.append(dict(pair=None, contact=c.name, zero_force=others, penetration_max=omax))
+
+
+def _contact_state25(solver, c, ids):
+    r"""``(group name, datasets, attrs)`` of the node-to-surface passes of a Type25"""
+    import warnings
+    from .contact import _scatter_first_min
+    ns = [p for p in c.passes if p.kind == 'ns']
+    surfs = [c.surf1, c.surf2 if c.surf2 is not None else c.surf1]
+    out = []
+    for k, (p, sf, mf) in enumerate(zip(ns, surfs, surfs[::-1])):
+        nsec = len(p.sec)
+        if nsec == 0:
+            continue
+        g, pen = _type25_reach(c, solver, p, float(p.gmax_pair))
+        gb, pb = _type25_reach(c, solver, p, 0., beside=True)
+        ip = torch.cat((g['isec'], gb['isec']))
+        jm, dist, nrm = (torch.cat((g[k_], gb[k_])) for k_ in ('jm', 'd', 'n'))
+        pen = torch.cat((pen, pb))
+        front = torch.arange(len(ip), device=ip.device) < len(g['isec'])
+        # the pair the contact selects: the closest one in contact, else the closest one; nodes
+        # beside a solid face (_type25_reach) only if they carry a force
+        on = p.pold > 0
+        pe = pen - p.p0[ip]
+        fr = p.kold * p.pold
+        sel = _scatter_first_min(ip, dist, nsec, torch.where(front, ~on[ip] | (pe > 0),
+                                                            (fr[ip] > 0) & (pe > 0)))
+        if len(sel) == 0:
+            continue
+        i = ip[sel]
+        num = lambda t: t.detach().cpu().numpy()
+        d = dict(node_id=np.asarray(ids)[num(p.sec[i])], gap=num(-pe[sel]), force=num(fr[i]),
+                 normal=num(nrm[sel]))
+        if mf.elements:
+            eid = np.full(len(mf.segs_np), -1, np.int64)
+            for blk, el, sg in mf.elements:
+                be = getattr(blk, 'elem_id', None)
+                eid[np.asarray(sg)] = np.asarray(be)[np.asarray(el)] if be is not None else np.asarray(el)
+            d['main_element'] = eid[num(jm[sel])]
+        named = sf.name and mf.name
+        sec, main = (sf.name, mf.name) if named else (c.name, '')
+        nm = _group_name('%s-%s' % (sec, main) if named else c.name + ('-2' if k else ''))
+        out.append((nm, d, dict(secondary=sec, main=main,
+                                formulation='crashproof Type25 symmetric node-to-surface penalty, F = k p')))
+    if any(p.kind == 'ee' and bool((p.pold > 0).any()) for p in c.passes):
+        warnings.warn('state_from_solver: the edge-to-edge forces of contact %s are not written (the contact '
+                      'format has node forces only)' % c.name)
+    return out
 
 
 def _apply_contact(model, state, pos, missing, report):
@@ -881,9 +1254,10 @@ def _apply_contact(model, state, pos, missing, report):
                                                                      attrs.get('main')))
             report.append(dict(pair=pair, contact=None))
             continue
-        if not _is_type7(c):
+        t25 = _is_type25(c)
+        if not t25 and not _is_type7(c):
             warnings.warn('hand-over: contact/%s -> %s (%s): initial contact forces are set for '
-                          'Type7 contacts only; this contact starts as with a version 1 file (its '
+                          'Type7 and Type25 contacts only; this contact starts as with a version 1 file (its '
                           'forces from its own penetrations of the imported geometry)'
                           % (pair, getattr(c, 'name', '?'), type(c).__name__))
             report.append(dict(pair=pair, contact=getattr(c, 'name', None), applied=False))
@@ -899,9 +1273,21 @@ def _apply_contact(model, state, pos, missing, report):
             warnings.warn('hand-over: contact/%s/slip (friction state) is not used: friction '
                           'starts from zero tangential force' % pair)
         gap = np.asarray(d['gap'], float).reshape(-1)[ok]
-        items.setdefault(id(c), (c, []))[1].append((pair, idx, F, gap))
+        items.setdefault(id(c), (c, []))[1].append((pair, idx, F, gap, attrs))
     for c, lst in items.values():
-        c.setup = _ContactInit(c, lst, report)
+        if _is_type25(c):
+            if c.istf == 7:
+                raise NotImplementedError('hand-over: contact %s (Type25) with istf = 7: the stiffness follows '
+                                          'the time step, the contact forces of the file cannot be set '
+                                          '(use another istf, or contact=False)' % c.name)
+            c._import_state = _Type25Init('file', lst, None, report)
+        else:
+            c.setup = _ContactInit(c, lst, report)
+    for c in model.contacts:
+        if _is_type25(c) and id(c) not in items:
+            r = dict(pair=None, contact=c.name)
+            report.append(r)
+            c._import_state = _Type25Init('unmatched', [], r, None)
 
 
 def _contact_state(solver, c, ids):

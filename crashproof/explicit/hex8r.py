@@ -227,10 +227,10 @@ class Hex8R:
         the elastic ones (:meth:`time_step_mode`). See Notes.
     bv_energy : {'end', 'trapezoid'}
         Integration of the bulk viscosity work: ``'end'`` (default, the pressure of the end of
-        the increment, as the compiled block) or ``'trapezoid'`` (mean of the pressures at the
+        the increment) or ``'trapezoid'`` (mean of the pressures at the
         start and the end, consistent with the trapezoidal work of the nodal forces); see
-        Notes. Torch only: the compiled block (:mod:`~crashproof.explicit.fused_solid`) keeps
-        ``'end'``.
+        Notes. Also in the compiled block (:mod:`~crashproof.explicit.fused_solid`). Energies
+        only; the motion does not change.
 
     Attributes
     ----------

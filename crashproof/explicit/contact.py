@@ -1615,6 +1615,11 @@ class Type25(_Interface):
 
     Notes
     -----
+    **Hand-over.** In a run started from a preloaded state
+    (:func:`~crashproof.explicit.handover.apply_state`) the initial penetrations of the imported
+    geometry are not ignored, whatever the default ``inacti``: they are the clamping of the
+    state, and the secondary gaps are adjusted to the forces of the state file when it has them.
+
     **Gap and side.** The gap of a pair is ``g = gs + gm``. For shell segments the gap acts on
     both sides of the mid-surface. Every secondary node remembers the side of the segment it is
     in contact with; a node that crossed the mid-surface (the side of ``x_s - x_c`` with respect
@@ -1828,6 +1833,9 @@ class Type25(_Interface):
                 continue
             sel = _scatter_first_min(g['isec'], g['d'], len(p.sec), valid)
             p.p0[g['isec'][sel]] = pen[sel] * (pen[sel] > 1e-6 * g['gap'][sel].clamp_min(_TINY))
+        imp = self.__dict__.pop('_import_state', None)
+        if imp is not None:         # initial contact forces of a hand-over (handover.apply_state)
+            imp(self, solver)
 
     def _pair_gap(self, p, ip, jm):
         if self.jump_shift:

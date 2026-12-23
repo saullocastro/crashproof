@@ -98,6 +98,9 @@ class TShell8:
         ``'elastic'``, always the elastic `G` (the form before 2026-12). See Notes.
     hg_min : float
         Lower bound of `G^*/G` at each point, default 0.03 (the value of :class:`Hex8R`).
+    bv_energy : {'end', 'trapezoid'}
+        Integration of the bulk viscosity work, as :class:`Hex8R`: with the pressure of the end
+        of the increment (default) or the mean of the start and end pressures. Energies only.
 
     Attributes
     ----------
@@ -288,7 +291,8 @@ class TShell8:
     """
 
     def __init__(self, conn, material, N=2, dn=0.1, bulk_viscosity=(0.05, 1.1),
-                 length='radioss', gradient='fb', erosion='any', hg_plastic='tangent', hg_min=0.03):
+                 length='radioss', gradient='fb', erosion='any', hg_plastic='tangent', hg_min=0.03,
+                 bv_energy='end'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 8)
         self.ne = len(self.conn)
         self.material = material
@@ -304,6 +308,9 @@ class TShell8:
         if hg_plastic not in ('elastic', 'tangent'):
             raise ValueError('hg_plastic')
         self.hg_plastic, self.hg_min = hg_plastic, float(hg_min)
+        if bv_energy not in ('end', 'trapezoid'):
+            raise ValueError('bv_energy must be end or trapezoid')
+        self.bv_energy = bv_energy
 
     @classmethod
     def radioss(cls, conn, material, inpts=0, dn=0., qa=0., qb=0., elastic=None):
@@ -367,6 +374,7 @@ class TShell8:
         self.sig, self.sig_loc = z(ne, N, 6), z(ne, N, 6)
         self.hgs = z(ne, 3, 4)
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
+        self._q_old = z(ne)    # bulk viscosity pressure of the last increment (bv_energy 'trapezoid')
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.failed_pts = torch.zeros(ne, N, dtype=torch.bool, device=dev)
         self._c = math.sqrt(mat.wave_modulus / mat.rho)
@@ -515,7 +523,11 @@ class TShell8:
         L = self.char_length(x1, g1['b'], V1s)
         ad = torch.clamp(-ev, min=0.)
         q = rho * ad * L * (self.b_quad ** 2 * ad * L + self.b_lin * self._c) * actf
-        dvd = -q * ev * dt * gm['V'] * actf
+        if self.bv_energy == 'trapezoid':
+            dvd = -0.5 * (self._q_old + q) * ev * dt * gm['V'] * actf
+            self._q_old = q
+        else:
+            dvd = -q * ev * dt * gm['V'] * actf
         self.evd = self.evd + dvd
         # forces of the points: mean stress and bending generalised forces
         Vk1 = g1['Vk']

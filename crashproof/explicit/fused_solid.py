@@ -26,8 +26,9 @@ Supported (:func:`why_not` gives the reason when a block is not):
   :class:`~crashproof.explicit.foam.Hex8RAxes`), all options of the block: hourglass control
   ``'viscous'``, ``'stiffness'``, ``'physical'`` (with ``icpre``) and ``'none'``; stress update
   ``'corotational'`` and ``'jaumann'``; gradients ``'fb'`` and ``'centre'``; both bulk-viscosity
-  forms and both characteristic lengths; ``hg_plastic`` and ``hg_min``; the time step on the
-  current geometry (``time_step``); erosion by the material flag and by inversion; the
+  forms and both characteristic lengths; both ``bv_energy`` bookings (as in all the solid blocks
+  below except Cohesive8); ``hg_plastic`` and ``hg_min``; the time step on the current
+  geometry (``time_step``); erosion by the material flag and by inversion; the
   energies ``eint``, ``ehg``, ``evd``, ``edis``. Materials (exact types):
   :class:`~crashproof.explicit.hex8r.ElasticSolid`,
   :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` and
@@ -125,7 +126,8 @@ block reassigns its state attributes
 at every increment; the compiled block updates the same tensors in place (``sig``,
 ``sig_loc``, ``sv``, ``hgs``, ``eint``, ``ehg``, ``evd``, ``edis``, ``V``, ``active`` of
 Hex8R, and ``failed_pts`` of TShell8 and the point solids (with ``_dp``), ``edmd`` of Hex8R
-and the point solids; ``delta``, ``trac``, ``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
+and the point solids, ``_q_old`` with ``bv_energy = 'trapezoid'``; ``delta``, ``trac``,
+``kappa``, ``D``, ``failed``, ``active``, ``eint``, ``ese`` and
 ``S`` of Cohesive8), so states can be read and compared in the same way.
 
 The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in
@@ -380,6 +382,30 @@ def _material_reason(mat, ng=1):
     return ''
 
 
+def _bv_reason(block):
+    r"""Reason why the bulk viscosity energy booking of a solid block has no compiled version"""
+    if block.bv_energy not in ('end', 'trapezoid'):
+        return 'bv_energy = %r has no compiled version' % (block.bv_energy,)
+    return ''
+
+
+def _bvf(block):
+    r"""Kernel flag of the bulk viscosity: 0 ``'radioss'``, 1 ``'abaqus'``, + 2 for
+    ``bv_energy = 'trapezoid'``"""
+    return (0 if block.bv_form == 'radioss' else 1) + (2 if block.bv_energy == 'trapezoid' else 0)
+
+
+def _evd_buffer(block):
+    r"""The ``evd`` array of the kernels: ``block.evd`` (ne,), or with ``bv_energy = 'trapezoid'``
+    a (2, ne) tensor whose rows become ``block.evd`` and ``block._q_old`` (the viscous pressure
+    `q^n`; ``bv_work`` in ``csrc/fex_solid.h``)"""
+    if block.bv_energy == 'end':
+        return block.evd
+    b = torch.stack((block.evd, block._q_old)).contiguous()
+    block.evd, block._q_old = b[0], b[1]
+    return b
+
+
 def why_not(block):
     r"""Reason why ``block`` has no compiled version, ``''`` if it has one
 
@@ -394,15 +420,13 @@ def why_not(block):
     """
     t = type(block)
     if t in (Hex8R, FusedHex8R):
-        if getattr(block, 'bv_energy', 'end') != 'end':
-            return "bv_energy='%s' has no compiled version (the kernel books the bulk viscosity with q^{n+1})" % block.bv_energy
-        return _material_reason(block.material)
+        return _bv_reason(block) or _material_reason(block.material)
     if t in (TShell8, FusedTShell8):
         if getattr(block.material, 'uses_F', False):
             return 'TShell8 takes no hyperelastic material'
-        return _material_reason(block.material, block.N)
+        return _bv_reason(block) or _material_reason(block.material, block.N)
     if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, Penta6, FusedPenta6):
-        return _material_reason(block.material, block.ng)
+        return _bv_reason(block) or _material_reason(block.material, block.ng)
     if t in (Cohesive8, FusedCohesive8):
         m = block.material
         if type(m) is not BilinearTractionSeparation:
@@ -713,8 +737,9 @@ class FusedHex8R(Hex8R):
         self._extra = extra
         self.fe = torch.zeros(self.ne, 8, 3, dtype=torch.float64, device=dev)
         self.dte = torch.full((self.ne,), math.inf, dtype=torch.float64, device=dev)
+        evd = _evd_buffer(self)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
-                                          self.evd, self.edis, self.V, self.active, self.V0, self.J0ci,
+                                          evd, self.edis, self.V, self.active, self.V0, self.J0ci,
                                           self.E0, self.a0, tab, self.fe, self.dte, self.edmd,
                                           _opt(self, '_b0V', dev)]
         self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
@@ -731,7 +756,7 @@ class FusedHex8R(Hex8R):
         p = [self.ne, int(getattr(self.material, 'nsv', 0)),
              {'viscous': 0, 'stiffness': 1, 'physical': 2, 'none': 3}[self.hourglass],
              0 if self.stress_update == 'corotational' else 1, 0 if self.gradient == 'fb' else 1,
-             0 if self.bv_form == 'radioss' else 1, 0 if self.length == 'fb' else 1, 1 if self.icpre else 0,
+             _bvf(self), 0 if self.length == 'fb' else 1, 1 if self.icpre else 0,
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]
         p = p + _material_params(self.material, extra)
         p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
@@ -849,8 +874,9 @@ class FusedTShell8(TShell8):
         self.fe = torch.zeros(ne, 8, 3, **f64)
         self.dte = torch.full((ne,), math.inf, **f64)
         tab, extra = _tab_buffer(self.material, dev)
+        evd = _evd_buffer(self)
         self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self.hgs, self.eint, self.ehg,
-                                          self.evd, self.edis, self.V, self.active, self.failed_pts, self.V0,
+                                          evd, self.edis, self.V, self.active, self.failed_pts, self.V0,
                                           self.J0ci, self.E0, self.a0, tab, self.fe, self.dte]
         self._blk = _ext(dev).TshBlock(self._T, self._params(extra))
 
@@ -858,7 +884,8 @@ class FusedTShell8(TShell8):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
         pad = lambda a: [float(x) for x in a] + [0.] * (MAXNT - self.N)
         p = [self.ne, self.N, int(getattr(self.material, 'nsv', 0)), 0 if self.gradient == 'fb' else 1,
-             0 if self.length == 'fb' else 1, 0 if self.erosion == 'any' else 1, self.dn, self.b_lin,
+             0 if self.length == 'fb' else 1,
+             (0 if self.erosion == 'any' else 1) + (2 if self.bv_energy == 'trapezoid' else 0), self.dn, self.b_lin,
              self.b_quad, self._c, self.nub, self.cap, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
         p += pad(self.zeta) + pad(self.w)
         p = p + _material_params(self.material, extra)
@@ -921,7 +948,8 @@ class FusedTet4(Tet4):
         self.fe = torch.zeros(ne, 4, 3, **f64)
         self.dte = torch.full((ne,), math.inf, **f64)
         tab, extra = _tab_buffer(self.material, dev)
-        self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, self.evd,
+        evd = _evd_buffer(self)
+        self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, evd,
                                           self.edis, self.V, self.active, self.failed_pts, self.V0, self.J0i,
                                           self.mfrac, tab, self.fe, self.dte, self.edmd,
                                           _opt(self, '_gradX', dev)]
@@ -932,7 +960,7 @@ class FusedTet4(Tet4):
         if self.pressure == 'nodal':
             return _FusedPoint._params(self, extra)
         p = [self.ne, int(getattr(self.material, 'nsv', 0)), 0 if self.stress_update == 'corotational' else 1,
-             0 if self.bv_form == 'radioss' else 1, 0 if self.erosion == 'any' else 1, self.b_lin, self.b_quad,
+             _bvf(self), 0 if self.erosion == 'any' else 1, self.b_lin, self.b_quad,
              self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
         return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
 
@@ -1007,7 +1035,8 @@ class _FusedPoint:
         pa = torch.zeros(solver.nn, **f64) if nodal else z
         tab, extra = _tab_buffer(self.material, dev)
         gt = _FusedPoint._gtab(self, dev)
-        self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, self.evd,
+        evd = _evd_buffer(self)
+        self._T = _csr(self.conn, dev) + [self.sig, self.sig_loc, self.sv, self._dp, self.eint, evd,
                                           self.edis, self.edmd, self.V, self.active, self.failed_pts, self.V0,
                                           self.J0i, self.mfrac, tab, gt, self.fe, self.dte, wk, pv, vv, pa,
                                           _opt(self, '_gradX', dev)]
@@ -1017,7 +1046,7 @@ class _FusedPoint:
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
         nodal = getattr(self, 'pressure', 'element') == 'nodal'
         p = [self.ne, int(getattr(self.material, "nsv", 0)), _FusedPoint._kind[self.elem_type], self.nen, self.ng,
-             0 if self.stress_update == 'corotational' else 1, 0 if self.bv_form == 'radioss' else 1,
+             0 if self.stress_update == 'corotational' else 1, _bvf(self),
              0 if self.erosion == 'any' else 1, 1 if self.volumetric == 'mean' else 0, 1 if nodal else 0,
              self.b_lin, self.b_quad, self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
         return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)

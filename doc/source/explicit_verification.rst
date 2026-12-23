@@ -230,6 +230,11 @@ Shell elements
       - time steps equal to 1e-12, impactor displacements and ALLIE, ALLCT,
         ALLHG 1e-9; without the rule the contact time step drops below
         1e-3 of the initial one
+    * -
+      - the same impact with TYPE24; massless tied nodes between the main nodes, one of them
+        released (``test_contact_mass_of_nodes_between_the_main_nodes``)
+      - TYPE24: tolerances of the row above; contact mass x acceleration of the node under a
+        unit force = 1 to 1e-12; released node: its own mass
     * - energy balance of the hard TYPE25 impact of the same model (merged skin)
       - trapezoidal work of the contact forces and of the impactor's nodal forces
         against ``ALLCT`` and its internal energy
@@ -402,6 +407,13 @@ Solid, cohesive and line elements
         power) to full damage with unloading, then deletion; 3000 increments
         (``verif/crash/fused/check_solid.py``, about 70 cases)
       - 3e-14 CPU and CUDA (torch blocks); deletion increment identical
+    * -
+      - ``bv_energy='trapezoid'`` in Hex8R, TShell8, Tet4, Tet10M and Penta6, torch and
+        compiled: blocks compressed from rest by a velocity step, internal energy against the
+        trapezoidal work of the nodal forces (``tests/test_bv_energy.py``); 14 cases ``*_bvt``
+        of ``check_solid.py``; ``'end'`` against the previous kernel (``bitwise_solid.py``)
+      - difference to the work < 5 % of that with ``'end'``, same motion; compiled = torch
+        < 1e-12 CPU and CUDA; ``'end'`` bitwise unchanged (10,330 arrays CPU, 294 CUDA)
     * -
       - multi-element models per element type (cantilevers of Hex8R, TShell8
         and Tet4, elastic and plastic; DCB of hexahedra and Cohesive8;
@@ -883,6 +895,26 @@ Constraints, walls, loads and contact
         of the S4R stresses in the first 10 us; crashproof state: 1.4e-5). Round trip: the
         offsets vanish (2e-11 of the gap), the restart from the file stays at rest as with v1
         (KE 3e-6 mJ), the pull from the file = the continuous run (slip 3928.8 / 3928.6 N)
+    * - hand-over through a TYPE25 contact, torch and compiled
+        (:mod:`~crashproof.explicit.handover`)
+      - two hexahedral blocks with non-matching meshes pressed together, solid faces and shell
+        faces; state imported with and without contact data into 0.1, 1 and 5 times the penalty;
+        one-sided file; opening and closing; nodes beside a solid face
+        (``tests/test_handover_type25.py``)
+      - with contact data: nodal contact forces at t = 0 to 1e-8 F, at rest afterwards (KE < 5e-7
+        of IE, from the import of the element stresses), energy balance 1e-6; opening and
+        closing: balance within 2 % at 0.2 of the element time step (error proportional to the
+        step squared). Without contact data and the same penalty: forces to 1e-4 F; another
+        penalty: off by more than 30 %. Compiled = torch to 1e-11 over 10
+        increments (then round-off decides ties of the pair selection: forces to 1e-3 F)
+    * -
+      - bolted lap joint with its three contact pairs as TYPE25 (``verif/crash/pretension``,
+        ``handover_t25_v1`` / ``_v2``), Abaqus/Standard state, no settle step
+      - v2: normal forces at t = 0 9999.0 / 9999.6 / 9999.0 N = Abaqus, KE 1.9e-7 mJ (as Type7),
+        energy balance 5e-4 of IE; pull: plate-plate force 10029 / 10041 / 10065 N at u = 0.1 /
+        0.3 / 1 mm (Abaqus 9706 / 9731 / 9772, Type7 9873 / 9848 / 9842), slip 4033 N (Abaqus
+        3937, +2.5 %; Type7 3962), force-displacement RMS 0.056 of the slip load. v1: 4834 /
+        4504 / 4834 N at t = 0 (twice Type7: two passes), slip 3092 N
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in

@@ -71,6 +71,8 @@ def contact_rows(adir, cdir):
     for tag, label in (('handover', 'hand-over v1, no settle'),
                        ('handover_settle', 'hand-over v1 + 1 ms settle'),
                        ('handover_v2', 'hand-over v2 (contact), no settle'),
+                       ('handover_t25_v1', 'hand-over v1, Type25, no settle'),
+                       ('handover_t25_v2', 'hand-over v2, Type25, no settle'),
                        ('preload', 'crashproof explicit preload'),
                        ('cp_v2_pull', 'crashproof state v2 -> pull')):
         p = os.path.join(cdir, tag + '.csv')
@@ -119,6 +121,8 @@ def main(adir, cdir):
     for tag, label in (('preload', 'crashproof explicit preload'), ('handover', 'crashproof hand-over of Standard state'),
                        ('handover_settle', 'crashproof hand-over + 1 ms settle'),
                        ('handover_v2', 'crashproof hand-over v2 (contact)'),
+                       ('handover_t25_v1', 'hand-over v1, Type25'),
+                       ('handover_t25_v2', 'hand-over v2 (contact), Type25'),
                        ('cp_v2_pull', 'crashproof state v2 -> pull')):
         p = os.path.join(cdir, tag + '.csv')
         if not os.path.exists(p):

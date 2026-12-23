@@ -16,6 +16,7 @@ import pytest
 import torch
 
 from crashproof.explicit.contact import Surface, Type7, Type25
+from crashproof.explicit.contact_extra import Type24
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R
 from crashproof.explicit.model import CrashModel, Prescribed
 from crashproof.explicit.plane_stress import ElasticPlaneStress
@@ -76,6 +77,8 @@ def tied_model(kind='type25', v=-5000., tie=True):
     kt = K * 4. / 2.
     if kind == 'type25':
         ct = Type25(Surface(sconn, kseg=kt), Surface(ibot, kseg=kt))
+    elif kind == 'type24':
+        ct = Type24(Surface(sconn, kseg=kt), Surface(ibot, kseg=kt))
     else:
         ct = Type7(skin, Surface(ibot, kseg=kt), ks=kt, gap_min=0.01)
     rot = np.zeros(nn, bool)
@@ -116,14 +119,14 @@ def _impact(kind, tied_masses=True, T=4e-5, tie=True):
     return s, ct, imp, dt0, dts, pmax
 
 
-@pytest.mark.parametrize('kind', ['type25', 'type7'])
+@pytest.mark.parametrize('kind', ['type25', 'type7', 'type24'])
 def test_massless_tied_nodes_collapse_without_the_tied_masses(kind):
     s, ct, imp, dt0, dts, pmax = _impact(kind, tied_masses=False, T=4e-5)
     assert pmax > 0
     assert min(dts) < 1e-3 * dt0                          # the time step collapses (open since D194)
 
 
-@pytest.mark.parametrize('kind', ['type25', 'type7'])
+@pytest.mark.parametrize('kind', ['type25', 'type7', 'type24'])
 def test_impact_on_tied_massless_nodes(kind):
     # the skin nodes coincide with the block nodes, so the tied skin must move as the same skin
     # merged onto the block nodes (which carry the masses): same impactor motion and energies
@@ -205,13 +208,38 @@ def test_bulk_viscosity_energy_trapezoid():
     assert abs(r_tr - 1.) < 0.01 and ie_t == pytest.approx(w_t, rel=1e-3)
 
 
-def test_bulk_viscosity_energy_not_fused():
-    r"""The compiled Hex8R kernel books the bulk viscosity with q^{n+1} (``bv_energy='end'``), so
-    :func:`fused_solid.why_not` refuses a block with ``'trapezoid'`` (it stays in torch) instead of
-    converting it and changing its energy booking silently."""
-    from crashproof.explicit import fused_solid
-    m, t, ct, imp = tied_model('type25', tie=False)
-    b = m.blocks[2]
-    assert 'bv_energy' not in fused_solid.why_not(b)
-    b.bv_energy = 'trapezoid'
-    assert 'bv_energy' in fused_solid.why_not(b)
+@pytest.mark.parametrize('released', [False, True])
+def test_contact_mass_of_nodes_between_the_main_nodes(released):
+    r"""Massless tied nodes anywhere on their main segments (not on its nodes): the contact mass is
+    the force over the acceleration that the tie gives for a unit force on the node alone, which
+    is what the contact time step needs; a node released by a rupture has its own mass again"""
+    rng = np.random.default_rng(2)
+    n = 2
+    lo = np.array(_grid(n, 4., 0.) + _grid(n, 4., 2.))
+    g = lambda i, j, k: k * (n + 1) ** 2 + j * (n + 1) + i
+    conn = np.array([[g(i, j, 0), g(i + 1, j, 0), g(i + 1, j + 1, 0), g(i, j + 1, 0),
+                      g(i, j, 1), g(i + 1, j, 1), g(i + 1, j + 1, 1), g(i, j + 1, 1)]
+                     for j in range(n) for i in range(n)])
+    top = conn[:, 4:]
+    q = 0.3 + 3.4 * rng.random((4, 2))
+    X = np.vstack([lo, np.c_[q, np.full(4, 2.)]])
+    sec = np.arange(len(lo), len(X))
+    tie = TiedType2(sec, top)
+    m = CrashModel(X0=X, blocks=[Hex8R(conn, ElasticSolid(210000., 0.3, 7.85e-9))], rigid=[tie], T=1.,
+                   added_mass=np.r_[np.zeros(len(lo)), np.full(4, 1e-7)])
+    s = CrashSolver(m)
+    assert float(s.mass[tie.sec].abs().max()) == 0.
+    mc = contact_masses(s)
+    assert ((tie.H > 1e-3).sum(1) >= 3).all()              # shared by the nodes of the segment
+    for k, node in enumerate(tie.sec.tolist()):
+        s.fcont.zero_()
+        s.fcont[node, 2] = 1.
+        a = torch.zeros_like(s.u)
+        tie.update_acceleration(s, a, torch.zeros_like(a))
+        assert float(a[node, 2]) * float(mc[node]) == pytest.approx(1., rel=1e-12)
+    if released:
+        i = torch.tensor([1])
+        tie.tied[i] = False
+        s.mass[tie.sec[i]] = tie.ms[i]
+        mc = contact_masses(s)
+        assert float(mc[tie.sec[1]]) == float(tie.ms[1]) > 0.
