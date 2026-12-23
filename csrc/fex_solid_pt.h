@@ -19,7 +19,7 @@
 //
 // Flat arrays (PtArrays), ne elements, ng points, nen nodes per element:
 //   conn (ne, nen) int32; nlist, nptr, nadj: CSR rows nen e + a of each block node
-//   sig, sig_loc (ne, ng, 6); sv (ne, ng, nsv); dp (ne, ng) (_dp); eint, evd, edis, edmd,
+//   sig, sig_loc (ne, ng, 6); sv (ne, ng, nsv); dp (ne, ng) (_dp); eint, evd (2 ne: bv_work), edis, edmd,
 //   V (ne,); active (ne,), failed (ne, ng) bool;  V0 (ne,), J0i (ne, 3, 3), mfrac (ne, nen)
 //   set-up values; tab  hardening / damage tables (SolidMat); gt  element tables:
 //     Tet10M  msab (12, 4, 4), rs (12, 4), lam (4, 4) (tetpenta._tet10_tables)
@@ -33,7 +33,8 @@ namespace fexv {
 
 // Point-solid settings.
 //   kind  0 Tet4, 1 Tet10M, 2 Penta6;  nen, ng  nodes and points per element
-//   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus';  ero  0 'any', 1 'all'
+//   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus', + 2 for bv_energy
+//   'trapezoid';  ero  0 'any', 1 'all'
 //   vol  0 'point', 1 'mean';  nodal  1: Tet4 pressure = 'nodal'
 //   b_lin, b_quad, cs, dtf  bulk viscosity, sqrt(wave_modulus / rho), sqrt(1 + b_lin^2) - b_lin
 struct PtParams {
@@ -438,14 +439,14 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
     ev = ev / Vm / dt;
     double L = pt_char_length<NEN, NG>(B1, W1, S.mfrac + NEN * e);
     double cs = P.cs, q;
-    if (P.bvf == 0) {
+    if ((P.bvf & 1) == 0) {
         double ad = -ev > 0. ? -ev : 0.;
         q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * cs);
     } else {
         q = -P.b_lin * rho * cs * L * ev + rho * sq(P.b_quad * L * ev) * (ev < 0 ? 1. : 0.);
     }
     q = q * actf;
-    double dvd = -q * ev * dt * Vm * actf;
+    double dvd = bv_work(P.bvf >= 2, S.evd, P.ne, e, q, ev, dt, Vm, actf);
     S.evd[e] = S.evd[e] + dvd;
     double* fo = S.fe + 3 * NEN * e;
     for (int a = 0; a < NEN; a++)

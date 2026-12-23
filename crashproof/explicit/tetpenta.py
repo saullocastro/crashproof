@@ -111,7 +111,7 @@ class _PointSolid:
     elem_type = 'other'
 
     def __init__(self, conn, material, stress_update='jaumann', bulk_viscosity=(0.06, 1.2),
-                 bv_form='abaqus', volumetric='point', erosion='any'):
+                 bv_form='abaqus', volumetric='point', erosion='any', bv_energy='end'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, self.nen)
         self.ne = len(self.conn)
         self.material = material
@@ -125,6 +125,9 @@ class _PointSolid:
             raise ValueError(erosion)
         self.stress_update, self.bv_form, self.volumetric = stress_update, bv_form, volumetric
         self.erosion = erosion
+        if bv_energy not in ('end', 'trapezoid'):
+            raise ValueError('bv_energy must be end or trapezoid')
+        self.bv_energy = bv_energy
         self.b_lin, self.b_quad = (float(x) for x in bulk_viscosity)
 
     # -----------------------------------------------------------------------------------------
@@ -156,6 +159,7 @@ class _PointSolid:
         self.sig, self.sig_loc = z(ne, ng, 6), z(ne, ng, 6)
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
         self.edmd = z(ne)      # damage part of edis (ductile damage)
+        self._q_old = z(ne)    # bulk viscosity pressure of the last increment (bv_energy 'trapezoid')
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.failed_pts = torch.zeros(ne, ng, dtype=torch.bool, device=dev)
         self._dp = z(ne, ng)
@@ -316,7 +320,11 @@ class _PointSolid:
         else:
             q = -self.b_lin * rho * cs * L * ev + rho * (self.b_quad * L * ev) ** 2 * (ev < 0)
         q = q * actf
-        dvd = -q * ev * dt * Vm * actf
+        if self.bv_energy == 'trapezoid':
+            dvd = -0.5 * (self._q_old + q) * ev * dt * Vm * actf
+            self._q_old = q
+        else:
+            dvd = -q * ev * dt * Vm * actf
         self.evd = self.evd + dvd
         fe = torch.einsum('egij,egaj->eai', S_used, g1['B']) - q[:, None, None] * bbar1
         dEh = self._extra_forces(fe, x1, ve, g1, act, rho, dt)
@@ -384,6 +392,10 @@ class Tet4(_PointSolid):
     bv_form : {'abaqus', 'radioss'}
         Form of the bulk viscosity pressure, as :class:`~crashproof.explicit.hex8r.Hex8R`.
         Default ``'abaqus'``.
+    bv_energy : {'end', 'trapezoid'}
+        Integration of the bulk viscosity work, as :class:`~crashproof.explicit.hex8r.Hex8R`:
+        `-q^{n+1}\dot\varepsilon_v\Delta t V` (default) or `-\tfrac12(q^n +
+        q^{n+1})\dot\varepsilon_v\Delta t V`, the work of the nodal forces. Energies only.
 
     Attributes
     ----------
@@ -465,10 +477,10 @@ class Tet4(_PointSolid):
     elem_type = 'tet4'
 
     def __init__(self, conn, material, pressure='element', stress_update='jaumann',
-                 bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any'):
+                 bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any', bv_energy='end'):
         super().__init__(conn, material, stress_update=stress_update,
                          bulk_viscosity=bulk_viscosity, bv_form=bv_form, volumetric='point',
-                         erosion=erosion)
+                         erosion=erosion, bv_energy=bv_energy)
         if pressure not in ('element', 'nodal'):
             raise ValueError(pressure)
         self.pressure = pressure
@@ -530,7 +542,7 @@ class Tet10M(_PointSolid):
     volumetric : {'point', 'mean'}
         ``'point'`` (default): the projected strain at each point; ``'mean'``: the volumetric
         part replaced by its element mean (mean dilatation, Hughes 1980), see :class:`Penta6`.
-    bulk_viscosity, bv_form :
+    bulk_viscosity, bv_form, bv_energy :
         As :class:`Tet4`.
     erosion : {'any', 'all'}
         An element is deleted when the material flags any (default) or all of its points.
@@ -612,10 +624,10 @@ class Tet10M(_PointSolid):
     elem_type = 'tet10'
 
     def __init__(self, conn, material, stress_update='jaumann', volumetric='point',
-                 bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any'):
+                 bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any', bv_energy='end'):
         super().__init__(conn, material, stress_update=stress_update,
                          bulk_viscosity=bulk_viscosity, bv_form=bv_form, volumetric=volumetric,
-                         erosion=erosion)
+                         erosion=erosion, bv_energy=bv_energy)
 
     @classmethod
     def radioss(cls, conn, material, qa=1.1, qb=0.05, iframe=1):
@@ -694,7 +706,7 @@ class Penta6(_PointSolid):
     volumetric : {'mean', 'point'}
         ``'mean'`` (default): mean dilatation (B-bar) against volumetric locking; ``'point'``:
         plain six-point integration.
-    stress_update, bulk_viscosity, bv_form, erosion :
+    stress_update, bulk_viscosity, bv_form, bv_energy, erosion :
         As :class:`Tet10M`.
 
     Notes
@@ -743,10 +755,10 @@ class Penta6(_PointSolid):
     elem_type = 'wedge6'
 
     def __init__(self, conn, material, volumetric='mean', stress_update='jaumann',
-                 bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any'):
+                 bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any', bv_energy='end'):
         super().__init__(conn, material, stress_update=stress_update,
                          bulk_viscosity=bulk_viscosity, bv_form=bv_form, volumetric=volumetric,
-                         erosion=erosion)
+                         erosion=erosion, bv_energy=bv_energy)
 
     @classmethod
     def radioss(cls, conn, material, qa=1.1, qb=0.05, iframe=1):

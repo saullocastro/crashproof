@@ -48,6 +48,8 @@
 //   sv          (ne, nsv) material state                                      in/out
 //   hgs         (ne, 3, 4) elastic hourglass forces / stresses                in/out
 //   eint, ehg, evd, edis, V (ne,)                                             in/out
+//                         (bv_energy = 'trapezoid', all solid blocks: evd is (2, ne), the
+//                         energy and then the viscous pressure q^n, see bv_work)
 //   active      (ne,)     bool                                                in/out
 //   V0 (ne,), J0ci (ne, 3, 3), E0 (ne, 3, 3), a0 (ne, 3)   set-up values (Hex8R.setup)
 //   tab         tabulated hardening curves (layout in SolidMat)
@@ -172,7 +174,7 @@ struct SolidMat {
 // Hex8R settings (constant over a run).
 //   hg       0 'viscous', 1 'stiffness', 2 'physical', 3 'none'
 //   su       0 'corotational', 1 'jaumann';  grad  0 'fb', 1 'centre'
-//   bvf      0 'radioss', 1 'abaqus';  len  0 'fb', 1 'radioss'
+//   bvf      0 'radioss', 1 'abaqus', + 2 for bv_energy 'trapezoid';  len  0 'fb', 1 'radioss'
 //   h, hq, hs, dn, icpre   hourglass coefficients;  b_lin, b_quad  bulk viscosity
 //   cs       sqrt(wave_modulus / rho) (Hex8R._c)
 //   hgpl     0 hg_plastic 'elastic', 1 'tangent';  hgmin  hg_min
@@ -218,6 +220,18 @@ struct CohArrays {
 };
 
 FEX_HD inline double sq(double x) { return x * x; }
+
+// Work of the bulk viscosity of element e in the increment (added to eint and evd):
+// -q^{n+1} ev dt V (bv_energy 'end'), or -(q^n + q^{n+1}) / 2 ev dt V ('trapezoid', trap):
+// evd then has 2 ne entries, q^n of element e in evd[ne + e], replaced here by q^{n+1}
+FEX_HD inline double bv_work(bool trap, double* evd, int ne, int e, double q, double ev, double dt, double V,
+                             double actf) {
+    if (!trap) return -q * ev * dt * V * actf;
+    double* qo = evd + ne + e;
+    double w = -0.5 * (*qo + q) * ev * dt * V * actf;
+    *qo = q;
+    return w;
+}
 FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
 FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
 
@@ -1649,14 +1663,14 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     double ev = (H[0] + H[4] + H[8]) / dt;
     double L = hex_char_length(P.len, x1, b1, V1s);
     double cs = P.cs, q;
-    if (P.bvf == 0) {
+    if ((P.bvf & 1) == 0) {
         double ad = -ev > 0. ? -ev : 0.;
         q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * cs);
     } else {
         q = -P.b_lin * rho * cs * L * ev + rho * sq(P.b_quad * L * ev) * (ev < 0 ? 1. : 0.);
     }
     q = q * actf;
-    double dvd = -q * ev * dt * Vm * actf;
+    double dvd = bv_work(P.bvf >= 2, S.evd, P.ne, e, q, ev, dt, Vm, actf);
     S.evd[e] = S.evd[e] + dvd;
     double St[9];
     for (int k = 0; k < 9; k++) St[k] = Sg[k] - ((k % 4 == 0) ? q : 0.);
@@ -2053,7 +2067,8 @@ constexpr int MAXNT = 9;        // points through the thickness of TShell8
 
 // TShell8 settings.
 //   N, zeta, w   points and weights through the thickness (thickness_points)
-//   grad  0 'fb', 1 'centre';  len  0 'fb', 1 'radioss';  ero  0 'any', 1 'all'
+//   grad  0 'fb', 1 'centre';  len  0 'fb', 1 'radioss';  ero  0 'any', 1 'all', + 2 for
+//   bv_energy 'trapezoid'
 //   dn, b_lin, b_quad, cs   damping, bulk viscosity, sqrt(wave_modulus / rho)
 //   nub   nu / (1 - nu);  cap  1.5 sum w zeta^2 (TShell8.cap)
 //   dtf   sqrt(1 + b_lin^2) - b_lin (time step)
@@ -2297,7 +2312,7 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     double L = tsh_char_length(P, x1, g1.b, V1s);
     double ad = -ev > 0. ? -ev : 0.;
     double q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * P.cs) * actf;
-    double dvd = -q * ev * dt * gm.V * actf;
+    double dvd = bv_work(P.ero >= 2, S.evd, P.ne, e, q, ev, dt, gm.V, actf);
     S.evd[e] = S.evd[e] + dvd;
     // mean stress
     double sbar[6];
@@ -2374,7 +2389,7 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     double* fo = S.fe + 24 * e;
     for (int a = 0; a < 8; a++)
         for (int i = 0; i < 3; i++) fo[3 * a + i] = fe[a][i] * actf;
-    bool dead = P.ero == 0 ? anyf : allf;
+    bool dead = (P.ero & 1) == 0 ? anyf : allf;
     S.active[e] = act && !dead;
 }
 
@@ -2396,7 +2411,8 @@ FEX_HD inline void tsh_dt(const TshParams& P, const TshArrays& S, int e) {
 // =======================================================================================
 
 // Tet4 settings.
-//   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus';  ero 0 'any', 1 'all'
+//   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus', + 2 for bv_energy
+//   'trapezoid';  ero 0 'any', 1 'all'
 //   b_lin, b_quad, cs, dtf  bulk viscosity, sqrt(wave_modulus / rho), sqrt(1 + b_lin^2) - b_lin
 struct TetParams {
     int ne, nsv, su, bvf, ero;
@@ -2570,14 +2586,14 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
     ev = (Wm * ev) / Vm / dt;
     double L = tet_char_length(b1, W1, S.mfrac + 4 * e);
     double cs = P.cs, q;
-    if (P.bvf == 0) {
+    if ((P.bvf & 1) == 0) {
         double ad = -ev > 0. ? -ev : 0.;
         q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * cs);
     } else {
         q = -P.b_lin * rho * cs * L * ev + rho * sq(P.b_quad * L * ev) * (ev < 0 ? 1. : 0.);
     }
     q = q * actf;
-    double dvd = -q * ev * dt * Vm * actf;
+    double dvd = bv_work(P.bvf >= 2, S.evd, P.ne, e, q, ev, dt, Vm, actf);
     S.evd[e] = S.evd[e] + dvd;
     double Su[9];
     for (int k = 0; k < 9; k++) Su[k] = Sg[k] + ((k % 4 == 0) ? dp : 0.);

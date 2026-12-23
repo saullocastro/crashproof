@@ -532,6 +532,23 @@ CASES['t10blk_nh_mean_corot'] = case_pblk('tet10', 'nh', n=(1, 1, 1), v0=20., vo
 CASES['p6blk_mr_point'] = case_pblk('penta6', 'mr', n=(1, 1, 1), v0=20., volumetric='point', **RUB)
 CASES['cant_nh'] = case_cant('nh', T=2e-3, v=500.)
 CASES['tcant_mr'] = case_tcant('mr', T=2e-3, v=500.)
+# bulk viscosity work with the mean of the start and end pressures (bv_energy = 'trapezoid')
+TRZ = dict(bv_energy='trapezoid')
+CASES['h1_jc_bvt'] = case_h1('jc', **TRZ)
+CASES['h1_jc_abaqusbv_bvt'] = case_h1('jc', bv_form='abaqus', bulk_viscosity=(0.06, 1.2), **TRZ)
+CASES['h1_jcero_bvt'] = case_h1('jcero', **TRZ)
+CASES['cant_el_phys_bvt'] = case_cant('el', hourglass='physical', **TRZ)
+CASES['ts1_jc_bvt'] = case_ts1('jc', **TRZ)
+CASES['ts1_jcero_bvt'] = case_ts1('jcero', **TRZ)
+CASES['ts1_jcero_all_bvt'] = case_ts1('jcero', N=3, erosion='all', length='fb', **TRZ)
+CASES['t1_jc_bvt'] = case_t1('jc', **TRZ)
+CASES['t1_jc_radioss_bvt'] = case_t1('jc', bv_form='radioss', bulk_viscosity=(0.05, 1.1), **TRZ)
+CASES['tblk_nodal_jc_bvt'] = case_pblk('tet4', 'jc', pressure='nodal', **TRZ)
+CASES['t10blk_jc_bvt'] = case_pblk('tet10', 'jc', n=(1, 1, 1), **TRZ)
+CASES['t10blk_jc_radioss_bvt'] = case_pblk('tet10', 'jc', n=(1, 1, 1), bv_form='radioss',
+                                           bulk_viscosity=(0.05, 1.1), **TRZ)
+CASES['p6blk_jc_bvt'] = case_pblk('penta6', 'jc', n=(1, 1, 1), **TRZ)
+CASES['p6blk_jcero_all_bvt'] = case_pblk('penta6', 'jcero', n=(1, 1, 1), erosion='all', **TRZ)
 CASES['dcb_el'] = case_dcb()
 CASES['dcb_jc_phys'] = case_dcb(mat='jc', hourglass='physical')
 CASES['plate'] = case_plate()
@@ -585,6 +602,8 @@ def _states(model):
             st['hgs%d' % k] = (b.hgs, hgf)
             for nm in ('eint', 'ehg', 'evd', 'V'):
                 st['%s%d' % (nm, k)] = (getattr(b, nm), 0.)
+            if getattr(b, 'bv_energy', 'end') == 'trapezoid':
+                st['qold%d' % k] = (b._q_old, 1e-6 * Em)
             # plastic dissipation on the scale of the internal energy (in elastic elements it is the
             # round-off of a difference of nearly equal numbers, not zero)
             st['edis%d' % k] = (b.edis, float(b.eint.abs().max()))
