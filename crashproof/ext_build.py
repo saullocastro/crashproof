@@ -41,7 +41,9 @@ rest. A directory copied to another path has a stamp of the old path, so ``ninja
 
 **Lock.** One process builds a module, the others wait (``fex_lock``). The builder renews the date
 of the lock; a lock whose date stands still for ``STALE`` seconds was left by a killed job and is
-taken over.
+taken over. The lock holds a token of its owner, so that of several waiting processes only one takes
+over, and a builder that was suspended for longer than ``STALE`` does not remove the lock of its
+successor.
 """
 import argparse
 import hashlib
@@ -53,6 +55,7 @@ import socket
 import sys
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import torch
@@ -175,31 +178,81 @@ def _lib_id(path):
         return None
 
 
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 class _Lock:
-    r"""Lock file with a sign of life (module docstring)"""
+    r"""Lock file with a sign of life and the token of its owner (module docstring)"""
     def __init__(self, path):
         self.path = path
-        self._stop = threading.Event()
+        self.token = '%s %d %s' % (socket.gethostname(), os.getpid(), uuid.uuid4().hex)
+        self._stop, self._thread, self._claim_seen = threading.Event(), None, None
+
+    def _owner(self, path=None):
+        try:
+            with open(path or self.path) as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def _state(self, path=None):
+        r"""What changes when the owner is alive, or is another one"""
+        path = path or self.path
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        return st.st_ino, st.st_mtime_ns, self._owner(path)
+
+    def _take_over(self, state):
+        r"""Remove the stale lock seen as ``state``, unless another process does it or did it
+
+        A hard link with a fixed name is the claim: it can be made by one process at a time, and it is
+        removed after the lock. If the claim is the lock seen, nobody else can have removed that lock.
+        """
+        claim = self.path + '.stale'
+        try:
+            os.link(self.path, claim)
+        except FileExistsError:
+            old = self._state(claim)              # left by a process killed in the lines below?
+            if old == self._claim_seen:
+                _remove(claim)
+            self._claim_seen = old
+            return
+        except OSError:
+            return
+        if self._state(claim) == state:
+            print('crashproof: taking over the stale lock %s (%s)' % (self.path, state[2] or 'no owner'),
+                  file=sys.stderr, flush=True)
+            _remove(os.path.join(os.path.dirname(self.path), 'lock'))     # of torch's load
+            _remove(self.path)
+        _remove(claim)
 
     def acquire(self, done):
         r"""Take the lock and return ``True``, or return ``False`` as soon as ``done()``"""
         seen, t0 = None, time.monotonic()
         while True:
             try:
-                os.close(os.open(self.path, os.O_CREAT | os.O_EXCL))
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, self.token.encode())
+                os.close(fd)
                 break
             except FileExistsError:
                 pass
-            cur = _lib_id(self.path)
+            cur = self._state()
+            if cur is None:
+                continue
             if cur != seen:
                 seen, t0 = cur, time.monotonic()
                 if done():
                     return False
             elif time.monotonic() - t0 > STALE:
-                print('crashproof: taking over the stale lock %s' % self.path, file=sys.stderr)
-                for p in (self.path, os.path.join(os.path.dirname(self.path), 'lock')):
-                    if os.path.exists(p):
-                        os.remove(p)
+                self._take_over(cur)
+                t0 = time.monotonic()
                 continue
             time.sleep(0.5)
         self._thread = threading.Thread(target=self._beat, daemon=True)
@@ -209,15 +262,17 @@ class _Lock:
     def _beat(self):
         while not self._stop.wait(BEAT):
             try:
-                os.utime(self.path)
+                if self._owner() == self.token:
+                    os.utime(self.path)
             except OSError:
                 pass
 
     def release(self):
         self._stop.set()
-        self._thread.join()
-        if os.path.exists(self.path):
-            os.remove(self.path)
+        if self._thread is not None:
+            self._thread.join()
+        if self._owner() == self.token:
+            _remove(self.path)
 
 
 def load_ext(key):

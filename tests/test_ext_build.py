@@ -158,6 +158,50 @@ def test_stale_lock_is_taken_over_and_live_lock_is_waited_for(fake, monkeypatch,
     th.join()
 
 
+def test_one_of_several_waiting_processes_takes_over(tmp_path, monkeypatch):
+    monkeypatch.setattr(eb, 'STALE', 1.)
+    monkeypatch.setattr(eb, 'BEAT', 0.1)
+    path = str(tmp_path / 'fex_lock')
+    (tmp_path / 'fex_lock').write_text('killed')
+    inside, most, order = [], [], []
+    start = threading.Barrier(12)                        # all time out at the same moment
+
+    def wait(k):
+        lk = eb._Lock(path)
+        start.wait()
+        assert lk.acquire(lambda: False)
+        inside.append(k)
+        most.append(len(inside))
+        time.sleep(0.1)
+        order.append(k)
+        inside.remove(k)
+        lk.release()
+    th = [threading.Thread(target=wait, args=(k,)) for k in range(12)]
+    for t in th:
+        t.start()
+    for t in th:
+        t.join(30)
+    assert sorted(order) == list(range(12)) and max(most) == 1
+    assert os.listdir(tmp_path) == []
+
+
+def test_take_over_leaves_the_lock_of_a_live_builder(tmp_path):
+    live = eb._Lock(str(tmp_path / 'fex_lock'))
+    assert live.acquire(lambda: False)
+    late = eb._Lock(live.path)
+    late._take_over((1, 2, 'killed'))                    # decided before `live` had the lock
+    assert late._owner() == live.token and os.listdir(tmp_path) == ['fex_lock']
+    os.link(live.path, live.path + '.stale')             # a process killed while it took over
+    late._take_over(late._state())
+    assert os.path.exists(live.path + '.stale')
+    late._take_over(late._state())                       # the claim did not move for STALE: removed
+    assert os.listdir(tmp_path) == ['fex_lock']
+    late.release()                                       # not its lock
+    assert os.path.exists(live.path)
+    live.release()
+    assert not os.path.exists(live.path)
+
+
 def test_build_reports_every_failure(fake, monkeypatch, capsys):
     ok = eb.load
 
