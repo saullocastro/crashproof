@@ -408,6 +408,13 @@ Solid, cohesive and line elements
         (``verif/crash/fused/check_solid.py``, about 70 cases)
       - 3e-14 CPU and CUDA (torch blocks); deletion increment identical
     * -
+      - ``bv_energy='trapezoid'`` in Hex8R, TShell8, Tet4, Tet10M and Penta6, torch and
+        compiled: blocks compressed from rest by a velocity step, internal energy against the
+        trapezoidal work of the nodal forces (``tests/test_bv_energy.py``); 14 cases ``*_bvt``
+        of ``check_solid.py``; ``'end'`` against the previous kernel (``bitwise_solid.py``)
+      - difference to the work < 5 % of that with ``'end'``, same motion; compiled = torch
+        < 1e-12 CPU and CUDA; ``'end'`` bitwise unchanged (10,330 arrays CPU, 294 CUDA)
+    * -
       - multi-element models per element type (cantilevers of Hex8R, TShell8
         and Tet4, elastic and plastic; DCB of hexahedra and Cohesive8;
         bonded plates of 1,152 elements that crack), whole histories; one
