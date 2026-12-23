@@ -263,7 +263,11 @@ def _ext(device):
         cuflags = ['-O3', '-std=c++17', '-arch=sm_80', '-lineinfo']
         if os.environ.get('FEX_NOFMAD'):
             cuflags.append('-fmad=false')
-        mod = load(name='fex_solid_cuda', sources=[os.path.join(CSRC, 'fex_solid_cuda.cu')],
+        # the torch binding (host C++) and four kernel translation units without torch headers,
+        # compiled in parallel by ninja (MAX_JOBS, default the number of CPUs)
+        srcs = ['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
+                'fex_solid_kpt6.cu']
+        mod = load(name='fex_solid_cuda', sources=[os.path.join(CSRC, f) for f in srcs],
                    extra_cflags=flags, extra_cuda_cflags=cuflags, extra_include_paths=[CSRC],
                    build_directory=build, verbose=False)
     _EXT[kind] = mod

@@ -34,7 +34,7 @@
 // The order of the floating-point operations follows the torch expressions, so that the CPU
 // build equals the reference to round-off (the sums inside torch einsum / bmm may run in
 // another order). Wrapped by crashproof/explicit/fused_solid.py; bindings fex_solid_cpu.cpp
-// and fex_solid_cuda.cu. All arithmetic in fp64.
+// and fex_solid_cuda.cpp (CUDA kernels in fex_solid_k3d.cu, fex_solid_kpt*.cu). All arithmetic in fp64.
 //
 // Flat array conventions (row-major, C-contiguous; ne elements, nn nodes):
 //   X0, u, v, fint (nn, 3)          solver node arrays (global axes)
