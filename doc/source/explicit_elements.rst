@@ -403,10 +403,18 @@ A mixed model of a whole increment (``verif/crash/fused/time_mixed.py``: a
 J2 Hex8R base block, a J2 Shell4 tube tied to it, a shell cap tied to the
 tube with rotational coupling, an elastic Hex8R impactor in TYPE25 contact
 with the shells, plastic flow and contact during the timed increments) takes
-on the A100 slice, 14,700 elements: 47.6 ms (torch), 5.69 ms (compiled
-blocks and contact, torch ties), 2.90 ms (all compiled), 2.34 ms (device
-time), 1.78 ms (CUDA graphs), a speed-up of 27; 84,400 elements: 113, 9.5,
-6.6, 6.0 and 6.6 ms. The compiled tie
+on the A100 slice, 14,700 elements: 47.7 ms (torch), 5.70 ms (compiled
+blocks and contact, torch ties), 2.93 ms (all compiled), 2.36 ms (device
+time), 1.69 ms (CUDA graphs), a speed-up of 28; 84,400 elements: 114, 9.6,
+6.6, 6.1 and 6.3 ms over increments 50 to 150 (``g3_gpu_2207896.out``).
+At 84,400 elements the contact buffers grow at increment 140; the graph of
+the contact phase is then captured again (56 ms), which costs 0.56 ms per
+increment over these 100 increments. Timed over increments 150 to 350
+(``g3_gpu_2208072.out``) the graphs take 5.61 ms against 5.82 ms for the
+device time (torch 114 ms, all compiled 6.39 ms). The graphs copy the state
+they rebind back after each replay with one batched copy per data type, and
+the device-time phases update the nodal state in place, so few tensors
+are rebound. The compiled tie
 (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.
 

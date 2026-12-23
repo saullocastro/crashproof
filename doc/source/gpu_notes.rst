@@ -27,6 +27,37 @@ This changes the rounding against the host build but not the accuracy; set
 with the host or with the Fortran material is wanted.
 
 
+Build time of the solid module
+------------------------------
+
+Most of the time of a CUDA build goes into the torch headers, not into the
+kernels: on hpc12 a trivial kernel takes 33 to 47 s through ``nvcc`` alone
+and 730 to 1166 s once ``torch/extension.h`` is included. The solid module
+is therefore split into translation units that never see torch:
+``fex_solid_k3d.cu`` (hexahedra, cohesive, thick shells, the nodal gathers)
+and one unit per kind of the point kernel, ``fex_solid_kpt4.cu``,
+``fex_solid_kpt10.cu`` and ``fex_solid_kpt6.cu`` (from the template in
+``fex_solid_kpt.cuh``). They are called through the plain launch functions
+of ``fex_solid_launch.h``. The binding ``fex_solid_cuda.cpp`` is compiled
+by the host compiler with the light ATen headers (``FEX_TORCH_LIGHT``) and
+passes the current stream. ``ninja`` compiles the five units in parallel.
+The arithmetic of the kernels is unchanged (the fixed-step and device-time
+variants of a kernel are merged; the step is read from the device when
+given). The CPU module is not touched and its results
+are bitwise the same. On CUDA, ``verif/crash/fused/bitwise_solid.py --device
+cuda`` (397 cases, 200 increments) finds the hexahedra, pentahedra, thick
+shells and cohesive elements bitwise the same; 55 tetrahedron cases differ at
+round-off (displacements by at most 6.5e-12 relative), most likely because
+``nvcc`` contracts a few products into fused multiply-adds differently once
+the tetrahedron point kernels sit in their own units.
+
+Built from scratch on two CPU cores of a DelftBlue GPU node, the solid
+module takes 44 s instead of 455 s (job ``g3_gpu_2207896``). The shell,
+contact and rigid modules still have one ``.cu`` file each that includes
+torch, and take 9 to 10 minutes each (shell 614 s, contact 549 s,
+rigid 542 s); the same split would bring them down to about a minute.
+
+
 Full A100 and MIG slices
 ------------------------
 

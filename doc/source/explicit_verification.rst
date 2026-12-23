@@ -150,6 +150,17 @@ Shell elements
         (round-off grown through the damage thresholds; mixed laminate
         6.5e-12); one increment: stresses, state, forces 1e-14, internal
         moments 1.5e-10 (relative to their largest value)
+    * - compiled shell blocks with FLD failure
+        (:class:`~crashproof.explicit.failure.FLDFailure` in a
+        :class:`~crashproof.explicit.failure.FailureMaterial` on J2 points)
+      - plate impulse of QEPH and Belytschko-Tsay shells torn by the forming
+        limit: ``Ifail_sh`` 1, 2, 3, ``P_thick_fail`` by count, two criteria
+        (engineering abscissae), ``charlen_current``, rate term ``vp = 2``,
+        drilling (``check_cases.py --variants``, the ten ``+fld`` cases,
+        whole runs in lockstep)
+      - 7.8e-15 CPU (all 16 elements deleted at the same increments where
+        the limit is reached); CUDA (A100 slice): three cases against torch on
+        the GPU within 1e-11 (``test_fld_cuda``), same deletions
     * -
       - composite crash tube of 30,744 shells with CCF3D plies (weak plies,
         random initial velocities; ``tube_ccf3d.py``), 300 increments with
@@ -229,6 +240,14 @@ Shell elements
         over its first 70 increments: it then loses its lateral symmetry,
         a 1e-15 perturbation on the CPU grows by 2.6 per increment); device
         time on CPU = host time to 1e-12
+    * - CUDA graphs with in-place device-time state
+        (:mod:`~crashproof.explicit.step_graph`)
+      - mixed model (``time_mixed.py``) on the CPU: positions, velocities,
+        rotations, accelerations and energies of 120 increments, host and
+        device time, before and after the in-place update
+        (``bitwise_devtime.py``); on CUDA the graphs against the device time
+      - bitwise equal on the CPU; graphs = device time in ALLIE to all 13
+        printed digits (14,700 and 84,400 elements)
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the
@@ -512,6 +531,16 @@ Solid, cohesive and line elements
         thread, 6,912 elements, compiled increment 56.5 -> 51.2 ms (JC), 57.0
         -> 51.6 ms (thermal), 61.3 -> 51.8 ms (ductile), 57.8 -> 52.3 ms
         (Neo-Hooke); torch 134 to 147 ms (log ``hex_wall_1074835.txt``)
+    * -
+      - CUDA module of the compiled solids split into torch-free kernel units
+        (build time, :doc:`gpu_notes`); Mullins with ``m = 0`` (cases
+        ``h1_mnh0``, ``h1c_mnh0``)
+      - CPU: solid, hyperelastic, failure and shell cases bitwise unchanged
+        (638 cases, 16,477 arrays; the Mullins guard only changes ``m = 0``, which gave
+        NaN before). CUDA against the single-unit module, 397 cases of 200
+        increments (``bitwise_solid.py --device cuda``): hexahedra,
+        pentahedra, thick shells and cohesive bitwise; 55 tetrahedron cases
+        at round-off (displacements 6.5e-12 relative)
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)
