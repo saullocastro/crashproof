@@ -120,7 +120,9 @@ class FusedType25(Type25):
     Attributes
     ----------
     stifn : (nn,) tensor
-        Interface nodal stiffness of the last increment (:meth:`nodal_stiffness`).
+        Interface nodal stiffness of the last increment (:meth:`nodal_stiffness`). Updated in
+        place, as ``f_prev`` and ``u_prev`` (contact force and displacement of the last
+        increment): take a copy to keep the values of an increment.
     passes : list
         The torch passes; each also holds ``sel`` (nsec,) int32, the selected candidate of each
         secondary entity (-1: none) and ``out`` (nsec, 22) the per-secondary results of the last
@@ -227,6 +229,13 @@ class FusedType25(Type25):
             v = self.__dict__.pop(name, self.__dict__.get('_dv_' + name, 0.))
             self.__dict__['_dv_' + name] = torch.tensor(float(v), **f64)
         self.stifn = torch.zeros(self.nn, **f64)
+        self._own_state()
+
+    def _own_state(self):
+        r"""Give the nodal arrays that every increment updates in place (:attr:`stifn`, ``f_prev``,
+        ``u_prev``) memory of their own (the torch setup or a restart file may share it)"""
+        for name in ('stifn', 'f_prev', 'u_prev'):
+            self.__dict__[name] = self.__dict__[name].contiguous().clone()
 
     def restored(self, solver):
         r"""After :func:`~crashproof.explicit.restart.load_restart`: the kernels get the restored
@@ -234,6 +243,7 @@ class FusedType25(Type25):
         compiled broad phase; the candidates are then searched at the next increment."""
         if getattr(self, '_kz', None) is None:
             return
+        self._own_state()
         f64 = dict(dtype=torch.float64, device=self.dev)
         for name in self._DEV:                      # floats in a file of the torch contact
             v = self.__dict__['_dv_' + name]
@@ -462,9 +472,8 @@ class FusedType25(Type25):
 
     def _kernels(self, solver, dt):
         r"""Narrow phase, pair forces and node gather of all passes; returns the contact forces
-        of the increment (nn, 3) and sets :attr:`stifn`"""
+        of the increment (nn, 3) and writes :attr:`stifn` (in place)"""
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
-        self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
         self._kz.forces(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
                         contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), float(solver.dt))
         return f
@@ -499,8 +508,9 @@ class FusedType25(Type25):
         du = solver.u - self.u_prev
         D = self.__dict__
         D['_dv_energy'] = D['_dv_energy'] - (0.5 * (self.f_prev + f) * du).sum()
-        self.f_prev = f
-        self.u_prev = solver.u.clone()
+        # in place: fixed addresses, nothing for the CUDA graphs to copy back
+        self.f_prev.copy_(f)
+        self.u_prev.copy_(solver.u)
 
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont`` (compiled;
@@ -519,7 +529,7 @@ class FusedType25(Type25):
                 p.hseg.fill_(-1)
                 p.pold.zero_()
                 p.pshift.zero_()
-            self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+            self.stifn.zero_()
             self._assemble_fused(solver, torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev))
             return
         if self.idel:
@@ -597,7 +607,6 @@ class FusedType25(Type25):
         if self.idel:
             self._update_deleted()
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
-        self.stifn = torch.empty(self.nn, dtype=self.dtype, device=self.dev)
         dtv = torch.stack([dt, self._alpha_t(dt), solver.__dict__['_dt']])
         self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
                             contact_masses(solver).contiguous(), f, self.stifn, dtv)
