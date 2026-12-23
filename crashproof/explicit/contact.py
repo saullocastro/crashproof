@@ -578,6 +578,13 @@ class Surface:
         n0 = segment_normal(xs)
         cosang = (n0[s0] * n0[s1]).sum(-1)
         self.edge_sharp = (~self.edge_free) & (cosang < math.cos(math.radians(180. - edge_angle)))
+        # edges beyond which a node below the plane of a (solid) segment is beside the surface: free
+        # borders and sharp convex edges (the second segment bends away from the outward normal)
+        c0, c1 = xs[s0].mean(1), xs[s1].mean(1)
+        convex = ((c1 - c0) * n0[s0]).sum(-1) + ((c0 - c1) * n0[s1]).sum(-1) < 0
+        seb = torch.zeros(self.ns * 4, dtype=torch.bool, device=dev)
+        seb[keep.reshape(-1)] = (self.edge_free | (self.edge_sharp & convex))[inv]
+        self.seg_edge_beside = seb.reshape(self.ns, 4)
         self.edge_ge = torch.maximum(0.5 * self.thick[s0], 0.5 * self.thick[s1])
         self.edge_k = torch.maximum(self.kseg[s0], self.kseg[s1])
         self.edge_shell = (self.thick[s0] > 0) | (self.thick[s1] > 0)
@@ -585,6 +592,46 @@ class Surface:
         fe = self.edges[self.edge_free].reshape(-1)
         self.node_on_free_edge = torch.zeros(nn, dtype=torch.bool, device=dev)
         self.node_on_free_edge[nloc[fe]] = True
+
+
+# lateral tolerance of the one-sided contact with solid faces, in units of the half size
+# (Type25.depth): 1 % of the face size
+BESIDE_TOL = 0.02
+
+
+def in_front(sdist, d, lateral, border, depth):
+    r"""Whether nodes below the plane of a solid face have the face in front of them
+
+    Parameters
+    ----------
+    sdist : (m,) tensor
+        Signed distance from the closest point along the face normal (negative: below the plane).
+    d : (m,) tensor
+        Distance to the closest point.
+    lateral : (m,) bool tensor
+        The closest point lies on the border of the segment.
+    border : (m,) bool tensor
+        That border is a border of the surface (free or sharp convex edge).
+    depth : (m,) tensor
+        Half the face size.
+
+    Returns
+    -------
+    ok : (m,) bool tensor
+
+    Notes
+    -----
+    With the closest point inside the segment the node projects on it. Otherwise it is beside the
+    segment by `r_t = \sqrt{d^2 - s^2}`, and the pair counts when `r_t \le 0.01\,l` (`l` the face
+    size: a node flush with the border stays in contact while the parts strain) or, at an edge shared
+    with a neighbour of the surface, when `r_t \le |s|`: below a concave edge (a facetted hole) there
+    is a wedge in which a node projects on neither face; its closest point is the edge, and each face
+    takes the half of the wedge next to its own normal (the selection prefers it), for edges up to 90
+    degrees. Beyond a
+    convex edge up to 45 degrees such nodes are outside the body or project on the neighbour.
+    """
+    rt = torch.sqrt((d * d - sdist * sdist).clamp_min(0.))
+    return ~lateral | (rt <= BESIDE_TOL * depth) | (~border & (rt <= sdist.abs()))
 
 
 # ------------------------------------------------------------------------------------------------
@@ -864,16 +911,14 @@ class _Interface:
             sef = getattr(p, 'seg_edge_free', None)
             if sef is not None and len(ip):
                 # closest point on a free border of the main segment (edge k = nodes k, k+1)
-                sef = sef[jm]
-                ar = torch.arange(len(ip), device=x.device)
-                eps = 1e-12
-                fq = ((B[:, 2] <= eps) & sef[ar, k]) | ((B[:, 0] >= 1 - eps) & sef[ar, (k - 1) % 4]) | \
-                    ((B[:, 1] >= 1 - eps) & sef[ar, (k + 1) % 4])
-                ft = ((B[:, 2] <= eps) & sef[:, 0]) | ((B[:, 0] <= eps) & sef[:, 1]) | \
-                    ((B[:, 1] <= eps) & sef[:, 3])
-                border = torch.where(tri, ft, fq)
+                border = self._on_edges(B, k, tri, sef[jm])
             else:
                 border = torch.zeros(len(ip), dtype=torch.bool, device=x.device)
+            seb = getattr(p, 'seg_edge_beside', None)
+            if seb is not None:
+                # closest point on the border of the segment, and on a border of the surface
+                # (solid faces, Type25._penetration)
+                lateral, sborder = self._on_edges(B, k, tri, torch.ones_like(seb[jm])), self._on_edges(B, k, tri, seb[jm])
             ws = torch.ones(len(ip), 1, dtype=x.dtype, device=x.device)
             sec_nodes = p.sec[ip][:, None]
             main_nodes = seg
@@ -919,7 +964,23 @@ class _Interface:
         if p.kind == 'ee':
             valid = valid & inner
         g['valid'] = valid
+        if p.kind == 'ns' and getattr(p, 'seg_edge_beside', None) is not None:
+            g['lateral'], g['sborder'] = lateral, sborder
         return g
+
+    @staticmethod
+    def _on_edges(B, k, tri, flag):
+        r"""Whether closest points lie on the flagged edges of their segments
+
+        ``B`` (m, 3) and ``k`` (m,) are the weights and the sub-triangle of
+        :func:`closest_point_segment`, ``flag`` (m, 4) bool marks the edges (edge k = nodes k, k + 1)."""
+        ar = torch.arange(len(k), device=k.device)
+        eps = 1e-12
+        fq = ((B[:, 2] <= eps) & flag[ar, k]) | ((B[:, 0] >= 1 - eps) & flag[ar, (k - 1) % 4]) | \
+            ((B[:, 1] >= 1 - eps) & flag[ar, (k + 1) % 4])
+        ft = ((B[:, 2] <= eps) & flag[:, 0]) | ((B[:, 0] <= eps) & flag[:, 1]) | \
+            ((B[:, 1] <= eps) & flag[:, 3])
+        return torch.where(tri, ft, fq)
 
     # --- initial contact offset of a hand-over (crashproof.explicit.handover) ---
     def _import_offset(self, p, g, pen, valid):
@@ -1627,7 +1688,10 @@ class Type25(_Interface):
     the sign of the product of the two normals) gets the penetration ``g + d`` and the normal of
     the remembered side, so that it is pushed back instead of through. For solid faces
     (``thick = 0``) the contact is one sided: ``p = g - s`` with the signed distance ``s`` along
-    the outward normal, for ``-l/2 < s < g`` (``l`` the square root of the segment area).
+    the outward normal, for ``-l/2 < s < g`` (``l`` the square root of the segment area), and a
+    node below the plane needs the face in front of it (:func:`in_front`): a node beside the
+    border of the surface by more than ``0.01 l`` is not in contact. (Until 2026-12 such a node
+    counted as penetrating by its lateral distance, up to ``l/2``.)
     With ``ishape = 1`` (the default, as in OpenRadioss) a pair whose closest point lies on a
     free border of a main shell segment (or edge) sees the main gap as the thickness segment
     ``x_c +- gm n`` of the border (``n`` the segment normal) and the round secondary gap around
@@ -1776,7 +1840,9 @@ class Type25(_Interface):
             p.idel_src = (('node', ss, slice(None)), ('seg', mm, None))
             p.gmax = p.gmax_pair = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
             p.solid = mm.thick <= 0
-            p.seg_edge_free = mm.seg_edge_free
+            # free borders of shell segments (ishape = 1); borders of solid faces (in_front)
+            p.seg_edge_free = torch.where(p.solid[:, None], mm.seg_edge_beside, mm.seg_edge_free)
+            p.seg_edge_beside = p.seg_edge_free
             p.depth = 0.5 * torch.sqrt(mm.area_seg)
             p.gmax_pair = max(p.gmax_pair, float(p.depth.max()) if mm.ns else 0.)
             if self_c:
@@ -1859,7 +1925,18 @@ class Type25(_Interface):
             # one-sided solid faces
             depth = p.depth[jm]
             ssd = torch.where(sd >= 0, d, -d)
-            v_sol = (ssd < gap) & (ssd > -depth) & ~p.off[ip] & ~p.dsec[ip] & ~p.dmain[jm]
+            front = torch.ones_like(solid)
+            if 'lateral' in g:
+                # below the plane the face must be in front of the node, and the penetration of a
+                # node slightly beside it is its depth, not its distance to the border
+                front = (sd >= 0) | in_front(sd, d, g['lateral'], g['sborder'], depth)
+                beside = solid & (sd < 0) & g['lateral']
+                ssd = torch.where(beside, sd, ssd)
+                # two faces have the same closest point on their common edge: a relative 1e-6 in the
+                # distance used for the selection prefers the one whose normal is nearer
+                g['d'] = torch.where(beside, d + 1e-6 * (d + sd), d)
+            # (the distance, not the depth, against the limit: the reach of the candidate search)
+            v_sol = front & (ssd < gap) & ((sd >= 0) | (d < depth)) & ~p.off[ip] & ~p.dsec[ip] & ~p.dmain[jm]
             if 'cexcl' in g:
                 v_sol = v_sol & ~g['cexcl']
             pen = torch.where(solid, gap - ssd, pen)

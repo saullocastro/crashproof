@@ -389,7 +389,8 @@ Solid, cohesive and line elements
         of Timoshenko, monotone
     * -
       - rigid ball (10 m/s) on a block, Type25 contact, elastic and J2
-      - energy balance 5e-4 or better; penetration < 2 % of the element
+      - energy balance 5e-4 or better, residual contact energy below 4e-4 of the impact energy (5e-3
+        before nodes beside a face were left out); penetration < 2 % of the element
         size; restitution 0.97-0.98 elastic
     * - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - single elements in all modes
@@ -905,14 +906,22 @@ Constraints, walls, loads and contact
         (:mod:`~crashproof.explicit.handover`)
       - two hexahedral blocks with non-matching meshes pressed together, solid faces and shell
         faces; state imported with and without contact data into 0.1, 1 and 5 times the penalty;
-        one-sided file; opening and closing; nodes beside a solid face
+        one-sided file; opening and closing; nodes beside a solid face; sudden load
         (``tests/test_handover_type25.py``)
       - with contact data: nodal contact forces at t = 0 to 1e-8 F, at rest afterwards (KE < 5e-7
         of IE, from the import of the element stresses), energy balance 1e-6; opening and
         closing: balance within 2 % at 0.2 of the element time step (error proportional to the
         step squared). Without contact data and the same penalty: forces to 1e-4 F; another
         penalty: off by more than 30 %. Compiled = torch to 1e-11 over 10
-        increments (then round-off decides ties of the pair selection: forces to 1e-3 F)
+        increments (then round-off decides ties of the pair selection: forces to 1e-3 F).
+        Sudden load, 0.45 of the step: balance within 0.4 % of the work, with every jump law
+    * - TYPE25 on solid faces: which nodes are in contact
+        (:func:`~crashproof.explicit.contact.in_front`)
+      - nodes at, below and beside the border of a flat strip; concave (10 to 90 degrees) and
+        convex edges; 400 random nodes, five angles, with triangles, compiled against torch
+        (``tests/test_contact_beside.py``)
+      - force = stiffness x depth in front of the face, none beside it; no gap below a concave
+        edge; 1e-10
     * -
       - bolted lap joint with its three contact pairs as TYPE25 (``verif/crash/pretension``,
         ``handover_t25_v1`` / ``_v2``), Abaqus/Standard state, no settle step

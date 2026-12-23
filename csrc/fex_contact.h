@@ -39,7 +39,8 @@
 //        repeats its third node)
 //   kind 1 edge-to-edge ('ee'): sec (nsec, 2), main (nm, 2) edge nodes
 //   gs, ks, area (nsec,) gm, km (nm,)  gaps, stiffnesses, secondary area (ns only, may be null)
-//   solid, depth, sef (nm,), (nm,), (nm, 4)   ns: solid face, one-sided depth, free borders
+//   solid, depth, sef (nm,), (nm,), (nm, 4)   ns: solid face, one-sided depth, free borders (shell)
+//        or borders of the surface, free or sharp convex (solid)
 //   mfree (nm,), mseg (nm, 4)          ee: main edge on a free border, its first segment
 //   off, dsec (nsec,), moff, dmain (nm,)       switched-off entities (bool)
 //   excl (nsec,), piece (nn,)          self-contact exclusion radius and connected piece
@@ -467,6 +468,25 @@ FEX_HD inline void finish_pen(const T25Params& P, double p0, PairGeo& g) {
     g.valid = g.valid && (g.pen > 0);
 }
 
+// _Interface._on_edges: closest point (weights B, sub-triangle kk) on a flagged edge of its segment (edge
+// k = nodes k, k+1); flag null: any edge
+FEX_HD inline bool on_edges(const double* B, int kk, bool tri, const bool* flag) {
+    const double eps = 1e-12;
+    if (tri)
+        return (B[2] <= eps && (!flag || flag[0])) || (B[0] <= eps && (!flag || flag[1])) ||
+               (B[1] <= eps && (!flag || flag[3]));
+    return (B[2] <= eps && (!flag || flag[kk])) || (B[0] >= 1 - eps && (!flag || flag[(kk + 3) % 4])) ||
+           (B[1] >= 1 - eps && (!flag || flag[(kk + 1) % 4]));
+}
+
+// in_front: a node below the plane of a solid face (sd < 0) has the face in front of it
+constexpr double BESIDE_TOL = 0.02;
+FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, double depth) {
+    if (!lateral) return true;
+    double rt = sqrt(dmax(d * d - sd * sd, 0.));
+    return rt <= BESIDE_TOL * depth || (!border && rt <= fabs(sd));
+}
+
 // node-to-segment pair (secondary node s at xp, main segment j)
 FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
                            const double* xp, bool has, double side_i, const double* nh, PairGeo& g) {
@@ -481,15 +501,8 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
     double d = norm3(r);
     double nseg[3];
     seg_normal(xs, nseg);
-    // closest point on a free border of the segment (edge k = nodes k, k+1)
-    const bool* sef = A.sef + 4 * j;
-    const double eps = 1e-12;
-    bool border;
-    if (tri)
-        border = (B[2] <= eps && sef[0]) || (B[0] <= eps && sef[1]) || (B[1] <= eps && sef[3]);
-    else
-        border = (B[2] <= eps && sef[kk]) || (B[0] >= 1 - eps && sef[(kk + 3) % 4]) ||
-                 (B[1] >= 1 - eps && sef[(kk + 1) % 4]);
+    // closest point on a free border of the segment (solid: on a border of the surface)
+    bool border = on_edges(B, kk, tri, A.sef + 4 * j);
     double gap = pair_gap(P, A, i, j);
     g.gap = gap;
     g.d = d;
@@ -508,8 +521,17 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
     double ssd = sd >= 0 ? d : -d;
     double pen;
     if (solid) {
+        bool front = true;
+        if (sd < 0) {
+            bool lateral = on_edges(B, kk, tri, nullptr);
+            front = in_front(sd, d, lateral, border, A.depth[j]);
+            if (lateral) {
+                ssd = sd;
+                g.d = d + 1e-6 * (d + sd);      // selection: the face with the nearer normal
+            }
+        }
         pen = gap - ssd;
-        valid = (ssd < gap) && (ssd > -A.depth[j]) && on;
+        valid = front && (ssd < gap) && (sd >= 0 || d < A.depth[j]) && on;   // d: within pair_reach
     } else {
         pen = gap - d;
     }

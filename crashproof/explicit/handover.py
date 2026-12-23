@@ -464,10 +464,11 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     - the pairs that touch at ``t = 0`` start with a history (penetration and full stiffness).
       Otherwise the default penetration-jump law takes them for pairs that appear at a depth and
       gives them no stiffness;
-    - a solid face takes a node beside it, below its plane, for penetrating by its lateral
-      distance (up to half of the segment size). These pairs are not part of the clamping: they
-      get no force, or with a force in the file (a state of crashproof) that force with the low
-      stiffness of the penetration-jump law, `F_{file} / p`;
+    - a node below the plane of a solid face and beside it is not in contact with it
+      (:func:`~crashproof.explicit.contact.in_front`); a force of the file on such a node (a state
+      written by crashproof before 2026-12) is counted in ``lost_force``. A shell node beside the border
+      of a solid face, within its own gap, is not part of the clamping: it gets no force, or with a
+      force in the file that force with the stiffness `F_{file} / p`;
     - a node selects one pair per pass, so of a node listed in several groups of one pass only the
       largest force is kept (warning, ``lost_force``);
     - a Type25 that no group of a file with contact data matches keeps its ``inacti`` rule, with
@@ -976,11 +977,10 @@ def _type25_reach(c, solver, p, reach, beside=False):
     ``(g, pen)``, the narrow-phase data of these pairs and their penetrations with the real gaps
     (negative: open); the state of the contact does not change
 
-    Pairs of a solid face with a node beside it are left out (``beside``: only these): Type25
-    measures the depth of a node below the plane of a solid face by its distance to the closest
-    point, also when that point lies on the border and the node is not in front of the face, so a
-    node beside the clamped area seems to penetrate by its lateral distance. In a run these pairs
-    appear at a depth and get a low stiffness (penetration-jump law)."""
+    A node below the plane of a solid face and beside it is no pair of Type25
+    (:func:`~crashproof.explicit.contact.in_front`). A node above the plane and beside the border can
+    be one through the gap of a shell on its side; it is measured by its distance to the border, so
+    it is left out here (``beside``: only these): a force of the file would extend its gap sideways."""
     keep = p.gs, c.margin, p.gmax_pair, getattr(c, '_x', None)
     x = solver.X0 + solver.u
     try:
@@ -992,7 +992,7 @@ def _type25_reach(c, solver, p, reach, beside=False):
         p.gs, c.margin, p.gmax_pair, c._x = keep
     g['n'] = n
     if p.kind == 'ns':
-        front = ~p.solid[jm] | (g['sdist'].abs() >= 0.5 * g['d'])
+        front = ~p.solid[jm] | (g['sdist'] < 0) | (g['sdist'] >= 0.5 * g['d'])
         valid = valid & (front != beside)
     elif beside:
         valid = torch.zeros_like(valid)
@@ -1004,7 +1004,7 @@ def _type25_reach(c, solver, p, reach, beside=False):
 
 def _type25_clear(c, solver, p):
     r"""Clear the initial penetrations ``p0`` that the setup of a Type25 ignores. With the default
-    penetration-jump law nothing else is needed for the nodes beside a solid face (see
+    penetration-jump law nothing else is needed for the shell nodes beside a solid face (see
     :func:`_type25_reach`): they appear at a depth and get no stiffness. The other laws would push
     them out with full stiffness, so there they keep their ``p0``."""
     if c.penetration_jump and not c.jump_shift:
@@ -1133,9 +1133,9 @@ def _init_type25(c, solver, items, rep):
         q = torch.where(own[i], val[i], val[i] / k)
         delta[i] = q - pn
         e = 0.5 * k * q * q
-        # solid faces: a reduced gap would leave an open node below the plane of the face, where
-        # Type25 pairs it with the next face at its lateral distance; the pair starts at its true
-        # depth with the stiffness F / p instead, which it keeps until it opens
+        # solid faces: a reduced (negative) gap would leave an open node below the plane of the face;
+        # the pair starts at its true depth with the stiffness F / p instead, which it keeps until
+        # it opens
         soft = solid & (delta < 0)
         if bool(soft.any()):
             if not c.penetration_jump:
@@ -1155,7 +1155,7 @@ def _init_type25(c, solver, items, rep):
         done[i] = True
         side = None
         if c.penetration_jump and not c.jump_shift and bool(((val > 0) & ~own & ~done).any()):
-            # forces of nodes beside a solid face: the low stiffness F / p at the depth p, as the
+            # forces of shell nodes beside a solid face, in their gap: the stiffness F / p at the depth p, as the
             # penetration-jump law had given them (no gap adjustment, no stored energy booked)
             gb, pb = _type25_reach(c, solver, p, 0., beside=True)
             ib = gb['isec']

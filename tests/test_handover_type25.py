@@ -1,4 +1,4 @@
-r"""Hand-over of a preloaded state through a Type25 contact (torch and compiled, CPU).
+r"""Hand-over of a preloaded state through a Type25 contact (torch and compiled, CPU; compiled, CUDA).
 
 An elastic block (3 x 3 hexahedra) is pressed on a wider one (4 x 4, not matching) by nodal
 loads, once with solid faces (zero gap) and once with shell plates on them (gap from the
@@ -29,6 +29,19 @@ K0 = 2e5            # segment stiffness, N/mm
 # kinetic / strain energy of a state at rest: the imported element stresses give the internal
 # forces to 3e-5 F, which leaves a vibration of 5e-8 to 1e-7 (independent of the contact)
 REST = 5e-7
+#: torch contact, compiled contact (torch elements), compiled contact and elements on the GPU
+FUSED = [False, True, pytest.param('cuda', marks=pytest.mark.skipif(not torch.cuda.is_available(),
+                                                                    reason='no CUDA device'))]
+
+
+def _compile(m, fused):
+    r"""Compiled contact (and, for ``'cuda'``, elements); returns the solver of the model"""
+    if fused:
+        assert pytest.importorskip('crashproof.explicit.fused_contact').fuse_contacts(m)
+    if fused == 'cuda':
+        from crashproof.explicit.fused_shell import fuse_model
+        assert fuse_model(m) == len(m.blocks)
+    return CrashSolver(m, device='cuda' if fused == 'cuda' else 'cpu')
 
 
 def _hexes(n, L, z0, z1, x0, n0):
@@ -49,8 +62,7 @@ def _hexes(n, L, z0, z1, x0, n0):
 def pressed(kseg=K0, shell=False, load=F, T=1e-5, v0=0., gap0=0., size=(0.6, 2.8), **kw):
     r"""Lower block 4 x 4 x 1 mm (4 x 4 x 1, bottom fixed), upper block 2.8 x 2.8 x 1 mm (3 x 3 x 1)
     pushed down by ``load``; ``shell``: 0.2 mm shells on both contact faces; ``size``: first
-    coordinate and length of the upper block (nodes of the lower one closer than 0.5 mm to its
-    border are taken by its solid face, see :func:`test_nodes_beside_a_solid_face`)"""
+    coordinate and length of the upper block"""
     t = 0.2 if shell else 0.
     Xl, cl, _, topl = _hexes(4, 4., 0., 1., 0., 0)
     Xu, cu, botu, topu = _hexes(3, size[1], 1. + t + gap0, 2. + t + gap0, size[0], len(Xl))
@@ -98,11 +110,7 @@ def _start(shell, st, fused=False, v2=True, T=1e-5, **kw):
         # the default step factor 0.9, with or without a hand-over
         m.dt_factor = 0.3
     hook = apply_state(m, st, contact=v2)
-    if fused:
-        fc = pytest.importorskip('crashproof.explicit.fused_contact')
-        assert fc.fuse_contacts(m)
-        ct = m.contacts[0]
-    return CrashSolver(m), ct, hook, upper
+    return _compile(m, fused), m.contacts[0], hook, upper
 
 
 def _balance(s):
@@ -123,7 +131,7 @@ def test_export_two_passes(state, tmp_path):
     np.testing.assert_array_equal(r.contact['LOW-UP']['force'], st.contact['LOW-UP']['force'])
 
 
-@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('fused', FUSED)
 def test_v1_own_penetrations_hold(state, fused):
     r"""Same penalty, no contact data: the penetrations of the state are the clamping. The forces
     differ from those of the state by 1e-5 F: its pairs have 0.9995 to 1 times the penalty
@@ -131,19 +139,19 @@ def test_v1_own_penetrations_hold(state, fused):
     shell, s, ct = state
     st = state_from_solver(s, contact=False)
     s2, c2, hook, upper = _start(shell, st, fused)
-    assert torch.allclose(s2.fcont, s.fcont, rtol=0, atol=1e-4 * F)
+    assert torch.allclose(s2.fcont.cpu(), s.fcont, rtol=0, atol=1e-4 * F)
     assert hook.report['contact'][0]['own_penetrations'] and hook.report['contact'][0]['penetrating'] > 0
     s2.run()
     assert s2.E['ALLKE'] < REST * s2.E['ALLIE']
 
 
-@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('fused', FUSED)
 @pytest.mark.parametrize('kfac', [0.1, 1., 5.])
 def test_v2_forces_hold_with_another_penalty(state, kfac, fused):
     shell, s, ct = state
     st = state_from_solver(s)
     s2, c2, hook, upper = _start(shell, st, fused, kseg=K0 * kfac)
-    assert torch.allclose(s2.fcont, s.fcont, rtol=0, atol=1e-8 * F)
+    assert torch.allclose(s2.fcont.cpu(), s.fcont, rtol=0, atol=1e-8 * F)
     rep = [r for r in hook.report['contact'] if r['pair']]
     assert len(rep) == 2 and all(r['lost_nodes'] == 0 for r in rep)
     for r in rep:
@@ -158,7 +166,7 @@ def test_v2_forces_hold_with_another_penalty(state, kfac, fused):
         assert abs(float(s1.fcont[upper, 2].sum()) / F - 1.) > 0.3
 
 
-@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('fused', FUSED)
 def test_one_sided_file(state, fused):
     r"""A file of a one-sided contact (Abaqus: secondary nodes only): its forces act once; the
     nodes of the main surface start without force although they penetrate"""
@@ -170,11 +178,11 @@ def test_one_sided_file(state, fused):
     s2, c2, hook, upper = _start(shell, st, fused)
     f = np.zeros(s2.nn)
     f[d['node_id']] = d['force']
-    np.testing.assert_allclose(s2.fcont[upper, 2].numpy(), f[upper], atol=1e-8 * F)
+    np.testing.assert_allclose(s2.fcont[upper, 2].cpu().numpy(), f[upper], atol=1e-8 * F)
     assert any(r.get('zero_force', 0) > 0 for r in hook.report['contact'])
 
 
-@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('fused', FUSED)
 @pytest.mark.parametrize('kfac', [0.3, 5.])
 def test_opening_and_closing_conserves_energy(state, kfac, fused):
     r"""The load is reduced: the upper block jumps off and is thrown back; energy balance. The
@@ -185,10 +193,7 @@ def test_opening_and_closing_conserves_energy(state, kfac, fused):
     m, c2, lower, upper = pressed(kseg=K0 * kfac, shell=shell, load=0.2 * F, T=2e-5)
     m.dt_factor = 0.2
     apply_state(m, st)
-    if fused:
-        fc = pytest.importorskip('crashproof.explicit.fused_contact')
-        assert fc.fuse_contacts(m)
-    s2 = CrashSolver(m)
+    s2 = _compile(m, fused)
     e0, emax, on = _balance(s2), 0., []
     while s2.t < m.T:
         s2.step()
@@ -199,25 +204,51 @@ def test_opening_and_closing_conserves_energy(state, kfac, fused):
     assert emax < 0.02 * e0
 
 
-@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('fused', FUSED)
 def test_nodes_beside_a_solid_face(fused):
-    r"""Nodes of the lower block 0.45 mm beside the upper one: Type25 takes them for penetrating
-    its solid face by 0.45 mm and, by the penetration-jump law, gives them a small force. The
-    hand-over keeps these forces with their low stiffness, at any penalty"""
+    r"""Nodes of the lower block 0.45 mm beside the upper one, below the plane of its solid face: they
+    are not in contact (until 2026-12 Type25 took them for penetrating by 0.45 mm). A force on them in
+    a file of that time is reported as lost"""
     size = (0.45, 3.)
     m, ct, lower, upper = pressed(size=size, T=8e-5)
     add_damping(m, RayleighDamping(alpha=1e6))
     s = CrashSolver(m)
     s.run()
+    p = ct.passes[1]
+    x = s.X0[p.sec, 0]
+    side = (x - 0.45).abs() > 3.
+    beside = (s.X0[p.sec, :2] < 0.44).any(1) | (s.X0[p.sec, :2] > 3.46).any(1)
+    assert int(beside.sum()) == 16 and not bool((p.pold[beside] > 0).any()) and not bool(side.all())
+    assert int((p.pold[~beside] > 0).sum()) == 9
     st = state_from_solver(s)
-    d = st.contact['LOW-UP']
-    side = d['gap'] < -0.4
-    assert side.sum() == 6 and (d['force'][side] > 1e-3 * F).any()
     s2, c2, hook, _ = _start(False, st, fused, kseg=5 * K0, size=size)
-    assert torch.allclose(s2.fcont, s.fcont, rtol=0, atol=1e-8 * F)
-    assert sum(r.get('beside', 0) for r in hook.report['contact']) == int((d['force'][side] > 0).sum())
+    assert torch.allclose(s2.fcont.cpu(), s.fcont, rtol=0, atol=1e-8 * F)
     s2.run()
     assert s2.E['ALLKE'] < REST * s2.E['ALLIE']
+    # an old file: a force on the node at (0, 1), beside the upper block
+    d = st.contact['LOW-UP']
+    old = int(p.sec[beside & (s.X0[p.sec, 0] == 0.) & (s.X0[p.sec, 1] == 1.)][0])
+    keep = d['node_id'] != old
+    st.contact['LOW-UP'] = {k: np.r_[np.asarray(v)[keep], np.asarray(v)[:1]] for k, v in d.items() if k != 'main_element'}
+    st.contact['LOW-UP']['node_id'][-1], st.contact['LOW-UP']['gap'][-1] = old, -0.45
+    st.contact['LOW-UP']['force'][-1] = 3.
+    hook = _start(False, st, fused, size=size)[2]
+    assert sum(r.get('lost_force', 0.) for r in hook.report['contact']) == pytest.approx(3.)
+
+
+@pytest.mark.parametrize('fused', FUSED)
+@pytest.mark.parametrize('jump', [True, False])
+@pytest.mark.parametrize('size', [(0.45, 3.), (0.6, 2.8), (1., 2.)], ids=['side nodes', 'inside', 'flush'])
+def test_energy_balance_of_pressed_blocks(size, jump, fused):
+    r"""The load applied suddenly (no hand-over): kinetic + strain + contact energy equal to the work"""
+    m, ct, _, _ = pressed(size=size, penetration_jump=jump, T=1.)
+    m.dt_factor = 0.3
+    s = _compile(m, fused)
+    w = b = 0.
+    for _ in range(200):
+        s.step()
+        w, b = max(w, abs(s.E['ALLWK'])), max(b, abs(_balance(s)))
+    assert w > 0. and b < 0.01 * w
 
 
 def test_compiled_equals_torch(state):

@@ -343,6 +343,20 @@ temporaries per pair) are evaluated in chunks of ``contact.CHUNK`` pairs
 the results: on the 30,744-shell crash tube (728,000 TYPE25 candidates) the
 peak memory of a CPU run falls from 2.8 to 1.2 GB.
 
+**Solid faces in TYPE25.** The contact with a solid face is one sided: a node
+below its plane, down to half the face size `l`, is pushed out along the
+normal. The face must be in front of the node
+(:func:`~crashproof.explicit.contact.in_front`): the node projects on it, or
+lies beside its border by at most `0.01\,l` (nodes flush with the border stay
+in contact while the parts strain), and its penetration is the depth below the
+plane. At an edge shared with a neighbour of the same surface the node may lie
+in the wedge below a concave edge (a facetted hole), where it projects on
+neither face; at a free border or a sharp convex edge it may not. Until
+2026-12 a node up to `l/2` beside the face counted as penetrating by its lateral
+distance; with ``penetration_jump=False`` that destroyed the energy balance of
+two pressed blocks (error of 19 % to more than 100 % of the work, now below
+0.4 %; ``tests/test_contact_beside.py``, ``tests/test_handover_type25.py``).
+
 **Penetration jumps of TYPE25.** When the selected segment of a node changes
 (another segment of a fold, a thicker or thinner shell, a deleted segment),
 its penetration can grow or fall by more than the normal motion of the
