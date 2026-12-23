@@ -1,0 +1,33 @@
+#!/bin/bash
+#PBS -N cph2_lap
+#PBS -q guest
+#PBS -l nodes=1:ppn=1,mem=4gb,walltime=02:00:00
+#PBS -j oe
+# lap_std with contact output (hand-over file version 2), then the Explicit import lap_imp
+cd $PBS_O_WORKDIR
+module load abaqus/2023hf7 > /dev/null 2>&1
+D=$HOME/work/runs_cp_handover2/abq_lap
+mkdir -p $D; cp lap_std.inp lap_imp.inp extract_abq.py $D/; cd $D
+abaqus job=lap_std input=lap_std.inp cpus=1 double=both interactive ask_delete=OFF > lap_std.stdout 2>&1
+rc=$?; echo "std exit $rc"; tail -3 lap_std.sta
+if [ $rc -ne 0 ]; then
+  # fall back: field contact output only (no CFNM history)
+  python3 - <<'PY'
+L = open('lap_std.inp').read().split('\n')
+out, skip = [], False
+for l in L:
+    if l.startswith('*CONTACT OUTPUT, SLAVE'):
+        skip = True; continue
+    if skip:
+        skip = False; continue
+    out.append(l)
+open('lap_std.inp', 'w').write('\n'.join(out))
+PY
+  rm -f lap_std.lck
+  abaqus job=lap_std input=lap_std.inp cpus=1 double=both interactive ask_delete=OFF > lap_std.stdout 2>&1
+  echo "std (fallback) exit $?"; tail -3 lap_std.sta
+fi
+abaqus python extract_abq.py lap_std.odb > extract_std.log 2>&1; echo "extract std $?"; tail -5 extract_std.log
+abaqus job=lap_imp oldjob=lap_std input=lap_imp.inp cpus=1 double=both interactive ask_delete=OFF > lap_imp.stdout 2>&1
+echo "imp exit $?"; tail -3 lap_imp.sta
+abaqus python extract_abq.py lap_imp.odb > extract_imp.log 2>&1; echo "extract imp $?"

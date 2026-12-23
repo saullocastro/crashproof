@@ -803,6 +803,29 @@ Constraints, walls, loads and contact
         settle 9979 N during slip, slip 3935 N. crashproof state written and restarted: KE
         3e-6 mJ at t = 0 (1e-7 of IE), bolt drift 5e-6 (before the contacts entered the
         initial accelerations: 0.9 mJ, 9200-11280 N)
+    * - hand-over file version 2 (contact state, :mod:`~crashproof.explicit.handover`)
+      - format round trip (``.h5``, ``.npz``, version 1 still read, shape/sign checks); two
+        beams pressed on a two-segment plate (Type7, OpenRadioss projection and closest point
+        with friction), state imported into models with 0.1, 1 and 10 times the penalty;
+        offset dropped on opening (``tests/test_handover_v2.py``)
+      - contact forces of the file at t = 0 to 1e-10; at rest (KE < 1e-9 of the strain
+        energy), beam forces 1e-6, energy balance from t = 0 1e-6 (initial contact energy
+        in ``ALLCT``); without the contact data (v1) the forces are off by more than 10 %
+    * -
+      - bolted lap joint: Abaqus/Standard state with ``COPEN``/``CNORMF`` per secondary node
+        (``extract_abq.py``) imported without settle step, pulled 1 mm; against
+        Abaqus/Standard (``CFNM`` history of the three pairs), the v1 file with and without the
+        1 ms settle, and the round trip crashproof -> file -> crashproof
+        (``verif/crash/pretension``, ``results/summary.txt``)
+      - t = 0: washer and plate-plate normal forces 9999.0 / 9999.6 / 9999.0 N = Abaqus to
+        1e-12 (v1: 2418 / 2253 / 2418 N), bolt 9999.7 N, KE 2e-7 mJ (v1: 0.51 mJ), offsets
+        0.12-0.13 % of the gap. Pull: plate-plate force at u = 0.1 / 0.3 / 1 mm 9873 / 9848
+        / 9842 N (Abaqus 9706 / 9731 / 9772; v1 + settle 9903 / 9840 / 9737), slip 3962 N
+        (Abaqus 3937, +0.6 %; v1 + settle 3935), force-displacement RMS 0.052 of the slip
+        load (v1 + settle 0.051). Energy balance from t = 0 5e-4 of IE (a 1e-2 mJ relaxation
+        of the S4R stresses in the first 10 us; crashproof state: 1.4e-5). Round trip: the
+        offsets vanish (2e-11 of the gap), the restart from the file stays at rest as with v1
+        (KE 3e-6 mJ), the pull from the file = the continuous run (slip 3928.8 / 3928.6 N)
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in

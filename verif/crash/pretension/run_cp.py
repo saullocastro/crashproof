@@ -2,6 +2,8 @@ r"""crashproof runs of the bolted lap joint (see make_decks.py)
 
     python run_cp.py preload  OUTDIR   # explicit preload (load control, damped), lock, pull
     python run_cp.py handover OUTDIR STATE.npz   # start from the Abaqus/Standard state, pull
+    python run_cp.py handover_v2 OUTDIR STATE.npz   # the same with its contact forces (v2)
+    python run_cp.py handover_settle OUTDIR STATE.npz   # v1 state, 1 ms settle step, pull
     python run_cp.py roundtrip OUTDIR  # crashproof preload -> state file -> restart at rest
 
 The model is read from lap_xpl.inp by model_from_abaqus (B31 is not read by the reader: the
@@ -109,16 +111,21 @@ def preload(out):
     return run(m, blk, pull, sec, out, 'preload'), sec
 
 
-def handover(out, state_path, tag='handover'):
+def handover(out, state_path, tag='handover', contact=False):
+    r"""Start from the state file and pull at once; ``contact``: use its contact data (format
+    version 2: the contacts start with the normal forces of the file), else as version 1"""
     st = (ho.state_from_abaqus_npz(state_path) if state_path.endswith('.npz')
           else ho.read_state(state_path))
     m, blk, pull = build(0.)
-    hook = ho.apply_state(m, st, missing='skip')          # the pre-tension node 9999
+    hook = ho.apply_state(m, st, missing='skip', contact=contact)   # the pre-tension node 9999
     d0 = st.pretension['bolt']['delta']
     sec = PretensionSection(ElementCut(blk, 1), mode='locked', delta0=d0, name='bolt')
     add_pretension(m, sec)
     s = run(m, blk, pull, sec, out, tag)
-    print(tag, 'elements set', hook.report, 'delta0', d0)
+    rep = dict(hook.report)
+    for r in rep.pop('contact', []):
+        print(tag, 'contact', r)
+    print(tag, 'elements set', rep, 'delta0', d0)
     return s, sec
 
 
@@ -128,7 +135,7 @@ def handover_settle(out, state_path, t_settle=1e-3):
     st = (ho.state_from_abaqus_npz(state_path) if state_path.endswith('.npz')
           else ho.read_state(state_path))
     m, blk, pull = build(t_settle)
-    ho.apply_state(m, st, missing='skip')
+    ho.apply_state(m, st, missing='skip', contact=False)
     d0 = st.pretension['bolt']['delta']
     F0 = float(np.asarray(st.pretension['bolt']['force']).ravel()[0])
     sec = PretensionSection(ElementCut(blk, 1), force=F0, t_ramp=0., t_lock=t_settle, delta0=d0,
@@ -147,16 +154,19 @@ def roundtrip(out):
     ho.write_state(path, st)
     # restart from the state with no pull: stays at rest?
     st = ho.read_state(path)
-    m, blk, pull = build(1e9)
-    m.T = 1e-3
-    ho.apply_state(m, st)
-    sec2 = PretensionSection(ElementCut(blk, 1), mode='locked', delta0=st.pretension['bolt']['delta'],
-                             name='bolt')
-    add_pretension(m, sec2)
-    s2 = run(m, blk, pull, sec2, out, 'rest')
-    print('roundtrip: KE end %.3e, IE %.4e, T0 %.2f T end %.2f' % (s2.E['ALLKE'], s2.E['ALLIE'],
-                                                                   float(st.pretension['bolt']['force'][0]),
-                                                                   float(sec2.T[0])))
+    for tag, v2 in (('rest', True), ('rest_v1', False)):
+        m, blk, pull = build(1e9)
+        m.T = 1e-3
+        hook = ho.apply_state(m, st, contact=v2)
+        sec2 = PretensionSection(ElementCut(blk, 1), mode='locked',
+                                 delta0=st.pretension['bolt']['delta'], name='bolt')
+        add_pretension(m, sec2)
+        s2 = run(m, blk, pull, sec2, out, tag)
+        for r in hook.report.get('contact', []):
+            print(tag, 'contact', r)
+        print('roundtrip %s: KE end %.3e, IE %.4e, T0 %.2f T end %.2f' % (
+            tag, s2.E['ALLKE'], s2.E['ALLIE'], float(st.pretension['bolt']['force'][0]),
+            float(sec2.T[0])))
     return s2
 
 
@@ -179,6 +189,9 @@ if __name__ == '__main__':
         print('preload: T at lock %.2f, delta %.5e, final T %.2f' % (sec.T[0], sec.delta[0], sec.T[0]))
     elif mode == 'handover':
         handover(out, sys.argv[3])
+    elif mode == 'handover_v2':
+        handover(out, sys.argv[3], tag=sys.argv[4] if len(sys.argv) > 4 else 'handover_v2',
+                 contact=True)
     elif mode == 'handover_settle':
         handover_settle(out, sys.argv[3])
     elif mode == 'roundtrip':

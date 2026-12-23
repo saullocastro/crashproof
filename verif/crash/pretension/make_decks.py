@@ -77,6 +77,9 @@ def couplings():
             '*COUPLING, CONSTRAINT NAME=CB, REF NODE=BBOT, SURFACE=N_WB\n*KINEMATIC']
 
 
+PAIRS = (('S_AT', 'S_WT'), ('S_BT', 'S_AB'), ('S_BB', 'S_WB'))   # (main, secondary)
+
+
 def contact_std():
     L = ['*SURFACE INTERACTION, NAME=FRIC\n*FRICTION\n%g' % MU]
     for a, b in (('S_AT', 'S_WT'), ('S_BT', 'S_AB'), ('S_BB', 'S_WB')):
@@ -106,6 +109,10 @@ def write_std(path='lap_std.inp'):
            '*NODE OUTPUT, NSET=PULL\nU1, RF1',
            '*ELEMENT OUTPUT, ELSET=BOLTCUT\nSF1',
            '*ENERGY OUTPUT\nALLIE, ALLSD, ALLFD, ALLWK']
+    # contact state for the hand-over file version 2 (COPEN, CPRESS, CNORMF, CNAREA per
+    # secondary node) and the total normal force of each pair through both steps
+    out[1:1] = ['*CONTACT OUTPUT\nCSTRESS, CDISP, CFORCE, CNAREA']
+    out += ['*CONTACT OUTPUT, SLAVE=%s, MASTER=%s\nCFNM' % (b, a) for a, b in PAIRS]
     L += out + ['*END STEP']
     L.append('*STEP, NLGEOM=YES, INC=2000\n*STATIC, STABILIZE=2e-4\n0.01, 1., 1e-7, 0.01')
     L.append('*BOUNDARY, FIXED\n9999, 1, 1\n*BOUNDARY\nPULL, 1, 1, 1.0')
