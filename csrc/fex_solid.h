@@ -70,10 +70,13 @@
 
 namespace fexv {
 
-constexpr int MAXSVS = 40;      // state variables of the solid materials (J2: 4, thermal 5,
-                                // with ductile damage (FailureMaterial) up to 5 + 13 + 15)
+constexpr int MAXSVS = 48;      // state variables of the solid materials (J2: 4, thermal 5,
+                                // FailureMaterial: 5 + 13 + the criteria, e.g. ductile damage
+                                // with 3 mechanisms 15, Johnson-Cook 2, tabulated 4, biquad 2,
+                                // Cockcroft-Latham 4: 45)
 constexpr int MAXRATE = 16;     // curves of a tabulated hardening
 constexpr int MAXMECH = 3;      // mechanisms of a DuctileDamage criterion
+constexpr int MAXCRIT = 6;      // criteria of a FailureMaterial
 
 // Extension of the point material (MatExt, in SolidMat): adiabatic heating and the
 // FailureMaterial wrapper with one DuctileDamage criterion (crashproof/explicit/failure.py,
@@ -93,6 +96,14 @@ constexpr int MAXMECH = 3;      // mechanisms of a DuctileDamage criterion
 //            of the tabulated limit in tab: nrate, rates, then per rate m, xs (m), ys (m)),
 //            ks, d[5], jtm, jtr, jed0 (JC t_melt, t_ref, eps_dot0), val, alpha
 //   c10, c01, d1   Neo-Hooke / Mooney-Rivlin coefficients (SolidMat type 2)
+//   ncrit    criteria of the FailureMaterial (in its order);  fsoft  1: a criterion softens
+//            (stress before softening stored at i_sig);  fmode  stress of a failed point
+//            (FailureMaterial._failed_stress: 1 zero, 2 the pressure, 3 a compressive pressure)
+//   per criterion c: ctype (0 DuctileDamage, with the fields above and i_crit; 1
+//            JohnsonCookFailure, 2 TabulatedFailure, 3 BiquadFailure, 4 CockcroftLathamFailure),
+//            cic  offset of its flag (variables after it), cdel  1: a failed point deletes the
+//            element (ifail_so = 1), cpoff  offset of its parameters and tables in tab
+//            (layout at crit_eval)
 struct MatExt {
     int therm;
     double tm, t_ref, t_melt, heat;
@@ -103,6 +114,8 @@ struct MatExt {
     double ks[MAXMECH], d[MAXMECH][5], jtm[MAXMECH], jtr[MAXMECH], jed0[MAXMECH], val[MAXMECH],
         alpha[MAXMECH];
     double c10, c01, d1;     // PolynomialHyperelastic (Neo-Hooke, Mooney-Rivlin): type 2
+    int ncrit, fsoft, fmode;  // FailureMaterial criteria
+    int ctype[MAXCRIT], cic[MAXCRIT], cdel[MAXCRIT], cpoff[MAXCRIT];
 };
 
 // Point material of the solid elements.
@@ -458,9 +471,9 @@ FEX_HD inline double triax6(const double* s) {
     return ((s[0] + s[1] + s[2]) / 3.) / (vm < 1e-20 ? 1e-20 : vm);
 }
 
-// largest minus smallest eigenvalue of a symmetric 3x3 (Voigt 11 22 33 12 23 13), cyclic
-// Jacobi rotations to convergence (torch.linalg.eigvalsh in the torch reference)
-FEX_HD inline double eig_spread(const double* s) {
+// eigenvalues (unordered) of a symmetric 3x3 (Voigt 11 22 33 12 23 13), cyclic Jacobi
+// rotations to convergence (torch.linalg.eigvalsh in the torch reference)
+FEX_HD inline void eig3(const double* s, double& l0, double& l1, double& l2) {
     double A[3][3] = {{s[0], s[3], s[5]}, {s[3], s[1], s[4]}, {s[5], s[4], s[2]}};
     for (int sweep = 0; sweep < 30; sweep++) {
         double off = A[0][1] * A[0][1] + A[1][2] * A[1][2] + A[0][2] * A[0][2];
@@ -486,8 +499,21 @@ FEX_HD inline double eig_spread(const double* s) {
                 A[p][q] = A[q][p] = 0.;
             }
     }
-    double l0 = A[0][0], l1 = A[1][1], l2 = A[2][2];
+    l0 = A[0][0]; l1 = A[1][1]; l2 = A[2][2];
+}
+
+// largest minus smallest eigenvalue of a symmetric 3x3 (shear criterion of the ductile damage)
+FEX_HD inline double eig_spread(const double* s) {
+    double l0, l1, l2;
+    eig3(s, l0, l1, l2);
     return dmax(dmax(l0, l1), l2) - dmin(dmin(l0, l1), l2);
+}
+
+// largest eigenvalue of a symmetric 3x3 (eigvalsh(...)[:, -1]: CockcroftLathamFailure)
+FEX_HD inline double eig_max(const double* s) {
+    double l0, l1, l2;
+    eig3(s, l0, l1, l2);
+    return dmax(dmax(l0, l1), l2);
 }
 
 // ductile.py _interp_clamped on the curve (m points xs, ys)
@@ -634,16 +660,206 @@ FEX_HD inline double elastic_energy(const SolidMat& M, const double* s) {
            / (4. * G);
 }
 
-// FailureMaterial.update of one point with one DuctileDamage criterion (softening);
-// charlen < 0: no length passed.  dmd out: damage dissipation density (last_dmd)
-FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const double* d, const double* sv,
-                               double dt, double alpha, double charlen, double* sig, double* sv1,
-                               double& dener, double& dmd) {
+// ---------------------------------------------------------------------------------------
+// OpenRadioss failure criteria of failure.py on 3D stresses (one point). Parameters and
+// tables in tab from cpoff (written by fused_solid._crit_tables); a curve is m, xs (m), ys (m).
+//   JohnsonCookFailure      d1 d2 d3 d4 eps_dot0 epsf_min d5 t_melt t_ref
+//   TabulatedFailure        nrate yscale rate_scale dcrit dd dn fade ecrit fade_exp size
+//                           size_scale el_ref shear_limit biax_limit, rates (nrate), the
+//                           nrate curves, then the size curve (size = 1)
+//   BiquadFailure           a0 a1 a2 b0 b1 b2 sflag s1x s1y ka kb icoup dcrit exp reg el_ref,
+//                           then the regularisation curve (reg = 1)
+//   CockcroftLathamFailure  c0 alpha
+// ---------------------------------------------------------------------------------------
+
+// tensor ** scalar of torch (pow_tensor_scalar: 2, 3, -2 by products, 0.5, -0.5, -1 by
+// sqrt / rsqrt / reciprocal, std::pow otherwise)
+FEX_HD inline double tpow(double x, double e) {
+    if (e == 2.) return x * x;
+    if (e == 3.) return x * x * x;
+    if (e == -2.) return 1. / (x * x);
+    if (e == 0.5) return sqrt(x);
+    if (e == -0.5) return 1. / sqrt(x);
+    if (e == -1.) return 1. / x;
+    return pow(x, e);
+}
+
+// tabulated.py interp_linear on the curve at c (m, xs, ys), extrapolated linearly
+FEX_HD inline double interp_tab(const double* c, double x) {
+    int m = (int)c[0];
+    const double* xs = c + 1;
+    const double* ys = xs + m;
+    int cnt = 0;                       // searchsorted(right=True): entries <= x
+    while (cnt < m && xs[cnt] <= x) cnt++;
+    int i = cnt - 1;
+    if (i < 0) i = 0;
+    if (i > m - 2) i = m - 2;
+    double s = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+    return ys[i] + s * (x - xs[i]);
+}
+
+// JohnsonCookFailure.evaluate
+FEX_HD inline void jc_fail(const double* p, double tx, double rate, double dpla, double T, bool live,
+                           const double* v, double* out, bool& failed) {
+    double ef = p[0] + p[1] * exp(p[2] * tx);
+    if (p[3] != 0.) {
+        double r = rate / p[4];
+        ef = ef * (1. + p[3] * log(r < 1. ? 1. : r));
+    }
+    ef = ef < p[5] ? p[5] : ef;
+    if (p[6] != 0.) {
+        double th = (T - p[8]) / (p[7] - p[8]);
+        th = th < 0. ? 0. : (th > 1. ? 1. : th);
+        ef = ef * (1. + p[6] * th);
+        ef = ef < p[5] ? p[5] : ef;
+    }
+    double D = v[0];
+    bool acc = live && dpla > 0 && ef > 0;
+    D = acc ? D + dpla / ef : D;
+    failed = live && D >= 1.;
+    out[0] = D > 1. ? 1. : D;
+}
+
+// TabulatedFailure.evaluate (scale and hs = true with fading)
+FEX_HD inline void tab_fail(const double* p, double tx, double rate, double dpla, double lc, bool live,
+                            const double* v, double* out, bool& failed, double& scale, bool& hs) {
+    int nr = (int)p[0];
+    const double* rs = p + 14;
+    const double* c = rs + nr;
+    double ef;
+    if (nr == 1) {
+        ef = interp_tab(c, tx);
+    } else {
+        double q = rate / p[2];
+        int cnt = 0;
+        while (cnt < nr && rs[cnt] <= q) cnt++;
+        int j = cnt - 1;
+        if (j < 0) j = 0;
+        if (j > nr - 2) j = nr - 2;
+        for (int k = 0; k < j; k++) c += 1 + 2 * (int)c[0];
+        double y1 = interp_tab(c, tx);
+        c += 1 + 2 * (int)c[0];
+        double y2 = interp_tab(c, tx);
+        ef = y1 + (q - rs[j]) / (rs[j + 1] - rs[j]) * (y2 - y1);
+    }
+    ef = ef * p[1];
+    if (p[9] != 0.) {
+        const double* sc = rs + nr;
+        for (int k = 0; k < nr; k++) sc += 1 + 2 * (int)sc[0];
+        double g = p[10] * interp_tab(sc, lc / p[11]);
+        if (p[12] == -1. && p[13] == 1.) ef = ef * g;
+        else ef = (tx > p[12] && tx < p[13]) ? ef * g : ef;
+    }
+    double n = p[5], D = v[0], dcrit = p[3];
+    double dp = D > 0 ? n * tpow(D < 1e-300 ? 1e-300 : D, 1. - 1. / n) : 1.;
+    bool acc = live && D < dcrit;
+    double inc = dp * dpla / (ef > 0 ? ef : 1.);
+    double Dn = (acc && ef > 0) ? D + inc : D;
+    out[0] = Dn;
+    if (p[6] != 0.) {
+        double F = v[1], G = v[2], ecrit = p[7], dd = p[4];
+        bool soft = acc && Dn <= dcrit;
+        F = (soft && tx >= 0) ? F + dp * dpla / ecrit : F;
+        bool grow = soft && F >= 1.;
+        G = grow ? G + dp * dpla / (ef - ecrit) : G;
+        out[1] = F;
+        out[2] = G;
+        double gd = G - dd;
+        gd = gd < 0. ? 0. : gd;
+        double s = 1. - tpow(gd / (1. - dd), p[8]);
+        s = s < 0. ? 0. : s;
+        scale = G > dd ? s : 1.;
+        hs = true;
+    }
+    failed = live && Dn >= dcrit;
+}
+
+// BiquadFailure.evaluate (scale and hs = true with icoup = 1)
+FEX_HD inline void biquad_fail(const double* p, double tx, double dpla, double lc, bool live, const double* v,
+                               double* out, bool& failed, double& scale, bool& hs) {
+    double t = tx;
+    double e1 = p[0] + p[1] * t + p[2] * t * t;
+    double e2;
+    if (p[6] == 1.) {
+        e2 = p[3] + p[4] * t + p[5] * t * t;
+    } else {
+        double dx = t - p[7];
+        e2 = t <= p[7] ? p[8] + p[9] * (dx * dx) : p[8] + p[10] * (dx * dx);
+    }
+    double ef = t <= 1. / 3. ? e1 : e2;
+    if (p[14] != 0.) ef = ef * interp_tab(p + 16, lc / p[15]);
+    double D = v[0];
+    bool acc = live && dpla != 0.;
+    double Dn = D + dpla / (ef < 1e-6 ? 1e-6 : ef);
+    Dn = Dn > 1. ? 1. : Dn;
+    D = acc ? Dn : D;
+    failed = live && D >= 1.;
+    out[0] = D;
+    if (p[11] == 1.) {
+        double dcrit = p[12], s;
+        if (dcrit < 1.) {
+            double x = D - dcrit;
+            x = x < 0. ? 0. : x;
+            double den = 1. - dcrit;
+            s = 1. - tpow(x / (den > 1e-20 ? den : 1e-20), p[13]);
+        } else {
+            s = 0.;
+        }
+        scale = D >= dcrit ? s : 1.;
+        hs = true;
+    }
+}
+
+// CockcroftLathamFailure.evaluate; eps the total strain at the end of the increment
+FEX_HD inline void cl_fail(const double* p, const double* sg, const double* eps, double dpla, bool live,
+                           const double* v, double* out, bool& failed) {
+    double c0 = p[0], al = p[1];
+    double E0 = v[0], W = v[1], S1o = v[2], de, En;
+    if (c0 < 0) {
+        const double* e = eps;
+        double h = (e[0] + e[1] + e[2]) / 3.;
+        double a = e[0] - h, b = e[1] - h, c = e[2] - h;
+        double e2 = (a * a + b * b + c * c) + 0.5 * (e[3] * e[3] + e[4] * e[4] + e[5] * e[5]);
+        double eeq = sqrt(2. / 3.) * sqrt(e2);
+        de = eeq - E0;
+        de = de < 0. ? 0. : de;
+        En = eeq;
+    } else {
+        de = dpla;
+        En = E0 + dpla;
+    }
+    double s1 = eig_max(sg);
+    s1 = al * s1 + (1. - al) * S1o;
+    double Wn = W + (s1 < 0. ? 0. : s1) * de;
+    out[0] = live ? En : E0;
+    out[1] = live ? Wn : W;
+    out[2] = live ? s1 : S1o;
+    double ac = c0 < 0 ? -c0 : c0;
+    failed = live && out[1] / (ac > 1e-20 ? ac : 1e-20) >= 1.;
+}
+
+// FailureMaterial._failed_stress (3D): zero (mode 1), the pressure only (2) or a compressive
+// pressure only (3); out may alias s
+FEX_HD inline void failed_stress(int mode, const double* s, double* out) {
+    double p = (s[0] + s[1] + s[2]) / 3.;
+    if (mode == 3) p = p > 0. ? 0. : p;
+    for (int i = 0; i < 6; i++) out[i] = (mode == 1 || i >= 3) ? 0. : p;
+}
+
+// FailureMaterial.update of one point (solids): the wrapped J2 material, then the criteria in
+// their order (DuctileDamage: ductile_eval, with the energy split; the OpenRadioss criteria
+// above); so the stress of the start passed by the block (used without a softening
+// criterion); charlen < 0: no length passed.  dmd out: damage dissipation density (last_dmd,
+// 0 without DuctileDamage)
+FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const double* d, const double* so_in,
+                               const double* sv, double dt, double alpha, double charlen, double* sig,
+                               double* sv1, double& dener, double& dmd) {
     const MatExt& X = M.x;
-    const int ic = X.i_crit, cv = ic + 1;
-    bool fo = sv[ic] > 0.5;
+    bool fo = false;
+    for (int c = 0; c < X.ncrit; c++) fo = fo || sv[X.cic[c]] > 0.5;
     double so[6], sg[6], svm[MAXSVS], den;
-    for (int i = 0; i < 6; i++) so[i] = fo ? 0. : sv[X.i_sig + i];
+    for (int i = 0; i < 6; i++) so[i] = X.fsoft ? sv[X.i_sig + i] : so_in[i];
+    if (fo) failed_stress(X.fmode, so, so);
     solid_update(M, tab, d, so, sv, dt, alpha, sg, svm, den);
     double dpla = svm[0] - sv[0];
     dpla = dpla < 0. ? 0. : dpla;
@@ -657,25 +873,64 @@ FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const doubl
     }
     bool hasT = X.ti >= 0;
     double T = hasT ? svm[X.ti] : 0.;
-    bool live = !fo;
-    bool fnew;
-    double scale;
-    ductile_eval(X, tab, sg, dpla, lc, dt, hasT, T, live, sv + cv, sv1 + cv, fnew, scale);
-    sv1[ic] = fnew ? 1. : sv[ic];
-    bool failed = sv1[ic] > 0.5;
-    for (int i = 0; i < 6; i++) {
-        sv1[X.i_sig + i] = failed ? 0. : sg[i];
-        sig[i] = (failed ? 0. : sg[i]) * scale;
+    double rate = X.k0 > 1 ? svm[1] : 0.;
+    double tx = triax6(sg);
+    bool have = false;
+    double scale = 1.;
+    for (int c = 0; c < X.ncrit; c++) {
+        const int ic = X.cic[c];
+        const double* p = tab + X.cpoff[c];
+        bool live = sv[ic] < 0.5 && !fo;
+        bool fnew = false, hs = false;
+        double s = 1.;
+        switch (X.ctype[c]) {
+        case 0:
+            ductile_eval(X, tab, sg, dpla, lc, dt, hasT, T, live, sv + ic + 1, sv1 + ic + 1, fnew, s);
+            hs = true;
+            break;
+        case 1:
+            jc_fail(p, tx, rate, dpla, T, live, sv + ic + 1, sv1 + ic + 1, fnew);
+            break;
+        case 2:
+            tab_fail(p, tx, rate, dpla, lc, live, sv + ic + 1, sv1 + ic + 1, fnew, s, hs);
+            break;
+        case 3:
+            biquad_fail(p, tx, dpla, lc, live, sv + ic + 1, sv1 + ic + 1, fnew, s, hs);
+            break;
+        default:
+            cl_fail(p, sg, sv1 + X.i_eps, dpla, live, sv + ic + 1, sv1 + ic + 1, fnew);
+            break;
+        }
+        sv1[ic] = fnew ? 1. : sv[ic];
+        if (hs) {
+            scale = have ? scale * s : s;
+            have = true;
+        }
     }
-    double D0 = sv[cv + X.i_D], D1 = sv1[cv + X.i_D];
-    double dwp = (1. - 0.5 * (D0 + D1)) * den;
-    double dwd = 0.5 * (elastic_energy(M, so) + elastic_energy(M, sg)) * (D1 - D0);
-    if (X.hsplit) sv1[X.ti] = sv[X.ti] + X.heat * dwp;
-    sv1[cv + X.i_W] = sv[cv + X.i_W] + dwd;
-    dwd = fo ? 0. : dwd;
-    dmd = dwd;
-    double out = dwp + dwd;
-    dener = fo ? 0. : out;
+    bool failed = false;
+    for (int c = 0; c < X.ncrit; c++) failed = failed || sv1[X.cic[c]] > 0.5;
+    double sf[6];
+    if (failed) failed_stress(X.fmode, sg, sf);
+    for (int i = 0; i < 6; i++) {
+        if (X.fsoft) sv1[X.i_sig + i] = failed ? 0. : sg[i];
+        double si = failed ? sf[i] : sg[i];
+        sig[i] = have ? si * scale : si;
+    }
+    if (X.nmech > 0) {         // DuctileDamage: energy split (and heating by the plastic part)
+        const int cv = X.i_crit + 1;
+        double D0 = sv[cv + X.i_D], D1 = sv1[cv + X.i_D];
+        double dwp = (1. - 0.5 * (D0 + D1)) * den;
+        double dwd = 0.5 * (elastic_energy(M, so) + elastic_energy(M, sg)) * (D1 - D0);
+        if (X.hsplit) sv1[X.ti] = sv[X.ti] + X.heat * dwp;
+        sv1[cv + X.i_W] = sv[cv + X.i_W] + dwd;
+        dwd = fo ? 0. : dwd;
+        dmd = dwd;
+        double out = dwp + dwd;
+        dener = fo ? 0. : out;
+    } else {
+        dmd = 0.;
+        dener = fo ? 0. : den;
+    }
 }
 
 // PolynomialHyperelastic.update with the C10, C01 terms and one D (hyperelastic.py: cauchy of
@@ -736,7 +991,7 @@ FEX_HD inline void mat_update(const SolidMat& M, const double* tab, const double
                               const double* sv, double dt, double alpha, double charlen, double* sig,
                               double* sv1, double& dener, double& dmd, const double* F = nullptr) {
     if (M.x.fm) {
-        fail_update(M, tab, d, sv, dt, alpha, charlen, sig, sv1, dener, dmd);
+        fail_update(M, tab, d, so, sv, dt, alpha, charlen, sig, sv1, dener, dmd);
         return;
     }
     dmd = 0.;
@@ -748,10 +1003,13 @@ FEX_HD inline void mat_update(const SolidMat& M, const double* tab, const double
 }
 
 // deletion flag of one point (delete_flag; FailureMaterial with npts = 1: the flag of the
-// point, with npts = points of the element the blocks take the any over the element)
+// point, with npts = points of the element the blocks take the any over the element): the
+// material's own flag or a point failed by a criterion with ifail_so = 1
 FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
-    if (M.x.fm) return solid_delete(M, sv1) || sv1[M.x.i_crit] > 0.5;
-    return solid_delete(M, sv1);
+    bool f = solid_delete(M, sv1);
+    if (M.x.fm)
+        for (int c = 0; c < M.x.ncrit; c++) f = f || (M.x.cdel[c] && sv1[M.x.cic[c]] > 0.5);
+    return f;
 }
 
 // =======================================================================================
