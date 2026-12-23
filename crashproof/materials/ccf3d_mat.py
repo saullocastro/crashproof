@@ -102,6 +102,12 @@ class CCF3D(object):
     flag (state variable 24, `d_1 \ge 0.99`). In Abaqus the flag is set to 1
     by the packaging call at the start of the analysis; here by ``sdv0``.
     ``ener`` is state variable 19, the dissipated energy per unit volume.
+    The stress is linear in the total strain through the damage variables
+    (no plastic strain), so ``ener`` is damage dissipation and the coupon
+    solver books it in ``ALLDMD`` (``dissipation = 'damage'``), as the
+    general solver does for the plies (lead decision D200). Abaqus books the
+    ``enerInelas`` of a VUMAT in ``ALLPD``: the Abaqus ``ALLPD`` of a
+    ccf3d coupon is ``ALLPD + ALLDMD`` of the coupon solver.
 
     **Mass scaling.** The element stable increments that Abaqus/Explicit
     reported for the coupon decks correspond, for the elements of this
@@ -116,6 +122,10 @@ class CCF3D(object):
     bound of the wave modulus of the undamaged material in any direction.
 
     """
+    #: the dissipated energy (state variable 19) is damage only: ``ALLDMD`` of the coupon
+    #: solver (see :meth:`crashproof.solver.Solver.dissipated`), as for the plies of the general solver
+    dissipation = 'damage'
+
     def __init__(self, md, ms_modulus=12026.115, search='compact'):
         self.name = md['name']
         self.props = [float(v) for v in md['user']]

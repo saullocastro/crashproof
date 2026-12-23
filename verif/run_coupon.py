@@ -3,8 +3,10 @@ r"""Run a coupon deck (or a batch of decks) with crashproof and write the projec
     python verif/run_coupon.py <deck.inp> [<deck2.inp> ...] --out-dir DIR [--device cuda]
         [--ms-npz a.npz b.npz ...] [--n-hist 1000] [--n-frames 50] [--threads 4] [--del-mode all]
 
-Per deck <name>: DIR/<name>_fd.csv (time, u, F, ALLWK, ALLSE, ALLPD, ALLVD, ALLKE, ALLIE: u = shortening
-of the top grip, F = compressive force) and DIR/<name>_fields.npz in the format of
+Per deck <name>: DIR/<name>_fd.csv (time, u, F, ALLWK, ALLSE, ALLPD, ALLVD, ALLKE, ALLIE, ALLDMD: u = shortening
+of the top grip, F = compressive force; ALLPD the plastic dissipation (nylon), ALLDMD the damage
+dissipation (ccf3d), ALLSE = ALLIE - ALLPD - ALLDMD; files written before 2026-12-23 have no
+ALLDMD column and their ALLPD is the sum of both) and DIR/<name>_fields.npz in the format of
 scripts/fe/extract_coupon.py (xyz, iscf, conn, node_xyz, time, d1, d2, d6, phi1p, phi1m, phi2, alpha,
 peeq, s11, s22, s12, le11: element means; CF stress/strain in the material frame, nylon in global
 axes) plus the D106 fields: r1p, r1m, r2p, r2m (SDV 1-4, max over points), d1p, d1m, d2p, d2m
@@ -180,21 +182,29 @@ def main():
 
     def per_model_energies():
         # per coupon sums of the fused accumulators (ALLIE, ALLVD per element, ALLWK per node,
-        # ALLKE from the nodal masses, ALLPD from the dissipated energy densities)
-        pd_e = (s.enerf * s.detJ0).sum(1)
+        # ALLKE from the nodal masses, ALLPD and ALLDMD from the dissipated energy densities of
+        # the plastic and damage materials, see crashproof.solver.Solver.dissipated)
+        e_e = (s.enerf * s.detJ0).sum(1)
+        kind = torch.zeros(s.ne, dtype=torch.int8, device=e_e.device)      # 0 none, 1 plastic, 2 damage
+        for g in s.groups:
+            kd = getattr(g['mat'], 'dissipation', 'plastic')
+            kind[g['idx']] = 1 if kd == 'plastic' else 2 if kd == 'damage' else 0
+        pd_e, dmd_e = torch.where(kind == 1, e_e, 0. * e_e), torch.where(kind == 2, e_e, 0. * e_e)
         ke_n = 0.5 * (s.mass[:, None] * s.v * s.v).sum(1)
         out = []
         for (a0, b0), (n0, n1) in zip(ranges, nranges):
             ie, vd = float(s.eie[a0:b0].sum()), float(s.evd[a0:b0].sum())
             wk, ke, pd = float(s.wkn[n0:n1].sum()), float(ke_n[n0:n1].sum()), float(pd_e[a0:b0].sum())
-            out.append((wk, ie - pd, pd, vd, ke, ie))
+            dmd = float(dmd_e[a0:b0].sum())
+            out.append((wk, ie - pd - dmd, pd, vd, ke, ie, dmd))
         return out
 
     def rec_hist():
         h = s.history()
         en = per_model_energies() if a.fused else None
         for k, g in enumerate(gtop):
-            e = en[k] if en is not None else (h['ALLWK'], h['ALLSE'], h['ALLPD'], h['ALLVD'], h['ALLKE'], h['ALLIE'])
+            e = en[k] if en is not None else (h['ALLWK'], h['ALLSE'], h['ALLPD'], h['ALLVD'], h['ALLKE'], h['ALLIE'],
+                                              h['ALLDMD'])
             hist[k].append([s.t, -h['U_' + g][0], -h['RF_' + g][0]] + list(e))
         if a.extra_frames > 0 or co is not None:
             dl = [(b0 - a0) - int(s.eact[a0:b0].sum()) for a0, b0 in ranges]
@@ -303,7 +313,7 @@ def main():
     for k, nm in enumerate(names):
         H = np.array(hist[k])
         np.savetxt(os.path.join(a.out_dir, nm + '_fd.csv'), H, delimiter=',', comments='', fmt='%.8g',
-                   header='time,u,F,ALLWK,ALLSE,ALLPD,ALLVD,ALLKE,ALLIE')
+                   header='time,u,F,ALLWK,ALLSE,ALLPD,ALLVD,ALLKE,ALLIE,ALLDMD')
         a0, b0 = ranges[k]
         mk = models[k]
         xyz = mk.nodes[mk.conn].mean(1)

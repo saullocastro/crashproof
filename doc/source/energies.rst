@@ -31,14 +31,28 @@ history is requested (:meth:`.FusedSolver.sync`).
       - kinetic energy of the half-step velocities,
         `\frac{1}{2} \sum m \, v_{n+1/2}^2`, with the scaled mass
     * - ``ALLPD``
-      - energy dissipated by the materials,
-        `\sum_e \sum_g \mathrm{ener}_g \, \det \boldsymbol{J}_{0,g}`,
-        with the cumulative dissipated energy per unit reference volume
-        ``ener`` of each point (:doc:`materials`): `\sigma_y
-        \bar{\varepsilon}^p` for the nylon, the dissipated energy SDV 19
-        for ``ccf3d``
+      - plastic dissipation,
+        `\sum_e \sum_g \mathrm{ener}_g \, \det \boldsymbol{J}_{0,g}`
+        over the points of the plastic materials, with the cumulative
+        dissipated energy per unit reference volume ``ener`` of each point
+        (:doc:`materials`): `\sigma_y \bar{\varepsilon}^p` for the nylon
+    * - ``ALLDMD``
+      - damage dissipation, the same sum over the points of the damage
+        materials: the dissipated energy SDV 19 of ``ccf3d``
     * - ``ALLSE``
-      - recoverable (strain) energy, ``ALLIE`` - ``ALLPD``
+      - recoverable (strain) energy, ``ALLIE`` - ``ALLPD`` - ``ALLDMD``
+
+The kind of a material is its attribute ``dissipation`` (``'plastic'``, the
+default, ``'damage'`` or ``'none'``), see
+:meth:`crashproof.solver.Solver.dissipated`. The ``ccf3d`` stress is linear in
+the total strain through its damage variables, so its dissipated energy is
+damage, as for the plies of the general solver (lead decision D200).
+Abaqus/Explicit books the inelastic energy of a VUMAT (``enerInelas``) in
+``ALLPD`` whatever its nature: the Abaqus ``ALLPD`` of a deck with the
+``ccf3d`` VUMAT compares with ``ALLPD + ALLDMD`` of this solver. Until
+2026-12-23 the solver booked both in ``ALLPD`` (``ALLDMD`` did not exist):
+the ``ALLPD`` column of the ``_fd.csv`` files and run folders written before
+is the sum ``ALLPD + ALLDMD``, and ``ALLSE`` has the same value as before.
 
 In the absence of other sources of energy the balance
 

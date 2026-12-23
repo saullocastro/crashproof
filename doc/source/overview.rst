@@ -73,7 +73,7 @@ An analysis has four stages.
 4. **Outputs.** :meth:`crashproof.solver.Solver.history` returns the time,
    the increment, the summed reactions ``RF_<group>`` and mean displacements
    ``U_<group>`` of each node group and the energies ``ALLWK``, ``ALLIE``,
-   ``ALLPD``, ``ALLVD``, ``ALLKE`` and ``ALLSE``, see :doc:`energies`. The
+   ``ALLPD``, ``ALLDMD``, ``ALLVD``, ``ALLKE`` and ``ALLSE``, see :doc:`energies`. The
    state is available on the solver: displacements ``u``, velocities ``v``,
    stresses ``stress`` in the material frame of each integration point,
    state variables per material group, integrated corotational strains
