@@ -389,6 +389,26 @@ than torch and ``Hex8R`` about 2 times; on an A100 MIG slice 11 to 28 times
 (``verif/crash/fused/time_more.py``, the table in
 :doc:`explicit_verification`).
 
+Re-timed after the state arrays per point grew from 4 to 40 and then 120
+entries (``MAXSVS``, for the failure criteria and the Prony series), with the
+same tree built with ``MAXSVS = 4`` as reference: the bonded plates take
+1.78 / 1.31 ms (compiled / device time, 18,000 elements) and 3.36 / 2.97 ms
+(50,000) on the A100 slice against 1.77 / 1.30 and 3.33 / 2.95 ms with 4
+entries (within 1 %), and on one CPU thread 110 and 299 ms against 113 and
+301 ms; the larger arrays cost nothing measurable (logs
+``gpu_more2_2204855.txt``, ``plate_cpu_1075025.txt``).
+
+A mixed model of a whole increment (``verif/crash/fused/time_mixed.py``: a
+J2 Hex8R base block, a J2 Shell4 tube tied to it, a shell cap tied to the
+tube with rotational coupling, an elastic Hex8R impactor in TYPE25 contact
+with the shells, plastic flow and contact during the timed increments) takes
+on the A100 slice, 14,700 elements: 47.6 ms (torch), 5.69 ms (compiled
+blocks and contact, torch ties), 2.90 ms (all compiled), 2.34 ms (device
+time), 1.78 ms (CUDA graphs), a speed-up of 27; 84,400 elements: 113, 9.5,
+6.6, 6.0 and 6.6 ms. The compiled tie
+(:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
+the compiled model with torch ties and makes the device-time mode possible.
+
 
 Beams, springs and joints
 -------------------------
