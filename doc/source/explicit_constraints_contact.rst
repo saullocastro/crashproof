@@ -70,6 +70,13 @@ would be lost. Tie both to the same main surface, or exchange the main and
 the secondary side of one tie. This holds for ``*TIE`` and ``/INTER/TYPE2``
 of the readers and for the compiled ties.
 
+A tie may not share nodes with a rigid body either, whichever of the two is set
+up first: the body sums the element and contact forces of its nodes, so the
+force that a tie hands to a segment on the body would be lost, and a secondary
+node on the body would give its force twice. Add the secondary nodes to the slave
+nodes of the body (the same connection), or use the penalty tie below, whose
+forces the body collects.
+
 **TYPE2 with rupture** (``Spotflag`` 20-22, glue and spot welds with
 failure): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, a block
 of penalty ties between each secondary node and its projection, with the law
@@ -343,7 +350,7 @@ temporaries per pair) are evaluated in chunks of ``contact.CHUNK`` pairs
 the results: on the 30,744-shell crash tube (728,000 TYPE25 candidates) the
 peak memory of a CPU run falls from 2.8 to 1.2 GB.
 
-**Solid faces in TYPE25.** The contact with a solid face is one sided: a node
+**Solid faces in TYPE25 and TYPE24.** The contact with a solid face is one sided: a node
 below its plane, down to half the face size `l`, is pushed out along the
 normal. The face must be in front of the node
 (:func:`~crashproof.explicit.contact.in_front`): the node projects on it, or
@@ -356,6 +363,18 @@ neither face; at a free border or a sharp convex edge it may not. Until
 distance; with ``penetration_jump=False`` that destroyed the energy balance of
 two pressed blocks (error of 19 % to more than 100 % of the work, now below
 0.4 %; ``tests/test_contact_beside.py``, ``tests/test_handover_type25.py``).
+TYPE24 follows the same rule. It also keeps the face that a node is in contact
+with at any depth; that face is released when the node is beside the border of
+the surface, and kept, with the depth below its plane as the penetration, when a
+node deeper than `l/2` slides past an edge shared with a neighbour.
+
+**One or two passes in TYPE25.** By default the nodes of each surface are
+checked against the segments of the other one. ``one_sided=True`` (torch and
+compiled; not an OpenRadioss option) keeps the first pass only, the nodes of
+``surf1`` against ``surf2``, as TYPE7 does. Use it to continue a state of a
+one-sided contact whose clamping force matters
+(:doc:`explicit_initial_state`), with the finer mesh as ``surf1``: nodes of
+``surf2`` are then free to pass through ``surf1``.
 
 **Penetration jumps of TYPE25.** When the selected segment of a node changes
 (another segment of a fold, a thicker or thinner shell, a deleted segment),

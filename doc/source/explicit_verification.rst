@@ -798,6 +798,13 @@ Constraints, walls, loads and contact
         false alarm (``tests/test_tied.py``, ``tests/test_radioss_type2.py``)
       - refused when the solver is built, naming the nodes of the deck (before: the force of the
         second tie was lost)
+    * - ties on rigid bodies
+      - node tied to a segment of a rigid body, or itself a node of the body, both orders, torch and
+        compiled; the penalty tie :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` on a
+        free rigid plate (``tests/test_tied.py``)
+      - kinematic ties refused when the solver is built, naming the nodes and the body (before: the
+        body did not get the force of the tie); penalty tie: plate and node move with
+        `F / (M + m)` to 5e-3
     * -
       - the same joints read by :func:`~crashproof.explicit.from_radioss.model_from_radioss`
         (``Spotflag`` 0, 4, ``dsearch``; ``or_tied_compare.py --reader``)
@@ -816,7 +823,10 @@ Constraints, walls, loads and contact
         OpenRadioss breaks 0.03 ms later, the extra slip at the plateau rate);
         stiffness of the tie not documented;
         tie energy = work of its forces to 1e-12; energy balance 4.8 / 2.2 % with the shells'
-        ``hg_energy='radioss'``, 0.3 / 0.2 % with ``'trapezoid'`` (same motion)
+        ``hg_energy='radioss'``, 0.3 / 0.2 % with ``'trapezoid'`` (same motion). With
+        ``hg_visc_energy='trapezoid'`` too, the drift after the rupture stops: ``r21`` at 1 ms 0.12 %
+        (0.27 % with ``'end'``); the largest error, 0.34 % (0.39 %), is the jump at the rupture, 0.07 %
+        with half the time step
     * -
       - tie rupture (:class:`~crashproof.explicit.tied.TieRupture`): no-rupture run unchanged,
         release in lap shear, interaction criterion (``tests/test_tied_rupture.py``)
@@ -919,13 +929,26 @@ Constraints, walls, loads and contact
         than 30 %. Compiled = torch to 1e-11 over 10 increments (then round-off decides ties of the
         pair selection: forces to 1e-3 F), on the CPU and on CUDA. Sudden load, 0.45 of the step:
         balance within 0.4 % of the work, with every jump law
-    * - TYPE25 on solid faces: which nodes are in contact
+    * - friction state in a hand-over (``force_t``), TYPE7 and TYPE25
+      - pressed blocks sheared below and up to the friction limit, brought to rest and imported with 1
+        and 5 times the penalty, torch and compiled (``tests/test_handover_friction.py``); bolted lap
+        with the ``CSHEARF`` of Abaqus/Standard (``verif/crash/pretension``)
+      - nodal contact forces at t = 0 to 2e-6 of the clamping force, then at rest (KE below 0.5 % of
+        that without ``force_t``), shear force kept to 0.2 %. Lap: the friction of the preload is 11
+        to 23 N of 10 kN, the slip load does not change (3978.0 N ``one_sided``, 3976.0 N TYPE7)
+    * - TYPE25 and TYPE24 on solid faces: which nodes are in contact
         (:func:`~crashproof.explicit.contact.in_front`)
       - nodes at, below and beside the border of a flat strip; concave (10 to 90 degrees) and
         convex edges; 400 random nodes, five angles, with triangles, compiled against torch
         (``tests/test_contact_beside.py``)
       - force = stiffness x depth in front of the face, none beside it; no gap below a concave
-        edge; 1e-10
+        edge; 1e-10. TYPE24 also keeps the remembered face of a node deeper than half the element size
+    * - TYPE25 with one pass (``one_sided=True``)
+      - pressed blocks against the first pass of the contact with two passes
+        (``tests/test_handover_type25.py``); bolted lap (``handover_t25_one``)
+      - bitwise (solid faces), 1e-10 (shells). Lap, mean pull force over u = 0.3 to 1 mm: 3978.0 N at
+        a bolt force of 10051 N (TYPE7 3976.0 N, 10047 N; two passes 4046 N, 10220 N); slip load as in
+        the row above 3963.6 N (TYPE7 3962.1 N, two passes 4033.3 N)
     * -
       - bolted lap joint with its three contact pairs as TYPE25 (``verif/crash/pretension``,
         ``handover_t25_v1`` / ``_v2``), Abaqus/Standard state, no settle step
@@ -938,6 +961,17 @@ Constraints, walls, loads and contact
         over u = 0.3 to 1 mm 4046 N, with that pass switched off 3978 N, Type7 3977 N; friction
         force / normal force = 0.2 in all of them. CUDA (compiled, A100 MIG) = CPU to 2e-3 N over
         the pull
+    * - time-step erosion (:class:`~crashproof.explicit.failure.TimeStepErosion`) with compiled elements
+      - Hex8R, Shell4 and ShellQEPH blocks on the CPU and on CUDA against torch
+        (``tests/test_restart_compiled.py``)
+      - same elements deleted, no force or energy in them afterwards, time step of the elements left;
+        displacements 1e-10 (CPU), 1e-9 (CUDA)
+    * - viscous hourglass work of the shells (``hg_visc_energy``)
+      - Shell4 and ShellQEPH, torch and compiled: one element with a constant hourglass velocity and
+        a free one (``tests/test_hg_visc_energy.py``); bolted lap
+      - with ``'trapezoid'`` the booked energy is the work of the nodal forces (free element: 3e-7 of the
+        kinetic energy; ``'end'``: 6e-8 to 4.5e-2), same motion. Bolted lap: same balance with both
+        (4e-6 of the work), the viscous hourglass work is negligible there
     * - cohesive contact (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
       - single pair, patch, rotation and bending tests (``tests/test_cohesive_contact.py``):
         tractions of the law, exact gradient (finite differences), rigid motion, no slip in

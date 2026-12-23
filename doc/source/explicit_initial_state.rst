@@ -113,9 +113,17 @@ imported stresses is the initial ``ALLIE``, so the energy balance holds from
 ``main`` attributes (the reader names a ``*CONTACT PAIR`` contact
 ``'SECONDARY/MAIN'``), else by name, else by their nodes. A file with gaps
 only uses the overclosure with crashproof's own penalty (a warning: it does
-not give back the clamping force of another code). Friction starts from zero
-tangential force; other contact types (Type24, Type11, cohesive) start as
-with a version 1 file, with a warning.
+not give back the clamping force of another code). Other contact types (Type24,
+Type11, cohesive) start as with a version 1 file, with a warning.
+
+Friction starts from the tangential nodal forces of the file (``force_t``, global
+axes, Abaqus ``CSHEARF``) when it has them and the contact has the incremental
+friction (Type25, Type7 with ``iform=2``): the tangential force is the history of
+that law, so a node below :math:`\mu F_n` starts stuck and a node at the limit goes
+on sliding. Forces above the limit of the contact are cut to it. Without
+``force_t`` friction starts from zero. The accumulated ``slip`` alone is not used
+(a warning): it gives neither the force of a stuck node nor whether a node that
+has slipped is still sliding.
 :func:`~crashproof.explicit.handover.state_from_solver` writes the
 ``contact/`` groups of the Type7 and Type25 contacts of a run (round trip). On the
 bolted lap joint the Standard state with its contact forces starts with the
@@ -161,7 +169,8 @@ the same, contact stiffness x 4                9800 N   --                 --
 With one pass TYPE25 gives the tension of Type7, so the difference is that of
 the two-pass penalty contact, and it falls as the penalty stiffness grows. The
 penetration-jump law, the time step and the gap adjustment change the tension by
-less than 5 N. When the slip load of a joint matters, use Type7 for the clamped
+less than 5 N. When the slip load of a joint matters, use
+``Type25(..., one_sided=True)`` (the first pass only) or Type7 for the clamped
 pair, or a stiffer TYPE25.
 
 Geometric imperfections
