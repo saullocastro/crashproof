@@ -58,7 +58,8 @@ def test_hex_prony(name):
     _check(name)
 
 
-@pytest.mark.parametrize('name', ['h1c_mnh', 'h1c_mog', 'h1c_mab', 'h1c_myeoh', 'h1c_mog_stiff_corot'])
+@pytest.mark.parametrize('name', ['h1c_mnh', 'h1c_mog', 'h1c_mab', 'h1c_myeoh', 'h1c_mog_stiff_corot',
+                                  'h1c_mnh0', 'h1_mnh0'])
 def test_hex_mullins(name):
     _check(name)
 

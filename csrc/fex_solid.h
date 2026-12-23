@@ -34,7 +34,7 @@
 // The order of the floating-point operations follows the torch expressions, so that the CPU
 // build equals the reference to round-off (the sums inside torch einsum / bmm may run in
 // another order). Wrapped by crashproof/explicit/fused_solid.py; bindings fex_solid_cpu.cpp
-// and fex_solid_cuda.cu. All arithmetic in fp64.
+// and fex_solid_cuda.cpp (CUDA kernels in fex_solid_k3d.cu, fex_solid_kpt*.cu). All arithmetic in fp64.
 //
 // Flat array conventions (row-major, C-contiguous; ne elements, nn nodes):
 //   X0, u, v, fint (nn, 3)          solver node arrays (global axes)
@@ -1233,7 +1233,7 @@ FEX_HD inline void mullins_update(const SolidMat& M, const double* d, const doub
     double Um = sv[2] > Ut ? sv[2] : Ut;
     if (Ut != Ut) Um = Ut;                              // torch.maximum propagates NaN
     double den = X.mm + X.mbeta * Um;
-    double y = (Um - Ut) / den;
+    double y = den == 0. ? 0. : (Um - Ut) / den;          // m = 0, U_m = 0: 0/0 taken as 0
     double eta = 1. - erf(y) / X.mr;
     hyper_iso(X, b, J, ti, nullptr);
     double vol = hyper_vol(X, J), tau[9];

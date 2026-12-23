@@ -23,6 +23,7 @@ from crashproof.explicit.model import CrashModel  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress  # noqa: E402
 
 TOL = 1e-12
+cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
 
 
 @pytest.mark.parametrize('name', ['q_plate_impulse', 'q_bend_warp1', 'q_free_hourglass_warp', 'qal_strip',
@@ -100,3 +101,57 @@ def test_drilling_zhu(name):
     d, k, _ = check_cases.run_pair(check_cases.ALL[base], 150, opts=opts)
     for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act', 'hgd'):
         assert d[key] < 1e-13, (name, key, d[key])
+
+
+FLD = ['qal_plate_impulse+fld', 'al_plate_impulse+fld', 'qal_plate_impulse+fld_all', 'al_plate_impulse+fld_all',
+       'qal_plate_impulse+fld_mid2', 'al_plate_impulse+fld_mid2', 'qal_plate_impulse+fld_count',
+       'al_plate_impulse+fld_count', 'qal_plate_impulse+fld+vp2', 'al_plate_impulse+fld+drill']
+
+
+def _fld(name, device='cpu', tol=TOL):
+    base, opts = check_cases._variants()[name]
+    m, blk = check_cases.build(check_cases.ALL[base], True, opts)
+    assert fused_shell.why_not(blk) == ''
+    d, k, _ = check_cases.run_pair(check_cases.ALL[base], 150, device=device, opts=opts)
+    for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act'):
+        assert d[key] < tol, (name, key, d[key])
+    n0, n1 = d['deleted'].split('/')
+    assert n0 == n1, (name, d['deleted'])
+    return int(n0)
+
+
+@pytest.mark.parametrize('name', FLD)
+def test_fld(name):
+    # FailureMaterial with FLDFailure criteria (shell criterion) on J2 points in the compiled
+    # blocks: Ifail_sh 1/2/3, the count rule, two criteria, charlen_current, rate term, drilling;
+    # the elements are deleted at the same increments (state, erosion factors and flags)
+    nd = _fld(name)
+    print(name, 'deleted', nd)
+    if name.endswith('+fld'):
+        assert nd > 0, (name, 'no element reached the forming limit')
+
+
+@cuda
+@pytest.mark.parametrize('name', ['qal_plate_impulse+fld', 'al_plate_impulse+fld_mid2', 'al_plate_impulse+fld_count'])
+def test_fld_cuda(name):
+    _fld(name, 'cuda', 1e-11)
+
+
+def test_fld_reasons():
+    from crashproof.explicit.failure import FailureMaterial, FLDFailure, JohnsonCookFailure
+    c = check_cases.CASES['qal_plate_impulse']
+    jc = check_cases.material(c)
+    flc = check_cases.FLC
+    cases = [(FailureMaterial(jc, [FLDFailure(flc)], npts=5), ''),
+             (FailureMaterial(jc, [JohnsonCookFailure(0.1, 0.2, -1.5, 0.)], npts=5),
+              'FailureMaterial with criterion JohnsonCookFailure on a shell has no compiled version'),
+             (FailureMaterial(jc, [FLDFailure(flc)] * 5, npts=5), 'FailureMaterial with 5 FLD criteria'),
+             (FailureMaterial(jc, [FLDFailure(flc)], npts=3), 'FailureMaterial with npts = 3 on a shell of 5')]
+    for mat, why in cases:
+        m, blk = check_cases.build(c, False, dict(mat=mat))
+        r = fused_shell.why_not(blk)
+        assert (r == '') if why == '' else r.startswith(why), (why, r)
+        assert fused_shell.supported(blk) == (why == '')
+    # the solid path keeps its reason
+    from crashproof.explicit import fused_solid
+    assert 'shell criterion' in fused_solid._criterion_reason(None, FLDFailure(flc))

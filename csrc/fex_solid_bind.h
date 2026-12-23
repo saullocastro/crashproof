@@ -3,11 +3,22 @@
 //
 // HexBlockBase and CohBlockBase keep the element tensors of one Hex8R or Cohesive8 block (so
 // the pointers stay valid) and the block settings; the CPU (fex_solid_cpu.cpp) and CUDA
-// (fex_solid_cuda.cu) modules derive the classes HexBlock and CohBlock exposed to Python
+// (fex_solid_cuda.cpp) modules derive the classes HexBlock and CohBlock exposed to Python
 // (crashproof/explicit/fused_solid.py) from them. Needs torch/extension.h: host code only.
 // =======================================================================================
 #pragma once
+#ifdef FEX_TORCH_LIGHT
+// only the tensor class and its pybind11 caster (the CUDA binding: about half the compile time of
+// torch/extension.h, which pulls in all of ATen, autograd and torch::nn)
+#include <ATen/core/Tensor.h>
+#include <torch/csrc/utils/pybind.h>
+namespace torch {
+using at::Tensor;
+constexpr auto kFloat64 = at::kDouble;  // as in torch/types.h
+}  // namespace torch
+#else
 #include <torch/extension.h>
+#endif
 #include <vector>
 #include "fex_solid.h"
 

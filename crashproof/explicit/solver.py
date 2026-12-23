@@ -648,6 +648,17 @@ class CrashSolver:
         cat = lambda x: torch.cat(x) if x else torch.zeros(0, dtype=torch.long, device=self.dev)
         self._fix_v, self._fix_w = cat(fv), cat(fw)
         self._bad = torch.zeros((), dtype=torch.bool, device=self.dev)
+        # the nodal state that the device-time phases update in place (fewer tensors for the
+        # CUDA graphs to copy back): tensors of their own (the initial ones may share memory
+        # with the arrays of the model or with each other)
+        for name in ('v', 'w', 'u', 'th', 'rf', 'rm', 'fext', 'mext'):
+            D[name] = D[name].clone()
+        for name in ('_ph_du', '_rf_old', '_rm_old', '_f_old', '_m_old'):
+            D[name] = torch.zeros_like(D['u'])
+        # prescribed accelerations: with only 'fixed' supports (the device-time mode) a
+        # constant zero tensor, read-only (was a new zero tensor per increment)
+        self._acc_zero = torch.zeros(self.nn, 6, dtype=self.dtype, device=self.dev) \
+            if all(kind == 'fixed' for _, _, kind, _, _ in self._presc) else None
         self._free = 0
         self._t_host = float(D['_t'])
         if self.cuda_graph:
@@ -756,8 +767,10 @@ class CrashSolver:
         D = self.__dict__
         dt, t = self._ph_dt, D['_t']
         dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + D['_dtp'])
-        self.v = self.v + dtavg * self.a
-        self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
+        # in place (the same operations as v + dtavg a etc.), so that the CUDA graphs need not
+        # copy the new state back into the tensors they read
+        self.v.add_(dtavg * self.a)
+        self.w.add_(dtavg * self.wdot).mul_(self.rot[:, None])
         vp, wp = self.v.clone(), self.w.clone()
         # prescribed ('fixed') dofs: flat indices, no host synchronisation (the indexed
         # assignment of the default mode copies the dof index to the device)
@@ -767,16 +780,16 @@ class CrashSolver:
                                + (0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
-        du = dt * self.v
-        self._ph_du = du
-        self.u = self.u + du
-        self.th = self.th + dt * self.w
-        self._rf_old, self._rm_old = self.rf, self.rm
-        self._f_old, self._m_old = self.fext, self.mext
-        for x in (self.fint, self.mint, self.fcont, self.mcont):
+        du = torch.mul(dt, self.v, out=self._ph_du)
+        self.u.add_(du)
+        self.th.add_(dt * self.w)
+        # the reactions and external forces of the start of the increment (for the work)
+        self._rf_old.copy_(self.rf)
+        self._rm_old.copy_(self.rm)
+        self._f_old.copy_(self.fext)
+        self._m_old.copy_(self.mext)
+        for x in (self.fint, self.mint, self.fcont, self.mcont, self.fext, self.mext):
             x.zero_()
-        self.fext = torch.zeros_like(self.u)
-        self.mext = torch.zeros_like(self.u)
         for c in self.model.contacts:
             c.pre_dev(self)
 
@@ -825,7 +838,7 @@ class CrashSolver:
         fnet = self.fext + self.fcont - self.fint
         mnet = self.mext + self.mcont - self.mint
         t1 = D['_t'] + dt
-        acc = self._presc_accel(t1, dt)              # zero for 'fixed'
+        acc = self._acc_zero if self._acc_zero is not None else self._presc_accel(t1, dt)   # zero for 'fixed'
         self._acc_presc = acc
         msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
         Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
@@ -835,8 +848,8 @@ class CrashSolver:
             r.update_acceleration(self, a, wd)
         a = torch.where(self.presc[:, :3], acc[:, :3], a)
         wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
-        self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
-        self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
+        torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a), out=self.rf)
+        torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd), out=self.rm)
         for r in self.model.rigid:
             if hasattr(r, 'reactions'):
                 r.reactions(self)

@@ -42,6 +42,11 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit import fused_shell  # noqa: E402
+from crashproof.explicit.failure import FailureMaterial, FLDFailure  # noqa: E402
+
+# forming limit curves (true strains) low enough for the plate impulse to reach them
+FLC = ([-0.2, -0.05, 0., 0.05, 0.2], [0.006, 0.0035, 0.003, 0.0035, 0.005])
+FLC2 = ([-0.1, 0.1], [0.004, 0.004])
 
 
 def build(c, fused, opts=None):
@@ -174,6 +179,19 @@ def _variants():
         V[base + '+erosion+drill'] = (base, dict(mat=jc(iplas=1, eps_max=0.004), drilling=1.))
     for nm in DRILL_CASES:
         V[nm + '+drill'] = (nm, dict(drilling=1.))
+    # FLD failure (FailureMaterial with FLDFailure criteria, N = 5 points): Ifail_sh 1, 2, 3, the
+    # count rule (p_thick_fail < 0), two criteria, engineering abscissae, charlen_current
+    fld = lambda crit, **kw: FailureMaterial(jc(iplas=1), crit, npts=5, **kw)
+    for base in ('qal_plate_impulse', 'al_plate_impulse'):
+        V[base + '+fld'] = (base, dict(mat=fld([FLDFailure(FLC)])))
+        V[base + '+fld_all'] = (base, dict(mat=fld([FLDFailure(FLC, ifail_sh=2)])))
+        V[base + '+fld_mid2'] = (base, dict(mat=fld([FLDFailure(FLC, ifail_sh=3), FLDFailure(FLC2, istrain=1)],
+                                                     charlen_current=True)))
+        V[base + '+fld_count'] = (base, dict(mat=fld([FLDFailure(FLC, ifail_sh=2)], p_thick_fail=-0.5)))
+    V['qal_plate_impulse+fld+vp2'] = ('qal_plate_impulse_dist', dict(
+        mat=FailureMaterial(jc(iplas=1, return_map='converged', c=0.01, eps_dot0=1e-3, vp=2, fcut=5.),
+                            [FLDFailure(FLC)], npts=5)))
+    V['al_plate_impulse+fld+drill'] = ('al_plate_impulse_dist', dict(mat=fld([FLDFailure(FLC)]), drilling=1.))
     # drilling rotations of Zhu and Zacharia (ShellQEPH drilling_model='zhu')
     V['qal_plate_impulse+zhu'] = ('qal_plate_impulse_dist', dict(drilling_model='zhu'))
     V['qal_plate_impulse+erosion+zhu'] = ('qal_plate_impulse', dict(mat=jc(iplas=1, eps_max=0.004),

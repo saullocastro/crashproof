@@ -21,7 +21,12 @@ bodies and their group, and the nodal time step. Each phase is first run eagerly
 slots recorded before and after (the probe), which gives the slots the phase rebinds; before the
 capture a rebound slot whose tensor is shared with another slot gets its own copy. At the end
 of the capture of a phase, every rebound slot is copied back into the tensor it held before
-(inside the graph) and rebound to it, so every replay reads and writes the same tensors. A slot
+(inside the graph; one multi-tensor copy per dtype) and rebound to it, so every replay reads
+and writes the same tensors. The copies cost memory bandwidth: the device-time phases of the
+solver update the large nodal state (``v``, ``w``, ``u``, ``th``) in place and keep a constant
+zero tensor of prescribed accelerations, so that they are not rebound (84,400-element mixed
+model on an A100 MIG slice: 82 copy nodes, 44 MB per increment before, see
+``verif/crash/fused/profile_graph.py``). A slot
 that a phase creates is left bound to its graph-pool tensor. The capture itself does not run
 the phase: it is replayed right after, so the capture increment does the Python side effects of
 an increment once; in the following increments the replay does the device work and
@@ -84,6 +89,26 @@ def _set(o, k, kind, v):
         o.__dict__[k] = v
     else:
         o[k] = v
+
+
+def _copy_back(dst, src):
+    r"""``d.copy_(s)`` for the pairs of tensors, as one multi-tensor copy per dtype and device
+    (``torch._foreach_copy_``; in a graph one or a few kernels instead of a copy node per
+    tensor, whose fixed cost dominated for the many small state tensors)"""
+    groups = {}
+    for d, s in zip(dst, src):
+        if d.is_contiguous() and s.is_contiguous() and d.dtype == s.dtype and d.device == s.device:
+            g = groups.setdefault((d.dtype, d.device), ([], []))
+            g[0].append(d)
+            g[1].append(s)
+        else:
+            d.copy_(s)
+    for ds, ss in groups.values():
+        if hasattr(torch, '_foreach_copy_'):
+            torch._foreach_copy_(ds, ss)
+        else:
+            for d, s in zip(ds, ss):
+                d.copy_(s)
 
 
 def _changed(before, after):
@@ -208,8 +233,7 @@ class StepGraph:
                 # a new value that is the previous tensor of another rebound slot is read before
                 # that slot is overwritten
                 src[key] = new.clone() if id(new) in olds else new
-            for key in ch:
-                before[key][3].copy_(src[key])
+            _copy_back([before[key][3] for key in ch], [src[key] for key in ch])
         for key in ch:
             o, k, kind, _ = after[key]
             _set(o, k, kind, before[key][3])

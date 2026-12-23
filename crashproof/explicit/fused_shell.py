@@ -34,7 +34,11 @@ points, every ``Ioff`` rule, ``P_thick_fail`` by fraction and by count) and
 viscous regularisation, ``dmax``, ``shear``, immediate or progressive removal; the dissipated
 energy in ``edis``, hence ``ALLDMD``) and :class:`~crashproof.explicit.composite.CCF3DPlaneStress`
 plies (the ccf3d model in plane stress, any ``search`` mode, the crack-band length of the PROPS
-or `\sqrt{|A|}`); thickness update, erosion, all options of the two blocks. Not supported:
+or `\sqrt{|A|}`); a :class:`~crashproof.explicit.failure.FailureMaterial` around
+:class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` with 1 to ``MAXFLD = 4``
+:class:`~crashproof.explicit.failure.FLDFailure` criteria (forming limit curves of any length,
+``Ifail_sh`` 1, 2 and 3, engineering or true abscissae, ``P_thick_fail`` by weight and by count,
+``charlen_current``); thickness update, erosion, all options of the two blocks. Not supported:
 other materials and ply materials (e.g. Puck with ``method='search'``, subclasses;
 :func:`fuse_model` leaves such blocks in torch and :func:`why_not` gives the reason). The
 attributes ``_sv_old`` of the torch blocks and ``material.last_yield`` are not maintained.
@@ -66,6 +70,28 @@ tables of the plane search) are built from the PROPS by ``ccf3d_init``; it searc
 fracture plane wherever the bound fails, as ``search='compact'`` (a torch ``search`` capacity
 below the number of such points is approximate, the compiled ply is not).
 
+**FLD failure.** A FailureMaterial with FLD criteria is the template instance ``LAY = 3`` of the
+kernel (the other blocks keep their code). At each point the J2 material is updated (from zero
+stress at a point already failed), then, as :meth:`FailureMaterial.update
+<crashproof.explicit.failure.FailureMaterial.update>` and :meth:`FLDFailure.evaluate
+<crashproof.explicit.failure.FLDFailure.evaluate>`: the total in-plane strain
+`\boldsymbol\varepsilon \mathrel{+}= \Delta\boldsymbol\varepsilon`, the element length of the
+time step on the geometry of the increment (kept from the first increment unless
+``charlen_current``; FLD does not use it), the principal strains
+`\varepsilon_{maj,min} = (\varepsilon_{11} + \varepsilon_{22})/2 \pm
+\sqrt{((\varepsilon_{11} - \varepsilon_{22})/2)^2 + (\gamma_{12}/2)^2}`, the limit
+`\mathrm{FLC}(\varepsilon_{min})` (linear between the points, extrapolated with the end
+segments), the damage `\varepsilon_{maj}/\mathrm{FLC}` and the flag `\varepsilon_{maj} \ge
+\mathrm{FLC}` (``Ifail_sh = 3``: only the mid-surface point of an odd ``N``); a failed point
+has zero stress and no dissipation. The element is flagged when, for a criterion, the
+thickness weight of its failed points reaches the effective ``pthk`` (``P_thick_fail``
+`\ge 0`) or their fraction reaches `|pthk|` (`< 0`), as
+:meth:`~crashproof.explicit.failure.FailureMaterial.element_failed`, and removed progressively.
+The curves are an element tensor of the block (abscissae then ordinates per criterion); the
+settings add 0.4 kB to the kernel parameters. Other criteria on shells (Johnson-Cook,
+tabulated, ...) and FailureMaterials around other shell materials stay in torch with the
+reason.
+
 **Ply buffer.** The ply materials of a block (``MAXPLY`` ``PlyMat`` and ``MAXPLY``
 ``CCF3DProps``, 27 kB) are copied once, when the block is created, into a ``uint8`` tensor on
 the device of the block and reached from the kernel through two pointers of ``ShellParams``
@@ -93,6 +119,7 @@ import torch
 from torch.utils.cpp_extension import load
 
 from .composite import CCF3DPlaneStress, LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
+from .failure import FailureMaterial, FLDFailure
 from .ply_damage import HashinCriterion, PlyDamage, PuckCriterion
 from .plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
 from .shell4 import Shell4, ShellQEPH
@@ -105,6 +132,8 @@ MAXN_RULE = 10     # thickness_rule (non-layered materials; 11-15 points run in 
 MAXPLY = 4         # ply materials of a layered section
 MAXSVL = 31        # state variables per point of a layered section
 NPLYPAR = 90       # settings per ply material (layout in csrc/fex_shell_bind.h)
+MAXFLD = 4         # FLD criteria of a FailureMaterial on a point material
+NFAILP = 6 + 5 * MAXFLD + MAXN   # its settings (layout in csrc/fex_shell_bind.h)
 _EXT = {}
 
 
@@ -191,6 +220,29 @@ def _ply_reason(m):
     return 'ply material %s has no compiled version' % type(m).__name__
 
 
+def _point_material(mat):
+    r"""The point material: the material wrapped by a :class:`FailureMaterial`, else ``mat``"""
+    return mat.material if type(mat) is FailureMaterial else mat
+
+
+def _fail_reason(block, mat):
+    r"""Why a :class:`FailureMaterial` on a shell block stays in torch (``''``: compiled)"""
+    for c in mat.criteria:
+        if type(c) is not FLDFailure:
+            return ('FailureMaterial with criterion %s on a shell has no compiled version (FLDFailure is compiled)'
+                    % type(c).__name__)
+    if len(mat.criteria) > MAXFLD:
+        return 'FailureMaterial with %d FLD criteria (at most %d compiled)' % (len(mat.criteria), MAXFLD)
+    if type(mat.material) is not J2JohnsonCookPlaneStress:
+        return ('FailureMaterial around %s on a shell has no compiled version (J2JohnsonCookPlaneStress is)'
+                % type(mat.material).__name__)
+    if not mat.plane or mat.softening or mat._split:
+        return 'FailureMaterial with softening or energy split on a shell has no compiled version'
+    if mat.npts != block.N:
+        return 'FailureMaterial with npts = %d on a shell of %d points' % (mat.npts, block.N)
+    return ''
+
+
 def why_not(block):
     r"""Why ``block`` stays in torch under :func:`fuse_model` (``''`` if it is supported)
 
@@ -219,6 +271,11 @@ def why_not(block):
             if r:
                 return r
         return ''
+    if type(mat) is FailureMaterial:
+        r = _fail_reason(block, mat)
+        if r:
+            return r
+        mat = mat.material
     if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress):
         return 'material %s has no compiled shell version' % type(mat).__name__
     if hasattr(mat, 'zeta'):
@@ -241,6 +298,8 @@ def supported(block):
     mat = block.material
     if type(mat) is LayeredSection:
         return _layered_supported(mat)
+    if type(mat) is FailureMaterial:
+        return why_not(block) == ''
     if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress):
         return False
     return not hasattr(mat, 'zeta') and int(getattr(mat, 'nsv', 0)) <= 3 and block.N <= MAXN_RULE
@@ -296,12 +355,17 @@ class _FusedShellMixin:
         kdr = self.drilling_stiffness(self.A0).contiguous() \
             if self.drilling > 0. and self.drill_geometry == 'initial' else torch.zeros(0, **f64)
         self._T.append(kdr)
+        # FLD curves of a FailureMaterial: per criterion the abscissae, then the ordinates
+        fm = self.material
+        crv = [torch.cat([c.x.double(), c.y.double()]) for c in fm.criteria] if type(fm) is FailureMaterial else []
+        self._T.append(torch.cat(crv).to(dev).contiguous() if crv else torch.zeros(0, **f64))
         self._blk = _ext(dev).ShellBlock(self._T, self._params())
         self._u_ref, self._u_ver = None, -1
 
     def _params(self):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_shell_bind.h``)"""
-        m = self.material
+        fm = self.material if type(self.material) is FailureMaterial else None
+        m = _point_material(self.material)
         j2 = isinstance(m, J2JohnsonCookPlaneStress)
         lay = isinstance(m, LayeredSection)
         h = m.h if j2 else None
@@ -310,7 +374,7 @@ class _FusedShellMixin:
         else:
             G, A11 = m.G, m.A11
         rot = {'none': 0, 'full': 1, 'normal': 2, 'radioss': 3}[self.rotation_correction]
-        p = [1 if self._qeph else 0, self.ne, self.N, int(getattr(m, 'nsv', 0)), self.ishell,
+        p = [1 if self._qeph else 0, self.ne, self.N, int(getattr(self.material, 'nsv', 0)), self.ishell,
              0 if self.frame == 'bisector' else 1, rot, 0 if self.hg_energy == 'trapezoid' else 1,
              1 if self.ithick else 0, 1 if getattr(self, 'projection', False) else 0,
              self.hm, self.hf, self.hr, self.kshear, getattr(self, 'dn', 0.), getattr(self, 'dm', 0.),
@@ -327,6 +391,7 @@ class _FusedShellMixin:
         zhu = bool(getattr(self, 'zhu', False))
         p += [(2 if self.drill_coupling == 'radioss' else 1) if zhu else 0, getattr(self, 'kdrill', 0.) if zhu else 0.]
         p += _layered_params(m) if lay else [0.] * (8 + MAXN + MAXPLY * NPLYPAR)
+        p += _fail_params(fm) if fm is not None else [0.] * NFAILP
         # time-step options (Shell4._setup_dt_options): deletion threshold, damaged moduli, floor,
         # per-element deletion ratio
         p += [self._dt_del, 1 if (self.dt_damaged and lay) else 0, self._dmg_floor(), self._dt_rel]
@@ -336,7 +401,7 @@ class _FusedShellMixin:
         r"""Internal forces and moments at the end of the increment, compiled (see the torch
         ``forces`` of the block): updates the block state in place and adds to ``s.fint``,
         ``s.mint``"""
-        m = self.material
+        m = _point_material(self.material)
         alpha = m.h.alpha(dt) if isinstance(m, J2JohnsonCookPlaneStress) else 1.
         u = s.u.contiguous()
         self._blk.forces(s.X0.contiguous(), u, s.v.contiguous(), s.w.contiguous(), s.fint, s.mint,
@@ -346,7 +411,7 @@ class _FusedShellMixin:
     def _alpha_t(self, dt):
         r"""Strain-rate filter coefficient of the material for a device increment ``dt`` (as
         ``material.h.alpha``, on the device)"""
-        m = self.material
+        m = _point_material(self.material)
         if isinstance(m, J2JohnsonCookPlaneStress):
             h = m.h
             if not (h.c == 0. or math.isinf(h.fcut)):
@@ -417,6 +482,21 @@ def _ply_damage_params(m):
          c.XT, c.XC, c.YT, c.YC, c.SL, alpha, ST2, kmc, ppt, ppc, pppc, RppA, tau21c, kA, cC, c2,
          float(c.alpha_ft)]
     return p + list(m.Gc) + list(m.eta)
+
+
+def _fail_params(fm):
+    r"""Settings of a :class:`FailureMaterial` with :class:`FLDFailure` criteria (layout in
+    ``csrc/fex_shell_bind.h``; the curves go to the element tensor ``fld`` in the order of the
+    criteria, abscissae then ordinates)"""
+    p = [1, fm.k0, fm.i_eps, fm.i_lc, 1 if fm.charlen_current else 0, len(fm.criteria)]
+    off = 0
+    for c, i in zip(fm.criteria, fm.i_crit):
+        n = int(c.x.numel())
+        p += [i, c.ifail_sh, FailureMaterial._pthk_eff(c.pthk, fm.p_thick_fail), n, off]
+        off += 2 * n
+    p += [0.] * (5 * (MAXFLD - len(fm.criteria)))
+    p += [float(x) for x in fm.w] + [0.] * (MAXN - len(fm.w))
+    return p
 
 
 def _layered_params(sec):
