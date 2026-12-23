@@ -80,7 +80,7 @@ def test_fail_reasons():
     odd.new_option = 1
     assert 'new_option' in r(FailureMaterial(mat, [odd]))
     from crashproof.explicit.hyperelastic import neo_hooke
-    assert 'J2 solids' in r(FailureMaterial(neo_hooke(0.5, 0.02, 1e-9), [jcf]))
+    assert 'PolynomialHyperelastic' in r(FailureMaterial(neo_hooke(0.5, 0.02, 1e-9), [jcf]))
 
 
 def test_fail_settings_layout():
