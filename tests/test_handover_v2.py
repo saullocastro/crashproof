@@ -173,6 +173,7 @@ def test_import_forces_hold_with_another_penalty(preloaded, kfac):
         s2 = CrashSolver(m2)
         f0 = _fz(s2)
         E0 = s2.E['ALLIE'] + ct2.energy
+        assert s2.E['ALLCT'] == ct2.energy            # booked at t = 0 (zero for v1)
         s2.run()
         out[v2] = (f0, s2, hook, E0, ct2, blk2)
     f0, s2, hook, E0, ct2, blk2 = out[True]

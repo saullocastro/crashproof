@@ -474,12 +474,19 @@ class StateHook:
         self.state = state
         self.report = {}
         self.contact_report = []     # one dict per contact group, filled at the contact setup
+        self._ct_booked = False
 
     def update_velocity(self, s, dtavg, dt=None):
         pass
 
     def update_acceleration(self, s, a, wd):
-        pass
+        if not self._ct_booked:
+            # first call: cycle 0 of initial_accelerations, after the contacts were set up and
+            # evaluated at t = 0: the initial contact energy (elastic energy of imported contact
+            # forces, _init_type7) in ALLCT at t = 0, as the strain energy of the stresses in ALLIE
+            self._ct_booked = True
+            if s.model.contacts and self.state.contact:
+                s.E['ALLCT'] = float(sum(c.energy for c in s.model.contacts))
 
     def setup(self, s):
         emap = _element_map(s.model)
