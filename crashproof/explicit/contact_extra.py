@@ -30,7 +30,7 @@ import torch
 
 from crashproof.explicit.contact import (_TINY, Surface, Type25, _Interface, _Pass,  # noqa: F401
                                        _scatter_first_min, box_candidates,
-                                       closest_points_edges)
+                                       closest_points_edges, in_front)
 from crashproof.radioss import _card, _layout
 
 __all__ = ['Lines', 'Type11', 'Type24', 'read_type11_card', 'read_type24_card',
@@ -851,7 +851,14 @@ class Type24(Type25):
       depth ``l / 2`` behind it (``l`` the square root of the face area); a node in contact with
       a face stays in contact with it at any depth while it is behind it, and that face has
       priority over closer faces, standing in for the contact history of OpenRadioss (each
-      secondary node keeps its impacted segment).
+      secondary node keeps its impacted segment). In both cases the face must be in front of the
+      node, as for :class:`~crashproof.explicit.contact.Type25`
+      (:func:`~crashproof.explicit.contact.in_front`): a node beside the border of the surface by
+      more than ``0.01 l`` is not in contact, and the penetration is the depth below the plane.
+      A node deeper than ``l / 2`` that slides past an edge shared with a neighbour keeps the
+      remembered face, since the neighbour does not start a contact at that depth. (Until 2026-12
+      a node up to ``l / 2`` beside a face counted as penetrating by its distance to the border,
+      and a remembered face held its node at any distance beside it.)
 
     Against OpenRadioss (``verif/crash/extras/contact``) the node-to-surface contact of a brick on
     a shell plate agrees within 0.15 % (displacements, velocities, impulses). For two crossing
@@ -968,7 +975,9 @@ class Type24(Type25):
         p.idel_src = idel_src
         p.gmax = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
         p.solid = mm.thick <= 0
-        p.seg_edge_free = mm.seg_edge_free
+        # free borders of shell segments; borders of solid faces (contact.in_front)
+        p.seg_edge_free = torch.where(p.solid[:, None], mm.seg_edge_beside, mm.seg_edge_free)
+        p.seg_edge_beside = p.seg_edge_free
         p.depth = 0.5 * torch.sqrt(mm.area_seg)
         p.gmax_pair = max(p.gmax, float(p.depth.max()) if mm.ns else 0.)
         if self_c:
@@ -1080,14 +1089,16 @@ class Type24(Type25):
             return pen, n, valid
         ip, jm = g['isec'], g['jm']
         solid = p.solid[jm]
-        d, gap, sd = g['d'], g['gap'], g['sdist']
-        ssd = torch.where(sd >= 0, d, -d)
-        kept = solid & (p.hseg[ip] == jm) & (ssd < gap) & (ssd <= -p.depth[jm]) & \
+        d, gap, sd, depth = g['d'], g['gap'], g['sdist'], p.depth[jm]
+        # the remembered face is in front of the node, or the node is deeper than l/2 beyond an edge
+        # shared with a neighbour (which could not take a node this deep as a new contact)
+        front = in_front(sd, d, g['lateral'], g['sborder'], depth) | (~g['sborder'] & (sd <= -depth))
+        kept = solid & (p.hseg[ip] == jm) & (sd < 0) & (d >= depth) & front & \
             ~p.off[ip] & ~p.dsec[ip] & ~p.dmain[jm]
         if 'cexcl' in g:
             kept = kept & ~g['cexcl']
         if bool(kept.any()):
-            pen = torch.where(kept, gap - ssd, pen)
+            pen = torch.where(kept, gap - sd, pen)
             n = torch.where(kept[:, None], g['nseg'], n)
             valid = valid | kept
             # the remembered face has priority over closer faces (selection by distance)

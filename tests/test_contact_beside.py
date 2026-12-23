@@ -1,4 +1,4 @@
-r"""One-sided contact of Type25 with solid faces: which nodes below the plane of a face are in contact
+r"""One-sided contact of Type25 and Type24 with solid faces: which nodes below the plane of a face are in contact
 (:func:`crashproof.explicit.contact.in_front`), torch and compiled, CPU and CUDA.
 
 The nodes start above the faces and are moved to the tested positions; the contact is then evaluated
@@ -16,12 +16,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 fc = pytest.importorskip('crashproof.explicit.fused_contact')
 from test_fused_contact import Masses  # noqa: E402
 from crashproof.explicit.contact import Surface, Type25  # noqa: E402
+from crashproof.explicit.contact_extra import Type24  # noqa: E402
 from crashproof.explicit.model import CrashModel  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 K = 1000.
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
-MODES = [(False, 'cpu'), (True, 'cpu'), pytest.param(False, 'cuda', marks=cuda), pytest.param(True, 'cuda', marks=cuda)]
+MODES = [(False, 'cpu'), (True, 'cpu'), ('type24', 'cpu'), pytest.param(False, 'cuda', marks=cuda),
+         pytest.param(True, 'cuda', marks=cuda), pytest.param('type24', 'cuda', marks=cuda)]
 
 
 def _strip(angle, n=2):
@@ -36,14 +38,20 @@ def _strip(angle, n=2):
 
 
 def _forces(X, segs, pts, fused, device):
-    r"""Contact forces on nodes placed at ``pts``, and the solver and contact"""
+    r"""Contact forces on nodes placed at ``pts``, and the solver and contact; ``fused``: ``False`` torch
+    Type25, ``True`` compiled, ``'type24'`` torch Type24 (nodes-to-surface)"""
     pts = np.atleast_2d(np.asarray(pts, float))
     away = np.c_[np.zeros(len(pts)), np.zeros(len(pts)), 50. + 3. * np.arange(len(pts))]
     Xa = np.vstack([X, away])
     sec = len(X) + np.arange(len(pts))
     # the secondary nodes belong to degenerate segments of their own (a surface without area)
     ss = np.stack([sec, sec, sec, sec], 1)
-    ct = Type25(Surface(segs, kseg=K), Surface(ss, kseg=K), vis_s=0., penetration_jump=False)
+    if fused == 'type24':
+        ct = Type24(None, Surface(segs, kseg=K), nodes=sec, vis_s=0.)
+        ct.penetration_jump = False
+        fused = False
+    else:
+        ct = Type25(Surface(segs, kseg=K), Surface(ss, kseg=K), vis_s=0., penetration_jump=False)
     m = CrashModel(X0=Xa, blocks=[Masses(np.ones(len(Xa)), 1e-3)], contacts=[ct], T=1.)
     if fused:
         assert fc.fuse_contacts(m) == 1
@@ -104,3 +112,22 @@ def test_compiled_equals_torch_random_nodes(angle):
     for d in dev:
         f, _, c = _forces(X, segs, pts, True, d)
         assert np.allclose(f, ref, atol=1e-10 * K, rtol=0)
+
+
+def test_type24_remembered_face():
+    r"""A node deeper than ``l / 2`` keeps its face (Type24) with its depth as the penetration, also past
+    the edge shared with the neighbour; beside the border of the surface it is released"""
+    X, segs = _strip(0.)
+    y, p = 0.4, 0.7
+    f, s, ct = _forces(X, segs, [[0.6, y, -0.3]], 'type24', 'cpu')
+    n, hist = len(X), []
+    X0 = s.X0[n].clone()
+    for q in ([0.6, y, -0.3], [0.6, y, -p], [-0.2, y, -p], [-0.2, y, -0.4], [0.6, y, -0.4], [0.6, y, -p],
+              [1.005, y, -p], [1.02, y, -p], [0.6, y, -p]):
+        s.u[n] = torch.tensor(q, dtype=s.u.dtype) - X0
+        s.fcont.zero_()
+        ct.forces(s, 1e-3)
+        hist.append(float(s.fcont[n, 2]) / (0.5 * K))
+        assert float(s.fcont[n, :2].abs().max()) < 1e-9
+    # last position: deeper than l/2 without a remembered face, no new contact
+    assert np.allclose(hist, [0.3, p, p, 0.4, 0.4, p, p, 0., 0.], atol=1e-12)
