@@ -1554,7 +1554,7 @@ class Type7(_Interface):
         self._import_forget(p, ip[sel])
         if len(sel) == 0:
             p.ft.zero_()
-            p.fn_last = None
+            p.fn_last = p.ft_last = None
             return None
         g = {k: (v[sel] if torch.is_tensor(v) and v.dim() > 0 and len(v) == len(ip) else v)
              for k, v in g.items()}
@@ -1578,6 +1578,7 @@ class Type7(_Interface):
             c = torch.zeros_like(vn)
         Fn = fel - c * vn
         p.fn_last = (isec, Fn)        # normal force of the pairs (state export, handover)
+        p.ft_last = None
         self.edamp += float((c * vn * vn).sum()) * dt
         # friction
         vt = vrel - vn[:, None] * n
@@ -1597,6 +1598,7 @@ class Type7(_Interface):
                 Ft, diss = self._friction_incremental(p, isec, n, vrel, Fn, K, mu, alpha, dt)
                 self.efric += float(diss.sum())
             self.wfric -= float((Ft * vt).sum()) * dt
+            p.ft_last = (isec, Ft)
         else:
             Ft = torch.zeros_like(vt)
         F = Fn[:, None] * n + Ft

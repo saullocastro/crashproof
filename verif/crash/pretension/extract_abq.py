@@ -67,12 +67,12 @@ if 'Step-1' in odb.steps.keys() and job.endswith('std'):
             res['pretension/bolt/force'] = np.array([reg.historyOutputs['TF1'].data[-1][1]])
     # contact state (hand-over file version 2): per contact pair and secondary node COPEN
     # (gap, < 0 overclosure), CNORMF (force vector; magnitude -> force, direction -> normal),
-    # CPRESS, CNAREA. Field names are 'COPEN    ASSEMBLY_S_WT/ASSEMBLY_S_AT' (one per pair)
+    # CPRESS, CNAREA, CSHEARF (friction force vector -> force_t). Field names are 'COPEN    ASSEMBLY_S_WT/ASSEMBLY_S_AT' (one per pair)
     print('field outputs: %s' % sorted(fr.fieldOutputs.keys()))
     con = {}
     for key in fr.fieldOutputs.keys():
         var = key.split()[0]
-        if var not in ('COPEN', 'CPRESS', 'CNORMF', 'CNAREA'):
+        if var not in ('COPEN', 'CPRESS', 'CNORMF', 'CNAREA', 'CSHEARF'):
             continue
         pair = key[len(var):].strip()
         for v in fr.fieldOutputs[key].values:
@@ -94,6 +94,8 @@ if 'Step-1' in odb.steps.keys() and job.endswith('std'):
             res[g + 'force'] = fn
             nrm = f / np.maximum(fn, 1e-300)[:, None]
             res[g + 'normal'] = nrm
+        if 'CSHEARF' in dd:
+            res[g + 'force_t'] = np.array([np.ravel(dd['CSHEARF'].get(k, np.zeros(3)))[:3] for k in lab])
         if 'CPRESS' in dd:
             res[g + 'pressure'] = np.array([float(dd['CPRESS'].get(k, 0.)) for k in lab])
         if 'CNAREA' in dd:

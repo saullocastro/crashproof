@@ -84,7 +84,11 @@ dataset                                 content
                                         times area without ``force``)
 ``main_element`` (nc,) int              main facet (element identifier) of the projection
 ``xi`` (nc, 2)                          local coordinates of the projection on it
-``slip`` (nc, 2)                        accumulated slip (reserved; not used)
+``force_t`` (nc, 3)                     tangential (friction) contact force on the node,
+                                        global axes (Abaqus ``CSHEARF``): the friction starts
+                                        with it
+``slip`` (nc, 2)                        accumulated slip, main-surface local axes (not used:
+                                        it does not tell the friction force)
 ======================================  ==================================================
 
 :func:`apply_state` starts the matching :class:`~crashproof.explicit.contact.Type7` and
@@ -112,7 +116,8 @@ FORMAT = 'crashproof-state'
 VERSION = 2
 #: datasets of a ``contact/<pair>/`` group (format version 2) and their trailing shapes
 CONTACT_DATASETS = {'node_id': (), 'gap': (), 'force': (), 'normal': (3,), 'pressure': (),
-                    'area': (), 'main_element': (), 'xi': (2,), 'slip': (2,)}
+                    'area': (), 'main_element': (), 'xi': (2,), 'slip': (2,),
+                    'force_t': (3,)}
 CONTACT_ATTRS = ('secondary', 'main', 'formulation')
 
 
@@ -431,9 +436,21 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     reach (two gaps) lose their force (``lost_force``). Gap-only groups: the overclosure
     ``-gap`` becomes the penetration of the closest pair with this contact's own penalty
     (approximate; warning). The deactivation of initial penetrations (``Inacti`` 1, 5, 6) is
-    not applied to the nodes of the file. Friction starts from zero tangential force (the
-    ``slip`` dataset is not used). Other contact types (Type24, Type11, cohesive) start as with a
-    version 1 file, with a warning.
+    not applied to the nodes of the file. Other contact types (Type24, Type11, cohesive) start as
+    with a version 1 file, with a warning.
+
+    **Friction.** With ``force_t`` the friction of a contact with a coefficient of friction and
+    the incremental formulation (Type25; Type7 with ``iform`` 2) starts in the stick or slip
+    state of the file: its history variable is the tangential force `F_t` of each secondary
+    node, `F_t \leftarrow F_t - K \Delta u_t` limited to `\mu F_n`, so it is set to the force of the
+    file, projected on the tangent plane and limited to `\mu F_{file}` with the `\mu` of this
+    contact. A node below the limit starts stuck, one at the limit slides on at once. A node with
+    several pairs (Type7 on an edge of the main surface) shares the force equally between them.
+    The elastic energy `F_t^2 / 2K` is part of the initial ``ALLCT``. The report has the sums of the
+    magnitudes ``friction_file`` and ``friction_t0`` and the numbers of nodes at the limit
+    (``slipping``) and above it in the file (``friction_capped``). Without ``force_t`` friction
+    starts from zero. ``slip`` alone is not used (warning): it is the slip accumulated up to the state,
+    which tells neither the force of a stuck node nor whether a node that has slipped still does.
 
     **Type25** (torch and compiled). Its setup ignores initial penetrations by default
     (``inacti`` 0: they are stored as a reference `p_0`), which would remove the clamping of the
@@ -841,7 +858,25 @@ def _type7_force(c, p, g, q):
     return f, e
 
 
-def _init_type7(c, solver, idx, F, gap_file, label, rep):
+def _has_friction(c):
+    r"""Whether the friction of a contact has a tangential force as its history"""
+    return (c.fric > 0 or c.ifric != 0) and getattr(c, 'iform', 2) == 2
+
+
+def _friction_start(c, p, i, n, Fn, K, ft):
+    r"""Friction forces ``ft`` (m, 3) of the pairs of the nodes ``i``, on the tangent planes of the
+    normals ``n`` and limited to `\mu F_n`: ``(forces, energies F_t^2 / 2K, at the limit, above it)``"""
+    ft = ft - (ft * n).sum(-1, keepdim=True) * n
+    mag = ft.norm(dim=-1)
+    area = p.sec_area[i] if p.sec_area is not None else torch.zeros_like(Fn)
+    lim = c._mu(Fn, torch.zeros_like(Fn), area) * Fn
+    ft = ft * torch.where(mag > lim, lim / mag.clamp_min(1e-300), torch.ones_like(mag))[:, None]
+    e = 0.5 * (ft * ft).sum(-1) / K.clamp_min(1e-300)
+    on = mag > 0
+    return ft, e, on & (mag >= lim * (1. - 1e-6)), on & (mag > lim * (1. + 1e-6))
+
+
+def _init_type7(c, solver, idx, F, gap_file, label, rep, F_t=None):
     r"""Initial contact offset ``p.pimp`` of a Type7 so that the node forces are ``F`` at t = 0"""
     from .contact import _scatter_first_min
     from .contact import segmented_sum
@@ -919,6 +954,23 @@ def _init_type7(c, solver, idx, F, gap_file, label, rep):
     p0.xcap = max(float(p0.xcap), float(xo.max().clamp_min(0.)) if nsec else 0.)
     e0 = float(e.sum())
     c.energy = c.energy + e0
+    if F_t is not None and _has_friction(c):
+        # each pair of a node starts from the history p.ft of the node: equal shares
+        ft = torch.zeros(nsec, 3, dtype=dt, device=dev)
+        ft[kk] = torch.as_tensor(np.asarray(F_t, float)[inside], dtype=dt, device=dev)
+        on = f > 0
+        npair = torch.zeros(nsec, dtype=dt, device=dev).index_add_(0, ip[on], torch.ones_like(f[on]))
+        ft = ft / npair.clamp_min(1.)[:, None] * (npair > 0)[:, None]
+        r['friction_file'] = float(np.linalg.norm(np.asarray(F_t, float), axis=1).sum())
+        i = ip[on]
+        K = c._combine(p.km[g['jm'][on]], p.ks[i], scale_ks=False)
+        fp, ef, lim, above = _friction_start(c, p0, i, g['n'][on], f[on], K, ft[i])
+        p0.ft[kk] = ft[kk]
+        r.update(friction_t0=float(segmented_sum(i, fp, nsec).norm(dim=-1).sum()),
+                 slipping=len(torch.unique(i[lim])), friction_capped=len(torch.unique(i[above])))
+        ef = float(ef.sum())
+        e0 += ef
+        c.energy = c.energy + ef
     r.update(force_file=float(Ft[kk].sum()) if F is not None else None,
              force_t0=float(fs.sum()), energy_t0=e0,
              offset_max=float(xo.abs().max()) if nsec else 0.,
@@ -940,8 +992,8 @@ class _ContactInit:
         c = self.c
         del c.setup                          # the class method again
         c.setup(solver)
-        for label, idx, F, gap, _attrs in self.items:
-            _init_type7(c, solver, idx, F, gap, label, self.rep)
+        for label, idx, F, gap, _attrs, Ft in self.items:
+            _init_type7(c, solver, idx, F, gap, label, self.rep, Ft)
 
 
 class _Type25Init:
@@ -1072,7 +1124,8 @@ def _init_type25(c, solver, items, rep):
                     torch.zeros(len(p.sec), dtype=dt, device=dev),                    # force or
                     torch.zeros(len(p.sec), dtype=torch.bool, device=dev),            # penetration
                     []) for p in c.passes}
-    for label, idx, F, gap, attrs in items:
+    wft = {id(p): torch.zeros(len(p.sec), 3, dtype=dt, device=dev) for p in c.passes}       # friction force
+    for label, idx, F, gap, attrs, F_t in items:
         p = _type25_pass(c, attrs, idx)
         if c.one_sided and np.isin(idx, p.sec.cpu().numpy()).mean() < 0.5:
             raise ValueError('hand-over: contact/%s: its nodes are not on %s, the secondary surface of the one-sided '
@@ -1103,6 +1156,12 @@ def _init_type25(c, solver, items, rep):
         take = (grp[kk] < 0) | (v > val[kk])
         kk, v = kk[take], v[take]
         grp[kk], val[kk], own[kk] = len(lst), v, F is None
+        if F_t is not None and _has_friction(c):
+            ft = torch.as_tensor(np.asarray(F_t, float), dtype=dt, device=dev)
+            r['friction_file'] = float(ft.norm(dim=1).sum())
+            wft[id(p)][kk] = ft[inside][take]
+        else:
+            wft[id(p)][kk] = 0.
         lst.append(r)
         rep.append(r)
     e0 = 0.
@@ -1153,6 +1212,11 @@ def _init_type25(c, solver, items, rep):
             sides.append((p, js, depth[js], kfile[js]))
             delta = torch.where(soft, torch.zeros_like(delta), delta)
             e = torch.where(soft[i], 0.5 * k * q * depth[i], e)
+        fric = None
+        if bool((wft[id(p)] != 0).any()) and len(i):
+            fric = _friction_start(c, p, i, g['n'][sel][ok], k * q, 2. * k, wft[id(p)][i])
+            p.ft[i] = fric[0]
+            e = e + fric[1]
         p.gs = p.gs + delta
         up = float(delta.max().clamp_min(0.))
         p.gmax, p.gmax_pair = p.gmax + up, p.gmax_pair + up
@@ -1184,6 +1248,11 @@ def _init_type25(c, solver, items, rep):
                      reduced_stiffness=int(soft[i][m].sum()),
                      gap_max=float(gn[m].max()) if bool(m.any()) else 0.,
                      open_with_force=int((pn[m] <= 0).sum()))
+            if 'friction_file' in r:
+                r.update(friction_t0=0., slipping=0, friction_capped=0)
+                if fric is not None:
+                    r.update(friction_t0=float(fric[0][m].norm(dim=1).sum()), slipping=int(fric[2][m].sum()),
+                             friction_capped=int(fric[3][m].sum()))
     _type25_history(c, solver)
     for p, i, pen, k in sides:
         p.pold[i], p.kold[i] = pen, k
@@ -1225,6 +1294,8 @@ def _contact_state25(solver, c, ids):
         num = lambda t: t.detach().cpu().numpy()
         d = dict(node_id=np.asarray(ids)[num(p.sec[i])], gap=num(-pe[sel]), force=num(fr[i]),
                  normal=num(nrm[sel]))
+        if c.fric > 0 or c.ifric != 0:
+            d['force_t'] = num(p.ft[i])
         if mf.elements:
             eid = np.full(len(mf.segs_np), -1, np.int64)
             for blk, el, sg in mf.elements:
@@ -1275,11 +1346,17 @@ def _apply_contact(model, state, pos, missing, report):
                           'of the code that wrote the state (approximate)' % (pair, c.name))
         else:
             F = F[ok]
-        if 'slip' in d:
-            warnings.warn('hand-over: contact/%s/slip (friction state) is not used: friction '
-                          'starts from zero tangential force' % pair)
+        Ft = np.asarray(d['force_t'], float).reshape(-1, 3)[ok] if 'force_t' in d else None
+        if Ft is None and 'slip' in d:
+            warnings.warn('hand-over: contact/%s/slip is not used without the friction force force_t (the '
+                          'accumulated slip does not give the force): friction starts from zero tangential '
+                          'force' % pair)
+        if Ft is not None and np.any(Ft != 0.) and not _has_friction(c):
+            warnings.warn('hand-over: contact/%s/force_t is not used: the contact %s has %s' % (
+                pair, c.name, 'no friction' if c.fric <= 0 and c.ifric == 0 else
+                'the viscous friction (iform 1), which keeps no tangential force'))
         gap = np.asarray(d['gap'], float).reshape(-1)[ok]
-        items.setdefault(id(c), (c, []))[1].append((pair, idx, F, gap, attrs))
+        items.setdefault(id(c), (c, []))[1].append((pair, idx, F, gap, attrs, Ft))
     for c, lst in items.values():
         if _is_type25(c):
             if c.istf == 7:
@@ -1320,6 +1397,10 @@ def _contact_state(solver, c, ids):
     sec = p.sec[k].cpu().numpy()
     out = dict(node_id=np.asarray(ids)[sec], gap=(-pen[sel]).detach().cpu().numpy(),
                force=fn[k].detach().cpu().numpy(), normal=g['n'][sel].detach().cpu().numpy())
+    if c.fric > 0 or c.ifric != 0:
+        tl = getattr(p, 'ft_last', None)
+        ft = segmented_sum(tl[0], tl[1], nsec) if tl is not None else torch.zeros_like(p.ft)
+        out['force_t'] = ft[k].detach().cpu().numpy()
     ms = c.main_surf
     if getattr(ms, 'elements', None):
         eid = np.full(len(ms.segs_np), -1, np.int64)
