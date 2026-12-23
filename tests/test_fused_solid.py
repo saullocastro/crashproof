@@ -347,6 +347,7 @@ def test_hyperelastic_reasons():
                                                   PolynomialHyperelastic)
     assert fused_solid._material_reason(neo_hooke(0.5, 0.02, 1e-9)) == ''
     assert fused_solid._material_reason(PolynomialHyperelastic({(1, 0): 0.5}, [0.], 1e-9)) == ''   # K0 = 20 mu0
-    assert 'Neo-Hooke' in fused_solid._material_reason(yeoh(0.5, -0.01, 0.001, [0.02], 1e-9))
-    assert 'no compiled' in fused_solid._material_reason(OgdenHyperelastic([1.], [2.], [0.02], 1e-9))
-    assert 'no compiled' in fused_solid._material_reason(Viscoelastic(neo_hooke(0.5, 0.02, 1e-9), [0.3], [0.], [1e-3]))
+    # the other forms, Prony series and Mullins compile too (tests/test_fused_hyper.py)
+    assert fused_solid._material_reason(yeoh(0.5, -0.01, 0.001, [0.02], 1e-9)) == ''
+    assert fused_solid._material_reason(OgdenHyperelastic([1.], [2.], [0.02], 1e-9)) == ''
+    assert fused_solid._material_reason(Viscoelastic(neo_hooke(0.5, 0.02, 1e-9), [0.3], [0.], [1e-3])) == ''
