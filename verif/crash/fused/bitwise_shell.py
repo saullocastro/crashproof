@@ -7,7 +7,7 @@ saves the nodal arrays and every state tensor of the blocks to ``--out`` (npz). 
 each tree (its own ``FEX_BUILD_DIR``), then ``--compare a.npz b.npz`` prints the number of
 arrays that differ in any bit.
 
-    python verif/crash/fused/bitwise_shell.py --out new.npz [--n 150]
+    python verif/crash/fused/bitwise_shell.py --out new.npz [--n 150] [--device cuda]
     python verif/crash/fused/bitwise_shell.py --compare old.npz new.npz
 """
 import argparse
@@ -40,7 +40,7 @@ def _save(out, key, s, blocks):
                 out['%s|%d.%s' % (key, i, q)] = x.detach().cpu().numpy().copy()
 
 
-def run(n, out_path):
+def run(n, out_path, device='cpu'):
     import check_cases
     import check_composite
     import check_plydamage
@@ -51,7 +51,7 @@ def run(n, out_path):
     for nm in sorted(check_cases.ALL):
         try:
             m, blk = check_cases.build(check_cases.ALL[nm], True)
-            s = CrashSolver(m, device='cpu')
+            s = CrashSolver(m, device=device)
         except NotImplementedError:
             continue
         for _ in range(n):
@@ -65,7 +65,7 @@ def run(n, out_path):
         o = dict(opts)
         o['mat'] = check_composite._sec(sname)
         m, blk = check_cases.build(check_cases.ALL[base], True, o)
-        s = CrashSolver(m, device='cpu')
+        s = CrashSolver(m, device=device)
         for _ in range(n):
             if s.t >= m.T * (1 - 1e-12):
                 break
@@ -75,7 +75,7 @@ def run(n, out_path):
     for nm in sorted(check_plydamage.CASES):
         case, kw = check_plydamage.CASES[nm]
         m, B = check_plydamage.build(case, True, **kw)
-        s = CrashSolver(m, device='cpu')
+        s = CrashSolver(m, device=device)
         for _ in range(3 * n):
             if s.t >= m.T * (1 - 1e-12):
                 break
@@ -109,8 +109,9 @@ if __name__ == '__main__':
     ap.add_argument('--out')
     ap.add_argument('--n', type=int, default=150)
     ap.add_argument('--compare', nargs=2)
+    ap.add_argument('--device', default='cpu')
     a = ap.parse_args()
     if a.compare:
         compare(*a.compare)
     else:
-        run(a.n, a.out)
+        run(a.n, a.out, a.device)
