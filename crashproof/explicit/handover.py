@@ -455,7 +455,9 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
       each surface against the other one); each group goes to the pass whose secondary nodes it
       lists. The nodes (and edges) that no group lists, e.g. those of the main surface in a file
       of a one-sided contact, start with zero force: where they penetrate, their gap is reduced
-      by the penetration, otherwise the clamping would be counted twice;
+      by the penetration, otherwise the clamping would be counted twice. For such a file
+      ``Type25(..., one_sided=True)`` has only the pass of the file (its ``surf1`` must be the
+      secondary surface of the file, else ``ValueError``), and gives the forces of Type7;
     - on solid faces a gap is only enlarged. Where the contact's own penalty gives more than the
       force of the file, the pair starts at its true depth `p` with the stiffness `F_{file} / p`
       (0 without force), which the penetration-jump laws keep until the pair opens; afterwards
@@ -1072,6 +1074,10 @@ def _init_type25(c, solver, items, rep):
                     []) for p in c.passes}
     for label, idx, F, gap, attrs in items:
         p = _type25_pass(c, attrs, idx)
+        if c.one_sided and np.isin(idx, p.sec.cpu().numpy()).mean() < 0.5:
+            raise ValueError('hand-over: contact/%s: its nodes are not on %s, the secondary surface of the one-sided '
+                             'contact %s: exchange surf1 and surf2, or use both passes (one_sided=False)'
+                             % (label, c.surf1.name or 'surf1', c.name))
         grp, val, own, lst = want[id(p)]
         loc = torch.full((solver.nn,), -1, dtype=torch.long, device=dev)
         loc[p.sec] = torch.arange(len(p.sec), device=dev)

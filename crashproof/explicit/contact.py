@@ -1671,6 +1671,10 @@ class Type25(_Interface):
         (default) limit the stiffness (OpenRadioss); ``'shift'`` shift the penetration
         reference instead, so that jumps and drops neither create nor lose energy (not an
         OpenRadioss option); ``False`` none.
+    one_sided : bool
+        ``True``: only the first node-to-surface pass, the nodes of ``surf1`` (secondary) against
+        the segments of ``surf2`` (main), as :class:`Type7`; needs ``surf2``. Default ``False``:
+        both passes. See Notes.
     tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
         switches off the edges whose two segments are deleted)
 
@@ -1680,6 +1684,15 @@ class Type25(_Interface):
     (:func:`~crashproof.explicit.handover.apply_state`) the initial penetrations of the imported
     geometry are not ignored, whatever the default ``inacti``: they are the clamping of the
     state, and the secondary gaps are adjusted to the forces of the state file when it has them.
+
+    **One pass** (``one_sided=True``, not an OpenRadioss option). Two passes share the clamping
+    force in the ratio of their penetrations. A state file of a one-sided contact (Abaqus surface
+    to surface or node to surface) has the forces of one pass only; the other one then starts at
+    touch without force, resists further closing but has nothing to release on opening, and the
+    clamping force of a joint changes when it deforms (bolted lap: +1.7 % of the slip load,
+    ``verif/crash/pretension``). With one pass the contact is that of the file. The nodes of
+    ``surf2`` are then not checked against ``surf1``, so ``surf1`` should be the finer mesh, as for
+    every one-sided contact. The edge-to-edge pass (``iedge``) is not affected.
 
     **Gap and side.** The gap of a pair is ``g = gs + gm``. For shell segments the gap acts on
     both sides of the mid-surface. Every secondary node remembers the side of the segment it is
@@ -1764,10 +1777,13 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0):
+                 margin=None, name='TYPE25', idel=0, one_sided=False):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.surf1, self.surf2 = surf1, surf2
+        self.one_sided = bool(one_sided)
+        if self.one_sided and surf2 is None:
+            raise ValueError('%s: one_sided needs two surfaces (secondary surf1, main surf2)' % name)
         self.stfac_mdt = float(stfac_mdt) if stfac_mdt else 0.1
         if igap not in (0, 1):
             raise NotImplementedError('Igap = %d (supported: 1)' % igap)
@@ -1829,7 +1845,7 @@ class Type25(_Interface):
         for s in surfs:
             s.setup(X0, self.edge_angle)
         pairs = [(self.surf1, self.surf1)] if self.surf2 is None else \
-            [(self.surf1, self.surf2), (self.surf2, self.surf1)]
+            [(self.surf1, self.surf2), (self.surf2, self.surf1)][:1 if self.one_sided else 2]
         self_c = self.surf2 is None
         self.passes = []
         for ss, mm in pairs:

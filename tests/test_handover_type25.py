@@ -313,3 +313,48 @@ def test_without_handover_unchanged(state):
     m, c, lower, upper = pressed(shell=shell, gap0=-0.01, load=0.)
     s2 = CrashSolver(m)
     assert float(c.passes[0].p0.max()) == pytest.approx(0.01, rel=1e-6)
+
+
+@pytest.mark.parametrize('fused', FUSED)
+def test_one_sided_option(state, fused):
+    r"""``one_sided=True`` equals the first pass of the contact with both passes (the second one switched
+    off after the setup): bit for bit on solid faces, to round-off on shells (there the second pass has
+    forces of 1e-11 N at t = 0); a file of the other side is refused"""
+    shell, s, ct = state
+    st = state_from_solver(s)
+    low = st.contact.pop('LOW-UP')
+    d = st.contact['UP-LOW']
+    d['force'] = np.where(d['force'] > 0, F / (d['force'] > 0).sum(), 0.)
+    out = []
+    for one in (True, False):
+        m, c2, _, upper = pressed(shell=shell, load=0.2 * F, one_sided=one, fric=0.2)
+        hook = apply_state(m, st)
+        s2 = _compile(m, fused)
+        c2 = m.contacts[0]
+        assert len(c2.passes) == (1 if one else 2)
+        assert float(s2.fcont[upper, 2].sum()) == pytest.approx(F, rel=1e-6)
+        if one:
+            assert [r['pair'] for r in hook.report['contact']] == ['UP-LOW']
+        else:
+            c2.passes[1].off[:] = True
+        for _ in range(60):
+            s2.step()
+        out.append((s2.u.clone(), s2.fcont.clone(), s2.E['ALLCT'], c2.efric))
+    a, b = out
+    if fused == 'cuda' or shell:
+        assert torch.allclose(a[0], b[0], rtol=0, atol=1e-10 * float(b[0].abs().max()))
+        assert torch.allclose(a[1], b[1], rtol=0, atol=1e-9 * F)
+    else:
+        assert torch.equal(a[0], b[0]) and torch.equal(a[1], b[1])
+    assert a[2] == pytest.approx(b[2], rel=1e-9) and a[3] == pytest.approx(b[3], rel=1e-9)
+    st.contact = {'LOW-UP': low}
+    st.contact_attrs = {'LOW-UP': dict(secondary='LOW', main='UP')}
+    m, *_ = pressed(shell=shell, one_sided=True)
+    apply_state(m, st)
+    with pytest.raises(ValueError, match='exchange surf1 and surf2'):
+        _compile(m, fused)
+
+
+def test_one_sided_needs_two_surfaces():
+    with pytest.raises(ValueError, match='one_sided'):
+        Type25(Surface(np.array([[0, 1, 2, 3]]), thick=0.1, kseg=1.), one_sided=True)

@@ -5,6 +5,7 @@ r"""crashproof runs of the bolted lap joint (see make_decks.py)
     python run_cp.py handover_v2 OUTDIR STATE.npz   # the same with its contact forces (v2)
     python run_cp.py handover_t25_v1 OUTDIR STATE.npz   # the contact pairs as Type25, v1 state
     python run_cp.py handover_t25_v2 OUTDIR STATE.npz   # the same with the contact forces (v2)
+    python run_cp.py handover_t25_one OUTDIR STATE.npz  # v2 forces, Type25(one_sided=True)
     python run_cp.py handover_settle OUTDIR STATE.npz   # v1 state, 1 ms settle step, pull
     python run_cp.py roundtrip OUTDIR  # crashproof preload -> state file -> restart at rest
 
@@ -71,11 +72,12 @@ def build(t0_pull):
     return m, blk, pull
 
 
-def to_type25(m):
-    r"""The Type7 contact pairs of the model as Type25 (same surfaces, stiffness and friction)"""
+def to_type25(m, **kw):
+    r"""The Type7 contact pairs of the model as Type25 (same surfaces, stiffness and friction);
+    ``kw``: further options of Type25"""
     for i, c in enumerate(m.contacts):
         c.sec_surf.name, c.main_surf.name = c.name.split('/')
-        m.contacts[i] = Type25(c.sec_surf, c.main_surf, fric=c.fric)
+        m.contacts[i] = Type25(c.sec_surf, c.main_surf, fric=c.fric, **kw)
         m.contacts[i].name = c.name
 
 
@@ -133,14 +135,18 @@ def preload(out):
     return run(m, blk, pull, sec, out, 'preload'), sec
 
 
-def handover(out, state_path, tag='handover', contact=False, type25=False):
+def handover(out, state_path, tag='handover', contact=False, type25=False, one_sided=False,
+             hg_visc_energy='end'):
     r"""Start from the state file and pull at once; ``contact``: use its contact data (format
     version 2: the contacts start with the normal forces of the file), else as version 1"""
     st = (ho.state_from_abaqus_npz(state_path) if state_path.endswith('.npz')
           else ho.read_state(state_path))
     m, blk, pull = build(0.)
     if type25:
-        to_type25(m)
+        to_type25(m, one_sided=one_sided)
+    for b in m.blocks:
+        if hasattr(b, 'hg_visc_energy'):
+            b.hg_visc_energy = hg_visc_energy
     hook = ho.apply_state(m, st, missing='skip', contact=contact)   # the pre-tension node 9999
     d0 = st.pretension['bolt']['delta']
     sec = PretensionSection(ElementCut(blk, 1), mode='locked', delta0=d0, name='bolt')
@@ -218,6 +224,8 @@ if __name__ == '__main__':
                  contact=True)
     elif mode in ('handover_t25_v1', 'handover_t25_v2'):
         handover(out, sys.argv[3], tag=mode, contact=mode.endswith('v2'), type25=True)
+    elif mode == 'handover_t25_one':
+        handover(out, sys.argv[3], tag=mode, contact=True, type25=True, one_sided=True)
     elif mode == 'handover_settle':
         handover_settle(out, sys.argv[3])
     elif mode == 'roundtrip':
