@@ -67,7 +67,7 @@ _CCF = ['-DFEX_HAVE_CCF3D']
 # module -> (sources, extra flags of all compilers, OpenMP)
 MODULES = {
     'cpu': (['fex_cpu.cpp', 'fex_cpu_loops.cpp'], _CCF, True),
-    'cuda': (['fex_cuda.cu'], _CCF, False),
+    'cuda': (['fex_cuda.cpp'] + ['fex_cuda_k%s.cu' % k for k in 'ngojcs'], _CCF, False),
     'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp',
                    'fex_solid_loops_pt6.cpp'], [], True),
     'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',

@@ -3,8 +3,9 @@ a bitwise comparison of two builds (the solids and shells: ``bitwise_solid.py``,
 
 Runs the compiled path (only) of the TYPE25 cases of ``tests/test_fused_contact.py``, the reduced
 crash tube of ``tests/test_fused_rigid.py`` (default and device-time mode), the tied cases of
-``tests/test_fused_tied.py`` and the block of ``tests/test_fused.py`` in the three precisions, and saves
-the states every 20 increments to ``--out`` (npz). Run once with each tree (``--root``, its own
+``tests/test_fused_tied.py`` and, in the three precisions, the block of ``tests/test_fused.py`` and the
+same block with four materials (every element kernel of the CUDA build; also with the single kernel for
+all materials), and saves the states every 20 increments to ``--out`` (npz). Run once with each tree (``--root``, its own
 ``FEX_BUILD_DIR``), then ``--compare a.npz b.npz`` prints the arrays that differ in any bit and the
 largest relative difference.
 
@@ -48,6 +49,15 @@ def _run(out, key, m, n, device, **kw):
     out[key + '|E'] = np.array([float(s.E[q]) for q in sorted(s.E)])
 
 
+def _four(m):
+    r"""The ccf3d / J2 block with isotropic and orthotropic elastic elements too"""
+    from crashproof.materials.basic import ElasticIso, ElasticOrtho
+    m.materials = list(m.materials) + [
+        ElasticIso(3000., 0.3, 1.2e-9), ElasticOrtho(50000., 9000., 9000., 0.3, 0.3, 0.4, 4000., 4000., 3000., 1.5e-9)]
+    m.emat = np.arange(len(m.conn)) % 4
+    return m
+
+
 def run(root, groups, device, path):
     sys.path[:0] = [root, os.path.join(root, 'tests')]
     import torch
@@ -87,12 +97,17 @@ def run(root, groups, device, path):
         import test_fused as tf
         from crashproof.fused import FusedSolver
         for prec in ('fp64', 'fp32', 'mixed'):
-            f = FusedSolver(tf.model(), device=device, precision=prec)
-            for k in range(15):
-                f.advance(20)
-                f.sync()
-                _put(out, 'base.%s@%d' % (prec, 20 * (k + 1)), f, ('u', 'v', 'a', 'rf', 'fint', 'stress', 'le', 'sdv',
-                                                                   'enerf', 'eie', 'evd', 'wkn', 'ipact', 'eact'))
+            for case in ('', '.four', '.four1', '.two1'):
+                m = _four(tf.model()) if 'four' in case else tf.model()
+                f = FusedSolver(m, device=device, precision=prec)
+                if case.endswith('1'):
+                    f.kseg = []                  # CUDA: one kernel over all elements
+                for k in range(15):
+                    f.advance(20)
+                    f.sync()
+                    _put(out, 'base.%s%s@%d' % (prec, case, 20 * (k + 1)), f, (
+                        'u', 'v', 'a', 'rf', 'fint', 'stress', 'le', 'sdv', 'Tjf', 'enerf', 'eie', 'evd', 'wkn',
+                        'ipact', 'eact'))
     np.savez(path, **out)
     print('%d arrays, device %s, from %s -> %s' % (len(out), device, root, path))
 

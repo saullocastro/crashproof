@@ -2,7 +2,7 @@
 // fex_bind_common.h: host-side helpers shared by the CPU and CUDA bindings.
 //
 // Contents: make_mats (material table from the Python lists) and make_arrays (Arrays of
-// pointers from the 29 state tensors). Included by fex_cpu.cpp and fex_cuda.cu, which
+// pointers from the 29 state tensors). Included by fex_cpu.cpp and fex_cuda.cpp, which
 // crashproof/ext_build.py compiles with torch.utils.cpp_extension.load (JIT; flags in the header
 // of fex_core.h). Needs torch (fex_torch.h), so it is host code only.
 // =======================================================================================

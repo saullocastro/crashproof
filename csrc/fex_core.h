@@ -16,7 +16,8 @@
 // cached in $FEX_BUILD_DIR or ~/.cache/crashproof_build/{cpu,cuda}):
 //   fex_cpu.cpp, fex_cpu_loops.cpp
 //                 g++   -O3 -DFEX_HAVE_CCF3D -std=c++17 -fopenmp
-//   fex_cuda.cu   nvcc  -O3 -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo
+//   fex_cuda.cpp, fex_cuda_k*.cu
+//                 nvcc  -O3 -DFEX_HAVE_CCF3D -std=c++17 -arch=sm_80 -lineinfo
 //                       (+ -fmad=false when the environment variable FEX_NOFMAD is set)
 // FEX_HAVE_CCF3D includes ccf3d.cuh and enables the material type CCF; without it a CCF
 // slot leaves the stress unchanged. All arithmetic is in fp64. Units: any consistent set
@@ -105,7 +106,7 @@ struct MatSlot {
 
 // Material table: MAXMAT slots, indexed by the element material index emat. Passed by
 // reference on the host (fex_cpu.cpp) and held in __constant__ memory on the device
-// (fex_cuda.cu; 26,016 bytes for 4 slots with FEX_HAVE_CCF3D, ~52 kB for 8, of the 64 kB available).
+// (fex_cuda_mats.cuh; 26,016 bytes for 4 slots with FEX_HAVE_CCF3D, ~52 kB for 8, of the 64 kB available).
 struct Mats {
     MatSlot m[MAXMAT];
 };
@@ -164,7 +165,7 @@ struct Arrays {
     double b1, b2;
     int del_any;
     const double* detJ0; double jdel; int del_inv;   // deletion of elements with an inverted point
-    // plane search of ccf3d in a separate pass (CUDA build, fex_cuda.cu advance; unused otherwise):
+    // plane search of ccf3d in a separate pass (CUDA build, fex_cuda.cpp advance; unused otherwise):
     //   srch       (ne, 8, 9) slots, see ccf3d_core
     //   srch_list  points 8 e + g to search in this increment (from the probe), srch_n their count
     //   sdone      (ne, 8) stamp of the increment whose search result the slot holds
@@ -516,10 +517,10 @@ FEX_HD inline void node_force(const Arrays& A, int n, FEX_NODE_T ampdd) {
 //   hydrodynamic shocks, J. Appl. Phys. 21(3) (1950) 232-237, doi:10.1063/1.1699639
 //   (quadratic artificial viscosity).
 //   Template arguments: MT >= 0 and GN >= 0 fix the material type and frame of the element at
-//   compile time (the CUDA build launches one such kernel per material kind, fex_cuda.cu, so that
+//   compile time (the CUDA build launches one such kernel per material kind, fex_cuda_kind.cuh, so that
 //   each kind gets its own register allocation); -1 (default) reads them from the material slot.
 //   The arithmetic is the same either way.
-//   MODE (CUDA build, ccf3d with the plane search in a separate pass, fex_cuda.cu): 0 normal;
+//   MODE (CUDA build, ccf3d with the plane search in a separate pass, fex_cuda_ks.cu): 0 normal;
 //   1 probe: the kinematics and the plane bound of each point only; the points whose bound
 //   fails are appended to A.srch_list with their strain increment in A.srch, nothing else is
 //   written; 2: as 0, with the search result of a point taken from A.srch when its stamp

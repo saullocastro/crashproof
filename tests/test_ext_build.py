@@ -56,7 +56,7 @@ def test_sources_exist_and_kernels_have_no_torch():
         for f in files:
             p = os.path.join(eb.CSRC, f)
             assert os.path.exists(p), f
-            if key != 'cuda' and not re.search(r'_(cpu|cuda)\.cpp$', f):
+            if not re.search(r'_(cpu|cuda)\.cpp$', f):
                 todo, seen = [p], set()
                 while todo:
                     q = todo.pop()
@@ -120,6 +120,16 @@ def test_variant_sources_follow_csrc(fake):
     p = fake.src / 'fex_core.h'
     p.write_text(p.read_text() + '// changed\n')
     assert fake('cpu_fp32') == 'built' and len(fake.made[-1]) == 2
+
+
+def test_variant_sources_are_complete(tmp_path):
+    from crashproof.fused import _variant_sources
+    d = _variant_sources('mixed', str(tmp_path))
+    for f in eb.MODULES['cpu'][0] + eb.MODULES['cuda'][0]:
+        assert os.path.exists(os.path.join(d, f)), f
+    for f in os.listdir(d):                              # every local header is there too
+        for i in eb._INC.findall(open(os.path.join(d, f)).read()):
+            assert os.path.exists(os.path.join(d, i)), (f, i)
 
 
 def test_stale_lock_is_taken_over_and_live_lock_is_waited_for(fake, monkeypatch, capsys):
