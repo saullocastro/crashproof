@@ -18,6 +18,7 @@ documented in :doc:`implementation`.
     crashproof.hex8
     crashproof.solver
     crashproof.fused
+    crashproof.ext_build
     crashproof.batch
     crashproof.materials.basic
     crashproof.materials.ccf3d

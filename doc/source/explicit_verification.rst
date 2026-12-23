@@ -555,6 +555,15 @@ Solid, cohesive and line elements
         increments (``bitwise_solid.py --device cuda``): hexahedra,
         pentahedra, thick shells and cohesive bitwise; 55 tetrahedron cases
         at round-off (displacements 6.5e-12 relative)
+    * -
+      - compiled modules split into torch-free units, all built by
+        :mod:`crashproof.ext_build` (build time, :doc:`implementation`,
+        :doc:`gpu_notes`)
+      - CPU, against the single-unit modules: solids, hyperelastic and failure
+        cases, shells (``bitwise_solid.py``, ``bitwise_shell.py``), contact, rigid
+        bodies, ties and the base increment in the three precisions
+        (``bitwise_build.py``): 21,975 arrays, all bitwise equal. CUDA, shells
+        (6,177), contact, rigid bodies and ties (4,776 arrays): bitwise equal
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)

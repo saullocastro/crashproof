@@ -9,14 +9,14 @@ Multi-Instance GPU (MIG) slice of an A100.
 Architecture list and where the module is built
 -----------------------------------------------
 
-The CUDA module is compiled for ``sm_80`` (A100). :mod:`crashproof.fused` sets
+The CUDA module is compiled for ``sm_80`` (A100). :mod:`crashproof.ext_build` sets
 ``TORCH_CUDA_ARCH_LIST=8.0`` when the variable is not set. Without it, torch
 derives the architecture from the GPUs it sees, and a module compiled on a
 machine without a GPU (e.g. a login node) would get different flags from one
 compiled on a GPU node, so torch would rebuild it there. With a fixed list
 the module is built once, without a GPU, and reused by every job. For
 another GPU generation, set ``TORCH_CUDA_ARCH_LIST`` and change the
-``-arch`` flag in ``crashproof/fused.py``.
+``-arch`` flag in ``crashproof/ext_build.py``.
 
 The module needs ``ninja`` in the Python environment and ``nvcc`` (version
 12.1 was used); the CPU module needs a C++17 compiler with OpenMP.
@@ -27,7 +27,7 @@ This changes the rounding against the host build but not the accuracy; set
 with the host or with the Fortran material is wanted.
 
 
-Build time of the solid module
+Build time of the CUDA modules
 ------------------------------
 
 Most of the time of a CUDA build goes into the torch headers, not into the
@@ -52,10 +52,35 @@ round-off (displacements by at most 6.5e-12 relative), most likely because
 the tetrahedron point kernels sit in their own units.
 
 Built from scratch on two CPU cores of a DelftBlue GPU node, the solid
-module takes 44 s instead of 455 s (job ``g3_gpu_2207896``). The shell,
-contact and rigid modules still have one ``.cu`` file each that includes
-torch, and take 9 to 10 minutes each (shell 614 s, contact 549 s,
-rigid 542 s); the same split would bring them down to about a minute.
+module takes 44 s instead of 455 s (job ``g3_gpu_2207896``).
+
+The shell, contact and rigid modules are split in the same way: bindings
+``fex_shell_cuda.cpp``, ``fex_contact_cuda.cpp`` and ``fex_rigid_cuda.cpp``;
+kernels ``fex_shell_k0.cu`` to ``fex_shell_k3.cu`` (one per section kind,
+from ``fex_shell_k.cuh``), ``fex_contact_k.cu`` and ``fex_rigid_k.cu``;
+launch functions in ``fex_*_launch.h``. Built from scratch on two CPU cores of
+the same DelftBlue GPU node, in one job (``bs_gpu_2208781``; the old modules
+were built last, with the torch headers partly in the file cache):
+
+.. list-table::
+    :header-rows: 1
+
+    * - Module
+      - One unit with torch
+      - Split
+    * - shell
+      - 467 s
+      - 51 s
+    * - contact
+      - 360 s
+      - 10 s
+    * - rigid and tied
+      - 134 s
+      - 7 s
+
+The results are bitwise those of the old modules (``bitwise_shell.py --device
+cuda``, ``bitwise_build.py --device cuda``). The kernel units take 2 to 8 s each; the rest is the binding. A module that is
+current is loaded in less than half a second (:doc:`implementation`).
 
 
 Full A100 and MIG slices

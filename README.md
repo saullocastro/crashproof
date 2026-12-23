@@ -118,7 +118,8 @@ formulations exist only in the OpenRadioss (AGPL) source; their effect is measur
 
 Requirements: Python 3, numpy, torch (2.4 tested), and for the fused solver a C++17 compiler, ninja
 and, for CUDA, nvcc. There is no installer: put the repository root on `PYTHONPATH`. The fused
-extensions are compiled on first use and cached in `~/.cache/crashproof_build` (`FEX_BUILD_DIR`); the CUDA
+extensions are compiled on first use and cached in `~/.cache/crashproof_build` (`FEX_BUILD_DIR`), or beforehand
+with `python -m crashproof.ext_build --all` (`--cpu`, `--cuda`, or module names); the CUDA
 build targets compute capability 8.0 (A100).
 
 ## Usage
