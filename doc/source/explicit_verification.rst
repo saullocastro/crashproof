@@ -239,10 +239,12 @@ Shell elements
       - trapezoidal work of the contact forces and of the impactor's nodal forces
         against ``ALLCT`` and its internal energy
         (``test_bulk_viscosity_energy_trapezoid``)
-      - ``ALLCT`` = contact work to 1e-9; the +27 % excess of ALLIE + ALLKE + ALLCT
-        over the initial kinetic energy is the end-of-increment bulk viscosity work
-        of the one-element impactor (0.34 mJ booked, 0.13 mJ done by its forces);
-        with ``bv_energy='trapezoid'`` booked = done and the balance is 0.7 %
+      - ``ALLCT`` = contact work to 1e-9; with the end-of-increment bulk viscosity work
+        the one-element impactor books 0.046 mJ for 0.039 mJ done by its forces and
+        ALLIE + ALLKE + ALLCT exceeds the initial kinetic energy by 3.4 %; with
+        ``bv_energy='trapezoid'`` booked = done and the balance is 1.1 %, 0.36 % at half
+        the time step (until 2026-12 +27 % and 0.7 %: TYPE25 also pushed skin nodes
+        beside the solid face of the impactor)
     * - contact masses of rigid and tied nodes on CUDA, CUDA graphs
       - masses on CUDA against CPU; rigid-impactor and tied impacts on CUDA
         (torch TYPE25 and TYPE7, compiled TYPE25); rigid impact in device

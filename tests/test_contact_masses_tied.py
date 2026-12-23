@@ -194,18 +194,19 @@ def _energy_ratio(bv_energy, T=2e-5):
 
 
 def test_bulk_viscosity_energy_trapezoid():
-    r"""The +25 % energy excess of the hard Type25 impact (merged skin, also with the tie) is the
-    bulk viscosity booking of the one-element Hex8R impactor, not the contact: ALLCT equals the
-    trapezoidal work of the contact forces in both cases; with ``bv_energy='end'`` the
-    impactor books 0.34 mJ against 0.13 mJ of work of its nodal forces (balance +27 %), with
-    ``'trapezoid'`` its internal energy equals that work and the balance closes within 1 %.
-    The motion does not depend on the option."""
+    r"""Energy balance of the hard Type25 impact (merged skin, also with the tie): ALLCT equals the
+    trapezoidal work of the contact forces with both options. With ``bv_energy='end'`` the
+    one-element Hex8R impactor books 0.046 mJ against 0.039 mJ of work of its nodal forces (balance
+    +3.4 %), with ``'trapezoid'`` its internal energy equals that work and the balance is 1.1 % (0.36 %
+    at half the time step). The motion does not depend on the option. (Until 2026-12 the balance
+    with ``'end'`` was +27 %: Type25 also pushed the skin nodes 0.5 mm beside the impactor's face,
+    and that shock raised the bulk viscosity.)"""
     r_end, ct_e, wc_e, w_e, ie_e, u_e = _energy_ratio('end')
     r_tr, ct_t, wc_t, w_t, ie_t, u_t = _energy_ratio('trapezoid')
     assert torch.equal(u_e, u_t)
     assert ct_e == pytest.approx(wc_e, rel=1e-9) and ct_t == pytest.approx(wc_t, rel=1e-9)
-    assert r_end > 1.2 and ie_e > 2. * w_e
-    assert abs(r_tr - 1.) < 0.01 and ie_t == pytest.approx(w_t, rel=1e-3)
+    assert r_end > r_tr + 0.02 and ie_e > 1.15 * w_e
+    assert abs(r_tr - 1.) < 0.02 and ie_t == pytest.approx(w_t, rel=1e-3)
 
 
 @pytest.mark.parametrize('released', [False, True])
