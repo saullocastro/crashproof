@@ -416,6 +416,30 @@ Solid, cohesive and line elements
         perturbation 4e-14 to 1.1e-11, cantilevers 8.7e-7 and 4.4e-5 (before
         1.3e-4, 2.5e-2); one increment 8e-13 to 2e-9. CUDA not rerun
     * -
+      - OpenRadioss failure criteria compiled in a FailureMaterial on J2
+        solids (``verif/crash/fused/check_fail.py``, 115 cases):
+        JohnsonCookFailure (rate term, ``ifail_so`` 1, 2, 3, ``epsf_min``,
+        ``d5`` with heating), TabulatedFailure (one curve with ``dn = 2``;
+        three rates with size function, band limits, fading), BiquadFailure
+        (``sflag`` 1 and 2, ``mflag``, size function, softening),
+        CockcroftLathamFailure (``c0`` of both signs, ``alpha``), and up to
+        five criteria together with a DuctileDamage (softening of three,
+        mixed ``ifail_so``, thermal); Hex8R (both updates, physical
+        hourglass), TShell8 (lengths from volume, time step and area,
+        ``npts``), Tet4 (both pressures), Tet10M (point, mean, ``npts``),
+        Penta6, cantilevers
+      - CPU, whole runs against torch (``fused/fail_cpu_1075045.txt``): 112
+        cases 3e-16 to 1.1e-13 with the same deletion increments and counts;
+        three ill-conditioned blocks (points failed with ``ifail_so`` 2 or 3
+        keep only a pressure, no deletion) 7.8e-13, 1.3e-12 and 6.6e-2, the
+        same as torch against torch with a 1e-15 perturbation (7.8e-13,
+        7.8e-13, 5.5e-2; ``fused/fail_sens_cpu_1075045.txt``). One increment
+        from the same state (``fused/fail_onestep_cpu_1075045.txt``) 4e-16 to
+        1.9e-14, torch against perturbed torch 4e-16 to 6.5e-15. Previously
+        compiled cases bitwise unchanged (``bitwise_solid.py``, 198 cases,
+        4088 arrays). CUDA: tests written (``tests/test_fused_fail.py -k
+        cuda``), not run here
+    * -
       - the other hyperelastic materials compiled
         (``verif/crash/fused/check_hyper.py``, 84 cases): polynomial
         (full N = 2 with two :math:`D_i`, Yeoh with three, reduced N = 6,

@@ -1,0 +1,12 @@
+t10blk_fjc_so3               steps 2482/2482 deleted 0/0     max 5.53e-02  (sv0_1 5.5e-02, sig0 3.7e-02, v 3.2e-02)  torch 21.50s fused 21.92s
+tblk_nodal_fjc_so2           steps 3942/3942 deleted 0/0     max 7.79e-13  (rf 7.8e-13, dp0 4.4e-13, sig0 4.4e-13)  torch 26.49s fused 26.57s
+t10blk_ftab3                 steps 2118/2118 deleted 6/6     max 7.82e-13  (sv0_15 7.8e-13, sv0_14 4.5e-13, sv0_13 4.1e-13)  torch 22.87s fused 22.97s
+WORST 5.530e-02
+tblk_nodal_fmulti            steps 1866/1866 deleted 26/26   max 1.68e-13  (sv0_16 1.7e-13, sv0_15 1.1e-13, sv0_14 5.8e-14)  torch 17.37s fused 17.97s
+t10blk_fmulti                steps 716/716 deleted 6/6     max 3.07e-14  (u 3.1e-14, v 3.0e-14, ALLKE 2.3e-14)  torch 8.22s fused 8.35s
+tblk_nodal_fjc               steps 1814/1814 deleted 31/31   max 1.41e-14  (v 1.4e-14, sv0_1 1.0e-14, sig0 8.4e-15)  torch 11.17s fused 11.08s
+t10blk_fbq                   steps 2424/2424 deleted 4/4     max 4.94e-14  (sv0_15 4.9e-14, sv0_16 4.8e-14, sv0_14 1.4e-14)  torch 20.20s fused 19.95s
+cant_fmulti                  steps 506/506 deleted 0/0     max 2.29e-14  (sv0_1 2.3e-14, rf 1.3e-14, sv0_16 1.1e-14)  torch 7.46s fused 7.53s
+tcant_fmulti                 steps 827/827 deleted 0/0     max 9.16e-14  (sv0_1 9.2e-14, sv0_16 1.3e-14, sv0_15 1.3e-14)  torch 9.31s fused 9.33s
+p6cant_fmulti                steps 720/720 deleted 0/0     max 1.65e-14  (rf 1.7e-14, sv0_1 1.6e-14, sv0_16 1.6e-14)  torch 9.65s fused 9.69s
+WORST 1.681e-13
