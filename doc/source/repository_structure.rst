@@ -43,7 +43,7 @@ Overall layout
     │   ├── fex_bind_common.h    #   packing of the torch tensors into flat arrays
     │   ├── fex_torch.h          #   torch headers of the bindings
     │   ├── fex_cpu.cpp          #   CPU binding (loops in fex_cpu_loops.cpp)
-    │   ├── fex_cuda.cu          #   CUDA build (three kernels per increment)
+    │   ├── fex_cuda.cpp         #   CUDA binding (kernels in fex_cuda_k*.cu)
     │   └── test/                #   host and nvcc builds of ccf3d.cuh for the tests
     ├── tests/                   # pytest unit tests, data in tests/data
     ├── verif/                   # verification and benchmark scripts, job scripts
@@ -70,7 +70,7 @@ Key components
   repository.
 * **Compiled increment** - ``csrc/fex_core.h`` is written once for the
   host and the device and compiled by :mod:`crashproof.ext_build` for the CPU
-  (``fex_cpu.cpp``, ``fex_cpu_loops.cpp``) and for CUDA (``fex_cuda.cu``), see
+  (``fex_cpu.cpp``, ``fex_cpu_loops.cpp``) and for CUDA (``fex_cuda.cpp``, ``fex_cuda_k*.cu``), see
   :doc:`implementation` and :doc:`gpu_notes`. The extensions of the general
   explicit solver have a binding ``fex_*_cpu.cpp`` / ``fex_*_cuda.cpp`` and kernel
   units without torch headers, ``fex_*_loops*.cpp`` / ``fex_*_k*.cu``.

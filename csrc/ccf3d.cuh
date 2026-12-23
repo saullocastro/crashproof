@@ -45,7 +45,7 @@
 //     31 deletion flag: 1 active, 0 once SDV 24 >= 0.5 (*DEPVAR, DELETE=31 in Abaqus)
 //
 // Device use: about 6.2 kB of CCF3DProps, read-only and the same for all points, so
-// fex_cuda.cu keeps it in __constant__ memory (inside fex::Mats); 112 registers per thread
+// fex_cuda_mats.cuh keeps it in __constant__ memory (inside fex::Mats); 112 registers per thread
 // on sm_80 (ptxas -v, test/ccf3d_nvcc_test.cu). Verified bit-identical to the gfortran
 // VUMAT on the 28 verification strain paths of the project (tests/test_ccf3d_cuh.py,
 // verif/ccf3d_cuh_check.py).
@@ -327,7 +327,7 @@ FEX_HD inline double ccf3d_aparm(double x, double e, double g, double el, int& i
 //   dt      time increment [s]
 //   celent  characteristic length of the element [mm] (replaced by l_override when > 0)
 //   sig     out, (6,) stress at the end of the increment [MPa]
-//   slot    (9,) plane-search slot of the point (CUDA build, fex_cuda.cu): de (0-5), and
+//   slot    (9,) plane-search slot of the point (CUDA build, fex_cuda_ks.cu): de (0-5), and
 //           phi2, alpha, sn of the search (6-8)
 //   MODE    plane search in a separate pass (CUDA build; the arithmetic is that of MODE 0):
 //           0  normal call

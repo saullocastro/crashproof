@@ -151,7 +151,7 @@ increment of this page:
 
 * CPU: ``csrc/fex_cpu.cpp`` and ``csrc/fex_cpu_loops.cpp`` with ``-O3 -std=c++17 -fopenmp
   -DFEX_HAVE_CCF3D``;
-* CUDA: ``csrc/fex_cuda.cu`` with ``-O3 -std=c++17 -arch=sm_80 -lineinfo
+* CUDA: ``csrc/fex_cuda.cpp`` and the kernel units ``csrc/fex_cuda_k*.cu`` with ``-O3 -std=c++17 -arch=sm_80 -lineinfo
   -DFEX_HAVE_CCF3D``, and ``-fmad=false`` when the environment variable
   ``FEX_NOFMAD`` is set.
 
@@ -183,7 +183,9 @@ library itself are those recorded at the build (``stamp.json``). Otherwise the
 units whose contents changed are compiled again, whatever their dates, and
 ``ninja`` checks the rest. A copy of a build directory at another path is
 checked by ``ninja``, not trusted. While a process builds a module the others wait; the
-lock of a killed job is taken over after ten minutes without a sign of life.
+lock of a killed job is taken over, by one of the waiting processes, after ten minutes without
+a sign of life. Checked with batch jobs on hpc12: a job killed with ``qdel`` during the
+build and two jobs waiting for its lock; two jobs that start at once.
 
 If ``CXX`` is not set, the conda compiler ``x86_64-conda-linux-gnu-g++`` is used
 when it is on the path. See :doc:`gpu_notes` for the architecture list.

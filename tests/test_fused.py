@@ -184,6 +184,40 @@ def test_reduced_precision(precision):
     assert float((f64.stress - fr.stress).abs().max()) <= 1e-3 * float(f64.stress.abs().max())
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
+@pytest.mark.parametrize('precision', ['fp64', 'fp32', 'mixed'])
+def test_cuda_kernels(precision):
+    r"""CUDA build, the block of :func:`model` with isotropic and orthotropic elastic elements added, so
+    that every element kernel runs (each kernel unit has its own copy of the material table). The
+    kernels per material kind give the bits of the one kernel for all materials in fp64; in fp32 and
+    mixed ``nvcc`` rounds the two kernels differently, and they agree to the tolerances of
+    :func:`test_reduced_precision`. The same against the CPU build, in fp64 to round-off."""
+    from crashproof.fused import FusedSolver
+    from crashproof.materials.basic import ElasticIso, ElasticOrtho
+
+    def mk():
+        m = model()
+        m.materials = list(m.materials) + [ElasticIso(3000., 0.3, 1.2e-9), ElasticOrtho(
+            50000., 9000., 9000., 0.3, 0.3, 0.4, 4000., 4000., 3000., 1.5e-9)]
+        m.emat = np.arange(len(m.conn)) % 4
+        return m
+    kinds, one = (FusedSolver(mk(), device='cuda', precision=precision) for _ in range(2))
+    cpu = FusedSolver(mk(), precision=precision)
+    assert sorted(kinds.kseg[::3]) == [0, 1, 2]
+    one.kseg = []
+    for s in (kinds, one, cpu):
+        s.advance(200)
+        s.sync()
+    if precision == 'fp64':
+        for q in ('u', 'v', 'stress', 'le', 'sdv', 'enerf', 'eie', 'evd', 'wkn', 'eact'):
+            assert torch.equal(getattr(kinds, q), getattr(one, q)), q
+    for s in (kinds, one):
+        assert torch.equal(s.eact.cpu(), cpu.eact)
+        for q, tol in (('u', 1e-4), ('stress', 1e-3)):
+            a, b = getattr(s, q).cpu(), getattr(cpu, q)
+            assert float((a - b).abs().max()) <= (1e-10 if precision == 'fp64' else tol) * float(b.abs().max()), q
+
+
 def test_reduced_sources():
     r"""The generated fp32 sources: no ``double`` outside the FEX_KEEP lines, f-suffixed
     literals, and literals below the fp32 range clamped."""
