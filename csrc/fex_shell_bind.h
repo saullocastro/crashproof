@@ -15,8 +15,9 @@ namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
 constexpr int NPLYPAR = 90;
-constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR;
-constexpr int NELEM_T = 27;
+constexpr int NFAILP = 6 + 5 * MAXFLD + MAXN;
+constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR + NFAILP;
+constexpr int NELEM_T = 28;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
@@ -34,6 +35,9 @@ constexpr int NELEM_T = 27;
 //     48 kmc 49 ppt 50 ppc 51 pppc 52 RppA 53 tau21c 54 kA 55 cC 56 c2 57 alft 58-61 Gc
 //     (ft, fc, mt, mc) 62-65 eta 66 failm (failure = 'fibre+matrix')
 //     CCF3DPlaneStress (type 3): 67-89 the 23 PROPS (ccf3d_init builds the constants)
+//   FailureMaterial with FLD criteria (zeros otherwise), from F = L + 8 + MAXN + MAXPLY NPLYPAR:
+//   F fm  F+1 fk0  F+2 fie  F+3 filc  F+4 flccur  F+5 nfc, then MAXFLD criteria of 5 entries each
+//   (fci, fish, fp, fnp, foff), then fw (MAXN)
 //   last four (NPARAM - 4 .. NPARAM - 1): dtdel, the time-step deletion threshold (0: off);
 //   dtdam (1: time step on the damaged moduli); dtfloor; dtrel (per-element deletion ratio)
 // The ply materials go to Y and the ccf3d constants to C (MAXPLY entries each, host memory);
@@ -84,6 +88,14 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
         if (Y.type == 3) ccf3d_init(q + 67, C[j]);
         TORCH_CHECK(Y.nsv <= MAXSVL, "fex_shell: too many ply state variables");
     }
+    const double* f = p.data() + L + 8 + MAXN + NPLYPAR * MAXPLY;
+    P.fm = (int)f[0]; P.fk0 = (int)f[1]; P.fie = (int)f[2]; P.filc = (int)f[3]; P.flccur = (int)f[4];
+    P.nfc = (int)f[5];
+    for (int c = 0; c < MAXFLD; c++) {
+        const double* q = f + 6 + 5 * c;
+        P.fci[c] = (int)q[0]; P.fish[c] = (int)q[1]; P.fp[c] = q[2]; P.fnp[c] = (int)q[3]; P.foff[c] = (int)q[4];
+    }
+    for (int k = 0; k < MAXN; k++) P.fw[k] = f[6 + 5 * MAXFLD + k];
     P.dtdel = p[NPARAM - 4];
     P.dtdam = (int)p[NPARAM - 3];
     P.dtfloor = p[NPARAM - 2];
@@ -96,7 +108,15 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
         TORCH_CHECK(P.nsv <= MAXSVL, "fex_shell: too many state variables");
     } else {
         TORCH_CHECK(P.N <= 10, "fex_shell: N out of range");
-        TORCH_CHECK(P.nsv <= MAXSV, "fex_shell: too many state variables");
+        if (P.fm) {
+            TORCH_CHECK(P.m.type == 1 && P.fk0 >= 1 && P.fk0 <= MAXSV && P.nsv <= MAXSVF && P.nfc >= 1 &&
+                        P.nfc <= MAXFLD && P.fie + 3 <= P.nsv && P.filc < P.nsv, "fex_shell: FailureMaterial settings");
+            for (int c = 0; c < P.nfc; c++)
+                TORCH_CHECK(P.fci[c] >= P.fk0 && P.fci[c] + 1 < P.nsv && P.fnp[c] >= 2,
+                            "fex_shell: FLD criterion settings");
+        } else {
+            TORCH_CHECK(P.nsv <= MAXSV, "fex_shell: too many state variables");
+        }
     }
     return P;
 }
@@ -110,12 +130,15 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          20 mdr 21 edrill 22 hgd                                 float64
 //          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
 //          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current)
+//          27 fld  FLD curves of a FailureMaterial (P.fm; layout at ShellArrays::fld), float64
+//                  (empty otherwise)
 //   p     settings vector (make_params)
 // The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) are kept in the uint8 tensor
 // mats on the device of the block and reached through the pointers P.ply and P.ccf, so the
 // kernel parameter block (ShellParams, ShellArrays and two doubles; 4 KB limit) does not grow
 // with the ply models. lay: 0 point material, 1 layered section, 2 layered section with
-// CCF3DPlaneStress plies (template argument LAY of shell_element).
+// CCF3DPlaneStress plies, 3 point material in a FailureMaterial with FLD criteria (template
+// argument LAY of shell_element).
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
     torch::Tensor mats;
@@ -134,6 +157,7 @@ struct ShellBlockBase {
             lay = 1;
             for (int j = 0; j < P.nply; j++) if (Y[j].type == 3) lay = 2;
         }
+        if (P.fm) lay = 3;
         mats = h.to(like.device());
         const uint8_t* b = mats.data_ptr<uint8_t>();
         if (P.m.type == 2) {
@@ -167,6 +191,13 @@ struct ShellBlockBase {
         }
         TORCH_CHECK(T[26].numel() == 0 || T[26].numel() == P.ne, "fex_shell: drilling stiffness tensor");
         A.kdr = T[26].numel() ? T[26].data_ptr<double>() : nullptr;
+        if (P.fm) {
+            for (int c = 0; c < P.nfc; c++)
+                TORCH_CHECK(P.foff[c] >= 0 && P.foff[c] + 2 * P.fnp[c] <= T[27].numel(), "fex_shell: FLD curves");
+            A.fld = T[27].data_ptr<double>();
+        } else {
+            A.fld = nullptr;
+        }
         TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");
     }
     // nodes: pointers to the solver node tensors of this call

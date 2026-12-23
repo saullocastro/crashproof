@@ -353,7 +353,8 @@ and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
 (elements up to the material pressure; the volume-weighted pressure summed
 at each node in a fixed order; the elements with the averaged pressure), so
 it is reproducible as well. Not covered (the block stays in torch):
-``FLDFailure`` (a shell criterion), FailureMaterials with two
+``FLDFailure`` on solids (a shell criterion; on the compiled shells it is
+covered, :doc:`explicit_materials`), FailureMaterials with two
 ``DuctileDamage`` criteria or more than six criteria, the other solid materials
 (foams, honeycomb, orthotropic, ccf3d), hyperelastic materials beyond the
 term limits above, a FailureMaterial on a hyperelastic material,

@@ -279,6 +279,20 @@ plies with ``method='search'`` and subclasses of the ply materials stay in
 torch; :func:`~crashproof.explicit.fused_shell.why_not` and the ``report``
 of ``fuse_model`` give the reason.
 
+Shells with forming-limit failure also compile: a
+:class:`~crashproof.explicit.failure.FailureMaterial` around
+:class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` with one
+to four :class:`~crashproof.explicit.failure.FLDFailure` criteria (any curve,
+``Ifail_sh`` 1, 2, 3, ``Istrain`` 0 and 1, ``P_thick_fail`` by weight or
+count, progressive removal) runs in a separate instance of the shell kernel
+with the total strain, the principal strains and the curve of each
+criterion evaluated as in torch (``verif/crash/fused/check_cases.py
+--variants``, the ``+fld`` cases: plates of QEPH and Belytschko-Tsay shells
+torn by the forming limit, equal to torch to round-off with the same
+elements deleted at the same increments). The other OpenRadioss criteria on
+shells (Johnson-Cook, tabulated, biquad, Cockcroft-Latham) stay in torch
+with the reason.
+
 
 Ply failure criteria and progressive damage
 -------------------------------------------
