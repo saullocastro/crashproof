@@ -146,7 +146,9 @@ def _signature(kw):
     env = {k: os.environ.get(k) for k in ('TORCH_CUDA_ARCH_LIST', 'CUDA_HOME')} if 'extra_cuda_cflags' in kw else {}
     return {'dir': kw['build_directory'], 'cxx': shutil.which(cxx) or cxx, 'python': sys.version,
             'torch': [torch.__version__, torch.version.cuda, os.path.dirname(torch.__file__)], 'env': env,
-            'flags': [kw['extra_cflags'], kw.get('extra_cuda_cflags'), kw.get('extra_ldflags')],
+            # copies: torch's load appends its libraries to the list of linker flags it is given
+            'flags': [None if f is None else list(f) for f in
+                      (kw['extra_cflags'], kw.get('extra_cuda_cflags'), kw.get('extra_ldflags'))],
             'units': {os.path.basename(s): _unit_hash(s) for s in kw['sources']}}
 
 

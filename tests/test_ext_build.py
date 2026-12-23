@@ -25,7 +25,9 @@ def fake(tmp_path, monkeypatch):
     shutil.copytree(eb.CSRC, src)
     made = []
 
-    def load(name, sources, build_directory, **kw):
+    def load(name, sources, build_directory, extra_ldflags=(), **kw):
+        if extra_ldflags:
+            extra_ldflags += ['-ltorch']                  # as torch's load does
         new = []
         for s in sources:
             o = os.path.join(build_directory, os.path.splitext(os.path.basename(s))[0] + '.o')
@@ -113,9 +115,7 @@ def test_build_directory_without_stamp_is_built_from_scratch(fake):
     assert fake() == 'built' and len(fake.made[-1]) == 5
 
 
-def test_variant_sources_follow_csrc(fake, monkeypatch):
-    from crashproof import fused
-    monkeypatch.setattr(fused, 'CSRC', str(fake.src))
+def test_variant_sources_follow_csrc(fake):
     assert fake('cpu_fp32') == 'built' and fake('cpu_fp32') == 'cached'
     p = fake.src / 'fex_core.h'
     p.write_text(p.read_text() + '// changed\n')
@@ -161,6 +161,13 @@ def test_build_reports_every_failure(fake, monkeypatch, capsys):
     assert 'no compiler' in capsys.readouterr().out and 'MAX_JOBS' not in os.environ
     assert json.load(open(fake.build / 'rigid_cpu' / 'stamp.json'))['sig']['units']
     assert not (fake.build / 'contact_cpu' / 'fex_lock').exists()
+
+
+def test_variant_sources_of_the_package_after_a_test():
+    r"""``fused`` keeps no copy of the source path (it may be imported first in a test with ``fake``)"""
+    from crashproof import fused
+    assert not hasattr(fused, 'CSRC') and fused.ext_build is eb
+    assert os.path.dirname(eb.CSRC) == os.path.dirname(os.path.dirname(os.path.abspath(eb.__file__)))
 
 
 def test_cores(monkeypatch):

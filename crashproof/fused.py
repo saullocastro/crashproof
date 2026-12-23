@@ -52,7 +52,7 @@ import re
 import numpy as np
 import torch
 
-from .ext_build import CSRC, load_ext
+from . import ext_build
 from .solver import Solver
 from .materials.basic import ElasticIso, J2PerfectPlastic, ElasticOrtho
 
@@ -116,7 +116,7 @@ def _variant_sources(precision, dest):
             '#define FEX_REDUCED 1\n#define FEX_NODE_T %s\n#define FEX_ACC_T %s\n' % (precision, node_t, acc_t))
     for f in ('fex_core.h', 'ccf3d.cuh', 'fex_bind_common.h', 'fex_torch.h', 'fex_cpu.cpp', 'fex_cpu_loops.h',
               'fex_cpu_loops.cpp', 'fex_cuda.cu'):
-        txt = open(os.path.join(CSRC, f)).read()
+        txt = open(os.path.join(ext_build.CSRC, f)).read()
         if f in ('fex_core.h', 'ccf3d.cuh', 'fex_bind_common.h'):
             txt = _to_float_src(txt)
         if f == 'fex_core.h':
@@ -158,7 +158,7 @@ def _ext(device, precision='fp64'):
     kind = 'cuda' if device.type == 'cuda' else 'cpu'
     if precision not in PRECISIONS:
         raise ValueError('precision must be one of %s' % (PRECISIONS,))
-    return load_ext(kind if precision == 'fp64' else kind + '_' + precision)
+    return ext_build.load_ext(kind if precision == 'fp64' else kind + '_' + precision)
 
 
 class FusedSolver(Solver):
