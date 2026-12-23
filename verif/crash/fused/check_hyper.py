@@ -81,7 +81,8 @@ HMATS = {
     'mnh': lambda: Mullins(neo_hooke(0.5, 0.02, RHO), 2., 0.05, 0.1),
     'mog': lambda: Mullins(_ogden3(), 1.5, 0.02, 0.2),
     'mab': lambda: Mullins(_ab(), 3., 0.1, 0.),
-    'myeoh': lambda: Mullins(_yeoh(), 2., 1e-3, 0.3),     # m = 0 gives NaN at F = 1 in torch (0/0)
+    'myeoh': lambda: Mullins(_yeoh(), 2., 1e-3, 0.3),
+    'mnh0': lambda: Mullins(neo_hooke(0.5, 0.02, RHO), 2., 0., 0.3),   # m = 0: y = 0/0 at U_m = 0
     # linear Prony series on ElasticSolid (a soft polymer, MPa, tonne/mm^3)
     'lv': lambda: Viscoelastic(ElasticSolid(2000., 0.4, 1.2e-9), [0.3, 0.2], [0.1, 0.], [5e-6, 2e-5]),
     'lv_lt': lambda: Viscoelastic(ElasticSolid(2000., 0.4, 1.2e-9), [0.4, 0.1, 0.1], [0.2, 0., 0.1],
@@ -129,7 +130,7 @@ def case_pblkc(kind, mat, n=(1, 1, 1), vel=(100., 50., 300.), T=1.5e-3, v0=20., 
 
 HYP = ('poly2', 'yeoh', 'rpoly6', 'polyinc', 'ogden3', 'oglog', 'ogd2', 'ab', 'abinc')
 VIS = ('vnh', 'vog_lt_rate', 'vpoly2_lt', 'vab_rate', 'vmr10')
-MUL = ('mnh', 'mog', 'mab', 'myeoh')
+MUL = ('mnh', 'mog', 'mab', 'myeoh', 'mnh0')
 CASES = {}
 for m in HYP + VIS + MUL:
     CASES['h1_%s' % m] = case_h1(m, v0=20., **RUB)

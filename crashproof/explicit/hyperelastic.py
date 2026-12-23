@@ -850,7 +850,8 @@ class Mullins(object):
         \eta = 1 - \frac1r\operatorname{erf}\left(\frac{U_m - \tilde U}{m + \beta U_m}\right),
 
     so `\boldsymbol\tau = \eta\boldsymbol\tau^{iso} + \boldsymbol\tau^{vol}`: `\eta = 1` on the
-    primary loading path, softer unloading and reloading below `U_m`. The damage function
+    primary loading path, softer unloading and reloading below `U_m`. With `m = 0`, `y` is
+    `0/0` while `U_m = 0` (undeformed); it is taken as `y = 0` (`\eta = 1`, no damage). The damage function
     with `\phi'(\eta) = -\tilde U`, `\phi(1) = 0` is, with `y = (U_m - \tilde U)/(m + \beta U_m)`,
 
     .. math::
@@ -902,7 +903,8 @@ class Mullins(object):
 
     def eta(self, Ut, Um):
         r"""Damage variable `\eta` of the deviatoric energy ``Ut`` and its maximum ``Um``"""
-        return 1. - torch.erf((Um - Ut) / (self.m + self.beta * Um)) / self.r
+        den = self.m + self.beta * Um
+        return 1. - torch.erf(torch.where(den == 0., torch.zeros_like(den), (Um - Ut) / den)) / self.r
 
     def update(self, deps, sig_old, sv, dt, F=None):
         r"""Stress update from ``F``, see the material interface
@@ -925,7 +927,8 @@ class Mullins(object):
         Ut = bm._w_iso(b, J)
         Um = torch.maximum(sv[:, 2], Ut)
         den = self.m + self.beta * Um
-        y = (Um - Ut) / den
+        # m = 0 and U_m = 0 (undeformed): y = 0/0, taken as 0 (no damage before any loading)
+        y = torch.where(den == 0., torch.zeros_like(den), (Um - Ut) / den)
         eta = 1. - torch.erf(y) / self.r
         tau = eta[:, None, None] * bm._tau_iso(b, J) + bm._vol(J)[:, None, None] * _eye(F)
         sig = _stress_voigt(tau / J[:, None, None])

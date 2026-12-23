@@ -451,6 +451,22 @@ def test_radioss_cards():
         _hyper_material('LAW69', 3, ['x', f20('1e-9')], Issues())
 
 
+def test_mullins_m0_undeformed():
+    # m = 0: y = (U_m - U)/(m + beta U_m) is 0/0 while U_m = 0; taken as 0 (was NaN)
+    m = Mullins(neo_hooke(0.5, 0.02, RHO), 2., 0., 0.3)
+    z, eye = torch.zeros(1, 6, dtype=DT), torch.eye(3, dtype=DT)[None]
+    sig, sv, de = m.update(z, z, m.sv0(1), 1e-6, F=eye)
+    assert torch.isfinite(sig).all() and torch.isfinite(sv).all() and torch.isfinite(de).all()
+    assert float(sig.abs().max()) < 1e-15 and float(sv[0, 2]) == 0. and float(de[0]) == 0.
+    assert float(m.eta(torch.zeros(1, dtype=DT), torch.zeros(1, dtype=DT))[0]) == 1.
+    # loaded and partly unloaded: the guard does not act (U_m > 0)
+    F1 = torch.tensor([[1.2, 0.1, 0.], [0., 0.95, 0.], [0., 0., 0.9]], dtype=DT)[None]
+    _, sv1, _ = m.update(z, z, m.sv0(1), 1e-6, F=F1)
+    Fh = 0.5 * (F1 + eye)
+    sig2, sv2, _ = m.update(z, z, sv1, 1e-6, F=Fh)
+    assert float(sv1[0, 2]) > 0. and torch.isfinite(sig2).all() and float(sv2[0, 3]) > 0.
+
+
 def test_mullins():
     base = mooney_rivlin(0.4, 0.1, 0.04, RHO)
     m = Mullins(base, 2., 0.1, 0.1)

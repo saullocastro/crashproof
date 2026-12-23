@@ -1233,7 +1233,7 @@ FEX_HD inline void mullins_update(const SolidMat& M, const double* d, const doub
     double Um = sv[2] > Ut ? sv[2] : Ut;
     if (Ut != Ut) Um = Ut;                              // torch.maximum propagates NaN
     double den = X.mm + X.mbeta * Um;
-    double y = (Um - Ut) / den;
+    double y = den == 0. ? 0. : (Um - Ut) / den;          // m = 0, U_m = 0: 0/0 taken as 0
     double eta = 1. - erf(y) / X.mr;
     hyper_iso(X, b, J, ti, nullptr);
     double vol = hyper_vol(X, J), tau[9];
