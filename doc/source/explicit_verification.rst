@@ -214,6 +214,46 @@ Shell elements
         torch against torch with a 1e-15 perturbation. Not caused by the
         damage: a material without damage does the same; tabulated hardening
         stays at 6e-16
+    * - compiled ``Shell3`` with every compiled material, and compiled
+        anisotropic sheet plasticity on ``ShellQEPH``, ``Shell4`` and ``Shell3``
+        (:mod:`~crashproof.explicit.fused_shell`)
+      - the pulled plate of ``check_shell_fail.py``, 116 cases, up to 300
+        increments (``verif/crash/fused/check_shell3_aniso.py``): triangles
+        with elastic, Johnson-Cook, tabulated and heated J2, all failure
+        criteria, ductile damage and layered sections (orthotropic,
+        Tsai-Wu, PlyDamage, ccf3d), ``ish3n``, ``lumping``, one point, Simpson's
+        rule and time-step deletion; Hill, Barlat 1989 and Yld2000-2d with
+        every hardening, strain-rate definition and return, softening,
+        a variable modulus, alone and with four FailureMaterials; meshes of
+        ShellQEPH and Shell3
+      - CPU against torch (``fused/shell3_aniso_cpu_run_1075643.txt``): same
+        deleted elements, 3.1e-13 in the worst case; one increment from the
+        same state 7.3e-15 (torch against torch with a 1e-15 perturbation up
+        to 1e-14).
+        CUDA (A100 slice), every second case, 150 increments, against torch
+        on the GPU (``fused/shell3_aniso_cuda_2219370.txt``): same deleted
+        elements, 1.9e-13 or less
+    * -
+      - strip with a hole, ShellQEPH, Yld2000-2d (``time_shell_fail.py``), 80
+        increments in lockstep
+      - one increment from the same state 1e-15 (stresses and hourglass
+        stresses); over the run the displacements separate from torch by 4e-9
+        (1,400 shells) and 6e-6 (3,920), torch against torch with a 1e-15
+        perturbation 3e-10 (1,400): round-off that reaches the hourglass
+        control of ShellQEPH, whose reduction in the plastic range switches
+        on and off; with Barlat 1989 the strip stays at 5e-16
+    * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
+        (:mod:`~crashproof.explicit.fused_solid`)
+      - 38 cases (``verif/crash/fused/check_foam.py``): a distorted element and
+        blocks of 36 bricks or 216 tetrahedra pressed, sheared and released;
+        TabulatedFoam with ``iflag`` 0 to 4, unloading and rate curves, rate
+        filter, both strain measures, the stiffening branch; Honeycomb with
+        each abscissa of the curves, curves on two directions only, failure
+        strains, small strain and the axes of every kind
+      - CPU against torch (``fused/foam_cpu_run.txt``): same deleted elements,
+        1.3e-12 or less over the run; one increment 1.4e-14 or less.
+        CUDA (A100 slice, ``fused/foam_cuda_2219370.txt``) 7.1e-14 or less
+        in 150 increments
     * - time-step deletion of the four-node shells
         (:func:`~crashproof.explicit.shell4.set_dt_delete`), torch and
         compiled

@@ -362,16 +362,20 @@ series on :class:`~crashproof.explicit.hex8r.ElasticSolid` (Radioss
 ``/MAT/LAW34``) on all the solid blocks, its stress tensors rotated with
 the Jaumann update as in torch; the bilinear
 traction-separation law with BK or power-law mixed mode, damage, deletion
-and ``ALLDMD``. The average nodal pressure of ``Tet4`` runs in three passes
+and ``ALLDMD``. On ``Hex8R``, ``Hex8RAxes`` and ``Tet4`` (``pressure='element'``) also
+:class:`~crashproof.explicit.foam.TabulatedFoam` and
+:class:`~crashproof.explicit.foam.Honeycomb` with all their options and the material axes that
+``Hex8RAxes`` binds, in instances of their own (``csrc/fex_solid_foam.h``;
+``verif/crash/fused/check_foam.py``). The average nodal pressure of ``Tet4`` runs in three passes
 (elements up to the material pressure; the volume-weighted pressure summed
 at each node in a fixed order; the elements with the averaged pressure), so
 it is reproducible as well. Not covered (the block stays in torch):
 ``FLDFailure`` on solids (a shell criterion; on the compiled shells it is
 covered, :doc:`explicit_materials`), FailureMaterials with two
-``DuctileDamage`` criteria or more than six criteria, the other solid materials
-(foams, honeycomb, orthotropic, ccf3d), hyperelastic materials beyond the
-term limits above, a FailureMaterial on a hyperelastic material,
-``Hex8RAxes``, and materials or hardening laws with attributes the compiled
+``DuctileDamage`` criteria or more than six criteria, foams and honeycombs on
+``TShell8``, ``Tet10M``, ``Penta6`` and ``Tet4`` with the nodal pressure, hyperelastic materials
+beyond the term limits above, a FailureMaterial on a hyperelastic material or a foam,
+and materials or hardening laws with attributes the compiled
 path does not know (options added after it).
 
 The kernels are line-by-line ports of the torch blocks. Single elements

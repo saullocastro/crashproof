@@ -197,6 +197,34 @@ version before took (rows in the order of the table) 1.68, 5.83 and 5.58 ms
 on the slice and 1.29, 1.87 and 1.83 ms on the full GPU: a gain of at most
 0.03 ms on the slice and none that can be measured on the full GPU.
 
+The open-hole coupon of the previous section with the fused solver
+(:class:`~crashproof.fused.FusedSolver`, ``verif/bench_fused.py``, 2000
+increments before damage). Its increment is one compiled call, so there are no
+CUDA graphs to switch on:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Model
+      - Precision
+      - A100, MIG 1g.10gb
+      - A100 80GB, full
+    * - coupon, 45,780 elements
+      - fp64
+      - 4.60 ms
+      - 0.76 ms
+    * - coupon, 45,780 elements
+      - fp32
+      - 3.23 ms
+      - 0.61 ms
+    * - coupon, 45,780 elements
+      - mixed
+      - 3.62 ms
+      - 0.64 ms
+
+These are the current code; the 0.96 ms (full) and 5.3 ms (slice) quoted
+elsewhere are from an earlier version.
+
 Shells with failure
 ~~~~~~~~~~~~~~~~~~~
 
@@ -262,30 +290,256 @@ increment of the whole solver, fp64; before, these materials ran in torch only:
 
 CPU: Xeon Gold 5218 (a node shared with other jobs), increments 60 to 100. GPU:
 increments 60 to 120, reproducible sums off, without CUDA graphs. One run each.
-The open-hole coupon of the previous section with the fused solver
-(:class:`~crashproof.fused.FusedSolver`, ``verif/bench_fused.py``, 2000
-increments before damage). Its increment is one compiled call, so there are no
-CUDA graphs to switch on:
+
+Triangles, anisotropic sheets, foams and honeycombs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The same script for the paths compiled next: the strip in ``ShellQEPH`` with anisotropic yield
+(:class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`) and in
+``Shell3`` (``--tri``, two per quadrilateral), and a block pressed at one end
+with :class:`~crashproof.explicit.foam.TabulatedFoam` and
+:class:`~crashproof.explicit.foam.Honeycomb` (``--foam``). Milliseconds per increment of the
+whole solver, fp64 (``verif/crash/fused/time_fused_more3.txt``):
 
 .. list-table::
     :header-rows: 1
 
-    * - Model
-      - Precision
+    * - Block, material
+      - Elements
+      - Device
+      - torch
+      - Compiled
+      - Ratio
+    * - ShellQEPH, Hill, Swift hardening
+      - 3,920
+      - CPU, 1 thread
+      - 58.5
+      - 18.4
+      - 3.2
+    * - ShellQEPH, Hill, Swift hardening
+      - 3,920
+      - CPU, 4 threads
+      - 52
+      - 7.82
+      - 6.6
+    * - ShellQEPH, Hill, Swift hardening
+      - 8,828
       - A100, MIG 1g.10gb
-      - A100 80GB, full
-    * - coupon, 45,780 elements
-      - fp64
-      - 4.60 ms
-      - 0.76 ms
-    * - coupon, 45,780 elements
-      - fp32
-      - 3.23 ms
-      - 0.61 ms
-    * - coupon, 45,780 elements
-      - mixed
-      - 3.62 ms
-      - 0.64 ms
+      - 13.3
+      - 1.75
+      - 7.6
+    * - ShellQEPH, Hill, Swift hardening
+      - 35,284
+      - A100, MIG 1g.10gb
+      - 26.9
+      - 3.08
+      - 8.7
+    * - ShellQEPH, Yld2000-2d, Swift-Voce hardening
+      - 3,920
+      - CPU, 1 thread
+      - 259
+      - 59.8
+      - 4.3
+    * - ShellQEPH, Yld2000-2d, Swift-Voce hardening
+      - 3,920
+      - CPU, 4 threads
+      - 248
+      - 20.7
+      - 12
+    * - ShellQEPH, Yld2000-2d, Swift-Voce hardening
+      - 8,828
+      - A100, MIG 1g.10gb
+      - 80.1
+      - 2.41
+      - 33.3
+    * - ShellQEPH, Yld2000-2d, Swift-Voce hardening
+      - 35,284
+      - A100, MIG 1g.10gb
+      - 156
+      - 5.58
+      - 27.9
+    * - Shell3, Johnson-Cook
+      - 7,840
+      - CPU, 1 thread
+      - 53.6
+      - 31.5
+      - 1.7
+    * - Shell3, Johnson-Cook
+      - 7,840
+      - CPU, 4 threads
+      - 37.2
+      - 9.57
+      - 3.9
+    * - Shell3, Johnson-Cook
+      - 17,656
+      - A100, MIG 1g.10gb
+      - 12.9
+      - 1.6
+      - 8
+    * - Shell3, Johnson-Cook
+      - 70,568
+      - A100, MIG 1g.10gb
+      - 47.4
+      - 2.78
+      - 17.1
+    * - Shell3, TAB1 (tabulated hardening and failure)
+      - 7,840
+      - CPU, 1 thread
+      - 146
+      - 17
+      - 8.6
+    * - Shell3, TAB1 (tabulated hardening and failure)
+      - 7,840
+      - CPU, 4 threads
+      - 78.1
+      - 5.84
+      - 13.4
+    * - Shell3, TAB1 (tabulated hardening and failure)
+      - 17,656
+      - A100, MIG 1g.10gb
+      - 20
+      - 1.88
+      - 10.6
+    * - Shell3, TAB1 (tabulated hardening and failure)
+      - 70,568
+      - A100, MIG 1g.10gb
+      - 69.6
+      - 3.87
+      - 18
+    * - Hex8RAxes, foam, three rate curves
+      - 2,000
+      - CPU, 1 thread
+      - 47.3
+      - 19.4
+      - 2.4
+    * - Hex8RAxes, foam, three rate curves
+      - 2,000
+      - CPU, 4 threads
+      - 34.6
+      - 7.37
+      - 4.7
+    * - Hex8RAxes, foam, three rate curves
+      - 6,750
+      - A100, MIG 1g.10gb
+      - 14.1
+      - 1.36
+      - 10.4
+    * - Hex8RAxes, foam, three rate curves
+      - 54,000
+      - A100, MIG 1g.10gb
+      - 88.1
+      - 3.76
+      - 23.4
+    * - Hex8RAxes, honeycomb, six curves
+      - 2,000
+      - CPU, 1 thread
+      - 41.1
+      - 14.5
+      - 2.8
+    * - Hex8RAxes, honeycomb, six curves
+      - 2,000
+      - CPU, 4 threads
+      - 36.4
+      - 5
+      - 7.3
+    * - Hex8RAxes, honeycomb, six curves
+      - 6,750
+      - A100, MIG 1g.10gb
+      - 14.4
+      - 1.36
+      - 10.6
+    * - Hex8RAxes, honeycomb, six curves
+      - 54,000
+      - A100, MIG 1g.10gb
+      - 87.3
+      - 3.7
+      - 23.6
+    * - Tet4, foam, three rate curves
+      - 12,000
+      - CPU, 1 thread
+      - 65.4
+      - 7.48
+      - 8.7
+    * - Tet4, foam, three rate curves
+      - 12,000
+      - CPU, 4 threads
+      - 32.6
+      - 3.36
+      - 9.7
 
-These are the current code; the 0.96 ms (full) and 5.3 ms (slice) quoted
-elsewhere are from an earlier version.
+CPU: Xeon Gold 5218 (a node shared with other jobs), 20 increments (shells) or 40 (solids) after 60.
+GPU: 40 (anisotropic) or 60 increments after 60, reproducible sums off, without CUDA graphs. One run each.
+Yield functions with an iterative return gain most: torch iterates on batches of
+unconverged points.
+
+.. _performance-compiled-inventory:
+
+What is compiled
+----------------
+
+The compiled versions (C++ on the CPU, CUDA on the GPU: one source, the same
+coverage) of the blocks of the crash solver. A block is switched as a whole by
+:func:`~crashproof.explicit.fused_shell.fuse_model`; what it cannot take
+stays in torch, with the reason in the report of ``fuse_model`` and from
+``why_not`` of :mod:`~crashproof.explicit.fused_shell` and
+:mod:`~crashproof.explicit.fused_solid`.
+
+.. list-table:: Element blocks
+    :header-rows: 1
+    :widths: 34 66
+
+    * - Compiled
+      - Torch only
+    * - ``Shell4``, ``ShellQEPH``, ``Shell3``
+      - ``Shell4FI``; ``Shell3`` with the time step on the damaged moduli
+    * - ``Hex8R``, ``Hex8RAxes``, ``TShell8``, ``Tet4``, ``Tet10M``, ``Penta6``
+      - subclasses of them
+    * - ``Cohesive8``
+      - traction-separation laws other than ``BilinearTractionSeparation``
+
+.. list-table:: Materials and failure
+    :header-rows: 1
+    :widths: 40 30 30
+
+    * - Material or failure model
+      - Solid blocks
+      - Shell blocks
+    * - Elastic
+      - compiled
+      - compiled
+    * - J2 Johnson-Cook, with or without adiabatic heating
+      - compiled
+      - compiled
+    * - J2 with tabulated hardening (up to 16 rate curves)
+      - compiled
+      - compiled, with tension failure
+    * - Anisotropic: Hill, Barlat 1989, Yld2000-2d
+      - no such solid material
+      - compiled, alone or in a FailureMaterial
+    * - FailureMaterial with Johnson-Cook, ``TAB1``, Biquad, Cockcroft-Latham
+        criteria
+      - compiled on J2, one to six criteria
+      - compiled on J2 and anisotropic, one to six criteria
+    * - Forming limit (``FLDFailure``)
+      - a shell criterion
+      - compiled, alone or with others
+    * - ``DuctileDamage``
+      - compiled, one per material
+      - compiled, one per material
+    * - Two or more ``DuctileDamage``, more than six criteria
+      - torch
+      - torch
+    * - FailureMaterial on hyperelastic, viscoelastic, foam or layered materials
+      - torch
+      - torch
+    * - Hyperelastic (polynomial, Ogden, Arruda-Boyce), Prony series, Mullins
+      - compiled, not on ``TShell8``; up to 10 terms (6 `D_i`)
+      - no plane-stress version
+    * - Tabulated foam, honeycomb (with material axes on ``Hex8RAxes``)
+      - compiled on ``Hex8R``, ``Hex8RAxes`` and ``Tet4`` with
+        ``pressure='element'``
+      - no such shell material
+    * - Layered sections: orthotropic, Tsai-Wu, PlyDamage, ccf3d plies
+      - no such solid material
+      - compiled, up to 32 points and four ply materials; Puck with
+        ``method='search'`` in torch

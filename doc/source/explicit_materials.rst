@@ -316,9 +316,23 @@ criterion (largest in-plane principal stress) and the elastic energy have
 their plane-stress form. The settings are in the device buffer of the block,
 so the kernel arguments do not grow. Checked against torch by
 ``verif/crash/fused/check_shell_fail.py`` and ``tests/test_fused_shell_fail.py``.
-A FailureMaterial on other shell materials (Hill, Barlat, layered sections),
-two DuctileDamage criteria and more than six criteria stay in torch with the reason, and so do
-the blocks ``Shell3`` and ``Shell4FI`` with any material.
+A FailureMaterial on layered sections, two DuctileDamage criteria and more than six criteria
+stay in torch with the reason, and so does the block ``Shell4FI`` with any material.
+
+Anisotropic sheet plasticity
+(:class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`, see `Anisotropic sheet plasticity`_: Hill,
+Barlat 1989 and Yld2000-2d, every hardening, strain-rate definition, return map
+and the plastic-strain dependent modulus), alone or in a FailureMaterial, runs in an instance of
+its own (``csrc/fex_shell_an.h``). The return equations are those of the torch class; the
+derivatives of the yield functions are in closed form and the iterations end at the same relative
+tolerance (`10^{-12}`).
+
+The three-node block :class:`~crashproof.explicit.shell3.Shell3` compiles with all the materials
+above (``csrc/fex_shell_tri.h``: its own kinematics, the same integration through the thickness),
+so a mesh of quadrilaterals and triangles is compiled as a whole. Only its time step on the
+damaged moduli (``set_dt_delete(damaged=True)``) stays in torch. Both are checked against torch by
+``verif/crash/fused/check_shell3_aniso.py`` and ``tests/test_fused_shell3.py``.
+:ref:`performance-compiled-inventory` lists what is compiled.
 
 
 Ply failure criteria and progressive damage
