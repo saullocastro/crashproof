@@ -221,7 +221,18 @@ class KJoint2:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Frames, stiffnesses; rotational dofs at the joint nodes"""
+        r"""Frames, stiffnesses; rotational dofs at the joint nodes
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Raises
+        ------
+        NotImplementedError
+            The model uses selective mass scaling.
+        """
         if solver.model.ams is not None:
             raise NotImplementedError('%s: not combined with selective mass scaling' % self.name)
         dev, dt_ = solver.dev, solver.dtype
@@ -257,7 +268,20 @@ class KJoint2:
         self._mi = None
 
     def masses(self, scale):
-        r"""No mass: zeros"""
+        r"""No mass: zeros
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m : (nn,) tensor
+            Nodal masses, in the mass unit of the model.
+        Ir : (nn,) tensor
+            Nodal rotary inertias, mass times length^2.
+        """
         z = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         return z, z.clone()
 
@@ -321,6 +345,18 @@ class KJoint2:
     def stable_dt_current(self, solver):
         r"""Stable increment of the two-mass oscillators of the blocked and free springs (ne,)
 
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+
+        Notes
+        -----
         `(2/\omega)(\sqrt{1 + \xi^2} - \xi)` (the stability limit of central differences with
         viscous damping) with the bound `\omega^2 \le \sum_k K_k (1/m_{1k} + 1/m_{2k})` (the
         trace of the stiffness times the inverse mass, over the six dofs; rotations with the

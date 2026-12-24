@@ -28,6 +28,7 @@ crashproof/explicit/handover.py
 crashproof/explicit/hex8r.py
 crashproof/explicit/imperfection.py
 crashproof/explicit/initial_state.py
+crashproof/explicit/joints.py
 crashproof/explicit/model.py
 crashproof/explicit/plane_stress.py
 crashproof/explicit/pretension.py
