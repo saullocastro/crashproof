@@ -268,6 +268,11 @@ def test_damped_momentum_under_load(kind, fused, damper):
 
 @pytest.mark.parametrize('kind, fused', KINDS[:4] + KINDS[4:5])
 def test_damping_of_dependent_nodes_only_has_no_effect(kind, fused):
+    r"""Damping given only to nodes without an equation of motion of their own changes nothing.
+
+    The nodes are the dependent node of an RBE2, or the secondary or reference nodes of the other
+    elements. The velocities after 10 increments are bitwise those of the undamped model, and the work
+    stays below 1e-14 (the initial kinetic energy is of order 1 or more)."""
     dep = [5] if kind == 'rbe2' else [4, 5]
     v0 = np.tile([3., 0., 0.], (6, 1))
     s, f = _constrained(kind, 'mass', dep, fused, v0=v0), _constrained(kind, None, None, fused, v0=v0)
@@ -292,6 +297,10 @@ def test_damping_energy_balance_at_constrained_nodes(kind):
 
 @pytest.mark.parametrize('kind', ['tie', 'rbe2'])
 def test_damped_constrained_nodes_restart(kind, tmp_path):
+    r"""A damped model with ties, RBE2 or RBE3 continues bitwise from a restart file.
+
+    Property: 5 increments, a restart and 10 more give the velocities, angular velocities and energies
+    of the uninterrupted run. The bodies translate and rotate, so both parts of the damping act."""
     from crashproof.explicit.restart import load_restart, save_restart
     new = lambda: _constrained(kind, 'both', w0=np.tile([1., 0., 2.], (6, 1)), v0=np.tile([3., -2., 1.], (6, 1)))
     s, q = new(), new()
@@ -307,6 +316,9 @@ def test_damped_constrained_nodes_restart(kind, tmp_path):
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='CUDA')
 @pytest.mark.parametrize('kind, fused', KINDS)
 def test_damped_constrained_nodes_cuda(kind, fused):
+    r"""Damped models with ties, RBE2 or RBE3 give the same velocities on the CPU and on CUDA.
+
+    The relative tolerance of 1e-10 after 40 increments allows for sums in a different order."""
     s, c = [_constrained(kind, 'both', fused=fused, device=d, w0=np.tile([1., 0., 2.], (6, 1)),
                          v0=np.tile([3., -2., 1.], (6, 1))) for d in ('cpu', 'cuda')]
     for _ in range(40):

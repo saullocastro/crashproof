@@ -223,13 +223,22 @@ class RayleighDamping(_NodalControl):
     term is `-\beta K v / m`), `a^n` the undamped acceleration of the previous increment and
     the mass term implicit in the full-step velocity `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\,
     \tilde a^{n+1}`. This is the discretisation of OpenRadioss (its damping routine, read to
-    confirm the conventions; the limit `\beta^* \le \Delta t` is stated in the Reference Guide);
+    confirm the conventions; the limit `\beta^* \le \Delta t` is stated in the Reference Guide).
     The start accelerations `a^0` are damped in the same way, with a zero previous acceleration
     (as the cycle 0 of OpenRadioss), by correcting the first half-step velocity; the undamped
-    `a^0` is the previous acceleration of the first increment. For a single dof with stiffness `k` and mass `m` the damping ratio is
-    `\zeta = \alpha / (2\omega) + \beta\omega / 2`, `\omega = \sqrt{k/m}`. The work of the damping forces `f_d = m (\tilde a - a)` is added to :attr:`work` with the
-    rule of the external work of the solver, `\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta
+    `a^0` is the previous acceleration of the first increment. For a single dof with stiffness
+    `k` and mass `m` the damping ratio is `\zeta = \alpha / (2\omega) + \beta\omega / 2`,
+    `\omega = \sqrt{k/m}`. The work of the damping forces `f_d = m (\tilde a - a)` is added to
+    :attr:`work` with the rule of the external work of the solver, `\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta
     t\, v^{n+1/2}`.
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/DAMP``.
+
+    Altair Engineering, Radioss Theory Manual, "Explicit Scheme Stability" (Rayleigh damping and the
+    critical time step).
+    https://help.altair.com/hwsolvers/rad/topics/solvers/rad/theory_dynamic_analysis_explicit_scheme_stability_r.htm
     """
 
     def __init__(self, nodes=None, alpha=0., beta=0., tstart=0., tstop=INF):
@@ -238,6 +247,13 @@ class RayleighDamping(_NodalControl):
         self.beta = np.broadcast_to(np.asarray(beta, float), (6,)).copy()
 
     def setup(self, s):
+        r"""Masses and flags of the damped nodes, coefficients on the device of the solver
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
         super().setup(s)
         tt = lambda x: torch.as_tensor(x, dtype=s.dtype, device=s.dev)
         self.al, self.be = tt(self.alpha), tt(self.beta)
@@ -254,25 +270,27 @@ class RayleighDamping(_NodalControl):
         Parameters
         ----------
         s : CrashSolver
+            The solver.
         dt : float
-            Increment of the solver (safety factor applied).
+            Increment of the solver (safety factor applied), in the time unit of the model.
 
         Returns
         -------
         float
-            `\Delta t (\sqrt{1 + \xi^2} - \xi)`, `\xi = \tfrac12 \alpha_{max} \Delta t +
-            \beta^*_{max} / \Delta t` (`\beta^* = \min(\beta, \Delta t)`; the stiffness term from
-            the second increment on) while the damping is active, else ``dt``.
+            The reduced increment (see Notes) while the damping is active, else ``dt``.
 
         Notes
         -----
-        The critical increment of central differences for a mode `\omega` with damping ratio
-        `\zeta` is `\Delta t_{cr} = (2/\omega)(\sqrt{1+\zeta^2} - \zeta)` (stability of the
-        damped single-dof recurrence). OpenRadioss shortens its increment under ``/DAMP`` by
-        this factor with the `\xi` above, found on the runs of ``verif/crash/output/damp_or.py``
-        (increments to 7 digits: 0.99393 for `\alpha = 14`/ms, 0.79620 for `\beta = 2\cdot
-        10^{-4}` ms, 0.79149 for both, at `\Delta t = 8.70\cdot 10^{-4}` ms; its first
-        increment is reduced by the mass term only).
+        The increment is `\Delta t (\sqrt{1 + \xi^2} - \xi)` with `\xi = \tfrac12 \alpha_{max}
+        \Delta t + \beta^*_{max} / \Delta t`, `\beta^* = \min(\beta, \Delta t)`; the stiffness
+        term acts from the second increment on. The critical increment of central differences for
+        a mode `\omega` with damping ratio `\zeta` is `\Delta t_{cr} = (2/\omega)(\sqrt{1+\zeta^2}
+        - \zeta)` (stability of the damped single-dof recurrence; Radioss Theory Manual, "Explicit
+        Scheme Stability", with `c/m = 2\zeta\omega`). OpenRadioss shortens its increment under
+        ``/DAMP`` by this factor with the `\xi` above, found on the runs of
+        ``verif/crash/output/damp_or.py`` (increments to 7 digits: 0.99393 for `\alpha = 14`/ms,
+        0.79620 for `\beta = 2\cdot 10^{-4}` ms, 0.79149 for both, at `\Delta t = 8.70\cdot
+        10^{-4}` ms; its first increment is reduced by the mass term only).
         """
         t = s.t + dt
         if not (self.tstart <= t <= self.tstop):
@@ -283,6 +301,19 @@ class RayleighDamping(_NodalControl):
         return dt * (math.sqrt(1. + xi * xi) - xi)
 
     def update_velocity(self, s, dtavg, dt):
+        r"""Store the increment; in the first one, damp the start accelerations
+
+        The half-step velocities of the first increment are corrected in place.
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dtavg : float
+            Increment that multiplied the start accelerations, in the time unit of the model.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         self.dt = dt
         if s.inc == 0 and self.a_prev is None:
             # damping of the start accelerations (the cycle 0 of OpenRadioss): correct the first
@@ -324,14 +355,35 @@ class RayleighDamping(_NodalControl):
             prev.copy_(torch.where(self.late if late else ~self.late, a0, prev))
 
     def update_acceleration(self, s, a, wd):
+        r"""Add the damping to the accelerations of the nodes outside ties and RBE2/RBE3
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         if self.a_prev is None:
             self._init_prev(s)
         # no increment yet (an acceleration evaluation outside a step, e.g. of an initial state)
         self._damp(s, a, wd, self._on(s) and self.dt > 0)
 
     def after_kinematics(self, s, a, wd):
-        r"""Damping of the nodes of ties and RBE2/RBE3, whose accelerations are now those of the
-        constrained model (hook of the solver after ``model.rigid``)"""
+        r"""Damping of the nodes of ties and RBE2/RBE3
+
+        Hook of the solver after ``model.rigid``: the accelerations are now those of the constrained
+        model.
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         if self.late is not None:
             self._damp(s, a, wd, self._on(s) and self.dt > 0, late=True)
 
@@ -362,6 +414,10 @@ class DynamicRelaxation(_NodalControl):
     \omega)\, a\, \Delta t` (OpenRadioss Reference Guide, ``/DYREL``; `\omega = \beta\Delta t/T`
     as in its source); the same for the angular velocities. The work of the forces `m (\tilde a
     - a)` goes to :attr:`work` as in :class:`RayleighDamping`.
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/DYREL``.
     """
 
     def __init__(self, T, beta=1., nodes=None, tstart=0., tstop=INF):
@@ -373,13 +429,32 @@ class DynamicRelaxation(_NodalControl):
         return (1. - om) * a0 - 2. * om / self.dt * v
 
     def update_acceleration(self, s, a, wd):
+        r"""Relax the accelerations of the nodes outside ties and RBE2/RBE3
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         if not (self._on(s) and self.dt > 0):
             self._fd = [None, None]
             return
         self._damp(s, a, wd, True)
 
     def after_kinematics(self, s, a, wd):
-        r"""Relaxation of the nodes of ties and RBE2/RBE3, as :meth:`RayleighDamping.after_kinematics`"""
+        r"""Relaxation of the nodes of ties and RBE2/RBE3, as :meth:`RayleighDamping.after_kinematics`
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         if self.late is not None and self._on(s) and self.dt > 0:
             self._damp(s, a, wd, True, late=True)
 
@@ -407,6 +482,10 @@ class KineticRelaxation(_NodalControl):
     are set to zero (OpenRadioss Reference Guide, ``/KEREL``: "set all velocities to 0 each time
     the kinetic energy reaches a maximum"). The kinetic energy removed goes to :attr:`work`.
     Rigid-body velocities are not reset (the bodies keep their own state).
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/KEREL``.
     """
 
     def __init__(self, nodes=None, tstart=0., tstop=INF):
@@ -415,6 +494,15 @@ class KineticRelaxation(_NodalControl):
         self.resets = []
 
     def update_acceleration(self, s, a, wd):
+        r"""Set the velocities of the nodes to zero when their kinetic energy has decreased
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver; its velocities ``v``, ``w`` are changed in place.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations. Not used.
+        """
         if not (self._on(s) and self.dt > 0):
             return
         i = self.idx
