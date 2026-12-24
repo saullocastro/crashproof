@@ -19,9 +19,11 @@
 
 namespace fexr {
 
+// Data pointer of a tensor, null when it is empty.
 template <typename T>
 inline T* pn(torch::Tensor& t) { return t.numel() ? t.data_ptr<T>() : nullptr; }
 
+// RigidArrays of the list of 19 body tensors (order above); checks the count and contiguity.
 inline RigidArrays make_body(std::vector<torch::Tensor>& T) {
     TORCH_CHECK(T.size() == 19, "fex_rigid: expected 19 body tensors");
     for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_rigid: body tensors must be contiguous");
@@ -37,6 +39,7 @@ inline RigidArrays make_body(std::vector<torch::Tensor>& T) {
     return B;
 }
 
+// NodeArrays of the list of 17 solver tensors (order above); checks the count and contiguity.
 inline NodeArrays make_nodes(std::vector<torch::Tensor>& T) {
     TORCH_CHECK(T.size() == 17, "fex_rigid: expected 17 node tensors");
     for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_rigid: node tensors must be contiguous");

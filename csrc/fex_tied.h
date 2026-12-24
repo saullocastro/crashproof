@@ -86,13 +86,24 @@ struct TieNodes {
     double* rms;
 };
 
+// tcross: vector product c = a x b.
+// Notes: c must not alias a or b.
+// References: none (elementary algebra).
 FEX_HD inline void tcross(const double* a, const double* b, double* c) {
     c[0] = a[1] * b[2] - a[2] * b[1];
     c[1] = a[2] * b[0] - a[0] * b[2];
     c[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-// sum_j H_j f_j over the segment of secondary node i (f: (nn, 3))
+// tie_interp: nodal field interpolated at the projection of secondary node i.
+// Parameters:
+//   T    interface arrays
+//   i    secondary node (row of sec)
+//   f    (nn, 3) nodal field
+//   out  out, (3,) value
+// Notes: sum_j H_j f_j over the four nodes of the segment.
+// References:
+//   tied.py, TiedType2 (torch reference).
 FEX_HD inline void tie_interp(const TieArrays& T, int i, const double* f, double* out) {
     for (int c = 0; c < 3; c++) {
         double x = 0.;
@@ -101,7 +112,14 @@ FEX_HD inline void tie_interp(const TieArrays& T, int i, const double* f, double
     }
 }
 
-// offset d = x_s - sum_j H_j x_j, current geometry
+// tie_offset: offset of secondary node i from its projection.
+// Parameters:
+//   T, N  interface and solver arrays
+//   i     secondary node (row of sec)
+//   d     out, (3,) offset [length]
+// Notes: d = x_s - sum_j H_j x_j in the current geometry.
+// References:
+//   tied.py, TiedType2 (torch reference).
 FEX_HD inline void tie_offset(const TieArrays& T, const TieNodes& N, int i, double* d) {
     int s = T.sec[i];
     for (int c = 0; c < 3; c++) {
@@ -115,6 +133,14 @@ FEX_HD inline void tie_offset(const TieArrays& T, const TieNodes& N, int i, doub
 }
 
 // TiedType2.update_velocity for secondary node i
+// Notes:
+//   v_s = sum_j H_j v_j and, with rotational coupling, wbar = sum_j H_j w_j,
+//   v_s += (exp(dt hat(wbar)) - I) d / dt and w_s = wbar: the offset turns with the mean
+//   angular velocity of the segment, which keeps |d| (Rodrigues formula, series for
+//   |dt wbar|^2 < 1e-8).
+// References:
+//   Altair Engineering, Radioss Theory Manual, "Interfaces", "Tied Interface (TYPE2)".
+//   tied.py, TiedType2.update_velocity (torch reference).
 FEX_HD inline void tie_velocity_node(const TieArrays& T, const TieNodes& N, int i, double dt) {
     int s = T.sec[i];
     double v[3];
@@ -148,6 +174,12 @@ FEX_HD inline void tie_velocity_node(const TieArrays& T, const TieNodes& N, int 
 
 // first pass of TiedType2.update_acceleration for secondary node i: net force and moment,
 // offset, moment about the projection, inertia term, normal/tangential parts (n+1 geometry)
+// Notes:
+//   fs = fext + fcont - fint and ms likewise; the moment about the projection is ms + d x fs and
+//   the inertia term Is + |d|^2 m_s. The normal of the segment is the product of its diagonals.
+// References:
+//   Altair Engineering, Radioss Theory Manual, "Interfaces", "Tied Interface (TYPE2)".
+//   tied.py, TiedType2.update_acceleration (torch reference).
 FEX_HD inline void tie_force_node(const TieArrays& T, const TieNodes& N, int i) {
     int s = T.sec[i];
     double fs[3], m[3];
@@ -188,6 +220,13 @@ FEX_HD inline void tie_force_node(const TieArrays& T, const TieNodes& N, int i) 
 
 // second pass for main node q (row of mn): transferred force, moment and inertia (sums over
 // its entries in increasing flat order from 0, as index_add_), then a, Ir, wd of the node
+// Notes:
+//   Fm = sum H_j fs, a += Fm / m; with rotational coupling Mm = sum H_j (ms + d x fs),
+//   Ir = Ir_base + sum H2_j (Is + |d|^2 m_s) and wd = (m_net + Mm) / Ir, where Iprev and Mprev
+//   add the shares of the ties treated before on the same nodes.
+// References:
+//   Altair Engineering, Radioss Theory Manual, "Interfaces", "Tied Interface (TYPE2)".
+//   tied.py, TiedType2.update_acceleration (torch reference).
 FEX_HD inline void tie_main_node(const TieArrays& T, const TieNodes& N, int q) {
     int n = T.mn[q];
     double F[3] = {0., 0., 0.}, M[3] = {0., 0., 0.}, add = 0.;
@@ -222,6 +261,11 @@ FEX_HD inline void tie_main_node(const TieArrays& T, const TieNodes& N, int q) {
 }
 
 // third pass for secondary node i: interpolated accelerations
+// Notes:
+//   a_s = sum_j H_j a_j + wdbar x d and wd_s = wdbar = sum_j H_j wd_j. These values are output
+//   only: the velocities of the secondary nodes are set by tie_velocity_node.
+// References:
+//   tied.py, TiedType2.update_acceleration (torch reference).
 FEX_HD inline void tie_accel_node(const TieArrays& T, const TieNodes& N, int i) {
     int s = T.sec[i];
     double a[3];
@@ -241,6 +285,11 @@ FEX_HD inline void tie_accel_node(const TieArrays& T, const TieNodes& N, int i) 
 }
 
 // TiedType2.reactions for main node q
+// Notes:
+//   At a prescribed dof the solver forms rf = m a - f_net without the transferred force; this
+//   subtracts it: rf -= Fm, rm -= Mm.
+// References:
+//   tied.py, TiedType2.reactions (torch reference).
 FEX_HD inline void tie_reaction_node(const TieArrays& T, const TieNodes& N, int q) {
     int n = T.mn[q];
     for (int c = 0; c < 3; c++) {
