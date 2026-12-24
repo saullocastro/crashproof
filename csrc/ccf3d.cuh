@@ -199,6 +199,11 @@ FEX_HD inline double ccf3d_plane(const CCF3DProps& p, const double st[6], double
 
 // ccf3d_plane_a: ccf3d_plane at the angle a [rad] (trig computed here). Returns phi2 and
 // sets sn as ccf3d_plane.
+// Notes:
+//   The search calls ccf3d_plane with tabulated cosines and sines; this form serves the angles
+//   between the table entries.
+// References:
+//   [P] (see ccf3d_init).
 FEX_HD inline double ccf3d_plane_a(const CCF3DProps& p, const double st[6], double a, double& sn)
 {
     return ccf3d_plane(p, st, cos(2.0*a), sin(2.0*a), cos(a), sin(a), sn);
@@ -280,6 +285,7 @@ FEX_HD inline double ccf3d_rvisc(double rold, double phi, double eta, double dt)
 //   below by -700) [M, Eq. (33)].
 // References:
 //   [M] (see ccf3d_init).
+// Notes: d grows from 0 at r = 1 towards 1; A sets the slope of the softening branch.
 FEX_HD inline double ccf3d_dlaw(double r, double a, double dmax)
 {
     double d = 0.0;
@@ -304,6 +310,7 @@ FEX_HD inline double ccf3d_dlaw(double r, double a, double dmax)
 //   1e6 (immediate softening) when l >= 2 E G / X^2 (snap-back) [M, Eqs. (38)-(40)].
 // References:
 //   [M] (see ccf3d_init).
+// Notes: A grows with the band length l, so that the dissipated energy does not depend on the mesh.
 FEX_HD inline double ccf3d_aparm(double x, double e, double g, double el, int& isnap)
 {
     double den = 2.0*e*g - el*x*x;
@@ -535,6 +542,11 @@ FEX_HD inline bool ccf3d_core(const CCF3DProps& p, const double e0[6], const dou
 // Reduced-precision builds (see fex_core.h): ccf3d_core works on a copy of the state in the
 // arithmetic type; the total strain (SDV 25-30) and the work (SDV 18, 19) are accumulated in
 // FEX_ACC_T from the increments, as their increments are far below the resolution of fp32.
+// Notes:
+//   The update is the one described above; only the accumulation of SDV 18, 19 and 25-30
+//   differs from the fp64 build.
+// References:
+//   [M], [P] (see ccf3d_init).
 template <int MODE = 0>
 FEX_HD inline bool ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
                                FEX_ACC_T sv[31], double dt, double charlen, double s1[6],
@@ -558,6 +570,10 @@ FEX_HD inline bool ccf3d_vumat(const CCF3DProps& p, const double de[6], const do
 }
 #else
 // MODE and slot: see ccf3d_core (MODE 1 and 3 write nothing to sv).
+// Notes:
+//   The update is the one described above.
+// References:
+//   [M], [P] (see ccf3d_init).
 template <int MODE = 0>
 FEX_HD inline bool ccf3d_vumat(const CCF3DProps& p, const double de[6], const double s0[6],
                                double sv[31], double dt, double charlen, double s1[6],

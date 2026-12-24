@@ -46,6 +46,7 @@ std::vector<double> advance(std::vector<torch::Tensor> T, int64_t ne, int64_t nn
     return {t, dt_prev};
 }
 
+// Python module: set_mats stores the material table, advance runs increments.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("set_mats", &set_mats);
     m.def("advance", &advance);
