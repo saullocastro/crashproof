@@ -24,6 +24,7 @@ crashproof/explicit/agent_output.py
 crashproof/explicit/from_abaqus.py
 crashproof/explicit/from_radioss.py
 crashproof/explicit/model.py
+crashproof/explicit/sections.py
 crashproof/explicit/solver.py
 """.split()
 
