@@ -68,6 +68,7 @@ crashproof/explicit/tshell.py
 crashproof/explicit/vtk_out.py
 crashproof/ext_build.py
 crashproof/fused.py
+crashproof/hex8.py
 """.split()
 
 
