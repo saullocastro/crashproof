@@ -88,7 +88,8 @@ def test_instances():
     mat = csf.MATS['fmulti']()
     tab, extra = fused_solid._tab_buffer(mat, torch.device('cpu'))
     p = fused_shell._general_params(mat, extra)
-    k = len(p) - fused_solid.NFAILX
+    k = len(p) - fused_solid.NFAILX - 1 - fused_shell.NANMAT      # the anisotropic yield comes last
+    assert not any(p[-1 - fused_shell.NANMAT:])
     assert p[k:k + 3] == [6., 1., 1.] and [p[k + 3 + 4 * j] for j in range(6)] == [0., 1., 2., 3., 4., 5.]
     o = int(p[k + 3 + 4 * 5 + 3])       # the FLD criterion: Ifail_sh, number of points, abscissae
     assert tab[o:o + 7].tolist() == [2., 5.] + list(csf.FLC[0])

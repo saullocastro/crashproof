@@ -173,7 +173,8 @@ def test_fuse_model_and_unsupported():
     m2.blocks.append(Hex8R(m2.blocks[0].conn[:1], J2JohnsonCookSolid(1., 0.3, 1., other)))
     rep = []
     assert fused_shell.fuse_model(m2, report=rep) == 1
-    assert [r[0] for r in rep] == [0, 2, 3] and 'FLDFailure' in rep[0][2] and 'Sub' in rep[1][1] and 'new_option' in rep[2][2]
+    assert [r[0] for r in rep] == [0, 2, 3] and 'Sub' in rep[1][1]
+    assert 'FLDFailure' in rep[0][2] and 'new_option' in rep[2][2]
     assert type(m2.blocks[0]) is Hex8R and type(m2.blocks[1]) is fused_solid.FusedCohesive8
     with pytest.raises(NotImplementedError):
         fused_solid.fuse_solids(m2, strict=True)
