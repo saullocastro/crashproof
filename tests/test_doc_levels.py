@@ -29,6 +29,7 @@ crashproof/explicit/initial_state.py
 crashproof/explicit/model.py
 crashproof/explicit/restart.py
 crashproof/explicit/sections.py
+crashproof/explicit/sensors.py
 crashproof/explicit/solver.py
 """.split()
 

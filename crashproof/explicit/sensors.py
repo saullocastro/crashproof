@@ -65,11 +65,33 @@ class Sensor:
         self.value = np.nan
 
     def criterion(self, s):
-        r"""True when the criterion holds at the current state of solver ``s``"""
+        r"""True when the criterion holds at the current state of solver ``s``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        bool
+            The criterion holds.
+        """
         raise NotImplementedError
 
     def update(self, s):
-        r"""Evaluate the sensor at the current state (time ``s.t``); returns :attr:`active`"""
+        r"""Evaluate the sensor at the current state (time ``s.t``); returns :attr:`active`
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        bool
+            :attr:`active`.
+        """
         if self.active:
             return True
         t = s.t
@@ -101,6 +123,8 @@ class TimeSensor(Sensor):
         Activation time.
     tstop : float
         Deactivation time. Default never.
+    name : str
+        Name of the sensor. Default empty.
     """
 
     def __init__(self, tdelay=0., tstop=INF, name=''):
@@ -145,9 +169,11 @@ class VelocitySensor(Sensor):
         of a ``/SENSOR/VEL`` the same). Default False.
     velocity : {'full', 'half'}
         Full-step velocity `v^{n-1/2} + \tfrac12 \Delta t\, a^n` (default) or the half-step
-        velocity of the solver.
+        velocity of the solver (units of the model).
     tdelay, tmin : float
         See :class:`Sensor`.
+    name : str
+        Name of the sensor. Default empty.
 
     Notes
     -----
@@ -179,10 +205,12 @@ class ArrestSensor(Sensor):
     tdelay : float
         Run time after the arrest (the stop-at-arrest rule continues 0.5 ms after it).
     velocity : {'full', 'half'}
-        As :class:`VelocitySensor`.
+        Velocity that is watched, as :class:`VelocitySensor` (units of the model).
     vtol : float
         A velocity below ``vtol`` in magnitude counts as zero before the motion started.
         Default 1e-9 (units of the model).
+    name : str
+        Name of the sensor. Default empty.
 
     Notes
     -----
@@ -240,6 +268,8 @@ class DistanceSensor(Sensor):
         The criterion holds when the current distance is below ``dmin`` or above ``dmax``.
     tdelay, tmin : float
         See :class:`Sensor`.
+    name : str
+        Name of the sensor. Default empty.
     """
 
     def __init__(self, n1, n2, dmin=-INF, dmax=INF, tdelay=0., tmin=0., name=''):
@@ -265,6 +295,8 @@ class EnergySensor(Sensor):
         that applies, in this order, as OpenRadioss).
     tdelay, tmin : float
         See :class:`Sensor`.
+    name : str
+        Name of the sensor. Default empty.
 
     Notes
     -----
@@ -282,7 +314,18 @@ class EnergySensor(Sensor):
         self._nodes = None
 
     def energies(self, s):
-        r"""(IE, KE) of the watched blocks or of the model"""
+        r"""(IE, KE) of the watched blocks or of the model
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        ie, ke : float
+            Internal and kinetic energy, in the energy unit of the model.
+        """
         if self.blocks is None:
             return s.E['ALLIE'], s.E['ALLKE']
         if self._nodes is None:
@@ -301,7 +344,15 @@ class EnergySensor(Sensor):
 
 
 class NotSensor(Sensor):
-    r"""Active while ``sensor`` is not (OpenRadioss ``/SENSOR/NOT``); evaluate ``sensor`` first"""
+    r"""Active while ``sensor`` is not (OpenRadioss ``/SENSOR/NOT``); evaluate ``sensor`` first
+
+    Parameters
+    ----------
+    sensor : Sensor
+        The negated sensor.
+    name : str
+        Name of the sensor. Default empty.
+    """
 
     def __init__(self, sensor, name=''):
         super().__init__(0., 0., name)
@@ -318,7 +369,15 @@ class NotSensor(Sensor):
 
 
 class AndSensor(Sensor):
-    r"""Active when all ``sensors`` are (OpenRadioss ``/SENSOR/AND``); evaluate them first"""
+    r"""Active when all ``sensors`` are (OpenRadioss ``/SENSOR/AND``); evaluate them first
+
+    Parameters
+    ----------
+    *sensors : Sensor
+        The combined sensors.
+    name : str
+        Name of the sensor. Default empty.
+    """
 
     def __init__(self, *sensors, name=''):
         super().__init__(0., 0., name)
@@ -335,7 +394,15 @@ class AndSensor(Sensor):
 
 
 class OrSensor(AndSensor):
-    r"""Active when one of ``sensors`` is (OpenRadioss ``/SENSOR/OR``); evaluate them first"""
+    r"""Active when one of ``sensors`` is (OpenRadioss ``/SENSOR/OR``); evaluate them first
+
+    Parameters
+    ----------
+    *sensors : Sensor
+        The combined sensors.
+    name : str
+        Name of the sensor. Default empty.
+    """
 
     def update(self, s):
         on = any(x.active for x in self.sensors)
@@ -376,6 +443,18 @@ class SensorAmplitude:
         self.amplitude, self.sensor, self.shift, self.off_value = amplitude, sensor, shift, float(off_value)
 
     def __call__(self, t):
+        r"""Value of the amplitude at time ``t``: ``off_value`` until the sensor is active
+
+        Parameters
+        ----------
+        t : float
+            Time, in the time unit of the model.
+
+        Returns
+        -------
+        float
+            The amplitude, at the time since the activation when ``shift`` is set.
+        """
         if not self.sensor.active:
             return self.off_value
         return self.amplitude(t - self.sensor.t_act if self.shift else t)
@@ -403,9 +482,25 @@ class GatedContact:
         self.contact, self.sensor, self.when = contact, sensor, bool(when)
 
     def setup(self, s):
+        r"""Set up the wrapped contact
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
         return self.contact.setup(s)
 
     def forces(self, s, dt):
+        r"""Add the forces of the wrapped contact while the state of the sensor equals ``when``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         if self.sensor.active == self.when:
             self.contact.forces(s, dt)
 
@@ -424,7 +519,7 @@ class StopCriteria:
     positive_only : bool
         Stop only on a positive error (energy created; OpenRadioss ``NERR_POSIT = 1``).
     dt_min : float, optional
-        Stop when the increment falls below ``dt_min``.
+        Stop when the time increment falls below ``dt_min`` (time unit of the model). Default 0: no limit.
     sensors : list of Sensor
         Stop when one of them is active.
     nan_check : bool
@@ -462,10 +557,23 @@ class StopCriteria:
         return E['ALLKE'] + E['ALLIE'] + E.get('ALLCT', 0.)
 
     def start(self, s):
-        r"""Take the reference energies (start of the run)"""
+        r"""Take the reference energies (start of the run)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
         self._E1 = (self._tot(s.E), s.E['ALLWK'])
 
     def after_step(self, s):
+        r"""Evaluate the criteria and set :attr:`stop` and :attr:`reason` (monitor interface)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver, at the end of an increment.
+        """
         if self._E1 is None:
             self.start(s)
         e1, w1 = self._E1
@@ -539,7 +647,18 @@ class Controls:
         return not self.stop and s.t < s.model.T * (1 - 1e-12)
 
     def run(self, T=None):
-        r"""Step to ``T`` (default ``model.T``) or to a stop; returns the reason (or ``'end'``)"""
+        r"""Step to ``T`` (default ``model.T``) or to a stop; returns the reason (or ``'end'``)
+
+        Parameters
+        ----------
+        T : float, optional
+            End time, in the time unit of the model. Default ``model.T``.
+
+        Returns
+        -------
+        str
+            Reason of the stop, or ``'end'``.
+        """
         s = self.s
         T = s.model.T if T is None else T
         while s.t < T * (1 - 1e-12):
