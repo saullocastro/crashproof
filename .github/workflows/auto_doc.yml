@@ -1,0 +1,61 @@
+name: auto-doc
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - '*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.11'
+    - name: Install dependencies
+      # torch comes from the CPU index given in requirements_doc.txt
+      run: python -m pip install -r requirements_doc.txt
+    - name: Building documentation
+      # the API pages import crashproof from the repository, which compiles nothing;
+      # the notebooks are rendered with their stored outputs
+      run: python -m sphinx -b html --keep-going -w warnings.txt doc/source build/html
+    - name: Checking the warnings
+      # Warnings are errors, except the short title underlines of these eight modules.
+      # When they are corrected, remove this step and add -W to the build.
+      run: |
+        known='docstring of crashproof\.explicit\.(anisotropic|damping|distributed|fused_tied|rbe|spring|tabulated|tied):2: WARNING: Title underline too short\.'
+        if grep -E '(WARNING|ERROR|CRITICAL|SEVERE):' warnings.txt | grep -vE "$known"; then
+          echo 'The lines above are new warnings'
+          exit 1
+        fi
+    - name: Storing the html
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: build/html
+
+  deploy:
+    # Disabled: GitHub Pages publishes the site, also from a private repository, where it needs a
+    # paid plan. To enable it when the site may be public: remove this condition, and set
+    # Settings > Pages > Source to "GitHub Actions".
+    if: false
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+    - name: Deploying documentation
+      id: deployment
+      uses: actions/deploy-pages@v5

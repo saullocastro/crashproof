@@ -27,9 +27,15 @@ extensions = [
     'sphinx.ext.autosummary',
     'numpydoc',
     'sphinx.ext.mathjax',
-    'nbsphinx',
-    'nbsphinx_link',
+    'myst_nb',
 ]
+
+# NOTE formats of the pages: reStructuredText, MyST Markdown and notebooks
+source_suffix = {
+    '.rst': 'restructuredtext',
+    '.md': 'myst-nb',
+    '.ipynb': 'myst-nb',
+}
 
 templates_path = ['_templates']
 
@@ -44,8 +50,13 @@ autosummary_generate = True
 numpydoc_class_members_toctree = False
 numpydoc_show_class_members = False
 
-# NOTE notebooks are stored with their outputs (level 4); never executed here
-nbsphinx_execute = 'never'
+# NOTE notebooks are stored with their outputs (level 4); never executed here.
+#      doc/source/notebooks is a symbolic link to notebooks/ at the root
+nb_execution_mode = 'off'
+
+myst_enable_extensions = ['dollarmath', 'amsmath', 'colon_fence', 'deflist']
+# NOTE $$...$$ inside a paragraph is a displayed equation, as in Jupyter
+myst_dmath_double_inline = True
 
 # -- Options for HTML output -------------------------------------------------
 

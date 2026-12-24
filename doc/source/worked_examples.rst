@@ -77,12 +77,12 @@ example needs a deck that is not in the repository, see its first section.
 .. toctree::
     :hidden:
 
-    notebooks/ex_single_hex_tension.nblink
-    notebooks/ex_taylor_bar.nblink
-    notebooks/ex_cantilever_shell_dynamic.nblink
-    notebooks/ex_radioss_deck_tube_crush.nblink
-    notebooks/ex_abaqus_deck.nblink
-    notebooks/tut_composite_coupon_failure.nblink
-    notebooks/tut_cohesive_dcb.nblink
-    notebooks/tut_contact_and_ties.nblink
-    notebooks/tut_gpu_and_compiled.nblink
+    notebooks/ex_single_hex_tension
+    notebooks/ex_taylor_bar
+    notebooks/ex_cantilever_shell_dynamic
+    notebooks/ex_radioss_deck_tube_crush
+    notebooks/ex_abaqus_deck
+    notebooks/tut_composite_coupon_failure
+    notebooks/tut_cohesive_dcb
+    notebooks/tut_contact_and_ties
+    notebooks/tut_gpu_and_compiled
