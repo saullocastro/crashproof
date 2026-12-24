@@ -26,6 +26,7 @@ crashproof/build.py
 crashproof/coupon_output.py
 crashproof/deck.py
 crashproof/explicit/__init__.py
+crashproof/explicit/admas.py
 crashproof/explicit/agent_output.py
 crashproof/explicit/determinism.py
 crashproof/explicit/fastener.py
