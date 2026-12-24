@@ -42,6 +42,10 @@ struct ShellMat {
 };
 
 // Flow stress and slope with the damage factor fac of the tension failure (1 without)
+// Notes: with tension failure s and H are multiplied by fac and s is not below 1e-20.
+// References:
+//   tabulated.py, TabulatedJ2PlaneStress.update; plane_stress.py, JohnsonCookHardening.flow (torch
+//   reference).
 FEX_HD inline void sm_flow(const ShellMat& F, const double* tab, double ep, double q, double fac, double& s,
                            double& H) {
     fexv::flow(F.h, tab, ep, q, s, H);
@@ -53,12 +57,23 @@ FEX_HD inline void sm_flow(const ShellMat& F, const double* tab, double ep, doub
 }
 
 // TabulatedJ2PlaneStress._eps1: largest principal value of the strains 11, 22, 12
+// Notes: eps1 = 1/2 (e11 + e22 + sqrt((e11 - e22)^2 + g12^2)), g12 the engineering shear.
+// References:
+//   tabulated.py, TabulatedJ2PlaneStress._eps1 (torch reference).
 FEX_HD inline double sm_eps1(const double* e) {
     return 0.5 * (e[0] + e[1] + sqrt((e[0] - e[1]) * (e[0] - e[1]) + e[2] * e[2]));
 }
 
 // sm_update: stress update of one point, arguments as ps_update; sv, sv1 the state of the J2
 // material (3, 4 with the temperature, 6 with the tension failure strains)
+// Notes:
+//   The equations of ps_update with the flow stress of fexv::flow (Johnson-Cook or curves), the
+//   thermal factor and the tension factor fac = (et2 - eps1) / (et2 - et1) in [1e-20, 1]. The
+//   tabulated returns differ: iplas 0 divides by 3 G + H in place of E, and rmap 1 takes three
+//   updates with linear hardening in the increment. Heating: T += heat dener.
+// References:
+//   tabulated.py, TabulatedJ2PlaneStress.update; plane_stress.py, J2JohnsonCookPlaneStress.update
+//   (torch reference); Simo and Taylor (1986).
 FEX_HD inline void sm_update(const PSMat& M, const ShellMat& F, const double* tab, const double* d,
                              const double* so, const double* sv, double dt, double epsd, double alpha, double* s,
                              double* sv1, double& dener, double& de33, bool& yld) {
@@ -217,12 +232,22 @@ FEX_HD inline void sm_update(const PSMat& M, const ShellMat& F, const double* ta
 
 // delete_flag of the J2 material: ep >= eps_max (Johnson-Cook), ep > eps_max or eps_1 > eps_f
 // (tabulated)
+// Notes: ep the plastic strain, eps_1 the largest principal total strain.
+// References:
+//   tabulated.py, TabulatedJ2PlaneStress.delete_flag; plane_stress.py,
+//   J2JohnsonCookPlaneStress.delete_flag (torch reference).
 FEX_HD inline bool sm_delete(const PSMat& M, const ShellMat& F, const double* sv) {
     if (F.h.htype != 1) return sv[0] >= M.eps_max;
     return sv[0] > M.eps_max || (F.tens && sm_eps1(sv + 3) > F.ef);
 }
 
 // CockcroftLathamFailure.evaluate in plane stress (p: c0, alpha); eps the total strain
+// Notes:
+//   W += max(s1, 0) de, failure for W >= |c0|. s1 is the largest in-plane principal stress,
+//   filtered by alpha: s1 = alpha s1 + (1 - alpha) s1_old. de is the plastic strain increment, or
+//   for c0 < 0 the growth of the equivalent total strain. State: strain, W, s1.
+// References:
+//   failure.py, CockcroftLathamFailure.evaluate (torch reference); Cockcroft and Latham (1968).
 FEX_HD inline void cl_fail_ps(const double* p, const double* s, const double* e, double dpla, bool live,
                               const double* v, double* out, bool& failed) {
     const double c0 = p[0], al = p[1];
@@ -250,6 +275,11 @@ FEX_HD inline void cl_fail_ps(const double* p, const double* s, const double* e,
 }
 
 // FLDFailure.evaluate (p: Ifail_sh, then the curve m, xs, ys); mid: mid-surface point
+// Notes:
+//   emaj, emin the principal in-plane total strains, em = FLC(emin); damage emaj / em, failure for
+//   emaj >= em. Ifail_sh 3: only the mid-surface point fails.
+// References:
+//   failure.py, FLDFailure.evaluate (torch reference); Radioss Reference Guide, /FAIL/FLD.
 FEX_HD inline void fld_fail(const double* p, const double* e, bool mid, bool live, const double* v, double* out,
                             bool& failed) {
     const double s1 = 0.5 * (e[0] + e[1]), s2 = 0.5 * (e[0] - e[1]), h = 0.5 * e[2];
@@ -261,14 +291,18 @@ FEX_HD inline void fld_fail(const double* p, const double* e, bool mid, bool liv
 }
 
 // ductile.py _elastic_energy in plane stress
+// Notes: w = (s11^2 + s22^2 - 2 nu s11 s22) / (2 E) + s12^2 / (2 G), energy per volume.
+// References:
+//   ductile.py, _elastic_energy (torch reference).
 FEX_HD inline double sm_elastic_energy(const PSMat& M, const double* s) {
     const double G = M.E / (2. * (1. + M.nu));
     return (s[0] * s[0] + s[1] * s[1] - 2. * M.nu * s[0] * s[1]) / (2. * M.E) + s[2] * s[2] / (2. * G);
 }
 
-// pt_update: the point material of LAY 4 (AN false) or LAY 5 (AN true; ca, sa the cosine and sine of
-// the angle of the rolling direction); pt_nsv its number of state variables; pt_delete its
-// delete_flag
+// pt_update: the point material of LAY 4 (AN false) or LAY 5 (AN true; ca, sa the cosine and sine
+// of the angle of the rolling direction).
+// Notes: dispatch to sm_update or an_update at compile time; arguments as ps_update.
+// References: none (dispatch).
 template <bool AN>
 FEX_HD inline void pt_update(const PSMat& M, const ShellMat& F, const double* tab, const double* d, const double* so,
                              double ca, double sa, const double* sv, double dt, double epsd, double alpha, double* s,
@@ -276,11 +310,18 @@ FEX_HD inline void pt_update(const PSMat& M, const ShellMat& F, const double* ta
     if constexpr (AN) an_update(M, F.an, F.h, tab, d, so, ca, sa, sv, dt, epsd, alpha, s, sv1, dener, de33, yld);
     else sm_update(M, F, tab, d, so, sv, dt, epsd, alpha, s, sv1, dener, de33, yld);
 }
+// pt_nsv: number of state variables of the point material.
+// Notes: 6 anisotropic or with tension failure, 4 with the temperature, else 3.
+// References: none.
 template <bool AN>
 FEX_HD inline int pt_nsv(const ShellMat& F) {
     if constexpr (AN) return 6;
     else return F.tens ? 6 : (F.h.x.therm ? 4 : 3);
 }
+// pt_delete: delete_flag of the point material (state sv).
+// Notes: AnisotropicPlaneStress: ep >= eps_max; the J2 materials: sm_delete.
+// References:
+//   anisotropic.py, AnisotropicPlaneStress.delete_flag (torch reference).
 template <bool AN>
 FEX_HD inline bool pt_delete(const PSMat& M, const ShellMat& F, const double* sv) {
     if constexpr (AN) return sv[0] >= F.an.eps_max;
@@ -293,6 +334,15 @@ FEX_HD inline bool pt_delete(const PSMat& M, const ShellMat& F, const double* sv
 //   sg      out stress after failure and softening; dener, dmd out dissipation density and its
 //           damage part (last_dmd); fwf, fcf  weight and number of the points failed by each
 //           criterion (added)
+// Notes:
+//   A point that has failed restarts from zero stress and gives zero stress. The undamaged stress
+//   is kept in the state when a criterion softens (fsoft); the returned stress is it times the
+//   product of the factors of the criteria. Ductile damage D: of the undamaged dissipation dener
+//   the part (1 - (D0 + D1) / 2) dener is plastic; the damage part is the mean undamaged elastic
+//   energy of both ends times D1 - D0. Heating takes the plastic part only.
+// References:
+//   failure.py, FailureMaterial.update; ductile.py, DuctileDamage.evaluate and energy_split (torch
+//   reference).
 template <bool AN>
 FEX_HD inline void fm_point(const PSMat& M, const ShellMat& F, const double* tab, const double* d,
                             const double* so_in, double ca, double sa, double* sv, double dt, double epsd,

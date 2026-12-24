@@ -220,9 +220,17 @@ struct ShellArrays {
     double* edmd;                  // (ne,) damage part of edis (LAY 4 with ductile damage)
 };
 
+// sq: square x^2.
+// Notes: one product, no call of pow.
+// References: none (elementary algebra).
 FEX_HD inline double sq(double x) { return x * x; }
 // torch.maximum / torch.minimum without the NaN propagation (not reached in valid states)
+// Notes: with a NaN the second argument is returned; tmax and tmin propagate NaN.
+// References: none (elementary algebra).
 FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
+// dmin: smaller of two values (see dmax).
+// Notes: with a NaN the second argument is returned.
+// References: none (elementary algebra).
 FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
 
 // =======================================================================================
@@ -230,12 +238,18 @@ FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
 // =======================================================================================
 
 // jc_pow_n: ep^n of the flow stress (ep itself for n = 1, negative ep clamped to 0 otherwise).
+// Notes: hardening term ep^n of sigma_y = (a + b ep^n) q.
+// References:
+//   plane_stress.py, JohnsonCookHardening.flow (torch reference).
 FEX_HD inline double jc_pow_n(const PSMat& M, double ep) {
     return M.n == 1. ? ep : pow(ep > 0. ? ep : 0., M.n);
 }
 
 // jc_flow_s: Johnson-Cook flow stress min((a + b pn) q, sig_max) from pn = jc_pow_n(ep)
 // (JohnsonCookHardening.flow; sig_max multiplied by q for icc = 1).
+// Notes: sigma_y = min((a + b pn) q, s_max), s_max = sig_max, or sig_max q for icc = 1.
+// References:
+//   plane_stress.py, JohnsonCookHardening.flow (torch reference); Johnson and Cook (1985).
 FEX_HD inline double jc_flow_s(const PSMat& M, double pn, double q) {
     double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
     double s = (M.a + M.b * pn) * q;
@@ -244,6 +258,10 @@ FEX_HD inline double jc_flow_s(const PSMat& M, double pn, double q) {
 
 // jc_flow: flow stress s and hardening slope H at plastic strain ep and rate factor q
 // (JohnsonCookHardening.flow: H = n b q max(ep, 1e-12)^(n-1), 0 on the cap).
+// Notes:
+//   H = d sigma_y / d ep at constant q. The clamp of ep keeps H finite at ep = 0 for n < 1.
+// References:
+//   plane_stress.py, JohnsonCookHardening.flow (torch reference); Johnson and Cook (1985).
 FEX_HD inline void jc_flow(const PSMat& M, double ep, double q, double& s, double& H) {
     s = jc_flow_s(M, jc_pow_n(M, ep), q);
     double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
@@ -258,6 +276,9 @@ FEX_HD inline void jc_flow(const PSMat& M, double ep, double q, double& s, doubl
 }
 
 // jc_rate_factor: q = 1 + c ln(max(rate, eps_dot0) / eps_dot0), 1 when c = 0.
+// Notes: a rate below eps_dot0 gives q = 1; rate and eps_dot0 in 1/time.
+// References:
+//   plane_stress.py, JohnsonCookHardening.rate_factor (torch reference); Johnson and Cook (1985).
 FEX_HD inline double jc_rate_factor(const PSMat& M, double rate) {
     if (M.c == 0.) return 1.;
     double r = rate < M.eps_dot0 ? M.eps_dot0 : rate;
@@ -280,6 +301,16 @@ FEX_HD inline double jc_rate_factor(const PSMat& M, double rate) {
 // Notes:
 //   The powers ep^n of the flow stress at an unchanged plastic strain are evaluated once;
 //   the values are those of evaluating JohnsonCookHardening.flow each time.
+//   Trial stress s_t = s_o + C d (plane stress). With S1 = s11 + s22, S2 = s11 - s22 and
+//   A = S1^2 / 4, B = 3/4 S2^2 + 3 s12^2 the von Mises stress is sqrt(A + B). The return on
+//   x = dep / sigma_bar divides S1 by 1 + E x / (2 (1 - nu)) and S2, s12 by 1 + 3 G x; the
+//   consistency condition sigma_bar(x) = sigma_y(ep + x sigma_bar) is solved for x (iplas 1).
+//   iplas 0 scales the trial stress to the flow stress of the start, dep = (sbar_t - sy) / E.
+//   Thickness strain: de33 = (-nu (d11 + d22) - (1 - 2 nu) ezz) / (1 - nu), ezz the in-plane
+//   trace of the plastic strain increment. Dissipation: dener = 1/2 (s_o + s) . (d - C^-1 ds).
+// References:
+//   plane_stress.py, ElasticPlaneStress.update and J2JohnsonCookPlaneStress.update (torch
+//   reference); Simo and Taylor (1986), plane-stress return mapping.
 FEX_HD inline void ps_update(const PSMat& M, const double* d, const double* so, const double* sv,
                              double dt, double epsd, double alpha, double* s, double* sv1,
                              double& dener, double& de33, bool& yld, double& qo, double& sy0o,
@@ -422,11 +453,18 @@ FEX_HD inline void ps_update(const PSMat& M, const double* d, const double* so, 
 namespace fexs {
 
 // NaN-propagating maximum / minimum (torch.maximum, torch.minimum, clamp)
+// Notes: NaN when a or b is NaN, so an invalid state is not hidden by a clamp.
+// References: none (elementary algebra).
 FEX_HD inline double tmax(double a, double b) { return (a != a || b != b) ? NAN : (a > b ? a : b); }
+// tmin: smaller of two values, NaN when one is NaN (see tmax).
+// Notes: as torch.minimum.
+// References: none (elementary algebra).
 FEX_HD inline double tmin(double a, double b) { return (a != a || b != b) ? NAN : (a < b ? a : b); }
 
 // tpow: x ** p of a tensor and a Python float as torch evaluates it (exact special cases of
 // the exponents 0, 1, 2, 0.5, -0.5, -1; std::pow otherwise).
+// Notes: the special cases avoid the last-bit differences between pow and the products.
+// References: none (elementary algebra).
 FEX_HD inline double tpow(double x, double p) {
     if (p == 0.) return 1.;
     if (p == 1.) return x;
@@ -445,12 +483,23 @@ FEX_HD inline double tpow(double x, double p) {
 
 // rotate_strain / rotate_stress of composite.py for one point, c = cos theta, s = sin theta
 // (inverse: ply to element frame).
+// Notes:
+//   r11 = c^2 d11 + s^2 d22 + c s d12, r22 = s^2 d11 + c^2 d22 - c s d12,
+//   r12 = 2 c s (d22 - d11) + (c^2 - s^2) d12 (engineering shear). r must not alias d.
+// References:
+//   composite.py, rotate_strain (torch reference); Jones (1999), chapter 2.
 FEX_HD inline void rot_strain(const double* d, double c, double s, double* r) {
     double cc = c * c, ss = s * s, cs = c * s;
     r[0] = cc * d[0] + ss * d[1] + cs * d[2];
     r[1] = ss * d[0] + cc * d[1] - cs * d[2];
     r[2] = 2. * cs * (d[1] - d[0]) + (cc - ss) * d[2];
 }
+// rot_stress: stress sg (11, 22, 12) of the element axes in the ply axes, or back (inverse).
+// Notes:
+//   r11 = c^2 s11 + s^2 s22 + 2 c s s12, r22 = s^2 s11 + c^2 s22 - 2 c s s12,
+//   r12 = c s (s22 - s11) + (c^2 - s^2) s12; the inverse has -s in place of s. r must not alias sg.
+// References:
+//   composite.py, rotate_stress (torch reference); Jones (1999), chapter 2.
 FEX_HD inline void rot_stress(const double* sg, double c, double s, bool inverse, double* r) {
     if (inverse) s = -s;
     double cc = c * c, ss = s * s, cs = c * s;
@@ -461,6 +510,12 @@ FEX_HD inline void rot_stress(const double* sg, double c, double s, bool inverse
 
 // tw_compliance: elastic strain of the stress sg with the damage d1, d2 active at its signs
 // (TsaiWuCompSh._compliance_strain).
+// Notes:
+//   e11 = (s11 / k1 - nu12 s22) / E1, e22 = (s22 / k2 - nu21 s11) / E2, e12 = s12 / (k1 k2 G12),
+//   k_i = 1 - d_i for a tensile stress s_ii >= 0 and 1 otherwise. The Poisson terms are dropped
+//   while k1 or k2 is below 1.
+// References:
+//   composite.py, TsaiWuCompSh._compliance_strain (torch reference).
 FEX_HD inline void tw_compliance(const PlyMat& M, const double* sg, double d1, double d2, double* e) {
     double de1 = sg[0] >= 0. ? 1. - d1 : 1., de2 = sg[1] >= 0. ? 1. - d2 : 1.;
     double sc = (de1 >= 1. && de2 >= 1.) ? 1. : 0.;
@@ -471,6 +526,11 @@ FEX_HD inline void tw_compliance(const PlyMat& M, const double* sg, double d1, d
 
 // tw_bits: failure state of a ply point (TsaiWuCompSh._fail_bits): plastic work, total
 // tensile failure 1 and 2, damage 1 and 2 at dmax.
+// Notes:
+//   sv[0] is the plastic work, negative once its limit is reached; sv[1], sv[2] the damages;
+//   sv[3], sv[4] the crack strains, compared with crf = ef - et.
+// References:
+//   composite.py, TsaiWuCompSh._fail_bits (torch reference).
 FEX_HD inline void tw_bits(const PlyMat& M, const double* sv, bool& wp, bool& t1, bool& t2, bool& d1,
                            bool& d2) {
     wp = sv[0] < 0.; t1 = sv[3] >= M.crf[0]; t2 = sv[4] >= M.crf[1];
@@ -484,6 +544,11 @@ FEX_HD inline void tw_bits(const PlyMat& M, const double* sv, bool& wp, bool& t1
 // =======================================================================================
 
 // pd_select: PlyDamage._select, the damage df, dm, ds of the signs t1, t2 (bounded by dmax).
+// Notes:
+//   df = d_ft or d_fc and dm = d_mt or d_mc by the signs (t1, t2 true: tension);
+//   ds = 1 - (1 - d_ft)(1 - d_fc)(1 - d_mt)(1 - d_mc).
+// References:
+//   ply_damage.py, PlyDamage._select (torch reference); Lapczyk and Hurtado (2007).
 FEX_HD inline void pd_select(const PlyMat& M, const double* d, bool t1, bool t2, double& df, double& dm,
                              double& ds) {
     df = tmin(t1 ? d[0] : d[1], M.dmax);
@@ -492,6 +557,12 @@ FEX_HD inline void pd_select(const PlyMat& M, const double* d, bool t1, bool t2,
 }
 
 // pd_effective: PlyDamage._effective, effective stress of the total strain e.
+// Notes:
+//   sigma_eff = M C_d e, M = diag(1 / (1 - df), 1 / (1 - dm), 1 / (1 - ds)), written without a
+//   division by 1 - d: with D = 1 - (1 - df)(1 - dm) nu12 nu21,
+//   s11 = E1 (e11 + (1 - dm) nu21 e22) / D, s22 = E2 ((1 - df) nu12 e11 + e22) / D, s12 = G12 e12.
+// References:
+//   ply_damage.py, PlyDamage._effective (torch reference); Lapczyk and Hurtado (2007).
 FEX_HD inline void pd_effective(const PlyMat& M, const double* e, double df, double dm, double* s) {
     double D = 1. - (1. - df) * (1. - dm) * M.nu12 * M.nu21;
     s[0] = M.E1 * (e[0] + (1. - dm) * M.nu21 * e[1]) / D;
@@ -500,6 +571,12 @@ FEX_HD inline void pd_effective(const PlyMat& M, const double* e, double df, dou
 }
 
 // pd_stress: PlyDamage.stress, nominal stress C_d e.
+// Notes:
+//   With D as in pd_effective and a = (1 - df)(1 - dm) nu21 E1:
+//   s11 = ((1 - df) E1 e11 + a e22) / D, s22 = (a e11 + (1 - dm) E2 e22) / D,
+//   s12 = (1 - ds) G12 e12.
+// References:
+//   ply_damage.py, PlyDamage.stress (torch reference); Lapczyk and Hurtado (2007).
 FEX_HD inline void pd_stress(const PlyMat& M, const double* e, double df, double dm, double ds, double* s) {
     double D = 1. - (1. - df) * (1. - dm) * M.nu12 * M.nu21;
     double a = (1. - df) * (1. - dm) * M.nu21 * M.E1;
@@ -509,6 +586,11 @@ FEX_HD inline void pd_stress(const PlyMat& M, const double* e, double df, double
 }
 
 // pd_signs: PlyDamage.signs, sign conditions t1, t2 and the effective stress s with the damage d.
+// Notes:
+//   The signs depend on the damage and the damage on the signs. Two passes: the signs of the
+//   undamaged stress select the damage, the effective stress with it gives the final signs.
+// References:
+//   ply_damage.py, PlyDamage.signs (torch reference).
 FEX_HD inline void pd_signs(const PlyMat& M, const double* e, const double* d, bool& t1, bool& t2, double* s) {
     double s0[3], df, dm, ds;
     pd_effective(M, e, tmin(0., M.dmax), tmin(0., M.dmax), s0);
@@ -520,6 +602,16 @@ FEX_HD inline void pd_signs(const PlyMat& M, const double* e, const double* d, b
 
 // pd_exposure: criterion.exposure, stress exposures f (4) of the effective stress s; th, md the
 // fracture angle and IFF mode (Puck; unchanged for Hashin).
+// Notes:
+//   f = 1 is the onset of a mode; f scales linearly with the stress. Hashin, with q = (s12 / SL)^2:
+//   f_ft = sqrt((s11 / XT)^2 + alpha q), f_fc = -s11 / XC, f_mt = sqrt((s22 / YT)^2 + q) and f_mc
+//   the positive root of f^2 = kmc s22 / YC f + (s22 / (2 ST))^2 + q.
+//   Puck, plane stress: f_ft = s11 / XT, f_fc = -s11 / XC and the inter-fibre modes A (s22 >= 0),
+//   B and C (s22 < 0; C for |s22| tau21c > RppA |s12|), all in closed form; mode C has the fracture
+//   angle th = acos(sqrt((1 + (RppA s12 / (SL s22))^2) / (2 (1 + pppc)))) [rad].
+// References:
+//   ply_damage.py, HashinCriterion.exposure, PuckCriterion.exposure and iff_closed (torch
+//   reference); Hashin and Rotem (1973), Hashin (1980); Puck and Schuermann (1998, 2002).
 FEX_HD inline void pd_exposure(const PlyMat& M, const double* s, double* f, double& th, double& md) {
     const double s1 = s[0], s2 = s[1], t = s[2];
     if (M.crit == 0) {   // HashinCriterion.exposure
@@ -555,6 +647,13 @@ FEX_HD inline void pd_exposure(const PlyMat& M, const double* s, double* f, doub
 
 // pd_equivalent: PlyDamage.equivalent, equivalent displacements dq and stresses seq (4) of the
 // total strain e and the stress s, characteristic length lc.
+// Notes:
+//   With <x> = max(x, 0) and g the shear strain e12 (e12 / 2 for tshear):
+//   ft: dq = lc sqrt(<e11>^2 + alpha g^2), fc: lc <-e11>, mt: lc sqrt(<e22>^2 + g^2),
+//   mc: lc sqrt(<-e22>^2 + g^2). seq is the work of the same components divided by dq / lc:
+//   for example ft (<s11> <e11> + alpha s12 g) / (dq / lc); 0 for dq = 0.
+// References:
+//   ply_damage.py, PlyDamage.equivalent (torch reference); Lapczyk and Hurtado (2007).
 FEX_HD inline void pd_equivalent(const PlyMat& M, const double* e, const double* s, double lc, double* dq,
                                  double* seq) {
     double g = M.tshear ? 0.5 * e[2] : e[2];
@@ -574,6 +673,17 @@ FEX_HD inline void pd_equivalent(const PlyMat& M, const double* e, const double*
 
 // pd_update: PlyDamage.update of one point in the ply axes; arguments as ply_update, lc the
 // characteristic length (the shells pass sqrt(A)). sv1 may not alias sv.
+// Notes:
+//   At the onset of a mode (f >= 1) the equivalent displacement and stress are scaled back to
+//   f = 1: delta0 = dq / f, sigma0 = seq / f, deltaf = max(2 Gc / sigma0, delta0). Then
+//   d = deltaf (dq - delta0) / (dq (deltaf - delta0)), limited to [0, 1] and never decreasing.
+//   Viscous damage, backward Euler: dv = (eta dv_old + dt d) / (eta + dt). The stress is
+//   C_d(dv) e of the total strain. Dissipated energy density: trapezoidal work of the increment
+//   minus the change of 1/2 s . e. The point fails when a fibre damage (or a matrix damage with
+//   failm) reaches dmax.
+// References:
+//   ply_damage.py, PlyDamage.update (torch reference); Lapczyk and Hurtado (2007); Bazant and Oh
+//   (1983) for the element length in the softening law.
 FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so, const double* sv, double dt,
                              double lc, double* s, double* sv1, double& dener, double& de33) {
     double e_old[3] = {sv[20], sv[21], sv[22]};
@@ -641,6 +751,17 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
 // ply_update: stress update of one point in the ply axes (OrthotropicPlaneStress.update,
 // TsaiWuCompSh.update, PlyDamage.update); arguments as ps_update, lc the characteristic length
 // (PlyDamage; sv1 may not alias sv).
+// Notes:
+//   Type 0: ds = Q d, no dissipation. Type 1, with F(s) = F1 s11 + F2 s22 + F11 s11^2 + F22 s22^2
+//   + F44 s12^2 + 2 F12 s11 s22: the flow limit is fy = min(fmax, (1 + b wp^n) q), wp the plastic
+//   work over wpref and q the rate factor. For F(trial) > fy one explicit plastic step
+//   s = s_t - lambda C_d p, p the gradient of F at the start and lambda from the linearised
+//   consistency condition with the hardening slope. Tensile damage in a direction starts at the
+//   strain et, d = min(em (e - et) / ((em - et) e), dmax). A failed point keeps 0.8 of its stress
+//   per increment. dener is the trapezoidal work minus the change of the elastic energy.
+// References:
+//   composite.py, OrthotropicPlaneStress.update and TsaiWuCompSh.update (torch reference); Tsai
+//   and Wu (1971) for the criterion.
 FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so, const double* sv,
                               double dt, double epsd, double lc, double* s, double* sv1, double& dener,
                               double& de33) {
@@ -757,6 +878,8 @@ FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so
 //   s0 = (s11, s22, 0, s12, 0, 0) (engineering shear, ccfcore order 11, 22, 33, 12, 13, 23);
 //   s = (s1_11, s1_22, s1_12), dener the increment of SDV 19 (dissipated energy density),
 //   de33 = d33. The transverse shear strains are zero (the section's Gts carries them).
+// References:
+//   composite.py, CCF3DPlaneStress.update and thickness_strain (torch reference); ccf3d.cuh.
 FEX_HD inline void ccf_update(const CCF3DProps& C, const double* d, const double* so, const double* sv,
                               double dt, double lc, double* s, double* sv1, double& dener, double& de33) {
     const double q1 = 1.0 - fmin(fmax(sv[4], 0.0), 0.999999);
@@ -790,6 +913,11 @@ struct LayFail {
 
 // ply_fail_count: add the failure state of a point (state sv1 of the end, ply material M,
 // weight w) to the counters.
+// Notes:
+//   nwp counts the points at the plastic work limit, nf1 and nf2 those failed in direction 1 and 2,
+//   nf3 those failed in either, npf and wpf the number and the weight of the failed points.
+// References:
+//   composite.py, LayeredSection.delete_flag and TsaiWuCompSh.element_failed (torch reference).
 FEX_HD inline void ply_fail_count(const PlyMat& M, const double* sv1, double w, LayFail& L) {
     if (M.type == 2) {   // PlyDamage.delete_flag: failed point
         if (sv1[23] > 0.5) { L.npf += 1; L.wpf += w; }
@@ -811,11 +939,17 @@ FEX_HD inline void ply_fail_count(const PlyMat& M, const double* sv1, double w, 
 // Geometry
 // =======================================================================================
 
+// cross3: vector product c = a x b.
+// Notes: c must not alias a or b.
+// References: none (elementary algebra).
 FEX_HD inline void cross3(const double* a, const double* b, double* c) {
     c[0] = a[1] * b[2] - a[2] * b[1];
     c[1] = a[2] * b[0] - a[0] * b[2];
     c[2] = a[0] * b[1] - a[1] * b[0];
 }
+// norm3: Euclidean length of a vector.
+// Notes: no scaling against overflow.
+// References: none (elementary algebra).
 FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
 
 // shell_geometry: element axes, local nodal coordinates, shape function derivatives at the
@@ -829,6 +963,14 @@ FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a
 //   xl, yl, zl  out (4,) local coordinates relative to the nodal centroid
 // Returns:
 //   area A = (x31 y42 - x42 y31) / 2
+// Notes:
+//   g1 = x2 + x3 - x1 - x4, g2 = x3 + x4 - x1 - x2, n = g1 x g2 / |g1 x g2|. 'bisector':
+//   e1 || g1 + (|g1| / |g2|) g2 x n; 'v4': e1 || |g2|^2 g1 + g2 x (g1 x g2). e2 = n x e1.
+//   With x_ij = x_i - x_j in element axes: bx = (-y42, y31, y42, -y31) / (2 A),
+//   by = (x42, -x31, -x42, x31) / (2 A). Lengths are clamped at 1e-300.
+// References:
+//   shell4.py, Shell4.local_frame and Shell4.geometry (torch reference); Belytschko, Lin and Tsay
+//   (1984) for the one-point operators.
 FEX_HD inline double shell_geometry(const double xe[4][3], int frame, double R[3][3], double* bx,
                                     double* by, double* xl, double* yl, double* zl) {
     double g1[3], g2[3], n3[3], n[3], e1[3], e2[3], t[3];
@@ -873,6 +1015,8 @@ FEX_HD inline double shell_geometry(const double xe[4][3], int frame, double R[3
 }
 
 // load_element: nodal positions X0 + u, velocities and angular velocities of element e.
+// Notes: gathered by the connectivity; global axes.
+// References: none (array access).
 FEX_HD inline void load_element(const ShellArrays& S, int e, double xe[4][3], double ve[4][3], double we[4][3]) {
     for (int a = 0; a < 4; a++) {
         int nd = S.conn[4 * e + a];
@@ -885,12 +1029,16 @@ FEX_HD inline void load_element(const ShellArrays& S, int e, double xe[4][3], do
 }
 
 // to_local: (4, 3) global vectors to element axes, l = R g.
+// Notes: the rows of R are the element axes. l must not alias g.
+// References: none (elementary algebra).
 FEX_HD inline void to_local(const double R[3][3], const double g[4][3], double l[4][3]) {
     for (int a = 0; a < 4; a++)
         for (int i = 0; i < 3; i++) l[a][i] = R[i][0] * g[a][0] + R[i][1] * g[a][1] + R[i][2] * g[a][2];
 }
 
 // store_forces: element forces fl and moments ml (element axes) to global axes, into fe.
+// Notes: g = R^T l per node, the rows of R being the element axes; written, not added.
+// References: none (elementary algebra).
 FEX_HD inline void store_forces(const ShellArrays& S, int e, const double R[3][3], const double fl[4][3],
                                 const double ml[4][3]) {
     double* f = S.fe + 24 * e;
@@ -912,33 +1060,23 @@ struct PlasticFactors {
     double fac1, fac2, sigy;
 };
 
-// resultants: erosion factor, material update at the N points, thickness, dissipated energy,
-// transverse shear, resultants (scaled by the erosion factor) and their internal energy.
-//
-// Parameters:
-//   de, dk, dg  in/out (3), (3), (2) increments of the membrane strains, curvatures and
-//               transverse shear; zeroed for deleted elements
-//   A           area; dt increment; alpha strain-rate filter coefficient
-//   Nn, Mn, Qn  out resultants at the end of the increment
-//   pf          out plastic factors (computed when qeph and the material is J2)
-//   qeph        1: add the QEPH membrane damping and compute pf
-//   LAY         0 point material; 1 layered section (P.m.type 2): LayeredSection.update at the
-//               points, the transverse shear stiffness Gts and the deletion rule of the section;
-//               2 the same with CCF3DPlaneStress plies (a separate instance, so the ccf3d code
-//               does not enter the kernels of the other sections); 3 FailureMaterial with FLD
-//               criteria around the Johnson-Cook material; 4 tabulated or heated J2 material
-//               and FailureMaterial with any criteria (P.sm, fm_point); 5 as 4 with an
-//               AnisotropicPlaneStress (fex_shell_an.h; S.lc, S.ls its angles)
-// Returns:
-//   the element activity after the erosion update
 // fld_point: FailureMaterial.update with FLDFailure criteria at point k, after the update of the
-// point material (sv: the point's state, the material part not yet written; sn, dener: its
-// stress and dissipation, replaced by zero for a failed point, as torch). Total strain eps +=
-// d, element length (kept from the first increment unless flccur), then each criterion with
-// the principal strains of eps (FLDFailure.evaluate): emaj = s1 + q, emin = s1 - q, the limit
-// em = FLC(emin) (interp_linear: linear, extrapolated with the end segments), damage emaj / em,
-// failure emaj >= em (Ifail_sh 3: the mid-surface point only); fwf, fcf collect the weight and
-// the number of the points failed by each criterion (FailureMaterial.element_failed).
+// point material.
+// Parameters:
+//   d       (3,) strain increment 11, 22, 12
+//   lcf     element length of the increment
+//   sv      in/out state of the point, the part of the point material not yet written
+//   fold    the point had failed before the increment
+//   sn, dener  in/out its stress and dissipation; zero for a failed point, as torch
+//   fwf, fcf   in/out weight and number of the points failed by each criterion
+//              (FailureMaterial.element_failed)
+// Notes:
+//   Total strain eps += d; element length (kept from the first increment unless flccur). Each
+//   criterion takes the principal strains of eps, emaj = s1 + q and emin = s1 - q, and the limit
+//   em = FLC(emin), linear between the points of the curve and extrapolated with the end segments.
+//   Damage emaj / em; failure for emaj >= em (Ifail_sh 3: the mid-surface point only).
+// References:
+//   failure.py, FailureMaterial.update and FLDFailure.evaluate (torch reference).
 FEX_HD inline void fld_point(const ShellParams& P, const ShellArrays& S, int k, const double* d, double lcf,
                              double* sv, bool fold, double* sn, double& dener, double* fwf, double* fcf) {
     double* ep = sv + P.fie;
@@ -979,6 +1117,42 @@ FEX_HD inline void fld_point(const ShellParams& P, const ShellArrays& S, int k, 
     if (fold) dener = 0.;
 }
 
+// resultants: erosion factor, material update at the N points, thickness, dissipated energy,
+// transverse shear, resultants (scaled by the erosion factor) and their internal energy.
+//
+// Parameters:
+//   de, dk, dg  in/out (3), (3), (2) increments of the membrane strains, curvatures and
+//               transverse shear; zeroed for deleted elements
+//   A           area; dt increment; alpha strain-rate filter coefficient
+//   Nn, Mn, Qn  out resultants at the end of the increment
+//   pf          out plastic factors (computed when qeph and the material is J2)
+//   qeph        1: add the QEPH membrane damping and compute pf
+//   lcf         element length of the failure criteria (LAY 3 to 5)
+//   LAY         0 point material; 1 layered section (P.m.type 2): LayeredSection.update at the
+//               points, the transverse shear stiffness Gts and the deletion rule of the section;
+//               2 the same with CCF3DPlaneStress plies (a separate instance, so the ccf3d code
+//               does not enter the kernels of the other sections); 3 FailureMaterial with FLD
+//               criteria around the Johnson-Cook material; 4 tabulated or heated J2 material
+//               and FailureMaterial with any criteria (P.sm, fm_point); 5 as 4 with an
+//               AnisotropicPlaneStress (fex_shell_an.h; S.lc, S.ls its angles)
+// Returns:
+//   the element activity after the erosion update
+// Notes:
+//   Strain increment of point k at z = zeta_k t: d = de + z dk. With the weights wN, wM of the rule
+//   and the thickness t of the start: N = t sum wN s, M = t^2 sum wM s, Q = t tau,
+//   tau += k_s G dg. Thickness: t (1 + sum wN de33).
+//   Element strain rate: sqrt(4/3 (exx^2 + eyy^2 + exx eyy + exy^2 / 4) + t^2/9 (the same form of
+//   the curvatures)) / dt.
+//   Erosion: the factor of a failed element falls to 0.8 (0 at once for 'immediate'), is
+//   multiplied by 0.8 in each later increment and becomes 0 below 0.1.
+//   Membrane damping: N += t eta (dexx + deyy / 2, deyy + dexx / 2, dexy / 3),
+//   eta = sqrt(2) dm rho c sqrt(A) / dt.
+//   Internal energy: trapezoidal rule, eint += A/2 (N_old + N) . de, and the same for M and Q.
+//   Plastic factors: E_t / E = H / (H + E) at a yielding point, 1 at an elastic one, H the slope
+//   at the start with ep + 1e-7 for ep.
+// References:
+//   shell4.py, Shell4._resultants, ShellQEPH._membrane_damping and _plastic_factors (torch
+//   reference).
 template <int LAY>
 FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e, double* de, double* dk,
                               double* dg, double A, double dt, double alpha, double* Nn, double* Mn,
@@ -1210,6 +1384,14 @@ struct QGeom {
     bool flat;
 };
 
+// qeph_geom: local geometry of the QEPH element from the nodal positions xe, N the points through
+// the thickness.
+// Notes:
+//   X13 = (x1 - x3) / 2, X24 = (x2 - x4) / 2 and the same for y; MXij, MYij midpoints of the nodes
+//   i, j; L13, L24 squared half diagonals. In these axes the nodes are at z = +Z1, -Z1, +Z1, -Z1.
+//   The element is taken as flat (Z1 = 0) for Z1^2 < 1e-8 (L13 + L24) / 2 or with one point.
+// References:
+//   shell4.py, ShellQEPH._geom (torch reference).
 FEX_HD inline void qeph_geom(const double xe[4][3], int N, QGeom& g) {
     double zl[4];
     g.A = shell_geometry(xe, 0, g.R, g.bx, g.by, g.xl, g.yl, zl);
@@ -1227,6 +1409,13 @@ FEX_HD inline void qeph_geom(const double xe[4][3], int N, QGeom& g) {
 }
 
 // qeph_charlen: characteristic length of the QEPH time step (ShellQEPH.char_length).
+// Notes:
+//   Lc = A / sqrt(2 f1 f2 (5/4 + h) max(L13, L24)). c1, c2 are twice the lengths of the lines
+//   through the midpoints of opposite sides; f1 = 1 + min((cmax / cmin - 1) / 4, 1/2) for the
+//   aspect ratio; f2 = 0.78 + 0.22 (3.413 max(4 A / (c1 c2) - 0.7071, 0))^3 for the skewness;
+//   h = max(|x2 y4 - y2 x4|, |x1 y3 - y1 x3|) / A.
+// References:
+//   shell4.py, ShellQEPH.char_length (torch reference).
 FEX_HD inline double qeph_charlen(const QGeom& g) {
     const double* xl = g.xl; const double* yl = g.yl;
     double rx = (xl[1] + xl[2]) - (xl[0] + xl[3]);
@@ -1252,6 +1441,9 @@ FEX_HD inline double qeph_charlen(const QGeom& g) {
 // element whose time step dte on the geometry of the increment is below the threshold thr
 // (P.dtdel, or the per-element threshold of dt_options) is deleted (off 0, inactive) and no
 // longer limits the time step.
+// Notes: dte is INFINITY for a deleted element, so the minimum over the block ignores it.
+// References:
+//   shell4.py, Shell4._delete_small_dt (torch reference); Radioss Reference Guide, /DT/SHELL/DEL.
 FEX_HD inline void del_small_dt(const ShellArrays& S, int e, bool act, double thr, double& dte) {
     if (act && dte < thr) {
         S.off[e] = 0.;
@@ -1265,6 +1457,11 @@ FEX_HD inline void del_small_dt(const ShellArrays& S, int e, bool act, double th
 // PlyDamage (type 2) or elastic orthotropic (type 0) plies only.
 // ply_qd: in-plane stiffness Q11, Q12, Q22, Q66 of a point in the ply axes with the damage and
 // the signs of its state sv (PlyDamage.stress), q, and undamaged, q0 (type 0: Q in both).
+// Notes:
+//   With D = 1 - (1 - df)(1 - dm) nu12 nu21: Q11 = (1 - df) E1 / D, Q22 = (1 - dm) E2 / D,
+//   Q12 = (1 - df)(1 - dm) nu21 E1 / D, Q66 = (1 - ds) G12.
+// References:
+//   shell4.py, _ply_q (torch reference); ply_damage.py, PlyDamage.stress.
 FEX_HD inline void ply_qd(const PlyMat& M, const double* sv, double* q, double* q0) {
     if (M.type == 2) {
         bool t1, t2;
@@ -1288,6 +1485,9 @@ FEX_HD inline void ply_qd(const PlyMat& M, const double* sv, double* q, double* 
 
 // rot_add_q: C += w T^T Q T, T the strain rotation of rot_strain (ply angle cos c, sin s), Q of
 // ply_qd; C the symmetric section stiffness in the element axes (11 12 13 22 23 33).
+// Notes: sum over the points with w = wN gives the mean membrane stiffness of the section.
+// References:
+//   shell4.py, _section_stiffness (torch reference); Jones (1999), chapter 2.
 FEX_HD inline void rot_add_q(const double* q, double c, double s, double w, double* C) {
     const double cc = c * c, ss = s * s, cs = c * s;
     const double T[3][3] = {{cc, ss, cs}, {ss, cc, -cs}, {-2. * cs, 2. * cs, cc - ss}};
@@ -1301,6 +1501,12 @@ FEX_HD inline void rot_add_q(const double* q, double c, double s, double w, doub
 }
 
 // cubic_max: largest root of l^3 - I1 l^2 + I2 l - I3 (three real roots), trigonometric form.
+// Notes:
+//   l = a + y with a = I1 / 3 gives y^3 + p y + q = 0, p = I2 - I1^2 / 3, q = -2 a^3 + a I2 - I3.
+//   For p < 0: y = m cos(acos(3 q / (p m)) / 3), m = 2 sqrt(-p / 3), the argument of acos clamped
+//   to [-1, 1]. For p >= 0 (equal roots up to round-off): y = cbrt(-q).
+// References:
+//   shell4.py, _cubic_max (torch reference).
 FEX_HD inline double cubic_max(double I1, double I2, double I3) {
     double a = I1 / 3.;
     double p = I2 - I1 * a;
@@ -1314,6 +1520,9 @@ FEX_HD inline double cubic_max(double I1, double I2, double I3) {
 
 // lam_gc: largest eigenvalue of G C, G = [[gxx, 0, gxy], [0, gyy, gxy], [gxy, gxy, gxx + gyy]]
 // (B B^T of the centre strain operator), C (6) symmetric.
+// Notes: from the three invariants of the product G C and cubic_max.
+// References:
+//   shell4.py, _lam_gc (torch reference).
 FEX_HD inline double lam_gc(double gxx, double gyy, double gxy, const double* C) {
     const double G[3][3] = {{gxx, 0., gxy}, {0., gyy, gxy}, {gxy, gxy, gxx + gyy}};
     const double Cm[3][3] = {{C[0], C[1], C[2]}, {C[1], C[3], C[4]}, {C[2], C[4], C[5]}};
@@ -1333,6 +1542,14 @@ FEX_HD inline double lam_gc(double gxx, double gyy, double gxy, const double* C)
 // derivatives bx, by of the current geometry) with the damaged and the undamaged section
 // stiffness, bounded below by the undamaged transverse shear (initial area A0, current
 // thickness) and by P.dtfloor, at most 1.
+// Notes:
+//   gxx = sum bx^2, gyy = sum by^2, gxy = sum bx by, divided by s = gxx + gyy. The membrane
+//   eigenvalue is lam_gc(g, C), C = sum wN T^T Q T. Shear bound:
+//   k_s G_max (g_max + 1 / (4 s (A0 / 9 + t^2 / 12))) / lambda_0, G_max and g_max the largest
+//   eigenvalues of Gts and of the 2 x 2 matrix g. The factor is 1 when s or lambda_0 is not
+//   positive.
+// References:
+//   shell4.py, dmg_dt_factor and Shell4._dmg_factor (torch reference).
 FEX_HD inline double dmg_dt_factor(const ShellParams& P, const ShellArrays& S, int e, const double* bx,
                                    const double* by, double A0) {
     double gxx = 0., gyy = 0., gxy = 0.;
@@ -1369,6 +1586,10 @@ FEX_HD inline double dmg_dt_factor(const ShellParams& P, const ShellArrays& S, i
     return 1. / sqrt(r);
 }
 
+// qeph_dt_of: time step of a QEPH element of geometry g.
+// Notes: dt = Lc (sqrt(1 + mu^2) - mu) / c, mu = max(dn, dm) the damping ratio, c the wave speed.
+// References:
+//   shell4.py, ShellQEPH.stable_dt_of (torch reference).
 FEX_HD inline double qeph_dt_of(const ShellParams& P, const QGeom& g) {
     double mu = P.dtdamp;
     return qeph_charlen(g) * (sqrt(1. + mu * mu) - mu) / P.wave;
@@ -1382,6 +1603,11 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 // returns the threshold of the time-step deletion, P.dtdel or, with the per-element ratio
 // P.dtrel, max(P.dtdel, P.dtrel dte0) with dte0 the time step of the element on X0.
 // (LAY false: blocks without a layered section, no damaged moduli.)
+// Notes:
+//   dte is multiplied by the factor of dmg_dt_factor (at least 1). dte0 is evaluated here from X0
+//   at each call, not stored.
+// References:
+//   shell4.py, Shell4._dt_threshold and Shell4._dmg_factor (torch reference).
 template <int LAY>
 FEX_HD inline double dt_options(const ShellParams& P, const ShellArrays& S, int e, const double* bx,
                                 const double* by, double& dte) {
@@ -1418,6 +1644,15 @@ struct QB {
         g4[4], c123[4], c124[4], c133[4], c134[4];
 };
 
+// qeph_bmat: coefficients of the operator B of the 14 generalised rates (struct QB) from the
+// geometry g.
+// Notes:
+//   Rates 0-7 are the constant membrane strain rates, curvature rates and transverse shear rates,
+//   8-13 the hourglass rates. gam_i = G_i / 4 - MX13 bx_i - MY13 by_i, G = (1, -1, 1, -1). The
+//   warping Z1 couples the curvatures with the in-plane velocities through 4 Z1 / A^2, and the
+//   hourglass rates 8, 9 with vz.
+// References:
+//   shell4.py, ShellQEPH._bmatrix (torch reference); Zeng and Combescure (1998).
 FEX_HD inline void qeph_bmat(const QGeom& g, QB& b) {
     const double Gm[4] = {1., -1., 1., -1.};
     const double d13[4] = {1., 0., -1., 0.}, d24[4] = {0., 1., 0., -1.};
@@ -1446,6 +1681,9 @@ FEX_HD inline void qeph_bmat(const QGeom& g, QB& b) {
 }
 
 // qeph_rates: r (14,) = B x, x (4, 6).
+// Notes: the sums of the table at struct QB; the drilling rate x[i][5] does not enter.
+// References:
+//   shell4.py, ShellQEPH._bmatrix (torch reference).
 FEX_HD inline void qeph_rates(const QB& b, const double x[4][6], double* r) {
     for (int k = 0; k < 14; k++) r[k] = 0.;
     for (int i = 0; i < 4; i++) {
@@ -1468,6 +1706,9 @@ FEX_HD inline void qeph_rates(const QB& b, const double x[4][6], double* r) {
 }
 
 // qeph_forces_t: fl (4, 6) = B^T F, F (14,).
+// Notes: transpose of qeph_rates, so the nodal power fl . x equals F . r.
+// References:
+//   shell4.py, ShellQEPH.forces (torch reference).
 FEX_HD inline void qeph_forces_t(const QB& b, const double* F, double fl[4][6]) {
     for (int i = 0; i < 4; i++) {
         fl[i][0] = b.bx[i] * F[0] + b.by[i] * F[2] + b.cwx[i] * F[3] + b.cwy[i] * F[5] + b.gam[i] * F[8];
@@ -1496,6 +1737,12 @@ struct QProj {
     int keep;   // 1: only the rigid rotations are removed (drilling_model = 'zhu')
 };
 
+// qeph_proj_setup: data of the projection of a warped element: nodal positions p, nodal normals nI
+// and the inverse Si of the Schur complement. keep = 1 leaves the drilling rotations in.
+// Notes: equations at struct QProj; nI_J is the unit normal of the two sides that meet at node J;
+// S is inverted by its adjugate. With keep = 1, S = G_rr.
+// References:
+//   shell4.py, ShellQEPH._rigid_basis (torch reference); Belytschko and Leviathan (1994b).
 FEX_HD inline void qeph_proj_setup(const QGeom& g, QProj& Q, int keep = 0) {
     Q.keep = keep;
     const double Gm[4] = {1., -1., 1., -1.};
@@ -1531,6 +1778,12 @@ FEX_HD inline void qeph_proj_setup(const QGeom& g, QProj& Q, int keep = 0) {
     Q.Si[2][0] = c20 / det; Q.Si[2][1] = c21 / det; Q.Si[2][2] = c22 / det;
 }
 
+// qeph_project: remove the rigid (and drilling) components of x (4, 6), in place.
+// Notes:
+//   x <- (I - W G^-1 W^T) x. The projector is symmetric, so the same routine serves the nodal
+//   velocities and the nodal forces. Column order of x: translations, rotations.
+// References:
+//   shell4.py, ShellQEPH._project (torch reference); Belytschko and Leviathan (1994b).
 FEX_HD inline void qeph_project(const QProj& Q, double x[4][6]) {
     double rr[3] = {0., 0., 0.}, rd[4];
     for (int J = 0; J < 4; J++) {
@@ -1570,6 +1823,15 @@ struct QZ {
     double c[3][4];   // wz coefficients of the constant membrane strain rates r0..r2
 };
 
+// zhu_bmat: coefficients of the rates of Zhu and Zacharia (struct QZ) from the geometry g and b.
+// Notes:
+//   The derivatives of the Allman functions of the drilling rotations are the products of their
+//   natural derivatives with J^-1, each expanded in (1, xi, eta); the terms of second order are
+//   dropped. Constant drilling rate: (dvy/dx - dvx/dy) / 2 - mean wz, with the Allman part.
+//   c: coefficients -(J1 d_xi + J2 d_eta) / (3 J0) of the constant membrane rates, d_xi and d_eta
+//   the linear parts and J0 + J1 xi + J2 eta the Jacobian; used with drill_coupling 'radioss'.
+// References:
+//   shell4.py, ShellQEPH._zhu_bmatrix (torch reference); Zhu and Zacharia (1996).
 FEX_HD inline void zhu_bmat(const QGeom& g, const QB& b, QZ& z) {
     const double XI[4] = {-1., 1., 1., -1.}, ET[4] = {-1., -1., 1., 1.}, Hm[4] = {1., -1., 1., -1.};
     const int JN[4] = {3, 2, 1, 0}, LN[4] = {1, 0, 3, 2};
@@ -1638,6 +1900,10 @@ FEX_HD inline void zhu_bmat(const QGeom& g, const QB& b, QZ& z) {
     }
 }
 
+// zhu_rates: rz (11,) = Bz x, x (4, 6) local nodal velocities.
+// Notes: the sums of the table at struct QZ.
+// References:
+//   shell4.py, ShellQEPH._zhu_bmatrix (torch reference); Zhu and Zacharia (1996).
 FEX_HD inline void zhu_rates(const QZ& z, const double x[4][6], double* rz) {
     for (int k = 0; k < 11; k++) rz[k] = 0.;
     for (int i = 0; i < 4; i++) {
@@ -1650,6 +1916,9 @@ FEX_HD inline void zhu_rates(const QZ& z, const double x[4][6], double* rz) {
 }
 
 // zhu_forces_t: fl (4, 6) += Bz^T Fz
+// Notes: transpose of zhu_rates; adds to the forces of qeph_forces_t.
+// References:
+//   shell4.py, ShellQEPH.forces (torch reference); Zhu and Zacharia (1996).
 FEX_HD inline void zhu_forces_t(const QZ& z, const double* Fz, double fl[4][6]) {
     for (int i = 0; i < 4; i++) {
         double fx = 0., fy = 0., fz = 0., mx = 0., my = 0., mz = 0.;
@@ -1668,6 +1937,10 @@ FEX_HD inline void zhu_forces_t(const QZ& z, const double* Fz, double fl[4][6]) 
 
 // Pseudo-normals of a warped element at its nodes (ShellQEPH._zhu_normals) and the drilling
 // projection of Eq. (46) (ShellQEPH._zhu_P) on the rotations (or its transpose on the moments).
+// Notes:
+//   Per node, with w_n = w . n: P w = (w1 - w_n n1, w2 - w_n n2, w_n). x is changed in place.
+// References:
+//   shell4.py, ShellQEPH._zhu_P (torch reference); Zhu and Zacharia (1996), Eq. (46).
 FEX_HD inline void zhu_P(const QProj& Q, double x[4][6], bool transpose) {
     for (int J = 0; J < 4; J++) {
         const double* n = Q.nI[J];
@@ -1685,6 +1958,12 @@ FEX_HD inline void zhu_P(const QProj& Q, double x[4][6], bool transpose) {
 }
 
 // zhu_gen: generalised forces (11,) conjugate to rz (ShellQEPH._zhu_gen).
+// Notes:
+//   Fz = off t A / 3 (Sv0..3, Sd0, Sd1), off t A Sd4 for the constant drilling rate,
+//   off t A / 3 (Sd2, Sd3) for the linear ones and off t3 A / 3 (Sd5, Sd6) for the twisting rates;
+//   t3 = t^3 / 12. The factor 1/3 is the mean of xi^2 over the element.
+// References:
+//   shell4.py, ShellQEPH._zhu_gen (torch reference); Zhu and Zacharia (1996).
 FEX_HD inline void zhu_gen(const double* Sv, const double* Sd, double A, double t, double off, double t3,
                            double* Fz) {
     double a3 = off * t * A / 3.;
@@ -1698,6 +1977,20 @@ FEX_HD inline void zhu_gen(const double* Sv, const double* Sd, double A, double 
 
 // qeph_hourglass: hourglass stresses and the generalised hourglass forces F (6,) conjugate to
 // the hourglass rates q (6,) (ShellQEPH._hourglass_qeph); energies estab, ehg, eint.
+// Notes:
+//   Physical stabilisation: the hourglass strains are linear in xi and eta, and their stresses S
+//   (membrane 0-3, bending 4-7, transverse shear 8-11) grow by the plane-stress elasticity times
+//   the increments q dt. A generalised force is off A / 3 times the scalar product of the
+//   geometric coefficients hx, hy with S, times t (membrane) or t^3 / 12 (bending).
+//   Plasticity (J2): with the mean and the smallest E_t / E of the points (fac1, fac2) and the
+//   ratio of the resultant stress to the flow stress, a part eh1 of the membrane increment and
+//   eh2 of the bending increment is taken back.
+//   Damping: forces proportional to dn sqrt(rho A) and the rates q, energy in ehg; the mean of both
+//   ends of the increment when S.hgv is present.
+//   Energy: estab adds half of the work of the old and half of that of the new elastic forces.
+// References:
+//   shell4.py, ShellQEPH._hourglass_qeph (torch reference); Zeng and Combescure (1998); Zhu and
+//   Zacharia (1996) for rz, Fz.
 FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, int e, const QGeom& g,
                                   const double* q, double dt, const double* Nn, const double* Mn,
                                   const PlasticFactors& pf, double* F, const double* rz = nullptr,
@@ -1840,6 +2133,13 @@ FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, in
 // drill_term: drilling penalty of element e (Shell4.drilling_stiffness and Shell4._drilling),
 // called after the resultants (current thickness, active flag): updates mdr, edrill, eint and
 // returns the in-plane nodal forces fx, fy and the moments mz about the normal (element axes).
+// Notes:
+//   m_a += k (wz_a - spin) dt, spin = 1/2 sum (bx vy - by vx),
+//   k = drill k_s G t^3 A / (2 (A + 10 t^2)), or S.kdr when given. The nodal forces
+//   fx = 1/2 M by, fy = -1/2 M bx with M = sum m_a are conjugate to the spin. Energy: trapezoidal
+//   rule.
+// References:
+//   shell4.py, Shell4.drilling_stiffness and Shell4._drilling (torch reference).
 FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e, bool act, const double* vx,
                               const double* vy, const double* wz, const double* bx, const double* by,
                               double A, double dt, double* fx, double* fy, double* mz) {
@@ -1873,6 +2173,14 @@ FEX_HD inline void drill_term(const ShellParams& P, const ShellArrays& S, int e,
 
 // qeph_element: one increment of element e (ShellQEPH.forces): state update, nodal forces and
 // moments in fe, time step of the current geometry in dte.
+// Notes:
+//   Order: geometry, velocities in the element axes with the half-step rotation correction,
+//   projection of a warped element, rates r = B x, resultants, hourglass forces, F = A (N, M, Q)
+//   with the hourglass forces, nodal forces B^T F, projection of the forces, drilling penalty,
+//   global axes, time step and time-step deletion.
+// References:
+//   shell4.py, ShellQEPH.forces (torch reference); Zeng and Combescure (1998); Belytschko and
+//   Leviathan (1994a, 1994b).
 template <int LAY>
 FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     double xe[4][3], ve[4][3], we[4][3];
@@ -1972,6 +2280,9 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
 }
 
 // qeph_dt: time step of element e on the current geometry (ShellQEPH.stable_dt_current).
+// Notes: INFINITY for a deleted element; with P.dtdam the factor of the damaged moduli.
+// References:
+//   shell4.py, ShellQEPH.stable_dt_of and Shell4.stable_dt_current (torch reference).
 FEX_HD inline void qeph_dt(const ShellParams& P, const ShellArrays& S, int e) {
     double xe[4][3];
     for (int a = 0; a < 4; a++) {
@@ -1990,6 +2301,11 @@ FEX_HD inline void qeph_dt(const ShellParams& P, const ShellArrays& S, int e) {
 // =======================================================================================
 
 // bt_charlen: characteristic length (Shell4.char_length).
+// Notes:
+//   Lc^2 = max(A^2 / max(d13^2, d24^2), l_min^2), l_min the shortest nonzero side or diagonal. With
+//   hourglass control, h = max(hm, hf): Lc^2 = min(Lc^2, (l_min^2 + Lc^2) / (2 h)).
+// References:
+//   shell4.py, Shell4.char_length (torch reference).
 FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const double* yl, double A) {
     double l2[6];
     const int ii[6] = {0, 1, 2, 3, 0, 1}, jj[6] = {1, 2, 3, 0, 2, 3};
@@ -2011,6 +2327,19 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 }
 
 // bt_element: one increment of element e (Shell4.forces).
+// Notes:
+//   One-point rates: exx = bx . vx, eyy = by . vy, exy = by . vx + bx . vy, kxx = bx . wy,
+//   kyy = -by . wx, kxy = by . wy - bx . wx, gxz = bx . vz + mean wy, gyz = by . vz - mean wx.
+//   ishell 4: the in-plane velocities are corrected with the warping, v += grad vz (z - mean z),
+//   and fz with the transposed term. rotcorr 1: de -= 1/2 H^T H, H the gradient of the
+//   displacement increment; 2: only its terms of vz; 3: 2 for ishell 4, else a correction with
+//   the vz differences of the diagonals.
+//   Hourglass: gam = G - (G . x) bx - (G . y) by, G = (1, -1, 1, -1). Elastic forces with the
+//   stiffness hm E t / 8 (membrane) and hf k_s G t^3 / (3 (d13^2 + d24^2)) (bending), viscous
+//   forces quadratic in the hourglass rates; none for a degenerate quadrilateral (node 3 = node 4).
+// References:
+//   shell4.py, Shell4.forces and Shell4._hourglass (torch reference); Belytschko, Lin and Tsay
+//   (1984); Belytschko and Tsay (1983) for the hourglass modes.
 template <int LAY>
 FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     const double Gm[4] = {1., -1., 1., -1.};
@@ -2170,6 +2499,10 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
 }
 
 // bt_dt: time step of element e on the current geometry (Shell4.stable_dt_current).
+// Notes: dt = Lc / c; INFINITY for a deleted element; with P.dtdam the factor of the damaged
+// moduli.
+// References:
+//   shell4.py, Shell4.stable_dt_current (torch reference).
 FEX_HD inline void bt_dt(const ShellParams& P, const ShellArrays& S, int e) {
     double xe[4][3];
     for (int a = 0; a < 4; a++) {
@@ -2190,6 +2523,8 @@ FEX_HD inline void bt_dt(const ShellParams& P, const ShellArrays& S, int e) {
 // gather_node: add the element forces and moments acting on block node j (fint[n], mint[n],
 // n = nlist[j]) in the fixed order of nadj (that of index_add_ over the flattened
 // connectivity), so the sums do not depend on the thread schedule.
+// Notes: one thread per node, no atomic operation; adds to the values already in fint and mint.
+// References: none (elementary algorithm).
 FEX_HD inline void gather_node(const ShellArrays& S, int j) {
     int n = S.nlist[j];
     for (int i = 0; i < 3; i++) {
@@ -2207,12 +2542,19 @@ FEX_HD inline void gather_node(const ShellArrays& S, int j) {
 // shell_element: dispatch on the block kind (LAY: 1 layered section, P.m.type 2; 2 with
 // CCF3DPlaneStress plies; 3 point material in a FailureMaterial with FLD criteria; 4 tabulated or
 // heated J2 material, FailureMaterial with any criteria; 5 AnisotropicPlaneStress; 0 otherwise).
+// Notes: Shell3 blocks (P.kind 2) do not come here; they have tri_element (fex_shell_tri.h).
+// References:
+//   shell4.py, ShellQEPH.forces and Shell4.forces (torch reference).
 template <int LAY>
 FEX_HD inline void shell_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     if (P.kind == 1) qeph_element<LAY>(P, S, e, dt, alpha);
     else bt_element<LAY>(P, S, e, dt, alpha);
 }
 
+// shell_dt: time step of element e, dispatch on the block kind.
+// Notes: Shell3 blocks (P.kind 2) have tri_dt (fex_shell_tri.h).
+// References:
+//   shell4.py, Shell4.stable_dt_current (torch reference).
 FEX_HD inline void shell_dt(const ShellParams& P, const ShellArrays& S, int e) {
     if (P.kind == 1) qeph_dt(P, S, e);
     else bt_dt(P, S, e);

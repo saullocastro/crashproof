@@ -51,6 +51,8 @@ struct ShellBlock : fexs::ShellBlockBase {
     }
 };
 
+// Python module: class ShellBlock, as in fex_shell_cpu.cpp, with the CUDA block sizes block_e
+// and block_n.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<ShellBlock>(m, "ShellBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())

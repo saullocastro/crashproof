@@ -44,13 +44,26 @@ struct AnMat {
 };
 constexpr int NANMAT = 7 + 6 + 4 + 9 + 9 + 3 + 15 + 10;   // its entries of the settings vector, in this order
 
-// strain-rate factor and flow stress of the hardening (rate_factor, flow of the hardening classes)
+// an_rate_factor: strain-rate factor q of the flow stress (rate_factor of the hardening classes).
+// Notes:
+//   hk 0: that of the Johnson-Cook or tabulated hardening. hk 1 (Swift): q = max(rate, eps_dot0)^m,
+//   1 for m = 0. hk 2 (Swift-Voce): q = 1 + (max(rate, 0) / c)^(1/p). Rates in 1/time.
+// References:
+//   anisotropic.py, SwiftHardening.rate_factor and SwiftVoceHardening.rate_factor (torch
+//   reference); Cowper and Symonds for the factor of hk 2.
 FEX_HD inline double an_rate_factor(const AnMat& Y, const fexv::SolidMat& M, double rate) {
     const double* h = Y.h;
     if (Y.hk == 0) return fexv::rate_factor(M, rate);
     if (Y.hk == 1) return h[4] == 0. ? 1. : pow(rate < h[5] ? h[5] : rate, h[4]);
     return h[7] == 0. ? 1. : 1. + pow((rate < 0. ? 0. : rate) / h[9], h[8]);
 }
+// an_hard: flow stress s and slope H = ds/dep at the plastic strain ep and the rate factor q.
+// Notes:
+//   hk 1: s = A (ep + eps0)^n q, limited to sig_max (then H = 0); ep + eps0 is clamped at 1e-12.
+//   hk 2: s = [al A (ep + eps0)^n + (1 - al)(K0 + Q (1 - exp(-beta ep)))] q.
+// References:
+//   anisotropic.py, SwiftHardening.flow and SwiftVoceHardening.flow (torch reference); Swift
+//   (1952).
 FEX_HD inline void an_hard(const AnMat& Y, const fexv::SolidMat& M, const double* tab, double ep, double q,
                            double& s, double& H) {
     const double* h = Y.h;
@@ -69,6 +82,10 @@ FEX_HD inline void an_hard(const AnMat& Y, const fexv::SolidMat& M, const double
         H = (h[0] * dsw + (1. - h[0]) * h[5] * h[6] * ex) * q;
     }
 }
+// an_flow: flow stress and slope of an_hard times the factor fac of the tension softening.
+// Notes: s is not below 1e-20, so the divisions of the returns stay finite.
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._flow (torch reference).
 FEX_HD inline void an_flow(const AnMat& Y, const fexv::SolidMat& M, const double* tab, double ep, double q,
                            double fac, double& s, double& H) {   // AnisotropicPlaneStress._flow
     an_hard(Y, M, tab, ep, q, s, H);
@@ -79,6 +96,15 @@ FEX_HD inline void an_flow(const AnMat& Y, const fexv::SolidMat& M, const double
 
 // _pair and its derivatives with respect to c and u (all: values and derivatives, else value only)
 struct AnPair { double P, c, u, cc, cu, uu; };
+// an_pair: pair(c, u) = |c + sqrt(u)|^m + |c - sqrt(u)|^m; r out: value P and, with all, the
+// derivatives c, u, cc, cu, uu.
+// Notes:
+//   For u < 1e-6 c^2 the odd powers of sqrt(u) cancel, and the even series
+//   2 |c|^m (1 + b2 t + b4 t^2 + b6 t^3), t = u / c^2, avoids the loss of digits in the derivatives
+//   with respect to u. Otherwise the derivatives are those of the two powers. u is clamped at
+//   1e-280.
+// References:
+//   anisotropic.py, _pair (torch reference).
 FEX_HD inline void an_pair(const AnMat& Y, double c, double u, bool all, AnPair& r) {
     const double a = Y.m;
     if (u < 1e-6 * c * c) {   // even series in sqrt(u) / c
@@ -111,11 +137,21 @@ FEX_HD inline void an_pair(const AnMat& Y, double c, double u, bool all, AnPair&
     r.uu = (r.cc - pR / R) / (4. * ud);
 }
 
-// phi of the yield function (YieldFunction.phi)
+// an_quad: quadratic form (w0 s11 + w1 s22)^2 + (w2 s12)^2 of the yield functions.
+// Notes: the argument u of an_pair, for w = wa, wb (AnMat).
+// References:
+//   anisotropic.py, Barlat89Yield.phi and Yld2000Yield.phi (torch reference).
 FEX_HD inline double an_quad(const double* w, const double* s) {
     const double p = w[0] * s[0] + w[1] * s[1], t = w[2] * s[2];
     return p * p + t * t;
 }
+// an_phi: equivalent stress phi(s) of the yield function (YieldFunction.phi).
+// Notes:
+//   Hill: phi^2 = A11 s11^2 + A22 s22^2 - A1122 s11 s22 + A12 s12^2.
+//   Barlat 1989, Yld2000-2d: 2 phi^m = ca pair(c, u_a) + cb (4 u_b)^(m/2) (AnMat).
+// References:
+//   anisotropic.py, HillYield.phi, Barlat89Yield.phi, Yld2000Yield.phi (torch reference); Hill
+//   (1948); Barlat and Lian (1989); Barlat et al. (2003).
 FEX_HD inline double an_phi(const AnMat& Y, const double* s) {
     if (Y.yk == 0) {
         const double f = Y.A11 * (s[0] * s[0]) + Y.A22 * (s[1] * s[1]) - Y.A1122 * s[0] * s[1] + Y.A12 * (s[2] * s[2]);
@@ -135,6 +171,12 @@ FEX_HD inline double an_phi(const AnMat& Y, const double* s) {
 //   grad F = ca (P_c k + P_u grad u_a) + cb C' grad u_b,  C = (4 u_b)^(m/2)
 //   hess F = ca (P_cc k k^T + P_cu (k grad u_a^T + grad u_a k^T) + P_uu grad u_a grad u_a^T + P_u hess u_a)
 //            + cb (C'' grad u_b grad u_b^T + C' hess u_b)
+// Notes:
+//   Hill, with P the matrix of phi^2 = s . P s: g = P s / phi, H = (P - g g^T) / phi. The scaling
+//   by sc keeps the powers of the other functions in range: phi is homogeneous of degree 1, so g
+//   does not change and H is divided by sc.
+// References:
+//   anisotropic.py, YieldFunction.derivatives and HillYield.derivatives (torch reference).
 FEX_HD inline void an_derivatives(const AnMat& Y, const double* s, double& f, double* g, double* H) {
     if (Y.yk == 0) {
         const double P01 = -0.5 * Y.A1122;
@@ -183,17 +225,30 @@ FEX_HD inline void an_derivatives(const AnMat& Y, const double* s, double& f, do
 
 // Elasticity of the increment (modulus factor k): C v, C^-1 v
 struct AnEl { double A, nu, G, E; };
+// an_C: elastic stress r = C v of the strain v (11, 22, 12, engineering shear).
+// Notes: plane stress, r = (A (v1 + nu v2), A (nu v1 + v2), G v3), A = E / (1 - nu^2).
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._Capply (torch reference).
 FEX_HD inline void an_C(const AnEl& e, const double* v, double* r) {
     const double a = e.A * (v[0] + e.nu * v[1]), b = e.A * (e.nu * v[0] + v[1]);
     r[0] = a; r[1] = b; r[2] = e.G * v[2];
 }
+// an_Ci: elastic strain r = C^-1 v of the stress v (11, 22, 12).
+// Notes: r = ((v1 - nu v2) / E, (v2 - nu v1) / E, v3 / G).
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._Cinv (torch reference).
 FEX_HD inline void an_Ci(const AnEl& e, const double* v, double* r) {
     const double a = (v[0] - e.nu * v[1]) / e.E, b = (v[1] - e.nu * v[0]) / e.E;
     r[0] = a; r[1] = b; r[2] = v[2] / e.G;
 }
+// dot3: scalar product of two vectors.
+// Notes: summed from the first to the last component.
+// References: none (elementary algebra).
 FEX_HD inline double dot3(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
 // lin_solve: A x = b in place (n <= 4, Gaussian elimination with partial pivoting; x in b)
+// Notes: A is overwritten; no check of a singular matrix (the division then gives inf or NaN).
+// References: none (elementary algebra).
 template <int N>
 FEX_HD inline void lin_solve(double A[N][N], double* b) {
     for (int c = 0; c < N; c++) {
@@ -215,7 +270,10 @@ FEX_HD inline void lin_solve(double A[N][N], double* b) {
     }
 }
 
-// I + dl C H (H the Hessian in the order of an_derivatives)
+// an_jac: matrix J = I + dl C H (H the Hessian in the order of an_derivatives).
+// Notes: Jacobian with respect to s of the residual s - s_t + dl C grad phi(s).
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._inner (torch reference).
 FEX_HD inline void an_jac(const AnEl& e, double dl, const double* H, double J[3][3]) {
     const double hc[3][3] = {{H[0], H[3], H[4]}, {H[3], H[1], H[5]}, {H[4], H[5], H[2]}};
     for (int j = 0; j < 3; j++) {
@@ -234,6 +292,13 @@ struct AnRet {
 };
 
 // _return_hill: stress sig, plastic strain increment dep, in-plane trace trp, flow stress syn
+// Notes:
+//   In the eigenbasis of the return (y = B^-1 s_t) the stress is y_i / (1 + x k lam_i),
+//   x = dep / phi, so phi^2(x) = sum lam_i y_i^2 / (1 + x k lam_i)^2 and one scalar equation
+//   phi(x) = sigma_y(ep + x phi(x)) remains. Newton safeguarded by bisection on the bracket
+//   0 .. (phi_t / sy0 - 1) / (k lam_min), widened when the flow stress falls (tension softening).
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._return_hill (torch reference); Simo and Taylor (1986).
 FEX_HD inline void an_return_hill(const AnMat& Y, const fexv::SolidMat& M, const double* tab, const AnEl& e, double k,
                                   const AnRet& R, double* sig, double& dep, double& trp, double& syn) {
     const double P01 = -0.5 * Y.A1122;
@@ -283,6 +348,12 @@ FEX_HD inline void an_return_hill(const AnMat& Y, const fexv::SolidMat& M, const
 }
 
 // _inner: stress minimising Psi for the plastic multiplier dl, from sig (in place)
+// Notes:
+//   Psi(s) = 1/2 (s - s_t) . C^-1 (s - s_t) + dl phi(s), convex for a convex phi. Newton on
+//   r = s - s_t + dl C grad phi = 0, |r| <= 1e-13 |s_t|, with a line search: sufficient decrease of
+//   Psi (1e-4) and phi at most halved per step.
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._inner (torch reference).
 FEX_HD inline void an_inner(const AnMat& Y, const AnEl& e, const double* st, double dl, double* sig) {
     double stm = fabs(st[0]);
     for (int i = 1; i < 3; i++) stm = fabs(st[i]) > stm ? fabs(st[i]) : stm;
@@ -322,6 +393,11 @@ FEX_HD inline void an_inner(const AnMat& Y, const AnEl& e, const double* st, dou
 }
 
 // _return_nested: Newton safeguarded by bisection on the multiplier, an_inner for the stress
+// Notes:
+//   Outer equation phi(s(dl)) - sigma_y(ep + dl) = 0, slope -g . (I + dl C H)^-1 C g - H'.
+//   Bracket 0 .. (phi_t - sy0) rho^2 / G, widened when the flow stress falls.
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._return_nested (torch reference).
 FEX_HD inline void an_return_nested(const AnMat& Y, const fexv::SolidMat& M, const double* tab, const AnEl& e,
                                     const AnRet& R, double* sig, double& dl) {
     double f, g[3], H[6], Cg[3];
@@ -354,6 +430,12 @@ FEX_HD inline void an_return_nested(const AnMat& Y, const fexv::SolidMat& M, con
 
 // residuals of _return_general at the stress S and the multiplier D (resid)
 struct AnRes { double r1[3], r2, mer, f, g[3], H[6], sy, Hs; };
+// an_resid: residuals of an_return_general at the stress S and the multiplier D (resid).
+// Notes:
+//   r1 = C^-1 (S - s_t) + D grad phi, r2 = phi - sigma_y(ep + D); the merit function is
+//   mer = |w1 r1|^2 + (r2 / sy0)^2, w1 = E / sy0.
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._return_general (torch reference).
 FEX_HD inline void an_resid(const AnMat& Y, const fexv::SolidMat& M, const double* tab, const AnEl& e, const AnRet& R,
                             double w1, const double* S, double D, AnRes& o) {
     an_derivatives(Y, S, o.f, o.g, o.H);
@@ -367,6 +449,13 @@ FEX_HD inline void an_resid(const AnMat& Y, const fexv::SolidMat& M, const doubl
 }
 
 // _return_general: Newton on (stress, multiplier) with a line search, else the nested iteration
+// Notes:
+//   Closest-point projection. Start: the trial stress scaled to the flow stress. The Newton matrix
+//   is [[C^-1 + dl H, g], [g^T, -H']]; a step is halved until the merit function decreases and phi
+//   stays above 0.1 sy0. trp = dl (g1 + g2).
+// References:
+//   anisotropic.py, AnisotropicPlaneStress._return_general (torch reference); Simo and Taylor
+//   (1986).
 FEX_HD inline void an_return_general(const AnMat& Y, const fexv::SolidMat& M, const double* tab, const AnEl& e,
                                      const AnRet& R, double* sig, double& dep, double& trp, double& syn) {
     double f, g[3], H[6], Cg[3];
@@ -415,6 +504,15 @@ FEX_HD inline void an_return_general(const AnMat& Y, const fexv::SolidMat& M, co
 
 // an_update: AnisotropicPlaneStress.update of one point, arguments as ps_update; c, sn cosine and
 // sine of the angle of the rolling direction; sv, sv1 (6,)
+// Notes:
+//   Increment and stress are rotated to the orthotropy axes and the new stress back. The elastic
+//   constants are multiplied by k = 1 - (1 - er)(1 - exp(-ce ep)). Tension softening:
+//   fac = (eps_m - e1) / (eps_m - eps_t) in [0, 1], e1 the largest principal total strain.
+//   de33 = (-nu (d11 + d22) - (1 - 2 nu) trp) / (1 - nu), trp the in-plane trace of the plastic
+//   strain increment. dener = 1/2 (s_o + s) . (d - C^-1 ds). Without flow stress left the stress is
+//   set to 0 (_return_zero).
+// References:
+//   anisotropic.py, AnisotropicPlaneStress.update and _rate (torch reference).
 FEX_HD inline void an_update(const PSMat& M, const AnMat& Y, const fexv::SolidMat& Hd, const double* tab,
                              const double* d, const double* sg, double c, double sn, const double* sv, double dt,
                              double epsd, double alpha, double* s, double* sv1, double& dener, double& de33,

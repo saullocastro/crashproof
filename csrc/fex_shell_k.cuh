@@ -14,6 +14,10 @@ static_assert(sizeof(fexs::ShellParams) + sizeof(fexs::ShellArrays) + 2 * sizeof
               "fex_shell: kernel parameters above 4 KB");
 
 namespace {
+// k_shell: kernel of one increment, one thread per element. dtv: device memory [dt, alpha], or null
+// (the values dt, alpha).
+// Notes: element e writes only its own rows; the nodal sums are in k_gather.
+// References: shell_element (fex_shell.h).
 __global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) {
@@ -24,6 +28,8 @@ __global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, dou
 }  // namespace
 
 namespace fexs {
+// FEX_LAUNCH: launch k_shell for the elements of the block on the stream st, be threads per
+// CUDA block.
 void FEX_LAUNCH(const ShellParams& P, const ShellArrays& S, double dt, double alpha, const double* dtv, int be,
                 cudaStream_t st) {
     k_shell<<<(P.ne + be - 1) / be, be, 0, st>>>(P, S, dt, alpha, dtv);

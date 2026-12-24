@@ -21,6 +21,11 @@
 namespace fexs {
 
 // tri_geometry: Shell3.geometry (rows of R: e1, e2, n); returns the area
+// Notes:
+//   e1 along the side 1-2, n = (x2 - x1) x (x3 - x1) / |..|, e2 = n x e1; local coordinates from
+//   node 1. bx_1 = (y2 - y3) / (2 A), by_1 = (x3 - x2) / (2 A), the others by cyclic permutation.
+// References:
+//   shell3.py, Shell3.geometry (torch reference); Belytschko, Lin and Tsay (1984).
 FEX_HD inline double tri_geometry(const double xe[3][3], double R[3][3], double* bx, double* by, double* xl, double* yl) {
     double a[3], b[3], n3[3];
     for (int i = 0; i < 3; i++) { a[i] = xe[1][i] - xe[0][i]; b[i] = xe[2][i] - xe[0][i]; }
@@ -43,6 +48,13 @@ FEX_HD inline double tri_geometry(const double xe[3][3], double R[3][3], double*
 
 // tri_shear: Shell3.shear_operator, the rotation part of the transverse shear strain rates
 struct TriShear { double cxx[3], cxy[3], cyx[3], cyy[3]; };
+// tri_shear: coefficients of the angular velocities in the transverse shear rates.
+// Notes:
+//   gxz = bx . vz + cxx . wx + cxy . wy, gyz = by . vz + cyx . wx + cyy . wy. The first terms are
+//   the mean rotations (1/3 per node); the terms of each side (i, j), with the opposite node k,
+//   subtract dx / 6, dy / 6 times the derivatives of node k.
+// References:
+//   shell3.py, Shell3.shear_operator (torch reference); Tessler and Hughes (1985).
 FEX_HD inline void tri_shear(const double* bx, const double* by, const double* xl, const double* yl, TriShear& c) {
     for (int a = 0; a < 3; a++) { c.cxx[a] = 0.; c.cxy[a] = 1. / 3.; c.cyx[a] = -(1. / 3.); c.cyy[a] = 0.; }
     for (int i = 0; i < 3; i++) {   // side (i, j), opposite node k
@@ -54,6 +66,9 @@ FEX_HD inline void tri_shear(const double* bx, const double* by, const double* x
 }
 
 // tri_charlen: smallest height 2 A / l_max (Shell3.char_length)
+// Notes: l_max the longest side.
+// References:
+//   shell3.py, Shell3.char_length (torch reference).
 FEX_HD inline double tri_charlen(const double xe[3][3], double A) {
     double lm = 0.;
     for (int i = 0; i < 3; i++) {
@@ -65,6 +80,9 @@ FEX_HD inline double tri_charlen(const double xe[3][3], double A) {
 }
 
 // sym_eig_max: largest eigenvalue of a symmetric matrix (cyclic Jacobi rotations; S overwritten)
+// Notes: at most 30 sweeps; stops when the off-diagonal sum of squares is below 1e-34 of the
+// diagonal one.
+// References: none (elementary algorithm).
 template <int N>
 FEX_HD inline double sym_eig_max(double S[N][N]) {
     for (int sweep = 0; sweep < 30; sweep++) {
@@ -101,6 +119,12 @@ FEX_HD inline double sym_eig_max(double S[N][N]) {
 // K = B^T S B, are those of S^1/2 B M^-1 B^T S^1/2: 3 x 3 for the membrane (three strains), 5 x 5 for
 // the bending with the transverse shear (three curvatures, two shear strains); S^1/2 is the Cholesky
 // factor of the section stiffness (rows scaled below).
+// Notes:
+//   r = omega L_c / (2 c), omega the highest natural frequency of the free element with its lumped
+//   masses m_a = p_a rho t A and rotary inertias m_a (2 A / 9 + t^2 / 12); p_a the node fractions
+//   (corner angle / pi, or 1/3). r does not depend on E and rho.
+// References:
+//   shell3.py, Shell3.frequency_ratio and Shell3._node_fractions (torch reference).
 FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3], double t, double A, const double* bx,
                                     const double* by, const double* xl, const double* yl) {
     const double nu = P.m.nu, D = 1. / (1. - nu * nu), G = 1. / (2. * (1. + nu));
@@ -150,6 +174,9 @@ FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3],
 }
 
 // tri_dt_of: Shell3.stable_dt_of on the positions xe
+// Notes: dt = L_c / c min(1, r_0 / r), r_0 the ratio of the equilateral triangle (P.dn).
+// References:
+//   shell3.py, Shell3.stable_dt_of (torch reference).
 FEX_HD inline double tri_dt_of(const ShellParams& P, const ShellArrays& S, int e, const double xe[3][3], double A,
                                const double* bx, const double* by, const double* xl, const double* yl) {
     const double f = P.dn / tri_freq_ratio(P, xe, S.kdr[e], A, bx, by, xl, yl);
@@ -157,6 +184,13 @@ FEX_HD inline double tri_dt_of(const ShellParams& P, const ShellArrays& S, int e
 }
 
 // tri_element: one increment of element e (Shell3.forces)
+// Notes:
+//   Constant membrane strains and curvatures; displacement-gradient increments H = grad v dt. The
+//   terms 1/2 vz,x^2, 1/2 vz,y^2 and vz,x vz,y of the increment are subtracted from the membrane
+//   strains, and further quadratic terms for ish3n 2. Nodal forces A B^T (N, M, Q); the moment
+//   about the normal is zero.
+// References:
+//   shell3.py, Shell3.forces (torch reference); Belytschko, Lin and Tsay (1984).
 template <int LAY>
 FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     double xe[3][3], vl[3][3], wl[3][3], R[3][3], bx[3], by[3], xl[3], yl[3];
@@ -218,6 +252,9 @@ FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e
 }
 
 // tri_dt: element time step on the current geometry (Shell3._stable_dt_current_opt)
+// Notes: INFINITY for a deleted element.
+// References:
+//   shell3.py, Shell3._stable_dt_current_opt (torch reference).
 FEX_HD inline void tri_dt(const ShellParams& P, const ShellArrays& S, int e) {
     double xe[3][3], R[3][3], bx[3], by[3], xl[3], yl[3];
     for (int a = 0; a < 3; a++) {
