@@ -139,4 +139,7 @@ if __name__ == '__main__':
     if a.compare:
         compare(*a.compare)
     else:
+        if a.device != 'cpu':
+            from crashproof.explicit.determinism import set_deterministic
+            set_deterministic(True)          # reproducible sums in the torch parts of the solver
         (run_more if a.more else run)(a.n, a.out, a.device)
