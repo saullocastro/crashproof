@@ -69,9 +69,6 @@ class Shell4FI:
         Number of points through the thickness (1 to 15), see
         :func:`~crashproof.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered
         section (``material.N``).
-    thickness_rule : {'trapezoid', 'simpson'}
-        Weights of the points (:func:`~crashproof.explicit.shell4.thickness_rule`); default
-        ``'trapezoid'``, ``'simpson'`` as Abaqus S4. Ignored for a layered section.
     shear_factor : float
         Transverse shear factor `k`, default 5/6.
     ithick : bool
@@ -104,6 +101,9 @@ class Shell4FI:
     gauss_axes : str
         In-plane axes of the Gauss points: ``'element'`` (default; `\boldsymbol e_1` projected
         on the tangent plane) or ``'g1'`` (the tangent `\boldsymbol g_1` of the point).
+    thickness_rule : {'trapezoid', 'simpson'}
+        Weights of the points (:func:`~crashproof.explicit.shell4.thickness_rule`); default
+        ``'trapezoid'``, ``'simpson'`` as Abaqus S4. Ignored for a layered section.
 
     Attributes
     ----------
@@ -316,7 +316,13 @@ class Shell4FI:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
@@ -435,7 +441,18 @@ class Shell4FI:
 
     def char_length(self, xe=None):
         r"""Characteristic length `L` of the time step of each element (initial geometry by
-        default); see the Notes"""
+        default); see the Notes
+
+        Parameters
+        ----------
+        xe : (ne, 4, 3) tensor, optional
+            Nodal positions of the elements. Default ``None``: the initial ones.
+
+        Returns
+        -------
+        (ne,) tensor
+            Characteristic lengths, in the length unit of the model.
+        """
         if xe is None:
             xe = self.X0[self.c]
         e1, e2, n = Shell4.local_frame(self, xe)
@@ -463,14 +480,36 @@ class Shell4FI:
         return self.stable_dt_of(self.X0[self.c])
 
     def stable_dt_of(self, xe):
-        r"""Element time steps of the nodal positions ``xe`` (ne, 4, 3); see the Notes"""
+        r"""Element time steps of the nodal positions ``xe`` (ne, 4, 3); see the Notes
+
+        Parameters
+        ----------
+        xe : (ne, 4, 3) tensor
+            Nodal positions of the elements.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         mu = self.dn
         return self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
         safety factor); eroded elements give `+\infty`. With ``dt_damaged``, on the damaged
-        moduli (as :class:`~crashproof.explicit.shell4.Shell4`)."""
+        moduli (as :class:`~crashproof.explicit.shell4.Shell4`).
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         dte = self._dt_now((solver.X0 + solver.u)[self.c])
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
@@ -516,7 +555,7 @@ class Shell4FI:
             Solver: reads ``X0``, ``u`` (time ``n + 1``), ``v`` and ``w`` (half step), adds to
             ``fint`` and ``mint``.
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
 
         Notes
         -----
