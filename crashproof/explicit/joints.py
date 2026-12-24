@@ -66,14 +66,13 @@ def joint_frame(x1, x2, x3=None, x4=None, jtype=1, axes=None):
     -----
     Frame rules of the Radioss Reference Guide (``/PROP/KJOINT2``: "the local skew is taken
     from the joint's nodes if possible, otherwise ``Skew_ID1``"); the axes agree with those
-    measured on OpenRadioss to 1e-7 (case ``joint`` of ``verif/crash/conventions``), except for a
-    spherical joint with two separate nodes, which has the global axes there. With a fourth node,
+    measured on OpenRadioss to 1e-7 (case ``joint`` of ``verif/crash/conventions``). With a fourth node,
     `e_x` points from node 1 to node 3 and `e_y` lies in the plane of nodes 1, 3, 4
     (orthogonalised); with three nodes, `e_x` points from node 1 to node 3; with two separate nodes,
     from node 1 to node 2. In the last two cases `e_y` is the vector `(-a_y, a_x, 0)` when the
     largest component of `a = e_x` is not `z`, else `(0, a_z, -a_y)`, normalised, and `e_z = e_x
-    \times e_y`. Two coincident nodes of a spherical or fixed joint without skew use the global
-    axes.
+    \times e_y`. A spherical joint of two nodes without skew, separate or coincident, uses the global
+    axes, and so does a fixed joint of two coincident nodes.
     """
     x1, x2 = np.asarray(x1, float), np.asarray(x2, float)
 
@@ -99,7 +98,7 @@ def joint_frame(x1, x2, x3=None, x4=None, jtype=1, axes=None):
         return ortho(np.asarray(x3, float) - x1)
     if axes is not None:
         return np.asarray(axes, float).reshape(3, 3).T.copy()
-    if L > 1e-10:
+    if L > 1e-10 and jtype != 1:
         return ortho(x2 - x1)
     if jtype in (1, 8, 9):
         return np.eye(3)

@@ -70,14 +70,20 @@ def test_frame_rules():
     The frame is orthonormal and right-handed. A revolute joint of coincident nodes without an axis
     node raises ``ValueError``; joint type 5 and zero stiffness raise ``NotImplementedError``."""
     # two separate nodes: x along 1 -> 2; y = (-ax, ay..) rule
-    E = joint_frame([0, 0, 0], [0, 0, 2.])
+    E = joint_frame([0, 0, 0], [0, 0, 2.], jtype=7)
     assert np.allclose(E[0], [0, 0, 1]) and np.allclose(E @ E.T, np.eye(3))
     assert np.allclose(np.cross(E[0], E[1]), E[2])
     E = joint_frame([0, 0, 0], [0, 0, 0], [3., 0, 0], jtype=2)
     assert np.allclose(E, np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1.]]))
     E = joint_frame([0, 0, 0], [0, 0, 0], [0, 1., 0], [0, 1., 1.], jtype=2)
     assert np.allclose(E[0], [0, 1, 0]) and np.allclose(E[1], [0, 0, 1])
-    assert np.allclose(joint_frame([0, 0, 0], [0, 0, 0], jtype=1), np.eye(3))
+    # spherical joint of two nodes: global axes, as OpenRadioss (case joint of verif/crash/conventions, J1N2)
+    for x2 in ([0, 0, 0], [0, 0, 2.], [1, 2, 3], [-2, 1, -2]):
+        assert np.array_equal(joint_frame([0, 0, 0], x2, jtype=1), np.eye(3))
+    # with a third node or a skew it follows these
+    assert np.allclose(joint_frame([0, 0, 0], [1, 0, 0], [1, 2, 3], jtype=1)[0], np.array([1, 2, 3]) / 14 ** 0.5)
+    S = np.array([[0., 0, 1], [1, 0, 0], [0, 1, 0]])
+    assert np.array_equal(joint_frame([0, 0, 0], [1, 0, 0], jtype=1, axes=S), S.T)
     with pytest.raises(ValueError):
         joint_frame([0, 0, 0], [0, 0, 0], jtype=2)
     with pytest.raises(NotImplementedError):
