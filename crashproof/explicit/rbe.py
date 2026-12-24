@@ -187,8 +187,9 @@ class RBE2(_NoAMS, _Ties):
         0 (default): rigid-body formulation. 1 (the rigid-link formulation of releases before
         10.0.5) raises ``NotImplementedError``.
     energy : str, optional
-        Kinetic energy reported by :meth:`kinetic_energy`: ``'lumped'`` (default) the energy of
-        the lumped dynamics, ``'radioss'`` the OpenRadioss convention (see Notes).
+        Which kinetic energy :meth:`kinetic_energy` reports (energy unit of the model):
+        ``'lumped'`` (default) the energy of the lumped dynamics, ``'radioss'`` the OpenRadioss
+        convention (see Notes).
     name : str, optional
         Label used in messages.
 
@@ -479,8 +480,18 @@ class RBE2(_NoAMS, _Ties):
             t.follow_acceleration(solver, a, wd)
 
     def follow_acceleration(self, solver, a, wd):
-        r"""Take over a changed acceleration of the independent node (damping, in ``a``, ``wd``): the
-        dependent nodes, the kinetic energy and the ties follow; prescribed components stay"""
+        r"""Take over a changed acceleration of the independent node (damping)
+
+        The dependent nodes, the kinetic energy and the ties follow; prescribed components stay.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         m = self.ind
         pr = solver.presc[m]
         self.A = torch.where(pr[:3], self.A, a[m])
@@ -489,9 +500,18 @@ class RBE2(_NoAMS, _Ties):
         self._spread(solver, a, wd, x[self.s] - x[m])
 
     def start_velocity(self, solver, dtavg):
-        r"""First increment: accelerations of ``t = 0`` and half-step velocity of the independent node from
-        the forces of the whole element (before a damping hook corrects them, else in
-        :meth:`update_velocity`)"""
+        r"""First increment: start accelerations and half-step velocity of the independent node
+
+        They follow from the forces of the whole element. A damping hook calls this before it corrects
+        the velocity, else :meth:`update_velocity` does.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``v``, ``w``, ``a``, ``wdot`` of the independent node are changed.
+        dtavg : float
+            Increment that multiplies the start accelerations, in the time unit of the model.
+        """
         m = self.ind
         self._collect(solver, now=True)
         pr = solver.presc[m]
@@ -508,17 +528,30 @@ class RBE2(_NoAMS, _Ties):
 
         Replaces the solver's ``m a - f`` of the independent node (nodal mass and force only)
         by :attr:`rf`, :attr:`rm`.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``rf`` and ``rm`` of the independent node are replaced.
         """
         solver.rf[self.ind] = self.rf
         solver.rm[self.ind] = self.rm
 
     def kinetic_energy(self):
-        r"""Kinetic energy of the element (float) at the current time, full-step velocities
+        r"""Kinetic energy of the element at the current time, full-step velocities
 
-        ``energy='lumped'``: ``1/2 M_m |V|^2 + 1/2 I_m |omega|^2`` of the independent node plus
-        the free components of the dependent nodes with their own masses (the energy of the
-        lumped dynamics); ``'radioss'``: ``1/2 M_m |V|^2`` only. The solver excludes the nodes
-        of the element from its own sum.
+        The solver excludes the nodes of the element from its own sum.
+
+        Returns
+        -------
+        float
+            Kinetic energy, in the energy unit of the model.
+
+        Notes
+        -----
+        ``energy='lumped'``: `\tfrac12 M_m |V|^2 + \tfrac12 I_m |\omega|^2` of the independent node plus
+        the free components of the dependent nodes with their own masses (the energy of the lumped
+        dynamics); ``'radioss'``: `\tfrac12 M_m |V|^2` only.
         """
         return self.ke
 
@@ -668,6 +701,11 @@ class RBE3(_NoAMS, _Ties):
     def setup(self, solver):
         r"""Weights, mass transfer of the reference node; check the element
 
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
         Raises
         ------
         ValueError
@@ -784,7 +822,11 @@ class RBE3(_NoAMS, _Ties):
             ``v``, ``w`` of the independent nodes and positions at time ``n`` read; ``v`` (and,
             with rotations selected, ``w``) of the reference node overwritten.
         dtavg, dt : float
-            Not used (interface of the kinematic hooks).
+            Increments, in the time unit of the model, passed to the ties of the element; the
+            element does not use them.
+        check : bool, optional
+            Look for nodes shared with other constraints in the first call and update the ties of
+            the element. False in :meth:`setup`. Default True.
         """
         if check and not self._checked:
             _check_foreign(solver, torch.cat([self.nodes, torch.as_tensor([self.ref],
@@ -840,7 +882,16 @@ class RBE3(_NoAMS, _Ties):
         self.follow_acceleration(solver, a, wd)
 
     def follow_acceleration(self, solver, a, wd):
-        r"""Fit of the independent accelerations at the reference node (in place), then its ties"""
+        r"""Fit of the independent accelerations at the reference node, then its ties
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         r, nd = self.ref, self.nodes
         q = self._fit(torch.cat([a[nd], wd[nd] * solver.rot[nd, None]], 1))
         a[r] = q[:3]
@@ -850,7 +901,16 @@ class RBE3(_NoAMS, _Ties):
             t.follow_acceleration(solver, a, wd)
 
     def initial_acceleration(self, solver, a, wd):
-        r"""Distribute the force of ``t = 0`` (called by the solver for its initial accelerations)"""
+        r"""Distribute the force of ``t = 0`` (called by the solver for its initial accelerations)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         self.update_acceleration(solver, a, wd)
 
     def reactions(self, solver):
@@ -858,6 +918,11 @@ class RBE3(_NoAMS, _Ties):
 
         The solver computes ``rf = m a - f_net`` without the forces received from the reference
         node; this subtracts them at the prescribed components.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``rf`` and ``rm`` are changed in place.
         """
         un = torch.unique(self.nodes)
         solver.rf[un] -= torch.where(solver.presc[un, :3], self._Ft[un], torch.zeros_like(self._Ft[un]))
@@ -866,5 +931,11 @@ class RBE3(_NoAMS, _Ties):
         solver.rm[self.ref] = 0.
 
     def kinetic_energy(self):
-        r"""0: the reference node carries no mass (moved to the independent nodes)"""
+        r"""Kinetic energy of the element: 0, the mass of the reference node is on the independent nodes
+
+        Returns
+        -------
+        float
+            0.
+        """
         return 0.

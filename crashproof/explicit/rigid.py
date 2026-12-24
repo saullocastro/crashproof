@@ -624,6 +624,11 @@ class RigidBody:
         master only; this replaces it with the reaction of the whole body (:attr:`rf`,
         :attr:`rm`) and zeroes the slaves. To be called after the solver's reaction update, before
         the work increment.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``rf`` and ``rm`` of the nodes of the body are replaced.
         """
         solver.rf[self.nodes] = 0.
         solver.rm[self.nodes] = 0.
@@ -644,6 +649,11 @@ class RigidBody:
     def history(self, solver):
         r"""Time-history record of the master (one dict of numpy arrays)
 
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
         Returns
         -------
         dict
@@ -661,9 +671,15 @@ class RigidBody:
 
 
 class RigidPredictor:
-    r"""Hook of ``model.walls``, placed first: the first-increment master velocities of the
-    rigid bodies (:meth:`RigidBody.predict_master`) before the rigid walls act
+    r"""First-increment master velocities of the rigid bodies, before the rigid walls act
 
+    Parameters
+    ----------
+    rigid : sequence of RigidBody
+        The bodies, ``model.rigid``; objects without ``predict_master`` are ignored.
+
+    Notes
+    -----
     OpenRadioss collects the forces of a rigid body on its master (whose nodal mass is the body
     mass) before the rigid walls, which then correct the master's acceleration like that of any
     node, and only afterwards sets the slave velocities from the master (Radioss Theory
@@ -672,12 +688,11 @@ class RigidPredictor:
     before :meth:`RigidBody.update_velocity`, which reads the master velocity, so a wall
     correction of a master is kept, except in the first increment, where the master velocity
     is recomputed from the loads of the whole body; this hook does that recomputation before
-    the walls. Interface of the wall hooks: ``setup``, ``update_velocity``,
-    ``update_acceleration``, ``work`` (0).
+    the walls.
 
-    Parameters
+    References
     ----------
-    rigid : sequence of RigidBody
+    See :class:`RigidBody`.
     """
     work = 0.
 
@@ -685,16 +700,39 @@ class RigidPredictor:
         self.rigid = [r for r in rigid if hasattr(r, 'predict_master')]
 
     def setup(self, solver):
-        r"""Nothing to set up"""
+        r"""Nothing to set up (interface of the wall hooks)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            Not used.
+        """
 
     def update_velocity(self, solver, dtavg, dt=None):
-        r"""First increment: :meth:`RigidBody.predict_master` of every body"""
+        r"""First increment: :meth:`RigidBody.predict_master` of every body
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; its half-step velocities ``v``, ``w`` are changed in place.
+        dtavg : float
+            Mean of the last two increments, in the time unit of the model, by which the
+            accelerations were multiplied.
+        dt : float, optional
+            Time increment, in the time unit of the model. Not used.
+        """
         if solver.inc == 0:
             for r in self.rigid:
                 r.predict_master(solver, dtavg)
 
     def update_acceleration(self, solver, a, wd):
-        r"""Nothing to do"""
+        r"""Nothing to do (interface of the wall hooks)
+
+        Parameters
+        ----------
+        solver, a, wd
+            Not used.
+        """
 
 
 def node_masses(solver, idx):
