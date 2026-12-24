@@ -37,7 +37,7 @@ class Truss:
         Initial gap: the truss is slack until `L < L_0 -` ``gap`` and then works in compression
         only (OpenRadioss). Default 0: tension and compression.
     eps_t, eps_c : float
-        Logarithmic strains in tension and compression (both positive numbers) at which the
+        Logarithmic strains (dimensionless) in tension and compression (both positive numbers) at which the
         element is removed. Default infinite.
 
     Attributes
@@ -87,7 +87,13 @@ class Truss:
         self.eps_t, self.eps_c = float(eps_t), float(eps_c)
 
     def setup(self, solver):
-        r"""State tensors on the device of ``solver``"""
+        r"""State tensors on the device of ``solver``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``dev``, ``dtype``, ``nn``, ``X0``).
+        """
         dev, dt, ne = solver.dev, solver.dtype, self.ne
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         self.c = torch.as_tensor(self.conn, device=dev)
@@ -103,7 +109,18 @@ class Truss:
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
 
     def masses(self, scale):
-        r"""Lumped masses `\rho A_0 L_0/2` of the nodes; no rotary inertia"""
+        r"""Lumped masses `\rho A_0 L_0/2` of the nodes; no rotary inertia
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (1: no mass scaling).
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Contributions of the block, in mass and mass times length squared.
+        """
         me = self.rho * self.A * self.L0 / 2. * scale
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         index_add(m, self.c.flatten(), me[:, None].expand(-1, 2).flatten())
@@ -118,13 +135,35 @@ class Truss:
         return self._dt(self.L0)
 
     def stable_dt_current(self, s):
-        r"""Element time steps on the current length (removed elements: infinite)"""
+        r"""Element time steps on the current length (removed elements: infinite)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver (reads ``X0``, ``u``).
+
+        Returns
+        -------
+        (ne,) tensor
+            Before the safety factor, in the time unit of the model.
+        """
         x = s.X0 + s.u
         L = (x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1)
         return torch.where(self.active, self._dt(L), torch.full_like(L, math.inf))
 
     def axial_strain(self, s):
-        r"""Logarithmic strain, (ne,)"""
+        r"""Logarithmic strain
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver (not used: the length of the last increment is stored).
+
+        Returns
+        -------
+        (ne,) tensor
+            Dimensionless, tension positive.
+        """
         return torch.log(self.Lold / self.L0)
 
     def peeq(self):
@@ -144,11 +183,31 @@ class Truss:
         return dict(SF=torch.stack((self.F, 0. * self.F, 0. * self.F), 1), LE=torch.log(self.Lold / self.L0), FAILED=self.failed_fraction())
 
     def agent_probes(self, index, Probe):
-        r"""History datasets of the run folder (:func:`~crashproof.explicit.fibre_beam.beam_probes`)"""
+        r"""History datasets of the run folder (:func:`~crashproof.explicit.fibre_beam.beam_probes`)
+
+        Parameters
+        ----------
+        index : int
+            Index of the block, part of the names of the datasets.
+        Probe : type
+            :class:`~crashproof.explicit.agent_output.Probe`.
+
+        Returns
+        -------
+        list of Probe
+        """
         return beam_probes(self, index, Probe, 'truss')
 
     def forces(self, s, dt):
-        r"""Internal forces at the end of the increment (see the Notes of the class)"""
+        r"""Internal forces at the end of the increment (see the Notes of the class)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Solver: reads ``X0``, ``u`` (end of the increment), adds to ``fint``.
+        dt : float
+            Increment, in the time unit of the model.
+        """
         x = (s.X0 + s.u)[self.c]
         d = x[:, 1] - x[:, 0]
         L = d.norm(dim=1)

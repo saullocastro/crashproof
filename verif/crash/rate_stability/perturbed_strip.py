@@ -4,7 +4,7 @@ Two runs of the strip of ``verif/crash/fused/time_shell_fail.py`` (ShellQEPH, 5 
 script), the second with velocities scaled by 1 + 1e-15, to 0.0185 ms. Printed: the relative difference of the two,
 the ratio ``alpha C sigma / (rate E dt_c)`` of the yielded points against the central-difference limit
 ``(1 - s^2) / (2 s)`` (``s = dt / dt_c``), energies and mean force. See "Rate hardening and round-off" in
-``doc/source/explicit_materials.rst``.
+``doc/source/metals.rst``.
 
     python verif/crash/rate_stability/perturbed_strip.py C fcut increment_factor      (fcut 0: no filter)
 """

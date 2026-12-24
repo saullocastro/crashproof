@@ -29,15 +29,19 @@ crashproof/explicit/__init__.py
 crashproof/explicit/admas.py
 crashproof/explicit/agent_output.py
 crashproof/explicit/ams.py
+crashproof/explicit/beam.py
+crashproof/explicit/beam_sections.py
 crashproof/explicit/cohesive.py
 crashproof/explicit/cohesive_contact.py
 crashproof/explicit/composite.py
 crashproof/explicit/contact.py
 crashproof/explicit/contact_extra.py
 crashproof/explicit/determinism.py
+crashproof/explicit/distributed.py
 crashproof/explicit/ductile.py
 crashproof/explicit/failure.py
 crashproof/explicit/fastener.py
+crashproof/explicit/fibre_beam.py
 crashproof/explicit/from_abaqus.py
 crashproof/explicit/from_radioss.py
 crashproof/explicit/fused_contact.py
@@ -64,6 +68,7 @@ crashproof/explicit/shell4fi.py
 crashproof/explicit/solver.py
 crashproof/explicit/step_graph.py
 crashproof/explicit/tetpenta.py
+crashproof/explicit/truss.py
 crashproof/explicit/tshell.py
 crashproof/explicit/vtk_out.py
 crashproof/ext_build.py

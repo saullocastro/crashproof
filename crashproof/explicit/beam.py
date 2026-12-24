@@ -216,9 +216,9 @@ class Beam(_BeamKinematics):
         Hardening `\sigma_y = a + b \bar\varepsilon_p^n` (``/MAT/PLAS_JOHNS``). Defaults 0, 1:
         elastic perfectly plastic.
     eps_max : float
-        Plastic strain at which the element is removed (default infinite).
+        Equivalent plastic strain (dimensionless) at which the element is removed (default infinite).
     sig_max : float
-        Upper bound of the yield stress (default infinite).
+        Upper bound of the yield stress, in the units of the model (default infinite).
     ishear : int
         0 (default): Timoshenko beam with the shear factor 5/6; 1: shear deformation
         neglected (Euler-Bernoulli). ``Ishear`` of ``/PROP/BEAM``.
@@ -411,7 +411,13 @@ class Beam(_BeamKinematics):
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` and the initial triads"""
+        r"""Create the state tensors on the device of ``solver`` and the initial triads
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``dev``, ``dtype``, ``nn``, ``X0``, ``rot``).
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne = self.ne
@@ -432,7 +438,18 @@ class Beam(_BeamKinematics):
 
     # -- output -------------------------------------------------------------------------------
     def axial_strain(self, s):
-        r"""Logarithmic strain of the line of the nodes, (ne,)"""
+        r"""Logarithmic strain of the line of the nodes
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver (not used: the length of the last increment is stored).
+
+        Returns
+        -------
+        (ne,) tensor
+            Dimensionless, tension positive.
+        """
         return torch.log(self.Lold / self.L0)
 
     def peeq(self):
@@ -448,7 +465,19 @@ class Beam(_BeamKinematics):
         return dict(SF=self.F, SM=self.M, LE=torch.log(self.Lold / self.L0), FAILED=self.failed_fraction())
 
     def agent_probes(self, index, Probe):
-        r"""History datasets of the run folder (:func:`~crashproof.explicit.fibre_beam.beam_probes`)"""
+        r"""History datasets of the run folder (:func:`~crashproof.explicit.fibre_beam.beam_probes`)
+
+        Parameters
+        ----------
+        index : int
+            Index of the block, part of the names of the datasets.
+        Probe : type
+            :class:`~crashproof.explicit.agent_output.Probe`.
+
+        Returns
+        -------
+        list of Probe
+        """
         from .fibre_beam import beam_probes
         return beam_probes(self, index, Probe, 'beam')
 
@@ -505,7 +534,18 @@ class Beam(_BeamKinematics):
         return self._dt(self.L0)
 
     def stable_dt_current(self, s):
-        r"""Element time steps on the current length (removed elements: infinite)"""
+        r"""Element time steps on the current length (removed elements: infinite)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver (reads ``X0``, ``u``).
+
+        Returns
+        -------
+        (ne,) tensor
+            Before the safety factor, in the time unit of the model.
+        """
         x = s.X0 + s.u
         L = (x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1)
         return torch.where(self.active, self._dt(L), torch.full_like(L, math.inf))
@@ -528,7 +568,7 @@ class Beam(_BeamKinematics):
             Solver: reads ``X0``, ``u`` (time ``n + 1``), ``w`` (half step), adds to ``fint``
             and ``mint``.
         dt : float
-            Increment.
+            Increment, in the time unit of the model.
 
         Notes
         -----
