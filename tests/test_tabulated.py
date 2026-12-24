@@ -123,6 +123,25 @@ def test_tension_damage_factor_and_failure():
     assert bool(m.delete_flag(v2))
 
 
+@pytest.mark.parametrize('iplas, return_map', [(1, 'converged'), (1, 'radioss'), (0, 'converged')])
+@pytest.mark.parametrize('kw', [dict(eps_f=0.0205), dict(eps_t=0.005)])
+def test_tension_failure_without_eps_m(kw, iplas, return_map):
+    """Eps_f (or Eps_t) without Eps_m: full flow stress (the factor was inf / inf), failure at Eps_f"""
+    out = []
+    for k in ({}, kw):
+        m = TabulatedJ2PlaneStress.from_radioss(E, NU, RHO, {1: (X, 300. + 500. * X)}, [1], iplas=iplas,
+                                                return_map=return_map, **k)
+        s, v = torch.zeros(1, 3), m.sv0(1)
+        failed = []
+        for _ in range(30):
+            s, v, w, e33 = m.update(T(1e-3, -3e-4, 0.)[None], s, v, 1e-6)
+            failed.append(bool(m.delete_flag(v)))
+        out.append((s, v[:, :3], w, e33))
+    assert v[0, 0] > 0.01                        # it yields
+    assert all(torch.equal(a, b) for a, b in zip(*out))
+    assert failed == [('eps_f' in kw) and (k + 1) * 1e-3 > 0.0205 for k in range(30)]
+
+
 def test_solid_single_linear_curve_equals_linear_jc():
     hj, ht = _jc_twin()
     for rm in ('newton', 'linearised'):
