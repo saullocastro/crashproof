@@ -44,6 +44,7 @@ crashproof/explicit/fused_contact.py
 crashproof/explicit/fused_rigid.py
 crashproof/explicit/handover.py
 crashproof/explicit/hex8r.py
+crashproof/explicit/hyperelastic.py
 crashproof/explicit/imperfection.py
 crashproof/explicit/initial_state.py
 crashproof/explicit/joints.py
