@@ -22,11 +22,26 @@ remove the folders below if that restriction matters to you.
 | `verif/crash/failure/runs/elem_samp/1ELEM_SAMP_000[01].rad`, `.../twin/1ELEM_SAMP_0000.rad` | `1ELEM_SAMP` | `twin`: the tabulated material `/MAT/PLAS_TAB` replaced by `/MAT/PLAS_JOHNS` |
 | `verif/crash/shell3/runs/{ct3a,ct3a_iplas1,ct3a_ish3n2}/CT3AV4_000[01].rad` | `CT3AV4` | `iplas1`: plane-stress plasticity flag `Iplas` 1; `ish3n2`: triangle formulation `Ish3n` 2 |
 
+The decks `BOXBEAM`, `1ELEM_SAMP` and `CT3AV4` include a file `qadiags.inc` of the OpenRadioss QA
+suite. It has no input data, only the license header of OpenRadioss (GNU AGPL, version 3 or later):
+
+- `verif/crash/ams/runs/boxbeam/{ams,noams}/qadiags.inc`
+- `verif/crash/failure/runs/elem_samp/qadiags.inc`
+- `verif/crash/shell3/runs/{ct3a,ct3a_iplas1,ct3a_ish3n2}/qadiags.inc`
+
+## Crash tube (CC BY 4.0)
+
+`tests/data/radioss/tube_reduced_0000.rad` and `tube_reduced_0001.rad` are reduced from the crash tube
+model of the dataset by Tom van der Wee, Raluca-Ioana Ciobotia and Saullo G. P. Castro
+(https://doi.org/10.5281/zenodo.24188756), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Change: each part is cut down to 40 shells.
+
 ## Other decks
 
 All other `.rad` and `.inp` files in this repository were written by the crashproof authors (by hand
-or by the scripts next to them) and are covered by `LICENSE`. The provenance of the decks in
-`tests/data/radioss/` is being checked; this file will be updated.
+or by the scripts next to them) and are covered by `LICENSE`. In `tests/data/radioss/` these are
+`AL_MEMBRANE`, `SANDWTHICK2` and `features` (with `features_inc.inc`); the `T01.csv` files there are
+results of OpenRadioss runs of the first two.
 
 ## Trademarks
 
