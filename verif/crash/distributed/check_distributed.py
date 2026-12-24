@@ -490,19 +490,10 @@ def one(case, device='cpu'):
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 
-def own_device(rank):
-    r"""MIG slices: a process sees one slice only. ``CP_RANK_DEVICES`` (comma-separated UUIDs) gives each process its own;
-    call it before the first use of CUDA in the process"""
-    v = os.environ.get('CP_RANK_DEVICES')
-    if v:
-        os.environ['CUDA_VISIBLE_DEVICES'] = v.split(',')[rank]
-
-
 def job(rank, cases, out, device='cpu', restart=False):
     r"""The cases in this process of a group; process 0 writes ``out/<case>_<nprocs>.npz``"""
     from crashproof.explicit.distributed import DistributedSolver
     from crashproof.explicit.restart import load_restart, rank_path, save_restart
-    own_device(rank)
     dev = device
     if device == 'cuda':
         dev = 'cuda:%d' % (rank % torch.cuda.device_count())
