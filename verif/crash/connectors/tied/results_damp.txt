@@ -1,0 +1,22 @@
+# this version
+lap  none  u=6.5e-07 u_sec=7.7e-07 w=2.7e-06 reac=2.8e-06 KE=5.8e-07 IE=7.1e-07 WK=2.9e-06
+lap  mass  u=5.7e-07 u_sec=6.3e-07 w=1.1e-06 reac=2.5e-06 KE=5.8e-07 IE=5.2e-07 WK=6.6e-02
+lap  rot   u=5.7e-07 u_sec=6.8e-07 w=1.6e-06 reac=2.3e-06 KE=5.2e-07 IE=5.9e-07 WK=1.4e-05
+lap  stiff u=6.3e-07 u_sec=7.4e-07 w=1.5e-06 reac=2.6e-06 KE=6.8e-07 IE=7.4e-07 WK=1.4e-02
+lap  sec   u=6.3e-07 u_sec=7.2e-07 w=2.4e-06 reac=2.7e-06 KE=6.4e-07 IE=6.0e-07 WK=2.8e-06
+edge none  u=6.0e-07 u_sec=7.3e-07 w=6.1e-06 reac=1.3e-06 KE=6.5e-07 IE=7.7e-07 WK=2.4e-05
+edge mass  u=5.2e-07 u_sec=4.9e-07 w=2.1e-06 reac=4.8e-07 KE=5.4e-07 IE=4.3e-07 WK=6.0e-01
+edge rot   u=5.2e-07 u_sec=6.9e-07 w=3.0e-06 reac=1.4e-06 KE=6.6e-07 IE=7.5e-07 WK=1.3e-04
+edge stiff u=5.3e-07 u_sec=6.9e-07 w=1.9e-06 reac=1.4e-06 KE=6.9e-07 IE=8.3e-07 WK=1.7e-03
+edge sec   u=5.2e-07 u_sec=7.0e-07 w=5.4e-06 reac=1.4e-06 KE=6.8e-07 IE=7.9e-07 WK=2.3e-05
+# 65f05b5 (damping before the tie)
+lap  none  u=6.5e-07 u_sec=7.7e-07 w=2.7e-06 reac=2.8e-06 KE=5.8e-07 IE=7.1e-07 WK=2.9e-06
+lap  mass  u=1.5e-03 u_sec=8.9e-04 w=1.6e-01 reac=2.5e-03 KE=3.1e-03 IE=7.3e-05 WK=6.5e-02
+lap  rot   u=5.9e-03 u_sec=5.4e-03 w=8.5e-02 reac=1.7e-03 KE=8.4e-03 IE=5.2e-04 WK=5.5e-04
+lap  stiff u=1.6e-03 u_sec=1.4e-03 w=5.0e-03 reac=1.7e-03 KE=1.3e-03 IE=2.2e-04 WK=1.4e-02
+lap  sec   u=6.3e-07 u_sec=7.2e-07 w=2.4e-06 reac=2.7e-06 KE=6.4e-07 IE=6.0e-07 WK=4.3e-02
+edge none  u=6.0e-07 u_sec=7.3e-07 w=6.1e-06 reac=1.3e-06 KE=6.5e-07 IE=7.7e-07 WK=2.4e-05
+edge mass  u=6.0e-04 u_sec=1.2e-03 w=5.7e-02 reac=1.2e-02 KE=5.5e-03 IE=2.2e-03 WK=6.1e-01
+edge rot   u=1.4e-03 u_sec=1.6e-03 w=1.1e-01 reac=3.3e-02 KE=8.3e-03 IE=6.3e-03 WK=1.3e-02
+edge stiff u=2.5e-04 u_sec=4.1e-04 w=1.4e-02 reac=2.2e-03 KE=1.9e-03 IE=1.2e-03 WK=3.9e-03
+edge sec   u=5.2e-07 u_sec=7.0e-07 w=5.4e-06 reac=1.4e-06 KE=6.8e-07 IE=7.9e-07 WK=2.6e-01

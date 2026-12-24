@@ -68,7 +68,9 @@ those nodes follow. Damping only the secondary or dependent nodes of such a
 connection has no effect. The Radioss manuals define the damping force per node
 (`C_i = \alpha m_i + \beta k_i`) and the tie as a transfer of forces and masses
 to the main nodes from which their accelerations are computed; they do not state
-the order of the two, and this one follows from the equations of motion.
+the order of the two. This one follows from the equations of motion, and runs of
+OpenRadioss with ``/DAMP`` on a tied joint agree with it to 1e-6
+(``verif/crash/connectors/tied/or_tied_damp.py``).
 
 
 Restart

@@ -843,6 +843,12 @@ Constraints, walls, loads and contact
         clamped strip (``tests/test_tied.py``)
       - motion equal to that of the single tie to 1e-11; force and moment balance to 1e-12 (before
         2026-12-24 the last tie overwrote the angular accelerations: 0.45 of a moment of 0.60 was left)
+    * -
+      - lap joint and edge joint tied by TYPE2 with ``/DAMP``: mass damping of all dofs or of the
+        rotations, stiffness damping, all nodes or the secondary nodes only
+        (``connectors/tied/or_tied_damp.py``)
+      - displacements, spins, reactions, kinetic and internal energy 4e-7 to 6e-6 (OpenRadioss; spins
+        up to 0.16 before)
     * - tabulated plasticity with ``Eps_f`` or ``Eps_t`` but no ``Eps_m``
       - one point, each return mapping (``tests/test_tabulated.py``)
       - stress and plastic strain equal in every bit to those without tension failure; failure at
