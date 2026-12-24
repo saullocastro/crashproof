@@ -194,7 +194,7 @@ def test_contacts_and_ties_are_not_trivial(runs):
             assert np.abs(r[k]).max() > 0., (c, k)
     assert ref['ties/fused']['r:0:tied'].sum() > 20 and ref['ties/fused']['r:1:tied'].sum() == 0     # the second one breaks
     gone = {c: sum(int((~x).sum()) for k, x in ref[c].items() if k.endswith(':active')) for c in cd.CASES2}
-    for c in ('contact7/fused', 'contact11/fused', 'contact24/all', 'contact25/all', 'layers/all'):
+    for c in ('contact7/fused', 'contact11/fused', 'contact24/all', 'contact25/all', 'layers/fused'):
         assert gone[c] > 0, c
     # the partitions cut the contact surface
     m = cd.contact25()
