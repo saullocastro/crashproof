@@ -38,7 +38,8 @@ Layout
         deck identifiers, rigid bodies, contacts, walls, loads, monitors);
         solver settings (device and its name, precision, device-time mode,
         CUDA graphs, ``dt_factor``, initial and element increments, mass
-        scaling kind and target, compiled blocks/contacts/rigid bodies)
+        scaling kind and target, booking of the viscous hourglass work
+        ``hg_visc_energy``, compiled blocks/contacts/rigid bodies)
     * - ``status.json``
       - every ``status_every`` s (10), atomically, and at the end
       - state (``starting``, ``running``, ``finished``, ``stopped``,

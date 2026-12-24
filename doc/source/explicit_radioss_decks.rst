@@ -113,7 +113,8 @@ default of the builder) selects them where a block offers them.
       - part of :class:`~crashproof.explicit.shell4.ShellQEPH`
     * - shell hourglass energy
       - its time integration as OpenRadioss books it
-      - ``hg_energy='radioss'`` of the builder; ``'trapezoid'``
+      - ``hg_energy='radioss'`` of the builder; ``'trapezoid'``. Viscous part:
+        ``hg_visc_energy='end'``; ``'trapezoid'``
     * - TYPE7 projection
       - penetration, normal and weights blended over the four centre
         sub-triangles of a segment; a node within the gap of several

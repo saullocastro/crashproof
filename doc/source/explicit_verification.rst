@@ -797,6 +797,12 @@ Constraints, walls, loads and contact
       - bending and translation through RBE2 and RBE3; a pendulum on a joint
       - displacements, rotations and reactions 2e-6 to 1.3e-4, internal
         energy up to 3.8e-3; pendulum angle 1.6e-6 (OpenRadioss)
+    * - ties onto the nodes of RBE2 and RBE3
+      - force (3, -2, 5) and moment on a tied node off the segment, which is on RBE2 dependent nodes, or on the
+        reference or independent nodes of one or two RBE3; both orders, torch and compiled tie
+        (``tests/test_rbe.py``)
+      - reactions of a clamped RBE2 and force and moment sums of the free bodies 1e-10 to 1e-12; free
+        RBE2: ``F t^2 / 2M`` to 1e-9 with the tied mass; the two orders bitwise equal
     * - TYPE2 tied interface
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
@@ -944,6 +950,21 @@ Constraints, walls, loads and contact
       - nodal contact forces at t = 0 to 2e-6 of the clamping force, then at rest (KE below 0.5 % of
         that without ``force_t``), shear force kept to 0.2 %. Lap: the friction of the preload is 11
         to 23 N of 10 kN, the slip load does not change (3978.0 N ``one_sided``, 3976.0 N TYPE7)
+    * - TYPE25 hand-over with a stiffer penalty, long run
+      - the sheared blocks with 5 times the penalty over 3e-5 s, torch and compiled
+        (``tests/test_handover_friction.py``); eigenvalues of the finite-difference tangent of
+        the start
+      - KE falls from 1.6e-7 to 0.8e-7 mJ (before: grew to 4e-3 mJ, because the pairs loaded with the full and
+        unloaded with the reduced stiffness); asymmetry of the tangent 2.7e-2 -> 7e-5, growth rate 6.7e4
+        1/s -> 0. TYPE7 does not grow
+    * - contact data in a hand-over to TYPE24
+      - pressed and sheared blocks, symmetric and node group against a surface, solid and shell faces, 1 to 5
+        times the penalty, state of a TYPE24 or a TYPE25 (``tests/test_handover_type24.py``)
+      - nodal contact forces at t = 0 to 2e-6 of the clamping force, then at rest (KE below 1e-6 of the
+        strain energy)
+    * - repeated secondary nodes (TYPE7)
+      - list with and without copies (``tests/test_contact.py``)
+      - bitwise equal after the removal
     * - TYPE25 and TYPE24 on solid faces: which nodes are in contact
         (:func:`~crashproof.explicit.contact.in_front`)
       - nodes at, below and beside the border of a flat strip; concave (10 to 90 degrees) and

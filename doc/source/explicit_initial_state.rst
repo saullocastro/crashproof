@@ -113,19 +113,34 @@ imported stresses is the initial ``ALLIE``, so the energy balance holds from
 ``main`` attributes (the reader names a ``*CONTACT PAIR`` contact
 ``'SECONDARY/MAIN'``), else by name, else by their nodes. A file with gaps
 only uses the overclosure with crashproof's own penalty (a warning: it does
-not give back the clamping force of another code). Other contact types (Type24,
-Type11, cohesive) start as with a version 1 file, with a warning.
+not give back the clamping force of another code). :class:`~crashproof.explicit.
+contact_extra.Type24` starts like TYPE25 (below). Type11 and cohesive contacts
+start as with a version 1 file, with a warning, because the format cannot
+describe their state:
+
+* Type11 acts between two edges. Its force belongs to an edge pair and is split
+  over the two nodes of each edge by the position of the crossing point, and a
+  node collects the forces of all its edges, so node forces do not give back the
+  pair forces. It needs a group with one row per secondary edge: the two node
+  numbers, the normal force and the friction force. The offset of
+  Type7 could then be used as it is, since both have the same force law.
+* A cohesive contact carries tractions through the separation from the geometry
+  at its set-up, and the hand-over sets the model up on the deformed geometry: the
+  separations and tractions start at zero, and the bond is whole. It needs, per
+  secondary node, the separation in the local axes, the damage variables of the
+  law and whether the node is still bonded, and an initial separation in
+  :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`.
 
 Friction starts from the tangential nodal forces of the file (``force_t``, global
 axes, Abaqus ``CSHEARF``) when it has them and the contact has the incremental
-friction (Type25, Type7 with ``iform=2``): the tangential force is the history of
+friction (Type24, Type25, Type7 with ``iform=2``): the tangential force is the history of
 that law, so a node below :math:`\mu F_n` starts stuck and a node at the limit goes
 on sliding. Forces above the limit of the contact are cut to it. Without
 ``force_t`` friction starts from zero. The accumulated ``slip`` alone is not used
 (a warning): it gives neither the force of a stuck node nor whether a node that
 has slipped is still sliding.
 :func:`~crashproof.explicit.handover.state_from_solver` writes the
-``contact/`` groups of the Type7 and Type25 contacts of a run (round trip). On the
+``contact/`` groups of the Type7, Type24 and Type25 contacts of a run (round trip). On the
 bolted lap joint the Standard state with its contact forces starts with the
 plate clamping force of Abaqus and is pulled without a settle step
 (``verif/crash/pretension``, ``tests/test_handover_v2.py``).
@@ -142,12 +157,17 @@ stays in the gap for the whole run, so the force remains a function of the
 distance and a contact that opens and closes conserves energy. On solid faces
 a gap is only enlarged; where the own penalty gives more than the force of the
 file, the pair keeps the stiffness :math:`F_{file}/p` at its true depth
-:math:`p` until it opens. The contact is
+:math:`p` until it opens, for closing as for opening (with the full stiffness
+for closing, as before 2026-12-24, a vibrating pair crept up in force and fed
+the vibration). The contact is
 symmetric: the nodes of each surface are secondary in one pass, each group is
 given to the pass that has its nodes, and nodes that no group lists (the main
 surface in a file of a one-sided contact) start without force, otherwise the
 clamping would count twice. ``istf = 7`` with contact data is refused
-(``tests/test_handover_type25.py``).
+(``tests/test_handover_type25.py``). :class:`~crashproof.explicit.contact_extra.
+Type24` has the same law and takes the contact data in the same way
+(``tests/test_handover_type24.py``); without contact data it subtracts its
+initial penetrations as always and starts unclamped, with a warning.
 
 With a one-sided file the second pass of TYPE25 therefore starts just at touch,
 without force: it resists closing from the first increment and has nothing to

@@ -77,6 +77,16 @@ node on the body would give its force twice. Add the secondary nodes to the slav
 nodes of the body (the same connection), or use the penalty tie below, whose
 forces the body collects.
 
+A tie may sit on the nodes of an RBE2 or RBE3 (main side). The force
+:math:`f_s` and the moment :math:`m_s + d \times f_s` that it hands to these nodes
+enter the sums of the element, which passes them on: to the independent node of
+an RBE2, to the weighted independent nodes for the reference node of an RBE3
+(:func:`~crashproof.explicit.rbe.link_ties`). The solver then sets up and
+transfers the ties before the elements, whatever their order in
+``model.rigid``, so that the elements also include the tied masses. The tied
+(secondary) nodes themselves may not be nodes of such an element. (Before
+2026-12-24 the force of such a tie was lost at the dependent nodes.)
+
 **TYPE2 with rupture** (``Spotflag`` 20-22, glue and spot welds with
 failure): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, a block
 of penalty ties between each secondary node and its projection, with the law
@@ -324,7 +334,9 @@ Coulomb friction and a contact time step that enters the increment.
   weights of a quadrilateral segment are blended over its four centre
   sub-triangles as OpenRadioss does, which matters for which way a wall
   folds when a node sits near a diagonal of a flat impactor
-  (:ref:`explicit-conventions`).
+  (:ref:`explicit-conventions`). A secondary node listed more than once is used
+  once, with a warning (each copy would add its own penalty force); the same
+  holds for the node group of TYPE24.
 * :class:`~crashproof.explicit.contact.Type25` (``/INTER/TYPE25``): symmetric
   node-to-surface contact between two surfaces or self-contact of one, with
   a linear penalty, optional edge-to-edge contact, a side memory per node

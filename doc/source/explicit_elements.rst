@@ -75,7 +75,9 @@ The work of the viscous hourglass forces of
 :class:`~crashproof.explicit.shell4.ShellQEPH` is booked with their
 end-of-increment value (``hg_visc_energy='end'``, the default) or with the mean
 of the two ends (``'trapezoid'``), which is the work they do in the discrete
-energy balance; the motion is the same (torch and compiled).
+energy balance; the motion is the same (torch and compiled). Both deck readers take it as
+``hg_visc_energy`` (``--hg-visc-energy`` of ``verif/crash/run_rad.py``), and the run
+folder has it in ``manifest.json`` (``solver``).
 The elastic hourglass stiffness uses the undamaged modulus of the section
 (as the material modulus of the OpenRadioss control); a deleted element keeps
 its hourglass energy in ``ALLHG`` and ``ALLIE``. Scaling the hourglass
