@@ -477,6 +477,11 @@ class GatedContact:
     -----
     While off, ``forces`` is not called (the interface keeps its state, e.g. friction history,
     from its last active increment). Other attributes are those of ``contact``.
+
+    The switch acts on the host. The device-time mode of the solver calls the phases of a compiled
+    contact directly, so :class:`~crashproof.explicit.solver.CrashSolver` refuses that mode for a
+    model with a ``GatedContact`` (``device_time=True`` raises ``ValueError``) and keeps the time on
+    the host by default. Compiled contacts work inside a ``GatedContact`` there.
     """
 
     def __init__(self, contact, sensor, when=True):
