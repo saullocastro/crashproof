@@ -389,6 +389,20 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'links/fused']
 
 
+def model(name):
+    r"""``(function that builds the model, increments)`` of ``MODELS``, or of the patches in
+    ``verif/crash/fused``: ``shell3:<case>`` (``check_shell3_aniso.py``), ``foam:<case>`` (``check_foam.py``)"""
+    if ':' not in name:
+        return MODELS[name]
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'fused'))
+    src, q = name.split(':')
+    if src == 'shell3':
+        import check_shell3_aniso
+        return (lambda: check_shell3_aniso.build(q)), 200
+    import check_foam
+    return (lambda: check_foam.CASES[q](False)), 200
+
+
 def _fuse(m, hooks=False):
     from crashproof.explicit.fused_shell import fuse_model
     fuse_model(m)
@@ -400,11 +414,13 @@ def _fuse(m, hooks=False):
     return m
 
 
-def _run(s, n, nodal, elements, energies):
+def _run(s, n, nodal, elements, energies, swap=None):
     r"""Step ``s`` and collect ``{key: array}`` (``None`` in the processes other than 0)"""
     out, H = {}, []
     for k in range(1, n + 1):
         s.step()
+        if swap is not None and k == n // 2 + 7:
+            s = swap(s)
         H.append([float(s.t), float(s.dt)])
         if k % EVERY == 0 or k == n:
             x = nodal(s)
@@ -446,24 +462,35 @@ def one(case, device='cpu'):
     r"""The case in one process: ``{key: array}``"""
     _setup(device)
     name, kind = case.split('/')
-    mk, n = MODELS[name]
+    mk, n = model(name)
     m = mk() if kind == 'torch' else _fuse(mk(), kind == 'all')
     s = CrashSolver(m, device=device, device_time=kind == 'dev')
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 
-def job(rank, cases, out, device='cpu'):
+def job(rank, cases, out, device='cpu', restart=False):
     r"""The cases in this process of a group; process 0 writes ``out/<case>_<nprocs>.npz``"""
     from crashproof.explicit.distributed import DistributedSolver
+    from crashproof.explicit.restart import load_restart, rank_path, save_restart
     dev = device
     if device == 'cuda':
         dev = 'cuda:%d' % (rank % torch.cuda.device_count())
     _setup(dev)
     for case in cases:
         name, kind = case.split('/')
-        mk, n = MODELS[name]
-        s = DistributedSolver(mk(), device=dev, fuse={'torch': False, 'all': 'all'}.get(kind, True), device_time=kind == 'dev')
-        r = _run(s, n, lambda s: s.gather_nodal(NODAL), lambda s: s.gather_elements(ELEM), lambda s: s.energies())
+        mk, n = model(name)
+        new = lambda: DistributedSolver(mk(), device=dev, fuse={'torch': False, 'all': 'all'}.get(kind, True),
+                                        device_time=kind == 'dev')
+
+        def swap(s):
+            path = rank_path(os.path.join(out, case.replace('/', '-') + '.rst'))
+            save_restart(s, path)
+            s = new()
+            load_restart(s, path)
+            return s
+        s = new()
+        r = _run(s, n, lambda s: s.gather_nodal(NODAL), lambda s: s.gather_elements(ELEM), lambda s: s.energies(),
+                 swap if restart else None)
         if rank == 0:
             r['info'] = np.array([s.dec.iface.sum(), len(s.dec.ent_node)] + list(s.dec.sizes))
             np.savez(os.path.join(out, '%s_%d.npz' % (case.replace('/', '-'), s.size)), **r)
@@ -511,6 +538,8 @@ def main():
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--backend', default='gloo')
     ap.add_argument('--threads', type=int, default=1)
+    ap.add_argument('--restart', action='store_true',
+                    help='save half way, continue with new solvers (one process: without interruption)')
     a = ap.parse_args()
     cases = a.cases or (CASES if a.set == 'blocks' else CASES2)
     torch.set_num_threads(a.threads)
@@ -520,7 +549,7 @@ def main():
     worst = 0
     with tempfile.TemporaryDirectory() as tmp:
         for n in a.nprocs:
-            spawn(job, n, (cases, tmp, a.device), backend=a.backend, threads=a.threads)
+            spawn(job, n, (cases, tmp, a.device, a.restart), backend=a.backend, threads=a.threads)
             print('%d processes: %.0f s' % (n, time.time() - t0), flush=True)
         for c in cases:
             for n in a.nprocs:

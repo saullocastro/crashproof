@@ -127,7 +127,7 @@ __all__ = ['partition_elements', 'Decomposition', 'InterfaceSum', 'SharedNodes',
            'DistributedOutput', 'why_not', 'spawn']
 
 #: element blocks whose only sum over nodes is that of the corner forces and masses
-BLOCKS = ('Shell4', 'ShellQEPH', 'Shell3', 'Shell4FI', 'Hex8R', 'TShell8', 'Tet4', 'Tet10M', 'Penta6')
+BLOCKS = ('Shell4', 'ShellQEPH', 'Shell3', 'Shell4FI', 'Hex8R', 'Hex8RAxes', 'TShell8', 'Tet4', 'Tet10M', 'Penta6')
 #: hooks of ``model.walls`` that are covered
 WALLS = (RigidWallPlane, RigidWallCylinder, RigidWallSphere, RigidWallParallelogram, RigidPredictor)
 #: hooks of ``model.rigid`` that are covered
@@ -1225,7 +1225,8 @@ class DistributedSolver(CrashSolver):
         the memory of their tensors"""
         rows = {k: x[sel] for k, x in tb.__dict__.items()
                 if isinstance(x, torch.Tensor) and x.ndim and len(x) == tb.ne and k != 'c'}
-        d0 = d0[sel]
+        d0, axes = d0[sel], getattr(tb.material, 'A', None)    # material axes of each element (Hex8RAxes)
+        axes = axes[sel] if isinstance(axes, torch.Tensor) and axes.ndim and len(axes) == tb.ne else None
         cls = type(lb)
 
         def setup(solver):
@@ -1235,6 +1236,8 @@ class DistributedSolver(CrashSolver):
                 if isinstance(y, torch.Tensor) and y.shape == x.shape and y.dtype == x.dtype:
                     y.copy_(x)
             rows.clear()
+            if axes is not None:
+                lb.material.A.copy_(axes)
         lb.setup = setup
         lb.stable_dt = lambda: d0
 
