@@ -130,7 +130,8 @@ class CrashSolver:
     model : CrashModel
         The model; its blocks, rigid bodies and contacts are set up on ``device``.
     device : str or torch.device
-        ``'cpu'`` or ``'cuda'``.
+        ``'cpu'``, ``'cuda'`` or ``'cuda:1'``. A device with a number becomes the current CUDA device
+        of the process, on which the compiled kernels start.
     dtype : torch.dtype
         Floating-point type (``torch.float64``).
     device_time : bool or None
@@ -246,6 +247,8 @@ class CrashSolver:
     def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, cuda_graph=None):
         self.model = model
         self.dev = torch.device(device)
+        if self.dev.type == 'cuda' and self.dev.index is not None:
+            torch.cuda.set_device(self.dev)            # the compiled kernels start on the current device
         self.dtype = dtype
         tt = lambda a: torch.as_tensor(np.asarray(a), dtype=dtype, device=self.dev)
         nn = model.nn
