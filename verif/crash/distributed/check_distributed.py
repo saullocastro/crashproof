@@ -347,7 +347,8 @@ def layers():
     cc = CohesiveContact(B.conn, A.conn, law(), t_main=1., t_sec=1., dsearch=2., ignore=True)
     v0 = np.zeros_like(X)
     x = (X[:, 0] - X[:, 0].min()) / np.ptp(X[:, 0])
-    v0[a:b, 2] = 2e4 * x[a:b]
+    v0[a:b, 1] = 1e5                                           # shears the interface, which fails, and presses the sheets
+    v0[a:b, 2] = -1e5 * x[a:b]                                 # on each other: layer contact
     v0[b + len(X1):, 2] = 3e4 * x[b + len(X1):]
     m = CrashModel(X0=X, rot=rot, v0=v0, T=1e-3, prescribed=[Prescribed(np.nonzero(x < 0.03)[0], (0, 1, 2))],
                    blocks=[A, B, Hex8R(c1 + b, J), Hex8R(c1 + b + len(X1), J), Cohesive8(coh, law()), cc])
@@ -389,10 +390,9 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'links/fused']
 
 
-def tube(v0=0.):
+def tube():
     r"""The crash tube of the environment variable ``CRASHPROOF_RADIOSS_TUBE`` (starter file; 35,000 ShellQEPH,
-    three rigid bodies, TYPE25, nodal time step; mm, ms, kg); ``v0``: seeded random velocities of the shell nodes, which
-    bend the shells and close the contact before the impactor arrives"""
+    three rigid bodies, TYPE25, nodal time step); the impactor reaches the tube after about 430 increments"""
     import warnings
     from crashproof.explicit.from_radioss import model_from_radioss
     p = os.environ['CRASHPROOF_RADIOSS_TUBE']
@@ -400,24 +400,18 @@ def tube(v0=0.):
         warnings.simplefilter('ignore')
         m = model_from_radioss(p, p.replace('_0000', '_0001'), strict=False)
     m.rigid = [r for r in m.rigid if np.size(r.slaves)]
-    if v0:
-        rng = np.random.default_rng(0)
-        free = np.setdiff1d(np.concatenate([np.unique(b.conn) for b in m.blocks]), np.concatenate([r.slaves for r in m.rigid]))
-        m.v0 = np.zeros((m.nn, 3)) if m.v0 is None else np.array(m.v0, float)
-        m.v0[free] += v0 * rng.standard_normal((len(free), 3))
     return m
 
 
 def model(name):
-    r"""``(function that builds the model, increments)`` of ``MODELS``, of ``tube`` and ``tube_v0``, of
+    r"""``(function that builds the model, increments)`` of ``MODELS``, of ``tube``, of
     ``mixed_model<scale>`` (``verif/crash/fused/time_mixed.py``), or of the patches in ``verif/crash/fused``:
     ``shell3:<case>`` (``check_shell3_aniso.py``), ``foam:<case>`` (``check_foam.py``)"""
     fused = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'fused')
     if fused not in sys.path:
         sys.path.insert(0, fused)
-    if name.startswith('tube'):
-        n, v0 = {'tube': (300, 0.), 'tube_v0': (300, 20.)}[name]
-        return (lambda: tube(v0)), n
+    if name == 'tube':
+        return tube, 700
     if name.startswith('mixed_model'):
         from time_mixed import mixed_model
         return (lambda: mixed_model(float(name[11:] or 1))), 300

@@ -1454,8 +1454,31 @@ increments, all element states at the end, the time increments.
     * - Tet10M box, plastic (216; 35 and 157)
       - bit for bit
       - not run
+    * - the first model with two TYPE2 ties (one breaking), RBE2, RBE3, a rigid body and a penalty tie (360; 50 and 104)
+      - bit for bit
+      - at most 6e-12
+    * - plate and sheets in contact, deletion: TYPE7, TYPE11, TYPE24 with a tied stiffener, and TYPE25 with edges, a rigid body and the nodal time step (199 to 217; 33 and 72, TYPE24 81)
+      - bit for bit (torch contacts; TYPE25 also compiled)
+      - at most 1e-11
+    * - sheets with a cohesive interface, its layer contact and cohesive elements that fail (263; 31 and 48)
+      - bit for bit
+      - at most 4e-13
+    * - sheets joined by springs with and without mass, beams and fasteners (129; 10 and 30)
+      - bit for bit
+      - at most 1e-12
+    * - Shell3, anisotropic shells and all their failure models (114 patches); foams and honeycombs on Hex8R, Hex8RAxes and Tet4 (9 boxes)
+      - bit for bit (shells with 2 processes only)
+      - at most 4e-14 (2 honeycomb boxes)
+    * - base, tube and cap with two ties and an impactor in TYPE25 contact (14,700; 122 and 467)
+      - bit for bit
+      - not run
+    * - crash tube below, all 34,976 shells, three rigid bodies, TYPE25, nodal time step; 700 increments, contact with the impactor from increment 430 (292 and 420)
+      - bit for bit
+      - not run
 
-The model energies agree to 5e-16. Torch blocks differ because torch evaluates
+The model energies agree to 3e-15 with the compiled blocks. Two processes that write restart
+files half way and continue with new solvers also give one uninterrupted process
+bit for bit (eight compiled cases, among them the ties, contacts, cohesive layers and connectors). Torch blocks differ because torch evaluates
 some element expressions as one matrix product over the whole block, whose
 rounding depends on the position of the element. The run folder of 2 and 4
 processes has the fields, probes, time steps and deletion counts of one process

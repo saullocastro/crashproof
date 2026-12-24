@@ -74,7 +74,7 @@ def job(rank, a):
                 fuse_rigid(m)
             s = CrashSolver(m, cuda_graph=mode == 'graph', **kw)
         else:
-            s = DistributedSolver(m, fuse='all', **kw)
+            s = DistributedSolver(m, fuse='all', weights=a.weights, **kw)
         tset = time.time() - t0
         for _ in range(a.warm):
             s.step()
@@ -112,6 +112,7 @@ def main():
     ap.add_argument('--backend', default='gloo')
     ap.add_argument('--scale', type=float, default=2.)
     ap.add_argument('--model', choices=('bodies', 'mixed', 'tube'), default='bodies')
+    ap.add_argument('--weights', type=float, nargs='+', help='cost of an element of each block (default 1)')
     ap.add_argument('--warm', type=int, default=50)
     ap.add_argument('--steps', type=int, default=100)
     ap.add_argument('--repeat', type=int, default=3)

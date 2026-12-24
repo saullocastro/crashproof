@@ -73,17 +73,30 @@ and each node counted by one process. :meth:`DistributedSolver.energies` adds th
 :class:`~crashproof.explicit.agent_output.AgentOutput` from process 0, in the numbering of the
 whole model.
 
-**Rigid bodies and rigid walls** (:class:`SharedNodes`). The nodes of all bodies and walls are
-shared: every process gets their nodal state and runs the unchanged operations of one process on
-them, so that their motion and sums are equal bit for bit too. The exchange grows with the number of these nodes
-(33 numbers per node and increment). They exclude the device-time mode.
+**Parts that join partitions** (:class:`SharedNodes`). Rigid bodies, rigid walls, ties (:class:`~crashproof.explicit.tied.TiedType2`,
+with rupture too), RBE2 and RBE3, contacts, and the element blocks between few nodes (:data:`REPLICATED`: springs, beams, joints,
+fasteners, cohesive elements and interfaces, penalty ties) act on nodes of several partitions. Their nodes are *shared*:
+every process holds the whole-model nodal arrays, valid at the shared nodes, and runs the unchanged operations of one process
+on them. Per increment the processes exchange the element forces of the shared nodes: six numbers per node (three without
+rotations), an ``all_reduce`` in which each row has one term that is not zero, so nothing is rounded. All that follows (forces of the replicated
+blocks, constraints, accelerations, velocities, displacements) is computed alike in every process and copied to the local nodes.
+The work on these parts is therefore not divided, which suits few nodes; the contacts, which may have many, are divided
+(:mod:`crashproof.explicit.distributed_contact`).
 
-**Not covered** (``NotImplementedError`` naming each, :func:`why_not`): contacts, compiled rigid bodies,
-ties, RBE2/RBE3 and the other hooks (``model.contacts``, ``rigid``, ``walls``), also
-when they would fit in one partition; selective mass scaling; the nodal time step; follower
-loads; monitors other than :class:`DistributedOutput`; cohesive elements, beams, springs, and Tet4
-with nodal pressure (they sum other quantities over nodes); CUDA graphs; restart files. The
-partition is fixed: no rebalancing when elements are deleted.
+The forces of the replicated blocks are added after those of the partitioned blocks. One process adds blocks in the order of
+``model.blocks``: the sums are the same bit for bit when the replicated blocks come last or share no node with a later partitioned
+block, and to round-off otherwise.
+
+**Nodal time step** (``dt_nodal='interface'``, :class:`NodalDt`). The nodal stiffnesses are summed as the forces are, and
+the minimum is taken over the processes.
+
+**Restart.** One file per process: :func:`crashproof.explicit.restart.rank_path`.
+
+**Not covered** (``NotImplementedError`` naming each, :func:`why_not`): other hooks in ``model.rigid`` and ``model.walls`` (damping,
+sensors, pretension); contacts that are not penalty interfaces; selective mass scaling; follower loads; monitors other than
+:class:`DistributedOutput`; Tet4 with nodal pressure; models without a solid or shell block. A model with shared nodes runs without
+the device-time mode, and CUDA graphs are used in no decomposed run. The partition is fixed: no rebalancing when elements are
+deleted.
 
 References
 ----------

@@ -21,7 +21,8 @@ distance and candidates are then those of one process. The nodes of the candidat
 processes search in the same increment: the displacement test uses the largest displacement of all.
 
 **Sum of the forces.** One process adds the pair forces of a node in the order of the passes, secondary entities,
-pairs and nodes of the pair. A process sends the single terms `w_a \boldsymbol F` (and the stiffness terms) at the nodes that
+pairs and nodes of the pair. A process sends the single terms `w_a \boldsymbol F` (compiled Type25: weight and force
+apart, multiplied and added by the kernel of one process) and the stiffness terms at the nodes that
 another process holds, with the number of pass and secondary entity; the receiver sorts all terms of its nodes by this
 number and adds them in this order. A secondary entity belongs to one process, so the order is that of
 one process and the sum is equal bit for bit if the terms are.
@@ -36,7 +37,7 @@ import torch.distributed as dist
 
 from .contact import Type7, Type25, segmented_sum
 from .contact_extra import Type11, Type24
-from .fused_contact import FusedType25
+from .fused_contact import FusedType25, _ext
 
 __all__ = ['DividedContacts', 'divisible', 'ordered_sum']
 
@@ -128,10 +129,28 @@ class _Divided:
         key = (self._ipass * _BASE + g['isec'])[:, None].expand(w.shape).reshape(-1)
         return idx, torch.cat((val, kn.reshape(-1, 1)), 1), key
 
-    def _sum(self, contribs):
+    def _gather_terms(self, f, idx, val):
+        r"""Forces ``f`` and nodal stiffnesses of the terms ``val`` (F, w, k), in their order, by the sum of the compiled
+        kernel: on CUDA it adds `w \boldsymbol F` with fused multiply-adds, which torch does not offer"""
+        m, dev = len(idx), self.dev
+        order = torch.sort(idx, stable=True)[1]
+        out = torch.zeros(m, 22, dtype=torch.float64, device=dev)
+        out[:, :4], out[:, 9] = val[order, :4], val[order, 4]
+        e = torch.zeros(0, dtype=torch.float64, device=dev)
+        i32 = dict(dtype=torch.int32, device=dev)
+        nptr = torch.zeros(self.nn + 1, **i32)
+        nptr[1:] = torch.cumsum(torch.bincount(idx, minlength=self.nn), 0)
+        kz = _ext(dev).Type25Kernels(self._params())
+        T = [e] * 32                                           # one pass; each term one node with the weight 0
+        T[0], T[28], T[29] = torch.zeros(m, **i32), torch.zeros(m, **i32), out
+        kz.add_pass(T, [0, 0, 0, 0])
+        kz.set_gather(nptr, torch.arange(m, **i32), torch.zeros(m, **i32))
+        kz.gather(f, self.stifn)
+
+    def _sum(self, contribs, ncol=4):
         e = torch.zeros(0, dtype=torch.long, device=self.dev)
         idx, val, key = [torch.cat(x) for x in zip(*contribs)] if contribs else \
-            (e, torch.zeros(0, 4, dtype=self.dtype, device=self.dev), e)
+            (e, torch.zeros(0, ncol, dtype=self.dtype, device=self.dev), e)
         return self._div.share(idx, val, key)
 
     def _energy_inc(self, solver, f):
@@ -161,12 +180,10 @@ class _Divided:
                 ns = 1 if p.kind == 'ns' else 2
                 nd = torch.cat((p.sec[i].reshape(len(i), ns), mn), 1)
                 w = torch.cat((o[:, 3:3 + ns], -o[:, 5:5 + mn.shape[1]]), 1)
-                val = torch.cat((w[:, :, None] * o[:, None, :3], (w.abs() * o[:, 9:10])[:, :, None]), 2)
-                contribs.append((nd.reshape(-1), val.reshape(-1, 4), (k * _BASE + i)[:, None].expand(w.shape).reshape(-1)))
-            idx, val = self._sum(contribs)
-            s = ordered_sum(idx, val, self.nn)
-            f = s[:, :3].contiguous()
-            self.stifn.copy_(s[:, 3])
+                m = w.shape[1]
+                val = torch.cat((o[:, None, :3].expand(-1, m, 3), w[:, :, None], o[:, None, 9:10].expand(-1, m, 1)), 2)
+                contribs.append((nd.reshape(-1), val.reshape(-1, 5), (k * _BASE + i)[:, None].expand(w.shape).reshape(-1)))
+            self._gather_terms(f, *self._sum(contribs, 5))
         solver.fcont += f
         self.__dict__['_dv_energy'] = self.__dict__['_dv_energy'] - self._energy_inc(solver, f)
         self.f_prev.copy_(f)
