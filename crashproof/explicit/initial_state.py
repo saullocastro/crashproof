@@ -431,8 +431,8 @@ def read_state_file(path, _depth=0):
             kind = 'SHELL' if kw.startswith('/SHELL') else 'SH3N'
             for line in b['lines']:
                 if line.strip():
-                    line = line.ljust(110)
-                    t = _num(line[90:110])
+                    line = line.ljust(100)
+                    t = _num(line[80:100])                 # as THICK of the starter cards
                     if t > 0:
                         st.thick[(kind, int(_num(line[0:10])))] = t
         elif kw.startswith('/BEGIN') or kw.startswith('/ENDDATA'):

@@ -390,3 +390,17 @@ def test_layered_and_thick_shell_properties(tmp_path):
         warnings.simplefilter('ignore', RadiossWarning)
         c = read_starter(str(tmp_path / 'C_0000.rad'))
     assert c.props[1]['type'] == 'SH_COMP' and c.props[1]['Phi'] == [0, 90, 45, -45, 0, 90]
+
+
+def test_sh3n_columns(tmp_path):
+    r"""Angle and thickness of ``/SH3N`` in columns 61-80 and 81-100, as OpenRadioss reads them
+
+    Numbers over the whole 20 columns (case ``cards`` of ``verif/crash/conventions``, where the masses printed
+    by the starter show the same columns). A layout shifted by ten columns joins digits of both fields."""
+    lines = open(FEAT).read().split('\n')
+    k = lines.index('/SH3N/1') + 1
+    lines[k] = lines[k][:40] + ' ' * 20 + '15.23456789012345678' + '0.712345678901234567'
+    p = tmp_path / 'wide_0000.rad'
+    p.write_text('\n'.join(lines))
+    d = _read(str(p))
+    assert (d.sh3n['phi'][0], d.sh3n['thick'][0]) == (15.23456789012345678, 0.712345678901234567)

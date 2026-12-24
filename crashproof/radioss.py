@@ -182,7 +182,7 @@ L = _layout
 # and Pmax (TYPE25), Itemp (/ANALY), Islice (/DEF_SHELL)
 _NODE = L('%10d%20lg%20lg%20lg', 'id x y z')
 _SHELL = L('%10d%10d%10d%10d%10d%10s%20lg%20lg', 'id n1 n2 n3 n4 _ phi thick')
-_SH3N = L('%10d%10d%10d%10d%30s%20lg%20lg', 'id n1 n2 n3 _ phi thick')
+_SH3N = L('%10d%10d%10d%10d%20s%20lg%20lg', 'id n1 n2 n3 _ phi thick')
 _BRICK = L('%10d' * 9, 'id n1 n2 n3 n4 n5 n6 n7 n8')
 _TETRA4 = L('%10d' * 5, 'id n1 n2 n3 n4')
 _PENTA6 = L('%10d' * 7, 'id n1 n2 n3 n4 n5 n6')

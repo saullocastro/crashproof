@@ -311,6 +311,12 @@ P
     np.testing.assert_array_equal(st.nodes[1], [0., 0., 0.5])
     np.testing.assert_allclose(st.shell[('SHELL', 101)]['sig'][0, 0], [0.05, 0.01, -0.02, 0, 0])
     np.testing.assert_allclose(st.shell[('SHELL', 101)]['epsp'][0], [3e-3])
+    # the thickness of the element cards alone (columns 81-100, as the engine writes them; case cards of
+    # verif/crash/conventions), before the /INISHE cards give theirs
+    tri = '/SH3N/         1\n#   SH3NID\n' + ''.join('%10d' % k for k in (102, 1, 2, 3)) + ' ' * 40 + ' 1.2345678901235E+00\n'
+    p.write_text(txt.split('/INISHE')[0] + tri + '#ENDDATA\n')
+    st = ist.read_state_file(str(p))
+    assert st.thick == {('SHELL', 101): 1.1, ('SH3N', 102): 1.2345678901235}
 
 
 def test_nodal_to_element_thickness():
