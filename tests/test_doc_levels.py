@@ -31,6 +31,7 @@ crashproof/explicit/agent_output.py
 crashproof/explicit/ams.py
 crashproof/explicit/cohesive.py
 crashproof/explicit/cohesive_contact.py
+crashproof/explicit/composite.py
 crashproof/explicit/determinism.py
 crashproof/explicit/fastener.py
 crashproof/explicit/from_abaqus.py
