@@ -47,4 +47,13 @@ results of OpenRadioss runs of the first two.
 
 OpenRadioss, Radioss, Abaqus and the other product names mentioned in this repository are
 trademarks of their owners. crashproof is not affiliated with or endorsed by them. It reads their
-input formats and compares results with them, and does not contain their source code.
+input formats and compares results with them, and does not include their source files.
+
+## How the OpenRadioss conventions were found
+
+crashproof reproduces OpenRadioss results on its decks. The conventions behind them are now
+documented from the Radioss Reference Guide and Theory Manual, from published papers and from
+black-box runs of the OpenRadioss binary (`verif/crash/conventions`). In early development some
+conventions were also checked against the OpenRadioss source code, as the git history shows. Two
+routines whose form may follow that code closely, the QEPH shell plasticity and hourglass terms
+and the Tsai-Wu shell update, are being rewritten from the published equations.
