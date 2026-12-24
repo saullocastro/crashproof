@@ -270,8 +270,7 @@ def test_damped_momentum_under_load(kind, fused, damper):
 def test_damping_of_dependent_nodes_only_has_no_effect(kind, fused):
     r"""Damping given only to nodes without an equation of motion of their own changes nothing.
 
-    The nodes are the dependent node of an RBE2, or the secondary or reference nodes of the other
-    elements. The velocities after 10 increments are bitwise those of the undamped model, and the work
+    The nodes are a dependent node of an RBE2, or the secondary nodes of the tied interfaces. The velocities after 10 increments are bitwise those of the undamped model, and the work
     stays below 1e-14 (the initial kinetic energy is of order 1 or more)."""
     dep = [5] if kind == 'rbe2' else [4, 5]
     v0 = np.tile([3., 0., 0.], (6, 1))
@@ -297,7 +296,7 @@ def test_damping_energy_balance_at_constrained_nodes(kind):
 
 @pytest.mark.parametrize('kind', ['tie', 'rbe2'])
 def test_damped_constrained_nodes_restart(kind, tmp_path):
-    r"""A damped model with ties, RBE2 or RBE3 continues bitwise from a restart file.
+    r"""A damped model with a tie or an RBE2 continues bitwise from a restart file.
 
     Property: 5 increments, a restart and 10 more give the velocities, angular velocities and energies
     of the uninterrupted run. The bodies translate and rotate, so both parts of the damping act."""
