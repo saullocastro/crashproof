@@ -144,7 +144,7 @@ default of the builder) selects them where a block offers them.
       - built in
 
 The energies follow the OpenRadioss bookkeeping in the time-history writer
-(:doc:`explicit_overview`).
+(:doc:`energies`).
 
 
 Bolt preload
@@ -164,7 +164,7 @@ differently, by lowering the element stiffness during the preload and
 restoring it at ``Tstop`` (Reference Guide); the history during the ramp
 differs, the locked state is the same static preload. Not read: sensors,
 ``/SET`` groups, trusses (no truss block), moving-frame sections
-(:doc:`explicit_constraints_contact`).
+(:doc:`fasteners`).
 
 
 .. _explicit-not-supported:
@@ -178,15 +178,19 @@ Reference Guide; the source code was read only to confirm conventions and
 was never copied or translated. Where a formulation exists only in that
 source, it is left out, and its effect is measured with OpenRadioss alone:
 
-* **Drilling stiffness of the shells** (``Idrill = 1``). The Theory Manual
-  cites only Zhu and Zacharia (1996); the formulation of OpenRadioss exists
-  only in its source. Measured by running OpenRadioss with ``Idrill`` 1 and
+* **Drilling stiffness of the shells** (``Idrill = 1``). It is modelled, not
+  copied: for ``Ishell 24`` the reader uses the drilling rotations of Zhu and
+  Zacharia (1996), the paper that the Theory Manual cites, with the open choices
+  settled by runs of OpenRadioss (:ref:`explicit-qeph-drilling`, which gives the
+  agreement). ``drilling='off'`` of the builder leaves them out, and a number
+  gives the penalty of Abaqus/Explicit instead. For ``Ishell`` 1 and 4 the flag
+  is ignored, as OpenRadioss does. The effect of the option was measured by
+  running OpenRadioss with ``Idrill`` 1 and
   0 on the same decks: on a crushed QEPH tube the internal energy changes by
   1.7e-3 of its maximum and the force history by 5.9e-3, the mean force by
   +0.19 % and the peak force by +0.06 %; on a plastic plate by 3.1e-2, on a
   distorted element in bending by 6e-2, and a free hourglass element by
-  67-80 %. For crush results the effect is small; decks with ``Idrill = 1``
-  are compared with OpenRadioss reruns with ``Idrill = 0``.
+  67-80 %.
 * **The ten-node tetrahedron** (``/TETRA10``). The Theory Manual describes
   it as the quadratic tetrahedron with four points and a lumped mass on the
   corner tetrahedron; it is read as the composite tetrahedron
@@ -208,16 +212,23 @@ source, it is left out, and its effect is measured with OpenRadioss alone:
   on clamped plates it differs from OpenRadioss by about 21 %
   (:doc:`explicit_verification`).
 
+Some features exist in the solver but are not built from a deck:
+:class:`~crashproof.explicit.shell4fi.Shell4FI` (``Ishell 12``), RBE2 and RBE3
+elements, the joints of ``/PROP/KJOINT2`` and the cohesive elements with
+``/MAT/LAW117``. Add them to the model by hand. ``/SECT`` and ``/STOP`` are
+passed over without a warning, because they do not change the mechanics; use
+:func:`~crashproof.explicit.sections.sections_from_radioss` and
+:class:`~crashproof.explicit.sensors.StopCriteria`.
+
 Further limits, of scope rather than of licence: element formulations
-without a block (``Ishell`` 2 and 3, ``Ish3n`` 30 and 31, fully integrated
+that the reader does not map (``Ishell`` 2, 3 and 12, ``Ish3n`` 30 and 31, fully integrated
 and other solids, ``Itetra4 = 1``, the thick-shell ``/PENTA6``), the
 temperature terms of the material laws other than ``/MAT/PLAS_JOHNS`` (whose
 ``m``, ``T_melt``, ``rhoC_p``, ``T_r`` are read, with the ``D5`` of
-``/FAIL/JOHNSON``; :doc:`explicit_materials`), laws and failure models not listed in
-:doc:`explicit_materials`, the universal joint, the penalty and rupture
-formulations of TYPE2, the OpenRadioss hierarchy of kinematic constraints,
-``/STOP`` (its criteria are available as
-:class:`~crashproof.explicit.sensors.StopCriteria`), and everything outside
+``/FAIL/JOHNSON``; :doc:`metals`), laws and failure models not listed in
+:doc:`features`, trusses, the universal joint, the penalty and
+spot-weld formulations of TYPE2 (``Spotflag`` 1, 25, 27, 28, 30), the OpenRadioss hierarchy of
+kinematic constraints, and everything outside
 structural crash: ALE, SPH, airbags and fluids.
 
 

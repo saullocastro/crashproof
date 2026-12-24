@@ -3,10 +3,12 @@ Several GPUs: domain decomposition
 
 :mod:`crashproof.explicit.distributed` runs one model of the general solver
 in several processes, one device each, through ``torch.distributed``
-(``gloo`` on the CPU, ``nccl`` on CUDA). This is the first step of it: solid
-and shell blocks with supports, prescribed motions, nodal loads, initial
-velocities, added masses and conventional mass scaling. Contact, rigid
-bodies, ties and the other parts listed under `Not covered`_ are refused.
+(``gloo`` on the CPU, ``nccl`` on CUDA). It covers solid and shell blocks with
+supports, prescribed motions, nodal loads, initial velocities, added masses,
+conventional mass scaling, rigid bodies (the torch
+:class:`~crashproof.explicit.rigid.RigidBody`) and rigid walls of the four
+shapes. Contact, ties and the other parts listed under
+`Not covered`_ are refused.
 
 
 Use

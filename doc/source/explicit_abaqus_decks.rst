@@ -116,7 +116,7 @@ Supported keywords
       - :class:`~crashproof.explicit.tetpenta.Tet10M` (approximated: the
         composite tetrahedron of Thoutireddy et al. 2002, not the unpublished
         C3D10M formulation; stiffer in coarse bending, see
-        :doc:`explicit_elements`); ``HOURGLASS`` of the section controls not
+        :doc:`solids`); ``HOURGLASS`` of the section controls not
         used
     * - ``C3D6``
       - :class:`~crashproof.explicit.tetpenta.Penta6` (approximated: six points
@@ -212,7 +212,7 @@ Supported keywords
         COMPONENTS``, default the components of the initiation)
       - :class:`~crashproof.explicit.fastener.Fasteners`,
         :class:`~crashproof.explicit.fastener.FastenerLaw`
-        (:doc:`explicit_constraints_contact`); the connector nodes stay as
+        (:doc:`fasteners`); the connector nodes stay as
         free massless nodes
     * - ``*PRE-TENSION SECTION`` (Abaqus/Standard only)
       - error with the routes: :class:`~crashproof.explicit.pretension.PretensionSection`
@@ -248,7 +248,8 @@ regularisation of cohesive laws, analytical rigid surfaces, ``*CONTACT
 EXCLUSIONS``, cohesive behaviour without stiffnesses, more than one step,
 temperature-dependent elastic or plastic data (first line used,
 approximated), thermal expansion, ``*TRANSFORM``,
-``*PARAMETER``, springs and dashpots, beams, connector elements outside
+``*PARAMETER``, ``SPRING1``, ``SPRING2``, ``DASHPOT1`` and ``DASHPOT2``,
+nonlinear dashpots, beams, trusses, connector elements outside
 ``*FASTENER`` and the connector options other than those above (plasticity,
 friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
 initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless

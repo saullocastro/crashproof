@@ -2,37 +2,37 @@ API reference
 =============
 
 The package has no top-level imports: each module is imported by its full
-name, e.g. ``from crashproof.solver import Model, Solver`` or
-``from crashproof.explicit.solver import CrashSolver``. The pages below
-render the docstrings of the modules (levels 1 and 2, see
-:doc:`documentation_levels`). The compiled increment in ``csrc/`` has no
-Python API of its own; it is reached through :class:`.FusedSolver` and
-documented in :doc:`implementation`.
+name, e.g. ``from crashproof.explicit.solver import CrashSolver`` or
+``from crashproof.solver import Model, Solver``. The pages below render the
+docstrings of the modules (levels 1 and 2, see :doc:`documentation_levels`).
+The compiled code in ``csrc/`` has no Python API of its own; it is reached
+through the ``fused`` modules and described in :doc:`implementation` and
+:doc:`compiled_blocks`.
+
+
+General explicit solver
+-----------------------
+
+Model, increment and time step
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. autosummary::
     :toctree: _autosummary
 
-    crashproof.deck
-    crashproof.abaqus
-    crashproof.build
-    crashproof.hex8
-    crashproof.solver
-    crashproof.fused
-    crashproof.ext_build
-    crashproof.batch
-    crashproof.materials.basic
-    crashproof.materials.ccf3d
-    crashproof.materials.ccf3d_mat
-
-The general explicit solver of thin-walled and crash models, see
-:doc:`explicit_overview`, and the readers of OpenRadioss and Abaqus decks:
-
-.. autosummary::
-    :toctree: _autosummary
-
-    crashproof.radioss
     crashproof.explicit.model
     crashproof.explicit.solver
+    crashproof.explicit.nodal_dt
+    crashproof.explicit.ams
+    crashproof.explicit.admas
+    crashproof.explicit.determinism
+    crashproof.explicit.distributed
+
+Elements
+~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
     crashproof.explicit.shell4
     crashproof.explicit.shell3
     crashproof.explicit.shell4fi
@@ -40,46 +40,110 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.hex8r
     crashproof.explicit.tetpenta
     crashproof.explicit.cohesive
-    crashproof.explicit.cohesive_contact
     crashproof.explicit.beam
     crashproof.explicit.spring
     crashproof.explicit.joints
+
+Materials and failure
+~~~~~~~~~~~~~~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
     crashproof.explicit.plane_stress
     crashproof.explicit.solid_materials
-    crashproof.explicit.hyperelastic
     crashproof.explicit.tabulated
-    crashproof.explicit.failure
-    crashproof.explicit.ductile
     crashproof.explicit.anisotropic
+    crashproof.explicit.hyperelastic
+    crashproof.explicit.foam
     crashproof.explicit.composite
     crashproof.explicit.ply_damage
-    crashproof.explicit.foam
+    crashproof.explicit.failure
+    crashproof.explicit.ductile
+
+Constraints, walls, loads and contact
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
     crashproof.explicit.rigid
     crashproof.explicit.rbe
     crashproof.explicit.tied
+    crashproof.explicit.tied_rupture
+    crashproof.explicit.fastener
+    crashproof.explicit.pretension
     crashproof.explicit.rwall
     crashproof.explicit.rwall_shapes
     crashproof.explicit.contact
     crashproof.explicit.contact_extra
+    crashproof.explicit.cohesive_contact
     crashproof.explicit.pressure
-    crashproof.explicit.determinism
-    crashproof.explicit.distributed
-    crashproof.explicit.admas
-    crashproof.explicit.ams
+    crashproof.explicit.damping
+
+Compiled code
+~~~~~~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
+    crashproof.explicit.fused_shell
+    crashproof.explicit.fused_solid
+    crashproof.explicit.fused_contact
+    crashproof.explicit.fused_rigid
+    crashproof.explicit.fused_tied
+    crashproof.explicit.step_graph
+
+Initial state, control and output
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
     crashproof.explicit.initial_state
     crashproof.explicit.handover
-    crashproof.explicit.pretension
     crashproof.explicit.imperfection
     crashproof.explicit.sections
     crashproof.explicit.sensors
-    crashproof.explicit.damping
     crashproof.explicit.restart
     crashproof.explicit.vtk_out
     crashproof.explicit.agent_output
+
+Deck readers
+~~~~~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
+    crashproof.radioss
+    crashproof.abaqus
     crashproof.explicit.from_radioss
     crashproof.explicit.from_abaqus
 
-Run folders for AI agents and scripts (:doc:`explicit_agent_output`):
+
+Coupon solver
+-------------
+
+.. autosummary::
+    :toctree: _autosummary
+
+    crashproof.deck
+    crashproof.build
+    crashproof.hex8
+    crashproof.solver
+    crashproof.fused
+    crashproof.batch
+    crashproof.materials.basic
+    crashproof.materials.ccf3d
+    crashproof.materials.ccf3d_mat
+    crashproof.coupon_output
+
+
+Run folders and build
+---------------------
+
+Run folders for AI agents and scripts (:doc:`explicit_agent_output`), and the
+build of the compiled extensions:
 
 .. autosummary::
     :toctree: _autosummary
@@ -90,4 +154,4 @@ Run folders for AI agents and scripts (:doc:`explicit_agent_output`):
     crashproof.results.metrics
     crashproof.results.units
     crashproof.results.cli
-    crashproof.coupon_output
+    crashproof.ext_build
