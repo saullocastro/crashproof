@@ -69,7 +69,7 @@ dataset                                 content
                                         (``shear='elastic'``; optional)
 ``elements/fibre_beam/torque_elastic``  (ne,) torque that the points do not carry (optional)
 ``elements/fibre_beam/twist`` (ne,)     twist per length of the finite-twist term (optional)
-``elements/fibre_beam/axes`` (ne, 3, 3) local axes, rows ``x y z``, global components (optional)
+``elements/fibre_beam/axes``            (ne, 3, 3) local axes, rows ``x y z``, global components (optional)
 ``elements/fibre_beam/active`` (ne,)    0 for removed elements (optional)
 ``.../force_local``, ``moment_local``   as for ``beam`` (information: they follow from the points)
 ``elements/truss/id`` (ne,)             truss identifiers
