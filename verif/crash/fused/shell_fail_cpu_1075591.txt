@@ -1,0 +1,158 @@
+# check_shell_fail.py on hpc12 (job 1075591, 1 CPU thread): whole runs, then one increment from the same state
+b_duc              inc 300 deleted 4/4    max 2.6e-13 (sig 2.6e-13, sv 2.0e-13, tau 1.0e-13)  torch 2.41s fused 0.36s
+b_duc_en           inc 300 deleted 4/4    max 9.2e-13 (sv 9.2e-13, sig 6.4e-13, tau 5.1e-13)  torch 2.66s fused 0.37s
+b_duc_exp          inc 300 deleted 5/5    max 1.2e-13 (w 1.2e-13, sig 8.4e-14, tau 7.8e-14)  torch 2.48s fused 0.38s
+b_duc_keep         inc 300 deleted 0/0    max 4.4e-14 (sig 4.4e-14, sv 4.1e-14, tau 2.6e-14)  torch 2.62s fused 0.38s
+b_duc_mult         inc 300 deleted 4/4    max 8.5e-14 (sig 8.5e-14, tau 5.5e-14, sv 5.3e-14)  torch 3.59s fused 0.38s
+b_duc_th           inc 300 deleted 4/4    max 1.5e-14 (sig 1.5e-14, sv 1.1e-14, tau 1.1e-14)  torch 2.47s fused 0.38s
+b_duc_two          inc 300 deleted 5/5    max 3.8e-14 (u 3.8e-14, tau 3.6e-14, sig 3.1e-14)  torch 2.85s fused 0.37s
+b_fbq              inc 300 deleted 8/8    max 6.4e-14 (sig 6.4e-14, tau 5.9e-14, res 5.2e-14)  torch 2.54s fused 0.36s
+b_fbq1             inc 300 deleted 7/7    max 5.0e-15 (sig 5.0e-15, res 4.1e-15, w 2.3e-15)  torch 2.45s fused 0.36s
+b_fcl              inc 300 deleted 5/5    max 8.4e-15 (sig 8.4e-15, res 5.1e-15, sv 3.9e-15)  torch 2.43s fused 0.36s
+b_fcl_neg          inc 300 deleted 7/7    max 5.3e-15 (sig 5.3e-15, res 3.8e-15, sv 3.5e-15)  torch 2.52s fused 0.36s
+b_fjc              inc 300 deleted 5/5    max 3.8e-15 (sig 3.8e-15, res 3.0e-15, tau 2.5e-15)  torch 2.52s fused 0.37s
+b_fjc_all          inc 300 deleted 5/5    max 5.8e-15 (sig 5.8e-15, res 4.2e-15, rf 2.4e-15)  torch 2.34s fused 0.37s
+b_fjc_count        inc 300 deleted 4/4    max 5.9e-15 (tau 5.9e-15, sig 5.1e-15, res 3.2e-15)  torch 2.14s fused 0.36s
+b_fjc_th           inc 300 deleted 5/5    max 4.6e-15 (sig 4.6e-15, rf 4.2e-15, res 3.9e-15)  torch 2.54s fused 0.38s
+b_fld5             inc 300 deleted 5/5    max 7.4e-15 (sig 7.4e-15, res 4.4e-15, rf 3.4e-15)  torch 2.84s fused 0.36s
+b_fld_imm          inc 300 deleted 5/5    max 1.0e-14 (tau 1.0e-14, res 3.9e-15, rf 3.7e-15)  torch 3.05s fused 0.48s
+b_fld_tab          inc 300 deleted 7/7    max 4.0e-15 (sig 4.0e-15, res 3.2e-15, tau 2.8e-15)  torch 2.56s fused 0.37s
+b_fmulti           inc 300 deleted 4/4    max 6.7e-14 (sig 6.7e-14, sv 6.2e-14, res 4.9e-14)  torch 3.38s fused 0.38s
+b_fmulti_nosoft    inc 300 deleted 5/5    max 6.3e-15 (sig 6.3e-15, sv 3.5e-15, res 3.2e-15)  torch 4.18s fused 0.48s
+b_fmulti_th        inc 300 deleted 5/5    max 1.9e-14 (sig 1.9e-14, tau 1.7e-14, res 1.2e-14)  torch 3.08s fused 0.38s
+b_ftab             inc 300 deleted 7/7    max 1.1e-14 (sig 1.1e-14, res 7.5e-15, rf 3.7e-15)  torch 2.54s fused 0.36s
+b_ftab3            inc 300 deleted 7/7    max 9.7e-15 (sig 9.7e-15, sv 6.4e-15, res 6.4e-15)  torch 3.58s fused 0.36s
+b_ftab3_band       inc 300 deleted 7/7    max 4.9e-15 (sig 4.9e-15, res 4.2e-15, tau 3.6e-15)  torch 2.67s fused 0.37s
+b_ftab3_cur        inc 300 deleted 7/7    max 6.4e-15 (sig 6.4e-15, res 5.3e-15, sv 4.8e-15)  torch 2.96s fused 0.36s
+b_ftens            inc 300 deleted 4/4    max 3.9e-15 (sig 3.9e-15, w 2.9e-15, sv 2.6e-15)  torch 2.53s fused 0.35s
+b_tab1             inc 300 deleted 0/0    max 9.4e-15 (tau 9.4e-15, w 3.5e-15, hg 1.9e-15)  torch 2.08s fused 0.35s
+b_tab1_ip0         inc 300 deleted 5/5    max 5.4e-15 (tau 5.4e-15, w 3.1e-15, res 2.8e-15)  torch 1.62s fused 0.34s
+b_tab1_or          inc 300 deleted 4/4    max 2.9e-15 (res 2.9e-15, rf 2.8e-15, tau 2.7e-15)  torch 1.86s fused 0.35s
+b_tab3             inc 300 deleted 0/0    max 8.8e-15 (tau 8.8e-15, w 2.7e-15, hg 1.6e-15)  torch 3.30s fused 0.35s
+b_tab3_ip0         inc 300 deleted 0/0    max 1.5e-14 (tau 1.5e-14, w 4.1e-15, hg 2.7e-15)  torch 1.91s fused 0.35s
+b_tab3_log_or      inc 300 deleted 0/0    max 7.0e-15 (tau 7.0e-15, w 2.8e-15, res 1.4e-15)  torch 2.29s fused 0.35s
+b_tab3_vp1         inc 300 deleted 0/0    max 8.0e-15 (tau 8.0e-15, w 3.4e-15, hg 1.8e-15)  torch 3.27s fused 0.35s
+b_tab_tens         inc 300 deleted 4/4    max 5.7e-15 (sig 5.7e-15, w 3.2e-15, res 2.9e-15)  torch 2.04s fused 0.35s
+b_tab_tens_ip0     inc 300 deleted 5/5    max 5.4e-14 (sig 5.4e-14, tau 3.7e-14, res 2.6e-14)  torch 1.67s fused 0.34s
+b_tab_tens_or      inc 300 deleted 5/5    max 5.2e-15 (sig 5.2e-15, w 3.6e-15, res 2.7e-15)  torch 2.33s fused 0.34s
+b_th               inc 300 deleted 0/0    max 1.0e-14 (tau 1.0e-14, w 3.1e-15, hg 1.6e-15)  torch 2.10s fused 0.37s
+b_th_ip0           inc 300 deleted 0/0    max 1.1e-14 (tau 1.1e-14, hg 4.8e-15, w 2.5e-15)  torch 1.67s fused 0.35s
+b_th_or            inc 300 deleted 5/5    max 3.4e-15 (rf 3.4e-15, res 3.4e-15, w 2.1e-15)  torch 1.84s fused 0.36s
+q_duc              inc 300 deleted 5/5    max 2.8e-14 (hg 2.8e-14, res 1.8e-14, sig 1.3e-14)  torch 3.69s fused 0.38s
+q_duc_en           inc 300 deleted 5/5    max 9.2e-14 (sig 9.2e-14, res 5.5e-14, hg 5.0e-14)  torch 4.03s fused 0.38s
+q_duc_exp          inc 300 deleted 5/5    max 3.8e-14 (sig 3.8e-14, tau 3.0e-14, sv 3.0e-14)  torch 3.69s fused 0.38s
+q_duc_keep         inc 300 deleted 0/0    max 1.3e-14 (sig 1.3e-14, tau 1.3e-14, hg 1.3e-14)  torch 3.83s fused 0.39s
+q_duc_mult         inc 300 deleted 5/5    max 4.2e-14 (hg 4.2e-14, tau 3.3e-14, sig 2.4e-14)  torch 4.97s fused 0.37s
+q_duc_th           inc 300 deleted 5/5    max 1.2e-14 (hg 1.2e-14, res 7.8e-15, sig 6.9e-15)  torch 3.67s fused 0.38s
+q_duc_two          inc 300 deleted 5/5    max 1.6e-14 (tau 1.6e-14, sig 1.6e-14, hg 1.1e-14)  torch 4.14s fused 0.38s
+q_fbq              inc 300 deleted 7/7    max 3.0e-14 (sig 3.0e-14, res 2.9e-14, rf 2.4e-14)  torch 4.01s fused 0.38s
+q_fbq1             inc 300 deleted 6/6    max 2.2e-15 (sig 2.2e-15, w 1.5e-15, tau 1.5e-15)  torch 3.81s fused 0.37s
+q_fcl              inc 300 deleted 4/4    max 7.2e-15 (sig 7.2e-15, res 3.5e-15, rf 3.0e-15)  torch 3.74s fused 0.37s
+q_fcl_neg          inc 300 deleted 6/6    max 1.3e-14 (tau 1.3e-14, sig 3.2e-15, sv 2.8e-15)  torch 4.06s fused 0.38s
+q_fjc              inc 300 deleted 5/5    max 3.2e-15 (tau 3.2e-15, sig 3.0e-15, res 2.0e-15)  torch 3.84s fused 0.38s
+q_fjc_all          inc 300 deleted 4/4    max 5.3e-15 (sig 5.3e-15, hg 5.1e-15, tau 3.0e-15)  torch 3.65s fused 0.38s
+q_fjc_count        inc 300 deleted 5/5    max 2.4e-15 (tau 2.4e-15, res 1.9e-15, rf 1.8e-15)  torch 3.52s fused 0.37s
+q_fjc_th           inc 300 deleted 5/5    max 5.4e-15 (sig 5.4e-15, res 3.9e-15, rf 3.4e-15)  torch 3.85s fused 0.38s
+q_fld5             inc 300 deleted 4/4    max 5.4e-15 (hg 5.4e-15, sig 2.5e-15, res 2.2e-15)  torch 4.20s fused 0.38s
+q_fld_imm          inc 300 deleted 5/5    max 1.9e-14 (tau 1.9e-14, hg 3.5e-15, sig 2.7e-15)  torch 3.50s fused 0.38s
+q_fld_tab          inc 300 deleted 6/6    max 4.4e-15 (sig 4.4e-15, tau 3.2e-15, rf 2.4e-15)  torch 3.71s fused 0.35s
+q_fmulti           inc 300 deleted 4/4    max 2.9e-14 (sig 2.9e-14, sv 2.3e-14, res 2.0e-14)  torch 4.71s fused 0.39s
+q_fmulti_nosoft    inc 300 deleted 6/6    max 2.7e-15 (tau 2.7e-15, sig 2.1e-15, res 2.0e-15)  torch 5.14s fused 0.36s
+q_fmulti_th        inc 300 deleted 5/5    max 2.6e-14 (hg 2.6e-14, tau 1.5e-14, sig 1.2e-14)  torch 4.28s fused 0.39s
+q_ftab             inc 300 deleted 7/7    max 3.1e-15 (res 3.1e-15, sig 2.9e-15, tau 2.9e-15)  torch 3.78s fused 0.37s
+q_ftab3            inc 300 deleted 7/7    max 6.0e-15 (tau 6.0e-15, res 5.1e-15, sig 4.8e-15)  torch 5.11s fused 0.36s
+q_ftab3_band       inc 300 deleted 7/7    max 4.3e-11 (sig 4.3e-11, sv 8.0e-14, res 8.4e-15)  torch 3.97s fused 0.38s
+q_ftab3_cur        inc 300 deleted 7/7    max 5.4e-15 (sig 5.4e-15, sv 4.8e-15, res 3.7e-15)  torch 4.48s fused 0.37s
+q_ftens            inc 300 deleted 5/5    max 4.7e-15 (hg 4.7e-15, sig 3.3e-15, sv 3.1e-15)  torch 3.95s fused 0.36s
+q_tab1             inc 300 deleted 0/0    max 2.2e-13 (res 2.2e-13, w 9.1e-14, tau 4.8e-14)  torch 3.75s fused 0.38s
+q_tab1_ip0         inc 300 deleted 5/5    max 7.1e-15 (hg 7.1e-15, tau 5.4e-15, res 2.7e-15)  torch 3.17s fused 0.37s
+q_tab1_or          inc 300 deleted 5/5    max 2.7e-15 (tau 2.7e-15, res 1.9e-15, w 1.7e-15)  torch 3.49s fused 0.37s
+q_tab3             inc 300 deleted 0/0    max 3.2e-13 (res 3.2e-13, rf 1.3e-13, w 9.0e-14)  torch 5.23s fused 0.49s
+q_tab3_ip0         inc 300 deleted 0/0    max 1.5e-14 (tau 1.5e-14, hg 4.0e-15, w 1.9e-15)  torch 3.98s fused 0.36s
+q_tab3_log_or      inc 300 deleted 0/0    max 1.2e-14 (tau 1.2e-14, w 1.9e-15, hg 1.3e-15)  torch 3.82s fused 0.37s
+q_tab3_vp1         inc 300 deleted 0/0    max 8.7e-15 (tau 8.7e-15, hg 3.5e-15, w 2.4e-15)  torch 4.80s fused 0.36s
+q_tab_tens         inc 300 deleted 5/5    max 5.1e-15 (hg 5.1e-15, sig 3.3e-15, w 2.6e-15)  torch 3.39s fused 0.36s
+q_tab_tens_ip0     inc 300 deleted 5/5    max 5.4e-15 (sig 5.4e-15, res 4.8e-15, w 4.6e-15)  torch 3.02s fused 0.35s
+q_tab_tens_or      inc 300 deleted 5/5    max 1.9e-14 (hg 1.9e-14, sig 1.4e-14, res 8.1e-15)  torch 3.79s fused 0.35s
+q_th               inc 300 deleted 0/0    max 5.6e-15 (tau 5.6e-15, hg 5.5e-15, w 2.1e-15)  torch 3.40s fused 0.39s
+q_th_ip0           inc 300 deleted 0/0    max 1.8e-14 (tau 1.8e-14, hg 2.7e-15, w 2.1e-15)  torch 2.98s fused 0.36s
+q_th_or            inc 300 deleted 5/5    max 3.4e-15 (tau 3.4e-15, res 2.2e-15, hg 2.0e-15)  torch 3.13s fused 0.38s
+
+b_duc              one increment every 50 of 300: mint 8.8e-16, tau 7.2e-16, fint 6.1e-16   torch/perturbed torch 3.3e-15
+b_duc_en           one increment every 50 of 300: mint 8.8e-16, fint 6.8e-16, tau 4.4e-16   torch/perturbed torch 3.3e-15
+b_duc_exp          one increment every 50 of 300: mint 8.8e-16, tau 5.2e-16, fint 4.3e-16   torch/perturbed torch 3.3e-15
+b_duc_keep         one increment every 50 of 300: mint 8.8e-16, tau 4.4e-16, fint 4.3e-16   torch/perturbed torch 3.3e-15
+b_duc_mult         one increment every 50 of 300: mint 7.0e-16, tau 5.1e-16, fint 3.7e-16   torch/perturbed torch 2.8e-15
+b_duc_th           one increment every 50 of 300: mint 8.2e-16, tau 5.5e-16, fint 3.7e-16   torch/perturbed torch 4.4e-15
+b_duc_two          one increment every 50 of 300: tau 9.1e-16, mint 8.8e-16, fint 4.3e-16   torch/perturbed torch 3.3e-15
+b_fbq              one increment every 50 of 300: mint 1.3e-15, tau 5.9e-16, fint 5.2e-16   torch/perturbed torch 3.7e-15
+b_fbq1             one increment every 50 of 300: mint 8.8e-16, fint 6.1e-16, tau 4.4e-16   torch/perturbed torch 3.3e-15
+b_fcl              one increment every 50 of 300: fint 9.0e-16, mint 8.8e-16, tau 4.4e-16   torch/perturbed torch 3.3e-15
+b_fcl_neg          one increment every 50 of 300: tau 7.5e-16, mint 6.9e-16, fint 5.5e-16   torch/perturbed torch 3.3e-15
+b_fjc              one increment every 50 of 300: mint 8.8e-16, tau 4.4e-16, fint 4.3e-16   torch/perturbed torch 3.8e-15
+b_fjc_all          one increment every 50 of 300: fint 9.3e-16, mint 7.6e-16, tau 7.0e-16   torch/perturbed torch 4.0e-15
+b_fjc_count        one increment every 50 of 300: mint 6.5e-16, tau 4.0e-16, fint 3.7e-16   torch/perturbed torch 5.7e-15
+b_fjc_th           one increment every 50 of 300: mint 8.6e-16, fint 7.6e-16, sig 3.8e-16   torch/perturbed torch 4.4e-15
+b_fld5             one increment every 50 of 300: mint 8.8e-16, fint 6.0e-16, tau 4.4e-16   torch/perturbed torch 3.3e-15
+b_fld_imm          one increment every 50 of 300: mint 8.8e-16, tau 4.8e-16, fint 4.6e-16   torch/perturbed torch 3.3e-15
+b_fld_tab          one increment every 50 of 300: tau 5.8e-16, mint 5.4e-16, fint 4.8e-16   torch/perturbed torch 3.5e-15
+b_fmulti           one increment every 50 of 300: mint 8.8e-16, fint 4.6e-16, tau 4.4e-16   torch/perturbed torch 3.3e-15
+b_fmulti_nosoft    one increment every 50 of 300: mint 1.5e-15, tau 8.5e-16, fint 5.0e-16   torch/perturbed torch 3.6e-15
+b_fmulti_th        one increment every 50 of 300: tau 1.1e-15, mint 8.2e-16, sv 5.3e-16   torch/perturbed torch 4.4e-15
+b_ftab             one increment every 50 of 300: mint 8.8e-16, fint 6.3e-16, tau 4.4e-16   torch/perturbed torch 3.3e-15
+b_ftab3            one increment every 50 of 300: mint 8.8e-16, tau 7.6e-16, fint 4.6e-16   torch/perturbed torch 2.9e-15
+b_ftab3_band       one increment every 50 of 300: mint 7.0e-16, fint 5.5e-16, tau 3.4e-16   torch/perturbed torch 4.1e-15
+b_ftab3_cur        one increment every 50 of 300: mint 6.0e-16, fint 5.6e-16, sig 4.4e-16   torch/perturbed torch 3.5e-15
+b_ftens            one increment every 50 of 300: tau 5.8e-16, mint 5.4e-16, fint 4.2e-16   torch/perturbed torch 3.5e-15
+b_tab1             one increment every 50 of 300: mint 7.2e-16, fint 6.2e-16, tau 5.8e-16   torch/perturbed torch 3.5e-15
+b_tab1_ip0         one increment every 50 of 300: mint 7.7e-16, tau 4.6e-16, fint 4.2e-16   torch/perturbed torch 5.2e-15
+b_tab1_or          one increment every 50 of 300: mint 8.5e-16, tau 4.7e-16, fint 4.5e-16   torch/perturbed torch 3.7e-15
+b_tab3             one increment every 50 of 300: mint 9.8e-16, fint 5.7e-16, tau 4.1e-16   torch/perturbed torch 3.5e-15
+b_tab3_ip0         one increment every 50 of 300: mint 1.4e-15, tau 9.3e-16, fint 6.6e-16   torch/perturbed torch 5.4e-15
+b_tab3_log_or      one increment every 50 of 300: mint 9.8e-16, tau 5.8e-16, fint 4.9e-16   torch/perturbed torch 4.1e-15
+b_tab3_vp1         one increment every 50 of 300: fint 8.3e-16, mint 7.0e-16, sv 4.3e-16   torch/perturbed torch 3.9e-15
+b_tab_tens         one increment every 50 of 300: tau 5.8e-16, mint 5.4e-16, sig 3.8e-16   torch/perturbed torch 3.5e-15
+b_tab_tens_ip0     one increment every 50 of 300: fint 1.4e-15, mint 7.1e-16, sig 3.8e-16   torch/perturbed torch 4.2e-15
+b_tab_tens_or      one increment every 50 of 300: mint 6.0e-16, fint 4.5e-16, sig 3.9e-16   torch/perturbed torch 3.5e-15
+b_th               one increment every 50 of 300: mint 1.2e-15, fint 7.0e-16, sv 5.8e-16   torch/perturbed torch 4.6e-15
+b_th_ip0           one increment every 50 of 300: mint 1.1e-15, fint 7.0e-16, tau 6.8e-16   torch/perturbed torch 5.8e-15
+b_th_or            one increment every 50 of 300: mint 1.1e-15, fint 6.9e-16, tau 4.7e-16   torch/perturbed torch 3.7e-15
+q_duc              one increment every 50 of 300: tau 2.0e-15, mint 1.6e-15, fint 7.5e-16   torch/perturbed torch 3.3e-15
+q_duc_en           one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 5.3e-16   torch/perturbed torch 3.3e-15
+q_duc_exp          one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 5.5e-16   torch/perturbed torch 3.3e-15
+q_duc_keep         one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 8.1e-16   torch/perturbed torch 3.3e-15
+q_duc_mult         one increment every 50 of 300: tau 4.8e-15, mint 1.9e-15, fint 7.0e-16   torch/perturbed torch 6.0e-15
+q_duc_th           one increment every 50 of 300: mint 1.4e-15, tau 1.4e-15, fint 7.3e-16   torch/perturbed torch 3.5e-15
+q_duc_two          one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 5.5e-16   torch/perturbed torch 4.8e-15
+q_fbq              one increment every 50 of 300: mint 1.9e-15, tau 1.3e-15, sig 3.7e-16   torch/perturbed torch 3.0e-15
+q_fbq1             one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 4.2e-16   torch/perturbed torch 4.3e-15
+q_fcl              one increment every 50 of 300: tau 2.3e-15, mint 1.3e-15, fint 4.2e-16   torch/perturbed torch 4.7e-15
+q_fcl_neg          one increment every 50 of 300: tau 2.3e-15, mint 1.1e-15, fint 6.0e-16   torch/perturbed torch 4.2e-15
+q_fjc              one increment every 50 of 300: tau 2.3e-15, mint 1.3e-15, fint 6.7e-16   torch/perturbed torch 4.7e-15
+q_fjc_all          one increment every 50 of 300: tau 1.9e-15, mint 9.0e-16, fint 8.2e-16   torch/perturbed torch 4.6e-15
+q_fjc_count        one increment every 50 of 300: tau 3.0e-15, mint 1.6e-15, fint 7.5e-16   torch/perturbed torch 7.9e-15
+q_fjc_th           one increment every 50 of 300: tau 2.4e-15, mint 9.6e-16, fint 8.1e-16   torch/perturbed torch 4.9e-15
+q_fld5             one increment every 50 of 300: tau 2.3e-15, mint 1.3e-15, fint 4.6e-16   torch/perturbed torch 4.7e-15
+q_fld_imm          one increment every 50 of 300: tau 2.3e-15, mint 1.3e-15, fint 6.7e-16   torch/perturbed torch 4.7e-15
+q_fld_tab          one increment every 50 of 300: mint 2.1e-15, tau 1.6e-15, fint 5.3e-16   torch/perturbed torch 4.2e-15
+q_fmulti           one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 1.0e-15   torch/perturbed torch 3.3e-15
+q_fmulti_nosoft    one increment every 50 of 300: tau 2.2e-15, mint 1.1e-15, fint 8.0e-16   torch/perturbed torch 4.1e-15
+q_fmulti_th        one increment every 50 of 300: tau 2.2e-15, sig 9.5e-16, mint 8.3e-16   torch/perturbed torch 4.2e-15
+q_ftab             one increment every 50 of 300: tau 1.9e-15, mint 1.6e-15, fint 9.1e-16   torch/perturbed torch 6.0e-15
+q_ftab3            one increment every 50 of 300: tau 1.9e-15, mint 1.3e-15, fint 8.1e-16   torch/perturbed torch 4.7e-15
+q_ftab3_band       one increment every 50 of 300: tau 2.6e-15, mint 1.2e-15, fint 4.0e-16   torch/perturbed torch 4.8e-15
+q_ftab3_cur        one increment every 50 of 300: mint 2.1e-15, tau 1.6e-15, fint 8.1e-16   torch/perturbed torch 4.1e-15
+q_ftens            one increment every 50 of 300: mint 1.7e-15, tau 1.6e-15, fint 5.4e-16   torch/perturbed torch 3.0e-15
+q_tab1             one increment every 50 of 300: mint 1.7e-15, tau 1.6e-15, fint 5.3e-16   torch/perturbed torch 4.2e-15
+q_tab1_ip0         one increment every 50 of 300: tau 2.0e-15, mint 1.9e-15, fint 5.3e-16   torch/perturbed torch 6.5e-15
+q_tab1_or          one increment every 50 of 300: tau 2.2e-15, mint 8.5e-16, fint 5.0e-16   torch/perturbed torch 4.7e-15
+q_tab3             one increment every 50 of 300: tau 1.9e-15, mint 1.2e-15, fint 5.8e-16   torch/perturbed torch 4.7e-15
+q_tab3_ip0         one increment every 50 of 300: tau 2.3e-15, mint 1.8e-15, fint 5.6e-16   torch/perturbed torch 6.8e-15
+q_tab3_log_or      one increment every 50 of 300: tau 1.8e-15, mint 1.0e-15, fint 8.3e-16   torch/perturbed torch 4.1e-15
+q_tab3_vp1         one increment every 50 of 300: mint 1.6e-15, tau 1.4e-15, fint 4.9e-16   torch/perturbed torch 4.5e-15
+q_tab_tens         one increment every 50 of 300: mint 1.7e-15, tau 1.6e-15, fint 9.8e-16   torch/perturbed torch 3.0e-15
+q_tab_tens_ip0     one increment every 50 of 300: tau 1.2e-15, mint 8.9e-16, fint 8.5e-16   torch/perturbed torch 3.8e-15
+q_tab_tens_or      one increment every 50 of 300: tau 1.4e-15, fint 8.4e-16, mint 7.7e-16   torch/perturbed torch 3.5e-15
+q_th               one increment every 50 of 300: tau 2.4e-15, mint 1.1e-15, fint 6.1e-16   torch/perturbed torch 4.9e-15
+q_th_ip0           one increment every 50 of 300: tau 3.3e-15, mint 1.1e-15, fint 6.8e-16   torch/perturbed torch 5.0e-15
+q_th_or            one increment every 50 of 300: tau 4.0e-15, mint 1.6e-15, fint 8.7e-16   torch/perturbed torch 5.7e-15

@@ -184,6 +184,24 @@ Shell elements
         ``bitwise_shell.py``, all ``check_composite``, ``check_plydamage`` and
         shell cases, old (31cd578) against new build
       - bitwise equal CPU (241 cases, 6,177 arrays)
+    * - compiled shell blocks with tabulated, heated and failing J2 materials
+        (:mod:`~crashproof.explicit.fused_shell`, *General failure*)
+      - 39 materials on a QEPH and a Belytschko-Tsay plate
+        (``verif/crash/fused/check_shell_fail.py``, 78 cases, up to 300
+        increments): TabulatedJ2PlaneStress (one and three rates, both return
+        maps, ``iplas`` 0, tension failure), Johnson-Cook with adiabatic
+        heating, FailureMaterial with every criterion of
+        :mod:`crashproof.explicit.failure` alone and combined (``ifail_sh``,
+        thickness fraction and count, size functions, fading, current length),
+        DuctileDamage (three initiations, displacement and energy evolution,
+        both combinations, viscosity, ``dmax``, no deletion), and up to six
+        criteria on one material
+      - CPU, whole runs against torch (``fused/shell_fail_cpu_1075591.txt``):
+        same deleted elements, 4.3e-11 in the worst case (a stress of
+        ``q_ftab3_band``; its resultants 8e-15), most cases 1e-15 to 1e-14;
+        one increment from the same state 4.8e-15 (torch against torch with a
+        1e-15 perturbation 3e-15 to 7e-15); plastic and damage energies
+        (``edis``, ``edmd``) included
     * - time-step deletion of the four-node shells
         (:func:`~crashproof.explicit.shell4.set_dt_delete`), torch and
         compiled
