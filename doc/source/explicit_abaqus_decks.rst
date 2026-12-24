@@ -202,7 +202,7 @@ Supported keywords
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
-        ``BOX``, ``I``, ``L``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
+        ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
       - :class:`~crashproof.explicit.fibre_beam.FibreBeam` with the default
         section points of Abaqus/Explicit or the numbers of the last data line
     * - ``*BEAM GENERAL SECTION`` on ``B31`` (``GENERAL`` and the shapes above;
@@ -260,8 +260,8 @@ EXCLUSIONS``, cohesive behaviour without stiffnesses, more than one step,
 temperature-dependent elastic or plastic data (first line used,
 approximated), thermal expansion, ``*TRANSFORM``,
 ``*PARAMETER``, springs and dashpots, beams other than
-``B31`` and ``PIPE31`` (``B32``, ``B31OS``, ``PIPE32``), ``SECTION=ELBOW``, ``HEX``,
-``TRAPEZOID``, ``THICK PIPE``, nonlinear general sections, added beam inertia, connector elements outside
+``B31`` and ``PIPE31`` (``B32``, ``B31OS``, ``PIPE32``), ``SECTION=ELBOW``,
+``THICK PIPE``, nonlinear general sections, added beam inertia, connector elements outside
 ``*FASTENER`` and the connector options other than those above (plasticity,
 friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
 initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
