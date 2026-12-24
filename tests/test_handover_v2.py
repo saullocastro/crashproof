@@ -187,7 +187,12 @@ def test_import_forces_hold_with_another_penalty(preloaded, kfac):
     np.testing.assert_allclose(f0, F0, rtol=1e-10)
     r = hook.report['contact'][0]
     assert r['force_t0'] == pytest.approx(F0.sum(), rel=1e-10)
-    assert r['lost_nodes'] == 0 and r['offset_over_gap'] < 0.5
+    # penetration q of the force F = n k q g / (g - q) (n pairs of stiffness k = kseg / 2): the offset is the
+    # difference between the two penalties
+    pen = lambda kseg: F0 * GAP / (np.array([2., 1.]) * 0.5 * kseg * GAP + F0)
+    off = pen(E * kfac) - pen(E)
+    np.testing.assert_allclose(ct2.passes[0].pimp.numpy(), off, rtol=1e-9, atol=1e-12 * GAP)
+    assert r['lost_nodes'] == 0 and r['offset_over_gap'] == pytest.approx(np.abs(off).max() / GAP, rel=1e-9, abs=1e-12)
     assert s2.E['ALLKE'] < 1e-9 * E0
     np.testing.assert_allclose(blk2.F[:, 0].numpy(), blk.F[:, 0].numpy(), rtol=1e-6)
     # energy balance from t = 0: the elastic energy of the offset penalty is in ALLCT

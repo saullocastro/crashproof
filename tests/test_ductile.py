@@ -230,8 +230,8 @@ def test_solid_ductile_material_failure_and_energy_split():
     r"""J2 solid with ductile damage in uniaxial stress: failure strain and damage dissipation.
 
     Failure comes at `0.05 + 0.02 / L = 0.09` for `L = 0.5`; the plastic strain at failure is
-    accepted from 0.088 to 0.0915 (increments of 1e-3). The damage dissipation per unit volume is
-    `\int Y dD = \sigma_y^2 / 2E` (2 %)."""
+    the first one beyond it (increments of 1e-3). The damage dissipation per unit volume is
+    `\int Y dD = \sigma_y^2 / 2E` (1e-9: `Y` is constant)."""
     dam = dc.DuctileDamage([(dc.DuctileInitiation([(0.05, 1. / 3.)]),
                              dc.DamageEvolution('displacement', 0.02))])
     mat = dc.ductile_material(_solid(), dam)
@@ -242,11 +242,11 @@ def test_solid_ductile_material_failure_and_energy_split():
     i = failed.index(True)
     ep = float(res[i][1][0, 0])
     # initiation at 0.05, failure 0.02 / 0.5 = 0.04 later (one increment of tolerance)
-    assert 0.088 < ep < 0.0915
+    assert 0.09 <= ep < 0.091
     assert D[i] == pytest.approx(1.)
     # damage dissipation = integral of Y dD with Y = sigma^2 / 2E
     W = float(res[i][1][0, mat.i_crit[0] + 1 + dam.i_W])
-    np.testing.assert_allclose(W, 300. ** 2 / (2 * E), rtol=0.02)
+    np.testing.assert_allclose(W, 300. ** 2 / (2 * E), rtol=1e-9)
 
 
 def test_shell_ductile_points_and_all_points_rule():
@@ -488,7 +488,8 @@ Z1, 3, 3, 0.3
 
 def test_hex8r_single_element_deletes_at_regularised_strain(tmp_path):
     r"""2 mm cube in tension, ductile + linear displacement law: deletion 0.05/2 after
-    initiation (L = V^(1/3)); ALLDMD = Y V = sigma^2/2E V"""
+    initiation (L = V^(1/3)); ALLDMD = Y V = sigma^2/2E V, where V has the elastic
+    volume change (1 - 2 nu) sigma / E = 5.7e-4 (nu = 0.3)"""
     from crashproof.explicit.solver import CrashSolver
     m = _read(tmp_path, HEX)
     s = CrashSolver(m)
@@ -497,10 +498,10 @@ def test_hex8r_single_element_deletes_at_regularised_strain(tmp_path):
     while bool(b.active[0]) and s.t < m.T:
         s.step()
         if bool(b.active[0]):
-            ep = float(b.sv[0, 0])
+            old, ep = ep, float(b.sv[0, 0])
     assert not bool(b.active[0])
-    assert 0.075 - 2e-3 < ep < 0.075 + 1e-4
-    np.testing.assert_allclose(float(s.E['ALLDMD']), 300. ** 2 / (2 * E) * 8., rtol=0.03)
+    assert ep < 0.075 < ep + 1.5 * (ep - old)                 # failure in the next increment
+    np.testing.assert_allclose(float(s.E['ALLDMD']), 300. ** 2 / (2 * E) * 8., rtol=1.05 * 0.4 * 300. / E)
     assert float(s.E['ALLPD']) > 0.
 
 

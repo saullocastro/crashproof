@@ -507,7 +507,7 @@ Loads, mass scaling, state and output
       - :class:`~crashproof.explicit.handover.PreloadState`
       - yes
       - no (refused)
-      - Constraints; ``test_handover_v2``
+      - Constraints; ``test_handover_v2``, ``test_handover_line``
     * - Geometric imperfections
       - --
       - --

@@ -337,6 +337,7 @@ class RBE2(_NoAMS, _Ties):
         self.Pr = Q @ (jr[:, None] * Q.T)
         x = solver.X0 + solver.u
         r0 = x[s] - x[m]
+        self.arm2 = (r0 * r0).sum(1)              # constant: the element keeps the length of the offsets
         ms, Is = solver.mass[s], solver.Ir[s]
         self.M = float(solver.mass[m]) + float(ms.sum())
         self.I = float(solver.Ir[m]) + float(self.jr.any()) * float(Is.sum()) \

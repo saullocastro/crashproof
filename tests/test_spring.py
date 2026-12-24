@@ -90,7 +90,11 @@ def test_spring_mass_discrete_frequency():
 
 def test_damped_decay():
     r"""Damped spring-mass `\tfrac m2 \ddot u + c \dot u + k u = 0`: decay and frequency of the
-    closed form (second order in the increment)"""
+    closed form
+
+    First order in the increment: the damping force of the half-step rate lags by `dt/2`, which changes the
+    apparent mass by `c\, dt / 2` and so the phase by `\omega_0 T c\, dt / (4 M)`. The energy is of second order,
+    at most `(\omega_0 dt)^2 / 4`."""
     m, k, c, v0 = 2., 50., 0.4, 1.
     b = Spring4([[0, 1]], m, SpringLaw(K=k, C=c))
     v = np.zeros((2, 3))
@@ -103,10 +107,9 @@ def test_damped_decay():
     z = c / (2 * M * w0)
     wd = w0 * math.sqrt(1 - z * z)
     ref = v0 / wd * np.exp(-z * w0 * u[:, 0]) * np.sin(wd * u[:, 0])
-    # first order in the increment: the damping force at n + 1 uses the half-step rate
-    assert np.abs(u[:, 1] - ref).max() < 1e-2 * v0 / w0
+    assert np.abs(u[:, 1] - ref).max() < w0 * 3. * c * s.dt / (4 * M) * v0 / w0
     # the spring energy holds the damping work: internal + kinetic stays the initial kinetic
-    assert np.abs(u[:, 2] - 0.5 * M * v0 ** 2).max() < 1e-2 * 0.5 * M * v0 ** 2
+    assert np.abs(u[:, 2] - 0.5 * M * v0 ** 2).max() < (w0 * s.dt) ** 2 / 4 * 0.5 * M * v0 ** 2
 
 
 def test_nonlinear_energy_balance():

@@ -126,8 +126,8 @@ def test_impact_with_massless_rigid_nodes(kind, mass_on):
     time step stays finite.
 
     With Type25 and Type7 the increment stays above 0.3 of the initial one and the plate loses at
-    least 10 % of its velocity. ALLKE + ALLIE + ALLCT stays within 5 % of the initial kinetic
-    energy."""
+    least 10 % of its velocity. ALLKE + ALLIE + ALLCT stays within 5e-3 of the initial kinetic
+    energy (2.3e-3 with Type7, 8e-5 with Type25; second order in the increment)."""
     m, rb, ct = _model(kind, mass_on)
     s = CrashSolver(m)
     dt0 = s.dt
@@ -144,7 +144,7 @@ def test_impact_with_massless_rigid_nodes(kind, mass_on):
     assert float(s.v[rb.master, 2]) > -5000. * 0.9
     tot = E['ALLKE'] + E['ALLIE'] + E['ALLCT']
     ke0 = 0.5 * rb.M * 5000. ** 2
-    assert tot == pytest.approx(ke0, rel=0.05)
+    assert tot == pytest.approx(ke0, rel=5e-3)
 
 
 def test_fused_type25_same_contact_masses():

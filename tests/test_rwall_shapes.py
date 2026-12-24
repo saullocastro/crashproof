@@ -70,9 +70,9 @@ def test_sphere_head_on_and_oblique():
     r"""Masses thrown at a fixed frictionless sphere, head-on and off-centre, against closed forms.
 
     The head-on mass stops at the surface (to two increments of travel). The off-centre one
-    keeps the tangential part of its velocity and slides on with that speed (2 %; the kinematic
-    wall conserves it to first order in the increment). The wall takes the normal kinetic energy
-    (2 %) and the normal impulse of both masses (0.05 of 3.3)."""
+    keeps the tangential part of its velocity and leaves along the tangent. The wall takes the normal
+    kinetic energy and the normal impulse of both masses. The node is stopped where its path meets the
+    sphere, so all of this holds to round-off (1e-10)."""
     R = 0.5
     w = RigidWallSphere(diameter=2 * R, M=(0., 0., 0.), nodes=[0, 1])
     # node 0 along the x axis towards the centre; node 1 offset by h: contact normal at angle asin(h/R)
@@ -85,53 +85,56 @@ def test_sphere_head_on_and_oblique():
     assert np.allclose(v[0], 0., atol=1e-12)
     assert abs(np.linalg.norm(x[0]) - R) < 2. * DT * 2.
     # oblique: the normal at the contact point n = (sqrt(R^2 - h^2), h, 0)/R; the velocity left is
-    # the tangential part of (-2, 0, 0); the node then slides around the sphere (speed kept)
+    # the tangential part of (-2, 0, 0)
     n = np.array([math.sqrt(R * R - h * h), h, 0.]) / R
     vt = np.array([-2., 0., 0.]) - (-2. * n[0]) * n
-    # the speed is conserved while sliding on a frictionless sphere (kinematic wall: to O(dt))
-    assert abs(np.linalg.norm(v[1]) - np.linalg.norm(vt)) / np.linalg.norm(vt) < 0.02
+    assert abs(np.linalg.norm(v[1]) - np.linalg.norm(vt)) / np.linalg.norm(vt) < 1e-10
     # energy: the wall takes the normal kinetic energy
     e_n = 0.5 * 4. + 0.5 * (2. * n[0]) ** 2
-    assert abs(-w.work - e_n) / e_n < 0.02
+    assert abs(-w.work - e_n) / e_n < 1e-10
     # impulse of the head-on node: m v along x
-    assert abs(w.imp_n[0].item() - (-2. - 2. * n[0] ** 2)) < 0.05
+    assert abs(w.imp_n[0].item() - (-2. - 2. * n[0] ** 2)) < 1e-10
 
 
 def test_bead_leaves_cylinder_at_two_thirds():
-    """Frictionless bead on top of a horizontal cylinder (axis y), gravity -z, released at a small angle"""
+    r"""Frictionless bead on top of a horizontal cylinder (axis y), gravity -z, released at a small angle
+
+    It leaves at `\cos\theta = \tfrac23 \cos\epsilon`. The wall corrects the radial velocity in steps `\delta v \le \tfrac12
+    \omega^2 R\, dt`; the last correction comes early by the time in which the falling contact force,
+    `m c\, \tau` before the end with `c = 3 g \omega \sin\theta`, still gives such a step: `\tau = \sqrt{8 \delta v / (3 c)}`."""
     R, g, m = 1.0, 9.81, 1.0
     w = RigidWallCylinder(M1=(0., 1., 0.), diameter=2 * R, M=(0., 0., 0.), nodes=[0])
     eps = 0.1
     X0 = [[R * math.sin(eps), 0., R * math.cos(eps)]]
-    v0 = [[0., 0., 0.]]
     dt = 2e-4
-    mdl = model(X0, v0, [m], [w], 2.0, loads=[Load([0], 2, -m * g)], dt=dt)
+    mdl = model(X0, [[0., 0., 0.]], [m], [w], 2.0, loads=[Load([0], 2, -m * g)], dt=dt)
     s = CrashSolver(mdl)
-    left = None
-    while s.t < mdl.T * (1 - 1e-12):
+    left, r = None, R
+    while s.t < mdl.T * (1 - 1e-12) and r < 1.01 * R:
         s.step()
         x = (s.X0 + s.u)[0].numpy()
         r = math.hypot(x[0], x[2])
-        if left is None and r > R * (1 + 1e-6) and w.ncontact == 0:
+        if w.ncontact:
             left = x[2] / r
-        if left is not None:
-            break
-    assert left is not None
-    # from rest at the angle eps: cos(theta) = 2/3 cos(eps)
-    assert abs(left - 2. / 3. * math.cos(eps)) < 0.01
-    # energy: no work of a frictionless fixed wall on a sliding node except the impact of
-    # the curvature corrections (second order); the drop R (1 - cos) feeds the kinetic energy
-    ke = s.E['ALLKE']
-    drop = m * g * R * (math.cos(eps) - left)
-    assert abs(ke - drop) / drop < 0.02
+            ke, drop = s.E['ALLKE'], m * g * (R * math.cos(eps) - x[2])
+    assert r >= 1.01 * R                                  # it has left
+    cos = 2. / 3. * math.cos(eps)
+    sin, om = math.sqrt(1. - cos ** 2), math.sqrt(g * cos / R)
+    tau = math.sqrt(8. * 0.5 * om ** 2 * R * dt / (3. * 3. * g * om * sin))
+    assert -sin * om * dt < left - cos < sin * om * tau
+    # the drop feeds the kinetic energy; the corrections take (om dt)^2 of it per increment, in sum
+    # dt int om^2 dt = 2e-4 (om grows as exp(t sqrt(g / R)))
+    assert abs(ke - drop) / drop < dt * om ** 2 / (2. * math.sqrt(g / R)) * 1.5
 
 
 def test_cylinder_friction_deceleration_and_tied():
-    """Mass on the cylinder surface at the top, pressed by F towards the axis, sliding along the axis"""
+    r"""Mass on the cylinder surface at the top, pressed by F towards the axis, sliding along the axis
+
+    The velocity is that of the half step, `V - \mu F / m\, (t - dt/2)`, to round-off, until the mass sticks."""
     R, m, F, mu, V = 0.5, 2., 10., 0.3, 1.0
     w = RigidWallCylinder(M1=(0., 1., 0.), diameter=2 * R, nodes=[0], slide=2, fric=mu)
     X0 = [[0., 0., R]]
-    T = 0.5
+    T = 0.8                                               # beyond the stop at 0.667
     s = CrashSolver(model(X0, [[0., V, 0.]], [m], [w], T, loads=[Load([0], 2, -F)]))
     hist = []
     while s.t < T * (1 - 1e-12):
@@ -141,8 +144,9 @@ def test_cylinder_friction_deceleration_and_tied():
     dec = mu * F / m
     tstop = V / dec
     i = np.searchsorted(t, 0.5 * tstop)
-    assert abs(vy[i] - (V - dec * t[i])) < 1e-2
-    assert np.all(np.abs(vy[t > tstop + 0.01]) < 1e-9)
+    assert abs(vy[i] - (V - dec * (t[i] - 0.5 * s.dt))) < 1e-11
+    rest = vy[t > tstop + 2. * s.dt]
+    assert len(rest) > 100 and np.all(np.abs(rest) < 1e-9)
     # the node stays on the surface
     x = (s.X0 + s.u)[0].numpy()
     assert abs(math.hypot(x[0], x[2]) - R) < 1e-6
@@ -154,14 +158,14 @@ def test_cylinder_friction_deceleration_and_tied():
 
 def test_moving_sphere_plastic_impact():
     r"""A moving sphere of mass M hits a free mass m: perfectly plastic impact, common velocity
-    ``M V / (M + m)`` (momentum balance, to 1e-3 of V); the mass does not fall behind the wall."""
+    ``M V / (M + m)`` (momentum balance, to 1e-12 of V); the mass does not fall behind the wall."""
     M, m, V = 10., 1., 3.
     # node 0 = wall node (centre), node 1 = free mass on the x axis
     w = RigidWallSphere(diameter=1.0, node=0, mass=M, v0=(V, 0., 0.), nodes=[1])
     X0 = [[0., 0., 0.], [1.0, 0., 0.]]
     s = solve(X0, [[0., 0., 0.]] * 2, [0., m], [w], 0.5)
     vw = float(s.v[0, 0])
-    assert abs(vw - M * V / (M + m)) / V < 1e-3
+    assert abs(vw - M * V / (M + m)) / V < 1e-12
     assert float(s.v[1, 0]) >= vw - 1e-12
 
 

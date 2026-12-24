@@ -205,8 +205,8 @@ def test_th_layout_and_run(tmp_path):
     r"""Column layout of the time history, and a run with a closed energy balance
 
     The headers and the number of columns follow the ``/TH`` groups of the deck and the CSV file
-    reads back equal. The energy balance stays within 3 % of the initial energy (1.8 % at most on
-    this run). The pad bounces, and the part masses exclude the mass added by the mass scaling."""
+    reads back equal. The energy balance stays within 2 % of the initial energy: 1.76 % in
+    these ten increments, 0.42, 0.10 and 0.03 % at 1/2, 1/4 and 1/8 of the increment (second order). The pad bounces, and the part masses exclude the mass added by the mass scaling."""
     st = write_deck(str(tmp_path))
     m = build(st)
     # without the mass added per node for the contacts (/DT/NODA/CST), which raises the kinetic
@@ -229,9 +229,9 @@ def test_th_layout_and_run(tmp_path):
     written = ~np.all(np.isnan(rows), 0)
     assert np.isfinite(rows[:, written]).all()
     # energy balance: IE + KE + rotation + contact (elastic, friction, damping) + hourglass
-    # - external work stays at the initial kinetic energy (1.8 % at most on this run)
+    # - external work stays at the initial kinetic energy (error of second order: 1.76 %)
     E = rows[:, [1, 2, 8, 11, 12, 15]].sum(1) - rows[:, 9]
-    assert np.abs(E - E[0]).max() < 0.03 * E[0]
+    assert np.abs(E - E[0]).max() < 0.02 * E[0]
     # the pad hits the plate and bounces: contact energy, z-momentum of the pad reversed
     assert rows[:, 11].max() > 0.2 * E[0] and rows[0, 36] < 0 < rows[-1, 36]
     # part masses without the mass added by /DT/NODA/CST (as OpenRadioss)

@@ -102,6 +102,8 @@ class Truss:
         X = solver.X0[self.c]
         self.L0 = (X[:, 1] - X[:, 0]).norm(dim=1)
         self.Lold = self.L0.clone()
+        if getattr(self, 'length0', None) is not None:   # hand-over: length before the preload
+            self.L0 = torch.as_tensor(self.length0, dtype=dt, device=dev)
         self.area_now = self.A.clone()
         z = lambda: torch.zeros(ne, dtype=dt, device=dev)
         self.F, self.stress, self.epsp, self.rate = z(), z(), z(), z()

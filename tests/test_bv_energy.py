@@ -75,14 +75,14 @@ def _shock(kind, bv_energy, fused=False, n=12, v=2e3):
 def test_trapezoid_books_the_work_of_the_forces(kind, fused):
     r"""``'trapezoid'`` books the work of the nodal forces, ``'end'`` does not; the motion is the same
 
-    The error of the internal energy against the trapezoidal work of the nodal forces is below 5 %
-    of that with ``'end'`` (the finite-strain error of the elastic energy remains, see ``_shock``).
+    The error of the internal energy against the trapezoidal work of the nodal forces is round-off
+    (1e-12 of the work; the strain of an increment is that of its middle configuration).
     The energies without the viscous part agree to 1e-12 between the two bookings."""
     W, ie, vd, u = _shock(kind, 'trapezoid', fused)
     We, iee, vde, ue = _shock(kind, 'end', fused)
     assert torch.equal(u, ue) and W == We
     assert vde > 1.01 * vd > 0.
-    assert abs(ie - W) < 0.05 * abs(iee - W)
+    assert abs(ie - W) < 1e-12 * abs(W) and abs(iee - W) > 1e-6 * abs(W)
     assert ie - vd == pytest.approx(iee - vde, rel=1e-12)      # only the viscous part differs
 
 

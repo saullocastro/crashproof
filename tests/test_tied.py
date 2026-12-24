@@ -301,7 +301,7 @@ def test_ties_with_common_main_nodes(ties, fused):
         assert np.allclose(ma.sum(0), F.sum(0), atol=1e-13)
         mom = np.cross(x.numpy(), ma) + (s.Ir[:, None] * s.wdot).numpy()
         assert np.allclose(mom.sum(0), (np.cross(x[8:].numpy(), F) + M).sum(0), atol=1e-12)
-    assert abs(s.E['ALLKE'] - s.E['ALLWK']) < 2e-2 * s.E['ALLWK']
+    assert abs(s.E['ALLKE'] - s.E['ALLWK']) < 1e-7 * s.E['ALLWK']      # measured 7e-9, second order
 
 
 @pytest.mark.parametrize('fused', [False, True])
@@ -503,7 +503,9 @@ def test_tie_on_a_rigid_body_refused(order, fused, monkeypatch):
 
 def test_penalty_tie_on_a_rigid_body():
     r"""The penalty tie adds its forces to the nodal forces, which the body collects: the plate and the
-    node move with F / (M + m)"""
+    node move with F / (M + m), and oscillate against each other on the undamped penalty `k`: the load on
+    the node (mass 0.1) and the inertia of the plate (0.4) stretch it by `0.8 F / k` in the mean and twice that at
+    most, shared as 0.8 (node) and 0.2 (plate)"""
     from crashproof.explicit.tied_rupture import TiedType2Rupture
     lim = ([0., 1e3], [1e9, 1e9])
     m = _tied_to_a_body(tie=TiedType2Rupture([5], np.array([[0, 1, 2, 3]]), lim, lim, 1e6, area=1., dsearch=1.))
@@ -511,4 +513,5 @@ def test_penalty_tie_on_a_rigid_body():
     s.run()
     assert float(s.t) == pytest.approx(0.02)
     ref = 0.5 * 5. / 0.5 * s.t ** 2
-    assert np.allclose(s.u[:4, 2].numpy(), ref, rtol=5e-3) and float(s.u[5, 2]) == pytest.approx(ref, rel=2e-2)
+    gap = 2. * 0.8 * 5. / 1e6 * (1. + 1e-2)              # 1 %: phase of the largest displacement
+    assert np.allclose(s.u[:4, 2].numpy(), ref, rtol=0., atol=0.2 * gap) and abs(float(s.u[5, 2]) - ref) < 0.8 * gap

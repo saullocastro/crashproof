@@ -25,8 +25,9 @@ def build(path, **kw):
 def test_preload_axial_beam(tmp_path):
     r"""``/PRELOAD/AXIAL`` on a beam: element, ramp, lock time and note as in the deck
 
-    The lock time is the last abscissa of the function, after the end of this run. The force at the
-    end is the preload of 1e4 to 5e-3."""
+    The lock time is the last abscissa of the function, after the end of this run. The critically damped
+    adjustment decays with `\tau = 7.7e-6` after the ramp: `e^{-19}` at the end, so the limit 1e-4 holds the
+    remaining vibration of the bolt (measured 7e-6)."""
     st = or_decks.beam_deck(str(tmp_path), P=1e4, t_ramp=1e-4, T=2.5e-4)
     m = build(st)
     secs = m.radioss.preloads[1]
@@ -38,14 +39,15 @@ def test_preload_axial_beam(tmp_path):
     assert any('PRELOAD/AXIAL/1' in n for n in m.radioss.notes)
     s = CrashSolver(m)
     s.run()
-    assert sec.T[0].item() == pytest.approx(1e4, rel=5e-3)
+    assert sec.T[0].item() == pytest.approx(1e4, rel=1e-4)
 
 
 def test_preload_section_solid(tmp_path):
     r"""``/PRELOAD`` on a ``/SECT`` of bricks: nine cut nodes, normal +z, lock at ``Tstop``
 
-    The normal points away from the bricks of the section group. The force at the end is the preload
-    of 1e4 to 2e-2."""
+    The normal points away from the bricks of the section group. The damped
+    adjustment decays with `\tau = 1.55e-5` (its rate `K / (2 \sqrt{k M})`) from the end of the ramp at 1e-4 to
+    the lock at 2e-4: the force is the preload of 1e4 to `e^{-1e-4 / \tau} = 1.6e-3`."""
     st = or_decks.solid_deck(str(tmp_path), P=1e4, t0=0., t1=2e-4, T=2.5e-4)
     m = build(st)
     sec = m.radioss.preloads[1][0]
@@ -57,7 +59,7 @@ def test_preload_section_solid(tmp_path):
     assert sec.t_lock == pytest.approx(2e-4)
     s = CrashSolver(m)
     s.run()
-    assert sec.T[0].item() == pytest.approx(1e4, rel=2e-2)
+    assert sec.T[0].item() == pytest.approx(1e4, rel=1.6e-3)
 
 
 def test_preload_stress_type(tmp_path):

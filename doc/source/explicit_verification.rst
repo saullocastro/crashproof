@@ -1009,7 +1009,14 @@ Constraints, walls, loads and contact
       - nodal time step (``dt_nodal='interface'``) with a tie, an RBE2 and an RBE3 against sums over
         the nodes; free tied plates for 400 increments at that step (``tests/test_nodal_dt.py``).
         The rule follows from the mass distribution; it was not compared with OpenRadioss
-      - 1e-12; energy within 2 % of the initial kinetic energy
+      - 1e-10; energy within 0.4 % of the initial kinetic energy (0.24 %, second order)
+    * -
+      - largest stable increment by bisection over that rule (the smaller of the nodal and the element time
+        step): two shell plates decoupled and joined by a tie, an RBE2 or an RBE3, free or with a stiff contact
+        (100 times `E` per unit length) on the joined nodes, offsets up to 0.6 of the element size
+      - free: 1.08 decoupled, 2.00 tie, 2.07 RBE2, 1.09 RBE3. Stiff contact: 1.00 decoupled, 1.16 and 1.04 tie
+        (offset 0.2 and 0.6), 1.05 RBE2, 1.39 and 1.33 RBE3. All above the safety factor 0.9. Without the
+        moments of the offsets, as before: 0.94 and 0.65 tie, 0.75 RBE2, 0.65 and 0.24 RBE3
     * - point fasteners (:class:`~crashproof.explicit.fastener.Fasteners`)
       - single CONN3D2 connector with damage against Abaqus/Explicit 2023 (linear, exponential,
         energy and mixed-mode evolution; ``verif/crash/fastener/compare_law.py``); coupling
@@ -1057,6 +1064,12 @@ Constraints, walls, loads and contact
         started from it (``tests/test_pretension.py``)
       - at rest: kinetic energy < 1e-9 of the strain energy, preload drift 1e-9 (beam),
         2e-5 (solid)
+    * -
+      - fibre beam and truss bolts; cantilever bent, twisted and stretched to 3 % plastic strain; truss with
+        plasticity, gap and strain limit; section forces of a ``beam`` group on fibre beams of four sections
+        (``tests/test_handover_line.py``)
+      - at rest and drift as above; lengths and masses before the preload 1e-12; stresses of the points 1e-9;
+        after a reversed load the end forces of the run without hand-over to 1e-3; section forces 1e-10
     * -
       - bolted lap joint (S4R plates, B31 bolt coupled to washers, three friction pairs
         mu = 0.2), P = 10 kN then 1 mm pull, against Abaqus/Standard (``*PRE-TENSION

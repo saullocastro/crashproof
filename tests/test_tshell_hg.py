@@ -11,7 +11,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
-from crashproof.explicit.hex8r import ElasticSolid  # noqa: E402
+from crashproof.explicit.hex8r import ElasticSolid, hourglass_vectors  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.plane_stress import JohnsonCookHardening  # noqa: E402
@@ -70,14 +70,37 @@ def test_tangent_leaves_elastic_runs_unchanged():
 
 
 def test_tangent_softer_in_plasticity():
-    r"""Plastic strip: with the default ``'tangent'`` the stabilisation is softer than with
-    ``'elastic'``: the sum of the hourglass stresses is below 0.9 of the elastic one and the
-    hourglass energy is lower."""
+    r"""Plastic strip: the stabilisation gets softer with a smaller ``hg_min``, from ``'elastic'`` (equal to
+    ``hg_min`` 1) to the default. How much depends on the plastic zone, so only the order is asserted; the
+    size is checked on one element (:func:`test_tangent_ratio_of_one_element`)."""
     s1, b1 = strip(j2(), hg_plastic='elastic')
     s2, b2 = strip(j2())
     assert float(b1.edis.sum()) > 0.
-    assert float(b2.hgs.abs().sum()) < 0.9 * float(b1.hgs.abs().sum())
+    h = [float(b.hgs.abs().sum()) for b in (b2, strip(j2(), hg_min=0.3)[1], strip(j2(), hg_min=1.)[1], b1)]
+    assert h[0] < h[1] < h[2] and h[2] == pytest.approx(h[3], rel=1e-12)
     assert float(b2.ehg.sum()) < float(b1.ehg.sum())
+
+
+def test_tangent_ratio_of_one_element():
+    r"""One element stretched at constant volume with a small hourglass velocity: once every point is
+    plastic the hourglass stress grows with ``hg_min`` times the elastic modulus
+
+    The tangent shear modulus `H / (3 G + H) G = 0.002 G` across the flow direction is below the bound
+    ``hg_min = 0.03``, which therefore is the ratio of the increments with ``'tangent'`` and ``'elastic'``."""
+    X = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, .5], [1, 0, .5], [1, 1, .5], [0, 1, .5]], float)
+    v = X * [100., -50., -50.]
+    v[:, 0] += 0.1 * hourglass_vectors()[2]
+    out = []
+    for hp in ('elastic', 'tangent'):
+        b = TShell8(np.arange(8)[None], j2(), N=3, hg_plastic=hp, dn=0.)
+        s = CrashSolver(CrashModel(X0=X, blocks=[b], prescribed=[Prescribed(np.arange(8), (0, 1, 2), 'velocity', v)], T=1e-4))
+        first = None
+        while s.t < 1e-4 * (1 - 1e-12):
+            s.step()
+            if first is None and float(b.sv[0, :, 0].min()) > 1e-4:
+                first = b.hgs.clone()
+        out.append(float((b.hgs - first).abs().max()))
+    assert out[1] / out[0] == pytest.approx(0.03, rel=1e-3)
 
 
 def test_modulus_is_thickness_mean_within_bounds():

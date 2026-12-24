@@ -177,7 +177,10 @@ def test_masses_positive_and_time_step_bound(kind):
         m = m.numpy()
         assert (m > 0).all() and abs(m.sum() / (RHO * float(b.V0[0])) - 1.) < 1e-12
         if kind == 'tet10':
-            assert np.allclose(m[:4] / m.sum(), 1. / 32., rtol=0.3)
+            # corners of an element with straight edges: 1/32 of the mass (the one above is curved)
+            Xs = np.vstack([X[:4]] + [(X[a] + X[c]) / 2 for a, c in TET10_EDGES])
+            ms = _block(kind, conn, Xs, material=mat(nu)).masses(torch.ones(1, dtype=torch.float64))[0].numpy()
+            assert np.allclose(ms[:4] / ms.sum(), 1. / 32., rtol=1e-12)
         K = np.zeros((3 * len(X), 3 * len(X)))
         h = 1e-7
         for j in range(K.shape[0]):

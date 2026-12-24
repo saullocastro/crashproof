@@ -48,9 +48,9 @@ class Spring:
 def test_spring_mass_period_and_energy():
     r"""Mass on a linear spring over one period against ``x = (v0/omega) sin(omega t)``.
 
-    With omega dt = 0.05 the displacement agrees to 2e-3 of the amplitude and ``ALLKE + ALLIE``
-    stays within 2e-3 of the initial kinetic energy after the first increment (error of the
-    central differences, see the module docstring)."""
+    The errors are those of the central differences: the frequency is too high by `(\omega dt)^2 / 24`, which
+    gives the displacement error `(\omega dt)^2 \omega T / 24` of the amplitude, and ``ALLKE + ALLIE`` of the first
+    increment on oscillates by `(\omega dt)^2 / 4` (both with 5 % for the higher orders at omega dt = 0.05)."""
     m, k, v0 = 2.0, 50.0, 1.0
     om = np.sqrt(k / m)
     dt = 0.05 / om
@@ -67,8 +67,8 @@ def test_spring_mass_period_and_energy():
         err.append(abs(s.E['ALLKE'] + s.E['ALLIE'] - ke0) / ke0)
     amp = v0 / om
     x_exact = amp * np.sin(om * s.t)
-    assert abs(float(s.u[1, 0]) - x_exact) < 2e-3 * amp
-    assert max(err[1:]) < 2e-3
+    assert abs(float(s.u[1, 0]) - x_exact) < 1.05 * 0.05 ** 2 * 2 * np.pi / 24 * amp
+    assert max(err[1:]) < 1.05 * 0.05 ** 2 / 4
 
 
 def test_constant_force_on_free_mass():

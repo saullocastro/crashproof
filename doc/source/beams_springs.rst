@@ -204,8 +204,8 @@ What is not done
 * A compiled version. On several processes or GPUs, beams, fibre beams and trusses
   run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
   not make them faster.
-* The state hand-over of :mod:`~crashproof.explicit.handover` carries ``Beam`` but not
-  ``FibreBeam`` and ``Truss``. Restart files carry all three.
+* The state hand-over of :mod:`~crashproof.explicit.handover` carries all three. That of ``Beam`` holds
+  its section forces only, not its plastic strain. Restart files carry everything.
 
 
 Springs

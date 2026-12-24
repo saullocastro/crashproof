@@ -240,7 +240,7 @@ def test_intermediate_axis_instability():
     r"""Spin close to the intermediate axis flips, as in the ODE solution
 
     The spin component along that axis reaches both signs, and the time of the first flip agrees
-    with the ODE to 5 %."""
+    with the ODE to one increment (error `dt/2`: the spin is stored at the half step)."""
     model, rb = body_model(1e-3, 0., np.zeros(3))
     CrashSolver(model)
     R0, J = rb.R.numpy(), rb.Jp.numpy()
@@ -253,29 +253,30 @@ def test_intermediate_axis_instability():
     t, wi = [], []
     while s.t < T * (1 - 1e-12):
         s.step()
-        if s.inc % 50 == 0:
-            t.append(s.t)
-            wi.append(float(rb.R[:, i] @ rb.w))     # body component along the intermediate axis
+        t.append(s.t)
+        wi.append(float(rb.R[:, i] @ rb.w))         # body component along the intermediate axis
     wi = np.array(wi)
     assert wi.min() < -4.0 and wi.max() > 4.0          # flips
-    sol = euler_ode(I0, w0, T, np.array(t))
+    k = np.argmax(wi < 0)
+    tq = np.array(t[k - 20:k + 20])                    # the ODE around the first flip
+    sol = euler_ode(I0, w0, T, tq)
     wref = []
-    for k in range(len(t)):
-        R = sol.y[6:15, k].reshape(3, 3)
-        wg = np.linalg.solve(R @ I0 @ R.T, sol.y[15:18, k])
+    for q in range(len(tq)):
+        R = sol.y[6:15, q].reshape(3, 3)
+        wg = np.linalg.solve(R @ I0 @ R.T, sol.y[15:18, q])
         wref.append(wg @ (R @ R0[:, i]))
-    wref = np.array(wref)
-    # first flip time agrees with the ODE to a few per cent of the flip period
-    tf = t[np.argmax(wi < 0)]
-    tfr = t[np.argmax(wref < 0)]
-    assert abs(tf - tfr) < 0.05 * tfr, (tf, tfr)
+    # zero crossings, interpolated; the spin is that of the half step: dt / 2 late
+    tf = np.interp(0., [-wi[k - 1], -wi[k]], t[k - 1:k + 1])
+    tfr = np.interp(0., -np.array(wref), tq)
+    assert abs(tf - tfr) < dt, (tf, tfr)
 
 
 def test_free_fall():
     r"""Spinning body under gravity: the centre follows `v_0 t + g t^2/2` to 1e-12
 
     Central differences are exact for a constant force. The angular momentum is unchanged (1e-12)
-    and kinetic energy minus external work varies by less than 1 %, an `O(dt)` error."""
+    and kinetic energy minus external work is constant to round-off (1e-12), as the work is that of
+    the same constant force."""
     g = np.array([0., 0., -9.81])
     dt, T = 1e-3, 0.5
     w0 = np.array([0., 0., 4.])
@@ -292,15 +293,15 @@ def test_free_fall():
     assert np.allclose(s.u[0].numpy() + xg0, xref, atol=1e-12)
     # angular momentum unchanged by gravity (moment about the centre of mass is zero)
     assert np.allclose(rb.angular_momentum().numpy(), rb.I0.numpy() @ w0, atol=1e-12)
-    # energy: kinetic - work of gravity constant to O(dt)
-    assert np.ptp(ke) < 1e-2 * abs(ke[0])
+    # energy: kinetic - work of gravity
+    assert np.ptp(ke) < 1e-12 * abs(ke[0])
 
 
 def test_spring_attached_body():
     r"""Body on a spring at an off-centre slave: coupled translation and rotation against the ODE
 
-    The slave positions agree to 2e-3 (absolute), and the energy balance holds to 2e-3 of the
-    initial kinetic energy at every increment."""
+    Second order in the increment: the slave positions agree to 3e-6 (measured 6.9e-7), and the energy
+    balance holds to 5e-6 of the initial kinetic energy (measured 1.5e-6) at every increment."""
     # spring from slave 1 to an extra fixed node 6
     dt, T, k = 5e-4, 2.0, 200.
     w0 = np.array([0.5, 0.2, -0.4])
@@ -334,21 +335,23 @@ def test_spring_attached_body():
         R = sol.y[6:15, kk].reshape(3, 3)
         xref = sol.y[:3, kk] + (s.X0[1:6].numpy() - xg0) @ R.T
         err = max(err, np.abs(xs[kk] - xref).max())
-    assert err < 2e-3, err
-    assert max(abs(e) for e in eb) < 2e-3 * ke0
+    assert err < 3e-6, err
+    assert max(abs(e) for e in eb) < 5e-6 * ke0
 
 
 def test_pendulum_fixed_master():
     r"""Physical pendulum about a fixed master (ICoG 3) against the ODE of its angle
 
-    The final angle agrees to 5e-3 rad and the distance to the pivot to 1e-12. The reaction force is
+    The final angle agrees to 3e-7 rad (error 7.3e-8, a quarter of it at half the increment: second
+    order; the weights are loads, which also give the acceleration at the start) and the distance to the pivot to 1e-12. The reaction force is
     the weight only (1e-10), because the centre is taken at the master."""
     # physical pendulum: master fixed at the pivot (ICoG 3, centre at the master), gravity
     g = 9.81
     X = np.array([[0., 0., 0.], [0.5, 0., 0.], [1.0, 0., 0.]])
     m = np.array([0., 1., 2.])
     dt, T = 2e-4, 2.0
-    model = CrashModel(X0=X, blocks=[PointMasses([1, 2], m[1:], dt / 0.9, g=(0., 0., -g))],
+    model = CrashModel(X0=X, blocks=[PointMasses([1, 2], m[1:], dt / 0.9)],
+                       loads=[Load(np.array([i]), 2, -g * m[i]) for i in (1, 2)],
                        rigid=[RigidBody(0, [1, 2], icog=3, ispher=3, J=(1e-2, 1e-2, 1e-2, 0, 0, 0))],
                        prescribed=[Prescribed(nodes=np.array([0]), dofs=(0, 1, 2, 3, 5))], T=T)
     s = CrashSolver(model)
@@ -361,7 +364,7 @@ def test_pendulum_fixed_master():
     s.run()
     x2 = (s.X0 + s.u)[2].numpy()
     phi = np.arctan2(-x2[2], x2[0])
-    assert abs(phi - sol.y[0, -1]) < 5e-3
+    assert abs(phi - sol.y[0, -1]) < 3e-7
     assert np.abs(x2[1]) < 1e-14 and abs(np.linalg.norm(x2) - 1.) < 1e-12
     # reaction of the fixed translations: -F (ICoG 3 convention: the centre is the master)
     assert np.allclose(rb.rf.numpy(), [0., 0., g * 3.], atol=1e-10)
