@@ -23,7 +23,10 @@ from crashproof.explicit.model import Prescribed  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 NPROCS = (2, 4)
-OUT = dict(hist_every=20, fields_every=100, units=('t', 'mm', 's'))
+UNITS = ('t', 'mm', 's')
+#: run folders: time increment on the host with rows by increment; device-time mode with rows by time
+OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
+       'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
 
 
 def _probe():
@@ -36,21 +39,24 @@ def _ping(rank):
     assert x.item() == torch.distributed.get_world_size()
 
 
-def _model_out():
-    m = cd.mixed()
+def _model_out(mode):
+    m = cd.mixed(loads=mode == 'host')
     m.T = 1e-4
     return m
 
 
 def _out(rank, tmp):
     n = torch.distributed.get_world_size()
-    s = D.DistributedSolver(_model_out(), fuse=True)
-    summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%d' % n), probes=_probe(), **OUT).run()
-    assert (summ is None) == (rank > 0)
+    for mode, kw in OUT.items():
+        s = D.DistributedSolver(_model_out(mode), fuse=True, device_time=mode == 'dev')
+        summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%s_%d' % (mode, n)), probes=_probe(), **kw).run()
+        assert (summ is None) == (rank > 0)
 
 
 def _ref_out(tmp):
-    AgentOutput(CrashSolver(cd._fuse(_model_out())), os.path.join(tmp, 'out_1'), probes=_probe(), **OUT).run()
+    for mode, kw in OUT.items():
+        s = CrashSolver(cd._fuse(_model_out(mode)), device_time=mode == 'dev')
+        AgentOutput(s, os.path.join(tmp, 'out_%s_1' % mode), probes=_probe(), **kw).run()
 
 
 def _jobs(rank, tmp):
@@ -104,10 +110,11 @@ def test_cases_are_not_trivial(runs):
 
 
 @pytest.mark.parametrize('nprocs', NPROCS)
-def test_run_folder(runs, nprocs):
+@pytest.mark.parametrize('mode', list(OUT))
+def test_run_folder(runs, mode, nprocs):
     h5py = pytest.importorskip('h5py')
     from crashproof.results import validate
-    a, b = (os.path.join(runs[0], 'out_%d' % n) for n in (1, nprocs))
+    a, b = (os.path.join(runs[0], 'out_%s_%d' % (mode, n)) for n in (1, nprocs))
     validate(b)
 
     def arrays(d, f):

@@ -17,7 +17,8 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``scaled``: ``mixed`` with conventional mass scaling;
 * ``ply``: a layered PlyDamage plate (Shell4) with damage, and time-step deletion with a ratio;
 * ``shells``: Shell3, Shell4FI and Shell4 sheets that share edges;
-* ``solids``: TShell8, Penta6, Tet4 and Tet10M boxes (not connected to each other).
+* ``solids``: TShell8, Penta6 and Tet4 boxes (not connected to each other);
+* ``tet10``: a Tet10M box. On CUDA two runs in one process already differ (``tet10m_masses_cuda.py``).
 """
 import argparse
 import os
@@ -135,7 +136,7 @@ def shells():
                       blocks=[Shell3(tri, 1., m, N=3), Shell4FI(b, 1., m, N=3), Shell4(d, 1.2, m, N=3)])
 
 
-def solids():
+def solids(kinds=('hex', 'penta6', 'tet4')):
     X, blocks, off, v0 = [], [], 0, []
     J = J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4))
     rng = np.random.default_rng(8)
@@ -143,14 +144,14 @@ def solids():
     hx = np.array([[g(i, j, k), g(i + 1, j, k), g(i + 1, j + 1, k), g(i, j + 1, k), g(i, j, k + 1), g(i + 1, j, k + 1),
                     g(i + 1, j + 1, k + 1), g(i, j + 1, k + 1)] for k in range(2) for j in range(3) for i in range(6)])
     Xh = np.array([[2. * i, 2. * j, 1. * k] for k in range(3) for j in range(4) for i in range(7)])
-    for q, (x, c, mk) in enumerate([(Xh, hx, lambda c: TShell8(c, J, N=3))] + [
-            box_mesh(6, 3, 2, (12., 6., 4.), kd) + (mk,) for kd, mk in (
-                ('penta6', lambda c: Penta6(c, J)), ('tet4', lambda c: Tet4(c, J)), ('tet10', lambda c: Tet10M(c, J)))]):
-        X.append(x + (0.03 * rng.uniform(-1, 1, x.shape) if q < 3 else 0.) + np.array([0., 10. * q, 0.]))
+    make = {'hex': TShell8, 'penta6': Penta6, 'tet4': Tet4, 'tet10': Tet10M}
+    for q, kd in enumerate(kinds):
+        x, c = (Xh, hx) if kd == 'hex' else box_mesh(6, 3, 2, (12., 6., 4.), kd)
+        X.append(x + (0.03 * rng.uniform(-1, 1, x.shape) if kd != 'tet10' else 0.) + np.array([0., 10. * q, 0.]))
         v = np.zeros_like(x)
         v[:, 2] = -3e4 * (x[:, 0] / 12.) ** 2
         v0.append(v)
-        blocks.append(mk(np.asarray(c) + off))
+        blocks.append(make[kd](np.asarray(c) + off, J, **({'N': 3} if kd == 'hex' else {})))
         off += len(x)
     X = np.vstack(X)
     return CrashModel(X0=X, blocks=blocks, v0=np.vstack(v0), T=1e-3,
@@ -158,9 +159,10 @@ def solids():
 
 
 MODELS = {'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
-          'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200)}
+          'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
+          'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
-         'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev']
+         'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
 
 
 def _fuse(m):

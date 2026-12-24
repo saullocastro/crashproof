@@ -517,6 +517,10 @@ class DistributedSolver(CrashSolver):
         dev = torch.device(device)
         # host-side collectives (flags, energies, fields): gloo
         self.host = None if self.backend == 'gloo' else dist.new_group(backend='gloo')
+        if self.backend == 'nccl':
+            # nccl sets its communicator up in the first call, which all processes must take part in; a
+            # partition without neighbours sends nothing in the exchanges
+            dist.all_reduce(torch.zeros(1, device=dev))
         gm = copy.copy(model)
         gm.blocks = [copy.copy(b) for b in model.blocks]
         gm.monitors = []
