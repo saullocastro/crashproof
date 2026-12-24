@@ -70,6 +70,11 @@ would be lost. Tie both to the same main surface, or exchange the main and
 the secondary side of one tie. This holds for ``*TIE`` and ``/INTER/TYPE2``
 of the readers and for the compiled ties.
 
+Several ties may have main nodes in common. Their forces, moments, masses and
+inertias add up, as with one tie that has all the secondary nodes. (Before
+2026-12-24 the last tie overwrote the angular acceleration and the inertia of the
+common nodes, and the moments of the others were lost.)
+
 A tie may not share nodes with a rigid body either, whichever of the two is set
 up first: the body sums the element and contact forces of its nodes, so the
 force that a tie hands to a segment on the body would be lost, and a secondary

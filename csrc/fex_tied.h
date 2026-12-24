@@ -63,6 +63,9 @@ struct TieArrays {
     const double* mass;      // (nn) solver masses (main nodes include the secondary masses)
     double* Ir;              // (nn) solver rotary inertias (main-node values updated)
     const bool* presc;       // (nn, 6) prescribed dofs
+    double* Iadd;            // (nn) inertia increment at the main nodes from this tie (rotc)
+    const double* Mprev;     // (nn, 3) moments from the ties before this one, null: none
+    const double* Iprev;     // (nn) inertia increments from the ties before this one, null: none
 };
 
 struct TieNodes {
@@ -204,13 +207,15 @@ FEX_HD inline void tie_main_node(const TieArrays& T, const TieNodes& N, int q) {
         N.a[3 * n + c] += F[c] / m;
     }
     if (T.rotc) {
-        double Ir = T.Ir_base[n] + add;
+        T.Iadd[n] = add;
+        double Ir = (T.Iprev ? T.Ir_base[n] + T.Iprev[n] : T.Ir_base[n]) + add;
         T.Ir[n] = Ir;
         double Is = Ir > 0. ? Ir : 1.;
         double r = N.rot[n] ? 1. : 0.;
         for (int c = 0; c < 3; c++) {
             T.Mm[3 * n + c] = M[c];
             double mnet = (N.mext[3 * n + c] + N.mcont[3 * n + c]) - N.mint[3 * n + c];
+            if (T.Mprev) mnet += T.Mprev[3 * n + c];
             N.wd[3 * n + c] = (mnet + M[c]) / Is * r;
         }
     }

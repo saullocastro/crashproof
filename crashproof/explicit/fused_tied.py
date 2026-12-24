@@ -77,7 +77,8 @@ class FusedTiedType2(TiedType2):
     - main nodes `q`: `F_q = \sum_{(s, j): n_{sj} = q} H_j f_s`, `a_q \mathrel{+}= F_q / m_q`;
       with rotations `M_q = \sum H_j r_j (m_s + d \times f_s)`,
       `I_q = I_q^{base} + \sum H^{(2)}_j r_j (I_s + |d|^2 m_s)`,
-      `\dot\omega_q = (m_q^{net} + M_q) / I_q`;
+      `\dot\omega_q = (m_q^{net} + M_q) / I_q`, `M_q` and the sum in `I_q` including those of the ties
+      before this one in ``model.rigid`` that have `q` as main node;
     - secondary nodes: `a_s = \sum_j H_j a_j + \dot{\bar\omega} \times d`,
       `\dot\omega_s = \dot{\bar\omega} = \sum_j H_j \dot\omega_j`;
     - reactions of prescribed main dofs `r_q \mathrel{-}= F_q` (`M_q`), and the impulses
@@ -175,14 +176,23 @@ class FusedTiedType2(TiedType2):
             if not t.is_contiguous():
                 raise ValueError('fused tied interface: solver masses must be contiguous')
 
-    def _tie(self, s):
+    def _tie(self, s, shares=False):
         e = self._Fm.new_zeros(0)
         Irb = self.Ir_base.contiguous() if self.rotc else e
         if self.rotc:
             self.Ir_base = Irb
         return [self._sec32, self._seg32, self._Hc, self._H2c, self._rmaskc, self._msc, self._Isc, self._mn32,
                 self._qptr, self._qent, Irb, self.fsec, self.msec, self._dsec, self._mom, self._Ins,
-                self._fnft, self._Fm, self._Mm, self._sums, self._imp, s.mass, s.Ir, s.presc.contiguous()]
+                self._fnft, self._Fm, self._Mm, self._sums, self._imp, s.mass, s.Ir, s.presc.contiguous(),
+                self._Iadd if self.rotc else e, *(self._shares(s, e) if shares else (e, e))]
+
+    def _shares(self, s, e):
+        r"""Moments (nn, 3) and inertias (nn,) that the ties before this one move to the nodes (empty
+        tensors without such ties)"""
+        M = I = None
+        for t in self._before(s):
+            M, I = (t._Mm, t._Iadd) if M is None else (M + t._Mm, I + t._Iadd)
+        return (e, e) if M is None else (M.contiguous(), I.contiguous())
 
     @staticmethod
     def _node(s, a=None, wd=None):
@@ -209,7 +219,9 @@ class FusedTiedType2(TiedType2):
         r"""As :meth:`TiedType2.update_acceleration`, compiled, in place in ``a``, ``wd``"""
         if not (a.is_contiguous() and wd.is_contiguous()):
             raise ValueError('fused tied interface: accelerations must be contiguous')
-        _ext(solver.dev).tie_acceleration(self._tie(solver), self._node(solver, a, wd), self._rotc)
+        _ext(solver.dev).tie_acceleration(self._tie(solver, True), self._node(solver, a, wd), self._rotc)
+        for t in self._before(solver):
+            t.follow_acceleration(solver, a, wd)
 
     def reactions(self, solver):
         r"""As :meth:`TiedType2.reactions`, compiled (reactions of prescribed main dofs in

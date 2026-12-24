@@ -806,6 +806,12 @@ Constraints, walls, loads and contact
     * - TYPE2 tied interface
       - ties and spot welds
       - 1e-6 to 5e-5 (OpenRadioss); an offset lap joint 1.5e-3
+    * - ties with common main nodes
+      - four nodes above a strip of three segments with rotations, tied by one tie or by two or four
+        that share main nodes, forces and moments on the tied nodes, torch and compiled; free and
+        clamped strip (``tests/test_tied.py``)
+      - motion equal to that of the single tie to 1e-11; force and moment balance to 1e-12 (before
+        2026-12-24 the last tie overwrote the angular accelerations: 0.45 of a moment of 0.60 was left)
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no
@@ -1356,9 +1362,8 @@ bit for bit, and its energies to round-off.
 
 On CUDA (two A100 with ``nccl``; also two processes on one MIG slice with ``gloo``
 through the host) the compiled cases with two processes are equal to one GPU bit for bit
-as well, except Tet10M (at most 2e-14), whose nodal masses already differ between two
-set-ups of one process (``verif/crash/distributed/tet10m_masses_cuda.py``); torch
-blocks: at most 8e-14.
+as well; torch blocks: at most 8e-14. Tet10M is included since its nodal masses are summed
+in a fixed order (``verif/crash/distributed/tet10m_masses_cuda.py``; at most 2e-14 before).
 
 Runs in one process are unchanged by the hooks added to the solver: 0 of the
 arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),

@@ -12,6 +12,7 @@ central-difference solver.
 - conservation: the free lap joint with smooth initial velocities keeps its linear momentum to
   round-off; its energy error decreases with the square of the increment (as without the tie);
 - ``Spotflag`` 4: the secondary rotation stays free (own inertia), no moment reaches the main nodes;
+- several ties with common main nodes: motion, momentum and reactions as with one tie;
 - prescribed secondary nodes and nodes tied twice raise ``ValueError``.
 """
 import os
@@ -26,7 +27,7 @@ from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import ElasticPlaneStress  # noqa: E402
 from crashproof.explicit.shell4 import Shell4  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
-from crashproof.explicit.tied import TiedType2, project_nodes, shape4  # noqa: E402
+from crashproof.explicit.tied import TiedType2, TieRupture, project_nodes, shape4  # noqa: E402
 
 MAT = ElasticPlaneStress(210., 0.3, 7.85e-6)
 
@@ -253,6 +254,97 @@ def test_errors():
 
 
 # ---- chained ties ----
+def _strip(ties, fused=False, presc=(), device='cpu', **kw):
+    """Point masses with rotations on a strip of three quadrilaterals (nodes 0-7) and four nodes above it
+    (8-11), tied by ``ties`` = lists of (secondary node, segment); loads on the tied nodes from t = 0"""
+    X = np.array([[x, y, 0.] for y in (0., 1.) for x in (0., 1., 2., 3.)]
+                 + [[.4, .5, .3], [1.6, .3, .2], [2.5, .6, -.4], [.7, .8, .5]])
+    segs = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6]]
+    n = len(X)
+    rng = np.random.default_rng(4)
+    pm = PointMasses(rng.uniform(.05, .15, n), rng.uniform(.01, .03, n))
+    F, M = rng.uniform(-1, 1, (4, 3)), rng.uniform(-.3, .3, (4, 3))
+    loads = [Load(np.arange(8, 12), d + k, x[:, d]) for k, x in ((0, F), (3, M)) for d in range(3)]
+    rigid = [TiedType2([p for p, _ in t], [segs[k] for k in sorted({k for _, k in t})], dsearch=1.,
+                       name='T%d' % i, **kw) for i, t in enumerate(ties)]
+    if fused:
+        for r in rigid:
+            r.__class__ = pytest.importorskip('crashproof.explicit.fused_tied').FusedTiedType2
+    if device != 'cpu':
+        pm.masses = lambda scale: (torch.as_tensor(pm.m, device=device), torch.as_tensor(pm.Ir, device=device))
+    m = CrashModel(X0=X, rot=np.ones(n, bool), blocks=[pm], rigid=rigid, loads=loads, prescribed=list(presc), T=1.)
+    return CrashSolver(m, device=device), F, M
+
+
+ONE = [[(8, 0), (9, 1), (10, 2), (11, 0)]]
+#: the same connections as ties that share main nodes: two and two; one each (the last again on the first segment)
+SHARED = {'2': [[(8, 0), (11, 0)], [(9, 1), (10, 2)]], '4': [[(8, 0)], [(9, 1)], [(10, 2)], [(11, 0)]]}
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('ties', ['2', '4'])
+def test_ties_with_common_main_nodes(ties, fused):
+    """Ties whose segments share nodes with rotations: the inertias and moments of all ties add up. The
+    motion is that of one tie with all the secondary nodes, and the rate of the linear and angular momentum
+    (lumped inertias) is the applied force and moment"""
+    ref = _strip(ONE)[0]
+    s, F, M = _strip(SHARED[ties], fused)
+    assert float((s.Ir - ref.Ir).abs().max()) < 1e-14 * float(ref.Ir.max())
+    for _ in range(50):
+        ref.step()
+        s.step()
+        for k in ('u', 'v', 'w', 'a', 'wdot', 'mass', 'Ir'):
+            x, y = getattr(s, k), getattr(ref, k)
+            assert float((x - y).abs().max()) <= 1e-11 * float(y.abs().max()), k
+        x = s.X0 + s.u
+        ma = (s.mass[:, None] * s.a).numpy()
+        assert np.allclose(ma.sum(0), F.sum(0), atol=1e-13)
+        mom = np.cross(x.numpy(), ma) + (s.Ir[:, None] * s.wdot).numpy()
+        assert np.allclose(mom.sum(0), (np.cross(x[8:].numpy(), F) + M).sum(0), atol=1e-12)
+    assert abs(s.E['ALLKE'] - s.E['ALLWK']) < 2e-2 * s.E['ALLWK']
+
+
+@pytest.mark.parametrize('fused', [False, True])
+def test_ties_with_common_main_nodes_reactions(fused):
+    """The same strip with all main nodes clamped: the reactions balance the forces and moments"""
+    s, F, M = _strip(SHARED['4'], fused, [Prescribed(np.arange(8), tuple(range(6)))])
+    for _ in range(3):
+        s.step()
+    X = s.X0.numpy()
+    assert np.allclose(s.rf.numpy().sum(0), -F.sum(0), atol=1e-13)
+    mom = np.cross(X[:8], s.rf.numpy()[:8]) + s.rm.numpy()[:8]
+    assert np.allclose(mom.sum(0), -(np.cross(X[8:], F) + M).sum(0), atol=1e-13)
+
+
+def test_tie_with_common_main_nodes_released():
+    """A tie that breaks gives its share of the inertia back and leaves that of the other tie"""
+    s, F, M = _strip(SHARED['2'], rupture=TieRupture(fn_max=1e9, fs_max=1e9))
+    s.step()
+    a, b = s.model.rigid
+    a.rupture = TieRupture(fn_max=1e-6, fs_max=1e-6)
+    s.step()
+    s.step()
+    assert not bool(a.tied.any()) and bool(b.tied.all())
+    one = _strip([SHARED['2'][1]])[0]
+    assert np.allclose(s.mass, one.mass, atol=1e-15)
+    q = b.mn
+    d2 = float((s.Ir[q] - one.Ir[q]).abs().max())
+    assert d2 < 1e-4 * float(one.Ir[q].max())              # the offsets of b turned by three increments
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
+@pytest.mark.parametrize('fused', [False, True])
+def test_ties_with_common_main_nodes_cuda(fused):
+    """Ties with common main nodes on CUDA against the CPU"""
+    ref, s = _strip(SHARED['4'])[0], _strip(SHARED['4'], fused, device='cuda')[0]
+    for _ in range(50):
+        ref.step()
+        s.step()
+    for k in ('u', 'v', 'w', 'a', 'wdot', 'Ir'):
+        x, y = getattr(s, k).cpu(), getattr(ref, k)
+        assert float((x - y).abs().max()) <= 1e-11 * float(y.abs().max()), k
+
+
 def _stack():
     r"""Base hexahedron (nodes 0-7), a free layer (8-11) on its top face and a node (12) on the layer"""
     q = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])

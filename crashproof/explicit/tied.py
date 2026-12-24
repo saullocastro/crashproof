@@ -342,6 +342,12 @@ class TiedType2:
       (lumped isotropic rotary inertia, updated each increment with the current `d`); the
       secondary node keeps no mass or inertia of its own.
 
+    Several ties may have main nodes in common. The masses and the forces add up; the inertias and
+    moments are added over the ties too, `I_j = I_j^{0} + \sum_{ties} \sum_s H^{(2)}_j (I_s + |d|^2
+    m_s)` and `\dot\omega_j = (m_j + \sum_{ties} \sum_s H_j (m_s + d \times f_s)) / I_j`: each tie
+    includes the shares of the ties before it in ``model.rigid``, so the last one leaves the sum,
+    and two ties give the motion of one tie with all their secondary nodes.
+
     `H^{(2)}` are the shape functions at the clipped parametric coordinates (``iproj`` 1). The
     secondary node's power `f_s \cdot v_s + m_s \cdot \omega_s` equals the power of the
     transferred forces and moments on the main nodes, so the interface does no work and momentum
@@ -439,8 +445,11 @@ class TiedType2:
         self.Is = solver.Ir[self.sec].clone()
         index_add(solver.mass, self.seg.reshape(-1), (self.H2 * self.ms[:, None]).reshape(-1))
         solver.mass[self.sec] = 0.
+        self._shared = self._sharing_ties(solver)
         if self.rotc:
             self.Ir_base = solver.Ir.clone()
+            for t in self._before(solver):         # without the shares of the ties before this one
+                self.Ir_base[t.mn] = t.Ir_base[t.mn]
             self.Ir_base[self.sec] = 0.
             solver.Ir[self.sec] = 0.
             self._update_inertia(solver)
@@ -504,6 +513,20 @@ class TiedType2:
                         % (more(s_), na, more(m_), nb, nb))
         ties.append((self.name, links))
 
+    def _sharing_ties(self, solver):
+        r"""Positions in ``model.rigid`` of the ties set up before this one that move moments to main
+        nodes of this one"""
+        out = []
+        for i, t in enumerate(solver.model.rigid if self.rotc else ()):
+            if t is self:
+                break
+            if isinstance(t, TiedType2) and t.rotc and bool(torch.isin(t.mn, self.mn).any()):
+                out.append(i)
+        return out
+
+    def _before(self, solver):
+        return [solver.model.rigid[i] for i in self._shared]
+
     # -----------------------------------------------------------------------------------------
     def _offset(self, solver):
         r"""Offset ``d`` of the secondary nodes from their projections, current geometry"""
@@ -512,14 +535,18 @@ class TiedType2:
         return x[self.sec] - xc
 
     def _update_inertia(self, solver):
-        r"""Main-node rotary inertia: own inertia plus ``H2 (I_s + |d|^2 m_s)``"""
+        r"""Main-node rotary inertia: own inertia plus ``H2 (I_s + |d|^2 m_s)`` of the ties before this
+        one on the same main nodes and of this one"""
         d = self._offset(solver)
         Ins = self.Is + (d * d).sum(1) * self.ms
         Ir = self.Ir_base[self.mn].clone()
         add = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
         Ins = Ins * self.tied if hasattr(self, 'tied') else Ins
         index_add(add, self.seg.reshape(-1), (self.H2 * self.rmask * Ins[:, None]).reshape(-1))
+        for t in self._before(solver):
+            Ir = Ir + t._Iadd[self.mn]
         solver.Ir[self.mn] = Ir + add[self.mn]
+        self._Iadd = add
 
     def _interp(self, f):
         r"""``sum_j H_j f_j`` over the segment nodes of each secondary node"""
@@ -574,10 +601,15 @@ class TiedType2:
             mnet = (solver.mext + solver.mcont - solver.mint)[mn]
             Ir = solver.Ir[mn]
             Isafe = torch.where(Ir > 0, Ir, torch.ones_like(Ir))
+            before = self._before(solver)
+            for t in before:                       # wd is set, not added to: with the moments of these ties
+                mnet = mnet + t._Mm[mn]
             wd[mn] = (mnet + Mm[mn]) / Isafe[:, None] * solver.rot[mn, None]
             wdbar = self._interp(wd)
             a[s] = torch.where(tm, self._interp(a) + torch.linalg.cross(wdbar, d), a[s])
             wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
+            for t in before:
+                t.follow_acceleration(solver, a, wd)
         else:
             a[s] = torch.where(tm, self._interp(a), a[s])
         if self.rupture is not None:
