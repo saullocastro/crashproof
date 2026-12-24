@@ -1,6 +1,6 @@
 r"""
 Failure criteria attached to a material (:mod:`crashproof.explicit.failure`)
-==========================================================================
+============================================================================
 
 .. currentmodule:: crashproof.explicit.failure
 
@@ -58,13 +58,23 @@ def _vm_solid(s):
 
 
 def triaxiality(sig):
-    r"""Stress triaxiality `\eta = \sigma_m / \bar\sigma` (n,) of plane (n, 3) or 3D (n, 6) stresses
+    r"""Stress triaxiality of the points
+
+    Parameters
+    ----------
+    sig : (n, 3) or (n, 6) tensor
+        Plane stress 11, 22, 12 or 3D stress 11, 22, 33, 12, 23, 13.
+
+    Returns
+    -------
+    (n,) tensor
+        The triaxiality (dimensionless), positive in tension.
 
     Notes
     -----
-    `\sigma_m` is the mean stress, positive in tension (`(\sigma_{11} + \sigma_{22})/3` in plane
-    stress), `\bar\sigma` the von Mises stress, bounded below by `10^{-20}` (OpenRadioss
-    convention).
+    `\eta = \sigma_m / \bar\sigma`, where `\sigma_m` is the mean stress, positive in tension
+    (`(\sigma_{11} + \sigma_{22})/3` in plane stress), `\bar\sigma` the von Mises stress, bounded
+    below by `10^{-20}` (OpenRadioss convention).
     """
     if sig.shape[1] == 3:
         return (sig[:, 0] + sig[:, 1]) / 3. / torch.clamp(_vm_plane(sig), min=1e-20)
@@ -98,6 +108,12 @@ class PointState:
         Time increment, s.
     temp : (n,) tensor or None
         Temperature of the points at the end of the increment, K, when the material has one.
+
+    Notes
+    -----
+    The stress is that of the undamaged material: a criterion with softening returns a scale factor
+    instead of changing it. The plastic strain is the total one, not the part since damage started;
+    see :class:`FailureMaterial`.
     """
     plane: bool
     sig: torch.Tensor
@@ -130,7 +146,7 @@ class JohnsonCookFailure(object):
         Solids: 1, element deleted when a point fails; 2, deviatoric stress of a failed point
         set to zero (pressure kept); 3, only a compressive pressure kept. Default 1.
     epsf_min : float, optional
-        Lower bound of the failure strain. Default 0.
+        Lower bound of the failure strain (dimensionless). Default 0.
     d5 : float, optional
         Temperature parameter; with ``d5 != 0`` the failure strain is multiplied by `1 + d_5
         T^*`, `T^* = (T - T_{ref})/(T_{melt} - T_{ref})` in `[0, 1]`, with the temperature of
@@ -183,10 +199,30 @@ class JohnsonCookFailure(object):
         self.pthk = 1e-6 if self.ifail_sh == 1 else 1.
 
     def sv0(self):
+        r"""Initial state variables: zero damage
+
+        Returns
+        -------
+        list of float
+            Values of the ``nsv`` state variables.
+        """
         return [0.]
 
     def failure_strain(self, triax, rate):
-        r"""Failure strain `\varepsilon_f` (n,) at triaxiality and strain rate (n,)"""
+        r"""Failure strain `\varepsilon_f` (n,) at triaxiality and strain rate (n,)
+
+        Parameters
+        ----------
+        triax : (n,) tensor
+            Stress triaxiality.
+        rate : (n,) tensor
+            Strain rate, 1/s.
+
+        Returns
+        -------
+        (n,) tensor
+            The failure strain, without the temperature term.
+        """
         d1, d2, d3, d4 = self.d
         ef = d1 + d2 * torch.exp(d3 * triax)
         if d4 != 0.:
@@ -194,6 +230,26 @@ class JohnsonCookFailure(object):
         return torch.clamp(ef, min=self.epsf_min)
 
     def evaluate(self, ctx, v, live):
+        r"""Accumulate the damage of the increment and mark the points that fail
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        v : (n, nsv) tensor
+            State variables of the criterion at the start of the increment.
+        live : (n,) bool tensor
+            Points not yet failed by this criterion.
+
+        Returns
+        -------
+        v_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        failed : (n,) bool tensor
+            Points that fail in this increment.
+        scale : (n,) tensor or None
+            Stress scale factor; ``None`` without softening.
+        """
         D = v[:, 0]
         ef = self.failure_strain(ctx.triax, ctx.rate)
         if self.d5:
@@ -271,6 +327,10 @@ class TabulatedFailure(object):
     length taken at the first increment) follow the OpenRadioss ``fail_tab_c`` and
     ``hm_read_fail_tab1``, read for them. Not implemented: the instability table
     ``table2_ID``, the damage function ``fct_IDd``, temperature, ``P_thinfail``.
+
+    References
+    ----------
+    Radioss Reference Guide, ``/FAIL/TAB1``.
     """
     def __init__(self, curves, rates=None, yscale=1., rate_scale=1., dcrit=1., dd=0.999, dn=1.,
                  ifail_sh=1, ifail_so=1, p_thick=0., size_fn=None, size_scale=1., el_ref=1.,
@@ -304,10 +364,32 @@ class TabulatedFailure(object):
         self.nsv = 3 if self.fade_exp else 1
 
     def sv0(self):
+        r"""Initial state variables: zero
+
+        Returns
+        -------
+        list of float
+            Values of the ``nsv`` state variables.
+        """
         return [0.] * self.nsv
 
     def failure_strain(self, triax, rate, lc=None):
-        r"""Failure strain (n,) at triaxiality, strain rate and element length (n,)"""
+        r"""Failure strain (n,) at triaxiality, strain rate and element length (n,)
+
+        Parameters
+        ----------
+        triax : (n,) tensor
+            Stress triaxiality.
+        rate : (n,) tensor
+            Strain rate, 1/s.
+        lc : (n,) tensor, optional
+            Element length, mm. Default ``None``: no size factor.
+
+        Returns
+        -------
+        (n,) tensor
+            The failure strain.
+        """
         dev = triax.device
         vals = [interp_linear(triax, x.to(dev), y.to(dev))[0] for x, y in self.curves]
         if len(vals) == 1:
@@ -331,6 +413,26 @@ class TabulatedFailure(object):
         return ef
 
     def evaluate(self, ctx, v, live):
+        r"""Accumulate the damage and the fading variables and mark the points that fail
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        v : (n, nsv) tensor
+            State variables of the criterion at the start of the increment.
+        live : (n,) bool tensor
+            Points not yet failed by this criterion.
+
+        Returns
+        -------
+        v_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        failed : (n,) bool tensor
+            Points that fail in this increment.
+        scale : (n,) tensor or None
+            Stress scale factor; ``None`` without softening.
+        """
         D = v[:, 0]
         ef = self.failure_strain(ctx.triax, ctx.rate, ctx.lc)
         n = self.dn
@@ -404,6 +506,10 @@ class BiquadFailure(object):
     `D \ge 1`; with ``icoup = 1`` the stresses are multiplied by `1 - ((D - D_c)/(1 - D_c))^{e}`
     for `D \ge D_c`. Conventions from ``fail_biquad_c`` and ``hm_read_fail_biquad``, read for
     them. Not implemented: ``sflag = 3`` (instability), ``Ireg = 2``, ``icoup = 2``.
+
+    References
+    ----------
+    Radioss Reference Guide, ``/FAIL/BIQUAD``.
     """
     nsv = 1
 
@@ -437,10 +543,30 @@ class BiquadFailure(object):
             raise NotImplementedError('/FAIL/BIQUAD: ICOUP %d' % self.icoup)
 
     def sv0(self):
+        r"""Initial state variables: zero damage
+
+        Returns
+        -------
+        list of float
+            Values of the ``nsv`` state variables.
+        """
         return [0.]
 
     def failure_strain(self, triax, lc=None):
-        r"""Failure strain (n,) at the triaxiality (n,) and element length (n,)"""
+        r"""Failure strain (n,) at the triaxiality (n,) and element length (n,)
+
+        Parameters
+        ----------
+        triax : (n,) tensor
+            Stress triaxiality.
+        lc : (n,) tensor, optional
+            Element length, mm. Default ``None``: no size factor.
+
+        Returns
+        -------
+        (n,) tensor
+            The failure strain.
+        """
         a0, a1, a2 = (float(x) for x in self.x1)
         b0, b1, b2 = (float(x) for x in self.x2)
         t = triax
@@ -463,6 +589,26 @@ class BiquadFailure(object):
         return ef
 
     def evaluate(self, ctx, v, live):
+        r"""Accumulate the damage of the increment and mark the points that fail
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        v : (n, nsv) tensor
+            State variables of the criterion at the start of the increment.
+        live : (n,) bool tensor
+            Points not yet failed by this criterion.
+
+        Returns
+        -------
+        v_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        failed : (n,) bool tensor
+            Points that fail in this increment.
+        scale : (n,) tensor or None
+            Stress scale factor; ``None`` without softening.
+        """
         D = v[:, 0]
         ef = self.failure_strain(ctx.triax, ctx.lc)
         acc = live & (ctx.dpla != 0)
@@ -506,6 +652,12 @@ class CockcroftLathamFailure(object):
     stress with `\varepsilon_{33}` taken as 0) and only its increases count. The point fails
     by the property's ``P_thickfail`` rule (``pthk = 0``). Conventions from ``fail_cockroft_c``
     and ``hm_read_fail_cockcroft``, read for them.
+
+    References
+    ----------
+    M. G. Cockcroft, D. J. Latham, Ductility and the workability of metals, Journal of the Institute
+    of Metals 96 (1968) 33-39.
+    Radioss Reference Guide, ``/FAIL/COCKCROFT``.
     """
     nsv = 3
     pthk = 0.
@@ -515,9 +667,36 @@ class CockcroftLathamFailure(object):
         self.alpha = float(alpha) or 1.
 
     def sv0(self):
+        r"""Initial state variables: zero strain measure, work and filtered stress
+
+        Returns
+        -------
+        list of float
+            Values of the ``nsv`` state variables.
+        """
         return [0., 0., 0.]
 
     def evaluate(self, ctx, v, live):
+        r"""Accumulate the work of the largest principal stress and mark the points that fail
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        v : (n, nsv) tensor
+            State variables of the criterion at the start of the increment.
+        live : (n,) bool tensor
+            Points not yet failed by this criterion.
+
+        Returns
+        -------
+        v_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        failed : (n,) bool tensor
+            Points that fail in this increment.
+        scale : (n,) tensor or None
+            Stress scale factor; ``None`` without softening.
+        """
         E0, W, S1o = v[:, 0], v[:, 1], v[:, 2]
         if self.c0 < 0:
             e = ctx.eps
@@ -572,6 +751,10 @@ class FLDFailure(object):
     extrapolated linearly). Conventions from ``fail_fld_c`` and ``hm_read_fail_fld``, read for
     them. Not implemented: ``Istrain = 2`` (incremental strain ratio) and the marginal zones
     (output only in OpenRadioss).
+
+    References
+    ----------
+    Radioss Reference Guide, ``/FAIL/FLD``.
     """
     nsv = 1
 
@@ -588,9 +771,41 @@ class FLDFailure(object):
         self.pthk = 1. if self.ifail_sh == 2 else 1e-6
 
     def sv0(self):
+        r"""Initial state variables: zero
+
+        Returns
+        -------
+        list of float
+            Values of the ``nsv`` state variables.
+        """
         return [0.]
 
     def evaluate(self, ctx, v, live):
+        r"""Compare the principal strains with the forming limit curve and mark the points that fail
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        v : (n, nsv) tensor
+            State variables of the criterion at the start of the increment.
+        live : (n,) bool tensor
+            Points not yet failed by this criterion.
+
+        Returns
+        -------
+        v_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        failed : (n,) bool tensor
+            Points that fail in this increment.
+        scale : (n,) tensor or None
+            Stress scale factor; ``None`` without softening.
+
+        Raises
+        ------
+        NotImplementedError
+            The points are not in plane stress.
+        """
         if not ctx.plane:
             raise NotImplementedError('/FAIL/FLD is a shell criterion')
         e = ctx.eps
@@ -731,7 +946,18 @@ class FailureMaterial(object):
         return pg
 
     def sv0(self, n=None):
-        r"""Initial state variables (nsv,) or (n, nsv)"""
+        r"""Initial state variables (nsv,) or (n, nsv)
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         m = self.material.sv0(None)
         vals = [float(x) for x in torch.as_tensor(m).reshape(-1)] + [0.] * self.ns + [0.]
         if self.softening:
@@ -748,14 +974,36 @@ class FailureMaterial(object):
         return torch.zeros(n, dtype=torch.bool, device=dev)
 
     def point_failed(self, sv):
-        r"""Points (n,) bool failed by any criterion"""
+        r"""Points (n,) bool failed by any criterion
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         f = torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
         for i in self.i_crit:
             f = f | (sv[:, i] > 0.5)
         return f
 
     def damage(self, sv):
-        r"""Damage variable (first state variable) of each criterion, list of (n,) tensors"""
+        r"""Damage variable (first state variable) of each criterion, list of (n,) tensors
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        list of (n,) tensors
+            The damage, in the order of ``criteria``.
+        """
         return [sv[:, i + 1] for i in self.i_crit]
 
     def update(self, deps, sig_old, sv, dt, epsd=None, charlen=None):
@@ -850,7 +1098,18 @@ class FailureMaterial(object):
         return hyd
 
     def element_failed(self, sv):
-        r"""Elements (ne,) bool to be deleted, from the state variables (ne npts, nsv)"""
+        r"""Elements (ne,) bool to be deleted, from the state variables (ne npts, nsv)
+
+        Parameters
+        ----------
+        sv : (ne npts, nsv) tensor
+            State variables of the points, element by element.
+
+        Returns
+        -------
+        (ne,) bool tensor
+            True at the elements to delete.
+        """
         npts = self.npts
         ne = sv.shape[0] // npts
         w = torch.as_tensor(self.w, dtype=sv.dtype, device=sv.device)
@@ -871,7 +1130,18 @@ class FailureMaterial(object):
         return fe
 
     def delete_flag(self, sv):
-        r"""Element deletion decision at every point (n,) bool"""
+        r"""Element deletion decision at every point (n,) bool
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         fe = self.element_failed(sv)
         return fe[:, None].expand(fe.shape[0], self.npts).reshape(-1)
 
@@ -899,12 +1169,23 @@ class TimeStepErosion(object):
     the deletion is immediate, as the OpenRadioss ``/DT/SHELL/DEL`` (``cdt3``, read for the
     convention), and the next time step of the solver ignores the deleted elements.
     ``self.deleted`` counts the deleted elements per block.
+
+    References
+    ----------
+    Radioss Reference Guide, ``/DT/SHELL/DEL``.
     """
     def __init__(self, tmin, fscale=0.9, blocks=None):
         self.tmin, self.fscale, self.blocks = float(tmin), float(fscale), blocks
         self.deleted = {}
 
     def __call__(self, solver):
+        r"""Delete the elements below the limit at the current state of the solver
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         blocks = self.blocks if self.blocks is not None else solver.model.blocks
         for b in blocks:
             if not (hasattr(b, 'active') and hasattr(b, 'stable_dt_current')):

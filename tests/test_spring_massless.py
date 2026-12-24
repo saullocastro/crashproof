@@ -18,6 +18,11 @@ from crashproof.explicit.spring import Spring4, SpringLaw, massless_dt  # noqa: 
 
 
 def test_massless_dt_formula():
+    r"""``massless_dt`` against closed forms of the critical step (1e-14 relative, round-off).
+
+    `2 / \sqrt{k q}` with `q = \sum 1/m_I` (a grounded or massless end adds nothing), `M /
+    (\sqrt{c^2 + M k} + c)` for a spring of mass `M` lumped at its ends, and `2 / (c q)` for a pure
+    dashpot."""
     m = torch.tensor([2., 3., 0.], dtype=torch.float64)
     conn = torch.tensor([[0, 1], [0, -1], [2, 0]])
     k, c = 50., 0.
@@ -52,6 +57,11 @@ def _oscillator(block, m=1e-3, v0=(1000., 0., 0.), T=2e-2, X1=(10., 0., 0.), dtf
 
 
 def test_undamped_oscillator():
+    r"""Mass on a massless spring against `u = (v_0 / \omega) \sin \omega t`.
+
+    The time step is 0.9 of the exact limit `2 / \omega` (1e-12), where the run stays bounded by the
+    central-difference amplitude `2.29 v_0 / \omega` and does not grow. At 0.05 of the limit the
+    displacement error is below 5e-3 of the amplitude and the energy error below 1 %."""
     k, m, v0 = 1000., 1e-3, 1000.
     law = SpringLaw(K=k)
     mk = lambda: Spring4([[0, 1]], 0., law)
@@ -71,6 +81,10 @@ def test_undamped_oscillator():
 
 
 def test_dashpot_decay_and_step():
+    r"""Mass on a massless dashpot against `u = (v_0 m / c)(1 - e^{-c t / m})`.
+
+    The time step is 0.01 of the limit `2 m / c` (1e-12), and the displacement error is below 1 % of
+    its final value."""
     c, m, v0 = 0.5, 1e-3, 1000.
     blk = Spring4([[0, 1]], 0., SpringLaw(C=c))
     s, t, u = _oscillator(blk, m, (v0, 0., 0.), T=5e-3, dtf=0.01)
@@ -80,6 +94,10 @@ def test_dashpot_decay_and_step():
 
 
 def test_axial_spring_follows_rotation():
+    r"""The force of a massless spring follows the line of its nodes under a transverse velocity.
+
+    The elongation is the change of the distance between the nodes (1e-12 absolute) and the force is
+    `K` times it (1e-9)."""
     # massless Spring4 with a transverse velocity: the force stays along the line of the nodes
     blk = Spring4([[0, 1]], 0., SpringLaw(K=1000.))
     s, t, u = _oscillator(blk, 1e-3, (0., 3000., 0.), T=5e-3)
@@ -90,6 +108,9 @@ def test_axial_spring_follows_rotation():
 
 
 def test_massive_spring_unchanged():
+    r"""A spring with its own mass keeps the element time step `m / \sqrt{m k}` (1e-14 relative).
+
+    It has no nodal-mass time step; a negative mass raises a ``ValueError``."""
     # a spring with its own mass keeps the element step on its mass (no stable_dt_current)
     blk = Spring4([[0, 1]], 2e-3, SpringLaw(K=1000.))
     s, t, u = _oscillator(blk, 1e-3, T=1e-3)
@@ -100,6 +121,12 @@ def test_massive_spring_unchanged():
 
 
 def test_abaqus_reader(tmp_path):
+    r"""``*SPRING`` and ``*DASHPOT`` of the deck of ``verif/crash/springs`` become massless
+    ``Spring4``.
+
+    Stiffness, damping and the nonlinear table are those of the deck. The time steps equal the
+    closed forms of a spring and dashpot on the same nodes and of two free masses (1e-12 relative).
+    An element type that Abaqus/Explicit does not have (``SPRING2``) raises."""
     import make_deck
     from crashproof.explicit.from_abaqus import model_from_abaqus
     p = os.path.join(str(tmp_path), 'springs.inp')
@@ -191,6 +218,12 @@ def test_massless_spring13_torsion():
 
 
 def test_massless_spring13_translation_bound_and_errors():
+    r"""Massless ``Spring13``: the time step is the smaller of the translational and rotational
+    limits.
+
+    `2 / \sqrt{k_t / m}` with the largest translational stiffness and `2 / \sqrt{(k_r + L^2 k_y) /
+    I}` (1e-12 relative); the translations govern here. A negative mass raises a ``ValueError``; a
+    spring with inertia but no mass is not massless and gets a mass of 1e-20."""
     from crashproof.explicit.spring import Spring13
     kx, ky, m1, I1 = 4e3, 1e3, 1e-3, 1.
     laws = [SpringLaw(K=kx), SpringLaw(K=ky), SpringLaw(K=ky), SpringLaw(K=1.), SpringLaw(K=1.),

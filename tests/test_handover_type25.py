@@ -118,6 +118,11 @@ def _balance(s):
 
 
 def test_export_two_passes(state, tmp_path):
+    r"""The exported contact data has one group per TYPE25 pass, and their forces sum to the applied
+    load `F` (1e-4 relative).
+
+    Nodes with a force are exactly those with a negative gap. The forces are unchanged after writing
+    and reading the file."""
     shell, s, ct = state
     st = state_from_solver(s)
     assert set(st.contact) == {'UP-LOW', 'LOW-UP'}
@@ -148,6 +153,12 @@ def test_v1_own_penetrations_hold(state, fused):
 @pytest.mark.parametrize('fused', FUSED)
 @pytest.mark.parametrize('kfac', [0.1, 1., 5.])
 def test_v2_forces_hold_with_another_penalty(state, kfac, fused):
+    r"""With the contact data the forces of the file act at `t = 0` for 0.1, 1 and 5 times the
+    penalty stiffness (1e-8 `F`), and the model stays at rest.
+
+    The kinetic energy stays below ``REST`` times the internal energy and the energy balance holds
+    to 1e-6. Without the contact data and with another penalty, the contact force is wrong by more
+    than 30 %."""
     shell, s, ct = state
     st = state_from_solver(s)
     s2, c2, hook, upper = _start(shell, st, fused, kseg=K0 * kfac)
@@ -252,10 +263,13 @@ def test_energy_balance_of_pressed_blocks(size, jump, fused):
 
 
 def test_compiled_equals_torch(state):
-    r"""Same start, and the same motion to round-off over the first increments. Later round-off
-    decides ties (the node at the centre of the symmetric model changes the sub-triangle of its
-    segment; the penetration-jump law has no tolerance on solid faces, whose gap is zero), so
-    only the forces are compared"""
+    r"""Same start, and the same motion to round-off over the first 10 increments, for the compiled
+    and the torch contact.
+
+    Later round-off decides ties (the node at the centre of the symmetric model changes the
+    sub-triangle of its segment; the penetration-jump law has no tolerance on solid faces, whose
+    gap is zero), so after 100 increments only the forces (1e-3 `F`) and the contact energy (1e-3
+    relative) are compared."""
     shell, s, ct = state
     st = state_from_solver(s)
     a = _start(shell, st, False, kseg=3 * K0)
@@ -274,6 +288,11 @@ def test_compiled_equals_torch(state):
 
 
 def test_warnings_and_refusals(state):
+    r"""Hand-over cases that warn or raise, and the matching of a contact group to a contact.
+
+    Warnings: no group for the contact, ``inacti = 5`` without contact data, two groups on the same
+    nodes. Errors: ``istf = 7``, and a stiffer penalty on solid faces without the penetration-jump
+    law. Groups are matched by surface names in either order or by nodes."""
     shell, s, ct = state
     st = state_from_solver(s)
     # no group for this contact in a file with contact data: its default rule, with a warning
@@ -356,5 +375,6 @@ def test_one_sided_option(state, fused):
 
 
 def test_one_sided_needs_two_surfaces():
+    r"""``one_sided=True`` with a single surface (self-contact) raises ``ValueError``."""
     with pytest.raises(ValueError, match='one_sided'):
         Type25(Surface(np.array([[0, 1, 2, 3]]), thick=0.1, kseg=1.), one_sided=True)

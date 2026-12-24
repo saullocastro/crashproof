@@ -140,6 +140,11 @@ def _lap(spotflag=0):
 
 @pytest.mark.parametrize('spotflag', [0, 4])
 def test_lap_joint_lockstep(spotflag):
+    r"""Free shell lap joint, compiled tie against torch in lockstep, with and
+    without tied rotations.
+
+    Nodal state and energies agree to 1e-12 (relative, round-off) at every increment, the interface
+    forces and impulses to 1e-11 at the end."""
     st, sf, worst = _lockstep(lambda: _lap(spotflag), 400)
     assert st.E['ALLIE'] > 0. and st.inc > 50
     assert sf.model.rigid[0].rotc == (spotflag == 0)
@@ -160,6 +165,9 @@ def _spin():
 
 
 def test_prescribed_spin_lockstep():
+    r"""Main nodes in prescribed rigid rotation, compiled tie against torch over 100 increments.
+
+    State and energies agree to 1e-12 (relative), the interface forces and impulses to 1e-11."""
     st, sf, worst = _lockstep(_spin, 100)
     assert st.inc == 100 and float(st.rf.abs().max()) > 0.
     _check_outputs(st, sf)
@@ -177,6 +185,10 @@ def _pull():
 
 
 def test_static_pull_lockstep():
+    r"""Force and moment on a node tied to a clamped segment, compiled tie against torch.
+
+    State, reactions and energies agree to 1e-12 (relative) over the whole run, the interface forces
+    and impulses to 1e-11. The reaction moments are not zero."""
     st, sf, worst = _lockstep(_pull, 20)
     assert float(sf.rm[:4].abs().max()) > 0.
     _check_outputs(st, sf)
@@ -206,6 +218,10 @@ def test_tied_impact_device_time_cpu():
 
 
 def test_rupture_stays_in_torch():
+    r"""A tie with ``rupture`` is not compiled: the reason is reported, and ``strict=True`` raises.
+
+    The model does not support the device-time mode, and forcing the compiled class on the tie makes
+    the solver raise ``NotImplementedError``."""
     m = _lap()
     m.rigid[0].rupture = TieRupture(fn_max=1.)
     rep = []
@@ -278,6 +294,9 @@ UPN, 1, 500.
 
 
 def test_abaqus_tie_lockstep(tmp_path):
+    r"""The ``*TIE`` of an Abaqus deck, compiled tie against torch over at most 300 increments.
+
+    State and energies agree to 1e-12 (relative), the interface forces and impulses to 1e-11."""
     from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
     p = os.path.join(str(tmp_path), 'tie.inp')
     with open(p, 'w') as f:
@@ -295,6 +314,10 @@ def test_abaqus_tie_lockstep(tmp_path):
 
 
 def test_radioss_type2_lockstep(tmp_path):
+    r"""The ``/INTER/TYPE2`` of an OpenRadioss lap-joint deck, compiled tie against torch.
+
+    State and energies agree to 1e-12 (relative) over at most 200 increments, the interface forces
+    and impulses to 1e-11."""
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'connectors', 'tied'))
     otc = pytest.importorskip('or_tied_compare')
     from crashproof.explicit.from_radioss import model_from_radioss
@@ -333,12 +356,20 @@ def _cuda_vs_cpu(mk, fuse, n, rel, **kw):
 @pytest.mark.skipif(not CUDA, reason='no CUDA')
 @pytest.mark.parametrize('spotflag', [0, 4])
 def test_lap_joint_cuda(spotflag):
+    r"""Lap joint with the compiled tie on CUDA (reproducible sums) against the
+    torch model on the CPU.
+
+    State, energies and interface forces agree to 1e-11 (relative) after at most 300 increments."""
     _cuda_vs_cpu(lambda: _lap(spotflag), _fuse_tie, 300, 1e-11)
 
 
 @pytest.mark.skipif(not CUDA, reason='no CUDA')
 @pytest.mark.parametrize('graph', [False, True])
 def test_tied_impact_cuda_device_time(graph):
+    r"""Impact on a tied skin in the device-time mode on CUDA against the torch model on the CPU.
+
+    State, energies and interface forces agree to 1e-9 (relative) after at most 300 increments, with
+    and without a CUDA graph; with it, the graph is replayed."""
     sf = _cuda_vs_cpu(lambda: tied_model('type25')[0], _fuse_all, 300, 1e-9, device_time=True, cuda_graph=graph)
     assert sf.device_time
     if graph:

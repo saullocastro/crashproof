@@ -75,10 +75,12 @@ def test_linear_field_exact():
 
 
 def test_volume():
-    r"""``element_geometry`` on 10 distorted elements: the sum of ``detJ`` over the 2x2x2
-    points equals the volume of the trilinear map integrated with a 4x4x4 Gauss rule, to 1e-12
-    relative. Both rules are exact for the polynomial ``det J`` (module Notes), so the test
-    verifies the Jacobian and the point weights (all 1) of :func:`crashproof.hex8.gradients`."""
+    r"""``element_geometry`` on 10 distorted elements: the sum of ``detJ`` equals the volume from a
+    4x4x4 Gauss rule, to 1e-12 relative.
+
+    The volume is that of the trilinear map. Both the 2x2x2 and the 4x4x4 rule are exact for the
+    polynomial ``det J`` (module Notes), so the test verifies the Jacobian and the point weights
+    (all 1) of :func:`crashproof.hex8.gradients`."""
     x = distorted(10, seed=2)
     N, dN = hex8.shape_tables()
     V = hex8.element_geometry(x, dN)['V'].numpy()
@@ -96,9 +98,11 @@ def test_volume():
 
 
 def test_flanagan_belytschko_length_cube():
-    r"""``element_geometry`` of a cube of edge ``h = 0.37`` rotated arbitrarily: ``V = h^3``,
-    ``L_fb = h / sqrt(3)`` (closed form in the module Notes, [1]_), ``L_cbrt = L_minedge = h``,
-    ``L_area = h``, to 1e-14 relative."""
+    r"""``element_geometry`` of a rotated cube of edge ``h = 0.37`` against closed forms, to 1e-14
+    relative.
+
+    ``V = h^3``, ``L_fb = h / sqrt(3)`` (module Notes, [1]_); ``L_cbrt``, ``L_minedge`` and
+    ``L_area`` equal ``h``."""
     h = 0.37
     th = 0.7
     R = np.array([[np.cos(th), -np.sin(th), 0.], [np.sin(th), np.cos(th), 0.], [0., 0., 1.]])
@@ -114,11 +118,13 @@ def test_flanagan_belytschko_length_cube():
 
 
 def test_polar_rotation():
-    r"""``polar_rotation`` (8 scaled Newton iterations, [2]_) on 200 deformation gradients
-    ``F = R0 U0`` with stretches between 0.5 and 2 (a range wider than the strains of the
-    solver): ``R`` is proper orthogonal (``R^T R = I``, ``det R = 1``) and ``U = R^T F`` is
-    symmetric positive definite, to 1e-13, and ``R`` equals the rotation ``R0`` used to build
-    ``F`` (the polar decomposition is unique)."""
+    r"""``polar_rotation`` on 200 deformation gradients ``F = R0 U0`` gives back the rotation
+    ``R0``, to 1e-13.
+
+    The function does 8 scaled Newton iterations [2]_. The stretches lie between 0.5 and 2, a range
+    wider than the strains of the solver. ``R`` is proper orthogonal (``R^T R = I``, ``det R = 1``)
+    and ``U = R^T F`` is symmetric positive definite, to 1e-13; the polar decomposition is
+    unique."""
     rng = np.random.default_rng(3)
     n = 200
     q = rng.normal(size=(n, 4))

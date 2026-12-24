@@ -29,6 +29,7 @@ inline T25Params make_params(const std::vector<double>& p) {
     return P;
 }
 
+// Data pointer of a tensor, null when it is empty (an input that the pass does not use).
 template <typename T>
 inline T* ptr_or_null(const torch::Tensor& t) {
     return t.numel() ? t.data_ptr<T>() : nullptr;

@@ -31,6 +31,10 @@ def read(path, strict=True):
 
 
 def test_lap_deck_maps_fastener(tmp_path):
+    r"""The fastener of the lap-shear deck with non-matching meshes is read with the stiffnesses,
+    strengths, exponents and damage evolution written in the deck.
+
+    The projected fastening points lie on the two plate surfaces, at `z` = 0 and 2 mm."""
     m = read(write(tmp_path, make_decks.lap('B')))
     fb = m.abaqus.fasteners['FAST']
     assert isinstance(fb, Fasteners) and fb in m.blocks
@@ -52,6 +56,11 @@ def _variant(old, new, case='lap_A'):
 
 
 def test_energy_exponential_uncoupled(tmp_path):
+    r"""Variants of the connector damage are read with the values of the deck: evolution by energy,
+    exponential softening, and initiation on the normal component only.
+
+    The last one, without evolution, gives a brittle law with no shear limit and is reported as
+    approximated."""
     txt = _variant('*CONNECTOR DAMAGE EVOLUTION, TYPE=MOTION, SOFTENING=LINEAR\n0.3\n*CONNECTOR POTENTIAL\n1\n2\n3\n',
                    '*CONNECTOR DAMAGE EVOLUTION, TYPE=ENERGY\n150.\n')
     L = read(write(tmp_path, txt)).abaqus.fasteners['FAST'].law
@@ -72,6 +81,8 @@ def test_energy_exponential_uncoupled(tmp_path):
 
 
 def test_unsupported_connector_options_are_errors(tmp_path):
+    r"""An unsupported connection type, connector plasticity and the attachment method EDGETOEDGE
+    raise ``NotImplementedError`` with a message that names the option."""
     txt = _variant('CARTESIAN,', 'HINGE,')
     with pytest.raises(NotImplementedError, match='connection type'):
         read(write(tmp_path, txt))
@@ -85,6 +96,8 @@ def test_unsupported_connector_options_are_errors(tmp_path):
 
 
 def test_default_radius_and_weighting(tmp_path):
+    r"""Without a radius of influence the fastener takes the default, with a message in the report;
+    cubic weighting and UNSORTED are passed on."""
     txt = _variant(', PROPERTY=FP, RADIUS OF INFLUENCE=5', ', PROPERTY=FP, WEIGHTING METHOD=CUBIC, UNSORTED')
     m = read(write(tmp_path, txt), strict=False)
     fb = m.abaqus.fasteners['FAST']

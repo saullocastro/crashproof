@@ -1,6 +1,6 @@
 r"""
 Cohesive (tiebreak) contact between stacked shell layers (:mod:`crashproof.explicit.cohesive_contact`)
-=====================================================================================================
+======================================================================================================
 
 :class:`CohesiveContact` bonds the nodes of a secondary surface to a main surface with a penalty
 traction-separation law, node to surface, so that a laminate modelled as one shell layer per ply
@@ -32,7 +32,7 @@ __all__ = ['CohesiveContact', 'tributary_areas']
 
 
 def tributary_areas(segs, X):
-    r"""Tributary area of each node of a surface, `A_a = \sum_e \int_e N_a \, dA`
+    r"""Tributary area of each node of a surface
 
     Parameters
     ----------
@@ -49,6 +49,11 @@ def tributary_areas(segs, X):
         Their tributary areas (2 x 2 Gauss rule on quadrilaterals, exact for flat
         parallelograms; one third of the area for each node of a triangle). They sum to the
         area of the surface.
+
+    Notes
+    -----
+    The area of node `a` is `A_a = \sum_e \int_e N_a \, dA`, with `N_a` its shape function on the
+    segments `e` that contain it.
     """
     segs = np.asarray(segs, np.int64).reshape(-1, 4)
     X = np.asarray(X, float)
@@ -591,7 +596,18 @@ class CohesiveContact:
     def layer_contacts(self, model):
         r"""Contacts that the model should hold for this interface: the automatic layer contact
         (see ``layer_contact`` and the Notes, *Layer contact*), created on the first call;
-        ``[]`` when it does not apply"""
+        ``[]`` when it does not apply
+
+        Parameters
+        ----------
+        model : CrashModel
+            The model that holds the interface.
+
+        Returns
+        -------
+        list
+            The contact, or an empty list.
+        """
         if self.auto_contact is not None:
             return [self.auto_contact]
         if self.layer_contact is False or self.contacts or not (self.t_main > 0 and self.t_sec > 0):
@@ -614,7 +630,13 @@ class CohesiveContact:
         return [c]
 
     def setup(self, solver):
-        r"""Project the secondary nodes, compute the tributary areas, create the state"""
+        r"""Project the secondary nodes, compute the tributary areas, create the state
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt_ = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt_, solver.nn
         self._solver = solver
@@ -780,7 +802,20 @@ class CohesiveContact:
 
     # -----------------------------------------------------------------------------------------
     def masses(self, scale):
-        r"""No mass: zero nodal masses and inertias"""
+        r"""No mass: zero nodal masses and inertias
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m : (nn,) tensor
+            Nodal masses, in the mass unit of the model.
+        Ir : (nn,) tensor
+            Nodal rotary inertias, mass times length^2.
+        """
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         return m, torch.zeros_like(m)
 
@@ -847,9 +882,18 @@ class CohesiveContact:
         self._m = m
 
     def nodal_stiffness(self):
-        r"""Nodal stiffness `k_I = m_I \lambda_I / 2` for the nodal time step `\sqrt{2 m_I /
-        k_I}` (:mod:`crashproof.explicit.nodal_dt`), (nn,) tensor: the translational bound of
-        :meth:`stable_dt_current` (last evaluation)"""
+        r"""Nodal stiffness of the interface for the nodal time step (:mod:`crashproof.explicit.nodal_dt`)
+
+        Returns
+        -------
+        (nn,) tensor
+            Stiffness at the last evaluation of :meth:`stable_dt_current`, force per length.
+
+        Notes
+        -----
+        `k_I = m_I \lambda_I / 2`, for which the nodal time step `\sqrt{2 m_I / k_I}` equals the
+        translational bound `2/\sqrt{\lambda_I}` of :meth:`stable_dt_current`.
+        """
         return 0.5 * self._m * self.lam_t
 
     def _lam_elements(self, solver):
@@ -920,11 +964,26 @@ class CohesiveContact:
         return self._dt_pairs()
 
     def stable_dt_current(self, solver):
-        r"""Pair time steps `2 / \sqrt{\lambda}` on the current geometry with the nodal masses
-        and inertias of the model (`\lambda` the largest mass-scaled Gershgorin row sum at the
-        nodes of the pair plus, with ``combine_dt``, the largest element eigenvalue bound of the
-        other blocks at that node; see Notes); released pairs give `+\infty`. Before the
-        safety factor."""
+        r"""Pair time steps on the current geometry with the nodal masses and inertias of the model
+
+        Released pairs give `+\infty`.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+
+        Notes
+        -----
+        The time step is `2 / \sqrt{\lambda}`, with `\lambda` the largest mass-scaled Gershgorin row sum
+        at the nodes of the pair plus, with ``combine_dt``, the largest element eigenvalue bound of the
+        other blocks at that node; see the Notes of :class:`CohesiveContact`.
+        """
         Ir = getattr(solver, 'Ir', None)
         self._row_sums(solver.X0 + solver.u, solver.mass,
                        torch.zeros_like(solver.mass) if Ir is None else Ir)
@@ -939,7 +998,8 @@ class CohesiveContact:
         s : CrashSolver
             Solver: reads ``X0`` and ``u`` (time ``n + 1``), adds to ``fint``.
         dt : float
-            Increment (unused: the law is rate-independent and the separations are total).
+            Time increment, in the time unit of the model; it turns the arms of the shell offsets
+            with the nodal rotations.
         """
         w = getattr(s, 'w', None)
         if w is not None and dt > 0 and self.offset in ('rotations', 'filtered'):

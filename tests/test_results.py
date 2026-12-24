@@ -85,6 +85,10 @@ def run1(tmp_path_factory):
 
 # ------------------------------------------------------------------------------------------------
 def test_json_files_round_trip(run1):
+    r"""Manifest, status, events, summary and schema read back equal to the solver state
+
+    Exact comparison of counts, increments, times and energies. The run ends in state ``finished``
+    with five field frames and no error file."""
     d, s, blk, out, rec, summ = run1
     r = open_run(d)
     man = r.manifest
@@ -112,6 +116,10 @@ def test_json_files_round_trip(run1):
 
 
 def test_history_round_trip(run1):
+    r"""Every row of ``history.h5`` equals the solver state recorded at its increment, exactly
+
+    The rows are the first increments at or after each multiple of ``hist_dt`` (rule of ``/TFILE``).
+    Units, shapes, compression and the completion flag are checked too."""
     d, s, blk, out, rec, summ = run1
     r = open_run(d)
     H = r.histories()
@@ -140,6 +148,10 @@ def test_history_round_trip(run1):
 
 
 def test_fields_round_trip(run1):
+    r"""Frames of ``fields.h5`` and the mesh equal the solver arrays exactly, in double precision
+
+    The displacements of a frame in the middle are compared with the recorded state; units and
+    element types are checked too."""
     d, s, blk, out, rec, summ = run1
     r = open_run(d)
     t, inc = r.frames()
@@ -159,6 +171,10 @@ def test_fields_round_trip(run1):
 
 
 def test_fields_float32(tmp_path):
+    r"""Single precision fields equal the solver arrays cast to ``float32``
+
+    The recorded rounding error is at most `2^{-24}` (the unit round-off) and not below the error
+    recomputed from the last frame."""
     s, blk, out, rec, summ = _run(tmp_path, float32_fields=True, hist_dt=0.1)
     r = open_run(tmp_path / 'run')
     U = r.field('node/U')
@@ -173,6 +189,10 @@ def test_fields_float32(tmp_path):
 
 
 def test_schema_valid_and_complete(run1):
+    r"""The run folder validates, and the keys of its JSON files are documented in the schema
+
+    Three optional keys (``stop_reason``, ``contact_rebuilds``, ``dt_min``) may be missing from the
+    schema without failing the test."""
     d = str(run1[0])
     assert validate(d) == []
     keys = SCHEMA['files']
@@ -221,6 +241,10 @@ def test_summary_metrics_from_histories(run1):
 
 
 def test_status_atomic(tmp_path):
+    r"""A reader thread never sees a partial ``status.json`` while it is rewritten 1500 times
+
+    Each read parses and has the full padding; more than 10 reads take place and no temporary file
+    is left."""
     w = RunWriter(tmp_path / 'r', arrays=False, status_every=0.)
     stop = threading.Event()
     bad, n_read = [], [0]
@@ -262,6 +286,10 @@ class _Boom:
 
 @pytest.mark.parametrize('exc,state', [(RuntimeError, 'failed'), (KeyboardInterrupt, 'killed')])
 def test_failure_writes_error(tmp_path, exc, state):
+    r"""An exception or Ctrl-C in the run writes ``error.json`` and a failed summary, and propagates
+
+    State ``failed`` or ``killed``, histories up to the increment of the failure, a folder that
+    validates, and the monitor removed from the model."""
     s, blk, conn = _strip()
     s.model.monitors.append(_Boom(100, exc))
     out = AgentOutput(s, str(tmp_path / 'f'), hist_every=10)
@@ -279,6 +307,9 @@ def test_failure_writes_error(tmp_path, exc, state):
 
 
 def test_events_erosion_warning_sensor(tmp_path):
+    r"""Erosion, a Python warning and a sensor each give one event with its data
+
+    The summary counts the eroded element. With ``fields_at_end=False`` no ``fields.h5`` is written."""
     from crashproof.explicit.sensors import TimeSensor
 
     class Erode:
@@ -306,6 +337,7 @@ def test_events_erosion_warning_sensor(tmp_path):
 
 
 def test_json_nan_to_null(tmp_path):
+    r"""NaN and infinity are written as ``null``, with a note on each; NumPy scalars become numbers"""
     notes = []
     d = json_safe({'a': float('nan'), 'b': [1., float('inf')], 'c': np.float32(2.5), 'd': np.int64(3)}, notes)
     assert d == {'a': None, 'b': [1., None], 'c': 2.5, 'd': 3} and notes == ['a: nan -> null', 'b[1]: inf -> null']
@@ -316,6 +348,7 @@ def test_json_nan_to_null(tmp_path):
 
 
 def test_overwrite_protection(tmp_path):
+    r"""An existing run folder raises ``FileExistsError``; ``overwrite=True`` clears its manifest"""
     w = RunWriter(tmp_path / 'o', arrays=False)
     w.write_manifest()
     with pytest.raises(FileExistsError):
@@ -325,6 +358,7 @@ def test_overwrite_protection(tmp_path):
 
 
 def test_stale_status(tmp_path):
+    r"""A ``running`` status with an old time stamp is reported as ``stale``, a run that probably died"""
     w = RunWriter(tmp_path / 's', arrays=False, status_every=1.)
     w.write_manifest()
     w.status(state='running', force=True, time=0.1, t_end=1., increment=10)
@@ -338,6 +372,7 @@ def test_stale_status(tmp_path):
 
 
 def test_units():
+    r"""Derived units of three unit systems against hand values; without units they read ``model``"""
     u = unit_system('g', 'mm', 'ms')['units']
     assert (u['force'], u['energy'], u['stress'], u['velocity'], u['impulse']) == ('N', 'mJ', 'MPa', 'm/s', 'N*ms')
     u = unit_system('kg', 'mm', 'ms')['units']
@@ -348,6 +383,9 @@ def test_units():
 
 
 def test_h5py_missing(tmp_path, monkeypatch):
+    r"""Without h5py the writers raise ``ImportError``; ``arrays=False`` writes the JSON files only
+
+    The summary metrics are still written and the folder validates; reading the histories raises."""
     monkeypatch.setitem(sys.modules, 'h5py', None)
     with pytest.raises(ImportError, match='h5py is not installed.*arrays=False'):
         RunWriter(tmp_path / 'a')
@@ -366,6 +404,9 @@ def test_h5py_missing(tmp_path, monkeypatch):
 
 
 def test_cli(run1, capsys):
+    r"""Command line summary: under 40 lines, JSON form and validation
+
+    ``python -m crashproof.results`` prints the same text as the function called here."""
     d = str(run1[0])
     assert cli_main([d]) == 0
     txt = capsys.readouterr().out
@@ -544,6 +585,9 @@ def test_restart_with_output_attached(tmp_path):
 
 
 def test_radioss_units_blank_input_card_uses_work_units():
+    r"""A blank input unit card of ``/BEGIN`` gives the work units; otherwise the input units hold
+
+    A deck without units gives the default unit system."""
     from types import SimpleNamespace
     from crashproof.results.units import radioss_units, unit_system
     blank = SimpleNamespace(units={'input': ('', '', ''), 'work': ('g', 'mm', 'ms')})

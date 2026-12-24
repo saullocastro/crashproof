@@ -46,6 +46,11 @@ SINGLE = ['h1_%s' % m for m in check_fail.FMATS] + [
 
 @pytest.mark.parametrize('name', SINGLE)
 def test_fail_compiled(name):
+    r"""Compiled failure criteria against torch on single elements and small
+    blocks, over the whole run.
+
+    Displacements, energies (with ALLDMD) and states agree to 1e-12 (relative, round-off), with the
+    same number of deleted elements."""
     # states, energies (ALLDMD), displacements and deletion counts over the whole run
     _check(name, 400)
 
@@ -53,6 +58,10 @@ def test_fail_compiled(name):
 @pytest.mark.parametrize('name', ['h1_fjc', 'h1_fmulti', 'ts1_fmulti_N3', 't10blk_fmulti', 'cant_fmulti',
                                   'tcant_fjc', 'p6cant_fmulti'])
 def test_fail_one_increment(name):
+    r"""One increment of each block from the same state, compiled against torch, to 1e-12 (relative).
+
+    The states are taken every 50 increments of a torch run of 300, so round-off does not
+    accumulate."""
     # one increment of each block from the same state, every 50 increments of a torch run
     dd, k = cs.one_increment(check_fail.CASES[name], 300)
     bad = {kk: v for kk, v in dd.items() if not kk.startswith('sens_') and v > TOL}
@@ -61,11 +70,20 @@ def test_fail_one_increment(name):
 
 @pytest.mark.parametrize('name', ['cant_fjc', 'cant_fmulti', 'tcant_fcl', 'tcant_fjc_so2'])
 def test_fail_models(name):
+    r"""Cantilevers with progressive deletion, compiled against torch: the same
+    number of deleted elements.
+
+    The histories over 300 increments agree to 1e-10 (relative); round-off grows in these models."""
     # multi-element models: progressive deletion (same counts), histories to round-off growth
     _check(name, 300, tol=1e-10)
 
 
 def test_fail_reasons():
+    r"""Failure models without a compiled version stay in torch, and the reason names the cause.
+
+    Refused: a shell criterion, two ``DuctileDamage``, too many criteria, a temperature term without
+    a temperature, an unknown attribute, and a hyperelastic base. The supported combination gives an
+    empty reason."""
     mat = J2JohnsonCookSolid(cs.E, cs.NU, cs.RHO, cs.jc())
     jcf = JohnsonCookFailure(0.05, 0.3, -1.5)
     duc = DuctileDamage([(DuctileInitiation([(0.1, 0.)]), DamageEvolution('energy', 1.))])
@@ -84,6 +102,10 @@ def test_fail_reasons():
 
 
 def test_fail_settings_layout():
+    r"""Layout of the criteria in the settings vector of the kernel against hand-written values.
+
+    The number, the kinds in order, and the offset of the Johnson-Cook parameters into the table
+    buffer are compared exactly."""
     # the failure entries start at NMATX0 + NHYPX; offsets of the criteria into tab
     fm = check_fail.FMATS['fmulti']()
     tab, extra = fused_solid._tab_buffer(fm, torch.device('cpu'))
@@ -101,6 +123,9 @@ def test_fail_settings_layout():
                                   'ts1_fmulti_N3', 't1_fmulti', 'tblk_nodal_fmulti', 't10blk_fmulti',
                                   'p6blk_fmulti_nosoft', 'cant_fmulti'])
 def test_cuda_fail(name):
+    r"""Compiled failure criteria on CUDA (reproducible sums) against torch on CUDA, 400 increments.
+
+    The relative tolerance is 1e-12, and 1e-10 for the cantilever, where round-off grows."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:

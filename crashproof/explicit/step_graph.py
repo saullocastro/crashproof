@@ -1,6 +1,6 @@
 r"""
 CUDA graphs of the crash-solver increment (:mod:`crashproof.explicit.step_graph`)
-==============================================================================
+=================================================================================
 
 :class:`StepGraph` replays the increment of :class:`~crashproof.explicit.solver.CrashSolver` in
 its device-time mode from three CUDA graphs (``torch.cuda.CUDAGraph``), so that an increment
@@ -193,7 +193,13 @@ class StepGraph:
 
     def eager(self, fn):
         r"""Run ``fn()`` (a phase) eagerly and copy the rebound slots back into their tensors, so
-        that the graphs stay valid (the increments of the device-time mode that the host checks)"""
+        that the graphs stay valid (the increments of the device-time mode that the host checks)
+
+        Parameters
+        ----------
+        fn : callable
+            The phase, called without arguments.
+        """
         s = self.s
         before = _slots(s)
         fn()

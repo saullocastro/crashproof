@@ -42,6 +42,7 @@ def edge_rbe2_model(trarot='111111', T=0.05, presc=None, clamp=True, loads=()):
 
 
 def test_trarot():
+    r"""``parse_trarot`` reads the string and the list form; a string of wrong length raises"""
     assert parse_trarot('111 000').tolist() == [1, 1, 1, 0, 0, 0]
     assert parse_trarot([0, 0, 1, 0, 0, 1]).tolist() == [0, 0, 1, 0, 0, 1]
     with pytest.raises(ValueError):
@@ -49,6 +50,10 @@ def test_trarot():
 
 
 def test_rbe2_mass_and_inertia_as_openradioss():
+    r"""Mass and spheric inertia of an RBE2 against the values printed by the OpenRadioss starter
+
+    To 1e-12 with translations only. With the rotations selected, the rotary inertia of the
+    dependent nodes is added (1e-15 absolute) and the independent node gets rotational dofs."""
     # values printed by the OpenRadioss starter (Ipri 5) for this plate and element:
     # new mass 1.9625e-4 kg, spheric inertia 1.471875e-2 kg mm^2 without rotations selected
     # (2 sum m_s |r_s|^2), the same plus the rotary inertia of the dependent nodes with them
@@ -63,6 +68,10 @@ def test_rbe2_mass_and_inertia_as_openradioss():
 
 
 def test_rbe2_edge_moves_rigidly_with_prescribed_independent_node():
+    r"""Dependent nodes follow a constant velocity and spin of the independent node: closed form
+
+    Positions `x_m(t) + \exp(t \hat w) r_0` and spins to 1e-12. With translations only, the
+    positions are the same and the rotations of the dependent nodes stay free."""
     # independent node driven with a constant velocity and a constant spin about x: the
     # dependent edge nodes follow x_s = x_m(t) + exp(t hat(w)) r_s0 exactly (chord velocity)
     v, w = np.array([0.3, -0.2, 1.0]), np.array([2.0, 0., 0.])
@@ -87,6 +96,10 @@ def test_rbe2_edge_moves_rigidly_with_prescribed_independent_node():
 
 
 def test_rbe2_load_on_independent_node_cantilever():
+    r"""Cantilever plate loaded at the independent node of an RBE2 on its edge
+
+    The distances between the edge nodes are kept to 1e-9 (rigid edge) and the edge moves along the
+    load. The external work equals internal plus kinetic energy to 1e-3."""
     # tip load through the RBE2: the edge stays straight (rigid), the reaction at the clamp
     # balances the load, and the element does no work: external work = internal + kinetic
     F = 1e-3
@@ -105,6 +118,7 @@ def test_rbe2_load_on_independent_node_cantilever():
 
 
 def test_rbe2_raises():
+    r"""Errors of RBE2: ``iflag=1``, prescribed dependent nodes, nodes shared with a rigid body"""
     X, conn = plate()
     for bad in (dict(iflag=1),):
         with pytest.raises(NotImplementedError):
@@ -150,6 +164,10 @@ def _distribute(e, s, F, M):
 
 
 def test_rbe3_square_closed_form():
+    r"""RBE3 on the four corners of a square: force and moment distributed as in the closed form
+
+    A force gives `F/4` per corner and no moments; a moment `M_z` gives the tangential forces
+    `M_z/(4 a^2) z \times r_i`. Absolute tolerance 1e-14."""
     # four corners of a square, equal weights, reference node at the centre:
     # a force F goes F/4 to each corner, a moment Mz as tangential forces Mz/(4 a^2) z x r_i
     a = 2.
@@ -166,6 +184,11 @@ def test_rbe3_square_closed_form():
 
 
 def test_rbe3_resultants_general():
+    r"""RBE3 with random nodes, weights, rotations and a skew: statically equivalent distribution
+
+    The resultant force and moment equal the load to 1e-12, and released directions carry no force.
+    A rigid motion of the independent nodes gives the same rigid motion of the reference node
+    (1e-13)."""
     # random independent nodes, weights per set, rotational dofs in one set, a skew: the
     # distributed forces and moments are statically equivalent to the load at the reference
     rng = np.random.default_rng(3)
@@ -192,6 +215,7 @@ def test_rbe3_resultants_general():
 
 
 def test_rbe3_singular_raises():
+    r"""RBE3 on collinear nodes raises ``ValueError``; unsupported options ``NotImplementedError``"""
     X = np.array([[0, 0, 0], [1, 0, 0.], [2, 0, 0], [5, 1, 0]])
     s = _Solver(X)
     with pytest.raises(ValueError):
@@ -218,6 +242,10 @@ def _rbe3_plate(with_rbe3, load=False, T=0.05):
 
 
 def test_rbe3_adds_no_stiffness():
+    r"""A free vibrating plate moves the same with and without an unloaded RBE3
+
+    Displacements agree to 1e-15 (relative to the larger of 1 and the largest displacement), spins
+    to 1e-12. The reference node follows the weighted fit of the independent nodes to 1e-6."""
     # a free plate vibrating with and without an RBE3 (massless reference node, no load):
     # identical motion of every plate node
     s0, r, ind = _rbe3_plate(False)
@@ -233,6 +261,10 @@ def test_rbe3_adds_no_stiffness():
 
 
 def test_rbe3_load_transfer_free_plate():
+    r"""Load on the reference node of a free plate: its momentum equals the applied impulse
+
+    Along the force to 2e-3, with the full-step velocity at the end; the other two components stay
+    below 1e-6 of the impulse. The angular momentum is not checked."""
     # force and moment at the reference node of a free plate: total momentum of the plate
     # grows with the applied impulse (the element transfers the load exactly)
     s, r, ind = _rbe3_plate(True, load=True, T=0.03)
@@ -412,6 +444,9 @@ def test_tie_order_and_restrictions():
 @pytest.mark.parametrize('fused', [False, True])
 @pytest.mark.parametrize('elem', ['RBE2', 'RBE3'])
 def test_tie_on_elements_cuda(elem, fused):
+    r"""Ties on the nodes of an RBE2 or RBE3: GPU against CPU, torch and compiled
+
+    Displacements and rotations at the end agree to 1e-11 of the largest value."""
     X = XE + [[3., 0, 0], [3, 3, 0], [0, 3, 1.], [-1, -1, 0]]
     u = []
     for dev in ('cpu', 'cuda'):

@@ -74,6 +74,11 @@ def limits(case):
 
 @pytest.mark.parametrize('case', list(CASES))
 def test_hashin_initiation_softening_and_energy(case):
+    r"""Each Hashin mode peaks at its strength, softens linearly to zero and dissipates `G/L_c` per
+    unit volume.
+
+    The peak is resolved to one strain step, the softening line to 1e-6 of the strength and the
+    energy to 0.2 %. The other modes stay undamaged. Only the fibre modes set the delete flag."""
     comp, k, S, E, sg = CASES[case]
     e0, ef = limits(case)
     assert ef > e0
@@ -100,6 +105,11 @@ def test_hashin_initiation_softening_and_energy(case):
 
 @pytest.mark.parametrize('case', ['ft', 'mc', 'sh'])
 def test_unload_reload_is_secant_and_dissipation_free(case):
+    r"""Unloading and reloading during softening follow the secant stiffness `(1 - d) E` (1e-6 `E`)
+    with constant damage and no dissipation.
+
+    The damage at the turning point equals the linear-softening value (1e-12). The energy to full
+    damage is still `G/L_c` (0.3 %)."""
     comp, k, S, E, sg = CASES[case]
     e0, ef = limits(case)
     em = 0.5 * (e0 + ef)
@@ -123,6 +133,11 @@ def test_unload_reload_is_secant_and_dissipation_free(case):
 
 
 def test_tensor_shear_convention_doubles_shear_energy():
+    r"""With ``shear='tensor'`` (displacement `L_c \gamma / 2`) the energy dissipated in shear is
+    `2 G / L_c` (0.3 %).
+
+    The displacement at full damage is `2 G / S_L` (1e-9) and that at initiation half of
+    `L_c S_L / G_{12}` (0.1 %)."""
     e0 = SL / G12
     m = mat(shear='tensor')
     ef = 2. * 2. * GC[2] / (SL * LC)          # delta = Lc gamma / 2
@@ -134,6 +149,11 @@ def test_tensor_shear_convention_doubles_shear_energy():
 
 
 def test_hashin_exposure_is_degree_one_and_matches_F():
+    r"""The Hashin exposure is homogeneous of degree one in the stress and reaches 1 where the
+    Abaqus initiation variable `F` does, for 200 random stresses (1e-12).
+
+    For the first three modes `F` is the square of the exposure. For matrix compression the inverse
+    of the exposure equals the scaling function of Lapczyk and Hurtado (2007), Table 2 (1e-11)."""
     c = hashin(alpha=1.)
     g = torch.Generator().manual_seed(0)
     s = (torch.rand(200, 3, generator=g) - 0.5) * torch.tensor([4000., 300., 200.])
@@ -157,6 +177,10 @@ def test_hashin_exposure_is_degree_one_and_matches_F():
 
 
 def test_irreversibility_and_mode_switch():
+    r"""Fibre tension damage does not reduce the stiffness in the following fibre compression.
+
+    The compressive stress is `E_1 \varepsilon` (1e-12), the compression mode is undamaged and the
+    tension damage is still above 0.3."""
     m = mat()
     e0, ef = limits('ft')
     em = 0.5 * (e0 + ef)
@@ -169,6 +193,11 @@ def test_irreversibility_and_mode_switch():
 
 
 def test_viscous_regularisation_backward_euler():
+    r"""The regularised damage follows the backward Euler recursion
+    `d_v = (\eta d_v^{old} + dt \, d) / (\eta + dt)` of the unregularised damage (1e-12).
+
+    The unregularised damage itself does not change. The regularised one lags at full damage and
+    reaches 1 at the end of the path."""
     eta, dt = 5e-8, 1e-8
     e0, ef = limits('mt')
     path = ramp(1, 1.5 * ef, n=3000)
@@ -187,6 +216,8 @@ def test_viscous_regularisation_backward_euler():
 
 
 def test_snap_back_is_brittle():
+    r"""For an element too long for its fracture energy the mode fails at once at the peak: the
+    dissipated energy is the elastic energy `Y_T \varepsilon_0 / 2` (0.2 %)."""
     m = PlyDamage(E1, E2, 0., G12, RHO, hashin(), GC, lc=20.)
     e0 = YT / E2
     sig, sv, W = drive(m, ramp(1, 2. * e0, n=2000))
@@ -195,6 +226,10 @@ def test_snap_back_is_brittle():
 
 
 def test_poisson_coupled_stiffness_and_effective_stress():
+    r"""Stress of a damaged ply with Poisson coupling against the damaged stiffness matrix written
+    out in the test, which is symmetric (1e-13).
+
+    The effective stress is the nominal stress divided by `1 - d` of each direction (1e-12)."""
     m = mat(nu12=0.3)
     e = torch.tensor([[1e-3, -2e-3, 4e-3]])
     d = torch.tensor([[0.3, 0., 0.6, 0.]])
@@ -220,6 +255,11 @@ def puck(**kw):
 
 
 def test_puck_parameters():
+    r"""The dependent Puck parameters `R^A_{\perp\perp}`, `p^-_{\perp\perp}` and `\tau_{21c}` of the
+    glass ply equal their closed forms (1e-14).
+
+    They also satisfy the 3D relation `R^A_{\perp\perp} = Y_C / (2 (1 + p^-_{\perp\perp}))`
+    (1e-12)."""
     c = puck()
     p = 0.25
     RppA = 72. / (2 * p) * (math.sqrt(1 + 2 * p * 114. / 72.) - 1.)
@@ -231,6 +271,11 @@ def test_puck_parameters():
 
 
 def test_puck_special_values():
+    r"""The Puck exposure is 1 at each uniaxial strength and at the shear strength of both signs
+    (1e-12).
+
+    Pure transverse compression gives mode C with `\cos^2\theta = 1 / (2 (1 + p^-_{\perp\perp}))`,
+    an angle between 49 and 53 degrees. Transverse tension and pure shear give mode A."""
     c = puck()
     s = torch.tensor([[0., 35., 0.], [0., -114., 0.], [0., 0., 72.], [0., 0., -72.],
                       [1140., 0., 0.], [-570., 0., 0.]])
@@ -245,6 +290,11 @@ def test_puck_special_values():
 
 
 def test_puck_closed_form_equals_action_plane_search():
+    r"""The closed-form Puck modes equal the numerical search over the action plane for 400 random
+    stresses.
+
+    Exposures agree to 1e-10 relative, fracture angles to 1e-6 rad in absolute value (the problem is
+    symmetric in the angle), and the modes are the same."""
     c = puck()
     cs = puck(method='search')
     cs.p_pp_c, cs.RppA = c.p_pp_c, c.RppA     # same parameters; search forced
@@ -262,6 +312,11 @@ def test_puck_closed_form_equals_action_plane_search():
 
 
 def test_puck_mode_boundaries_continuous():
+    r"""The Puck exposure is continuous across the boundaries between modes B and C (1e-9) and
+    between modes A and B (1e-9).
+
+    At the B/C boundary the fracture angle goes to zero, and the point `(-R^A_{\perp\perp},
+    \tau_{21c})` lies on the failure envelope (1e-12)."""
     c = puck()
     # B/C boundary: |sigma_2 / tau_21| = RppA / tau21c, exposures equal, theta -> 0
     t = torch.tensor([50., 80.])
@@ -284,6 +339,14 @@ def test_puck_mode_boundaries_continuous():
 
 
 def test_puck_mode_c_fracture_angle_closed_form():
+    r"""The fracture angle along the mode C envelope equals its closed form (1e-10 on the cosine)
+    and the angle of the numerical search (1e-6 rad).
+
+    The envelope is found by bisection.
+
+    Notes
+    -----
+    `2 (1 + p^-_{\perp\perp}) \cos^2\theta = (R^A_{\perp\perp} \tau_{21} / (S_L \sigma_2))^2 + 1`"""
     c = puck()
     s2 = torch.linspace(-114., -c.RppA * 1.001, 50)
     # tau on the envelope (f = 1) in mode C by bisection on the closed form
@@ -307,6 +370,10 @@ def test_puck_mode_c_fracture_angle_closed_form():
 
 
 def test_puck_search_uncoupled_parameter():
+    r"""A given `p^-_{\perp\perp}` = 0.2 switches Puck to the search method.
+
+    With `R^A_{\perp\perp} = Y_C / 2.4`, pure transverse compression at the strength gives the
+    exposure 1 (1e-9) and `\cos^2\theta = 1/2.4` (1e-8)."""
     c = puck(p_pp_c=0.2)
     assert c.method == 'search'
     assert c.RppA == pytest.approx(114. / 2.4)
@@ -317,6 +384,11 @@ def test_puck_search_uncoupled_parameter():
 
 @pytest.mark.parametrize('case', ['ft', 'mt', 'mc'])
 def test_puck_progressive_damage_energy(case):
+    r"""After Puck initiation in fibre tension, matrix tension and matrix compression, the peak
+    stress is the strength (0.1 %) and the dissipated energy is `G/L_c` (0.3 %).
+
+    Matrix compression stores mode C and its closed-form fracture angle (0.1 % on
+    `\cos^2\theta`)."""
     comp, k, S, E, sg = CASES[case]
     c = PuckCriterion(XT, XC, YT, YC, SL)
     m = mat(c)
@@ -331,6 +403,8 @@ def test_puck_progressive_damage_energy(case):
 
 
 def test_puck_shear_initiates_matrix_tension_mode():
+    r"""Pure shear initiates Puck mode A, which damages the matrix tension mode and dissipates
+    `G/L_c` (0.3 %)."""
     c = PuckCriterion(XT, XC, YT, YC, SL)
     m = mat(c)
     e0 = SL / G12
@@ -343,6 +417,11 @@ def test_puck_shear_initiates_matrix_tension_mode():
 # ---------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('comp,deleted', [(0, True), (1, False)])
 def test_shell_element_deletion_and_alldmd(comp, deleted):
+    r"""A stretched ``Shell4`` with two damage plies is deleted at fibre failure and kept at matrix
+    failure.
+
+    ``ALLDMD`` equals the dissipation of the block (1e-12). At matrix failure it is also the
+    fracture energy times the crack area, to 5 % (inertia of the run)."""
     from crashproof.explicit.composite import LayeredSection, Ply
     from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
     from crashproof.explicit.shell4 import Shell4
@@ -374,6 +453,10 @@ def test_shell_element_deletion_and_alldmd(comp, deleted):
 
 
 def test_puck_from_radioss_fields():
+    r"""``PuckCriterion.from_radioss`` maps the /FAIL/PUCK fields to strengths and inclinations.
+
+    With zero inclinations `R^A_{\perp\perp} = Y_C / 2`, the exposure of mode A is the elliptic sum
+    of the stress ratios and that of the compressive strength is 1 (1e-12)."""
     c = PuckCriterion.from_radioss(1720., 55.2, 103., 765., 503., P12_plus=0.35, P12_minus=0.3)
     assert (c.XT, c.YT, c.SL, c.XC, c.YC) == (1720., 55.2, 103., 765., 503.)
     assert (c.p_pl_t, c.p_pl_c) == (0.35, 0.3) and c.coupled and c.method == 'closed'

@@ -90,6 +90,11 @@ def runs(tmp_path_factory):
 @pytest.mark.parametrize('nprocs', NPROCS)
 @pytest.mark.parametrize('case', cd.CASES)
 def test_equal_to_one_process(runs, case, nprocs):
+    r"""Every case in 2 and 4 processes gives the result of one process.
+
+    Nodal fields, element states, time increments, rigid bodies and walls are equal bit for bit with
+    the compiled blocks and to 1e-10 relative with the torch blocks, whose contractions round by the
+    position in the block. The energies agree to 1e-12 relative."""
     tmp, ref = runs
     r = dict(np.load(os.path.join(tmp, '%s_%d.npz' % (case.replace('/', '-'), nprocs))))
     n, bad, rel = cd.compare(ref[case], r)
@@ -102,6 +107,10 @@ def test_equal_to_one_process(runs, case, nprocs):
 
 
 def test_cases_are_not_trivial(runs):
+    r"""The compared cases dissipate energy, and the ones with deletion lose elements.
+
+    In every element block with a dissipated energy it exceeds 1e-3 of the internal energy; the
+    compiled mixed model and ply plate delete at least one element."""
     # plastic flow or damage in every case, element deletion in the mixed model and the ply plate
     ref = runs[1]
     for c, r in ref.items():
@@ -116,6 +125,12 @@ def test_cases_are_not_trivial(runs):
 @pytest.mark.parametrize('nprocs', NPROCS)
 @pytest.mark.parametrize('mode', list(OUT))
 def test_run_folder(runs, mode, nprocs):
+    r"""The run folder written by several processes equals the one of ``AgentOutput`` in one
+    process.
+
+    Fields and histories are equal bit for bit except the wall-clock time, and the energies, which
+    agree to 1e-11 relative. The model part of the manifest, the eroded elements, the time increment
+    and the mass in the summary are equal, and the folder passes ``validate``."""
     h5py = pytest.importorskip('h5py')
     from crashproof.results import validate
     a, b = (os.path.join(runs[0], 'out_%s_%d' % (mode, n)) for n in (1, nprocs))
@@ -149,6 +164,10 @@ def test_run_folder(runs, mode, nprocs):
 
 
 def test_bodies_and_walls_are_not_trivial(runs):
+    r"""The case with rigid bodies and walls uses them, and the partitions cut them.
+
+    Both bodies turn, all three walls are hit and do work. With 4 partitions the first body and
+    the nodes of every wall lie in more than one partition, and each shared node has one owner."""
     # the bodies turn, every wall is hit, and the partitions cut the first body and the walls
     r = runs[1]['hooks/fused']
     for i in range(2):
@@ -166,6 +185,11 @@ def test_bodies_and_walls_are_not_trivial(runs):
 
 
 def test_partition():
+    r"""Properties of the partition into 1, 2, 3, 5 and 8 parts.
+
+    Part sizes differ by at most 2 elements, every node has one owner, every element is in one
+    partition and keeps its nodes. With element weights (3, 1, 1) the two parts differ by at most 6
+    in weight. More parts than elements, or an empty part, raise a ``ValueError``."""
     m = cd.mixed()
     ne = sum(b.ne for b in m.blocks)
     for n in (1, 2, 3, 5, 8):
@@ -193,6 +217,10 @@ def test_partition():
 
 
 def test_supports_and_loads_reach_every_copy():
+    r"""Each partition gets every prescribed motion and load on all its copies of the loaded nodes.
+
+    Nodes and values of the local objects are compared exactly with those of the whole model for 4
+    partitions; a partition without loaded nodes gets no object."""
     m = cd.mixed()
     d = D.Decomposition(m, D.partition_elements(m, 4), 4)
     for r in range(4):
@@ -217,6 +245,11 @@ def test_supports_and_loads_reach_every_copy():
 
 
 def test_not_covered():
+    r"""``why_not`` names every feature that the distributed solver does not support.
+
+    Contacts, ties, wall hooks, selective mass scaling, the nodal time step, cohesive elements,
+    unknown block arrays and models already set up are reported; supported models give an empty
+    list. A ``DistributedSolver`` without an initialised process group raises a ``RuntimeError``."""
     from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8
     m = cd.mixed()
     assert D.why_not(m) == []

@@ -99,12 +99,14 @@ def cauchy(s):
 
 
 def test_patch():
-    r"""Patch test: 3x3x3 distorted C3D8, elastic isotropic (E = 1000 MPa, nu = 0.3), all 56
-    boundary nodes prescribed to ``u = H X`` (``|H|`` = 1e-8, non-symmetric) with a smooth step
-    of duration 100 wave transit times, the 8 interior nodes free. At the end every point has
-    the Cauchy stress ``C : sym(H)`` to 1e-5 of its largest component, and the interior nodes
-    are at ``H X`` to 1e-5 of the largest displacement (tolerances from the dynamic content,
-    module Notes)."""
+    r"""Patch test: 3x3x3 distorted C3D8 with boundary displacements ``u = H X``
+    have a uniform stress.
+
+    Elastic isotropic (E = 1000 MPa, nu = 0.3), all 56 boundary nodes prescribed (``|H|`` = 1e-8,
+    non-symmetric) with a smooth step of duration 100 wave transit times, the 8 interior nodes free.
+    At the end every point has the Cauchy stress ``C : sym(H)`` to 1e-5 of its largest component,
+    and the interior nodes are at ``H X`` to 1e-5 of the largest displacement (tolerances from the
+    dynamic content, module Notes)."""
     X, conn, bnd = block(3, 3, 3)
     mat = ElasticIso(E, NU, RHO)
     H = 1e-8 * np.array([[1., 2., -0.5], [0.3, -1., 0.7], [-0.2, 0.4, 0.5]])
@@ -154,19 +156,22 @@ def rotate(frame, n_inc=50, pre=1e-3):
 
 
 def test_rigid_rotation_no_stress():
-    r"""A rigid rotation of 90 degrees in 50 increments of an unstressed elastic element gives
-    no stress, Green-Naghdi and Jaumann frames: largest component below 1e-12 MPa (round-off of
-    displacements of order 1 mm times E = 1000 MPa); exact for any increment size (module
-    Notes)."""
+    r"""A rigid rotation of 90 degrees in 50 increments of an unstressed elastic
+    element gives no stress.
+
+    Green-Naghdi and Jaumann frames: largest component below 1e-12 MPa (round-off of displacements
+    of order 1 mm times E = 1000 MPa); exact for any increment size (module Notes)."""
     for frame in ('gn', 'jaumann'):
         _, s1, _ = rotate(frame, pre=0.)
         assert float(s1.abs().max()) < 1e-12, frame
 
 
 def test_rigid_rotation_objective():
-    r"""After a stretch of 1e-3 (stress about 1.5 MPa), a rigid rotation of 90 degrees in 10
-    and in 50 increments rotates the Cauchy stress with the body, ``sigma_1 = Q sigma_0 Q^T``,
-    to 1e-12 relative, Green-Naghdi and Jaumann (Hughes-Winget [1]_) frames (module Notes)."""
+    r"""A rigid rotation of a stretched element rotates its Cauchy stress,
+    ``sigma_1 = Q sigma_0 Q^T``.
+
+    Stretch of 1e-3 (stress about 1.5 MPa), then 90 degrees in 10 and in 50 increments; 1e-12
+    relative, Green-Naghdi and Jaumann (Hughes-Winget) frames (module Notes and References)."""
     for frame in ('gn', 'jaumann'):
         for n in (10, 50):
             s0, s1, Q = rotate(frame, n_inc=n)
@@ -201,14 +206,15 @@ def bar_balance(f):
 
 
 def test_energy_balance():
-    r"""Energy balance ALLWK = ALLIE + ALLKE + ALLVD on a dynamic run: a 1 x 1 x 6 bar of six
-    distorted C3D8, J2 perfectly plastic (E = 1000 MPa, nu = 0.3, yield 5 MPa), bottom face
-    fixed, top face pulled by 0.05 mm (axial strain 0.8 %, beyond yield) with a smooth step of
-    3 wave transit times, then held for 3 more: stress waves, plastic dissipation and bulk
-    viscosity (linear and quadratic) all present (ALLKE above 1 % of ALLWK, ALLPD > 0). The
-    residual, checked at every increment, is below 2 % of the final ALLWK with the stable
-    increment and decays to first order: halving the increment divides it by 2 +- 20 %
-    (module Notes: ALLKE is taken at the half step)."""
+    r"""Energy balance ALLWK = ALLIE + ALLKE + ALLVD on a dynamic, plastic run of a bar, below 2 %.
+
+    A 1 x 1 x 6 bar of six distorted C3D8, J2 perfectly plastic (E = 1000 MPa, nu = 0.3, yield 5
+    MPa), bottom face fixed, top face pulled by 0.05 mm (axial strain 0.8 %, beyond yield) with a
+    smooth step of 3 wave transit times, then held for 3 more: stress waves, plastic dissipation and
+    bulk viscosity (linear and quadratic) all present (ALLKE above 1 % of ALLWK, ALLPD > 0). The
+    residual, checked at every increment, is below 2 % of the final ALLWK with the stable increment
+    and decays to first order: halving the increment divides it by 2 +- 20 % (module Notes: ALLKE is
+    taken at the half step)."""
     r1, wk, ke, pd = bar_balance(1.0)
     assert wk > 0 and pd > 0 and ke > 1e-2 * wk
     assert r1 < 2e-2 * wk

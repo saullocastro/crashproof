@@ -93,6 +93,13 @@ def _lines():
 
 
 def test_type11_static_force_closed_form():
+    r"""TYPE11 force, nodal split and energy of two crossing lines against the closed form.
+
+    With the penetration p = 0.02, ``g' = 0.9 g`` and ``s = (g' - p)/g'``, the normal force is
+    ``(K/2) p / s`` and the energy ``(K/2) g'^2 (s - 1 - ln s)``, where ``K`` is the series
+    stiffness of the two lines. The force is split equally between the nodes of a line (crossing
+    at mid-length). Tolerance 1e-6 after one increment of 1e-6; lateral forces below 1e-9 of the
+    force."""
     gap = 0.1                    # default: mean of the two sides' min(l/2, sqrt(A)) = 0.1
     p = 0.02
     X = _cross(gap - p)
@@ -121,6 +128,12 @@ def test_type11_static_force_closed_form():
 
 
 def test_type11_drop_rebound_energy():
+    r"""A line dropped on a fixed crossing line rebounds elastically (TYPE11 without damping).
+
+    The rebound speed equals the impact speed and ``ALLKE + ALLCT`` stays constant, both to 2e-3.
+    The closed-form contact energy at the largest penetration equals the initial kinetic energy to
+    1 % (the penetration is the largest sampled one). The increment is 0.004 of the inverse
+    frequency of the initial contact stiffness."""
     v0, mb = 1.0, 0.5            # mass per node of line B
     la, lb = _lines()
     ct = Type11(lb, la, vis_s=0.)
@@ -151,6 +164,8 @@ def test_type11_drop_rebound_energy():
 
 
 def test_type11_self_contact_same_force():
+    r"""Self-contact of one line set against the same two lines given as two sets (TYPE11): one pair
+    and the same nodal contact forces to 1e-12, so the pair is not counted twice."""
     X = _cross(0.08)
     both = Lines.from_beams([[0, 1], [2, 3]], A, E)
     ct = Type11(both, vis_s=0.)
@@ -169,6 +184,13 @@ def test_type11_self_contact_same_force():
 
 
 def test_type11_default_gaps_and_card():
+    r"""TYPE11 default gaps and card reading, against values worked out by hand.
+
+    Default gap: a tenth of the shortest edge for shell edges; for beams the mean
+    (``default_gap(0)``) or the smallest (``default_gap(1)``) ``sqrt(A)``. The reader returns
+    the fields of a written card, ``from_card`` applies the defaults to blank fields and accepts
+    a dictionary, an unsupported ``Ithe`` raises ``NotImplementedError``, and a ``/LINE/SEG``
+    block gives its segments."""
     X0 = torch.as_tensor(_cross(1.), dtype=DT)
     shell = Lines.from_shell_edges([[0, 1, 2, 3]], 0.01, 1.)
     shell.setup(X0)
@@ -212,6 +234,10 @@ def _plate_node(z, thick=tp):
 
 
 def test_type24_static_penetration_weight():
+    r"""A mass resting on a fixed shell plate settles at the penetration ``W / k`` (TYPE24, damped).
+
+    ``k = E t / 2`` for the plate alone. After 40 inverse frequencies the penetration and the normal
+    force ``W`` agree with the closed form to 1e-3."""
     m, gacc = 2.0, 9.81
     X, plate = _plate_node(0.5 * tp)
     ct = Type24(None, plate, nodes=[4], vis_s=0.7)
@@ -228,6 +254,10 @@ def test_type24_static_penetration_weight():
 
 
 def test_type24_rebound_energy():
+    r"""A mass dropped on a fixed plate rebounds as on a linear spring (TYPE24 without damping).
+
+    Against closed forms: contact time ``pi sqrt(m/k)`` to 1 %, rebound speed equal to the impact
+    speed to 1e-3, and ``ALLKE + ALLCT`` constant to 1e-3 of the initial kinetic energy."""
     m, v0 = 1.0, 2.0
     X, plate = _plate_node(0.5 * tp + 0.01)
     ct = Type24(None, plate, nodes=[4], vis_s=0.)
@@ -249,6 +279,12 @@ def test_type24_rebound_energy():
 
 @pytest.mark.parametrize('ratio', [0.5, 1.5])
 def test_type24_friction_stick_slip(ratio):
+    r"""Coulomb friction of TYPE24: a mass pressed by N and pulled by T sticks or slides.
+
+    For T = 0.5 mu N the tangential force stays below mu N, its mean over the last 200 increments is
+    T to 5 % (it oscillates undamped), the node moves by less than 2.5 T / (E t), and no friction
+    energy is dissipated. For T = 1.5 mu N the acceleration is ``(T - mu N) / m`` and the friction
+    force ``mu N``, both to 1 %."""
     m, N, mu = 1.0, 50.0, 0.3
     T = ratio * mu * N
     X, plate = _plate_node(0.5 * tp)            # touching; N then T applied after settling
@@ -279,6 +315,12 @@ def test_type24_friction_stick_slip(ratio):
 
 
 def test_type24_solid_face_contact_history():
+    r"""A node driven deeper than half the size of a solid face stays in contact (TYPE24 history).
+
+    The largest penetration ``v0 sqrt(m/k) = 1`` (linear spring, to 2 %) exceeds the depth limit 0.5
+    of new contacts on the unit face, and the node still rebounds with the impact speed (to 2e-3).
+    With the penetration rule of TYPE25, which has no such history, the node is lost and keeps
+    moving down."""
     # one solid face (thick 0, size 1: new contacts within 0.5 behind it); a heavy node arrives
     # fast and penetrates deeper than 0.5 before it is stopped
     m, v0 = 1.0, 10.0
@@ -309,6 +351,11 @@ def test_type24_solid_face_contact_history():
 
 
 def test_type24_edge_to_edge_crossing_plates():
+    r"""Edge-to-edge contact (``Iedge`` 1) of two crossing shell plates of one self-contact surface.
+
+    The upper plate moves down onto the top edge of the fixed one. Contact starts at the
+    distance t/2 (square gap at the free edge of the main plate), to the travel of two
+    increments, and the plate rebounds with the impact speed to 5e-3 (no damping)."""
     # fixed plate in y = 0 (top edge along x at z = 0), plate in x = 0 above it (bottom edge
     # along y at z = h), both as one surface (self-contact) with Iedge 1, the upper plate as
     # four masses moving down together
@@ -337,6 +384,12 @@ def test_type24_edge_to_edge_crossing_plates():
 
 
 def test_type24_card_and_flags():
+    r"""TYPE24 card reading and options: the reader returns the fields of a written card and
+    ``from_card`` sets the symmetric mode, edges, friction and largest gap.
+
+    Unsupported options (``Inacti`` -1, ``Istf`` 12, ``Ipstif``, ``IBC_x``) raise
+    ``NotImplementedError``. With ``Istf`` 1 the combined stiffness is ``2 Stfac``, because the
+    force uses half of it, so the penalty is ``Stfac`` itself."""
     data = ['general', '         1         2      1000                             0'
             '                   0',
             '         0                             1                 135                0.01'

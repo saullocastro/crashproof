@@ -1,6 +1,6 @@
 r"""
 Model of the general explicit solver from an OpenRadioss deck (:mod:`crashproof.explicit.from_radioss`)
-====================================================================================================
+=======================================================================================================
 
 :func:`model_from_radioss` reads an OpenRadioss starter deck (``NAME_0000.rad``) and its engine
 deck (``NAME_0001.rad``) with :mod:`crashproof.radioss` and builds a
@@ -166,6 +166,16 @@ def function_amplitude(deck, fct_id, ascale=0., fscale=0., extrapolate=True):
 
 def skews_from_deck(deck):
     r"""Fixed skew frames ``/SKEW/FIX`` of a deck: ``{skew_ID: (3, 3) array}``, columns = axes
+
+    Parameters
+    ----------
+    deck : crashproof.radioss.RadiossDeck
+        The starter deck.
+
+    Returns
+    -------
+    dict
+        ``{skew_ID: (3, 3) array}``.
 
     Notes
     -----
@@ -1038,7 +1048,20 @@ class NodalContactMassScaling:
     r"""Mass added per node for the interface stiffness under ``/DT/NODA/CST``
 
     A hook of ``model.walls`` (``setup``, ``update_velocity``, ``update_acceleration``,
-    ``work``), placed before the rigid walls. At every increment, after the contact forces,
+    ``work``), placed before the rigid walls.
+
+    Parameters
+    ----------
+    contacts : iterable
+        Contact interfaces with a ``nodal_stiffness()`` method.
+    dt_min : float
+        Target time step ``Tmin`` of ``/DT/NODA/CST``, in the time unit of the model.
+    factor : float
+        Safety factor ``Tscale`` of the same card (dimensionless).
+
+    Notes
+    -----
+    At every increment, after the contact forces,
     the mass of node `i` is raised to
 
     .. math::
@@ -1067,6 +1090,13 @@ class NodalContactMassScaling:
         self.tau = float(dt_min) / float(factor)
 
     def setup(self, solver):
+        r"""Compute the nodal stiffness implied by the element time steps and clear the added mass
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         ke = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
         for b in solver.model.blocks:
             d = b.stable_dt()
@@ -1078,9 +1108,29 @@ class NodalContactMassScaling:
         self.added = torch.zeros_like(ke)
 
     def update_velocity(self, solver, dtavg, dt):
+        r"""No action (interface of ``model.walls``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dtavg, dt : float
+            Time increments, in the time unit of the model; not used.
+        """
         pass
 
     def update_acceleration(self, solver, a, wd):
+        r"""Raise the nodal masses where the interface stiffness needs it and rescale the accelerations
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; its ``mass`` is changed in place.
+        a : (nn, 3) tensor
+            Accelerations of the nodes, changed in place.
+        wd : (nn, 3) tensor
+            Angular accelerations of the nodes, 1/time^2; not changed.
+        """
         kc = None
         for c in self.contacts:
             k = c.nodal_stiffness()
@@ -1423,10 +1473,6 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     hg_energy : str
         Hourglass energy integration of the 4-node shells (``'radioss'``, the default, books it
         as OpenRadioss; ``'trapezoid'``), see :class:`crashproof.explicit.shell4.Shell4`.
-    hg_visc_energy : {'end', 'trapezoid'}
-        Booking of the viscous hourglass work of the 4-node shells: with the viscous forces at the
-        end of the increment (default) or with their mean over it, the work they do in the
-        discrete energy balance. The motion is the same.
     n0_points : int, optional
         Number of points through the thickness used for ``N = 0`` (global integration).
         Default: 3 for ``/MAT/PLAS_JOHNS`` (what the OpenRadioss starter switches to, warning
@@ -1449,7 +1495,6 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         default), noted in ``model.radioss.notes``; ``'off'`` leaves the drilling rotations
         free (an issue: an error with ``strict``, a note otherwise). OpenRadioss itself ignores
         ``Idrill`` for ``Ishell`` 1 and 4 (starter warning 854).
-
     degenerated_bricks : {'hex', 'split'}
         ``/BRICK`` elements with repeated nodes: ``'hex'`` (default) run them as the one-point
         hexahedron with collapsed nodes (as OpenRadioss does; a note gives their number);
@@ -1458,6 +1503,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         :class:`~crashproof.explicit.tetpenta.Tet4` or :class:`~crashproof.explicit.tetpenta.Penta6`
         (:func:`~crashproof.explicit.tetpenta.brick_to_tet_penta`); mixed parts stay
         hexahedra (a note).
+    hg_visc_energy : {'end', 'trapezoid'}
+        Booking of the viscous hourglass work of the 4-node shells: with the viscous forces at the
+        end of the increment (default) or with their mean over it, the work they do in the
+        discrete energy balance. The motion is the same.
+
     Returns
     -------
     CrashModel
@@ -1470,7 +1520,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         formulations without a block
         (``Ishell`` 2, 3, 12; ``Ish3n`` 30, 31; ``Isolid`` other than 1, 24, and 15 for thick
         shells; ``Itetra4 = 1``; ``/PENTA6`` with ``/PROP/TSHELL``), degenerate ``/SHELL`` elements (a repeated node), material laws
-        other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB`` and ``COMPSH``, ``/FAIL`` options
+        other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB``, ``COMPSH``, the anisotropic sheet
+        laws 32, 43, 57, 87, the foam and honeycomb laws 70 and 28, and the hyperelastic and
+        viscoelastic laws 42 and 34 (see Notes), ``/FAIL`` options
         other than ``JOHNSON``, ``TAB1``, ``TAB``, ``BIQUAD``, ``COCKCROFT``, ``FLD``,
         interfaces other than ``TYPE2``, ``TYPE7``, ``TYPE11``, ``TYPE24`` and ``TYPE25``, sensors, moving skews, time windows of
         imposed motions.
@@ -1508,7 +1560,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     Materials: ``/MAT/ELAST`` (``LAW1``) and ``/MAT/PLAS_JOHNS`` (``LAW2``, both ``Iflag``
     forms, rate term, ``EPS_p_max`` erosion) through
     :mod:`crashproof.explicit.plane_stress` (shells) and :mod:`crashproof.explicit.solid_materials`
-    (bricks); the temperature term is not reproduced (``m != 0`` raises). ``/MAT/PLAS_TAB``
+    (bricks); the temperature term (``m != 0``) uses the
+    temperature of the plastic work, :class:`~crashproof.explicit.plane_stress.AdiabaticHeating`
+    with ``rhoC_p`` and ``T_r`` (constant for ``rhoC_p = 0``; ``T_max`` is not used). ``/MAT/PLAS_TAB``
     (``LAW36``) through :meth:`crashproof.explicit.tabulated.TabulatedJ2PlaneStress.from_radioss`
     and :meth:`~crashproof.explicit.tabulated.TabulatedJ2Solid.from_radioss`; ``/MAT/COMPSH``
     (``LAW25``, ``Iflag = 0``) through

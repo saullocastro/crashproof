@@ -2,6 +2,8 @@
 #include "fex_cpu_loops.h"
 
 namespace fex {
+// n_inc increments of size dt from the time t: node_predict, element and node_force over all
+// entities, as Solver.step. t and dt_prev (previous increment, 0 at the start) are updated.
 void loop_advance(const Arrays& A, const Mats& M, double& t, double& dt_prev, double dt, double T_amp,
                   int64_t n_inc) {
     for (int64_t k = 0; k < n_inc; k++) {

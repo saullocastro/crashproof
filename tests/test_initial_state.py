@@ -63,6 +63,10 @@ def blocks_of(lines):
 
 # -----------------------------------------------------------------------------------------------
 def test_parse_strs_f_thick_epsp():
+    r"""``/INISHE/STRS_F``, ``THICK`` and ``EPSP_F`` cards give back the values written to them.
+
+    Stresses and plastic strains to 1e-12 relative (14 significant digits in the cards). ``EPSP_F``
+    and ``THICK`` replace the values of ``STRS_F``."""
     rng = np.random.default_rng(0)
     sig = rng.normal(size=(2, 5, 5)) * 0.1
     ep = rng.uniform(size=(2, 5)) * 0.01
@@ -79,6 +83,10 @@ def test_parse_strs_f_thick_epsp():
 
 
 def test_parse_multi_point_order():
+    r"""With 4 in-plane and 2 thickness points the in-plane point runs fastest in
+    ``/INISHE/STRS_F``.
+
+    The stresses number the points, so that the order is checked exactly."""
     # npg = 4, npt = 2: the in-plane point runs fastest
     lines = ['/INISHE/STRS_F', '%10d%10d%10d%s' % (1, 2, 4, f20(1.)), f20(0.) * 2]
     for k in range(2):
@@ -93,6 +101,12 @@ def test_parse_multi_point_order():
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 def test_apply_round_trip_and_resultants(cls):
+    r"""A random shell state is applied to the solver and written back to cards without loss.
+
+    Thickness, stresses and plastic strains equal the input, and the resultants are the
+    thickness integrals `t \sum w^N_k \sigma_k` and `t^2 \sum w^M_k \sigma_k` (1e-14 absolute). The
+    internal energy is the membrane plus bending energy of the cards. The state written by
+    ``write_inishe`` and read again equals the input to 1e-14."""
     model, _ = plate(cls=cls)
     rng = np.random.default_rng(1)
     ne = len(model.blocks[0].conn)
@@ -135,6 +149,11 @@ def test_apply_round_trip_and_resultants(cls):
 
 
 def test_elastic_energy_and_equilibrium_of_uniform_membrane_prestress():
+    r"""Uniform membrane pre-stress of a free plate: equilibrium and closed-form elastic energy.
+
+    The energy is `A t (\sigma_1^2 + \sigma_2^2 - 2\nu\sigma_1\sigma_2 + 2(1+\nu)\sigma_{12}^2) /
+    2E` (1e-13 relative) and the force on the edge `x = a` is `\sigma_1 t b` (1e-12). The forces
+    vanish at the interior nodes and sum to zero (round-off)."""
     # a free plate with a uniform membrane stress: the internal forces vanish at interior
     # nodes and sum to zero; the energy is A t (s1^2 + s2^2 - 2 nu s1 s2 + 2 (1 + nu) s12^2) / 2E
     model, nid = plate(nx=4, ny=4, a=40., b=40.)
@@ -161,6 +180,11 @@ def test_elastic_energy_and_equilibrium_of_uniform_membrane_prestress():
     (0., 0.1, 0.9, 400, 1e-3),
     (0.02, 0., 0.1, 900, 2e-3)])
 def test_energy_balance_of_released_prestress(membrane, bending, dt_factor, nsteps, rtol):
+    r"""A clamped elastic plate released from a bending or membrane pre-stress keeps its energy.
+
+    Internal plus kinetic energy minus external work stays the initial elastic energy to 1e-3
+    (bending) and 2e-3 (membrane, at a tenth of the stable step: the balance of central differences
+    holds only to `O((\omega \Delta t)^2)`). More than 5 % of the energy is kinetic at the end."""
     # elastic plate, edge x = 0 clamped, pre-stress released at t = 0: ALLIE + ALLKE stays E0.
     # A membrane pre-stress unloads the edge elements within one increment; the balance of
     # central differences then holds to O((omega dt)^2) only (-4e-2 at dt_factor 0.9, -7e-3 at
@@ -186,6 +210,10 @@ def test_energy_balance_of_released_prestress(membrane, bending, dt_factor, nste
 
 
 def test_global_stress_rotated_to_element_frame():
+    r"""Global stresses (``STRS_F_GLOB``) on a plate turned by 90 degrees about z.
+
+    The global `\sigma_{XX}` becomes the element `\sigma_{22}`, `\sigma_{11}` is zero and the shear
+    stress keeps its magnitude; its sign is not checked (1e-14 absolute)."""
     # plate rotated by 90 degrees about z: a global sigma_XX is the element sigma_22
     model, _ = plate(angle=np.pi / 2)
     ne = len(model.blocks[0].conn)
@@ -204,6 +232,10 @@ def test_global_stress_rotated_to_element_frame():
 
 
 def test_shell3_and_epsp_per_element():
+    r"""``/INISH3/EPSP`` and ``/INISH3/THICK`` set the plastic strain of all points and the
+    thickness.
+
+    One triangle, values compared with those of the cards."""
     x = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0]], float)
     mat = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(a=0.3, b=0.5, n=0.3))
     blk = Shell3(np.array([[0, 1, 2]]), 1.0, mat, N=3)
@@ -220,6 +252,12 @@ def test_shell3_and_epsp_per_element():
 
 
 def test_inibri_global_and_local():
+    r"""Global stress of ``/INIBRI/STRS_FGLO`` on a cube: element state and closed-form elastic
+    energy.
+
+    The global stress is stored unchanged and the local one is `\boldsymbol E^T \boldsymbol\sigma
+    \boldsymbol E` in the element frame (1e-15 absolute). The energy is `V \boldsymbol\sigma :
+    \boldsymbol\varepsilon / 2` (1e-12 relative) and the nodal forces sum to zero."""
     X = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
                   [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], float) * 2.
     blk = Hex8R(np.arange(8)[None], ElasticSolid(E, NU, RHO))
@@ -246,6 +284,8 @@ def test_inibri_global_and_local():
 
 
 def test_state_file(tmp_path):
+    r"""A state file with comments gives the thickness, coordinates, stresses and plastic strain
+    typed in it."""
     txt = """#RADIOSS STATE FILE
 /BEGIN
 P
@@ -274,6 +314,8 @@ P
 
 
 def test_nodal_to_element_thickness():
+    r"""The element thickness is the mean over the distinct nodes: 4 for a quadrilateral, 3 for a
+    triangle."""
     conn = np.array([[0, 1, 2, 3], [1, 4, 5, 5]])
     t = np.array([1., 2., 3., 4., 5., 6.])
     np.testing.assert_allclose(ist.nodal_to_element_thickness(conn, t), [2.5, (2 + 5 + 6) / 3])

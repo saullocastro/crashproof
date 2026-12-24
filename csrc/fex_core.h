@@ -191,6 +191,9 @@ typedef double srch_t;   // element of Arrays::srch (float in the fp32 / mixed b
 //   d  out, (3,): dN_a/dxi, dN_a/deta, dN_a/dzeta
 // Notes:
 //   N_a = (1 + xi_a xi)(1 + eta_a eta)(1 + zeta_a zeta) / 8 with the corner signs NX, NY, NZ.
+// References:
+//   T. J. R. Hughes, The Finite Element Method, Prentice-Hall, 1987, chapter 3 (trilinear
+//   hexahedron).
 FEX_HD inline void shape_deriv(int g, int a, double d[3]) {
     const double gp = 0.57735026918962576451;     // 1/sqrt(3)
     const double NX[8] = {-1., 1., 1., -1., -1., 1., 1., -1.};
@@ -211,6 +214,8 @@ FEX_HD inline void shape_deriv(int g, int a, double d[3]) {
 //   Ai  out, (9,) row-major inverse A^-1 = adj(A) / det A (no check of det A = 0)
 // Returns:
 //   det A
+// Notes: each entry is a cofactor divided by the determinant.
+// References: none (elementary algebra).
 FEX_HD inline double inv3(const double* A, double* Ai) {
     double c00 = A[4] * A[8] - A[5] * A[7];
     double c01 = A[2] * A[7] - A[1] * A[8];
@@ -229,6 +234,8 @@ FEX_HD inline double inv3(const double* A, double* Ai) {
 }
 
 // matmul3: C = A B for row-major 3x3 matrices, each (9,). C must not alias A or B.
+// Notes: C_ij = sum_k A_ik B_kj, summed in the order k = 0, 1, 2.
+// References: none (elementary algebra).
 FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
@@ -271,6 +278,10 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
 //   dNdx  out, (8, 3): dN_a/dx_i = sum_j dN_a/dxi_j (J^-1)_ji, J_ij = sum_a x_ai dN_a/dxi_j
 // Returns:
 //   det J [length^3]; the point's volume weight (the Gauss weights are 1)
+// Notes: the Jacobian and its inverse by cofactors (inv3); no check of det J > 0.
+// References:
+//   T. J. R. Hughes, The Finite Element Method, Prentice-Hall, 1987, chapter 3 (isoparametric
+//   elements); hex8.gradients (torch reference).
 FEX_HD inline double gradients(const double* x, int g, double* dNdx) {
     double J[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0}, Ji[9], d[3];
     for (int a = 0; a < 8; a++) {
@@ -316,6 +327,9 @@ FEX_HD inline double gradients(const double* x, int g, double* dNdx) {
 //   ignore them).
 // Returns:
 //   MODE 1, 2 (CCF): whether the point's plane bound failed; false otherwise
+// References:
+//   J. C. Simo, T. J. R. Hughes, Computational Inelasticity, Springer, 1998, chapter 3 (radial
+//   return). ccf3d: the papers [M] and [P] listed at ccf3d_init (ccf3d.cuh).
 template <int MT = -1, int MODE = 0>
 FEX_HD inline bool material(const MatSlot& M, const double* de, const double* s0, FEX_ACC_T* sv, double dt,
                             double charlen, double* s1, double& ener, double* slot = nullptr) {
@@ -395,6 +409,10 @@ FEX_HD inline bool material(const MatSlot& M, const double* de, const double* s0
 //     prescribed dof  v(n+1/2) = (amp pval - u(n)) / dt, so that u(n+1) = amp pval
 //     u(n+1) = u(n) + dt v(n+1/2).
 //   In the first increment v(1/2) = v(0) + dt a(0) / 2.
+// References:
+//   T. Belytschko, W. K. Liu, B. Moran, Nonlinear Finite Elements for Continua and Structures,
+//   Wiley, 2000, chapter 6 (central difference method); solver.py, Solver.step (torch
+//   reference).
 FEX_HD inline void node_predict(const Arrays& A, int n, FEX_NODE_T dt, FEX_NODE_T dtavg, FEX_NODE_T amp) {
     for (int i = 0; i < 3; i++) {
         int d = 3 * n + i;
@@ -422,6 +440,8 @@ FEX_HD inline void node_predict(const Arrays& A, int n, FEX_NODE_T dt, FEX_NODE_
 //     prescribed dof  a(n+1) = abar = ampdd pval,  rf = fint + m abar
 //   and the external work grows by the trapezoidal rule (rf(n) + rf(n+1)) / 2 . du; only
 //   prescribed dofs contribute, as there are no applied loads.
+// References:
+//   As node_predict.
 FEX_HD inline void node_force(const Arrays& A, int n, FEX_NODE_T ampdd) {
     // one pass over the node's entries for the three directions (each sum in the same order)
     FEX_NODE_T fs[3] = {0., 0., 0.};
@@ -738,6 +758,8 @@ FEX_HD inline void element(const Arrays& A, const Mats& MS, int e, double dt) {
 // Notes:
 //   With s = t/T in [0, 1]: a = s^3 (10 - 15 s + 6 s^2), a fifth-degree polynomial with zero
 //   first and second derivatives at both ends; a = 0 before and 1 after the ramp.
+// References:
+//   Abaqus Analysis User's Guide, "Amplitude curves" (SMOOTH STEP); solver.smooth_step.
 // FEX_KEEP_BEGIN (host side, fp64 in every build)
 FEX_HD inline void smooth_step(double t, double T, double& amp, double& ampdd) {
     double s = t / T;

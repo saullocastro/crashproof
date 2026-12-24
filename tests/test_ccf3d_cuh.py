@@ -34,11 +34,12 @@ def dp(a):
 
 @pytest.mark.parametrize('case', ['X_random_0', 'CCFD_random_1', 'mode2-_l0.2'])
 def test_onestep_vs_fortran(lib, case):
-    r"""One increment from the stored Fortran state, for every step of three verification
-    paths (random multiaxial path, random multiaxial path with the coupon properties,
-    transverse compression, mode 2-, with l = 0.2 mm): stress equal to the gfortran output to 1e-13
-    of the largest stress (measured:
-    bit-identical), the 24 ccfcore SDVs to 1e-13 of each SDV's range."""
+    r"""One increment of the C++ port from the stored Fortran state, for every step of three paths.
+
+    The paths are a random multiaxial one, a random multiaxial one with the coupon properties, and
+    transverse compression (mode 2-) with l = 0.2 mm. The stress equals the gfortran output to 1e-13
+    of the largest stress (measured: bit-identical), the 24 ccfcore SDVs to 1e-13 of each SDV's
+    range."""
     d = os.path.join(V1DIR, 'replay_' + case)
     if not os.path.isfile(os.path.join(d, 'out.txt')):
         pytest.skip('Fortran replay output not available')

@@ -48,7 +48,22 @@ FIELD_DIMS = {
 
 
 def model_summary(s, models, names):
-    r"""Manifest model summary of a coupon run (``models`` per coupon, ``s`` the solver)"""
+    r"""Manifest model summary of a coupon run (``models`` per coupon, ``s`` the solver)
+
+    Parameters
+    ----------
+    s : Solver or FusedSolver
+        The solver.
+    models : list of Model
+        Model of each coupon.
+    names : list of str
+        Name of each coupon.
+
+    Returns
+    -------
+    dict
+        JSON-ready entries of the manifest.
+    """
     coupons = []
     mats = {}
     for nm, m in zip(names, models):
@@ -68,7 +83,26 @@ def model_summary(s, models, names):
 
 
 def solver_summary(s, fused=False, precision='fp64', block_e=None, extra=None):
-    r"""Manifest solver settings of a coupon run"""
+    r"""Manifest solver settings of a coupon run
+
+    Parameters
+    ----------
+    s : Solver or FusedSolver
+        The solver.
+    fused : bool
+        The solver is the compiled one. Default False.
+    precision : str
+        Precision of the compiled solver. Default ``'fp64'``; ignored without ``fused``.
+    block_e : int, optional
+        Number of elements per block of the compiled solver. Default ``None``.
+    extra : dict, optional
+        Further entries. Default ``None``.
+
+    Returns
+    -------
+    dict
+        JSON-ready entries of the manifest.
+    """
     dev = s.dev
     out = {'class': type(s).__name__, 'device': str(dev),
            'device_name': torch.cuda.get_device_name(dev) if dev.type == 'cuda' else None,
@@ -101,6 +135,10 @@ class CouponOutput:
         Driver options (manifest ``run``).
     status_every, float32_fields, overwrite, arrays : see
         :class:`crashproof.results.writer.RunWriter`.
+    t_end : float, optional
+        End time, s. Default ``None``: the step time of the solver.
+    solver_extra : dict, optional
+        Further solver settings of the manifest. Default ``None``.
     """
 
     def __init__(self, solver, run_dir, models, names, ranges, nranges, decks=(), fused=False, precision='fp64',
@@ -136,12 +174,34 @@ class CouponOutput:
         self.status(force=True, state='running')
 
     def q(self, name, k):
+        r"""Name of a quantity of a coupon in the run folder
+
+        Parameters
+        ----------
+        name : str
+            Name of the coupon.
+        k : str
+            Name of the quantity.
+
+        Returns
+        -------
+        str
+            ``'<name>/<k>'`` in a batch, ``k`` otherwise.
+        """
         return '%s/%s' % (name, k) if self.batch else k
 
     # -- during the run ------------------------------------------------------------------------
     def history_row(self, rows, eroded):
         r"""One history row: ``rows[k] = [t, u, F, ALLWK, ALLSE, ALLPD, ALLVD, ALLKE, ALLIE, ALLDMD]`` of
-        coupon ``k`` (the row of its ``_fd.csv``), ``eroded[k]`` its deleted elements"""
+        coupon ``k`` (the row of its ``_fd.csv``), ``eroded[k]`` its deleted elements
+
+        Parameters
+        ----------
+        rows : list of sequence of float
+            Row of each coupon (units mm, N, mJ, s).
+        eroded : list of int
+            Number of deleted elements of each coupon.
+        """
         s = self.s
         t = float(rows[0][0])
         dt = float(s.dt_prev) if getattr(s, 'dt_prev', None) is not None and s.inc else float(s.dt)
@@ -166,7 +226,15 @@ class CouponOutput:
             self._energies = dict(zip([h[0] for h in HIST[2:]], rows[0][3:]))
 
     def status(self, force=False, state=None):
-        r"""Rewrite ``status.json`` if due (values of the last history row; no synchronisation)"""
+        r"""Rewrite ``status.json`` if due (values of the last history row; no synchronisation)
+
+        Parameters
+        ----------
+        force : bool
+            Write also when it is not due. Default False.
+        state : str, optional
+            New state of the run. Default ``None``: unchanged.
+        """
         if not force and not self.w.status_due():
             return
         st = dict(self._last)
@@ -198,7 +266,15 @@ class CouponOutput:
 
     def frame(self, k, fields):
         r"""Frame of coupon ``k``: ``fields`` the element arrays of ``verif/run_coupon.py``
-        (fp64 numpy), at the current state"""
+        (fp64 numpy), at the current state
+
+        Parameters
+        ----------
+        k : int
+            Index of the coupon.
+        fields : dict
+            Element arrays by name, one row per element of the coupon.
+        """
         if not self.w.arrays:
             return
         if self.fields is None:
@@ -225,7 +301,22 @@ class CouponOutput:
                     energy_groups=groups)
 
     def close(self, state=None, stop_reason=None, extra=None):
-        r"""End: ``summary.json`` and the final status; returns the summary"""
+        r"""End: ``summary.json`` and the final status; returns the summary
+
+        Parameters
+        ----------
+        state : str, optional
+            Final state. Default ``'finished'`` when the end time was reached, else ``'stopped'``.
+        stop_reason : str, optional
+            Reason of the end. Default ``None``.
+        extra : dict, optional
+            Further entries of the summary. Default ``None``.
+
+        Returns
+        -------
+        dict
+            The run summary.
+        """
         self.status(force=True)
         reached = self._last['time'] >= self.t_end * (1 - 1e-9)
         if state is None:
@@ -238,7 +329,18 @@ class CouponOutput:
         return self.w.finish(state=state, stop_reason=stop_reason, status=st, extra=extra, **self._summary_kw())
 
     def fail(self, exc):
-        r"""Failure: ``error.json`` and the summary of the failed run"""
+        r"""Failure: ``error.json`` and the summary of the failed run
+
+        Parameters
+        ----------
+        exc : BaseException
+            The exception that ended the run.
+
+        Returns
+        -------
+        dict
+            The summary of the failed run.
+        """
         from crashproof.explicit.agent_output import _Killed
         state = 'killed' if isinstance(exc, (_Killed, KeyboardInterrupt)) else 'failed'
         st = dict(self._last, t_end=self.t_end, energies=self._energies)

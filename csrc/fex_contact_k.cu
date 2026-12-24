@@ -6,6 +6,7 @@
 #include "fex_contact_launch.h"
 
 namespace {
+// k_broad: t25_broad, one thread per secondary entity. Arguments as t25_broad.
 __global__ void k_broad(fexc::PassArrays A, fexc::NodeArrays N, fexc::Grid g, int mode, int32_t* cnt,
                         const int32_t* cptr, int32_t* cj) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -20,22 +21,27 @@ __global__ void k_secondary(fexc::T25Params P, fexc::PassArrays A, fexc::NodeArr
         fexc::t25_secondary(P, A, N, i, d0, d1, d2);
     }
 }
+// k_gather: t25_gather, one thread per model node. Arguments as t25_gather, passes by value.
 __global__ void k_gather(fexc::GatherArrays G, fexc::PassSet S, fexc::NodeArrays N) {
     int n = blockIdx.x * blockDim.x + threadIdx.x;
     if (n < G.nn) fexc::t25_gather(G, S.p, N, n);
 }
+// number of blocks of b threads for n threads
 inline int grid(int n, int b) { return (n + b - 1) / b; }
 }  // namespace
 
 namespace fexc {
+// Launch k_broad with blocks of bs threads on stream st (no synchronisation).
 void launch_broad(const PassArrays& A, const NodeArrays& N, const Grid& g, int mode, int32_t* cnt,
                   const int32_t* cptr, int32_t* cj, int bs, cudaStream_t st) {
     if (A.nsec > 0) k_broad<<<grid(A.nsec, bs), bs, 0, st>>>(A, N, g, mode, cnt, cptr, cj);
 }
+// Launch k_secondary with blocks of bs threads on stream st; dtv null: the values dt, alpha, dtK.
 void launch_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha,
                       double dtK, const double* dtv, int bs, cudaStream_t st) {
     if (A.nsec > 0) k_secondary<<<grid(A.nsec, bs), bs, 0, st>>>(P, A, N, dt, alpha, dtK, dtv);
 }
+// Launch k_gather with blocks of bn threads on stream st.
 void launch_gather(const GatherArrays& G, const PassSet& S, const NodeArrays& N, int bn, cudaStream_t st) {
     if (G.nn > 0) k_gather<<<grid(G.nn, bn), bn, 0, st>>>(G, S, N);
 }

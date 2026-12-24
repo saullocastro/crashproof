@@ -23,6 +23,10 @@ def build(path, **kw):
 
 
 def test_preload_axial_beam(tmp_path):
+    r"""``/PRELOAD/AXIAL`` on a beam: element, ramp, lock time and note as in the deck
+
+    The lock time is the last abscissa of the function, after the end of this run. The force at the
+    end is the preload of 1e4 to 5e-3."""
     st = or_decks.beam_deck(str(tmp_path), P=1e4, t_ramp=1e-4, T=2.5e-4)
     m = build(st)
     secs = m.radioss.preloads[1]
@@ -38,6 +42,10 @@ def test_preload_axial_beam(tmp_path):
 
 
 def test_preload_section_solid(tmp_path):
+    r"""``/PRELOAD`` on a ``/SECT`` of bricks: nine cut nodes, normal +z, lock at ``Tstop``
+
+    The normal points away from the bricks of the section group. The force at the end is the preload
+    of 1e4 to 2e-2."""
     st = or_decks.solid_deck(str(tmp_path), P=1e4, t0=0., t1=2e-4, T=2.5e-4)
     m = build(st)
     sec = m.radioss.preloads[1][0]
@@ -53,6 +61,7 @@ def test_preload_section_solid(tmp_path):
 
 
 def test_preload_stress_type(tmp_path):
+    r"""``/PRELOAD`` with ``Itype`` 2: the force is the stress times the area of the section (1e-12)"""
     st = or_decks.solid_deck(str(tmp_path), P=100., itype=2)
     m = build(st)
     sec = m.radioss.preloads[1][0]
@@ -60,6 +69,7 @@ def test_preload_stress_type(tmp_path):
 
 
 def test_preload_sensor_reported(tmp_path):
+    r"""A ``/PRELOAD/AXIAL`` with a sensor raises an error that names the sensor"""
     st = or_decks.beam_deck(str(tmp_path))
     txt = open(st).read().replace('        10         0          ', '        10         5          ')
     open(st, 'w').write(txt)
@@ -68,6 +78,10 @@ def test_preload_sensor_reported(tmp_path):
 
 
 def test_abaqus_pretension_refused(tmp_path):
+    r"""``*PRE-TENSION SECTION`` in an Abaqus/Explicit deck is refused, as an Abaqus/Standard feature
+
+    With ``strict=False`` the report points to the hand-over of a state and to
+    ``PretensionSection``."""
     from crashproof.explicit.from_abaqus import model_from_abaqus
     deck = """*NODE
 1, 0., 0., 0.

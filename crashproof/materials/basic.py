@@ -89,6 +89,10 @@ class ElasticIso(object):
     \boldsymbol{I} + 2\mu \Delta\boldsymbol{\varepsilon}` in the corotational
     frame. The wave modulus is `\lambda + 2\mu`.
 
+    References
+    ----------
+    S. P. Timoshenko, J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill, 1970, chapter 1
+    (Hooke's law).
     """
     #: kind of the dissipated energy ``ener``: no dissipation (see :meth:`crashproof.solver.Solver.dissipated`)
     dissipation = 'none'
@@ -105,6 +109,19 @@ class ElasticIso(object):
     def update(self, de, s0, sv, dt, charlen):
         r"""Stress update, see the material interface in :mod:`crashproof.materials.basic`
 
+        Parameters
+        ----------
+        de : (n, 6) tensor
+            Strain increment, VUMAT order 11, 22, 33, 12, 23, 31, tensor shear.
+        s0 : (n, 6) tensor
+            Stress at the start of the increment, same order, MPa.
+        sv : (n, 0) tensor
+            State variables (none).
+        dt : float
+            Time increment, s (not used).
+        charlen : (n,) tensor
+            Characteristic length, mm (not used).
+
         Returns
         -------
         s1 : (n, 6) tensor
@@ -113,7 +130,6 @@ class ElasticIso(object):
             State, unchanged.
         ener : (n,) tensor
             Zeros.
-
         """
         tr = de[:, :3].sum(1, keepdim=True)
         s1 = s0 + 2 * self.mu * de
@@ -155,6 +171,9 @@ class ElasticOrtho(object):
     the increment doubled. ``wave_modulus_max`` is the largest of
     `C_{11}`, `C_{22}`, `C_{33}`.
 
+    References
+    ----------
+    R. M. Jones, Mechanics of Composite Materials, 2nd ed., Taylor & Francis, 1999, chapter 2.
     """
     #: kind of the dissipated energy ``ener``: no dissipation (see :meth:`crashproof.solver.Solver.dissipated`)
     dissipation = 'none'
@@ -179,6 +198,19 @@ class ElasticOrtho(object):
     def update(self, de, s0, sv, dt, charlen):
         r"""Stress update, see the material interface in :mod:`crashproof.materials.basic`
 
+        Parameters
+        ----------
+        de : (n, 6) tensor
+            Strain increment, VUMAT order 11, 22, 33, 12, 23, 31, tensor shear.
+        s0 : (n, 6) tensor
+            Stress at the start of the increment, same order, MPa.
+        sv : (n, 0) tensor
+            State variables (none).
+        dt : float
+            Time increment, s (not used).
+        charlen : (n,) tensor
+            Characteristic length, mm (not used).
+
         Returns
         -------
         s1 : (n, 6) tensor
@@ -187,7 +219,6 @@ class ElasticOrtho(object):
             State, unchanged.
         ener : (n,) tensor
             Zeros.
-
         """
         if self.Ct is None or self.Ct.device != de.device:
             self.Ct = torch.as_tensor(self.C_np, dtype=de.dtype, device=de.device)
@@ -236,6 +267,9 @@ class J2PerfectPlastic(object):
     and no hardening is a radial scaling of the trial deviator. `\Delta w` is
     the plastic work of the increment, added to state variable 1.
 
+    References
+    ----------
+    J. C. Simo, T. J. R. Hughes, Computational Inelasticity, Springer, 1998, chapter 3 (radial return).
     """
     #: kind of the dissipated energy ``ener``: plastic work (ALLPD) (see :meth:`crashproof.solver.Solver.dissipated`)
     dissipation = 'plastic'
@@ -252,6 +286,19 @@ class J2PerfectPlastic(object):
     def update(self, de, s0, sv, dt, charlen):
         r"""Stress update, see the material interface in :mod:`crashproof.materials.basic`
 
+        Parameters
+        ----------
+        de : (n, 6) tensor
+            Strain increment, VUMAT order 11, 22, 33, 12, 23, 31, tensor shear.
+        s0 : (n, 6) tensor
+            Stress at the start of the increment, same order, MPa.
+        sv : (n, 2) tensor
+            PEEQ and dissipated energy per unit volume (MPa).
+        dt : float
+            Time increment, s (not used).
+        charlen : (n,) tensor
+            Characteristic length, mm (not used).
+
         Returns
         -------
         s1 : (n, 6) tensor
@@ -260,7 +307,6 @@ class J2PerfectPlastic(object):
             PEEQ and dissipated energy per unit volume (MPa).
         ener : (n,) tensor
             Dissipated energy per unit volume, ``sv1[:, 1]``, MPa.
-
         """
         tr = de[:, :3].sum(1, keepdim=True)
         st = s0 + 2 * self.mu * de

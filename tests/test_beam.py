@@ -253,6 +253,11 @@ def test_masses_and_time_step_as_openradioss():
 
 
 def test_beam_y_axis_conventions():
+    r"""Default `y` axis and orientation inputs of ``beam_y_axis`` against hand values
+
+    Without orientation: global `Y`, or global `Z` for a beam along `Y`. With orientation: the
+    direction to node 3, the vector where it is not zero, and the default where both are missing.
+    The tolerance is that of ``np.allclose``."""
     X1 = np.zeros((3, 3))
     X2 = np.array([[1., 0., 0.], [0., 2., 0.], [0., 0., 1.]])
     y = beam_y_axis(X1, X2)

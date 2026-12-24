@@ -194,7 +194,13 @@ SCHEMA = {
 
 
 def write_schema(path):
-    r"""Write :data:`SCHEMA` as JSON"""
+    r"""Write :data:`SCHEMA` as JSON
+
+    Parameters
+    ----------
+    path : str
+        File to write.
+    """
     with open(path, 'w') as f:
         json.dump(SCHEMA, f, indent=1)
         f.write('\n')
@@ -256,6 +262,16 @@ def validate(run_dir):
     no NaN/Infinity, every line of ``events.jsonl``; ``history.h5``: equal row counts, the
     ``units``/``dimension``/``description`` attributes, ``n_rows``; ``fields.h5``: mesh datasets,
     frame counts. HDF5 checks are skipped without h5py.
+
+    Parameters
+    ----------
+    run_dir : str
+        The run folder.
+
+    Returns
+    -------
+    list of str
+        The problems.
     """
     P = lambda f: os.path.join(run_dir, f)
     F = SCHEMA['files']

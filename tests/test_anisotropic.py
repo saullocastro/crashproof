@@ -42,6 +42,12 @@ def hill_r(theta, r0, r45, r90):
 
 
 def test_hill_closed_forms():
+    r"""Hill (1948) yield stress and r-value against the closed forms at 7 angles from 0 to 90
+    degrees.
+
+    Also the equibiaxial yield stress and strain ratio from the coefficients (1e-12 relative,
+    round-off), the rolling-direction scaling of ``Iyield0 = 1`` and the von Mises coefficients
+    (1, 1, 1, 3) for unit r-values."""
     A11, A22, A1122, A12 = hill_coefficients(R0, R45, R90)
     y = HillYield(A11, A22, A1122, A12)
     th = torch.linspace(0., math.pi / 2, 7)
@@ -62,6 +68,11 @@ def test_hill_closed_forms():
 
 
 def test_fit_and_barlat89_inputs():
+    r"""Yld2000-2d (fitted) and Barlat 1989 give back the r-values and yield stresses they are
+    fitted to.
+
+    Relative tolerances 1e-9 (r-values) and 1e-10 (yield stresses). Yld2000-2d with unit
+    coefficients and `a = 2` equals the von Mises stress at 20 random stress states to 1e-12."""
     y = yields()
     th = torch.tensor([0., math.pi / 4, math.pi / 2])
     for name in ('yld2000', 'barlat89'):
@@ -112,6 +123,11 @@ def _uniaxial(m, n_inc=40, de=2e-3):
 @pytest.mark.parametrize('name', ['hill', 'yld2000', 'barlat89'])
 @pytest.mark.parametrize('angle', [0., 45., 90.])
 def test_uniaxial_simulation_r_values(name, angle):
+    r"""Uniaxial-stress simulation at 0, 45 and 90 degrees against the r-values given as input.
+
+    In every plastic increment the ratio of width to thickness plastic strain is the input r-value
+    (1e-7 relative) and the stress is `\sigma_y(\bar\varepsilon^p) / \phi(\boldsymbol u_\theta)`
+    (1e-9 relative), with `\phi` the yield function of a unit uniaxial stress at the angle."""
     yl = yields()[name]
     m = AnisotropicPlaneStress(E, NU, RHO, yl, JC, ref='e1', phi=angle)
     hist = _uniaxial(m, n_inc=12)
@@ -133,6 +149,11 @@ def test_uniaxial_simulation_r_values(name, angle):
 
 @pytest.mark.parametrize('name', ['hill', 'yld2000'])
 def test_equibiaxial_point(name):
+    r"""Equibiaxial-stress simulation against the equibiaxial point of the yield function.
+
+    In every plastic increment `\Delta\varepsilon^p_{22} / \Delta\varepsilon^p_{11}` is the
+    equibiaxial strain ratio (1e-7 relative) and the stress is the flow stress times the normalised
+    equibiaxial yield stress (1e-9 relative)."""
     yl = yields()[name]
     m = AnisotropicPlaneStress(E, NU, RHO, yl, JC, ref='e1')
     sig, sv = torch.zeros(1, 3), m.sv0(1)
@@ -159,6 +180,12 @@ def test_equibiaxial_point(name):
 
 
 def test_von_mises_limit_equals_j2():
+    r"""With isotropic coefficients Hill and Yld2000-2d (`a = 2`) equal
+    ``J2JohnsonCookPlaneStress``.
+
+    One update of 200 random states, strain increments from 1e-5 to 0.3, orthotropy axes turned by
+    17 degrees, closed-form and general returns: stress, plastic strain and thickness strain equal
+    to 1e-9 relative, the third output of ``update`` (energy) to 1e-7."""
     mj = J2JohnsonCookPlaneStress(E, NU, RHO, JC)
     torch.manual_seed(1)
     d = torch.randn(200, 3) * torch.logspace(-5, -0.5, 200)[:, None]
@@ -177,6 +204,13 @@ def test_von_mises_limit_equals_j2():
 @pytest.mark.parametrize('name', ['hill', 'yld2000', 'barlat89'])
 @pytest.mark.parametrize('return_map', ['auto', 'general'])
 def test_consistency_normality_large_increments(name, return_map):
+    r"""Return mapping at strain increments up to about 500 yield strains, for every yield function.
+
+    The final stress is on the yield surface and satisfies the associated flow rule,
+    `\boldsymbol\sigma - \boldsymbol\sigma^{tr} + \Delta\bar\varepsilon^p\,\boldsymbol C\,
+    \partial\phi/\partial\boldsymbol\sigma = 0`, both to 1e-11 relative (the return iterates to
+    1e-12). Elastic points keep their plastic strain, and the thickness strain is that of the
+    elastic law plus plastic incompressibility (1e-10 relative)."""
     yl = yields()[name]
     m = AnisotropicPlaneStress(E, NU, RHO, yl, JC, ref='e1', phi=30., return_map=return_map)
     torch.manual_seed(0)
@@ -209,6 +243,11 @@ def test_consistency_normality_large_increments(name, return_map):
 
 
 def test_hill_returns_agree():
+    r"""The closed-form scalar return of Hill (``'auto'``) equals the general return
+    (``'general'``).
+
+    200 random states with strain increments from 1e-4 to 0.5: stresses and state variables equal to
+    1e-9 relative."""
     yl = yields()['hill']
     torch.manual_seed(3)
     d = torch.randn(200, 3) * torch.logspace(-4, -0.3, 200)[:, None]
@@ -254,12 +293,19 @@ def test_objectivity_element_frame():
 
 
 def test_bind_required_with_reference_vector():
+    r"""With a global reference vector, ``update`` before ``bind`` raises a ``RuntimeError``."""
     m = AnisotropicPlaneStress(E, NU, RHO, yields()['hill'], JC)
     with pytest.raises(RuntimeError):
         m.update(torch.zeros(2, 3), torch.zeros(2, 3), m.sv0(2), 1e-6)
 
 
 def test_law32_conventions():
+    r"""Input conventions of OpenRadioss law 32 in ``AnisotropicPlaneStress.law32``.
+
+    Closed forms: Swift flow stress and slope, rate factor `\max(\dot\varepsilon,
+    \dot\varepsilon_0)^m`, strain rate as the largest strain component over `\Delta t` (shear as a
+    tensor component), and the defaults of zero fields (isotropic, `n = 1`, no failure strain, `\nu
+    = 0.5` read as 0.499). Tolerance: the default 1e-6 relative of ``pytest.approx``."""
     m = AnisotropicPlaneStress.law32(RHO, E, NU, A=500., eps0=0.01, n=0.2, m=0.02, eps_dot0=1e-3,
                                      r00=R0, r45=R45, r90=R90, ref='e1')
     h = m.h
@@ -281,6 +327,12 @@ def test_law32_conventions():
 
 
 def test_law43_conventions():
+    r"""Input conventions of OpenRadioss law 43 in ``AnisotropicPlaneStress.law43``.
+
+    Checked by hand-computed values: first curve repeated at rate 0 and linear interpolation in the
+    rate, modulus `E - (E - E_\infty)(1 - e^{-C_E \bar\varepsilon^p})` (1e-10 relative), a lower
+    yield stress between ``eps_t`` and ``eps_m`` (only the bound 240 MPa), the default ``EPSP_max``
+    from a curve that ends at 0, and the filtered element rate at 10 kHz with ``Fsmooth = 1``."""
     fun = {1: ([0., 0.1, 1.], [200., 260., 400.]), 2: ([0., 0.1, 1.], [220., 290., 450.])}
     m = AnisotropicPlaneStress.law43(RHO, E, NU, fun, [1, 2], scales=[0., 0.], rates=[10., 100.],
                                      r00=R0, r45=R45, r90=R90, ce=5., e_inf=50000., eps_t=0.2,
@@ -310,6 +362,12 @@ def test_law43_conventions():
 
 
 def test_law87_conventions():
+    r"""Input conventions of OpenRadioss law 87 in ``AnisotropicPlaneStress.law87``.
+
+    The Swift-Voce flow stress and the rate factor `1 + (\dot\varepsilon / c)^{1/p}` equal their
+    closed forms. With ``Ifit = 1`` the fitted yield stresses belong to the flow stress at a plastic
+    strain of 0.002 (1e-9 relative; r-values 1e-8). Tabulated curves get no curve at rate 0 and are
+    extrapolated linearly below the first rate."""
     sw = dict(alpha=0.6, A=500., eps0=0.005, n=0.25, K0=180., Q=120., beta=12.)
     m = AnisotropicPlaneStress.law87(RHO, E, NU, a=8., fit=FIT, iflag=1, swift_voce=sw, c=100.,
                                      p=4., ref='e1')
@@ -332,6 +390,11 @@ def test_law87_conventions():
 
 
 def test_law57_and_delete_flag():
+    r"""OpenRadioss law 57 is Barlat 1989 with exponent 6; points at ``eps_max`` are flagged for
+    deletion.
+
+    The r-values computed from the yield function equal the input (1e-9 relative) and `a + c = 2`;
+    the initial state variables hold the initial yield stress of the curve."""
     fun = {1: ([0., 1.], [200., 400.])}
     m = AnisotropicPlaneStress.law57(RHO, E, NU, fun, [1], r00=R0, r45=R45, r90=R90, eps_max=0.2,
                                      ref='e1')

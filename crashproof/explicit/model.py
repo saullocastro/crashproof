@@ -1,6 +1,6 @@
 r"""
 Model of the general explicit solver (:mod:`crashproof.explicit.model`)
-=====================================================================
+=======================================================================
 
 :class:`CrashModel` holds the nodes, the element blocks, the rigid bodies, the contacts, the
 prescribed motions, the initial velocities and the step time. It is a plain container; the
@@ -31,7 +31,18 @@ class Amplitude:
     T: float = 0.
 
     def __call__(self, time):
-        r"""Value of the amplitude at ``time`` (float)"""
+        r"""Value of the amplitude at ``time`` (float)
+
+        Parameters
+        ----------
+        time : float
+            Time, in the time unit of the model.
+
+        Returns
+        -------
+        float
+            Value of the amplitude (dimensionless factor of the load or prescribed motion).
+        """
         if self.kind == 'const':
             return 1.
         if self.kind == 'table':
@@ -108,17 +119,17 @@ class CrashModel:
         Contact interfaces (:mod:`crashproof.explicit.contact`). Blocks with a
         ``layer_contacts(model)`` method add theirs here on construction (the automatic layer
         contact of :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`).
-    monitors : list
-        Objects with ``after_step(solver)`` called at the end of every increment (sensors, stop
-        criteria, output: :mod:`crashproof.explicit.sensors`); a monitor with ``stop`` true ends
-        :meth:`~crashproof.explicit.solver.CrashSolver.run`.
+    walls : list
+        Rigid walls (:mod:`crashproof.explicit.rwall`): kinematic conditions on the half-step
+        velocities, applied after the prescribed motions and before the rigid bodies.
     ams : object, optional
         Selective mass scaling (:class:`crashproof.explicit.ams.AMS`): its ``accelerations``
         replace the lumped-mass division and its ``next_dt`` gives the increment (interface in
         :mod:`crashproof.explicit.ams`).
-    walls : list
-        Rigid walls (:mod:`crashproof.explicit.rwall`): kinematic conditions on the half-step
-        velocities, applied after the prescribed motions and before the rigid bodies.
+    monitors : list
+        Objects with ``after_step(solver)`` called at the end of every increment (sensors, stop
+        criteria, output: :mod:`crashproof.explicit.sensors`); a monitor with ``stop`` true ends
+        :meth:`~crashproof.explicit.solver.CrashSolver.run`.
     prescribed : list of Prescribed
         Boundary conditions.
     loads : list of Load
@@ -129,7 +140,7 @@ class CrashModel:
     added_mass : (nn,) float array, optional
         Concentrated masses added to the lumped mass.
     T : float
-        Duration of the step.
+        Duration of the step, in the time unit of the model. Default 1.
     dt_factor : float
         Safety factor on the smallest element time step (0.9, the OpenRadioss default).
     dt_min_target : float, optional
@@ -139,6 +150,9 @@ class CrashModel:
         with contact interfaces (:mod:`crashproof.explicit.nodal_dt`; element and interface
         stiffness at the nodes, rigid bodies at their main nodes). Default ``None``: element
         (and contact pair) time steps only.
+    node_groups : dict, optional
+        Node indices (0-based) of the named node sets, filled by
+        :func:`~crashproof.explicit.from_abaqus.model_from_abaqus`. Default empty.
     """
     X0: np.ndarray
     rot: np.ndarray = None

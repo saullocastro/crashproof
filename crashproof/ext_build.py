@@ -390,7 +390,13 @@ def build(keys, verbose=True):
 
 
 def main(argv=None):
-    r"""Command line of ``python -m crashproof.ext_build``"""
+    r"""Command line of ``python -m crashproof.ext_build``
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        Arguments. Default ``None``: those of the process.
+    """
     cpu = ['solid_cpu', 'shell_cpu', 'contact_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu']
     cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'solid_cuda', 'contact_cuda', 'rigid_cuda']
     ap = argparse.ArgumentParser(prog='python -m crashproof.ext_build',

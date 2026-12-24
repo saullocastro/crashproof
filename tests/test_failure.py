@@ -40,6 +40,8 @@ def drive(m, de, nstep, dt=1e-6, n=1, charlen=None):
 
 
 def test_triaxiality():
+    r"""Stress triaxiality of uniaxial tension (1/3), equibiaxial tension (2/3) and pure shear (0)
+    in plane stress, and of uniaxial tension in 3D (1/3)."""
     assert fl.triaxiality(T(1., 0., 0.)[None]).item() == pytest.approx(1. / 3.)
     assert fl.triaxiality(T(1., 1., 0.)[None]).item() == pytest.approx(2. / 3.)
     assert fl.triaxiality(T(0., 0., 1.)[None]).item() == pytest.approx(0.)
@@ -47,6 +49,11 @@ def test_triaxiality():
 
 
 def test_jc_damage_closed_form_equibiaxial():
+    r"""Johnson-Cook damage under equibiaxial stretch equals `\varepsilon_p / \varepsilon_f` with
+    `\varepsilon_f = D_1 + D_2 \exp(2 D_3 / 3)` (1e-9 relative).
+
+    The triaxiality is 2/3 throughout. The point fails in the increment that reaches
+    `\varepsilon_f`; then its damage is 1 and its stress zero."""
     # equibiaxial stretch: eta = 2/3 exactly; D = ep / eps_f with eps_f = D1 + D2 exp(2 D3 / 3)
     c = fl.JohnsonCookFailure(0.02, 0.4, -1.5)
     m = fl.FailureMaterial(perfect(), [c])
@@ -61,12 +68,16 @@ def test_jc_damage_closed_form_equibiaxial():
 
 
 def test_jc_rate_term():
+    r"""The rate term of the Johnson-Cook failure strain: a factor `1 + D_4 \ln(e^2) = 1.4` at the
+    rate `e^2`, and 1 below the reference rate."""
     c = fl.JohnsonCookFailure(0.1, 0.0, 0.0, 0.2, eps_dot0=1.)
     ef = c.failure_strain(T(0.3, 0.3), T(0.5, math.e ** 2))
     assert torch.allclose(ef, T(0.1, 0.1 * 1.4))
 
 
 def test_jc_solid_deviatoric_mode():
+    r"""With ``ifail_so=2`` a failed solid point keeps a hydrostatic tension only: equal normal
+    stresses, zero shear, and the element is not deleted."""
     hj = JohnsonCookHardening(a=SY, b=0.)
     m = fl.FailureMaterial(J2JohnsonCookSolid(E, NU, RHO, hj), [fl.JohnsonCookFailure(0.05, ifail_so=2)])
     sv, sig = m.sv0(1), torch.zeros(1, 6)
@@ -79,6 +90,11 @@ def test_jc_solid_deviatoric_mode():
 
 @pytest.mark.parametrize('dn', [1., 2.])
 def test_tab_damage_closed_form(dn):
+    r"""Damage of the tabulated criterion at constant triaxiality (equibiaxial stretch,
+    `\varepsilon_f` = 0.2) against its recursion `D += n D^{1-1/n} d\varepsilon_p / \varepsilon_f`.
+
+    The first increment uses the factor 1. For `n = 1` the damage is `\varepsilon_p / \varepsilon_f`
+    and the point fails at `\varepsilon_f`. Tolerance 1e-9 relative."""
     # constant triaxiality (equibiaxial): D^(1/n) = ep / eps_f (exact for n = 1; forward
     # Euler start D = dep / eps_f for n = 2)
     curve = (np.array([-1., 0., 1. / 3., 2. / 3., 1.]), np.array([0.8, 0.5, 0.3, 0.2, 0.2]))
@@ -99,6 +115,8 @@ def test_tab_damage_closed_form(dn):
 
 
 def test_tab_rate_size_interpolation():
+    r"""The tabulated failure strain is linear in the scaled strain rate, extrapolated above the
+    last curve, and multiplied by the element-size factor: 0.2, 0.225 and 0.6 by hand."""
     x = np.array([-1., 1.])
     c = fl.TabulatedFailure([(x, 0 * x + 0.2), (x, 0 * x + 0.4)], rates=[10., 110.], rate_scale=2.,
                             size_fn=(np.array([0., 10.]), np.array([1., 0.5])), el_ref=2.)
@@ -108,6 +126,10 @@ def test_tab_rate_size_interpolation():
 
 
 def test_tab_fading_scale():
+    r"""Stress fading of the tabulated criterion: the scale is `1 - (G - 0.5)/0.5`, where `G` grows
+    from 0 at `\varepsilon_p` = 0.1 to 1 at the failure strain 0.3.
+
+    The scaled stress agrees to 1 %. The stored stress stays the unscaled yield stress (1e-9)."""
     curve = (np.array([-1., 1.]), np.array([0.3, 0.3]))
     c = fl.TabulatedFailure([curve], ecrit=0.1, fade_exp=1., dd=0.5)
     m = fl.FailureMaterial(perfect(), [c])
@@ -122,6 +144,10 @@ def test_tab_fading_scale():
 
 
 def test_biquad_parabolas():
+    r"""The biquadratic failure strain passes through its five input points (2e-6).
+
+    With ``sflag=2`` the plane-strain point is not above its neighbours at `\pm` 1e-6 (the minimum
+    of the curve). With ``mflag=2`` the five strains are the preset multiples of ``c3``."""
     c = fl.BiquadFailure(0.9, 0.6, 0.35, 0.2, 0.25, sflag=1)
     eta = T(-1. / 3., 0., 1. / 3., 1. / math.sqrt(3.), 2. / 3.)
     assert torch.allclose(c.failure_strain(eta), T(0.9, 0.6, 0.35, 0.2, 0.25), atol=2e-6)
@@ -135,6 +161,9 @@ def test_biquad_parabolas():
 
 
 def test_cockcroft_perfect_plasticity():
+    r"""Cockcroft-Latham failure under equibiaxial stretch with perfect plasticity: the work is
+    `\sigma_y \varepsilon_p`, so the point fails in the increment that reaches
+    `\varepsilon_p = C_0 / \sigma_y` = 0.2."""
     # equibiaxial, perfect plasticity: sigma_1 = SY, W = SY ep; failure at ep = C0 / SY
     m = fl.FailureMaterial(perfect(), [fl.CockcroftLathamFailure(60.)])
     hist, _, _ = drive(m, T(1e-3, 1e-3, 0.), 400)
@@ -143,6 +172,8 @@ def test_cockcroft_perfect_plasticity():
 
 
 def test_fld_proportional_path():
+    r"""A plane-strain path fails at the major strain 0.2 of the forming limit curve at zero minor
+    strain: at increment 200 of 1e-3, exactly."""
     flc = (np.array([-0.4, 0., 0.4]), np.array([0.6, 0.2, 0.4]))
     m = fl.FailureMaterial(perfect(), [fl.FLDFailure(flc)])
     hist, sv, _ = drive(m, T(1e-3, 0., 0.), 400)            # plane strain: emin = 0
@@ -159,6 +190,12 @@ def _wrap_points(criteria, failed_by, npts=5, **kw):
 
 
 def test_p_thick_fail_rule():
+    r"""Deletion rule over the thickness, with five points of trapezoidal weights and points marked
+    as failed by hand.
+
+    One point suffices with ``ifail_sh=1`` and all are needed with ``ifail_sh=2``. A positive
+    ``p_thick_fail`` is compared with the failed weight (5/8 and 3/8 against 0.5), a negative one
+    with the fraction of points. Two criteria are counted separately."""
     w = np.array([1., 2., 2., 2., 1.]) / 8.            # N = 5 trapezoidal weights
     one = fl.JohnsonCookFailure(0.1)                     # ifail_sh = 1: any point
     m, sv = _wrap_points([one], {0: [2]})
@@ -185,6 +222,8 @@ def test_p_thick_fail_rule():
 
 
 def test_two_elements_independent_and_material_flag():
+    r"""A point beyond ``eps_max`` of the material deletes its own element only: the three points of
+    the second element are flagged, those of the first are not."""
     hj = JohnsonCookHardening(a=SY, b=0., eps_max=0.05)
     m = fl.FailureMaterial(J2JohnsonCookPlaneStress(E, NU, RHO, hj), [fl.JohnsonCookFailure(10.)], npts=3)
     sv = m.sv0(6)
@@ -194,6 +233,8 @@ def test_two_elements_independent_and_material_flag():
 
 
 def test_wrapper_interface_in_shell4():
+    r"""``FailureMaterial`` has the interface that ``Shell4`` looks for: an ``update`` with ``epsd``
+    and ``charlen``, and the modulus and wave modulus `E/(1 - \nu^2)` of the wrapped material."""
     from crashproof.explicit.shell4 import Shell4, _accepts
     m = fl.FailureMaterial(TabulatedJ2PlaneStress(E, NU, RHO, TabulatedHardening(
         [(np.array([0., 1.]), np.array([300., 800.]))])), [fl.JohnsonCookFailure(0.1)], npts=5)
@@ -203,6 +244,8 @@ def test_wrapper_interface_in_shell4():
 
 
 def test_time_step_erosion():
+    r"""``TimeStepErosion`` deletes only the active element whose time step is below the limit; an
+    element that is already inactive is neither changed nor counted."""
     blk = SimpleNamespace(active=torch.tensor([True, True, True, False]),
                           off=torch.ones(4), stable_dt_current=lambda s: T(1e-6, 1e-8, 5e-7, 1e-9))
     er = fl.TimeStepErosion(1e-7, fscale=0.9, blocks=[blk])

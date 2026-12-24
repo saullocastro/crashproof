@@ -1,6 +1,6 @@
 r"""
 Penalty contact of the general explicit solver (:mod:`crashproof.explicit.contact`)
-==================================================================================
+===================================================================================
 
 Node-to-surface and edge-to-edge penalty contact with Coulomb friction, in the sense of the
 OpenRadioss interfaces ``/INTER/TYPE7`` (:class:`Type7`: secondary nodes against a main surface,
@@ -261,6 +261,16 @@ def segment_normal(xs):
     r"""Unit normal of 4-node segments, ``(x3 - x1) x (x4 - x2)`` normalised
 
     The same expression gives ``(x2 - x1) x (x3 - x1)`` for a triangle (``x4 = x3``).
+
+    Parameters
+    ----------
+    xs : (m, 4, 3) tensor
+        Nodal positions of the segments.
+
+    Returns
+    -------
+    (m, 3) tensor
+        Unit normals.
     """
     n = torch.cross(xs[:, 2] - xs[:, 0], xs[:, 3] - xs[:, 1], dim=-1)
     return n / n.norm(dim=-1, keepdim=True).clamp_min(_TINY)
@@ -268,6 +278,13 @@ def segment_normal(xs):
 
 def closest_points_edges(a, b, c, d):
     r"""Closest points of pairs of line segments ``a b`` and ``c d`` (vectorised)
+
+    Parameters
+    ----------
+    a, b : (m, 3) tensors
+        End points of the first segment of each pair.
+    c, d : (m, 3) tensors
+        End points of the second segment of each pair.
 
     Returns
     -------
@@ -462,6 +479,12 @@ class Surface:
         Edges of one segment only (free borders).
     edge_sharp : (ne,) bool tensor
         Edges of two segments whose normals make an angle larger than ``180 - edge_angle``.
+
+    Notes
+    -----
+    The gap contribution of a shell node is half of the largest thickness of its segments; a solid
+    face has none. The stiffness of a node is the largest one of its segments. How both enter the
+    penalty law is in the Notes of :class:`Type7` and :class:`Type25`.
     """
 
     def __init__(self, segs, thick=0., kseg=0., name='', elements=None):
@@ -485,25 +508,75 @@ class Surface:
         return alive
 
     def node_alive(self, alive=None):
-        r"""Nodes of the surface (order of :attr:`nodes`) with at least one alive segment"""
+        r"""Nodes of the surface (order of :attr:`nodes`) with at least one alive segment
+
+        Parameters
+        ----------
+        alive : (ns,) bool tensor, optional
+            Alive segments. Default ``None``: :meth:`seg_alive`.
+
+        Returns
+        -------
+        (nnode,) bool tensor
+            True at the nodes that are kept.
+        """
         alive = self.seg_alive() if alive is None else alive
         out = torch.zeros(len(self.nodes), dtype=torch.bool, device=self.dev)
         out[self.nloc[self.segs[alive]].reshape(-1)] = True
         return out
 
     def edge_alive(self, alive=None):
-        r"""Edges (order of :attr:`edges`) with at least one alive adjacent segment"""
+        r"""Edges (order of :attr:`edges`) with at least one alive adjacent segment
+
+        Parameters
+        ----------
+        alive : (ns,) bool tensor, optional
+            Alive segments. Default ``None``: :meth:`seg_alive`.
+
+        Returns
+        -------
+        (ne,) bool tensor
+            True at the edges that are kept.
+        """
         alive = self.seg_alive() if alive is None else alive
         return alive[self.edge_segs[:, 0]] | alive[self.edge_segs[:, 1].clamp_min(0)]
 
     @staticmethod
     def shell_stiffness(E, t):
-        r"""Segment stiffness of a shell, ``E t`` (Radioss Reference Guide, /INTER/TYPE7, TYPE25)"""
+        r"""Segment stiffness of a shell, ``E t`` (Radioss Reference Guide, /INTER/TYPE7, TYPE25)
+
+        Parameters
+        ----------
+        E : float or array_like
+            Young's modulus, units of the model.
+        t : float or array_like
+            Shell thickness, units of the model.
+
+        Returns
+        -------
+        ndarray
+            Stiffness, force per length.
+        """
         return np.asarray(E, float) * np.asarray(t, float)
 
     @staticmethod
     def solid_stiffness(B, area, vol):
-        r"""Segment stiffness of a solid face, ``B S^2 / V`` (Radioss Reference Guide, /INTER/TYPE7)"""
+        r"""Segment stiffness of a solid face, ``B S^2 / V`` (Radioss Reference Guide, /INTER/TYPE7)
+
+        Parameters
+        ----------
+        B : float or array_like
+            Bulk modulus, units of the model.
+        area : float or array_like
+            Area of the face, length^2 (units of the model).
+        vol : float or array_like
+            Volume of the element, length^3 (units of the model).
+
+        Returns
+        -------
+        ndarray
+            Stiffness, force per length.
+        """
         return np.asarray(B, float) * np.asarray(area, float) ** 2 / np.asarray(vol, float)
 
     @property
@@ -512,7 +585,16 @@ class Surface:
         return len(self.segs_np)
 
     def setup(self, X0, edge_angle=135.):
-        r"""Move the surface to the device of ``X0`` (nn, 3) and compute the nodal and edge data"""
+        r"""Move the surface to the device of ``X0`` (nn, 3) and compute the nodal and edge data
+
+        Parameters
+        ----------
+        X0 : (nn, 3) tensor
+            Initial nodal coordinates.
+        edge_angle : float
+            Angle between two segments, degrees, below which their common edge is sharp. Default
+            135.
+        """
         if self.dev is not None and self.dev == X0.device and self.X0 is X0:
             return
         dev, dt = X0.device, X0.dtype
@@ -1420,8 +1502,24 @@ class Type7(_Interface):
     def from_card(cls, card, secondary, main, secondary_surface=None, **kw):
         r"""Interface from a ``/INTER/TYPE7`` card of :func:`crashproof.radioss.read_starter`
 
-        ``card`` holds the fields under their Reference Guide names (``Istf``, ``Igap``,
-        ``Stfac``, ``Fric``, ``Gap_min``, ...); the node set and surfaces are given by the caller.
+        Parameters
+        ----------
+        card : dict
+            Fields under their Reference Guide names (``Istf``, ``Igap``, ``Stfac``, ``Fric``,
+            ``Gap_min``, ...); missing or zero fields take the defaults.
+        secondary : (nsn,) int array_like
+            Secondary nodes (0-based).
+        main : Surface
+            Main surface.
+        secondary_surface : Surface, optional
+            Surface of the secondary nodes, for their gap and stiffness. Default ``None``.
+        \*\*kw : dict
+            Further arguments of :class:`Type7`.
+
+        Returns
+        -------
+        Type7
+            The interface.
         """
         g = lambda k, d=0.: card.get(k, d) or d
         return cls(secondary, main, secondary_surface=secondary_surface, istf=int(g('Istf', 0)),
@@ -1436,7 +1534,13 @@ class Type7(_Interface):
                    **dict(dict(idel=int(g('Idel', 0))), **kw))
 
     def setup(self, solver):
-        r"""Build the device data, the gaps and the initial penetrations"""
+        r"""Build the device data, the gaps and the initial penetrations
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         X0 = solver.X0
         dev, dt = solver.dev, solver.dtype
         ms = self.main_surf
@@ -1668,9 +1772,9 @@ class Type25(_Interface):
         Scale factor of ``istf`` 7 (0 means 0.1).
     igap : int
         0 or 1: variable gap ``min(gs, gap_max_s) + min(gm, gap_max_m)`` with ``gs``, ``gm`` half
-        the shell thicknesses times ``gap_scale`` (0 for solid faces). Default 1.
+        the shell thicknesses times the factor ``gap_scale`` (0 for solid faces). Default 1.
     gap_scale, gap_max_s, gap_max_m : float
-        Gap scale (0 means 1) and bounds (0: none).
+        Gap scale factor (0 means 1) and bounds in the length unit of the model (0: none).
     igap0 : int
         1: zero secondary gap at shell nodes on a free edge. Default 1000 (no change).
     iedge : int
@@ -1687,21 +1791,21 @@ class Type25(_Interface):
         value, which is kept); 5: as :class:`Type7` ``inacti`` 5.
     vis_s : float, optional
         Critical damping coefficient (default 0.05; ``None`` gives the default, 0 none).
-    ishape : int
-        Gap shape along the free borders of main shell segments and edges: 1 square (the main
-        gap does not extend beyond the border; only the secondary gap does), 2 round. 0 means 1.
     penetration_jump : bool or str
         Rule for a penetration that grows faster than the closing velocity allows (a node found
         deep in a segment after a change of segment), see Notes: ``True`` or ``'stiffness'``
         (default) limit the stiffness (OpenRadioss); ``'shift'`` shift the penetration
         reference instead, so that jumps and drops neither create nor lose energy (not an
         OpenRadioss option); ``False`` none.
+    ishape : int
+        Gap shape along the free borders of main shell segments and edges: 1 square (the main
+        gap does not extend beyond the border; only the secondary gap does), 2 round. 0 means 1.
+    tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
+        switches off the edges whose two segments are deleted)
     one_sided : bool
         ``True``: only the first node-to-surface pass, the nodes of ``surf1`` (secondary) against
         the segments of ``surf2`` (main), as :class:`Type7`; needs ``surf2``. Default ``False``:
         both passes. See Notes.
-    tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
-        switches off the edges whose two segments are deleted)
 
     Notes
     -----
@@ -1839,7 +1943,24 @@ class Type25(_Interface):
 
     @classmethod
     def from_card(cls, card, surf1, surf2=None, **kw):
-        r"""Interface from a ``/INTER/TYPE25`` card of :func:`crashproof.radioss.read_starter`"""
+        r"""Interface from a ``/INTER/TYPE25`` card of :func:`crashproof.radioss.read_starter`
+
+        Parameters
+        ----------
+        card : dict
+            Fields under their Reference Guide names; missing or zero fields take the defaults.
+        surf1 : Surface
+            First surface.
+        surf2 : Surface, optional
+            Second surface. Default ``None``: self-contact of ``surf1``.
+        \*\*kw : dict
+            Further arguments of :class:`Type25`.
+
+        Returns
+        -------
+        Type25
+            The interface.
+        """
         g = lambda k, d=0.: card.get(k, d) or d
         return cls(surf1, surf2, istf=int(g('Istf', 0)), stfac=g('Stfac'), stmin=g('Stmin'),
                    stmax=g('Stmax'), stfac_mdt=g('Stfac_mdt'), igap=int(g('Igap', 0)),
@@ -1871,7 +1992,13 @@ class Type25(_Interface):
         return sec, main
 
     def setup(self, solver):
-        r"""Build the passes (node-to-surface both ways, edge-to-edge) and the initial state"""
+        r"""Build the passes (node-to-surface both ways, edge-to-edge) and the initial state
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         X0 = solver.X0
         dt = solver.dtype
         surfs = [self.surf1] + ([self.surf2] if self.surf2 is not None else [])

@@ -245,7 +245,7 @@ class PolynomialHyperelastic(_Hyperelastic):
         Abaqus/Standard) gives the Abaqus/Explicit default `K_0 = 20\mu_0` with the higher
         terms dropped.
     rho : float
-        Density.
+        Density, units of the model.
     form : str, optional
         Name of the form (``'polynomial'``, ``'neo_hooke'``, ...), for reports.
 
@@ -330,25 +330,96 @@ class PolynomialHyperelastic(_Hyperelastic):
 
 
 def neo_hooke(C10, D1, rho):
-    r"""Neo-Hooke, `U = C_{10}(\bar I_1 - 3) + (J - 1)^2/D_1`
-    (:class:`PolynomialHyperelastic`)"""
+    r"""Neo-Hooke material (:class:`PolynomialHyperelastic`)
+
+    Parameters
+    ----------
+    C10 : float
+        Coefficient `C_{10}`, MPa.
+    D1 : float
+        Coefficient `D_1` of the volumetric energy, 1/MPa.
+    rho : float
+        Density, units of the model.
+
+    Returns
+    -------
+    PolynomialHyperelastic
+        The material.
+
+    Notes
+    -----
+    `U = C_{10}(\bar I_1 - 3) + (J - 1)^2/D_1`.
+    """
     return PolynomialHyperelastic({(1, 0): C10}, [D1], rho, 'neo_hooke')
 
 
 def mooney_rivlin(C10, C01, D1, rho):
-    r"""Mooney-Rivlin, `U = C_{10}(\bar I_1 - 3) + C_{01}(\bar I_2 - 3) + (J - 1)^2/D_1`
-    (:class:`PolynomialHyperelastic`)"""
+    r"""Mooney-Rivlin material (:class:`PolynomialHyperelastic`)
+
+    Parameters
+    ----------
+    C10, C01 : float
+        Coefficients `C_{10}` and `C_{01}`, MPa.
+    D1 : float
+        Coefficient `D_1` of the volumetric energy, 1/MPa.
+    rho : float
+        Density, units of the model.
+
+    Returns
+    -------
+    PolynomialHyperelastic
+        The material.
+
+    Notes
+    -----
+    `U = C_{10}(\bar I_1 - 3) + C_{01}(\bar I_2 - 3) + (J - 1)^2/D_1`.
+    """
     return PolynomialHyperelastic({(1, 0): C10, (0, 1): C01}, [D1], rho, 'mooney_rivlin')
 
 
 def reduced_polynomial(Ci0, D, rho, form='reduced_polynomial'):
-    r"""Reduced polynomial, `U = \sum_i C_{i0}(\bar I_1 - 3)^i + \sum_i (J - 1)^{2i}/D_i`
-    (:class:`PolynomialHyperelastic`)"""
+    r"""Reduced polynomial material (:class:`PolynomialHyperelastic`)
+
+    Parameters
+    ----------
+    Ci0 : sequence of float
+        Coefficients `C_{10}, C_{20}, \ldots`, MPa.
+    D : sequence of float
+        Coefficients `D_1, D_2, \ldots` of the volumetric energy, 1/MPa.
+    rho : float
+        Density, units of the model.
+    form : str
+        Name of the form, for reports. Default ``'reduced_polynomial'``.
+
+    Returns
+    -------
+    PolynomialHyperelastic
+        The material.
+
+    Notes
+    -----
+    `U = \sum_i C_{i0}(\bar I_1 - 3)^i + \sum_i (J - 1)^{2i}/D_i`.
+    """
     return PolynomialHyperelastic({(i, 0): c for i, c in enumerate(Ci0, 1)}, D, rho, form)
 
 
 def yeoh(C10, C20, C30, D, rho):
-    r"""Yeoh: the reduced polynomial with `N = 3` (:func:`reduced_polynomial`)"""
+    r"""Yeoh material: the reduced polynomial with three terms (:func:`reduced_polynomial`)
+
+    Parameters
+    ----------
+    C10, C20, C30 : float
+        Coefficients, MPa.
+    D : sequence of float
+        Coefficients `D_1, D_2, \ldots` of the volumetric energy, 1/MPa.
+    rho : float
+        Density, units of the model.
+
+    Returns
+    -------
+    PolynomialHyperelastic
+        The material.
+    """
     return reduced_polynomial([C10, C20, C30], D, rho, 'yeoh')
 
 
@@ -363,7 +434,7 @@ class OgdenHyperelastic(_Hyperelastic):
     D : sequence of float
         `D_1, D_2, \ldots`, 1/MPa (``D[0] = 0``: `K_0 = 20\mu_0`).
     rho : float
-        Density.
+        Density, units of the model.
     volumetric : {'polynomial', 'log'}, optional
         Volumetric energy: ``'polynomial'`` (default, Abaqus), `\sum_i (J - 1)^{2i}/D_i`;
         ``'log'``, `K_0(J - 1 - \ln J)` with `K_0 = 2/D_1` (OpenRadioss ``/MAT/LAW42`` with
@@ -421,7 +492,22 @@ class OgdenHyperelastic(_Hyperelastic):
         return _Hyperelastic._vol(self, J)
 
     def bulk_tangent(self, J):
-        r"""`K_t = J\,dp/dJ`; ``'log'``: `p = K (J - 1)/J`, `K_t = K/J`"""
+        r"""Tangent bulk modulus of the volumetric energy
+
+        Parameters
+        ----------
+        J : (n,) tensor
+            Volume ratio.
+
+        Returns
+        -------
+        (n,) tensor
+            The modulus, MPa.
+
+        Notes
+        -----
+        `K_t = J\,dp/dJ`; with ``volumetric = 'log'``, `p = K (J - 1)/J` and `K_t = K/J`.
+        """
         if self.volumetric == 'log':
             return self.K / J
         return _Hyperelastic.bulk_tangent(self, J)
@@ -466,7 +552,7 @@ class ArrudaBoyceHyperelastic(_Hyperelastic):
     D : float
         `D` of the volumetric term, 1/MPa (0: `K_0 = 20\mu_0`).
     rho : float
-        Density.
+        Density, units of the model.
 
     Notes
     -----
@@ -503,7 +589,22 @@ class ArrudaBoyceHyperelastic(_Hyperelastic):
         return (J * J - 1.) / self.Dab
 
     def bulk_tangent(self, J):
-        r"""`K_t = J\,dp/dJ` with `p = (J - 1/J)/D`: `K_t = (J + 1/J)/D`"""
+        r"""Tangent bulk modulus of the volumetric energy
+
+        Parameters
+        ----------
+        J : (n,) tensor
+            Volume ratio.
+
+        Returns
+        -------
+        (n,) tensor
+            The modulus, MPa.
+
+        Notes
+        -----
+        `K_t = J\,dp/dJ` with `p = (J - 1/J)/D`: `K_t = (J + 1/J)/D`.
+        """
         return (J + 1. / J) / self.Dab
 
     def _vol_energy(self, J):
@@ -687,7 +788,18 @@ class Viscoelastic(object):
             self.sv_tensors = [0] + [6 + 6 * i for i in range(n)]
 
     def sv0(self, n=None):
-        r"""Initial state variables (zero, with the initial moduli of a hyperelastic base)"""
+        r"""Initial state variables (zero, with the initial moduli of a hyperelastic base)
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         s = _sv0(n, self.nsv)
         if self.uses_F:
             s[..., 0], s[..., 1] = self.K, self.G
@@ -695,25 +807,72 @@ class Viscoelastic(object):
         return s
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: never"""
+        r"""Failed points (n,) bool: never
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
     def wave_modulus_points(self, sv):
         r"""Time-step modulus at the points: as the hyperelastic base; on a linear elastic base
         the instantaneous ``wave_modulus`` (its state variables 0 and 1 are stresses, not
-        moduli)"""
+        moduli)
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) tensor
+            The modulus, in the stress unit of the model.
+        """
         if not self.uses_F:
             return torch.full_like(sv[:, 0], self.wave_modulus)
         return torch.clamp(sv[:, 0] + 4. * sv[:, 1] / 3., min=self.wave_modulus)
 
     def relaxation(self, t):
-        r"""`g_R(t)`, `k_R(t)` (floats) of the Prony series"""
+        r"""`g_R(t)`, `k_R(t)` (floats) of the Prony series
+
+        Parameters
+        ----------
+        t : float
+            Time, in the unit of the relaxation times.
+
+        Returns
+        -------
+        gr, kr : float
+            Relaxation factors of the shear and bulk moduli, relative to the instantaneous ones.
+        """
         gr = 1. - sum(g * (1. - math.exp(-t / ta)) for g, ta in zip(self.g, self.tau))
         kr = 1. - sum(k * (1. - math.exp(-t / ta)) for k, ta in zip(self.k, self.tau))
         return gr, kr
 
     def update(self, deps, sig_old, sv, dt, F=None):
         r"""Stress update, see the material interface (``F`` for a hyperelastic base)
+
+        Parameters
+        ----------
+        deps : (n, 6) tensor
+            Strain increment 11, 22, 33, 12, 23, 13, engineering shear.
+        sig_old : (n, 6) tensor
+            Stress at the start of the increment, same order.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        F : (n, 3, 3) tensor, optional
+            Deformation gradient at the end of the increment. Default ``None``; required with a
+            hyperelastic base.
 
         Returns
         -------
@@ -884,30 +1043,89 @@ class Mullins(object):
             setattr(self, a, getattr(base, a))
 
     def sv0(self, n=None):
-        r"""Initial state variables: initial moduli, `U_m = 0`, `\phi = 0`"""
+        r"""Initial state variables: initial moduli, zero maximum energy and zero damage energy
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         s = _sv0(n, 4)
         s[..., 0], s[..., 1] = self.K, self.G
         return s
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: never"""
+        r"""Failed points (n,) bool: never
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
     def wave_modulus_points(self, sv):
         r"""Time-step modulus at the points: as the hyperelastic base; on a linear elastic base
         the instantaneous ``wave_modulus`` (its state variables 0 and 1 are stresses, not
-        moduli)"""
+        moduli)
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) tensor
+            The modulus, in the stress unit of the model.
+        """
         if not self.uses_F:
             return torch.full_like(sv[:, 0], self.wave_modulus)
         return torch.clamp(sv[:, 0] + 4. * sv[:, 1] / 3., min=self.wave_modulus)
 
     def eta(self, Ut, Um):
-        r"""Damage variable `\eta` of the deviatoric energy ``Ut`` and its maximum ``Um``"""
+        r"""Damage variable `\eta` of the deviatoric energy ``Ut`` and its maximum ``Um``
+
+        Parameters
+        ----------
+        Ut : (n,) tensor
+            Deviatoric energy of the primary response, MPa.
+        Um : (n,) tensor
+            Its maximum over the history, MPa.
+
+        Returns
+        -------
+        (n,) tensor
+            The variable; 1 on the primary curve.
+        """
         den = self.m + self.beta * Um
         return 1. - torch.erf(torch.where(den == 0., torch.zeros_like(den), (Um - Ut) / den)) / self.r
 
     def update(self, deps, sig_old, sv, dt, F=None):
         r"""Stress update from ``F``, see the material interface
+
+        Parameters
+        ----------
+        deps : (n, 6) tensor
+            Strain increment 11, 22, 33, 12, 23, 13, engineering shear.
+        sig_old : (n, 6) tensor
+            Stress at the start of the increment, same order.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        F : (n, 3, 3) tensor, optional
+            Deformation gradient at the end of the increment; required.
 
         Returns
         -------

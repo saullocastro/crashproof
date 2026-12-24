@@ -39,7 +39,22 @@ def _pct(x):
 
 
 def compact(run, n_events=3, all_metrics=False):
-    r"""Compact dictionary of a :class:`crashproof.results.Run` (see the module docstring)"""
+    r"""Compact dictionary of a :class:`crashproof.results.Run` (see the module docstring)
+
+    Parameters
+    ----------
+    run : crashproof.results.Run
+        The run.
+    n_events : int
+        Number of last warning and error events included. Default 3.
+    all_metrics : bool
+        Include the metrics of every history (needs h5py). Default False.
+
+    Returns
+    -------
+    dict
+        The dictionary, JSON-ready.
+    """
     man, st, sm, err = run.manifest, run.status, run.summary, run.error
     model, solver, units = man.get('model', {}), man.get('solver', {}), man.get('units', {})
     code, env = man.get('code', {}), man.get('environment', {})
@@ -112,7 +127,18 @@ def compact(run, n_events=3, all_metrics=False):
 
 
 def text(c):
-    r"""Text of a :func:`compact` dictionary (about 15 to 40 lines)"""
+    r"""Text of a :func:`compact` dictionary (about 15 to 40 lines)
+
+    Parameters
+    ----------
+    c : dict
+        Output of :func:`compact`.
+
+    Returns
+    -------
+    str
+        The text.
+    """
     L = []
     head = 'run %s  state %s' % (c['run'], c['state'].upper())
     if c.get('stop_reason'):
@@ -210,6 +236,13 @@ def text(c):
 
 
 def main(argv=None):
+    r"""Command line of ``python -m crashproof.results``
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        Arguments. Default ``None``: those of the process.
+    """
     ap = argparse.ArgumentParser(prog='python -m crashproof.results',
                                  description='Compact summary of crashproof run folders (for AI agents)')
     ap.add_argument('runs', nargs='+', help='run folder(s); with --find, parent folders')

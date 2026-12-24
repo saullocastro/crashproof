@@ -52,6 +52,10 @@ def rot(axis, ang):
 
 
 def test_segment_vectors_quad_triangle_and_rotation():
+    r"""Nodal loads of a unit pressure on a quadrilateral and a triangle, against hand values
+
+    A quarter or a third of the area vector per node; the loads turn with the segment and grow with
+    its area. The tolerance is that of ``np.allclose``."""
     X = np.array([[0., 0., 0.], [2., 0., 0.], [2., 1., 0.], [0., 1., 0.], [3., 0., 0.], [3., 1., 0.]])
     segs = torch.tensor([[0, 1, 2, 3], [1, 4, 5, 5]])
     x = torch.as_tensor(X)
@@ -76,6 +80,12 @@ def cylinder(R, L, nt, nz):
 
 
 def test_pressurised_cylinder_hoop_stress_and_work():
+    r"""Thin open cylinder under a slowly ramped pressure against membrane theory
+
+    Mean hoop stress `p R/t` and radial displacement `p R^2/(E t)` within 2 %, work
+    `\pi p^2 R^3 L/(E t)` within 3 %, internal plus kinetic energy equal to the work within 1 %. The
+    external work of the solver is that of the pressure (1e-3), and the resultant on the closed
+    surface vanishes."""
     R, L, t, E, nu, rho = 10., 5., 0.1, 210000., 0.3, 7.8e-9
     p = 1.0
     X, conn = cylinder(R, L, 24, 2)
@@ -111,6 +121,11 @@ def test_pressurised_cylinder_hoop_stress_and_work():
 
 
 def test_free_plate_kinetic_energy_sensor_and_idel():
+    r"""Free plate of point masses under a constant pressure; load gated by time; eroded segment
+
+    The final half-step velocity is `p A/M (T - dt/2)` to 1e-9 and the kinetic energy the work to
+    1e-3. A load that starts at 0.05 gives half the velocity, within two increments. With ``Idel``
+    the segment of an eroded element gives no load."""
     X = np.array([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]])
     mass = np.full(4, 0.25)
     p = 2.0
@@ -160,6 +175,9 @@ DECK = '\n'.join([
 
 
 def test_deck_reading(tmp_path):
+    r"""``/PLOAD`` with a ``/FUNCT`` read from a deck: surface, ``Idel`` and scale factors
+
+    The abscissa scale of 2 stretches the ramp, so its value at `t` of 1 is 0.5 (1e-12)."""
     path = tmp_path / 'P_0000.rad'
     path.write_text(DECK)
     deck = read_starter(str(path))

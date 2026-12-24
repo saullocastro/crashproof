@@ -1,6 +1,6 @@
 r"""
 Initial state of shells and solids (:mod:`crashproof.explicit.initial_state`)
-===========================================================================
+=============================================================================
 
 Reads the initial-state cards of an OpenRadioss starter deck (``/INISHE``, ``/INISH3``,
 ``/INIBRI``) or of a state file named by ``/INISTA`` (the ``.sta`` file written by the engine
@@ -20,21 +20,20 @@ Typical use::
 
 Keywords read (formats of the OpenRadioss ``hm_cfg_files``, input versions 2021 and later):
 
-=============================  ===========================================================
-``/INISHE/THICK``, ``/INISH3/THICK``          element thickness
-``/INISHE/EPSP``, ``/INISH3/EPSP``            equivalent plastic strain of the element
-``/INISHE/EPSP_F``, ``/INISH3/EPSP_F``        equivalent plastic strain per point
-``/INISHE/STRS_F``, ``/INISH3/STRS_F``        stresses (element frame), plastic strain and
-                                              energies per point; resultants for ``npt = 0``
-``/INISHE/STRS_F_GLOB``, ``/INISH3/STRS_F_GLOB``  the same in global axes
-``/INISHE/STRA_F``, ``/INISH3/STRA_F``        strains (read, not applied: the elements of
-                                              this solver have no total-strain state)
-``/INIBRI/STRS_F``, ``/INIBRI/STRS_FGLO``     solid stresses, plastic strain, energy density
-``/INIBRI/STRESS``, ``/INIBRI/EPSP``,
-``/INIBRI/ENER``                              older solid forms (one value set per element)
-``/INISTA``                                   state file: its ``/NODE`` (coordinates), ``/SHELL``
-                                              (thickness) and initial-state cards
-=============================  ===========================================================
+======================================================  ===================================================
+``/INISHE/THICK``, ``/INISH3/THICK``                    element thickness
+``/INISHE/EPSP``, ``/INISH3/EPSP``                      equivalent plastic strain of the element
+``/INISHE/EPSP_F``, ``/INISH3/EPSP_F``                  equivalent plastic strain per point
+``/INISHE/STRS_F``, ``/INISH3/STRS_F``                  stresses (element frame), plastic strain and
+                                                        energies per point; resultants for ``npt = 0``
+``/INISHE/STRS_F_GLOB``, ``/INISH3/STRS_F_GLOB``        the same in global axes
+``/INISHE/STRA_F``, ``/INISH3/STRA_F``                  strains (read, not applied: the elements of
+                                                        this solver have no total-strain state)
+``/INIBRI/STRS_F``, ``/INIBRI/STRS_FGLO``               solid stresses, plastic strain, energy density
+``/INIBRI/STRESS``, ``/INIBRI/EPSP``, ``/INIBRI/ENER``  older solid forms (one value set per element)
+``/INISTA``                                             state file: its ``/NODE`` (coordinates), ``/SHELL``
+                                                        (thickness) and initial-state cards
+======================================================  ===================================================
 """
 import os
 import warnings
@@ -89,7 +88,13 @@ class InitialState:
     notes: list = field(default_factory=list)
 
     def merge(self, other):
-        r"""Add the entries of ``other`` (later entries replace earlier ones field by field)"""
+        r"""Add the entries of ``other`` (later entries replace earlier ones field by field)
+
+        Parameters
+        ----------
+        other : InitialState
+            The state to add.
+        """
         self.thick.update(other.thick)
         for k, r in other.shell.items():
             cur = self.shell.setdefault(k, _shell_rec(r['npt'], r['npg']))
@@ -439,7 +444,18 @@ def read_state_file(path, _depth=0):
 
 
 def read_initial_state(deck):
-    r"""Initial state of a :class:`crashproof.radioss.RadiossDeck` (from ``deck.unknown``)"""
+    r"""Initial state of a :class:`crashproof.radioss.RadiossDeck` (from ``deck.unknown``)
+
+    Parameters
+    ----------
+    deck : crashproof.radioss.RadiossDeck
+        The starter deck.
+
+    Returns
+    -------
+    InitialState
+        The state; empty when the deck has no such cards.
+    """
     blocks = [u for u in deck.unknown
               if u['keyword'].strip().upper().split('/')[1:2][0] in
               ('INISHE', 'INISH3', 'INIBRI', 'INISTA')]
@@ -820,15 +836,25 @@ def _contact_cycle0(s, c):
 def initial_accelerations(solver):
     r"""Recompute the accelerations at ``t = 0`` with the internal forces of the initial state
 
+    To be called after an initial stress has been applied. The accelerations of the solver are
+    replaced; the internal energy of the blocks is not changed.
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver, before its first increment.
+
+    Notes
+    -----
     The solver computes `a^0` at construction from the loads and the viscous forces of the
-    initial velocities only (a stress-free start). After an initial stress has been applied this
-    function repeats that start with the internal forces of the stresses: the blocks are called
-    with a vanishing increment (``1e-300``, no strain increment, the cycle 0 of
+    initial velocities only (a stress-free start). This function repeats that start with the
+    internal forces of the stresses: the blocks are called with a vanishing increment
+    (``1e-300``, no strain increment, the cycle 0 of
     :class:`~crashproof.explicit.solver.CrashSolver`), and the contacts on the initial geometry
     (:func:`_contact_cycle0`): `a^0 = (f_{ext} + f_{cont} - f_{int}) / m` (or the accelerations
     of the selective mass scaling), zero at the prescribed dofs. Without the contact forces a
-    state clamped through penalty contacts (a preloaded bolted joint) started with its clamping
-    force as an unbalanced nodal force and was not at rest.
+    state clamped through penalty contacts (a preloaded bolted joint) would start with its
+    clamping force as an unbalanced nodal force and would not be at rest.
     """
     s = solver
     m = s.model
@@ -875,6 +901,21 @@ def state_from_solver(solver, emap=None, kinds=('SHELL', 'SH3N')):
     the transverse shear ``tau`` repeated at every point, ``energy`` ``(eint, 0, H1, H2, H3)``
     with the hourglass forces ``hgf`` of :class:`~crashproof.explicit.shell4.Shell4` (zeros for
     the other blocks).
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver.
+    emap : dict, optional
+        ``{(kind, eid): (block, row)}``, the elements to read. Default: :func:`element_map` of the
+        model.
+    kinds : sequence of str
+        Element kinds to keep. Default ``('SHELL', 'SH3N')``.
+
+    Returns
+    -------
+    InitialState
+        The state at the current time.
     """
     emap = element_map(solver.model) if emap is None else emap
     st = InitialState()

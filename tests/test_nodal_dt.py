@@ -96,6 +96,7 @@ def test_rigid_body_main_node():
 
 
 def test_without_nodal_mode_the_element_time_step_stays():
+    r"""With ``dt_nodal`` ``None`` the increment is the element time step times its factor, exactly"""
     m = _model('qeph_uniform')
     m.dt_nodal = None
     s = CrashSolver(m)

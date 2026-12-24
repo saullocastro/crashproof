@@ -92,6 +92,11 @@ def tied_model(kind='type25', v=-5000., tie=True):
 
 
 def test_tied_contact_masses_values():
+    r"""Contact masses of tied nodes without mass against the closed form ``1 / sum_j(H_j^2 /
+    m_j)``.
+
+    The sum runs over the nodes of their main segment (tolerance 1e-14, round-off). Every other
+    node keeps exactly its nodal mass."""
     m, tie, ct, imp = tied_model()
     s = CrashSolver(m)
     sec = tie.sec
@@ -121,6 +126,8 @@ def _impact(kind, tied_masses=True, T=4e-5, tie=True):
 
 @pytest.mark.parametrize('kind', ['type25', 'type7', 'type24'])
 def test_massless_tied_nodes_collapse_without_the_tied_masses(kind):
+    r"""Control: without the contact masses of the tied nodes the time step collapses, below 1e-3 of
+    the initial one, in the impact on the massless tied skin (Type25, Type7 and Type24)."""
     s, ct, imp, dt0, dts, pmax = _impact(kind, tied_masses=False, T=4e-5)
     assert pmax > 0
     assert min(dts) < 1e-3 * dt0                          # the time step collapses (open since D194)
@@ -128,6 +135,11 @@ def test_massless_tied_nodes_collapse_without_the_tied_masses(kind):
 
 @pytest.mark.parametrize('kind', ['type25', 'type7', 'type24'])
 def test_impact_on_tied_massless_nodes(kind):
+    r"""Impact on a tied massless skin against the same skin merged onto the block nodes.
+
+    The tied nodes coincide with the block nodes, so both models must move alike: time steps to
+    1e-12, impactor displacements and ALLIE, ALLCT, ALLHG to 1e-9. The time step stays above 0.3 of
+    the initial one and the impactor bounces back."""
     # the skin nodes coincide with the block nodes, so the tied skin must move as the same skin
     # merged onto the block nodes (which carry the masses): same impactor motion and energies
     s, ct, imp, dt0, dts, pmax = _impact(kind)
@@ -145,6 +157,9 @@ def test_impact_on_tied_massless_nodes(kind):
 
 
 def test_fused_type25_same_tied_contact_masses():
+    r"""Compiled against torch TYPE25 in the impact on the tied skin: displacements after 300
+    increments and the contact time step agree to 1e-12, so both use the same tied contact
+    masses."""
     fc = pytest.importorskip('crashproof.explicit.fused_contact')
     m1, t1, c1, _ = tied_model()
     m2, t2, c2, _ = tied_model()
@@ -191,13 +206,20 @@ def _energy_ratio(bv_energy, T=2e-5):
 
 
 def test_bulk_viscosity_energy_trapezoid():
-    r"""Energy balance of the hard Type25 impact (merged skin, also with the tie): ALLCT equals the
-    trapezoidal work of the contact forces with both options. With ``bv_energy='end'`` the
-    one-element Hex8R impactor books 0.046 mJ against 0.039 mJ of work of its nodal forces (balance
-    +3.4 %), with ``'trapezoid'`` its internal energy equals that work and the balance is 1.1 % (0.36 %
-    at half the time step). The motion does not depend on the option. (Until 2026-12 the balance
-    with ``'end'`` was +27 %: Type25 also pushed the skin nodes 0.5 mm beside the impactor's face,
-    and that shock raised the bulk viscosity.)"""
+    r"""Energy balance of the hard Type25 impact with the two integrations of the bulk viscosity
+    work.
+
+    ALLCT equals the trapezoidal work of the contact forces with both options (1e-9), and the
+    motion does not depend on the option.
+
+    Notes
+    -----
+    Merged skin (the behaviour is the same with the tie). With ``bv_energy='end'`` the
+    one-element Hex8R impactor books 0.046 mJ against 0.039 mJ of work of its nodal forces
+    (balance +3.4 %); with ``'trapezoid'`` its internal energy equals that work and the balance
+    is 1.1 % (0.36 % at half the time step). Until 2026-12 the balance with ``'end'`` was +27 %:
+    Type25 also pushed the skin nodes 0.5 mm beside the impactor's face, and that shock raised
+    the bulk viscosity."""
     r_end, ct_e, wc_e, w_e, ie_e, u_e = _energy_ratio('end')
     r_tr, ct_t, wc_t, w_t, ie_t, u_t = _energy_ratio('trapezoid')
     assert torch.equal(u_e, u_t)

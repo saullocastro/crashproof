@@ -42,6 +42,8 @@ def feat():
 # ---------------------------------------------------------------- fields
 
 def test_float_forms():
+    r"""Fortran forms of numbers (``D`` exponent, exponent without letter, blank
+    field) are read exactly."""
     assert _float('') == 0.0
     assert _float('  1.5E-3 ') == 1.5e-3
     assert _float('2.5D+2') == 250.0
@@ -55,6 +57,8 @@ def test_float_forms():
 
 
 def test_layout_and_free_format():
+    r"""A card is read by its fixed columns or by commas, with the same values;
+    a missing card gives zeros."""
     lay = _layout('%10d          %20lg%5s', 'a b c')
     assert [(n, s, e, k) for n, s, e, k in lay] == [
         ('a', 0, 10, 'i'), ('b', 20, 40, 'f'), ('c', 40, 45, 's')]
@@ -67,6 +71,8 @@ def test_layout_and_free_format():
 # ---------------------------------------------------------------- crash tube
 
 def test_tube_header(tube):
+    r"""Run name, title, version and units of the reduced tube deck; the blank
+    input-unit card stays blank."""
     assert tube.runname == 'TUBE_CRASH'
     assert tube.title == 'CRASH TUBE OBLIQUE'
     assert tube.version == 140
@@ -75,6 +81,7 @@ def test_tube_header(tube):
 
 
 def test_tube_mesh(tube):
+    r"""The reduced tube deck has 120 shells in 3 parts, and all their nodes are in the node table."""
     assert tube.shell['nodes'].shape == (120, 4)
     assert np.array_equal(np.unique(tube.shell['part']), [1, 2, 3])
     # every shell node and rigid-body master is a node of the deck
@@ -85,6 +92,8 @@ def test_tube_mesh(tube):
 
 
 def test_tube_material_property_part(tube):
+    r"""Johnson-Cook material, shell properties and parts of the tube deck have
+    the values of the cards."""
     assert len(tube.parts) == 3 and len(tube.props) == 3
     m = tube.mats[1]
     assert m['law'] == 'PLAS_JOHNS' and m['Iflag'] == 0
@@ -101,6 +110,8 @@ def test_tube_material_property_part(tube):
 
 
 def test_tube_rigid_bodies_bcs_velocity(tube):
+    r"""Rigid bodies, boundary conditions and initial velocity of the tube deck have the card values.
+    """
     assert sorted(tube.rbodies) == [1, 2, 3]
     rb = tube.rbodies[2]
     assert (rb['node_ID'], rb['grnd_ID'], rb['Mass']) == (30627, 3, 64771.87)
@@ -112,6 +123,8 @@ def test_tube_rigid_bodies_bcs_velocity(tube):
 
 
 def test_tube_contact_controls_output(tube):
+    r"""TYPE25 contact, surfaces, node groups, controls and ``/TH`` requests of
+    the tube deck match its cards."""
     c = tube.interfaces[1]
     assert c['type'] == 'TYPE25'
     assert (c['surf_ID1'], c['Istf'], c['Igap'], c['Idel'], c['Iedge']) == (
@@ -127,6 +140,8 @@ def test_tube_contact_controls_output(tube):
 
 
 def test_unknown_keywords_warned_and_kept():
+    r"""Keywords the reader does not know give a ``RadiossWarning``, and their
+    lines are kept unchanged."""
     with pytest.warns(RadiossWarning) as rec:
         d = read_starter(TUBE)
     msgs = ' '.join(str(w.message) for w in rec)
@@ -137,6 +152,8 @@ def test_unknown_keywords_warned_and_kept():
 
 
 def test_engine_deck():
+    r"""Run, time-history and version entries of the engine deck of the tube;
+    other keywords are listed."""
     e = read_engine(os.path.join(DATA, 'tube_reduced_0001.rad'))
     assert e['run'] == {'name': 'tube_crash', 'number': 1, 'Tstop': 2.0}
     assert e['tfile'] == {'number': 4, 'dt': 0.01}
@@ -145,6 +162,8 @@ def test_engine_deck():
 
 
 def test_engine_keywords(tmp_path):
+    r"""``/ANIM``, ``/DT`` and ``/STOP`` of a small engine deck give the values
+    written on their cards."""
     p = tmp_path / 'x_0001.rad'
     p.write_text('#comment\n/RUN/x/1\n 10.\n/ANIM/DT\n0. 0.5\n/ANIM/ELEM/EPSP\n'
                  '/DT/NODA/CST/0\n0.9 1e-4\n/DT/AMS/0\n0.9 1e-4\n'
@@ -162,6 +181,10 @@ def test_engine_keywords(tmp_path):
 # ---------------------------------------------------------------- feature deck
 
 def test_features_mesh(feat):
+    r"""Nodes, shells, triangles and bricks of the feature deck have the values of its cards.
+
+    They include a ``D`` exponent, a free-format line, and the angle and thickness of single
+    elements."""
     assert feat.units['input'] == ('kg', 'm', 's')
     assert feat.version == 2026
     assert len(feat.node_id) == 12
@@ -177,6 +200,8 @@ def test_features_mesh(feat):
 
 
 def test_features_parts_props(feat):
+    r"""A part with its own mass and inertia, a shell property, and a solid property given as TYPE14.
+    """
     assert feat.parts[3]['Irigid'] == 1 and feat.parts[3]['Mass'] == 2.5
     assert feat.parts[3]['Jzz'] == 3.0
     p = feat.props[1]
@@ -189,6 +214,8 @@ def test_features_parts_props(feat):
 
 
 def test_features_materials(feat):
+    r"""Elastic, Johnson-Cook (``Iflag = 1``) and tabulated materials of the
+    feature deck, with functions."""
     assert feat.mats[1] == {'law': 'ELAST', 'title': 'elastic steel', 'unit_ID': 0,
                             'rho_I': 7.85e-9, 'rho_0': 0.0, 'E': 210000.0,
                             'nu': 0.3}
@@ -208,6 +235,8 @@ def test_features_materials(feat):
 
 
 def test_features_groups_surfaces(feat):
+    r"""Node, shell and part groups, ranges, an included file and surface
+    segments of the feature deck."""
     g = feat.groups['GRNOD']
     assert g[1]['ids'].tolist() == [1, 2, 3, 4, -3]
     assert g[2]['ranges'].tolist() == [[1, 4], [9, 12]]
@@ -220,6 +249,8 @@ def test_features_groups_surfaces(feat):
 
 
 def test_features_interfaces(feat):
+    r"""Fields of the TYPE7 and TYPE25 interfaces of the feature deck against
+    the values on its cards."""
     c = feat.interfaces[1]
     assert c['type'] == 'TYPE7'
     assert (c['grnd_ID'], c['surf_ID'], c['Istf'], c['Irem_i2']) == (1, 2, 4, 1)
@@ -232,6 +263,10 @@ def test_features_interfaces(feat):
 
 
 def test_features_loads(feat):
+    r"""Rigid body, boundary conditions, imposed motions and controls of the
+    feature deck match its cards.
+
+    The two keywords that the reader does not know are listed in ``unknown``."""
     r = feat.rbodies[1]
     assert (r['node_ID'], r['Mass'], r['Ifail'], r['FN'], r['expT']) == (
         7, 1.5, 1, 100.0, 2.0)
@@ -257,6 +292,7 @@ def _deck(tmp_path, body, version=2026):
 
 
 def test_prop_solid_before_2023(tmp_path):
+    r"""``/PROP/SOLID`` of a version 2019 deck is read with the older card layout."""
     body = ('/PROP/SOLID/1\nold\n' + '%10d%10d%20d' % (14, 4, 1) + '\n'
             + '%20s%20s' % ('1.1', '0.05') + '\n' + '%20s%10d%10d' % ('1e-6', 1, 2)
             + '\n')
@@ -267,12 +303,15 @@ def test_prop_solid_before_2023(tmp_path):
 
 
 def test_bad_card_reports_line(tmp_path):
+    r"""A number that cannot be read raises ``RadiossReadError`` with the file,
+    the line and the keyword."""
     p = _deck(tmp_path, '/NODE\n         1                 abc\n')
     with pytest.raises(RadiossReadError, match=r'm_0000.rad:6: /NODE'):
         read_starter(p)
 
 
 def test_duplicate_identifier_warns(tmp_path):
+    r"""A function defined twice gives a warning, and the last definition is kept."""
     p = _deck(tmp_path, '/FUNCT/1\nf\n%20s%20s\n/FUNCT/1\ng\n%20s%20s\n'
               % ('0', '1', '0', '2'))
     with pytest.warns(RadiossWarning, match='defined twice'):
@@ -281,12 +320,14 @@ def test_duplicate_identifier_warns(tmp_path):
 
 
 def test_missing_include_warns(tmp_path):
+    r"""An ``#include`` of a file that does not exist gives a warning."""
     p = _deck(tmp_path, '#include nothere.inc\n')
     with pytest.warns(RadiossWarning, match='not found'):
         read_starter(p)
 
 
 def test_node_index_missing(feat):
+    r"""``node_index`` maps node identifiers to rows; an unknown identifier raises ``KeyError``."""
     assert feat.node_index([12, 1]).tolist() == [11, 0]
     with pytest.raises(KeyError):
         feat.node_index([99])
@@ -297,6 +338,8 @@ def test_node_index_missing(feat):
 @pytest.mark.skipif(not os.path.isfile(os.environ.get('CRASHPROOF_RADIOSS_TUBE', '')),
                     reason='CRASHPROOF_RADIOSS_TUBE not set')
 def test_full_tube_deck():
+    r"""The full crash-tube deck is read with its known numbers of nodes,
+    shells, parts and rigid bodies."""
     d = _read(os.environ['CRASHPROOF_RADIOSS_TUBE'])
     assert len(d.node_id) == 34999
     assert len(d.shell['id']) == 34976
@@ -308,6 +351,8 @@ def test_full_tube_deck():
 @pytest.mark.skipif(not os.path.isdir(os.environ.get('CRASHPROOF_OPENRADIOSS_QA', '')),
                     reason='CRASHPROOF_OPENRADIOSS_QA not set')
 def test_openradioss_qa_decks():
+    r"""All starter decks of an OpenRadioss QA directory are read without an
+    error; no value is checked."""
     files = glob.glob(os.path.join(os.environ['CRASHPROOF_OPENRADIOSS_QA'], '**',
                                    '*_0000.rad'), recursive=True)
     assert files
@@ -316,6 +361,9 @@ def test_openradioss_qa_decks():
 
 
 def test_layered_and_thick_shell_properties(tmp_path):
+    r"""Sandwich, composite and thick-shell properties, with the COMPSH material, match their cards.
+
+    The TYPE10 property is written by the test, with its angles on two lines."""
     from crashproof.radioss import read_starter
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RadiossWarning)

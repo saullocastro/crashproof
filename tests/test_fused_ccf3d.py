@@ -50,6 +50,9 @@ def _single(name, device='cpu', tol=TOL):
 
 @pytest.mark.parametrize('name', ['ft', 'fc'])
 def test_fibre_modes_to_deletion(name):
+    r"""Compiled against torch shell in fibre tension and compression, one element to deletion:
+    histories and block states agree to 1e-12 (round-off), d1 exceeds 0.99, both delete the element
+    and energy is dissipated."""
     sm = _single(name)
     assert sm['dmax'][0] > 0.99          # d1 to the fibre failure, point and element deleted
     assert sm['deleted'] == '1/1'
@@ -58,6 +61,9 @@ def test_fibre_modes_to_deletion(name):
 
 @pytest.mark.parametrize('name', ['mt', 'mc', 'sh'])
 def test_matrix_modes(name):
+    r"""Compiled against torch shell in matrix tension, matrix compression and shear, one element:
+    histories and block states agree to 1e-12 (round-off), d2 or d6 exceeds 0.9 and energy is
+    dissipated."""
     sm = _single(name)
     assert max(sm['dmax'][1], sm['dmax'][2]) > 0.9
     assert sm['Edis'][0] > 0.          # dissipated energy (ALLPD, see check_ccf3d.run_pair)
@@ -65,6 +71,10 @@ def test_matrix_modes(name):
 
 @pytest.mark.parametrize('name', ['ft_eta', 'mc_eta', 'ft_dmax', 'sh_l', 'ft_qeph', 'mc_qeph'])
 def test_options(name):
+    r"""Compiled against torch shell with viscosity, ``dmax`` 0.9, a crack-band length in the PROPS
+    and the QEPH element: agreement to 1e-12 (round-off) and the same deletions.
+
+    With ``dmax`` 0.9 the damage d1 stops at 0.9 and no element is deleted."""
     sm = _single(name)
     if name == 'ft_dmax':                # d1 <= 0.9: no fibre failure, no deletion
         assert sm['dmax'][0] == pytest.approx(0.9) and sm['deleted'] == '0/0'
@@ -74,6 +84,9 @@ def test_options(name):
                                   'qal_twist/ccf_eta', 'al_membrane/ccf_l', 'qal_plate_impulse/ccf_mix4',
                                   'al_plate_impulse/ccf_mix4', 'qal_plate_impulse/ccf+zhu'])
 def test_shell_cases(name):
+    r"""Compiled against torch shell in the plate, membrane and twist cases with ccf3d sections:
+    over 400 increments the motion, forces, energies and states agree to 1e-12 (round-off), and
+    the same number of elements is deleted."""
     d, k, _ = check_ccf3d.run_shell(name, 400, 'cpu')
     assert d['nfused'].startswith('Fused')
     for key in check_composite_keys():
@@ -88,6 +101,9 @@ def check_composite_keys():
 
 
 def test_settings_and_buffer():
+    r"""Settings that the compiled shell gets from a ccf3d section: length of the vector, ply type 3
+    with 31 state variables, and the 23 PROPS from entry 67 on. The block is reported as
+    supported."""
     case, kw = check_ccf3d.CASES['ft']
     m, B = check_ccf3d.build(case, False, **kw)
     p = fused_shell._layered_params(B[0].material)
@@ -98,6 +114,11 @@ def test_settings_and_buffer():
 
 
 def test_fallback_reasons():
+    r"""Sections that stay in torch: a subclass of the ccf3d ply and more than ``MAXPLY`` ply
+    materials.
+
+    ``why_not`` states the reason, ``fuse_model`` compiles nothing and reports it, and with
+    ``strict=True`` it raises ``NotImplementedError``."""
     c = check_ccf3d.PROPS_T
 
     class MyCCF(CCF3DPlaneStress):
@@ -123,12 +144,16 @@ def test_fallback_reasons():
 @cuda
 @pytest.mark.parametrize('name', ['ft', 'mc', 'sh_l', 'mc_qeph'])
 def test_cuda_single(name):
+    r"""Compiled against torch shell on CUDA, one element in fibre tension, matrix compression and
+    shear: histories and block states agree to 1e-11, with the same deletions."""
     _single(name, 'cuda', 1e-11)
 
 
 @cuda
 @pytest.mark.parametrize('name', ['qal_plate_impulse/ccf_sandw', 'al_plate_impulse/ccf_mix4'])
 def test_cuda_shell_cases(name):
+    r"""Compiled against torch shell on CUDA for a sandwich and a section with the four compiled ply
+    kinds: motion, forces, energies and states agree to 1e-11 over 400 increments."""
     d, k, _ = check_ccf3d.run_shell(name, 400, 'cuda')
     for key in check_composite_keys():
         assert d.get(key, 0.) < 1e-11, (name, key, d.get(key))

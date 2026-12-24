@@ -35,6 +35,8 @@ def mat(iplas=1, **kw):
 
 
 def test_elastic_plane_stress():
+    r"""Elastic plane stress: uniaxial stress `E \varepsilon`, shear stress `G \gamma`, thickness
+    strain `-\nu \varepsilon` and wave modulus `E/(1 - \nu^2)`, to round-off."""
     m = ElasticPlaneStress(E, NU, RHO)
     d = torch.tensor([[1e-3, -NU * 1e-3, 0.], [0., 0., 2e-3]])
     s, sv, w, d33 = m.update(d, torch.zeros(2, 3), m.sv0(2), 1e-6)
@@ -202,6 +204,12 @@ def test_radial_path_split_invariance():
 
 
 def test_rate_factor_and_filter():
+    r"""The strain-rate factor `1 + c \ln(\dot\varepsilon / \dot\varepsilon_0)` multiplies the flow
+    stress (1e-11 relative) and is 1 below the reference rate.
+
+    The filtered rate is `\alpha \dot\varepsilon + (1 - \alpha) \dot\varepsilon_{old}` with `\alpha
+    = 2 \pi f_{cut} dt`. The point rate equals the element formula without bending. The stress cap
+    ``sig_max`` is scaled by the rate factor for ``icc=1`` and not for ``icc=2``."""
     m = mat(c=0.05, eps_dot0=1., vp=2)
     rate = 500.
     q = 1 + 0.05 * math.log(rate)
@@ -234,6 +242,7 @@ def test_rate_factor_and_filter():
 
 
 def test_erosion_flag():
+    r"""``delete_flag`` is set for plastic strains at or above ``eps_max``, and not below."""
     m = mat(eps_max=0.1)
     sv = m.sv0(3)
     sv[:, 0] = torch.tensor([0.05, 0.1, 0.2])
@@ -241,6 +250,10 @@ def test_erosion_flag():
 
 
 def test_iflag1_parameters():
+    r"""Hardening parameters from the tensile strength (``Iflag = 1``): the curve passes through the
+    true stress at uniform strain and meets the Considere condition there (1e-12).
+
+    ``radioss_args`` gives the same `b` and `n`; without ``iflag`` it gives the defaults."""
     b, n = jc_from_uts(E, 300., 450., 0.18)
     rm, ag = 450. * 1.18, math.log(1.18)
     assert 300. + b * ag ** n == pytest.approx(rm, rel=1e-12)       # through (Ag, Rm)
@@ -253,6 +266,11 @@ def test_iflag1_parameters():
 
 @pytest.mark.parametrize('rm', ['newton', 'linearised'])
 def test_solid_uniaxial_and_radial_return(rm):
+    r"""Radial return of the solid J2 material for both return mappings.
+
+    For ``'newton'`` the uniaxial curve is reproduced (stress 1e-8 MPa, plastic strain 1e-12) and
+    random increments end on the yield surface (1e-11). For both mappings the pressure is
+    hypoelastic and the plastic work is positive."""
     m = J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(A, B, N), pressure='hypo',
                            return_mapping=rm)
     # uniaxial stress curve along its own strain increments (exact for 'newton')
@@ -285,6 +303,11 @@ def test_solid_uniaxial_and_radial_return(rm):
 
 
 def test_solid_pressure_radioss_and_failure():
+    r"""The default pressure of the solid material is `-K (e^{-\varepsilon_v} - 1)` in tension, for
+    the volumetric strain `\varepsilon_v` = 0.03 (1e-12 relative).
+
+    Beyond ``eps_max`` only the pressure is left and the delete flag is set. The wave modulus is `K
+    + 4G/3`."""
     m = J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(A, B, N, eps_max=0.2))
     K = E / (3 * (1 - 2 * NU))
     d = torch.tensor([[0.01, 0.01, 0.01, 0., 0., 0.]])

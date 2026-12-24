@@ -1,6 +1,6 @@
 r"""
 Progressive damage of composite plies in plane stress (:mod:`crashproof.explicit.ply_damage`)
-==========================================================================================
+=============================================================================================
 
 .. currentmodule:: crashproof.explicit.ply_damage
 
@@ -115,7 +115,18 @@ class HashinCriterion(object):
 
     def F(self, s):
         r"""Abaqus criteria `F_I` (n, 4) of the effective stress ``s`` (n, 3), zero for the
-        inactive modes (the quantities of the output HSNFTCRT, ..., HSNMCCRT)"""
+        inactive modes (the quantities of the output HSNFTCRT, ..., HSNMCCRT)
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Effective stress 11, 22, 12 in the ply axes.
+
+        Returns
+        -------
+        (n, 4) tensor
+            The criteria of the modes ft, fc, mt, mc.
+        """
         s1, s2, t = s[:, 0], s[:, 1], s[:, 2]
         z = torch.zeros_like(s1)
         q = (t / self.SL) ** 2
@@ -128,7 +139,20 @@ class HashinCriterion(object):
 
     def exposure(self, s):
         r"""Stress exposures `f_I` (n, 4) of the effective stress ``s`` (n, 3) and no extra
-        output (``None``); see Notes"""
+        output (``None``); see Notes
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Effective stress 11, 22, 12 in the ply axes.
+
+        Returns
+        -------
+        f : (n, 4) tensor
+            The exposures of the modes ft, fc, mt, mc.
+        extra : None
+            No extra output.
+        """
         s1, s2, t = s[:, 0], s[:, 1], s[:, 2]
         z = torch.zeros_like(s1)
         q = (t / self.SL) ** 2
@@ -325,17 +349,53 @@ class PuckCriterion(object):
     @classmethod
     def from_radioss(cls, Sigma1_T, Sigma2_T, Sigma_12, Sigma1_C, Sigma2_C, P12_plus=0.,
                      P12_minus=0., P22_minus=0., **kw):
-        r"""Criterion from the strength and inclination fields of the OpenRadioss ``/FAIL/PUCK``
-        (Radioss Reference Guide): ``P22_minus = 0`` takes the coupled `p_{\perp\perp}^{(-)}`.
-        The time relaxation ``Tau_max``, ``Ifail_sh`` and ``Fcut`` of that keyword are not part
-        of the criterion; see the Notes of :class:`PlyDamage`."""
+        r"""Criterion from the strengths and inclinations of the OpenRadioss ``/FAIL/PUCK``
+
+        The time relaxation ``Tau_max``, ``Ifail_sh`` and ``Fcut`` of that keyword are not part of the
+        criterion; see the Notes of :class:`PlyDamage`.
+
+        Parameters
+        ----------
+        Sigma1_T, Sigma2_T, Sigma_12, Sigma1_C, Sigma2_C : float
+            Strengths, MPa.
+        P12_plus, P12_minus : float
+            Inclinations `p_{\perp\parallel}^{(+)}` and `p_{\perp\parallel}^{(-)}`. Default 0.
+        P22_minus : float
+            Inclination `p_{\perp\perp}^{(-)}`. Default 0: the coupled value.
+        \*\*kw : float or str
+            Further arguments of :class:`PuckCriterion`.
+
+        Returns
+        -------
+        PuckCriterion
+            The criterion.
+
+        References
+        ----------
+        Radioss Reference Guide, ``/FAIL/PUCK``.
+        """
         return cls(Sigma1_T, Sigma1_C, Sigma2_T, Sigma2_C, Sigma_12, p_pl_t=P12_plus,
                    p_pl_c=P12_minus, p_pp_c=P22_minus if P22_minus > 0 else None, **kw)
 
     # -----------------------------------------------------------------------------------------
     def action_plane(self, s2, t21, theta):
         r"""Exposure `f_E(\theta)` on the action plane at ``theta`` (rad) for `\sigma_2`,
-        `\tau_{21}` (broadcasting tensors); see Notes"""
+        `\tau_{21}` (broadcasting tensors); see Notes
+
+        Parameters
+        ----------
+        s2 : (n,) tensor
+            Transverse stress.
+        t21 : (n,) tensor
+            In-plane shear stress.
+        theta : tensor
+            Angle of the action plane, rad.
+
+        Returns
+        -------
+        tensor
+            The exposure, of the broadcast shape.
+        """
         c, s = torch.cos(theta), torch.sin(theta)
         sn = s2 * c * c
         tnt = -s2 * s * c
@@ -352,7 +412,22 @@ class PuckCriterion(object):
         return torch.where(sn >= 0, ft, fc)
 
     def search(self, s2, t21):
-        r"""Maximum of the action-plane exposure over the angle: ``(f, theta)`` (n,), see Notes"""
+        r"""Maximum of the action-plane exposure over the angle: ``(f, theta)`` (n,), see Notes
+
+        Parameters
+        ----------
+        s2 : (n,) tensor
+            Transverse stress.
+        t21 : (n,) tensor
+            In-plane shear stress.
+
+        Returns
+        -------
+        f : (n,) tensor
+            Largest exposure.
+        theta : (n,) tensor
+            Fracture angle, rad.
+        """
         n = s2.shape[0]
         dt, dev = s2.dtype, s2.device
         h = math.pi / self.grid
@@ -385,7 +460,24 @@ class PuckCriterion(object):
 
     def iff_closed(self, s2, t21):
         r"""Closed-form IFF exposure, fracture angle (rad) and mode (1, 2, 3 = A, B, C), (n,)
-        tensors; see Notes"""
+        tensors; see Notes
+
+        Parameters
+        ----------
+        s2 : (n,) tensor
+            Transverse stress.
+        t21 : (n,) tensor
+            In-plane shear stress.
+
+        Returns
+        -------
+        f : (n,) tensor
+            Inter-fibre failure exposure.
+        theta : (n,) tensor
+            Fracture angle, rad.
+        mode : (n,) tensor
+            Mode 1, 2, 3 (A, B, C).
+        """
         R, Rp, Rc = self.SL, self.YT, self.YC
         ta = t21.abs()
         fA = torch.sqrt((t21 / R) ** 2 + ((1. - self.p_pl_t * Rp / R) * s2 / Rp) ** 2) \
@@ -405,7 +497,24 @@ class PuckCriterion(object):
         return f, theta, mode
 
     def iff(self, s2, t21):
-        r"""IFF exposure, fracture angle (rad) and mode (1, 2, 3 = A, B, C) by ``method``"""
+        r"""IFF exposure, fracture angle (rad) and mode (1, 2, 3 = A, B, C) by ``method``
+
+        Parameters
+        ----------
+        s2 : (n,) tensor
+            Transverse stress.
+        t21 : (n,) tensor
+            In-plane shear stress.
+
+        Returns
+        -------
+        f : (n,) tensor
+            Inter-fibre failure exposure.
+        theta : (n,) tensor
+            Fracture angle, rad.
+        mode : (n,) tensor
+            Mode 1, 2, 3 (A, B, C).
+        """
         if self.method == 'closed':
             return self.iff_closed(s2, t21)
         f, theta = self.search(s2, t21)
@@ -416,7 +525,20 @@ class PuckCriterion(object):
 
     def exposure(self, s):
         r"""Stress exposures `f_I` (n, 4) of the effective stress ``s`` (n, 3) and the extra
-        output (n, 2): fracture angle (rad) and IFF mode (1, 2, 3)"""
+        output (n, 2): fracture angle (rad) and IFF mode (1, 2, 3)
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Effective stress 11, 22, 12 in the ply axes.
+
+        Returns
+        -------
+        f : (n, 4) tensor
+            The exposures of the modes ft, fc, mt, mc.
+        extra : (n, 2) tensor
+            Fracture angle, rad, and mode.
+        """
         s1, s2, t = s[:, 0], s[:, 1], s[:, 2]
         z = torch.zeros_like(s1)
         ft = torch.where(s1 >= 0, s1 / self.XT, z)
@@ -455,12 +577,12 @@ class PlyDamage(OrthotropicPlaneStress):
     erosion : {'immediate', 'progressive'}, optional
         Element removal when all its points have failed: at once (``'immediate'``, default, as
         Abaqus/Explicit) or by the progressive removal of the shells (OpenRadioss).
+    G13, G23, nu13, nu23 : float, optional
+        Moduli, MPa, and Poisson's ratios, as :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`.
     failure : {'fibre', 'fibre+matrix'}, optional
         Point failure: when a regularised fibre damage reaches ``dmax`` (``'fibre'``, default,
         Abaqus/Explicit), or also when a regularised matrix damage `d^v_{mt}`, `d^v_{mc}` reaches
         ``dmax`` (``'fibre+matrix'``); see Notes.
-    G13, G23, nu13, nu23 : float, optional
-        As :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`.
 
     Attributes
     ----------
@@ -622,12 +744,34 @@ class PlyDamage(OrthotropicPlaneStress):
         self.failure = failure
 
     def sv0(self, n=None):
-        r"""Initial state variables (27,) or (n, 27): zeros"""
+        r"""Initial state variables (27,) or (n, 27): zeros
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         return _sv0([0.] * self.nsv, n)
 
     def delete_flag(self, sv):
         r"""Failed points (n,) bool: fibre damage at ``dmax`` (also matrix damage with
-        ``failure = 'fibre+matrix'``)"""
+        ``failure = 'fibre+matrix'``)
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return sv[:, SV['failed']] > 0.5
 
     # -----------------------------------------------------------------------------------------
@@ -646,7 +790,20 @@ class PlyDamage(OrthotropicPlaneStress):
                             self.G12 * e[:, 2]), 1)
 
     def stress(self, e, df, dm, ds):
-        r"""Nominal stress `\boldsymbol{C}_d\boldsymbol\varepsilon` (n, 3)"""
+        r"""Nominal stress `\boldsymbol{C}_d\boldsymbol\varepsilon` (n, 3)
+
+        Parameters
+        ----------
+        e : (n, 3) tensor
+            Total strain 11, 22, 12 in the ply axes, engineering shear.
+        df, dm, ds : (n,) tensors
+            Fibre, matrix and shear damage in effect.
+
+        Returns
+        -------
+        (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+        """
         D = 1. - (1. - df) * (1. - dm) * self.nu12 * self.nu21
         a = (1. - df) * (1. - dm) * self.nu21 * self.E1
         return torch.stack((((1. - df) * self.E1 * e[:, 0] + a * e[:, 1]) / D,
@@ -655,7 +812,22 @@ class PlyDamage(OrthotropicPlaneStress):
 
     def signs(self, e, d):
         r"""Sign conditions `\hat\sigma_{11} \ge 0`, `\hat\sigma_{22} \ge 0` (n,) bool and the
-        effective stress (n, 3) of the total strain ``e`` with the damage ``d`` (n, 4)"""
+        effective stress (n, 3) of the total strain ``e`` with the damage ``d`` (n, 4)
+
+        Parameters
+        ----------
+        e : (n, 3) tensor
+            Total strain 11, 22, 12 in the ply axes, engineering shear.
+        d : (n, 4) tensor
+            Damage variables of the modes ft, fc, mt, mc.
+
+        Returns
+        -------
+        t1, t2 : (n,) bool tensors
+            Tension along the fibres and transverse to them.
+        s : (n, 3) tensor
+            Effective stress, MPa.
+        """
         one = torch.ones_like(e[:, 0], dtype=torch.bool)
         s0 = self._effective(e, *self._select(torch.zeros_like(d), one, one)[:2])
         t1, t2 = s0[:, 0] >= 0, s0[:, 1] >= 0
@@ -664,7 +836,24 @@ class PlyDamage(OrthotropicPlaneStress):
         return s[:, 0] >= 0, s[:, 1] >= 0, s
 
     def equivalent(self, e, s, lc):
-        r"""Equivalent displacements and stresses (n, 4) of the four modes; see Notes"""
+        r"""Equivalent displacements and stresses (n, 4) of the four modes; see Notes
+
+        Parameters
+        ----------
+        e : (n, 3) tensor
+            Total strain 11, 22, 12 in the ply axes, engineering shear.
+        s : (n, 3) tensor
+            Effective stress 11, 22, 12, MPa.
+        lc : (n,) tensor
+            Characteristic length, mm.
+
+        Returns
+        -------
+        de : (n, 4) tensor
+            Equivalent displacements, mm.
+        se : (n, 4) tensor
+            Equivalent stresses, MPa.
+        """
         g = e[:, 2] if self.shear == 'engineering' else 0.5 * e[:, 2]
         a = float(self.criterion.alpha_ft)
         e1p, e1n = torch.clamp(e[:, 0], min=0.), torch.clamp(-e[:, 0], min=0.)
@@ -684,8 +873,29 @@ class PlyDamage(OrthotropicPlaneStress):
 
         Parameters
         ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/time. Default ``None``.
         charlen : (n,) tensor, optional
             Characteristic length `L_c`, mm (the shells pass `\sqrt{A}`); ``lc`` if None.
+
+        Returns
+        -------
+        sig_new : (n, 3) tensor
+            Stress 11, 22, 12 at the end of the increment.
+        sv_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        dener : (n,) tensor
+            Dissipated energy per unit volume of the increment.
+        deps33 : (n,) tensor
+            Thickness strain increment.
         """
         n = deps.shape[0]
         if charlen is None:

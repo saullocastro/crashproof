@@ -1,6 +1,6 @@
 r"""
 Hand-over of a preloaded state from an implicit run (:mod:`crashproof.explicit.handover`)
-=======================================================================================
+=========================================================================================
 
 An implicit (static) run computes the preloaded state of a structure, e.g. a bolted joint after
 tightening; the explicit crash run starts from it. This module defines the file that carries the
@@ -169,9 +169,26 @@ class PreloadState:
 
     @classmethod
     def from_flat(cls, d, attrs=None, group_attrs=None):
-        r"""State from ``{path: array}`` (``attrs/<k>``: root attributes of an npz file;
-        ``contact/<pair>/attrs/<k>`` or ``contact/<pair>/@<k>``: attributes of a contact group in
-        an npz file; ``group_attrs``: ``{group path: {k: v}}`` of an HDF5 file)"""
+        r"""State from a flat ``{path: array}`` dictionary, the content of an npz or HDF5 file
+
+        Attributes of an npz file are entries themselves: ``attrs/<k>`` for the root,
+        ``contact/<pair>/attrs/<k>`` or ``contact/<pair>/@<k>`` for a contact group.
+
+        Parameters
+        ----------
+        d : dict
+            Arrays by path (one row per node, element or section point), e.g. ``nodes/u`` or
+            ``elements/shell/id``.
+        attrs : dict, optional
+            Root attributes. Default ``None``: those in ``d``.
+        group_attrs : dict, optional
+            ``{group path: {k: v}}``, the attributes of the groups of an HDF5 file.
+
+        Returns
+        -------
+        PreloadState
+            The state.
+        """
         st = cls(attrs=attrs)
         for path, v in d.items():
             p = path.split('/')
@@ -224,7 +241,18 @@ class PreloadState:
 
     def contact_force(self, pair):
         r"""Normal force of each node of a contact group, or ``None`` without ``force`` and
-        without ``pressure`` and ``area`` (then only the gap is known)"""
+        without ``pressure`` and ``area`` (then only the gap is known)
+
+        Parameters
+        ----------
+        pair : str
+            Name of the contact group.
+
+        Returns
+        -------
+        (n,) ndarray or None
+            Force, or pressure times area, in the force unit of the state.
+        """
         d = self.contact[pair]
         if 'force' in d:
             return np.asarray(d['force'], float).reshape(-1)
@@ -234,7 +262,15 @@ class PreloadState:
 
 
 def write_state(path, state):
-    r"""Write ``state`` to ``path`` (``.h5``: HDF5 with gzip; ``.npz``: numpy archive)"""
+    r"""Write ``state`` to ``path`` (``.h5``: HDF5 with gzip; ``.npz``: numpy archive)
+
+    Parameters
+    ----------
+    path : str
+        Name of the file; its extension selects the format.
+    state : PreloadState
+        The state.
+    """
     state.check_contact()
     flat = state.flat()
     attrs = dict(state.attrs, format=FORMAT, version=VERSION)
@@ -258,7 +294,18 @@ def write_state(path, state):
 
 
 def read_state(path):
-    r"""Read a state file (``.h5`` or ``.npz``, format version 1 or 2) into a :class:`PreloadState`"""
+    r"""Read a state file (``.h5`` or ``.npz``, format version 1 or 2) into a :class:`PreloadState`
+
+    Parameters
+    ----------
+    path : str
+        Name of the file; its extension selects the format.
+
+    Returns
+    -------
+    PreloadState
+        The state.
+    """
     if str(path).endswith('.npz'):
         with np.load(path) as z:
             d = {k: z[k] for k in z.files}
@@ -287,7 +334,18 @@ def read_state(path):
 
 # ------------------------------------------------------------------------------------------------
 def model_node_ids(model):
-    r"""Node identifiers of a model: deck numbers (Abaqus or OpenRadioss) or 0-based indices"""
+    r"""Node identifiers of a model: deck numbers (Abaqus or OpenRadioss) or 0-based indices
+
+    Parameters
+    ----------
+    model : CrashModel
+        The model.
+
+    Returns
+    -------
+    (nn,) int ndarray
+        Identifiers, in the order of the nodes.
+    """
     ab = getattr(model, 'abaqus', None)
     if ab is not None and getattr(ab, 'input', None) is not None:
         ids = getattr(ab.input, 'node_id', None)
@@ -339,6 +397,16 @@ def abaqus_shell_axes(xe):
     ``n`` from the diagonals of the element; ``e1`` the projection of the global X axis on the
     element plane, or of the global Z axis when ``n`` is within 0.1 degree of X (Abaqus Analysis
     User's Guide, "Conventions", local directions on surfaces in space); ``e2 = n x e1``.
+
+    Parameters
+    ----------
+    xe : (ne, 4, 3) array_like
+        Nodal coordinates of the elements.
+
+    Returns
+    -------
+    (ne, 3, 3) tensor
+        Unit vectors ``e1, e2, n`` as rows.
     """
     xe = torch.as_tensor(xe)
     n = torch.linalg.cross(xe[:, 2] - xe[:, 0], xe[:, 3] - xe[:, 1])
@@ -363,6 +431,18 @@ def state_from_abaqus_npz(path, model=None):
     pretension node ``U1`` and ``TF1`` go to ``pretension/bolt``; the ``contact/`` groups
     (``COPEN``, ``CNORMF``, ``CPRESS``, ``CNAREA`` per secondary node, format version 2) are kept,
     without the nodes whose ``COPEN`` is Abaqus' no-value ``-3.4e38``.
+
+    Parameters
+    ----------
+    path : str
+        Name of the ``.npz`` file.
+    model : CrashModel, optional
+        Not used. Default ``None``.
+
+    Returns
+    -------
+    PreloadState
+        The state.
     """
     with np.load(path) as z:
         d = {k: z[k] for k in z.files}
@@ -538,7 +618,13 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
 
 class StateHook:
     r"""Sets the element state of a :class:`PreloadState` when the solver is set up (in
-    ``model.walls``; no action during the run)"""
+    ``model.walls``; no action during the run)
+
+    Parameters
+    ----------
+    state : PreloadState
+        The state to set.
+    """
 
     needs_cycle0 = True
     hook_first = True
@@ -551,9 +637,27 @@ class StateHook:
         self._ct_booked = False
 
     def update_velocity(self, s, dtavg, dt=None):
+        r"""No action (interface of ``model.walls``)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dtavg, dt : float
+            Time increments, in the time unit of the model; not used.
+        """
         pass
 
     def update_acceleration(self, s, a, wd):
+        r"""Book the initial energy of the imported contacts in ``ALLCT``, at the first call only
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of the nodes; not changed.
+        """
         if not self._ct_booked:
             # first call: cycle 0 of initial_accelerations, after the contacts were set up and
             # evaluated at t = 0: the initial contact energy (elastic energy of imported contact
@@ -563,6 +667,18 @@ class StateHook:
                 s.E['ALLCT'] = float(sum(c.energy for c in s.model.contacts))
 
     def setup(self, s):
+        r"""Set the element state in the blocks of the solver
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Raises
+        ------
+        KeyError
+            The state has elements that the model does not have.
+        """
         emap = _element_map(s.model)
         st = self.state
         rep = {}
@@ -697,6 +813,20 @@ def state_from_solver(solver, source='crashproof', contact=True):
     active), the normal force of the last increment summed over its pairs (``>= 0``), the
     normal of the closest pair (from the main surface to the node) and its main element (deck
     number) when the surface knows its elements. Other contact types are left out (warning).
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver.
+    source : str
+        Origin written to the attributes of the state. Default ``'crashproof'``.
+    contact : bool
+        Include the contact groups. Default True.
+
+    Returns
+    -------
+    PreloadState
+        The state at the current time.
     """
     s = solver
     m = s.model

@@ -22,9 +22,12 @@
 
 namespace fext {
 
+// Data pointer of a tensor, null when it is empty.
 template <typename T>
 inline T* tp(torch::Tensor& t) { return t.numel() ? t.data_ptr<T>() : nullptr; }
 
+// TieArrays of the list of 27 interface tensors (order above); checks the count, contiguity and
+// the tensors needed by the rotational coupling.
 inline TieArrays make_tie(std::vector<torch::Tensor>& T, int64_t rotc) {
     TORCH_CHECK(T.size() == 27, "fex_tied: expected 27 interface tensors");
     for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_tied: interface tensors must be contiguous");
@@ -45,6 +48,7 @@ inline TieArrays make_tie(std::vector<torch::Tensor>& T, int64_t rotc) {
     return A;
 }
 
+// TieNodes of the list of 15 solver tensors (order above); checks the count and contiguity.
 inline TieNodes make_tie_nodes(std::vector<torch::Tensor>& T) {
     TORCH_CHECK(T.size() == 15, "fex_tied: expected 15 node tensors");
     for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_tied: node tensors must be contiguous");

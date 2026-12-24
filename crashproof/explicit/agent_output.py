@@ -88,11 +88,32 @@ class Probe:
 
 
 def node_probe(name, nodes, what='U', comp=None, reduce=None, key=True, description=None):
-    r"""Probe of nodal values: displacement ``'U'``, velocity ``'V'`` (half step), reaction
-    ``'RF'``, external force ``'F'``, contact force ``'FC'``, position ``'X'``
+    r"""Probe of nodal values: displacement, velocity, reaction, force or position
 
-    ``comp`` 0, 1, 2 for one component (scalar history) or ``None`` for the vector; ``reduce``
-    ``'mean'`` (default for U, V, X) or ``'sum'`` (default for forces) over ``nodes``.
+    The value is one component or the vector, reduced over the nodes by their mean or sum.
+
+    Parameters
+    ----------
+    name : str
+        Name of the history dataset.
+    nodes : int or sequence of int
+        Nodes (0-based).
+    what : {'U', 'V', 'RF', 'F', 'FC', 'X'}
+        Displacement, half-step velocity, reaction, external force, contact force or current
+        position. Default ``'U'``.
+    comp : {0, 1, 2}, optional
+        Component of a scalar history. Default ``None``: the vector, shape (3,).
+    reduce : {'mean', 'sum'}, optional
+        Reduction over ``nodes``. Default ``'sum'`` for forces, ``'mean'`` otherwise.
+    key : bool
+        Mark the history as a key quantity of the run folder. Default True.
+    description : str, optional
+        Description stored with the dataset. Default: made from ``what`` and ``reduce``.
+
+    Returns
+    -------
+    Probe
+        The probe, to be given to :class:`AgentOutput` in ``probes``.
     """
     idx = np.atleast_1d(np.asarray(nodes, np.int64))
     attr = {'U': 'u', 'V': 'v', 'RF': 'rf', 'F': 'fext', 'FC': 'fcont'}
@@ -135,7 +156,21 @@ def _conn(b):
 
 
 def model_summary(model, solver=None):
-    r"""Model summary of the manifest: counts per element type, block, part and material"""
+    r"""Model summary of the manifest: counts per element type, block, part and material
+
+    Parameters
+    ----------
+    model : CrashModel
+        The model.
+    solver : CrashSolver, optional
+        Not used. Default ``None``.
+
+    Returns
+    -------
+    dict
+        JSON-ready entries of the manifest; ``radioss`` holds the reader notes of an OpenRadioss
+        model.
+    """
     info = getattr(model, 'radioss', None)
     deck = getattr(info, 'deck', None)
     blocks, counts, parts, mats = [], {}, {}, {}
@@ -201,7 +236,19 @@ def _unscaled_mass(s):
 
 
 def solver_summary(s):
-    r"""Solver settings of the manifest"""
+    r"""Solver settings of the manifest
+
+    Parameters
+    ----------
+    s : CrashSolver
+        The solver, after its setup.
+
+    Returns
+    -------
+    dict
+        JSON-ready entries: class, device, precision, time-step factors, mass scaling, compiled
+        paths and threads.
+    """
     m = s.model
     hgv = sorted({b.hg_visc_energy for b in m.blocks if hasattr(b, 'hg_visc_energy')})
     fused = dict(blocks=sum(1 for b in m.blocks if hasattr(b, 'forces_dev')),
@@ -273,8 +320,12 @@ class AgentOutput:
         Magnitude of the energy error that triggers an ``energy_error`` event (0.05).
     thresholds : dict, optional
         Quality-check thresholds (:data:`crashproof.results.metrics.DEFAULT_CHECKS`).
+    overwrite : bool
+        Replace a run already stored in ``run_dir``. Default False: raise ``FileExistsError``.
     run_info : dict, optional
         Extra keys of ``manifest.json["run"]``.
+    history_flush : float
+        Wall seconds between flushes of the history file. Default 30.
 
     Notes
     -----
@@ -460,7 +511,13 @@ class AgentOutput:
         return uniq
 
     def add_sensors(self, sensors):
-        r"""Watch more sensors (e.g. the items of a :class:`~crashproof.explicit.sensors.Controls`)"""
+        r"""Watch more sensors (e.g. the items of a :class:`~crashproof.explicit.sensors.Controls`)
+
+        Parameters
+        ----------
+        sensors : iterable
+            Sensors to watch; objects without ``active`` and sensors already watched are skipped.
+        """
         for x in sensors:
             if hasattr(x, 'active') and all(x is not y for y in self._sensors):
                 self._sensors.append(x)
@@ -537,6 +594,15 @@ class AgentOutput:
                 self._next_f += self.fields_dt
 
     def after_step(self, s):
+        r"""Write the rows, frames, events and status that are due (monitor interface)
+
+        The first call starts the output if :meth:`start` was not called.
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver, at the end of an increment.
+        """
         if not self.started:
             self.start()
             return
@@ -587,7 +653,13 @@ class AgentOutput:
 
     def record_history(self, extra=None):
         r"""Add a history row of the current state (default quantities, probes and ``extra``
-        ``{name: value}``)"""
+        ``{name: value}``)
+
+        Parameters
+        ----------
+        extra : dict, optional
+            Additional scalars of the row, ``{name: value}``.
+        """
         s, w = self.s, self.w
         E = dict(s.E)
         t, inc = float(s.t), int(s.inc)
@@ -693,7 +765,24 @@ class AgentOutput:
 
     def close(self, state=None, stop_reason=None, items=(), final_row=None):
         r"""End of the run: last history row (``final_row``, default when rows are automatic)
-        and frame, ``summary.json``, final status"""
+        and frame, ``summary.json``, final status
+
+        Parameters
+        ----------
+        state : str, optional
+            Final state. Default ``'finished'`` when the end time was reached, else ``'stopped'``.
+        stop_reason : str, optional
+            Reason of the end. Default: that of the monitor or item that stopped the run.
+        items : sequence
+            Objects with ``stop`` and ``reason`` searched for the reason, besides the monitors.
+        final_row : bool, optional
+            Write a last history row. Default ``None``: when the rows are automatic.
+
+        Returns
+        -------
+        dict
+            The run summary (``summary.json``).
+        """
         if self.closed:
             return self.w.summary
         self.closed = True
@@ -734,7 +823,18 @@ class AgentOutput:
 
     def fail(self, exc):
         r"""Failure: ``error.json``, partial histories, ``summary.json`` with state ``failed``
-        (``killed`` for a signal or Ctrl-C)"""
+        (``killed`` for a signal or Ctrl-C)
+
+        Parameters
+        ----------
+        exc : BaseException
+            The exception that ended the run.
+
+        Returns
+        -------
+        dict or None
+            The summary of the failed run; ``None`` when the output is already closed.
+        """
         if self.closed:
             return None
         self.closed = True

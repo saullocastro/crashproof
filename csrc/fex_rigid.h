@@ -77,23 +77,37 @@ struct NodeArrays {
 
 // ---------------------------------------------------------------------------------------
 // small 3x3 algebra (row-major)
+// mv: matrix-vector product y = A x (A row-major, (9,)).
+// Notes: y must not alias x.
+// References: none (elementary algebra).
 FEX_HD inline void mv(const double* A, const double* x, double* y) {
     for (int i = 0; i < 3; i++) y[i] = A[3 * i] * x[0] + A[3 * i + 1] * x[1] + A[3 * i + 2] * x[2];
 }
+// mtv: product with the transpose, y = A^T x (A row-major, (9,)).
+// Notes: y must not alias x.
+// References: none (elementary algebra).
 FEX_HD inline void mtv(const double* A, const double* x, double* y) {
     for (int i = 0; i < 3; i++) y[i] = A[i] * x[0] + A[3 + i] * x[1] + A[6 + i] * x[2];
 }
+// mm: matrix product C = A B (row-major, (9,)).
+// Notes: C must not alias A or B.
+// References: none (elementary algebra).
 FEX_HD inline void mm(const double* A, const double* B, double* C) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
             C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
 }
+// cross: vector product c = a x b.
+// Notes: c must not alias a or b.
+// References: none (elementary algebra).
 FEX_HD inline void cross(const double* a, const double* b, double* c) {
     c[0] = a[1] * b[2] - a[2] * b[1];
     c[1] = a[2] * b[0] - a[0] * b[2];
     c[2] = a[0] * b[1] - a[1] * b[0];
 }
-// inverse by the adjugate; returns the determinant
+// inv3: inverse B of a 3x3 matrix A by the adjugate; returns the determinant.
+// Notes: B = adj(A) / det A, without a check of det A = 0.
+// References: none (elementary algebra).
 FEX_HD inline double inv3(const double* A, double* B) {
     double c00 = A[4] * A[8] - A[5] * A[7], c01 = A[5] * A[6] - A[3] * A[8], c02 = A[3] * A[7] - A[4] * A[6];
     double det = A[0] * c00 + A[1] * c01 + A[2] * c02;
@@ -103,7 +117,15 @@ FEX_HD inline double inv3(const double* A, double* B) {
     B[6] = c02 * id; B[7] = (A[1] * A[6] - A[0] * A[7]) * id; B[8] = (A[0] * A[4] - A[1] * A[3]) * id;
     return det;
 }
-// exp(hat(th)), Rodrigues (as rigid.expso3)
+// expso3: rotation matrix E = exp(hat(th)) of a rotation vector.
+// Parameters:
+//   th  (3,) rotation vector [rad]
+//   E   out, (9,) row-major rotation matrix
+// Notes:
+//   Rodrigues formula E = I + (sin phi / phi) K + ((1 - cos phi) / phi^2) K^2 with K = hat(th)
+//   and phi = |th|; the Taylor series of the two coefficients for phi^2 < 1e-8.
+// References:
+//   rigid.py, expso3 (torch reference).
 FEX_HD inline void expso3(const double* th, double* E) {
     double phi2 = th[0] * th[0] + th[1] * th[1] + th[2] * th[2];
     double c1, c2;
@@ -121,7 +143,15 @@ FEX_HD inline void expso3(const double* th, double* E) {
     for (int i = 0; i < 9; i++) E[i] = c1 * K[i] + c2 * K2[i];
     E[0] += 1.; E[4] += 1.; E[8] += 1.;
 }
-// I_g = R diag(Jp) R^T (s = 1) or its inverse (s = -1)
+// inertia: inertia tensor about the centre in global axes, or its inverse.
+// Parameters:
+//   R   (9,) orientation, columns = principal axes
+//   Jp  (3,) principal moments [mass length^2]
+//   s   1: the tensor; -1: its inverse
+//   I   out, (9,) row-major
+// Notes: I = R diag(Jp) R^T; the inverse has 1/Jp in place of Jp.
+// References:
+//   rigid.py, RigidBody.update_acceleration (torch reference).
 FEX_HD inline void inertia(const double* R, const double* Jp, int s, double* I) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) {
@@ -135,6 +165,21 @@ FEX_HD inline void inertia(const double* R, const double* Jp, int s, double* I) 
 // rigid_velocity_body: RigidBody.update_velocity of body b (3x3 part): pi, V, the rotation
 // increment, w, R (Rold keeps the previous orientation); writes the master w.
 //   dt, dtavg  increment and (dt^n + dt^{n-1}) / 2
+// Notes:
+//   pi(n+1/2) = pi(n-1/2) + dtavg Mc(n). With the body momentum Pa = R^T pi the rotation
+//   increment th (body axes) solves th = dt/2 Jp^-1 (Pa + exp(-hat(th)) Pa) by fixed-point
+//   iteration; without moments this keeps the momentum and the kinetic energy. Then
+//   R(n+1) = R(n) exp(hat(th)) and w = R(n) th / dt.
+//   Prescribed rotations replace their components of w; the momentum follows from the same
+//   equation solved for Pa: (I + exp(-hat(th))) Pa = (2 / dt) Jp th.
+//   err[b] = 1 if the iteration has not converged after MAXIT iterations.
+// References:
+//   J. C. Simo, K. K. Wong, Unconditionally stable algorithms for rigid body dynamics that
+//   exactly preserve energy and momentum, Int. J. Numer. Methods Eng. 31(1) (1991) 19-52,
+//   doi:10.1002/nme.1620310103.
+//   N. J. Higham, Computing the polar decomposition, with applications, SIAM J. Sci. Stat.
+//   Comput. 7(4) (1986) 1160-1174, doi:10.1137/0907079 (Newton iteration of the polar factor).
+//   rigid.py, RigidBody.update_velocity (torch reference).
 FEX_HD inline void rigid_velocity_body(const RigidArrays& B, const NodeArrays& N, int b, double dt, double dtavg) {
     int m = B.nodes[B.nptr[b]];
     int fl = B.flags[b];
@@ -215,6 +260,11 @@ FEX_HD inline void rigid_velocity_body(const RigidArrays& B, const NodeArrays& N
 }
 
 // rigid_velocity_node: velocity of row k (> nptr[b]) of body b: chord velocity of a slave
+// Notes:
+//   v = V + (R(n+1) - R(n)) rho / dt, the chord of the arc of the increment, so that the
+//   distance to the master is kept exactly; w of the body at nodes with rotations, else 0.
+// References:
+//   rigid.py, RigidBody.update_velocity (torch reference).
 FEX_HD inline void rigid_velocity_node(const RigidArrays& B, const NodeArrays& N, int b, int k, double dt) {
     int s = B.nodes[k];
     const double* Rn = B.R + 9 * b;
@@ -230,6 +280,17 @@ FEX_HD inline void rigid_velocity_node(const RigidArrays& B, const NodeArrays& N
 
 // rigid_force_terms: force and moment terms of row k of body b (summed into F and Mc):
 // f = fext + fcont - fint + fadd, r x f, and the nodal moment at nodes with rotations
+// Parameters:
+//   B, N   body and solver arrays
+//   b, k   body and row of the node in nodes
+//   f      out, (3,) nodal force [force]
+//   rf     out, (3,) its moment about the master [force length]
+//   mo     out, (3,) nodal moment [force length]
+// Notes:
+//   F = sum f and Mc = sum (r x f + mo), r = x - x_master in the current geometry; the sums are
+//   done by the caller.
+// References:
+//   rigid.py, RigidBody.update_acceleration (torch reference).
 FEX_HD inline void rigid_force_terms(const RigidArrays& B, const NodeArrays& N, int b, int k, double* f, double* rf,
                                      double* mo) {
     int n = B.nodes[k], m = B.nodes[B.nptr[b]];
@@ -245,6 +306,13 @@ FEX_HD inline void rigid_force_terms(const RigidArrays& B, const NodeArrays& N, 
 
 // rigid_acceleration_body: RigidBody.update_acceleration of body b (3x3 part) after F, Mc:
 // accelerations, reactions, kinetic energy; writes the master a, wd.
+// Notes:
+//   A = F / M and I_g wdot = Mc - w x I_g w. A prescribed dof takes its prescribed acceleration,
+//   and the reactions are rf = M A - F, rm = I_g wdot + w1 x I_g w1 - Mc with
+//   w1 = w + dt/2 wdot. The kinetic energy is taken at the full step: M |V + dt/2 A|^2 / 2 plus
+//   P . Jp^-1 P / 2 with P = R^T (pi + dt/2 Mc), or w1 . I_g w1 / 2 with prescribed rotations.
+// References:
+//   rigid.py, RigidBody.update_acceleration (torch reference).
 FEX_HD inline void rigid_acceleration_body(const RigidArrays& B, const NodeArrays& N, int b, double dt) {
     int m = B.nodes[B.nptr[b]];
     int fl = B.flags[b];
@@ -310,6 +378,11 @@ FEX_HD inline void rigid_acceleration_body(const RigidArrays& B, const NodeArray
 }
 
 // rigid_acceleration_node: acceleration of the slave in row k of body b (current offsets)
+// Notes:
+//   a = A + wdot x r + w x (w x r), r = x - x_master; wdot of the body at nodes with rotations,
+//   else 0.
+// References:
+//   rigid.py, RigidBody.update_acceleration (torch reference).
 FEX_HD inline void rigid_acceleration_node(const RigidArrays& B, const NodeArrays& N, int b, int k) {
     int s = B.nodes[k], m = B.nodes[B.nptr[b]];
     const double* A = B.A + 3 * b;
@@ -327,6 +400,10 @@ FEX_HD inline void rigid_acceleration_node(const RigidArrays& B, const NodeArray
 }
 
 // rigid_reaction_node: RigidBody.reactions for row k of body b
+// Notes:
+//   The master gets the reaction rf, rm of the whole body, the slaves get zero.
+// References:
+//   rigid.py, RigidBody.reactions (torch reference).
 FEX_HD inline void rigid_reaction_node(const RigidArrays& B, const NodeArrays& N, int b, int k) {
     int n = B.nodes[k];
     bool master = k == B.nptr[b];

@@ -1,6 +1,6 @@
 r"""
 Section forces through a cut (:mod:`crashproof.explicit.sections`)
-================================================================
+==================================================================
 
 :class:`Section` measures the force and the moment transmitted through a cut of the model, as the
 ``/SECT`` option of OpenRadioss with its ``/TH/SECTIO`` output: the cut is given by a group of
@@ -106,7 +106,13 @@ def attach_sections(model, sections):
 
 
 def detach_sections(model):
-    r"""Remove the wrappers of :func:`attach_sections` from the blocks of ``model``"""
+    r"""Remove the wrappers of :func:`attach_sections` from the blocks of ``model``
+
+    Parameters
+    ----------
+    model : CrashModel
+        Model whose blocks are restored.
+    """
     for blk in model.blocks:
         if getattr(blk, '_section_list', None) is not None:
             if blk._section_own_forces:
@@ -294,14 +300,38 @@ class Section:
         return self.out
 
     def after_step(self, s):
-        r"""Compute :attr:`out` and append it to :attr:`history` (monitor interface)"""
+        r"""Compute :attr:`out` and append it to :attr:`history` (monitor interface)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver, at the end of an increment.
+
+        Returns
+        -------
+        dict
+            :attr:`out`.
+        """
         out = self.compute(s)
         if self.record:
             self.history.append((float(s.t), out))
         return out
 
     def series(self, key):
-        r"""History of one resultant: ``(t (n,), values (n, 3))``"""
+        r"""History of one resultant: ``(t (n,), values (n, 3))``
+
+        Parameters
+        ----------
+        key : str
+            Name of a resultant, a key of :attr:`out` (e.g. ``'F'`` or ``'M'``).
+
+        Returns
+        -------
+        t : (n,) ndarray
+            Times of the records, in the time unit of the model.
+        values : (n, 3) ndarray
+            The resultant at these times ((n,) for the scalar ``'P'``).
+        """
         t = np.array([h[0] for h in self.history])
         return t, np.array([h[1][key] for h in self.history])
 

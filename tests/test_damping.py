@@ -56,6 +56,11 @@ def run_damped(alpha, beta, refine=1):
 
 
 def test_mass_damping_decay():
+    r"""Mass-proportional damping (`zeta = 0.1`) against the closed-form decay of the mass-spring.
+
+    The displacement error is below 1e-3 of `V0 / omega` and falls by a factor 3.5 to 4.5 when the
+    increment is halved (second order). The energy balance closes to 1e-3 of the initial energy, of
+    which the damping takes more than 90 %."""
     err, ebal, d, s, zeta = run_damped(alpha=0.2 * OM, beta=0.)
     assert zeta == 0.1
     assert err < 1e-3
@@ -66,6 +71,11 @@ def test_mass_damping_decay():
 
 
 def test_stiffness_damping_decay():
+    r"""Stiffness-proportional damping, `beta` below the increment, against the closed-form decay.
+
+    Displacement (relative to `V0 / omega`) and energy balance (relative to the initial energy) are
+    within 2 %; the error is first order in the increment, because the term uses the rate of the
+    force."""
     # beta well below the (damping-shortened) increment, so that the OpenRadioss cap
     # beta* = min(beta, dt) does not bind and the analytic decay with beta applies
     err, ebal, d, s, zeta = run_damped(alpha=0., beta=0.3 * DT * 0.9)
@@ -82,6 +92,9 @@ def test_stiffness_damping_capped_at_increment():
 
 
 def test_time_window():
+    r"""Damping whose window has not started (``tstart`` after the end of the run) changes nothing.
+
+    The final displacement is bitwise equal to that of the run without damping."""
     m = spring_model(T=2 * np.pi / OM)
     add_damping(m, RayleighDamping(alpha=1.0 * OM, tstart=1e9))
     s = CrashSolver(m)
@@ -93,6 +106,11 @@ def test_time_window():
 
 
 def test_dynamic_relaxation_static_deflection():
+    r"""Dynamic relaxation brings a spring under a constant load to its static deflection `F / k`.
+
+    The deflection is within 1e-6 after 40 periods. The work of the load, `F^2 / k`, goes half into
+    the spring and half into the relaxation: the damping work is `-F^2 / (2 k)` to 1e-2, and the
+    energy balance closes to 1e-3 of ALLIE."""
     F = 3.0
     m = spring_model(v0=0., load=F, T=40 * 2 * np.pi / OM)
     d, = add_damping(m, DynamicRelaxation(T=2 * np.pi / OM, beta=1.0))
@@ -105,6 +123,10 @@ def test_dynamic_relaxation_static_deflection():
 
 
 def test_kinetic_relaxation_static_deflection():
+    r"""Kinetic relaxation stops a spring under a constant load at its static deflection `F / k`.
+
+    The first velocity reset comes at a quarter period, within two increments. The deflection is
+    within 5e-3: the reset at the first energy maximum leaves an error of order `(omega dt)^2`."""
     F = 3.0
     m = spring_model(v0=0., load=F, T=10 * 2 * np.pi / OM)
     d, = add_damping(m, KineticRelaxation())

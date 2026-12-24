@@ -1,7 +1,7 @@
 r"""
-========================================================================
+==========================================================================
 ccf3d damage model of the fibre layers (:mod:`crashproof.materials.ccf3d`)
-========================================================================
+==========================================================================
 
 .. currentmodule:: crashproof.materials.ccf3d
 
@@ -142,11 +142,6 @@ class CCF3D:
         The 23 PROPS listed in the module docstring; further values are
         ignored.
 
-    Raises
-    ------
-    ValueError
-        If fewer than 23 PROPS are given.
-
     Attributes
     ----------
     etat, etal : float
@@ -162,6 +157,11 @@ class CCF3D:
         Set by :meth:`update` with an integer ``search`` capacity smaller
         than the number of points: ``True`` if more points needed the
         search than the capacity.
+
+    Raises
+    ------
+    ValueError
+        If fewer than 23 PROPS are given.
 
     Notes
     -----
@@ -185,6 +185,13 @@ class CCF3D:
     with a negative discriminant set to zero and flagged in state variable
     21. [M] and [P] are the references of the module docstring.
 
+    References
+    ----------
+    [M] P. Maimí, P. P. Camanho, J. A. Mayugo, C. G. Dávila, A thermodynamically consistent damage
+    model for advanced composites, NASA/TM-2006-214282, 2006.
+    [P] S. T. Pinho, C. G. Dávila, P. P. Camanho, L. Iannucci, P. Robinson, Failure models and criteria
+    for FRP under in-plane or three-dimensional stress states including shear non-linearity,
+    NASA/TM-2005-213530, 2005.
     """
 
     def __init__(self, props):
@@ -658,7 +665,18 @@ _CACHE = {}
 
 
 def get_material(props):
-    r"""Cached :class:`CCF3D` of a set of PROPS (key: the first 23 values)"""
+    r"""Cached :class:`CCF3D` of a set of PROPS (key: the first 23 values)
+
+    Parameters
+    ----------
+    props : sequence of float
+        The PROPS (MPa, mm, s).
+
+    Returns
+    -------
+    CCF3D
+        The material, shared by all calls with the same PROPS.
+    """
     key = tuple(float(v) for v in props[:23])
     m = _CACHE.get(key)
     if m is None:
@@ -680,7 +698,7 @@ def ccf3d_update(props, e0, de, s0, sv, dt, charlen, search='compact'):
     props : sequence of float or :class:`CCF3D`
         The 23 PROPS, or the material built from them.
     e0, de, s0, sv, dt, charlen, search
-        As :meth:`CCF3D.update`.
+        Strains, stress (MPa), state, time increment (s), length (mm) and search mode, as :meth:`CCF3D.update`.
 
     Returns
     -------
@@ -688,7 +706,6 @@ def ccf3d_update(props, e0, de, s0, sv, dt, charlen, search='compact'):
         Stress, ccfcore order, MPa.
     sv1 : (n, 24) tensor
         State variables.
-
     """
     return _props_obj(props).update(e0, de, s0, sv, dt, charlen, search=search)
 

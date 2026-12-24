@@ -72,6 +72,10 @@ def _close(a, b, rtol):
 
 @pytest.mark.parametrize('mass_on', ['node', 'card'])
 def test_rigid_device_time_cpu(mass_on):
+    r"""Device-time against host-time mode on the CPU, compiled rigid-plate TYPE25 impact.
+
+    After 400 increments the displacements and all the time steps agree to 1e-12, and the time step
+    stays above 0.3 of the initial one (no collapse at the massless rigid nodes)."""
     mf, rb, ct = trc._model('type25', mass_on)
     _fuse(mf)
     sd, dt0, dts = _run(mf, 400, device_time=True)
@@ -87,6 +91,8 @@ def test_rigid_device_time_cpu(mass_on):
 @cuda
 @pytest.mark.parametrize('fix_rot', [True, False])
 def test_rigid_contact_masses_cuda(fix_rot):
+    r"""The contact masses of the rigid-plate model on CUDA equal those of the CPU to 1e-15 of the
+    largest one (round-off), with the rotations of the plate fixed and free."""
     m0, rb0, _ = trc._model(fix_rot=fix_rot)
     m1, rb1, _ = trc._model(fix_rot=fix_rot)
     s0, s1 = CrashSolver(m0), CrashSolver(m1, device='cuda')
@@ -95,6 +101,8 @@ def test_rigid_contact_masses_cuda(fix_rot):
 
 @cuda
 def test_tied_contact_masses_cuda():
+    r"""The contact masses of the tied-skin model on CUDA equal those of the CPU to 1e-15 of the
+    largest one (round-off)."""
     m0, t0, _, _ = tcm.tied_model()
     m1, t1, _, _ = tcm.tied_model()
     s0, s1 = CrashSolver(m0), CrashSolver(m1, device='cuda')
@@ -105,6 +113,11 @@ def test_tied_contact_masses_cuda():
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
 @pytest.mark.parametrize('mass_on', ['node', 'card'])
 def test_rigid_impact_cuda_torch(kind, mass_on):
+    r"""Rigid-plate impact with the torch contacts, CUDA against CPU.
+
+    Displacements and time steps agree to 1e-9: over 400 increments for Type25, over the first
+    70 for Type7, where the loss of lateral symmetry amplifies round-off afterwards. The time
+    step stays above 0.3 of the initial one."""
     # Type7: the frictionless impact of the plate breaks its lateral symmetry from increment
     # ~55 (contact from 50); a 1e-15 perturbation of X0 on the CPU grows by 2.6 per increment
     # to 1e-2 at increment 100 (also on the base commit), so the displacements and time steps
@@ -126,6 +139,9 @@ def test_rigid_impact_cuda_torch(kind, mass_on):
 @cuda
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
 def test_tied_impact_cuda_torch(kind):
+    r"""Impact on the tied skin with the torch contacts, CUDA against CPU: displacements and time
+    steps agree to 1e-9 over 400 increments, contact takes place, and the time step stays above
+    0.3 of the initial one."""
     s0, dt0, dts0 = _run(tcm.tied_model(kind)[0], 400)
     m1, tie, ct, imp = tcm.tied_model(kind)
     s1, dt1, dts1, pmax = _run(m1, 400, track=ct, device='cuda', device_time=False)
@@ -137,6 +153,9 @@ def test_tied_impact_cuda_torch(kind):
 
 @cuda
 def test_tied_impact_cuda_fused_type25():
+    r"""Impact on the tied skin with the compiled TYPE25, CUDA against CPU: the displacements after
+    400 increments agree to 1e-9, contact takes place, and the time step stays above 0.3 of the
+    initial one."""
     from crashproof.explicit.fused_contact import fuse_contacts
     m0 = tcm.tied_model()[0]
     fuse_contacts(m0)
@@ -153,6 +172,11 @@ def test_tied_impact_cuda_fused_type25():
 @pytest.mark.parametrize('mass_on', ['node', 'card'])
 @pytest.mark.parametrize('fix_rot', [True, False])
 def test_rigid_impact_cuda_graph(mass_on, fix_rot):
+    r"""Compiled rigid-plate TYPE25 impact replayed as CUDA graphs, against the CPU run.
+
+    In the deterministic mode the displacements and time steps agree to 1e-9 over 400
+    increments. More than 300 increments are graph replays, and the time step stays above 0.3 of
+    the initial one."""
     from crashproof.explicit.determinism import set_deterministic
     set_deterministic(True)
     try:

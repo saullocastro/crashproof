@@ -62,6 +62,11 @@ def run(m):
 
 # ------------------------------------------------------------------------------------------
 def test_beam_preload_lock_energy():
+    r"""Beam bolt held at both ends, preloaded by a force and locked: closed form
+
+    Force `F` in every element (1e-3 at the section, 2e-3 in the beams) and shortening `F L/(E A)`
+    (2e-3). The internal energy is `F \delta/2` (2e-3), and internal plus kinetic energy equal the
+    work of the adjustment (1e-6)."""
     F, L = 1e4, 20.
     m, blk, sec = beam_bolt(F=F, L=L)
     assert len(m.X0) == 6 and blk.conn[1, 1] == 5          # ghost node of the cut
@@ -105,6 +110,10 @@ def test_adjust_mode_and_hand_off_of_force():
 
 
 def test_solid_surface_cut():
+    r"""Pretension section through a column of bricks: force and mean axial stress `F/a^2`, to 5e-3
+
+    The cut makes one ghost per node of the section (9). Internal plus kinetic energy equal the
+    external work to 2e-3."""
     F, a = 1e4, 10.
     m, blk, sec = solid_bolt(F=F, a=a)
     s = run(m)
@@ -154,6 +163,9 @@ def test_fastener_cut():
 
 
 def test_agent_output_probes(tmp_path):
+    r""":class:`AgentOutput` writes the force and the adjustment of a section to ``history.h5``
+
+    The last force is the preload to 2e-3. The presence of the units is not enforced."""
     from crashproof.explicit.agent_output import AgentOutput
     import h5py
     m, blk, sec = beam_bolt(T=1.2e-4)
@@ -167,6 +179,7 @@ def test_agent_output_probes(tmp_path):
 
 
 def test_errors():
+    r"""Errors: a second ``attach``, prescribed dofs at a section node, an unknown mode"""
     m, blk, sec = beam_bolt()
     with pytest.raises(RuntimeError):
         sec.attach(m)
@@ -223,6 +236,10 @@ def test_state_round_trip_beam_at_rest(tmp_path, ext):
 
 
 def test_state_round_trip_solid_at_rest(tmp_path):
+    r"""Preloaded brick column written to a file and started again in a new model: it stays at rest
+
+    The section force is recovered to 1e-6 and kept to 2e-5; the kinetic energy stays below 1e-8 of
+    the internal energy."""
     m, blk, sec = solid_bolt(T=4e-4)
     m.walls[1].tstop = 1e30                               # damped to rest
     s = run(m)
@@ -258,6 +275,9 @@ def test_state_round_trip_solid_at_rest(tmp_path):
 
 
 def test_abaqus_shell_axes():
+    r"""Local shell axes of Abaqus for two unit squares, against hand values
+
+    Normal along `Z`: the global axes. Normal along `X`: the 1-axis is the global `Z`."""
     xe = torch.tensor([[[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]],
                        [[0., 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]]], dtype=torch.float64)
     R = abaqus_shell_axes(xe)

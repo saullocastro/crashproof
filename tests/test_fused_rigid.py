@@ -33,6 +33,10 @@ RIGID_TESTS = sorted(n for n in dir(test_rigid) if n.startswith('test_'))
 
 @pytest.mark.parametrize('name', RIGID_TESTS)
 def test_rigid_tests_with_fused_bodies(name, monkeypatch):
+    r"""Every test of ``tests/test_rigid.py`` passes with ``FusedRigidBody`` in place of
+    ``RigidBody``.
+
+    References and tolerances are those of the original tests."""
     monkeypatch.setattr(test_rigid, 'RigidBody', FusedRigidBody)
     getattr(test_rigid, name)()
 
@@ -77,6 +81,11 @@ def _rel(a, b):
 
 
 def test_fused_rigid_tube_against_torch():
+    r"""Compiled rigid bodies equal the torch ones on the reduced crash tube after 30 increments.
+
+    Displacements, velocities, accelerations and energies agree to 1e-10 relative, the rotation
+    matrices and kinetic energies of the bodies to 1e-12. Shells and contact are compiled in both
+    runs."""
     out = []
     for fr in (False, True):
         m = _tube(fr)
@@ -96,6 +105,11 @@ def test_fused_rigid_tube_against_torch():
 
 
 def test_device_time_equals_default_mode():
+    r"""The device-time mode equals the default mode bit for bit after 45 increments of the crash
+    tube.
+
+    Compared are the nodal fields, time, time increment, energies and body rotations; the run
+    includes two rebuilds of the contact candidates."""
     out = []
     for dtm in (False, True):
         m = _tube()
@@ -114,6 +128,10 @@ def test_device_time_equals_default_mode():
 
 @pytest.mark.parametrize('T_run', [None, 0.6])
 def test_device_time_run_to_end(T_run):
+    r"""``run`` to the end time, or to 0.6 of it, gives the same increments in both time modes.
+
+    Number of increments, time, displacements and energies are equal bit for bit. The full run ends
+    at exactly ``T``, and a further step does nothing."""
     out = []
     for dtm in (False, True):
         m = _tube(T=0.006)                       # about 31 increments
@@ -131,6 +149,8 @@ def test_device_time_run_to_end(T_run):
 
 
 def test_device_time_not_supported():
+    r"""With torch rigid bodies ``device_time=True`` raises a ``ValueError``; by default the mode is
+    off."""
     m = _tube(fuse_r=False)
     with pytest.raises(ValueError):
         CrashSolver(m, device_time=True)
@@ -139,10 +159,13 @@ def test_device_time_not_supported():
 
 
 def test_step_graph_state_slots_cpu():
-    """The state handling of the CUDA graphs (step_graph.StepGraph) without CUDA: the probe
-    increment, the de-aliasing of the rebound slots and phases run with the copy-back into the
-    previous tensors (what a capture appends to the graph) give the device-time increments bit for
-    bit, and every rebound slot keeps its tensor from one increment to the next"""
+    r"""The state handling of the CUDA graphs (step_graph.StepGraph) gives the device-time
+    increments.
+
+    Run without CUDA: the probe increment, the de-aliasing of the rebound slots and phases run with
+    the copy-back into the previous tensors (what a capture appends to the graph) give the
+    device-time increments bit for bit, and every rebound slot keeps its tensor from one increment
+    to the next."""
     from crashproof.explicit.step_graph import StepGraph, _slots
     ref = None
     for use in (False, True):

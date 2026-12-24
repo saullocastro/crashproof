@@ -1,6 +1,6 @@
 r"""
 Added nodal masses and node groups of OpenRadioss decks (:mod:`crashproof.explicit.admas`)
-========================================================================================
+==========================================================================================
 
 :func:`admas_to_added_mass` turns the ``/ADMAS`` blocks of a deck read by
 :func:`crashproof.radioss.read_starter` into the nodal array

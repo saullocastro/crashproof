@@ -1,6 +1,6 @@
 r"""
 Eight-node cohesive elements (:mod:`crashproof.explicit.cohesive`)
-================================================================
+==================================================================
 
 :class:`Cohesive8` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): eight-node cohesive elements of zero or finite
@@ -44,14 +44,16 @@ class BilinearTractionSeparation:
 
     Parameters
     ----------
-    EN, ES : float
-        Penalty stiffnesses in the normal and the shear directions (traction per unit
-        separation). ``ES`` defaults to ``EN``.
+    EN : float
+        Penalty stiffness in the normal direction (traction per unit separation).
     TN, TS : float
         Peak tractions (strengths) in pure mode I and pure shear.
     GIC, GIIC : float
         Fracture energies in mode I and mode II (energy per unit area); the shear modes II and
         III share ``GIIC``.
+    ES : float, optional
+        Penalty stiffness in the shear directions (traction per unit separation). Default
+        ``None``: ``EN``.
     mixed : str
         Mixed-mode fracture energy: ``'bk'`` (Benzeggagh-Kenane, default) or ``'power'``
         (power law); see Notes.
@@ -164,7 +166,18 @@ class BilinearTractionSeparation:
         return max(self.EN, self.ES)
 
     def fracture_energy(self, B):
-        r"""Mixed-mode fracture energy `G_c` for the shear fraction ``B`` (tensor); see Notes"""
+        r"""Mixed-mode fracture energy `G_c` for the shear fraction ``B`` (tensor); see Notes
+
+        Parameters
+        ----------
+        B : tensor
+            Shear fraction of the energy release rate, between 0 and 1.
+
+        Returns
+        -------
+        tensor
+            Fracture energy, energy per area (shape of ``B``).
+        """
         if self.mixed == 'bk':
             return self.GIC + (self.GIIC - self.GIC) * B.clamp(0., 1.) ** self.eta
         a = self.alpha
@@ -260,7 +273,7 @@ class Cohesive8:
     material : BilinearTractionSeparation
         Traction-separation law (or an object with ``update(d, kappa, D)`` and ``kmax``).
     rho : float
-        Density. Default 0 (the cohesive layer adds no mass).
+        Density, units of the model. Default 0 (the cohesive layer adds no mass).
     mass_thickness : float
         Thickness `h_m` multiplying ``rho`` and the mid-surface area in the element mass
         `m_e = \rho h_m A_0`. Default 1: the mass of the OpenRadioss ``/MAT/LAW117`` with
@@ -398,7 +411,13 @@ class Cohesive8:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne = self.ne
@@ -514,7 +533,18 @@ class Cohesive8:
     def stable_dt_current(self, solver):
         r"""Element time steps `\min_I 2 \sqrt{m_I / S_I}` with the nodal masses of the model
         (``solver.mass``, all blocks); deleted elements give `+\infty`. Before the safety
-        factor."""
+        factor.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         self.S = self._row_sums((solver.X0 + solver.u)[self.c])
         dte = self._dt_of_mass(solver.mass)
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
@@ -528,7 +558,8 @@ class Cohesive8:
         s : CrashSolver
             Solver: reads ``X0`` and ``u`` (time ``n + 1``), adds to ``fint``.
         dt : float
-            Increment (unused: the law is rate-independent and the separations are total).
+            Time increment, in the time unit of the model (not used: the law is rate-independent
+            and the separations are total).
 
         Notes
         -----

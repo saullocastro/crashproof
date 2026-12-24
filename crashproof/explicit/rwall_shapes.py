@@ -1,6 +1,6 @@
 r"""
 Cylindrical, spherical and finite planar rigid walls (:mod:`crashproof.explicit.rwall_shapes`)
-=============================================================================================
+==============================================================================================
 
 :class:`RigidWallCylinder` (``/RWALL/CYL``, infinite cylinder), :class:`RigidWallSphere`
 (``/RWALL/SPHER``) and :class:`RigidWallParallelogram` (``/RWALL/PARAL``, finite plane) are
@@ -154,12 +154,12 @@ class RigidWallCylinder(_ShapedWall):
 
     Parameters
     ----------
-    M : (3,) array_like
-        Point of the axis (fixed wall); for a moving wall the initial position of ``node``.
     M1 : (3,) array_like
         Second point of the axis; the axis direction is ``M1 - M``.
     diameter : float
         Diameter of the cylinder, length units.
+    M : (3,) array_like
+        Point of the axis (fixed wall); for a moving wall the initial position of ``node``.
     nodes, exclude, d_search, slide, fric, ifq, ffac, node, mass, v0, name
         As :class:`crashproof.explicit.rwall.RigidWallPlane` (``ifq``, ``ffac`` kept in
         ``ifq_input`` but not applied, as OpenRadioss); ``d_search`` selects the nodes
@@ -213,10 +213,10 @@ class RigidWallSphere(_ShapedWall):
 
     Parameters
     ----------
-    M : (3,) array_like
-        Centre (fixed wall); for a moving wall the initial position of ``node``.
     diameter : float
         Diameter, length units.
+    M : (3,) array_like
+        Centre (fixed wall); for a moving wall the initial position of ``node``.
     nodes, exclude, d_search, slide, fric, ifq, ffac, node, mass, v0, name
         As :class:`crashproof.explicit.rwall.RigidWallPlane` (``ifq``, ``ffac`` kept in
         ``ifq_input`` but not applied, as OpenRadioss); ``d_search`` selects the nodes

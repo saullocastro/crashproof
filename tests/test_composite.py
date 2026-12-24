@@ -115,6 +115,9 @@ def test_sh_comp_and_sh_sandw_points():
 
 
 def test_rotation_work_invariant_and_inverse():
+    r"""Rotations of plane strain and stress: the work ``deps . sig`` is invariant (to 1e-13) and
+    the inverse stress rotation gives the stress back (to 1e-14), for 20 random states and
+    angles."""
     g = torch.Generator().manual_seed(1)
     d, s = torch.randn(20, 3, generator=g), torch.randn(20, 3, generator=g)
     th = torch.rand(20, generator=g) * 7.
@@ -162,6 +165,11 @@ def test_objectivity(alpha, flip):
 
 
 def test_transverse_shear_stiffness():
+    r"""Transverse shear stiffness ``Gts`` of a section against closed forms.
+
+    For [0/90] it is the mean ``(G13 + G23)/2`` on both axes without coupling; for a single ply at
+    30 degrees it is ``T^T diag(G13, G23) T`` with the rotation ``T`` (default tolerance of
+    ``allclose``)."""
     m = ortho()
     sec = LayeredSection([Ply(1., 0., m), Ply(1., 90., m)], ref='e1')
     sec.bind(frame(0.))
@@ -197,6 +205,11 @@ def drive(m, d, nsteps, sig=None, sv=None):
 
 
 def test_tsaiwu_elastic_and_yield_constants():
+    r"""Tsai-Wu ply: elastic stress and yield constants against closed forms.
+
+    A strain of 1e-5 per component gives the columns of the plane-stress stiffness ``Q``, and the
+    Tsai-Wu index is 1 at the uniaxial yield stresses (1, 2, tension and compression) and at the
+    shear yield stress (default tolerance of ``allclose``)."""
     m = tw()
     d = torch.tensor([[1e-5, 0., 0.], [0., 1e-5, 0.], [0., 0., 1e-5]])
     s, sv, _, _ = m.update(d, torch.zeros(3, 3), m.sv0(3), 1e-6)
@@ -207,10 +220,11 @@ def test_tsaiwu_elastic_and_yield_constants():
 
 
 def test_tsaiwu_shear_plasticity_single_step():
-    r"""Pure shear, perfect plasticity (b = 0): once yielding, the single-step return keeps the
-    stress on the Tsai-Wu surface to first order in the increment (F = 1 to 1e-3; the linear
-    terms F1, F2 make the plastic flow change the normal stresses, so the shear stress is not
-    constant); the dissipated energy equals the plastic work"""
+    r"""Pure shear with perfect plasticity: the single-step return stays on the Tsai-Wu surface.
+
+    Once yielding (b = 0), the return keeps the stress on the surface to first order in the
+    increment (F = 1 to 1e-3; the linear terms F1, F2 make the plastic flow change the normal
+    stresses, so the shear stress is not constant); the dissipated energy equals the plastic work"""
     m = tw()
     d = torch.tensor([[0., 0., 2e-5]])
     s, sv, H = drive(m, d, 1000)
@@ -262,6 +276,9 @@ def test_tsaiwu_tensile_damage():
 
 
 def test_tsaiwu_from_radioss_defaults():
+    r"""``TsaiWuCompSh.from_radioss`` without the optional fields gives the expected defaults: n =
+    1, dmax = 0.999, no limit on the plastic work, ratio = 1; G13 and G23 reach their own
+    arguments."""
     m = TsaiWuCompSh.from_radioss(RHO, E1, E2, NU12, G12, G23, G13, sig_1yt=1500., sig_2yt=50.,
                                   sig_1yc=1200., sig_2yc=200., sig_12yc=70., sig_12yt=70.)
     assert m.n == 1. and m.dmax == 0.999 and math.isinf(m.wpmax) and m.ratio == 1.
@@ -295,10 +312,11 @@ def ccf3d_sigma33_zero(props, deps, sig, sv, charlen):
 @pytest.mark.parametrize('path', ['fibre_tension', 'transverse_tension', 'shear',
                                   'transverse_compression_shear', 'fibre_compression'])
 def test_ccf3d_plane_stress_vs_3d(path):
-    r"""Plane-stress ccf3d equals the 3D ccf3d with sigma33 = 0 imposed (secant iteration) at
-    every increment of a path into damage; sigma33 of the plane-stress update is round-off.
-    The paths avoid a zero normal traction on the fracture plane (pure in-plane shear), where
-    the tension/compression assignment of ccf3d follows the sign of round-off."""
+    r"""Plane-stress ccf3d against the 3D ccf3d with sigma33 = 0 imposed by a secant iteration.
+
+    Both agree at every increment of a path into damage; sigma33 of the plane-stress update is
+    round-off. The paths avoid a zero normal traction on the fracture plane (pure in-plane shear),
+    where the tension/compression assignment of ccf3d follows the sign of round-off."""
     D = dict(fibre_tension=[1e-4, -3e-5, 0.], transverse_tension=[0., 1e-4, 2e-5],
              shear=[1e-5, 2e-5, 4e-4], transverse_compression_shear=[0., -3e-4, 3e-4],
              fibre_compression=[-1e-4, 2e-5, 1e-5])[path]

@@ -88,10 +88,11 @@ def test_bonded_contact_changes_nothing():
 
 @pytest.mark.parametrize('offset', [True, False])
 def test_release_inside_gap(offset):
-    """Layers bonded 0.05 inside the contact gap (as the offset arms of a bent or sheared
-    laminate can hold them) and released at rest: with the release offset the contact starts
-    without force and nothing moves; without it the contact pushes the layers apart, its work
-    exceeds its stored energy by E_el(p) at release (energy created)"""
+    """Layers bonded 0.05 inside the contact gap and released at rest, with and without offset
+
+    The offset arms of a bent or sheared laminate can hold the layers so. With the release offset
+    the contact starts without force and nothing moves; without it the contact pushes the layers
+    apart, its work exceeds its stored energy by E_el(p) at release (energy created)"""
     s, cc, ct = stack(g0=T, gap=T + 0.05, offset=offset)
     for _ in range(5):
         s.step()
@@ -127,10 +128,11 @@ def _patch(contact, projection='closest', offset=True, auto=False):
 
 
 def test_patch_release_energy():
-    """Release in shear under compression, then contact of the released layers (closest
-    projection, release offset): energy balance with the contact energy within 0.1 % of the
-    external work, contact work = stored elastic energy within 2 %; the interface alone gives
-    the same dissipation (the contact acts on released pairs only)
+    """Release in shear under compression, then contact of the released layers: energy balance
+
+    Closest projection and release offset. The balance with the contact energy holds within 0.1 %
+    of the external work, contact work = stored elastic energy within 2 %; the interface alone
+    gives the same dissipation within 5 % (the contact acts on released pairs only).
 
     The pairs of the symmetric patch are released one by one, each release setting the thin plates
     vibrating, so round-off decides the order: from the first releases on a run depends on the last bits,

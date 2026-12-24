@@ -11,7 +11,9 @@ __global__ void k_element(fex::Arrays A, double dt) {
 }  // namespace
 
 namespace fex {
+// Copy the material table to the constant memory of this unit.
 cudaError_t set_mats_all(const Mats& M) { return copy_mats(M); }
+// Launch k_element on all elements, in blocks of be threads on stream st.
 void launch_element(const Arrays& A, double dt, int be, cudaStream_t st) {
     k_element<<<blocks(A.ne, be), be, 0, st>>>(A, dt);
 }

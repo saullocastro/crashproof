@@ -177,10 +177,12 @@ def test_straight_cantilever_no_shear_locking():
 
 
 def test_energy_balance_plate_impulse():
-    r"""Clamped 4x4 plate with an initial velocity: internal (with the work of the numerical
-    damping) plus kinetic energy equal to the initial kinetic energy to 1 % with the time step
-    factor 0.3 (the central-difference error of the full-step kinetic energy of the highest
-    modes is about 10 % at the factor 0.9, the same with :class:`Shell4`)"""
+    r"""Clamped 4x4 plate with an initial velocity: internal plus kinetic energy equals the initial
+    kinetic energy to 1 %.
+
+    The internal energy contains the work of the numerical damping. The time step factor is 0.3: the
+    central-difference error of the full-step kinetic energy of the highest modes is about 10 % at
+    the factor 0.9, the same with :class:`Shell4`."""
     xs = np.linspace(0, 20., 5)
     X = np.array([[x, y, 0.] for x in xs for y in xs])
     nid, conn = B.grid(4, 4)
@@ -202,10 +204,12 @@ def test_energy_balance_plate_impulse():
 
 
 def test_numerical_damping_viscous_membrane_stress():
-    r"""dn: viscous membrane stress (dn/sqrt 2) rho c sqrt(A) (de11 + nu de22, de22 + nu de11,
-    de12 / (2 (1 + nu))) / dt, the form found on OpenRadioss Ishell = 12 runs (verif/crash/
-    shell4fi); with nu = 0.3 the coefficient of de11 / dt in sigma_11 is 0.6434 dn sqrt(A) E / c
-    (the value measured on OpenRadioss to 1e-4)"""
+    r"""Viscous membrane stress of the numerical damping ``dn`` against its closed form (1e-5) and
+    the coefficient 0.6434 measured on OpenRadioss (1e-4).
+
+    The stress is (dn/sqrt 2) rho c sqrt(A) (de11 + nu de22, de22 + nu de11, de12 / (2 (1 + nu))) /
+    dt, the form found on OpenRadioss Ishell = 12 runs (verif/crash/shell4fi). With nu = 0.3 the
+    coefficient of de11 / dt in sigma_11 is 0.6434 dn sqrt(A) E / c."""
     b = _block(SQ, dn=0.01)
     b0 = _block(SQ, dn=0.)
     h = 1e-4

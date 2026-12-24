@@ -50,7 +50,27 @@ __all__ = ['open_run', 'Run', 'list_runs', 'validate', 'SCHEMA', 'SCHEMA_VERSION
 
 
 def open_h5(path, retries=5, wait=0.5):
-    r"""Open an HDF5 file of a run folder read-only, retrying while a writer flushes it"""
+    r"""Open an HDF5 file of a run folder read-only, retrying while a writer flushes it
+
+    Parameters
+    ----------
+    path : str
+        Name of the file.
+    retries : int
+        Number of attempts. Default 5.
+    wait : float
+        Time between two attempts, s. Default 0.5.
+
+    Returns
+    -------
+    h5py.File
+        The open file.
+
+    Raises
+    ------
+    OSError
+        The last attempt failed.
+    """
     from crashproof.results.writer import h5_file, require_h5py
     require_h5py()
     for k in range(retries):
@@ -83,7 +103,18 @@ def _age_s(iso):
 
 
 def list_runs(root):
-    r"""Run folders (holding a ``manifest.json``) under ``root``, sorted by path"""
+    r"""Run folders (holding a ``manifest.json``) under ``root``, sorted by path
+
+    Parameters
+    ----------
+    root : str
+        Folder searched with all its subfolders.
+
+    Returns
+    -------
+    list of str
+        The run folders.
+    """
     out = []
     for d, _, files in os.walk(root):
         if 'manifest.json' in files:
@@ -106,11 +137,24 @@ class Run:
             raise FileNotFoundError(self.path)
 
     def p(self, name):
+        r"""Path of a file of the run folder
+
+        Parameters
+        ----------
+        name : str
+            Name of the file.
+
+        Returns
+        -------
+        str
+            The path.
+        """
         return os.path.join(self.path, name)
 
     # -- JSON ----------------------------------------------------------------------------------
     @property
     def manifest(self):
+        r"""Content of ``manifest.json`` (dict, empty without the file)"""
         return _read_json(self.p('manifest.json')) or {}
 
     @property
@@ -128,10 +172,12 @@ class Run:
 
     @property
     def summary(self):
+        r"""Content of ``summary.json`` (dict, ``None`` without the file)"""
         return _read_json(self.p('summary.json'))
 
     @property
     def error(self):
+        r"""Content of ``error.json`` (dict, ``None`` without the file)"""
         return _read_json(self.p('error.json'))
 
     @property
@@ -145,7 +191,22 @@ class Run:
 
     def events(self, type=None, level=None, last=None):
         r"""Events (list of dicts), filtered by ``type`` and ``level`` (str or tuple), the
-        ``last`` ones"""
+        ``last`` ones
+
+        Parameters
+        ----------
+        type : str or tuple of str, optional
+            Types to keep. Default ``None``: all.
+        level : str or tuple of str, optional
+            Levels to keep. Default ``None``: all.
+        last : int, optional
+            Number of events from the end. Default ``None``: all.
+
+        Returns
+        -------
+        list of dict
+            The events, in the order of the file.
+        """
         out = []
         try:
             with open(self.p('events.jsonl')) as f:
@@ -185,20 +246,55 @@ class Run:
             return out
 
     def history(self, name):
-        r"""One history (numpy array, rows written so far)"""
+        r"""One history (numpy array, rows written so far)
+
+        Parameters
+        ----------
+        name : str
+            Name of the history.
+
+        Returns
+        -------
+        (n,) or (n, k) ndarray
+            The rows.
+        """
         with open_h5(self.p('history.h5')) as f:
             n = int(f.attrs.get('n_rows', f[name].shape[0]))
             return f[name][:n]
 
     def histories(self, *names):
-        r"""Several histories at once ``{name: array}`` (all when no name is given)"""
+        r"""Several histories at once ``{name: array}`` (all when no name is given)
+
+        Parameters
+        ----------
+        *names : str
+            Names of the histories. Default: all.
+
+        Returns
+        -------
+        dict
+            The arrays by name.
+        """
         with open_h5(self.p('history.h5')) as f:
             n = int(f.attrs.get('n_rows', 0))
             names = names or json.loads(f.attrs.get('columns', '[]'))
             return {k: f[k][:n] for k in names}
 
     def metrics(self, name, time='time'):
-        r"""Metrics of a history (:func:`crashproof.results.metrics.history_metrics`)"""
+        r"""Metrics of a history (:func:`crashproof.results.metrics.history_metrics`)
+
+        Parameters
+        ----------
+        name : str
+            Name of the history.
+        time : str
+            Name of the abscissa. Default ``'time'``.
+
+        Returns
+        -------
+        dict or list of dict
+            The metrics; one dict per component of a vector history.
+        """
         h = self.histories(time, name)
         return history_metrics(h[time], h[name])
 
@@ -209,20 +305,58 @@ class Run:
             return json.loads(f.attrs.get('groups', '[""]'))
 
     def frames(self, group=''):
-        r"""``(time, increment)`` arrays of the field frames (of ``group``)"""
+        r"""``(time, increment)`` arrays of the field frames (of ``group``)
+
+        Parameters
+        ----------
+        group : str
+            Group of a coupon in a batch. Default ``''``.
+
+        Returns
+        -------
+        time : (nf,) ndarray
+            Times of the frames, in the time unit of the run.
+        increment : (nf,) ndarray
+            Increments of the frames.
+        """
         g = (group.strip('/') + '/') if group else ''
         with open_h5(self.p('fields.h5')) as f:
             return f[g + 'frames/time'][:], f[g + 'frames/increment'][:]
 
     def field(self, name, frame=-1):
         r"""A field (``'node/U'``, ``'element/PEEQ'``, ``'<group>/element/d1'``, ...) at one frame
-        (index, negative from the end) or all frames (``frame=None``)"""
+        (index, negative from the end) or all frames (``frame=None``)
+
+        Parameters
+        ----------
+        name : str
+            Name of the dataset.
+        frame : int, optional
+            Index of the frame; ``None``: all. Default -1, the last one.
+
+        Returns
+        -------
+        ndarray
+            Values per node or element, with a leading axis of the frames when ``frame`` is
+            ``None``.
+        """
         with open_h5(self.p('fields.h5')) as f:
             ds = f[name]
             return ds[:] if frame is None else ds[frame]
 
     def mesh(self, group=''):
-        r"""The ``mesh/`` datasets (of ``group``) and the element type names"""
+        r"""The ``mesh/`` datasets (of ``group``) and the element type names
+
+        Parameters
+        ----------
+        group : str
+            Group of a coupon in a batch. Default ``''``.
+
+        Returns
+        -------
+        dict
+            The arrays by name and ``element_types``, a list of str.
+        """
         g = (group.strip('/') + '/') if group else ''
         with open_h5(self.p('fields.h5')) as f:
             out = {k: f[g + 'mesh'][k][:] for k in f[g + 'mesh']}
@@ -250,12 +384,38 @@ class Run:
 
     # -- compact views -------------------------------------------------------------------------
     def compact(self, n_events=3, all_metrics=False):
-        r"""Compact dictionary for an agent: state, progress, model, key results, checks, files"""
+        r"""Compact dictionary for an agent: state, progress, model, key results, checks, files
+
+        Parameters
+        ----------
+        n_events : int
+            Number of last events included. Default 3.
+        all_metrics : bool
+            Include the metrics of every history. Default False.
+
+        Returns
+        -------
+        dict
+            The dictionary, see :func:`crashproof.results.cli.compact`.
+        """
         from crashproof.results.cli import compact
         return compact(self, n_events=n_events, all_metrics=all_metrics)
 
     def text(self, n_events=3, all_metrics=False):
-        r"""Compact text summary (what ``python -m crashproof.results`` prints)"""
+        r"""Compact text summary (what ``python -m crashproof.results`` prints)
+
+        Parameters
+        ----------
+        n_events : int
+            Number of last events included. Default 3.
+        all_metrics : bool
+            Include the metrics of every history. Default False.
+
+        Returns
+        -------
+        str
+            The text.
+        """
         from crashproof.results.cli import text
         return text(self.compact(n_events=n_events, all_metrics=all_metrics))
 
@@ -264,5 +424,16 @@ class Run:
 
 
 def open_run(path):
-    r"""Open a run folder (:class:`Run`)"""
+    r"""Open a run folder (:class:`Run`)
+
+    Parameters
+    ----------
+    path : str
+        The run folder.
+
+    Returns
+    -------
+    Run
+        Reader of the folder.
+    """
     return Run(path)

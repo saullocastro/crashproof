@@ -11,6 +11,8 @@
 namespace {
 constexpr int NT = 256;
 
+// k_velocity: velocity update, one block per body; thread 0 runs rigid_velocity_body, then all
+// threads stride over the slaves.
 __global__ void k_velocity(fexr::RigidArrays B, fexr::NodeArrays N, const double* dtv) {
     int b = blockIdx.x;
     double dt = dtv[0];
@@ -19,6 +21,8 @@ __global__ void k_velocity(fexr::RigidArrays B, fexr::NodeArrays N, const double
     for (int k = B.nptr[b] + 1 + threadIdx.x; k < B.nptr[b + 1]; k += blockDim.x) fexr::rigid_velocity_node(B, N, b, k, dt);
 }
 
+// block_sums: F and Mc of body b. Every thread sums its nodes, then the block adds the partial
+// sums pairwise, in an order that depends only on the number of threads NT.
 __device__ void block_sums(const fexr::RigidArrays& B, const fexr::NodeArrays& N, int b) {
     __shared__ double s[9][NT];
     double acc[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
@@ -46,8 +50,10 @@ __device__ void block_sums(const fexr::RigidArrays& B, const fexr::NodeArrays& N
     __syncthreads();
 }
 
+// k_collect: block_sums, one block per body.
 __global__ void k_collect(fexr::RigidArrays B, fexr::NodeArrays N) { block_sums(B, N, blockIdx.x); }
 
+// k_acceleration: block_sums, rigid_acceleration_body on thread 0, then the slaves.
 __global__ void k_acceleration(fexr::RigidArrays B, fexr::NodeArrays N, const double* dtv) {
     int b = blockIdx.x;
     block_sums(B, N, b);
@@ -56,31 +62,37 @@ __global__ void k_acceleration(fexr::RigidArrays B, fexr::NodeArrays N, const do
     for (int k = B.nptr[b] + 1 + threadIdx.x; k < B.nptr[b + 1]; k += blockDim.x) fexr::rigid_acceleration_node(B, N, b, k);
 }
 
+// k_reactions: rigid_reaction_node, one block per body.
 __global__ void k_reactions(fexr::RigidArrays B, fexr::NodeArrays N) {
     int b = blockIdx.x;
     for (int k = B.nptr[b] + threadIdx.x; k < B.nptr[b + 1]; k += blockDim.x) fexr::rigid_reaction_node(B, N, b, k);
 }
 
+// k_tie_velocity: tie_velocity_node, one thread per secondary node.
 __global__ void k_tie_velocity(fext::TieArrays T, fext::TieNodes N, const double* dtv) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < T.ns) fext::tie_velocity_node(T, N, i, dtv[0]);
 }
 
+// k_tie_force: tie_force_node, one thread per secondary node.
 __global__ void k_tie_force(fext::TieArrays T, fext::TieNodes N) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < T.ns) fext::tie_force_node(T, N, i);
 }
 
+// k_tie_main: tie_main_node, one thread per main node.
 __global__ void k_tie_main(fext::TieArrays T, fext::TieNodes N) {
     int q = blockIdx.x * blockDim.x + threadIdx.x;
     if (q < T.nq) fext::tie_main_node(T, N, q);
 }
 
+// k_tie_accel: tie_accel_node, one thread per secondary node.
 __global__ void k_tie_accel(fext::TieArrays T, fext::TieNodes N) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < T.ns) fext::tie_accel_node(T, N, i);
 }
 
+// k_tie_sums: interface sums T.sums in one block, added pairwise as in block_sums.
 __global__ void k_tie_sums(fext::TieArrays T) {
     __shared__ double s[9][NT];
     double acc[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
@@ -99,34 +111,43 @@ __global__ void k_tie_sums(fext::TieArrays T) {
         for (int c = 0; c < 9; c++) T.sums[c] = s[c][0];
 }
 
+// k_tie_reactions: tie_reaction_node, one thread per main node; threads 0..5 also add the
+// interface sums times dt to the impulses.
 __global__ void k_tie_reactions(fext::TieArrays T, fext::TieNodes N, const double* dtv) {
     int q = blockIdx.x * blockDim.x + threadIdx.x;
     if (q < T.nq) fext::tie_reaction_node(T, N, q);
     if (q < 6) T.impulse[q] = T.impulse[q] + T.sums[3 + q] * dtv[0];
 }
 
+// number of blocks of NT threads for n threads
 inline int nblk(int n) { return (n + NT - 1) / NT; }
 }  // namespace
 
 namespace fexr {
+// Launch k_velocity, one block per body, on stream st.
 void launch_velocity(const RigidArrays& B, const NodeArrays& N, const double* dtv, cudaStream_t st) {
     if (B.nb > 0) k_velocity<<<B.nb, NT, 0, st>>>(B, N, dtv);
 }
+// Launch k_collect, one block per body, on stream st.
 void launch_collect(const RigidArrays& B, const NodeArrays& N, cudaStream_t st) {
     if (B.nb > 0) k_collect<<<B.nb, NT, 0, st>>>(B, N);
 }
+// Launch k_acceleration, one block per body, on stream st.
 void launch_acceleration(const RigidArrays& B, const NodeArrays& N, const double* dtv, cudaStream_t st) {
     if (B.nb > 0) k_acceleration<<<B.nb, NT, 0, st>>>(B, N, dtv);
 }
+// Launch k_reactions, one block per body, on stream st.
 void launch_reactions(const RigidArrays& B, const NodeArrays& N, cudaStream_t st) {
     if (B.nb > 0) k_reactions<<<B.nb, NT, 0, st>>>(B, N);
 }
 }  // namespace fexr
 
 namespace fext {
+// Launch k_tie_velocity on stream st.
 void launch_tie_velocity(const TieArrays& T, const TieNodes& N, const double* dtv, cudaStream_t st) {
     if (T.ns > 0) k_tie_velocity<<<nblk(T.ns), NT, 0, st>>>(T, N, dtv);
 }
+// Launch k_tie_force, k_tie_main, k_tie_accel and k_tie_sums in this order on stream st.
 void launch_tie_acceleration(const TieArrays& T, const TieNodes& N, cudaStream_t st) {
     if (T.ns == 0) return;
     k_tie_force<<<nblk(T.ns), NT, 0, st>>>(T, N);
@@ -134,6 +155,7 @@ void launch_tie_acceleration(const TieArrays& T, const TieNodes& N, cudaStream_t
     k_tie_accel<<<nblk(T.ns), NT, 0, st>>>(T, N);
     k_tie_sums<<<1, NT, 0, st>>>(T);
 }
+// Launch k_tie_reactions with at least 6 threads (the impulses) on stream st.
 void launch_tie_reactions(const TieArrays& T, const TieNodes& N, const double* dtv, cudaStream_t st) {
     if (T.ns == 0) return;
     int n = T.nq > 6 ? T.nq : 6;

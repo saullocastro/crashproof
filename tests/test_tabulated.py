@@ -20,6 +20,8 @@ def T(*a):
 
 
 def test_interp_linear_extrapolates():
+    r"""``interp_linear`` gives the values and slopes of a three-point curve computed by hand, with
+    the end slopes kept outside the table."""
     xs, ys = T(0., 1., 3.), T(1., 2., 6.)
     y, s = interp_linear(T(-1., 0.5, 2., 5.), xs, ys)
     assert torch.allclose(y, T(0., 1.5, 4., 10.))
@@ -27,6 +29,10 @@ def test_interp_linear_extrapolates():
 
 
 def test_rate_interpolation_closed_form():
+    r"""Flow stress and slope between two rate curves are linear in the strain rate: factors 1, 1,
+    1, 1.25 and 2 on the first curve, computed by hand.
+
+    Below the first rate the first curve holds; above the last one the factor is extrapolated."""
     # curves y_k = s_k (300 + 400 ep) at rates 10, 100; the first is repeated at rate 0
     h = TabulatedHardening([(X, 300. + 400. * X)] * 2, rates=[10., 100.], scales=[1., 1.5])
     assert h.nrate == 3 and h.rates == [0., 10., 100.]
@@ -40,6 +46,8 @@ def test_rate_interpolation_closed_form():
 
 
 def test_log_interpolation():
+    r"""With ``log_interp`` the rate 10 between curves at 1 and 100 gives the mean of the two flow
+    stresses, 350 (1e-10)."""
     h = TabulatedHardening([(X, 0 * X + 300.), (X, 0 * X + 400.)], rates=[1., 100.],
                            log_interp=True)
     sy, _ = h.flow(T(0.), T(10.))
@@ -47,6 +55,10 @@ def test_log_interpolation():
 
 
 def test_filter_and_defaults_from_radioss():
+    r"""Defaults of ``radioss_args`` with several curves: a 10 kHz filter converted to the time
+    unit, the first curve repeated at rate zero, and ``vp=0`` read as 2.
+
+    The filter factor is `2 \pi f_{cut} dt`. A single curve has no filter."""
     kw = TabulatedHardening.radioss_args({1: (X, 300 + X)}, [1, 1], [0., 2.], [1., 2.], vp=0,
                                          time_unit=1e-3)
     h = TabulatedHardening(**kw)
@@ -63,6 +75,10 @@ def _jc_twin(b=500.):
 @pytest.mark.parametrize('rm', ['converged', 'radioss'])
 @pytest.mark.parametrize('path', [(1., -0.5, 0.), (1., 1., 0.), (1., -1., 0.3), (0.2, 1., 0.)])
 def test_single_linear_curve_equals_linear_jc(rm, path):
+    r"""One linear hardening curve gives the stress, plastic strain and thickness strain of the
+    Johnson-Cook material with `n = 1`, on four strain paths and for both return maps.
+
+    The law is the same, so the tolerance 1e-10 relative is round-off over 300 increments."""
     # a linear curve is exact for the tabulated law; both return maps then equal those of
     # the Johnson-Cook material with n = 1 (for 'radioss', the fixed iterations coincide)
     hj, ht = _jc_twin()
@@ -80,6 +96,8 @@ def test_single_linear_curve_equals_linear_jc(rm, path):
 
 
 def test_iplas0_increment():
+    r"""One increment with ``iplas=0``: the plastic strain is `(\bar\sigma_{tr} - \sigma_y) / (3G +
+    H)` and the trial stress is scaled radially to `\sigma_y`."""
     # radial scaling and dep = (sbar_tr - sy)/(3G + H)
     _, ht = _jc_twin(b=1000.)
     m = TabulatedJ2PlaneStress(E, NU, RHO, ht, iplas=0)
@@ -92,6 +110,10 @@ def test_iplas0_increment():
 
 
 def test_converged_return_on_yield_surface_with_rate():
+    r"""After 100 increments at a constant strain rate the von Mises stress equals the flow stress
+    of the rate table at the current plastic strain (1e-10 relative).
+
+    The stored rate is the equivalent total strain rate computed by hand."""
     h = TabulatedHardening([(X, 300. + 500. * X ** 0.5), (X, 360. + 600. * X ** 0.5)], rates=[1., 1000.])
     m = TabulatedJ2PlaneStress(E, NU, RHO, h)
     s, v = torch.zeros(1, 3), m.sv0(1)
@@ -106,6 +128,11 @@ def test_converged_return_on_yield_surface_with_rate():
 
 
 def test_tension_damage_factor_and_failure():
+    r"""Under equibiaxial stretch the flow stress is multiplied by `(\varepsilon_{t2} -
+    \varepsilon_1) / (\varepsilon_{t2} - \varepsilon_{t1})`, at most 1 (1e-9).
+
+    The stretch ends at the principal strain 0.2, below ``eps_f`` = 0.25, and the point is not
+    failed. With the stored strains set to 0.26 the delete flag is set."""
     _, ht = _jc_twin(b=0.)
     m = TabulatedJ2PlaneStress(E, NU, RHO, ht, eps_t1=0.1, eps_t2=0.3, eps_f=0.25)
     s, v = torch.zeros(1, 3), m.sv0(1)
@@ -143,6 +170,8 @@ def test_tension_failure_without_eps_m(kw, iplas, return_map):
 
 
 def test_solid_single_linear_curve_equals_linear_jc():
+    r"""The solid material with one linear hardening curve gives the stresses of the Johnson-Cook
+    solid with `n = 1` after 200 increments, for both return mappings (1e-10 relative)."""
     hj, ht = _jc_twin()
     for rm in ('newton', 'linearised'):
         mj, mt = J2JohnsonCookSolid(E, NU, RHO, hj, return_mapping=rm), TabulatedJ2Solid(E, NU, RHO, ht, return_mapping=rm)
@@ -155,5 +184,6 @@ def test_solid_single_linear_curve_equals_linear_jc():
 
 
 def test_from_radioss_rejects_unsupported():
+    r"""A nonzero ``chard`` in ``from_radioss`` raises ``NotImplementedError``."""
     with pytest.raises(NotImplementedError):
         TabulatedJ2PlaneStress.from_radioss(E, NU, RHO, {1: (X, 300 + X)}, [1], chard=0.5)

@@ -85,6 +85,11 @@ def _model(kind='type25', mass_on='node', fix_rot=True, M=2e-5, v=-5000.):
 
 
 def test_contact_masses_values():
+    r"""Contact masses at the massless nodes of a rigid body against `min(M/n, 1/(1/M + d^2/J_min))`.
+
+    The rotational term is absent when the rotations are fixed. The tolerance is 1e-12, or the
+    default of ``torch.allclose`` for the share `M/n`. Other nodes keep exactly their nodal mass,
+    and without rigid bodies the nodal mass tensor itself is returned."""
     for fix_rot in (True, False):
         for mass_on in ('node', 'card'):
             m, rb, ct = _model(mass_on=mass_on, fix_rot=fix_rot)
@@ -117,6 +122,12 @@ def test_contact_masses_values():
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
 @pytest.mark.parametrize('mass_on', ['node', 'card'])
 def test_impact_with_massless_rigid_nodes(kind, mass_on):
+    r"""A rigid plate with all its mass on the master hits an elastic block: the
+    time step stays finite.
+
+    With Type25 and Type7 the increment stays above 0.3 of the initial one and the plate loses at
+    least 10 % of its velocity. ALLKE + ALLIE + ALLCT stays within 5 % of the initial kinetic
+    energy."""
     m, rb, ct = _model(kind, mass_on)
     s = CrashSolver(m)
     dt0 = s.dt
@@ -137,6 +148,9 @@ def test_impact_with_massless_rigid_nodes(kind, mass_on):
 
 
 def test_fused_type25_same_contact_masses():
+    r"""Compiled TYPE25 against the torch interface with massless rigid nodes, over 300 increments.
+
+    The displacements agree to 1e-12 of the largest one, and the contact time step to 1e-12."""
     fc = pytest.importorskip('crashproof.explicit.fused_contact')
     m1, rb1, c1 = _model('type25', 'node')
     m2, rb2, c2 = _model('type25', 'node')
@@ -151,6 +165,11 @@ def test_fused_type25_same_contact_masses():
 
 
 def test_abaqus_rigid_cap_mass_on_reference_node(tmp_path):
+    r"""An Abaqus rigid cap with its mass on the reference node runs 40
+    increments through the impact.
+
+    The other nodes of the cap have no mass. The increment stays above 0.3 of the initial one from
+    the first contact on."""
     from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
     import test_abaqus_reader as tar
     p = os.path.join(str(tmp_path), 'd.inp')

@@ -51,6 +51,8 @@ REF, 3, 3, 100.
 
 
 def test_coupling_reference_rotations_held(tmp_path):
+    r"""The boundary condition ``REF, 4, 6`` on the reference node of a ``*COUPLING`` survives the
+    reader: the prescribed conditions of that node hold its three rotations."""
     p = tmp_path / 'c.inp'
     p.write_text(DECK)
     with warnings.catch_warnings():

@@ -92,7 +92,9 @@ def close(a, b):
 
 @pytest.mark.parametrize('n', [200, 300])
 def test_fused_equals_torch(runs, n):
-    r"""After ``n`` increments: equal element deletion flags, and point deletion flags of the
+    r"""The fused increment equals the torch solver after ``n`` increments.
+
+    Equal element deletion flags, and point deletion flags of the
     elements not deleted; displacements, stresses,
     reactions of the top face and the energies ALLIE, ALLWK, ALLKE, ALLVD equal to 1e-12
     relative; SDVs of the points that are not deleted equal to 1e-12 relative; no element
@@ -118,8 +120,9 @@ def test_fused_equals_torch(runs, n):
 
 
 def test_no_deletion_without_delete_variable():
-    r"""Regression: a ccf3d material without ``*Depvar, delete=`` (``delete_sdv`` None) has no
-    point deletion in either implementation, although its state variable 31 drops to 0 where
+    r"""A ccf3d material without ``*Depvar, delete=`` deletes no point in either implementation.
+
+    Regression: ``delete_sdv`` is None, although its state variable 31 drops to 0 where
     the fibres fail (here from increment 213 on). The fused kernel used to delete such points
     (and so the elements, del_mode 'any') whatever the deck said, while the torch Solver and
     Abaqus keep them: on the notched strip (deck without delete=) the two then followed
@@ -162,11 +165,12 @@ def test_deleted_state_frozen(runs):
 
 @pytest.mark.parametrize('precision', ['fp32', 'mixed'])
 def test_reduced_precision(precision):
-    r"""Opt-in reduced-precision builds (``precision='fp32'``, ``'mixed'``) on the block of
-    :func:`model`: after 300 increments (all ccf3d elements deleted) the same deletion flags
-    as the fp64 build, displacements within 1e-4 and stresses within 1e-3 of their maximum,
-    and the reaction and the energies ALLIE, ALLWK, ALLPD within 1e-3 relative along the
-    history. The fp64 attributes are refreshed from the reduced copies by sync()."""
+    r"""The reduced-precision builds (``precision='fp32'``, ``'mixed'``) follow the fp64 build.
+
+    On the block of :func:`model`, after 300 increments (all ccf3d elements deleted): the same
+    deletion flags as the fp64 build, displacements within 1e-4 and stresses within 1e-3 of their
+    maximum, and the reaction and the energies ALLIE, ALLWK, ALLPD, ALLDMD within 1e-3 relative
+    along the history. The fp64 attributes are refreshed from the reduced copies by sync()."""
     from crashproof.fused import FusedSolver
     f64, fr = FusedSolver(model()), FusedSolver(model(), precision=precision)
     assert fr.u.dtype == torch.float64 and fr._tensors()[1].dtype == (torch.float32 if precision == 'fp32'
@@ -187,7 +191,10 @@ def test_reduced_precision(precision):
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
 @pytest.mark.parametrize('precision', ['fp64', 'fp32', 'mixed'])
 def test_cuda_kernels(precision):
-    r"""CUDA build, the block of :func:`model` with isotropic and orthotropic elastic elements added, so
+    r"""The CUDA kernels per material kind equal the one kernel for all materials, and the CPU
+    build.
+
+    The block of :func:`model` with isotropic and orthotropic elastic elements added, so
     that every element kernel runs (each kernel unit has its own copy of the material table). The
     kernels per material kind give the bits of the one kernel for all materials in fp64; in fp32 and
     mixed ``nvcc`` rounds the two kernels differently, and they agree to the tolerances of

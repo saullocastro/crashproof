@@ -13,45 +13,54 @@
 #include <c10/cuda/CUDAException.h>
 
 using Tensors = std::vector<torch::Tensor>;
+// current torch CUDA stream
 static cudaStream_t stream() { return c10::cuda::getCurrentCUDAStream().stream(); }
 
+// Launch the velocity update of all bodies.
 static void velocity(Tensors body, Tensors node, torch::Tensor dtv) {
     fexr::launch_velocity(fexr::make_body(body), fexr::make_nodes(node), dtv.data_ptr<double>(), stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the force sums F, Mc of all bodies.
 static void collect(Tensors body, Tensors node) {
     fexr::launch_collect(fexr::make_body(body), fexr::make_nodes(node), stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the force sums and the acceleration update of all bodies.
 static void acceleration(Tensors body, Tensors node, torch::Tensor dtv) {
     fexr::launch_acceleration(fexr::make_body(body), fexr::make_nodes(node), dtv.data_ptr<double>(), stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the reactions of all bodies.
 static void reactions(Tensors body, Tensors node) {
     fexr::launch_reactions(fexr::make_body(body), fexr::make_nodes(node), stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the velocity update of the secondary nodes.
 static void tie_velocity(Tensors tie, Tensors node, int64_t rotc, torch::Tensor dtv) {
     fext::launch_tie_velocity(fext::make_tie(tie, rotc), fext::make_tie_nodes(node), dtv.data_ptr<double>(),
                               stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the force transfer, the accelerations and the interface sums.
 static void tie_acceleration(Tensors tie, Tensors node, int64_t rotc) {
     fext::launch_tie_acceleration(fext::make_tie(tie, rotc), fext::make_tie_nodes(node), stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the reactions at the main nodes and the impulses.
 static void tie_reactions(Tensors tie, Tensors node, int64_t rotc, torch::Tensor dtv) {
     fext::launch_tie_reactions(fext::make_tie(tie, rotc), fext::make_tie_nodes(node), dtv.data_ptr<double>(),
                                stream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Python module: the functions of fex_rigid_cpu.cpp.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("tie_velocity", &tie_velocity);
     m.def("tie_acceleration", &tie_acceleration);

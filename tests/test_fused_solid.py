@@ -48,28 +48,42 @@ def _one_increment(name, n, tol=TOL, device='cpu'):
 @pytest.mark.parametrize('name', ['h1_el', 'h1_jc', 'h1_jclin', 'h1_jchypo', 'h1_jcn1', 'h1_jcvp1', 'h1_jcvp2',
                                   'h1_jcvp3', 'h1_tab1', 'h1_tab3', 'h1_tab3log'])
 def test_hex_materials(name):
+    r"""Elastic, Johnson-Cook and tabulated materials on one Hex8R, compiled against torch.
+
+    Displacements, reactions, energies, time steps and states agree to 1e-12 (relative, round-off)
+    over 250 increments."""
     _check(name, 250)
 
 
 @pytest.mark.parametrize('name', ['h1_jc_stiffness_corotational', 'h1_jc_physical_jaumann', 'h1_jc_none_jaumann',
                                   'h1_el_phys_icpre', 'h1_jc_radioss', 'h1_jc_abaqusbv'])
 def test_hex_options(name):
+    r"""Hourglass, stress-update and bulk-viscosity options of Hex8R, compiled against torch (1e-12).
+    """
     _check(name, 250)
 
 
 @pytest.mark.parametrize('name', ['h1_jcero', 'h1_tabero'])
 def test_hex_erosion(name):
+    r"""Erosion of one Hex8R at the plastic strain limit, compiled against torch to 1e-12 (relative).
+
+    The element is deleted in both runs."""
     d = _check(name, 800)
     assert d['deleted'] == '1/1'
 
 
 @pytest.mark.parametrize('name', ['cant_el', 'cant_el_phys'])
 def test_cantilever(name):
+    r"""Elastic cantilever of 40 Hex8R, compiled against torch to 1e-12
+    (relative) over 300 increments."""
     _check(name, 300)
 
 
 @pytest.mark.parametrize('name', ['cant_jc', 'cant_jc_stiff_jaumann'])
 def test_cantilever_plastic(name):
+    r"""Plastic cantilever, compiled against torch: one increment from the same state to 1e-12.
+
+    The history of 300 increments agrees to 1e-10, because yielding amplifies the round-off."""
     _one_increment(name, 300)
     _check(name, 300, tol=1e-10)
 
@@ -78,12 +92,18 @@ def test_cantilever_plastic(name):
                                   'h1_jc_physical_corotational_tan', 'h1_jc_physical_jaumann_tan',
                                   'h1_tab3_physical_tan', 'h1_el_physical_tan'])
 def test_hex_plastic_hourglass(name):
+    r"""Hex8R with ``hg_plastic='tangent'`` and ``time_step='current'``,
+    compiled against torch (1e-12)."""
     # hg_plastic = 'tangent' and time_step = 'current': compiled = torch
     _check(name, 250)
 
 
 @pytest.mark.parametrize('name', ['cant_jc_phys_tan', 'cant_jc_phys_tan_radioss'])
 def test_cantilever_plastic_hourglass(name):
+    r"""Plastic cantilever with the tangent hourglass stiffness, compiled against torch.
+
+    One increment from the same state agrees to 1e-12, the history of 300 increments to 1e-10
+    (round-off amplified by yielding)."""
     _one_increment(name, 300)
     _check(name, 300, tol=1e-10)
 
@@ -91,6 +111,9 @@ def test_cantilever_plastic_hourglass(name):
 @pytest.mark.parametrize('name', ['c1_I', 'c1_II', 'c1_mixed', 'c1_mixed_power', 'c1_mixed_h',
                                   'c1_mixed_initial_noframe', 'c1_mixed_ndel1', 'c1_compress'])
 def test_cohesive_single(name):
+    r"""One Cohesive8 in mode I, mode II, mixed mode and compression, compiled against torch (1e-12).
+
+    The opened elements fail in both runs. The count is not checked in compression."""
     d = _check(name, 3000)
     if name != 'c1_compress':
         assert d['deleted'] == '1/1'
@@ -99,38 +122,58 @@ def test_cohesive_single(name):
 @pytest.mark.parametrize('name', ['ts1_el', 'ts1_jc', 'ts1_tab3', 'ts1_jc_N1', 'ts1_jc_N5_radioss', 'ts1_jc_hgel',
                                   'ts1_jc_N3_hgmin', 'ts1_tab3_N5_centre'])
 def test_tshell_single(name):
+    r"""One TShell8 with several materials, integration points and options,
+    compiled against torch (1e-12)."""
     _check(name, 250)
 
 
 @pytest.mark.parametrize('name', ['ts1_jcero', 'ts1_jcero_all'])
 def test_tshell_erosion(name):
+    r"""Erosion of one TShell8, compiled against torch to 1e-12; the element is deleted in both runs.
+    """
     d = _check(name, 800)
     assert d['deleted'] == '1/1'
 
 
 def test_tshell_strip():
+    r"""Elastic TShell8 strip in bending, compiled against torch to 1e-12 over 400 increments.
+
+    Without yielding the round-off is not amplified, so the whole history is compared."""
     # solid-shell cantilever strip in bending (elastic: no round-off amplification by yielding)
     _check('tsc_el', 400)
 
 
 @pytest.mark.parametrize('name', ['t1_el', 't1_jc', 't1_tab3', 't1_jchypo', 't1_jc_corot', 't1_jc_radioss'])
 def test_tet4_single(name):
+    r"""One Tet4 with several materials and options, compiled against torch to 1e-12 (relative)."""
     _check(name, 300)
 
 
 def test_tet4_erosion_and_cantilever():
+    r"""Erosion of one Tet4 and an elastic Tet4 cantilever, compiled against
+    torch to 1e-12 (relative).
+
+    The single element is deleted in both runs."""
     d = _check('t1_jcero', 1500)
     assert d['deleted'] == '1/1'
     _check('tcant_el', 300)
 
 
 def test_tshell_strip_plastic():
+    r"""Plastic TShell8 strip with the default tangent stabilisation, compiled against torch.
+
+    One increment from the same state agrees to 1e-12, the history of 300 increments to 1e-10
+    (round-off amplified by yielding)."""
     # plastic strip with the tangent stabilisation (default): one increment from the same state
     _one_increment('tsc_jc', 400)
     _check('tsc_jc', 300, tol=1e-10)
 
 
 def test_hex_current_time_step_compiled():
+    r"""Element time steps of the kernel on the current state against the torch method of Hex8R.
+
+    They agree to 1e-13 (relative) on a plastic cantilever after 150 increments. A deleted element
+    has an infinite time step."""
     # time_step = 'current' runs in the kernel (no torch gradients): the element steps equal
     # those of the torch method to round-off, on a plastic cantilever mid-run
     from crashproof.explicit.solver import CrashSolver
@@ -150,12 +193,22 @@ def test_hex_current_time_step_compiled():
 
 
 def test_dcb():
+    r"""Double cantilever beam of Hex8R arms and Cohesive8 with crack growth, compiled against torch.
+
+    One increment from the same state agrees to 1e-12. The history of 600 increments agrees to 1e-8,
+    because the crack growth amplifies the round-off."""
     # solid arms (Hex8R) and a cohesive interface (Cohesive8), crack growth
     _one_increment('dcb_el', 1200)
     _check('dcb_el', 600, tol=1e-8)
 
 
 def test_fuse_model_and_unsupported():
+    r"""``fuse_model`` replaces the supported solid blocks and leaves the others
+    in torch with a reason.
+
+    Left in torch: a shell failure criterion on a solid, a subclass of the block, and an unknown
+    hardening option; ``strict=True`` raises ``NotImplementedError`` for them. The point solids and
+    TShell8 get their compiled classes."""
     m = check_solid.case_dcb()(False)
     rep = []
     assert fused_shell.fuse_model(m, report=rep) == 2 and not rep
@@ -195,6 +248,11 @@ def test_fuse_model_and_unsupported():
 
 
 def test_cohesive_time_step_and_device_time_support():
+    r"""Compiled time steps of Cohesive8 and TShell8 on the current geometry
+    against the torch methods.
+
+    They agree to 1e-14 (relative) after 50 increments. A bonded plate of compiled blocks supports
+    the device-time mode."""
     m = check_solid.case_dcb()(True)
     s = CrashSolver(m)
     for _ in range(50):
@@ -224,6 +282,10 @@ def test_cohesive_time_step_and_device_time_support():
                                   'h1_jcd_multi', 'ts1_duc_N3_area', 't10blk_duc_npts4', 'p6blk_duc',
                                   'h1_nh', 'h1_mr_corot', 't1_mr', 'p6blk_mr'])
 def test_cuda(name):
+    r"""Compiled solid blocks on CUDA (reproducible sums) against torch on CUDA, 400 increments.
+
+    The tolerance is 1e-12, and 1e-10 for the hyperelastic materials (see ``HTOL``). With crack
+    growth, one increment from the same state agrees to 1e-12 and the history to 1e-8."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:
@@ -262,6 +324,8 @@ def test_thermal_option_and_jc_temperature_terms():
                                   'p6blk_el', 'p6blk_jc', 'p6blk_tab3', 'p6blk_jc_point', 'p6blk_jc_point_corot',
                                   'p6blk_jc_radioss', 'p6cant_el', 'tcant_nodal_jcero'])
 def test_point_solids(name):
+    r"""Tet4 with nodal pressure, Tet10M and Penta6, compiled against torch to
+    1e-12 over 250 increments."""
     # Tet4 with the average nodal pressure, Tet10M and Penta6 in the point-solid kernel
     _check(name, 250)
 
@@ -270,6 +334,9 @@ def test_point_solids(name):
 @pytest.mark.parametrize('name', ['tblk_nodal_jcero', 't10blk_jcero', 't10blk_jcero_all',
                                   'p6blk_jcero', 'p6blk_jcero_all'])
 def test_point_solids_erosion(name):
+    r"""Erosion in blocks of point solids, compiled against torch to 1e-12 (relative).
+
+    The number of deleted elements is the same and larger than zero."""
     d = _check(name, 600)
     n0, n1 = d['deleted'].split('/')
     assert n0 == n1 and int(n0) > 0
@@ -278,6 +345,9 @@ def test_point_solids_erosion(name):
 @pytest.mark.parametrize('name', ['tcant_nodal_jc', 'tcant_nodal_jc_radioss', 't10cant_jc', 't10cant_jc_corot_mean',
                                   'p6cant_jc'])
 def test_point_solids_plastic(name):
+    r"""Plastic cantilevers of point solids, compiled against torch: one increment to 1e-12.
+
+    The history of 300 increments agrees to 1e-10 (round-off amplified by yielding)."""
     _one_increment(name, 300)
     _check(name, 300, tol=1e-10)
 
@@ -285,6 +355,9 @@ def test_point_solids_plastic(name):
 @pytest.mark.parametrize('name', ['h1_jcth', 'h1_jcth_vp1', 't1_jcth', 'ts1_jcth', 'tblk_nodal_jcth', 't10blk_jcth_vp1',
                                   'p6blk_jcth', 'cant_jcth'])
 def test_thermal_compiled(name):
+    r"""Adiabatic heating and thermal softening of the J2 solid, compiled against torch.
+
+    The relative tolerance is 1e-12 over 300 increments, on all solid blocks."""
     # adiabatic heating and thermal softening of J2JohnsonCookSolid in the compiled kernels
     _check(name, 300)
 
@@ -296,6 +369,10 @@ def test_thermal_compiled(name):
                                   'tblk_nodal_duc_rate_exp', 't10blk_duc', 't10blk_duc_npts4', 't10blk_jcd_multi',
                                   't10blk_duc_first', 'p6blk_duc', 'p6blk_duc_npts6', 'p6blk_shear_energy'])
 def test_ductile_compiled(name):
+    r"""Ductile damage (initiation, evolution, deletion) on the solid blocks, compiled against torch.
+
+    States and energies (with ALLDMD) agree to 1e-12 over 400 increments, with the same number of
+    deleted elements."""
     # FailureMaterial with DuctileDamage (Abaqus ductile / shear / Johnson-Cook initiation,
     # damage evolution, deletion) in the compiled kernels: states, ALLDMD and deletions
     d = _check(name, 400)
@@ -304,6 +381,11 @@ def test_ductile_compiled(name):
 
 
 def test_ductile_reasons_and_edmd():
+    r"""Ductile models outside the compiled path give a reason, and the kernel
+    books the damage energy.
+
+    Refused: four mechanisms, two ``DuctileDamage``, and a number of points that does not match the
+    element. In a compiled run up to deletion the damage energy of the element is positive."""
     from crashproof.explicit.ductile import DuctileDamage, DuctileInitiation, DamageEvolution, with_points
     mk = check_solid.MATS['duc']
     assert fused_solid._material_reason(mk()) == ''
@@ -335,6 +417,10 @@ HTOL = 1e-10
 @pytest.mark.parametrize('name', ['h1_nh', 'h1_mr', 'h1_mr_corot', 'h1_nh_centre', 'h1_nh_phys', 'h1_mr_stiff_corot',
                                   't1_nh', 't1_mr_corot', 'p6blk_mr', 'p6blk_mr_point'])
 def test_hyperelastic_compiled(name):
+    r"""Neo-Hooke and Mooney-Rivlin on single elements and Penta6 blocks, compiled against torch.
+
+    The tolerance is 1e-10 over 400 increments: the moduli tracked for the time step are
+    ill-conditioned for a nearly incompressible material (see ``HTOL``)."""
     # Neo-Hooke and Mooney-Rivlin (no Prony) with the deformation gradient of the block and the
     # time step on the effective tangent
     _check(name, 400, tol=HTOL)
@@ -342,6 +428,11 @@ def test_hyperelastic_compiled(name):
 
 @pytest.mark.parametrize('name', ['tblk_nodal_mr', 't10blk_nh', 't10blk_nh_mean_corot', 'cant_nh', 'tcant_mr'])
 def test_hyperelastic_one_increment(name):
+    r"""One increment of hyperelastic blocks and cantilevers from the same
+    state, compiled against torch.
+
+    The difference is at most 1e-12, or 3 times the response of torch itself to a round-off
+    perturbation where that is larger."""
     dd, k = check_solid.one_increment(check_solid.CASES[name], 200)
     bad = {kk: (v, dd.get('sens_' + kk, 0.)) for kk, v in dd.items()
            if not kk.startswith('sens_') and v > max(TOL, 3. * dd.get('sens_' + kk, 0.))}
@@ -349,6 +440,7 @@ def test_hyperelastic_one_increment(name):
 
 
 def test_hyperelastic_reasons():
+    r"""Polynomial, Ogden and Prony-series materials all have a compiled path (empty reason)."""
     from crashproof.explicit.hyperelastic import (neo_hooke, yeoh, OgdenHyperelastic, Viscoelastic,
                                                   PolynomialHyperelastic)
     assert fused_solid._material_reason(neo_hooke(0.5, 0.02, 1e-9)) == ''

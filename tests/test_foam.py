@@ -47,6 +47,9 @@ def uni(eps):
 
 
 def test_table_interpolation_and_extrapolation():
+    r"""``CurveTable`` against hand values: bilinear inside, linear extension in strain and rate
+
+    The tolerance is that of ``torch.allclose``."""
     t = CurveTable([0., 1., 2.], [[0., 1., 2.], [0., 2., 6.]], [0., 10.])
     x = torch.tensor([0.5, 1.5, 3., 1.])
     r = torch.tensor([0., 5., 10., 20.])
@@ -56,6 +59,11 @@ def test_table_interpolation_and_extrapolation():
 
 
 def test_law70_tables_merge_and_monotone():
+    r"""Preparation of the LAW70 curves against hand values
+
+    Merged abscissae from 0, curves sorted by rate with the first rate set to 0, scale factors, and
+    running maxima over the rates and along the strain. In this example the lower-rate curve
+    governs, so both rows are equal."""
     t = law70_tables([([-0.1, 0., 0.5, 1.], [-1., 0., 1., 0.9]), ([0., 0.25, 1.], [0., 3., 4.])],
                      [50., 10.], [1., 0.5])
     assert np.allclose(t.x, [0., 0.25, 0.5, 1.])
@@ -67,6 +75,11 @@ def test_law70_tables_merge_and_monotone():
 
 @pytest.mark.parametrize('strain', ['log', 'small'])
 def test_uniaxial_loading_follows_curve(strain):
+    r"""Uniaxial compression of the foam (`\nu` zero) follows the loading curve, then the slope ``Emax``
+
+    Piecewise linear closed form, relative tolerance 1e-10, for the logarithmic strain and for the
+    engineering strain recovered from the element increments (to 1e-12). The other stress components
+    stay below 1e-14."""
     m = foam(strain=strain)
     eps = -np.linspace(0., 0.75, 301)[1:]
     if strain == 'log':
@@ -88,6 +101,10 @@ def test_uniaxial_loading_follows_curve(strain):
 
 
 def test_rate_interpolation():
+    r"""Stress at a constant strain rate against the linear interpolation between the rate curves
+
+    Two rates between the curves and one beyond the last (linear extension), tolerance 1e-10; the
+    rate stored by the material equals the imposed one to 1e-9 relative."""
     m = foam(rates=((0., 1.), (100., 1.5), (1000., 2.)))
     for rate, fac in ((50., 1.25), (550., 1.75), (2000., 2. + 0.5 / 900. * 1000.)):
         dt = 0.001 / rate
@@ -97,6 +114,10 @@ def test_rate_interpolation():
 
 
 def test_poisson_direction_and_shear():
+    r"""Foam with `\nu` of 0.25 under a general strain and in pure shear, against the closed form
+
+    The stress has the direction of `C_\nu : \varepsilon` and the magnitude of the loading curve at
+    the strain norm; in pure shear `\sigma_{12}` is `L(\gamma/\sqrt 2)/\sqrt 2`. Tolerance 1e-12."""
     m = foam(nu=0.25)
     # total strain e: stress = y C_nu:e / |C_nu:e|, y = L(|e|)
     e = torch.tensor([-0.2, 0.05, 0.03, 0.04, 0.0, -0.02])
@@ -144,6 +165,10 @@ def test_hysteresis_cycle_energy(iflag):
 
 
 def test_unloading_curve_iflag0_and_iflag2():
+    r"""After a large unloading the stress is on the unloading curve, for ``Iflag`` 0 and 2, to 1e-12
+
+    With `\nu` zero and one rate, the scaling of ``Iflag`` 2 by the ratio of the unloading to the
+    loading stress gives the unloading curve too."""
     m = foam(iflag=0, unload=True)
     eps = -np.r_[np.linspace(0.001, 0.6, 600), np.linspace(0.59, 0.3, 30)]
     S, sv = drive(m, uni(eps))
@@ -157,6 +182,10 @@ def test_unloading_curve_iflag0_and_iflag2():
 
 
 def test_small_increment_shear_free_stretch():
+    r"""``_small_increment`` solves its implicit equation for a stretch without shear
+
+    Per component the increment `d` equals `H (1 + e + d/2)`, checked to 1e-15 (absolute) after 30
+    iterations."""
     H = torch.tensor([[0.01, -0.02, 0., 0., 0., 0.]])
     e = torch.tensor([[0.1, -0.2, 0., 0., 0., 0.]])
     d = _small_increment(H, e, nit=30)
@@ -179,6 +208,11 @@ def honey(**kw):
 
 
 def test_honeycomb_compression_unload_closed_form():
+    r"""Honeycomb compressed along direction 3 beyond the limit curve, then unloaded: closed form
+
+    The stress is the smaller of `E_{33} \varepsilon` and the curve at `\rho/\rho_0 - 1`, and the
+    unloading has the slope `E_{33}` (both to 1e-12). The stresses 11 and 22 are exactly zero and
+    the dissipation of a further increment is not negative."""
     m = honey()
     e = -np.r_[np.linspace(0.001, 0.7, 700), np.linspace(0.699, 0.65, 50)]
     p = np.zeros((len(e), 6))
@@ -197,6 +231,10 @@ def test_honeycomb_compression_unload_closed_form():
 
 
 def test_honeycomb_shear_limit_and_failure():
+    r"""Shear of the honeycomb: elastic up to the constant limit, deletion at the failure strains
+
+    The shear stress is the smaller of `G \gamma` and 0.3, to 1e-12. The deletion flag comes in the
+    first increment with `|\gamma|/2` above 0.05, and in tension once the strain exceeds 0.1."""
     m = honey(eps_max=(0.1, 0., 0., 0.05, 0., 0.))
     g = np.linspace(0.001, 0.12, 120)
     p = np.zeros((len(g), 6))
@@ -220,6 +258,11 @@ def test_honeycomb_shear_limit_and_failure():
 
 
 def test_material_axes_ip1_phi():
+    r"""Material axes for ``Ip`` 1 and an angle `\phi`: directions and rotated stress by hand
+
+    The axes follow the element axes `r, s, t` of OpenRadioss. The stress of a strain along `y`
+    equals that computed in the material axes and turned back (1e-15 absolute); another ``Ip`` (21)
+    raises ``NotImplementedError``."""
     ax = material_axes(1, 90.)['local']                        # columns in (r, s, t)
     assert np.allclose(ax, [[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]])
     m = honey(E=(20., 40., 50.), axes=material_axes(1, 30.))
@@ -252,6 +295,10 @@ def cube_model(mat, prog, T, cls=Hex8R):
 
 
 def test_brick_foam_cycle_in_solver():
+    r"""One brick of LAW70 foam compressed and released in the solver
+
+    While loading, the stress is on the curve at the engineering strain, within 2e-3 relative plus
+    1e-4. At the end the stress is back near zero (above -0.01) and the internal energy is positive."""
     m = foam(iflag=4, strain='small')
     prog = [(0., -1000.), (4e-3, -1000.), (4e-3 + 1e-7, 1000.), (1., 1000.)]
     model, blk = cube_model(m, prog, 8e-3)
@@ -270,6 +317,10 @@ def test_brick_foam_cycle_in_solver():
 
 
 def test_brick_honeycomb_axes_in_solver():
+    r"""One honeycomb brick with material direction 3 along `x`, compressed in the solver
+
+    The stress at the end is the smaller of `E_{33}` times the logarithmic strain and the limit
+    curve of direction 3, within 2e-3 relative."""
     m = honey(E=(20., 40., 50.), axes=material_axes(1, 90.))
     prog = [(0., -500.), (1., -500.)]
     model, blk = cube_model(m, prog, 2e-3, cls=Hex8RAxes)

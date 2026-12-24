@@ -16,13 +16,16 @@ __global__ void k_force(fex::Arrays A, FEX_NODE_T ampdd) {
     if (n < A.nn) fex::node_force(A, n, ampdd);
 }
 
+// number of blocks of b threads for n threads
 inline int blocks(int n, int b) { return (n + b - 1) / b; }
 }  // namespace
 
 namespace fex {
+// Launch k_predict on all nodes, in blocks of bn threads on stream st.
 void launch_predict(const Arrays& A, double dt, double dtavg, double amp, int bn, cudaStream_t st) {
     k_predict<<<blocks(A.nn, bn), bn, 0, st>>>(A, dt, dtavg, amp);
 }
+// Launch k_force on all nodes, in blocks of bn threads on stream st.
 void launch_force(const Arrays& A, double ampdd, int bn, cudaStream_t st) {
     k_force<<<blocks(A.nn, bn), bn, 0, st>>>(A, ampdd);
 }

@@ -79,6 +79,12 @@ def run(direction, law, fused=False):
 
 @pytest.mark.parametrize('direction', [1, -1], ids=['jump', 'drop'])
 def test_shift_conserves_energy(direction):
+    r"""``'shift'`` conserves the energy when the gap jumps or drops between two segments
+
+    At every increment the contact energy equals the stored elastic energy; after the contact the
+    square has its initial kinetic energy. Tolerance 5e-3 of the largest elastic energy: at the
+    switch of segment the closing displacement uses the mid-step velocity, an error of order
+    `F v_n dt`."""
     r = run(direction, 'shift')
     assert r['on'] and r['emax'] > 0
     # ALLCT equals the stored elastic energy at every increment (trapezoid rule; at the switch of
@@ -92,6 +98,10 @@ def test_shift_conserves_energy(direction):
 
 @pytest.mark.parametrize('direction', [1, -1], ids=['jump', 'drop'])
 def test_stiffness_law_does_not(direction):
+    r"""The default law creates energy at a jump of the gap and loses it at a drop
+
+    Control of the test case of ``test_shift_conserves_energy``: the energy error exceeds 10 % and
+    the change of kinetic energy 5 % of the largest elastic energy, with the expected sign."""
     # the default law creates energy at the jump and loses it at the drop: the test case sees it
     r = run(direction, True)
     assert r['err'] > 0.1 * r['emax'], r
@@ -99,6 +109,10 @@ def test_stiffness_law_does_not(direction):
 
 
 def test_default_unchanged():
+    r"""``penetration_jump=True`` and ``'stiffness'`` are the same law, bit for bit
+
+    Displacements and contact energy are compared at every increment; an unknown name raises
+    ``ValueError``."""
     # penetration_jump=True and 'stiffness' are the same law (the default)
     for law in (True, 'stiffness'):
         model, ct, _ = case_step(1, law)
@@ -115,6 +129,10 @@ def test_default_unchanged():
 
 @pytest.mark.parametrize('direction', [1, -1], ids=['jump', 'drop'])
 def test_shift_compiled_equals_torch(direction):
+    r"""Compiled contact against the torch contact with the ``'shift'`` law
+
+    Energy error, largest elastic energy, final kinetic energy and contact energy agree to 1e-12 of
+    the largest elastic energy."""
     a, b = run(direction, 'shift'), run(direction, 'shift', fused=True)
     for key in ('err', 'emax', 'ke1', 'energy'):
         assert abs(a[key] - b[key]) <= 1e-12 * max(abs(a['emax']), 1e-300), (key, a, b)

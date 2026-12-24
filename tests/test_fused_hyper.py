@@ -54,6 +54,11 @@ def _check(name, n=400, device='cpu', tol=HTOL):
                                   'h1_ogd2', 'h1_ab', 'h1_abinc', 'h1_ogden3_corot', 'h1_yeoh_centre',
                                   'h1_ab_phys_tan'])
 def test_hex_hyperelastic(name):
+    r"""Polynomial, Ogden and Arruda-Boyce materials on Hex8R, compiled against
+    torch over the whole run.
+
+    The relative tolerance is 1e-10, and 2e-9 for the shear modulus tracked for the time step, a
+    ratio of small increments that carries more round-off (see ``HTOL`` and ``GTOL``)."""
     # polynomial of any order, Ogden (both volumetric forms), Arruda-Boyce on Hex8R
     _check(name)
 
@@ -61,6 +66,10 @@ def test_hex_hyperelastic(name):
 @pytest.mark.parametrize('name', ['h1c_vnh', 'h1c_vog_lt_rate', 'h1c_vpoly2_lt', 'h1c_vab_rate', 'h1c_vmr10',
                                   'h1c_vnh_phys_tan', 'h1c_vog_lt_rate_corot'])
 def test_hex_prony(name):
+    r"""Finite-strain Prony series on a Hex8R stretched and brought back, compiled against torch.
+
+    Both options of the moduli and of the dissipation, and 1 to 10 terms. The tolerance is 1e-10,
+    2e-9 for the tracked shear modulus (``HTOL``, ``GTOL``)."""
     # finite-strain Prony series: moduli instantaneous / long_term, dissipation balance / rate,
     # 1 to 10 terms; stretched and brought back
     _check(name)
@@ -69,6 +78,9 @@ def test_hex_prony(name):
 @pytest.mark.parametrize('name', ['h1c_mnh', 'h1c_mog', 'h1c_mab', 'h1c_myeoh', 'h1c_mog_stiff_corot',
                                   'h1c_mnh0', 'h1_mnh0'])
 def test_hex_mullins(name):
+    r"""Mullins effect on Hex8R, mostly with unloading, compiled against torch (1e-10).
+
+    The tracked shear modulus has the tolerance 2e-9 (``HTOL``, ``GTOL``)."""
     _check(name)
 
 
@@ -77,6 +89,10 @@ def test_hex_mullins(name):
                                   'p6blk_rpoly6', 'p6blk_vab_rate', 'p6blk_myeoh', 't10blkc_vnh', 'p6blkc_mog',
                                   't10blkc_vmr10_mean_corot', 'p6blkc_mnh_point'])
 def test_point_solids_hyperelastic(name):
+    r"""Hyperelastic, Prony and Mullins materials on Tet4, Tet10M and Penta6, compiled against torch.
+
+    The tolerance is 1e-10 over the whole run, 2e-9 for the tracked shear modulus (``HTOL``,
+    ``GTOL``)."""
     _check(name)
 
 
@@ -84,6 +100,10 @@ def test_point_solids_hyperelastic(name):
                                   'ts1_lv_lt', 't10blk_lv', 'p6blk_lv_lt', 'tblk_nodal_lv', 'cant_lv_jaumann',
                                   'tsc_lv'])
 def test_linear_prony(name):
+    r"""Linear Prony series on ``ElasticSolid``, all solid blocks and TShell8,
+    compiled against torch.
+
+    The relative tolerance is 1e-12 (round-off); there is no tracked modulus in this material."""
     # Prony series on ElasticSolid: tensor state variables rotated with the Jaumann update
     _check(name, tol=TOL)
 
@@ -91,6 +111,10 @@ def test_linear_prony(name):
 @pytest.mark.parametrize('name', ['cant_ogden3', 'cant_vnh', 'cant_mnh', 'tcant_yeoh', 'tcant_vog_lt_rate',
                                   'tcant_mog', 't10cant_mab'])
 def test_cantilevers_one_increment(name):
+    r"""One increment of hyperelastic cantilevers from the same state, compiled against torch.
+
+    The difference is at most 1e-12, or 10 times the response of torch itself to a round-off
+    perturbation (velocities 1e-15, stretch 1e-16) where that is larger."""
     # one increment from the same state against torch's response to a round-off perturbation
     # (velocities 1e-15, stretch 1e-16): the stresses and forces agree to that level; the
     # tracked shear modulus of the time step (sv column 1, a ratio of small increments)
@@ -102,6 +126,10 @@ def test_cantilevers_one_increment(name):
 
 
 def test_reasons():
+    r"""Hyperelastic materials outside the compiled path give the expected reason, the others none.
+
+    Checked: the limits on the number of terms, bases without a compiled version, unknown
+    attributes, and TShell8, which takes only the linear Prony series."""
     r = fused_solid._material_reason
     rho = 1e-9
     nh = neo_hooke(0.5, 0.02, rho)
@@ -143,6 +171,11 @@ def test_reasons():
                                   'h1c_mog', 'h1_lv', 'h1_lv_jaumann', 'ts1_lv', 't1_vnh', 'tblk_nodal_ogden3',
                                   't10blk_mab', 'p6blkc_mog', 't10blkc_vmr10_mean_corot', 't10blk_lv'])
 def test_cuda(name):
+    r"""Compiled hyperelastic materials on CUDA (reproducible sums) against
+    torch on CUDA, 400 increments.
+
+    The tolerance is 1e-10 (2e-9 for the tracked shear modulus), and 1e-12 for the linear Prony
+    series."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:

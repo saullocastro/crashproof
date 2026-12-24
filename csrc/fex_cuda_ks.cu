@@ -28,7 +28,10 @@ __global__ void k_search(fex::Arrays A, double dt) {
 }  // namespace
 
 namespace fex {
+// Copy the material table to the constant memory of this unit.
 cudaError_t set_mats_search(const Mats& M) { return copy_mats(M); }
+// Launch k_probe and k_search for the n ccf3d elements on stream st. The number of blocks is
+// capped: the threads stride over lists whose lengths are known on the device only.
 void launch_search(const Arrays& A, int n, double dt, int be, cudaStream_t st) {
     k_probe<<<std::min(blocks(n, be), 128), be, 0, st>>>(A, dt);
     k_search<<<(int)std::min<int64_t>((8 * (int64_t)n + 63) / 64, 256), 64, 0, st>>>(A, dt);

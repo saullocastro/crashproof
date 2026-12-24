@@ -40,6 +40,10 @@ def _check(name):
                                   'q_bend_warp1/ortho', 'bend_warp4/ortho_gauss', 'al_plate_impulse/ortho',
                                   'q_free_hourglass_warp_wz/ortho+drill', 'q_free_hourglass_warp_wz/ortho+zhu'])
 def test_orthotropic(name):
+    r"""Compiled shells with orthotropic plies equal the torch blocks over 400 increments.
+
+    Histories and end states of :data:`KEYS` agree to 1e-12 relative (round-off), for membrane,
+    twist, warped bending, impulse and hourglass cases, also with a drilling stiffness."""
     _check(name)
 
 
@@ -48,6 +52,11 @@ def test_orthotropic(name):
                                   'al_plate_impulse/tw_ratefc', 'qal_plate_impulse/tw+zhu',
                                   'al_plate_impulse/tw+drill', 'al_plate_impulse/tw+ishell4'])
 def test_tsai_wu(name):
+    r"""Compiled shells with Tsai-Wu plies equal the torch blocks to 1e-12 relative over 400
+    increments.
+
+    The cases include rate effects, drilling and ``ishell = 4``; in each one a ply is damaged or
+    reaches the yield surface (Tsai-Wu index 1)."""
     d = _check(name)
     assert max(d['ply'][:2]) > 0. or d['ply'][3] >= 1.      # damage or yield reached
 
@@ -57,12 +66,17 @@ def test_tsai_wu(name):
                                   'al_plate_impulse/tw_ioff5', 'qal_plate_impulse/tw_ioffm6',
                                   'qal_plate_impulse/sandw', 'al_plate_impulse/sandw_count', 'qal_membrane/two_tw'])
 def test_failure_and_erosion(name):
+    r"""Compiled and torch shells agree with plastic-work failure and every ``Ioff`` deletion rule.
+
+    Histories and end states agree to 1e-12 relative and the number of deleted elements is equal."""
     d = _check(name)
     n0, n1 = d['deleted'].split('/')
     assert n0 == n1
 
 
 def test_some_erosion_is_reached():
+    r"""Two of the failure cases really delete elements, so that the deletion rules are exercised.
+    """
     # the deletion rules are exercised: at least these cases delete elements
     for name in ('qal_membrane/tw_wp', 'qal_plate_impulse/sandw'):
         d = _check(name)
@@ -70,6 +84,10 @@ def test_some_erosion_is_reached():
 
 
 def test_supported_layered():
+    r"""``fuse_model`` compiles a supported layered section and leaves the others as torch blocks.
+
+    Not compiled: a ply material class without a compiled version, and more than ``MAXN`` points
+    (``NotImplementedError`` with ``strict``)."""
     c = check_cases.CASES['qal_plate_impulse']
     m, blk = check_cases.build(c, False, dict(mat=check_composite._sec('sandw')))
     assert fused_shell.supported(blk) and fused_shell.fuse_model(m) == 1

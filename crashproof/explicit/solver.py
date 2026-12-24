@@ -1,6 +1,6 @@
 r"""
 Central-difference solver of the general explicit model (:mod:`crashproof.explicit.solver`)
-=========================================================================================
+===========================================================================================
 
 :class:`CrashSolver` integrates a :class:`crashproof.explicit.model.CrashModel` in time with central
 differences, for translations and, at the nodes that have them, rotations. The element blocks,
@@ -55,6 +55,16 @@ def dissipation_kind(material):
     decide the kind. ``dissipation = 'creep'`` (viscoelastic materials,
     :class:`~crashproof.explicit.hyperelastic.Viscoelastic`) counts in ``ALLCD``, as the energy
     Abaqus dissipates by viscoelasticity.
+
+    Parameters
+    ----------
+    material : object
+        Material or layered section of an element block; ``None`` counts as ``'plastic'``.
+
+    Returns
+    -------
+    str
+        ``'damage'``, ``'creep'`` or ``'plastic'``.
     """
     plies = getattr(material, 'plies', None)
     if plies is not None:
@@ -182,8 +192,10 @@ class CrashSolver:
     with a zero increment (``block.forces(solver, 1e-300)``), as the cycle 0 of OpenRadioss:
     the strain increments vanish and only the viscous forces of the initial velocities remain
     (QEPH hourglass and membrane damping, the quadratic hourglass viscosity of the
-    Belytschko-Tsay shell, bulk viscosity). Contacts are not evaluated at ``t = 0``. The
-    accelerations use the lumped mass or the scaled mass (``model.ams``); the prescribed dofs
+    Belytschko-Tsay shell, bulk viscosity). Contacts are not evaluated at ``t = 0``, unless a hook
+    of ``model.walls`` needs it (attribute ``needs_cycle0``: pretension sections, the hand-over of
+    a preloaded state); :func:`~crashproof.explicit.initial_state.initial_accelerations` then
+    repeats the start with the internal and the contact forces. The accelerations use the lumped mass or the scaled mass (``model.ams``); the prescribed dofs
     start with zero acceleration. The first half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\,
     a^0`.
 
@@ -198,7 +210,7 @@ class CrashSolver:
     increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
     increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
-    shell blocks, compiled TYPE25 contacts active over the whole run, compiled rigid bodies and
+    element blocks (shells, solids), compiled TYPE25 contacts active over the whole run, compiled rigid bodies and
     tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`),
     only ``'fixed'`` prescribed dofs, no loads, walls, selective or conventional mass scaling or
     added mass. ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
@@ -637,7 +649,17 @@ class CrashSolver:
         return self.dt
 
     def run(self, T=None, every=None, callback=None):
-        r"""Step to ``T`` (default ``model.T``), calling ``callback(self)`` every ``every`` increments"""
+        r"""Step to ``T``, or until a monitor sets :attr:`stop`
+
+        Parameters
+        ----------
+        T : float, optional
+            End time, in the time unit of the model. Default ``model.T``.
+        every : int, optional
+            Number of increments between two calls of ``callback``. Default ``None``: no calls.
+        callback : callable, optional
+            Called as ``callback(solver)`` at the end of every ``every``-th increment.
+        """
         T = self.model.T if T is None else T
         if self.device_time:
             self._T_run = T

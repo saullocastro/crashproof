@@ -1,6 +1,6 @@
 r"""
 Reproducible sums on the GPU (:mod:`crashproof.explicit.determinism`)
-====================================================================
+=====================================================================
 
 ``Tensor.index_add_`` on a CUDA tensor adds the contributions with floating-point atomic
 operations, in the order in which the threads reach memory. The rounding of each sum therefore

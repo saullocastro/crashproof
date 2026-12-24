@@ -62,6 +62,11 @@ def _mesh(nx, ny, nz, size=(1., 1., 1.)):
 
 # ---------------------------------------------------------------------------------------------
 def test_gradients_are_volume_derivatives():
+    r"""The gradient vectors `b_I` of a distorted element are the derivatives of its volume.
+
+    They equal the 2x2x2 Gauss sum of `\partial N_I / \partial x \, \det J` (1e-14) and the finite
+    difference `dV/dx_I` at three components (1e-8, step 1e-6). They sum to zero, and
+    `V = \frac{1}{3} \sum b_I \cdot x_I` (1e-13)."""
     b = _block(np.arange(8)[None], DIST)
     x = torch.as_tensor(DIST)[None]
     bv, V = b.gradients(x)
@@ -81,6 +86,8 @@ def test_gradients_are_volume_derivatives():
 
 
 def test_centre_gradients_equal_fb_on_parallelepiped():
+    r"""On a parallelepiped the gradients at the element centre and the volume equal those of the
+    ``'fb'`` option (1e-14)."""
     A = np.array([[1., 0.3, 0.1], [0., 0.8, 0.2], [0., 0., 1.2]])
     X = BOX @ A.T
     bf = _block(np.arange(8)[None], X, gradient='fb')
@@ -291,6 +298,10 @@ def test_free_hourglass_oscillation_energy():
 
 
 def test_mass_and_time_step():
+    r"""Mass `\rho a^3` and stable time step of a cube of edge `a` against closed forms (round-off).
+
+    The time step is `(L/c)(\sqrt{1 + b_1^2} - b_1)` with `b_1` = 0.06, for `L = a/\sqrt{3}`
+    (``'fb'``) and `L = a` (``'radioss'``). The rotational inertia is zero."""
     a = 2.
     X = (XI + 1.) / 2. * a
     for length, L in (('fb', a / math.sqrt(3.)), ('radioss', a)):
@@ -302,6 +313,8 @@ def test_mass_and_time_step():
 
 
 def test_radioss_factory():
+    r"""``Hex8R.radioss`` maps ``isolid`` 24 and 1 to the expected hourglass, stress update and
+    viscosity options; ``isolid`` 14 raises ``ValueError``."""
     b = Hex8R.radioss(np.arange(8)[None], mat(), isolid=24, icpre=1)
     assert (b.hourglass, b.icpre, b.stress_update, b.gradient, b.length) == \
         ('physical', True, 'corotational', 'centre', 'radioss')

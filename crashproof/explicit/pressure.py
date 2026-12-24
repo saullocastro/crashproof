@@ -1,6 +1,6 @@
 r"""
 Follower pressure loads (:mod:`crashproof.explicit.pressure`)
-===========================================================
+=============================================================
 
 :class:`Pressure` is the pressure load of OpenRadioss ``/PLOAD``: a pressure, scaled by a time
 function and optionally switched by a sensor, on the segments of a surface (shell elements or
@@ -132,7 +132,13 @@ class Pressure:
         self._solver = None
 
     def setup(self, solver):
-        r"""Move the data to the device and add the load of ``t = 0`` to ``solver.fext``"""
+        r"""Move the data to the device and add the load of ``t = 0`` to ``solver.fext``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         if self._solver is solver:
             return
         self._solver = solver
@@ -167,7 +173,20 @@ class Pressure:
         return ~dead
 
     def nodal_forces(self, x, t):
-        r"""Nodal forces (nn, 3) of the pressure at time ``t`` on the coordinates ``x``"""
+        r"""Nodal forces (nn, 3) of the pressure at time ``t`` on the coordinates ``x``
+
+        Parameters
+        ----------
+        x : (nn, 3) tensor
+            Current nodal coordinates.
+        t : float
+            Time, in the time unit of the model.
+
+        Returns
+        -------
+        (nn, 3) tensor
+            The forces, in the force unit of the model.
+        """
         p = self.value * float(self.amplitude(t))
         p = torch.where(self.alive(), p, torch.zeros_like(p))
         av = segment_load_vectors(x, self.segs)                       # (ns, 4, 3)
@@ -185,6 +204,13 @@ class Pressure:
 
         Also updates :attr:`work` with the displacement increment since the previous call.
         Called once per increment.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        t : float
+            Time, in the time unit of the model.
         """
         x = solver.X0 + solver.u
         f = self.nodal_forces(x, t)
@@ -196,7 +222,15 @@ class Pressure:
 
     # --- contact-interface hook -------------------------------------------------------------
     def forces(self, solver, dt):
-        r"""Contact hook: add the load of ``t^{n+1} = solver.t + dt`` to ``solver.fext``"""
+        r"""Contact hook: add the load of ``t^{n+1} = solver.t + dt`` to ``solver.fext``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         self.add_fext(solver, solver.t + dt)
 
     def stable_dt(self):

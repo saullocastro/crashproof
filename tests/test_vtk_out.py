@@ -40,6 +40,11 @@ def _strip():
 
 
 def test_vtu_series_roundtrip(tmp_path):
+    r"""Files written during a run are read back with the values of the solver, bitwise.
+
+    Points, displacements, cells, thickness, plastic strain and the active flag of the last binary
+    file are compared, and points and plastic strain of an ascii file. The ``.pvd`` lists six files
+    up to the end time, and the header is that of an unstructured grid."""
     s, blk, conn = _strip()
     w = VTKWriter(str(tmp_path), 'strip', dt=0.1)
     Controls(s, [w]).run()
@@ -71,6 +76,10 @@ def test_vtu_series_roundtrip(tmp_path):
 
 
 def test_vtu_radioss_deck(tmp_path):
+    r"""A ``.vtu`` of the OpenRadioss QA deck ``box1_42`` has all nodes and elements of the model.
+
+    The plastic strain is finite after 50 increments; its values are not compared. The test is
+    skipped without the deck."""
     qa = os.path.expanduser('~/repos/ext/openradioss_qa/runs/CRASH_crashsection_box1_42')
     if not os.path.exists(qa):
         pytest.skip('QA deck not available')

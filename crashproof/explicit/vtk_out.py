@@ -1,6 +1,6 @@
 r"""
 VTK output for ParaView (:mod:`crashproof.explicit.vtk_out`)
-==========================================================
+============================================================
 
 :func:`write_vtu` writes the current state of a :class:`~crashproof.explicit.solver.CrashSolver` as
 a VTK XML unstructured grid (``.vtu``): the deformed nodes with the displacement, velocity and
@@ -57,7 +57,18 @@ STATE_FIELDS = (('SDEG', 'damage_index', 'largest stress degradation (ductile da
 
 
 def state_field_names(blocks):
-    r"""Names of :data:`STATE_FIELDS` that some block's material provides"""
+    r"""Names of :data:`STATE_FIELDS` that some block's material provides
+
+    Parameters
+    ----------
+    blocks : sequence
+        Element blocks.
+
+    Returns
+    -------
+    list of str
+        Names, in the order of :data:`STATE_FIELDS`.
+    """
     return [k for k, a, _ in STATE_FIELDS
             if any(getattr(getattr(b, 'material', None), a, None) is not None for b in blocks)]
 
@@ -180,7 +191,18 @@ def mesh_arrays(solver):
 
 def cell_data(solver):
     r"""Element data of the current state (the ``cell_data`` of :func:`mesh_arrays`), one row per
-    element of every block in the order of ``model.blocks``"""
+    element of every block in the order of ``model.blocks``
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver.
+
+    Returns
+    -------
+    dict
+        Arrays by name with one row per element; ``nan`` where a block has no such quantity.
+    """
     s = solver
     cd = {k: [] for k in ('block', 'element', 'active', 'thickness', 'Mises', 'PEEQ', 'EINT')}
     S6 = []
@@ -310,11 +332,21 @@ def _decode(el):
 def read_vtu(path):
     r"""Read a ``.vtu`` written by :func:`write_vtu` (or any file with inline arrays)
 
+    Parameters
+    ----------
+    path : str
+        Name of the file.
+
     Returns
     -------
     dict
         ``points``, ``connectivity``, ``offsets``, ``types``, ``point_data``, ``cell_data``,
         ``field_data``.
+
+    Raises
+    ------
+    ValueError
+        The file is not an unstructured grid with ``UInt64`` headers.
     """
     root = ET.parse(path).getroot()
     if root.get('type') != 'UnstructuredGrid' or root.get('header_type', 'UInt32') != 'UInt64':
@@ -334,7 +366,18 @@ def read_vtu(path):
 
 
 def read_pvd(path):
-    r"""List ``(time, absolute file name)`` of a ``.pvd`` collection"""
+    r"""List ``(time, absolute file name)`` of a ``.pvd`` collection
+
+    Parameters
+    ----------
+    path : str
+        Name of the file.
+
+    Returns
+    -------
+    list of (float, str)
+        Time and absolute file name of each entry.
+    """
     root = ET.parse(path).getroot()
     d = os.path.dirname(os.path.abspath(path))
     return [(float(e.get('timestep')), os.path.join(d, e.get('file'))) for e in root.find('Collection')]
@@ -374,7 +417,18 @@ class VTKWriter:
         self._next = 0.
 
     def write(self, s):
-        r"""Write the current state now"""
+        r"""Write the current state now
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        str
+            Name of the ``.vtu`` file, relative to ``directory``.
+        """
         f = '%s_%06d.vtu' % (self.name, len(self.entries))
         write_vtu(s, os.path.join(self.directory, f), self.encoding)
         self.entries.append((float(s.t), f))
@@ -382,6 +436,15 @@ class VTKWriter:
         return f
 
     def after_step(self, s):
+        r"""Write the state when the interval in increments or in time has passed (monitor interface)
+
+        The first call always writes, and a time already written is not repeated.
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver, at the end of an increment.
+        """
         due = not self.entries
         if self.every and s.inc % self.every == 0:
             due = True

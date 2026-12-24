@@ -4,6 +4,8 @@
 
 namespace {
 __constant__ fex::Mats c_mats;   // set by the set_mats_* function of the unit
+// Copy the material table M to c_mats.
 inline cudaError_t copy_mats(const fex::Mats& M) { return cudaMemcpyToSymbol(c_mats, &M, sizeof(fex::Mats)); }
+// number of blocks of b threads for n threads
 inline int blocks(int n, int b) { return (n + b - 1) / b; }
 }  // namespace

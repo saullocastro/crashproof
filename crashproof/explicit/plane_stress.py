@@ -1,6 +1,6 @@
 r"""
 Plane-stress materials of the shell points (:mod:`crashproof.explicit.plane_stress`)
-==================================================================================
+====================================================================================
 
 .. currentmodule:: crashproof.explicit.plane_stress
 
@@ -150,7 +150,7 @@ class JohnsonCookHardening(object):
     n : float, optional
         Hardening exponent, `0 \le n \le 1`. Default 1.
     eps_max : float, optional
-        Failure plastic strain. Default ``inf`` (no failure).
+        Equivalent plastic strain at failure (dimensionless). Default ``inf`` (no failure).
     sig_max : float, optional
         Largest flow stress `\sigma_{max0}`, MPa. Default ``inf``.
     c : float, optional
@@ -227,11 +227,25 @@ class JohnsonCookHardening(object):
             raise ValueError('thermal softening needs m >= 0 and t_melt > t_ref')
 
     def thermal_factor(self, T):
-        r"""Thermal softening factor `1 - \hat T^m` (n,) of the temperatures ``T`` (n,)
+        r"""Thermal softening factor of the flow stress
 
-        `\hat T = (T - T_{ref})/(T_{melt} - T_{ref})` bounded to `[0, 1]` (Abaqus: 0 below the
-        transition temperature `T_{ref}`, 1 above the melting temperature); ones when ``m = 0``
-        (no temperature term).
+        Ones when ``m = 0`` (no temperature term).
+
+        Parameters
+        ----------
+        T : (n,) tensor
+            Temperatures, K (the unit of ``t_melt`` and ``t_ref``).
+
+        Returns
+        -------
+        (n,) tensor
+            The factor, between 0 and 1.
+
+        Notes
+        -----
+        The factor is `1 - \hat T^m` with `\hat T = (T - T_{ref})/(T_{melt} - T_{ref})` bounded to
+        `[0, 1]` (Abaqus: 0 below the transition temperature `T_{ref}`, 1 above the melting
+        temperature).
         """
         if self.m == 0.:
             return torch.ones_like(T)
@@ -249,7 +263,7 @@ class JohnsonCookHardening(object):
         a, b, n, eps_max, sig_max, c, eps_dot0, icc, vp, fcut : float or int
             The fields ``a`` (or ``SIG_Y`` with ``iflag = 1``), ``b``, ``n``, ``EPS_p_max``,
             ``SIG_max0``, ``c``, ``EPS_DOT_0``, ``ICC``, ``flagVP``, ``F_cut`` of the keyword,
-            zero meaning the OpenRadioss default.
+            zero meaning the OpenRadioss default (units of the deck).
         iflag : {0, 1}, optional
             Input form; 1: ``b``, ``n`` from ``uts``, ``euts`` (needs ``E``).
         E, uts, euts : float, optional
@@ -282,13 +296,35 @@ class JohnsonCookHardening(object):
         return kw
 
     def alpha(self, dt):
-        r"""Coefficient `\alpha` of the strain-rate filter for the increment ``dt``"""
+        r"""Coefficient `\alpha` of the strain-rate filter for the increment ``dt``
+
+        Parameters
+        ----------
+        dt : float
+            Time increment, s (or the time unit in which ``fcut`` is given).
+
+        Returns
+        -------
+        float
+            The coefficient, 1 without a filter.
+        """
         if self.c == 0. or math.isinf(self.fcut):
             return 1.
         return min(1., 2. * math.pi * self.fcut * float(dt))
 
     def rate_factor(self, rate):
-        r"""Rate factor `q` (n,) of the strain rate ``rate`` (n,), 1/s"""
+        r"""Rate factor `q` (n,) of the strain rate ``rate`` (n,), 1/s
+
+        Parameters
+        ----------
+        rate : (n,) tensor
+            Strain rates, in the unit of ``eps_dot0``.
+
+        Returns
+        -------
+        (n,) tensor
+            The factor; 1 for rates below ``eps_dot0``.
+        """
         if self.c == 0.:
             return torch.ones_like(rate)
         return 1. + self.c * torch.log(torch.clamp(rate, min=self.eps_dot0) / self.eps_dot0)
@@ -366,7 +402,18 @@ class AdiabaticHeating(object):
             raise ValueError('specific heat must be positive')
 
     def heating(self, rho):
-        r"""Factor `\eta / (\rho c_p)` of the plastic work density, K/MPa (0: isothermal)"""
+        r"""Factor `\eta / (\rho c_p)` of the plastic work density, K/MPa (0: isothermal)
+
+        Parameters
+        ----------
+        rho : float
+            Density, tonne/mm^3; used when only ``cp`` is given.
+
+        Returns
+        -------
+        float
+            The factor.
+        """
         rc = self.rho_cp if self.rho_cp is not None else (
             None if self.cp is None else float(rho) * self.cp)
         return 0. if rc is None else self.eta / rc
@@ -397,6 +444,11 @@ class ElasticPlaneStress(object):
     `\Delta\sigma_{12} = G\Delta\gamma_{12}`, `\Delta\varepsilon_{33} =
     -\frac{\nu}{1-\nu}(\Delta\varepsilon_{11} + \Delta\varepsilon_{22})`. Wave modulus
     `E/(1-\nu^2)`.
+
+    References
+    ----------
+    S. P. Timoshenko, J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill, 1970, chapter 2
+    (plane stress and plane strain).
     """
     nsv = 0
 
@@ -407,11 +459,33 @@ class ElasticPlaneStress(object):
         self.wave_modulus = self.A11
 
     def sv0(self, n=None):
-        r"""Initial state variables: none, (0,) or (n, 0)"""
+        r"""Initial state variables: none, (0,) or (n, 0)
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         return _sv0([], n)
 
     def elastic(self, deps):
-        r"""Plane-stress elastic stress increment (n, 3) of the strain increment ``deps`` (n, 3)"""
+        r"""Plane-stress elastic stress increment (n, 3) of the strain increment ``deps`` (n, 3)
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+
+        Returns
+        -------
+        (n, 3) tensor
+            Stress increment 11, 22, 12.
+        """
         d = torch.empty_like(deps)
         d[:, 0] = self.A11 * (deps[:, 0] + self.nu * deps[:, 1])
         d[:, 1] = self.A11 * (deps[:, 1] + self.nu * deps[:, 0])
@@ -419,12 +493,48 @@ class ElasticPlaneStress(object):
         return d
 
     def update(self, deps, sig_old, sv, dt, epsd=None):
-        r"""Stress update, see the material interface in :mod:`crashproof.explicit.plane_stress`"""
+        r"""Stress update, see the material interface in :mod:`crashproof.explicit.plane_stress`
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/time. Default ``None``.
+
+        Returns
+        -------
+        sig_new : (n, 3) tensor
+            Stress 11, 22, 12 at the end of the increment.
+        sv_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        dener : (n,) tensor
+            Dissipated energy per unit volume of the increment.
+        deps33 : (n,) tensor
+            Thickness strain increment.
+        """
         de33 = -self.nu / (1. - self.nu) * (deps[:, 0] + deps[:, 1])
         return sig_old + self.elastic(deps), sv, torch.zeros_like(de33), de33
 
     def delete_flag(self, sv):
-        r"""No failure: all False (n,)"""
+        r"""No failure: all False (n,)
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
 
@@ -574,20 +684,63 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
 
     @classmethod
     def from_radioss(cls, E, nu, rho, iplas=1, return_map='converged', **fields):
-        r"""Material from the fields of ``/MAT/PLAS_JOHNS``, see
-        :meth:`JohnsonCookHardening.radioss_args` (``iplas``: ``/PROP/SHELL``, 0 meaning 1 is
-        not assumed: pass the value in effect; ``return_map``: see the class)"""
+        r"""Material from the fields of ``/MAT/PLAS_JOHNS``
+
+        Parameters
+        ----------
+        E : float
+            Young's modulus, MPa.
+        nu : float
+            Poisson's ratio.
+        rho : float
+            Density, tonne/mm^3.
+        iplas : {0, 1}
+            Plasticity option of ``/PROP/SHELL``, see the class; pass the value in effect. Default
+            1.
+        return_map : {'converged', 'radioss'}
+            Return mapping, see the class. Default ``'converged'``.
+        \*\*fields : float or int
+            Fields of the keyword, see :meth:`JohnsonCookHardening.radioss_args`, and ``thermal``
+            (:class:`AdiabaticHeating`).
+
+        Returns
+        -------
+        J2JohnsonCookPlaneStress
+            The material.
+        """
         thermal = fields.pop('thermal', None)
         return cls(E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(
             E=E, **fields)), iplas=iplas, return_map=return_map, thermal=thermal)
 
     def sv0(self, n=None):
         r"""Initial state variables (3,) or (n, 3): zero plastic strain and rate, flow stress `a`
-        (and the initial temperature with ``thermal``)"""
+        (and the initial temperature with ``thermal``)
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         return _sv0([0., 0., self.h.a] + ([self.thermal.t0] if self.thermal is not None else []), n)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: `\bar\varepsilon_p \ge \varepsilon_{max}`"""
+        r"""Failed points (n,) bool: `\bar\varepsilon_p \ge \varepsilon_{max}`
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return sv[:, 0] >= self.h.eps_max
 
     def _return_radioss(self, ep, q, st, A, B, sbt, sy0, yld):
@@ -634,6 +787,19 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
 
     def update(self, deps, sig_old, sv, dt, epsd=None):
         r"""Stress update, see the material interface in :mod:`crashproof.explicit.plane_stress`
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/time. Default ``None``.
 
         Returns
         -------

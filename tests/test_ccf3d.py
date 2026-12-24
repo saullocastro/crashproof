@@ -63,11 +63,14 @@ def path_replay(m, path, cl, **kw):
 
 
 def test_elastic_and_inputs_unchanged():
-    r"""Below every damage threshold (random strains of 5 % of the strengths' strains): the stress
-    equals the orthotropic elastic ``C0 (e0 + de)`` of the engineering constants (closed form
-    ``C0`` above) to 1e-12 relative; the input tensors are not modified; the state is the
-    initial one (thresholds 1, damage 0, status 0), with l = charlen (props l = 0) and phiC
-    equal to the value of :class:`CCF3D`."""
+    r"""Below every damage threshold the update is orthotropic elastic and leaves its inputs
+    unchanged.
+
+    For random strains of 5 % of the strengths' strains the stress equals the orthotropic
+    elastic ``C0 (e0 + de)`` of the engineering constants (closed form ``C0`` above) to 1e-12
+    relative; the input tensors are not modified; the state is the initial one (thresholds 1,
+    damage 0, status 0), with l = charlen (props l = 0) and phiC equal to the value of
+    :class:`CCF3D`."""
     n = 50
     e0, de = random_state(n, scale=0.05)
     s0 = torch.zeros(n, 6, dtype=DT)
@@ -86,11 +89,13 @@ def test_elastic_and_inputs_unchanged():
 
 
 def test_uniaxial_fibre_tension_to_failure():
-    r"""Fibre-direction strain path to 15 times the failure strain XT/E1 (600 steps): while
-    undamaged, phi1+ (SDV 12) equals s11/XT to 1e-14 (the fibre tension criterion); the point
-    ends failed (status 1, d1 >= 0.99) with s11 never above 1.02 XT (softening after onset).
-    Through the VUMAT wrapper the deletion flag ends at 0 and SDV 24-29 hold the total strain
-    of the path exactly."""
+    r"""Fibre tension to failure against the closed form ``phi1+ = s11/XT``, and the deletion flag.
+
+    The fibre-direction strain goes to 15 times the failure strain XT/E1 (600 steps): while
+    undamaged, phi1+ (SDV 12) equals s11/XT to 1e-14 (the fibre tension criterion); the point ends
+    failed (status 1, d1 >= 0.99) with s11 never above 1.02 XT (softening after onset). Through the
+    VUMAT wrapper the deletion flag ends at 0 and SDV 24-29 hold the total strain of the path
+    exactly."""
     m = CCF3D(CCFD)
     e1 = m.xt/m.e1
     path = torch.zeros(600, 1, 6, dtype=DT)
@@ -114,10 +119,11 @@ def test_uniaxial_fibre_tension_to_failure():
 
 
 def test_vumat_packaging_and_state():
-    r"""The VUMAT wrapper :func:`vumat_ccf3d`: the packaging call (stepTime = 0) returns the
-    undamaged elastic stress of the increment and leaves the state unchanged except the
-    deletion flag 1; a normal call equals :func:`ccf3d_update` started from the strain stored
-    in SDV 24-29, exactly, and stores ``e0 + de`` there."""
+    r"""The VUMAT wrapper :func:`vumat_ccf3d` against the elastic stress and :func:`ccf3d_update`.
+
+    The packaging call (stepTime = 0) returns the undamaged elastic stress of the increment and
+    leaves the state unchanged except the deletion flag 1; a normal call equals :func:`ccf3d_update`
+    started from the strain stored in SDV 24-29, exactly, and stores ``e0 + de`` there."""
     m = CCF3D(CCFD)
     n = 8
     e0, de = random_state(n, seed=3, scale=0.05)
@@ -135,11 +141,13 @@ def test_vumat_packaging_and_state():
 
 
 def test_search_modes_and_bound_skip():
-    r"""The three fracture-plane search modes (compact, dense ``search=n``, fixed capacity
-    ``search=n-1``) give bit-identical results on 3000 random points; points skipped by the
-    bound (SDV 15 left at its sentinel 17) are exact (thresholds unchanged); a capacity too
-    small sets ``last_overflow``; for a searched point phi2 (SDV 14) is at least the maximum
-    over a dense 0.01 degree scan of plane angles (to 1e-6 relative)."""
+    r"""The fracture-plane search modes agree bit for bit, and the skipped points lose nothing.
+
+    The three fracture-plane search modes (compact, dense ``search=n``, fixed capacity
+    ``search=n-1``) give bit-identical results on 3000 random points; points skipped by the bound
+    (SDV 15 left at its sentinel 17) are exact (thresholds unchanged); a capacity too small sets
+    ``last_overflow``; for a searched point phi2 (SDV 14) is at least the maximum over a dense 0.01
+    degree scan of plane angles (to 1e-6 relative)."""
     m = CCF3D(CCFD)
     n = 3000
     e0, de = random_state(n, seed=5, scale=1.5)
@@ -173,9 +181,10 @@ def test_search_modes_and_bound_skip():
 
 
 def test_batch_invariance_and_permutation():
-    r"""The result of a point does not depend on the other points of the batch: permuting 64
-    points permutes the results bit for bit (except psi, SDV 16, to 1e-12: torch's CPU atan2
-    differs by 1 ulp between vectorised and tail lanes), and single-point calls equal the
+    r"""The result of a point does not depend on the other points of the batch.
+
+    Permuting 64 points permutes the results bit for bit (except psi, SDV 16, to 1e-12: torch's CPU
+    atan2 differs by 1 ulp between vectorised and tail lanes), and single-point calls equal the
     batched ones (SDVs to 1e-12)."""
     m = CCF3D(CCFD)
     n = 64
@@ -199,11 +208,13 @@ def test_batch_invariance_and_permutation():
 @pytest.mark.parametrize('case', ['X_random_0', 'X_kink+t13+t23', 'CCFD_random_1',
                                   'mode2-_l0.2', 'C3_2m_then_tension'])
 def test_onestep_vs_fortran(case):
-    r"""One increment from the stored Fortran state, for every step of five verification paths
+    r"""One increment of the torch port against the gfortran VUMAT, step by step on stored paths.
+
+    Each increment starts from the stored Fortran state, for every step of five verification paths
     (random multiaxial, fibre kinking with transverse shear, random multiaxial with the coupon
-    properties, transverse compression mode 2-, transverse compression then tension): stress
-    equal to the gfortran VUMAT output to 1e-13 of the largest stress, the 24 ccfcore SDVs to
-    1e-12 of each SDV's range. Skipped without the project replay files."""
+    properties, transverse compression mode 2-, transverse compression then tension): stress equal
+    to the gfortran VUMAT output to 1e-13 of the largest stress, the 24 ccfcore SDVs to 1e-12 of
+    each SDV's range. Skipped without the project replay files."""
     d = os.path.join(V1DIR, 'replay_' + case)
     if not os.path.isfile(os.path.join(d, 'out.txt')):
         pytest.skip('Fortran replay output not available')

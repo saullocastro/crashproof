@@ -73,6 +73,11 @@ def _shock(kind, bv_energy, fused=False, n=12, v=2e3):
 @pytest.mark.parametrize('fused', [False, True])
 @pytest.mark.parametrize('kind', KINDS)
 def test_trapezoid_books_the_work_of_the_forces(kind, fused):
+    r"""``'trapezoid'`` books the work of the nodal forces, ``'end'`` does not; the motion is the same
+
+    The error of the internal energy against the trapezoidal work of the nodal forces is below 5 %
+    of that with ``'end'`` (the finite-strain error of the elastic energy remains, see ``_shock``).
+    The energies without the viscous part agree to 1e-12 between the two bookings."""
     W, ie, vd, u = _shock(kind, 'trapezoid', fused)
     We, iee, vde, ue = _shock(kind, 'end', fused)
     assert torch.equal(u, ue) and W == We
@@ -83,6 +88,11 @@ def test_trapezoid_books_the_work_of_the_forces(kind, fused):
 
 @pytest.mark.parametrize('name', BVT)
 def test_compiled_equals_torch(name):
+    r"""Compiled solid blocks against the torch blocks with ``bv_energy='trapezoid'``, to 1e-12
+
+    At most 400 increments of the ``*_bvt`` cases of ``check_solid.py``: whole histories and end
+    states, or, for the cantilever, single increments evaluated from the same state. The stored
+    viscous pressure ``qold0`` must be among the compared states."""
     if name.startswith('cant'):
         d, _ = check_solid.one_increment(check_solid.CASES[name], 400)
         bad = {k: v for k, v in d.items() if not k.startswith('sens_') and v > 1e-12}
@@ -93,6 +103,10 @@ def test_compiled_equals_torch(name):
 
 
 def test_reasons_and_values():
+    r"""``'trapezoid'`` has a compiled version; an unknown ``bv_energy`` is refused
+
+    ``why_not`` names ``bv_energy`` for a value set after the construction, and the constructor of
+    every solid block raises ``ValueError``."""
     X, b = _block('hex', 'trapezoid')
     assert fused_solid.why_not(b) == ''
     b.bv_energy = 'other'
@@ -105,6 +119,9 @@ def test_reasons_and_values():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 @pytest.mark.parametrize('name', [k for k in BVT if not k.startswith('cant')])
 def test_cuda(name):
+    r"""Compiled CUDA blocks against the torch blocks with ``'trapezoid'``, to 1e-12 relative
+
+    At most 400 increments with deterministic sums, both runs on the GPU."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:

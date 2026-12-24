@@ -1,6 +1,6 @@
 r"""
 Four-node shell with one in-plane point (:mod:`crashproof.explicit.shell4`)
-=========================================================================
+===========================================================================
 
 :class:`Shell4` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): four-node shells with one in-plane integration
@@ -409,10 +409,6 @@ class Shell4:
     N : int
         Number of points through the thickness (1 to 15), see :func:`thickness_rule`.
         Default 5. Ignored for a layered section (``material.N``).
-    thickness_rule : {'trapezoid', 'simpson'}
-        Weights of the ``N`` points, see :func:`thickness_rule`: ``'trapezoid'`` (default, the
-        OpenRadioss rule) or ``'simpson'`` (Abaqus S4R/S3R homogeneous sections; ``N`` odd).
-        Ignored for a layered section.
     ishell : int
         1 or 4, the OpenRadioss formulation flag of ``/PROP/SHELL`` reproduced: 1 (flat
         kinematics), 4 (with the correction for warped elements). Default 1. ``Ishell = 24``
@@ -435,11 +431,6 @@ class Shell4:
     hg_energy : str
         Integration of the work of the elastic hourglass forces: ``'trapezoid'`` (default) or
         ``'radioss'`` (end-of-increment force, as OpenRadioss); see Notes.
-    hg_visc_energy : {'end', 'trapezoid'}
-        Integration of the work of the viscous hourglass forces: with their value at the end of
-        the increment (default) or the mean of its two ends, which is the work they do in the
-        discrete energy balance; see Notes. The motion is the same. Read at :meth:`setup`, so it
-        can also be set as an attribute of the blocks made by a reader.
     wave_speed : float, optional
         Wave speed `c` of the element time step. Default `\sqrt{E/\rho}`, the value OpenRadioss
         uses for its 4-node shells with ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` (element time step
@@ -454,6 +445,15 @@ class Shell4:
         or ``'current'`` (the formulation before 2026-12, which creates energy in crushed
         elements). Default ``None``: the class attribute ``drill_geometry``, ``'initial'``.
         See Notes (drilling).
+    thickness_rule : {'trapezoid', 'simpson'}
+        Weights of the ``N`` points, see :func:`thickness_rule`: ``'trapezoid'`` (default, the
+        OpenRadioss rule) or ``'simpson'`` (Abaqus S4R/S3R homogeneous sections; ``N`` odd).
+        Ignored for a layered section.
+    hg_visc_energy : {'end', 'trapezoid'}
+        Integration of the work of the viscous hourglass forces: with their value at the end of
+        the increment (default) or the mean of its two ends, which is the work they do in the
+        discrete energy balance; see Notes. The motion is the same. Read at :meth:`setup`, so it
+        can also be set as an attribute of the blocks made by a reader.
 
     Attributes
     ----------
@@ -746,8 +746,8 @@ class Shell4:
     User's Guide: Section controls, "Selecting a scale factor for the drill stiffness in
     Abaqus/Explicit"; Shell section behavior, "Drill stiffness and transverse shear"; Using a
     shell section integrated during the analysis: "the average of the direct components of the
-    transverse shear stiffness multiplied by a scaling factor"; Abaqus Keywords Guide, *SECTION
-    CONTROLS, eighth entry of the data line). The coefficient is not documented; it was
+    transverse shear stiffness multiplied by a scaling factor"; Abaqus Keywords Guide,
+    ``*SECTION CONTROLS``, eighth entry of the data line). The coefficient is not documented; it was
     identified on Abaqus/Explicit 2023 single elements (S4R and S4RS, identical; a rotation about
     the normal at one node or at all nodes, the element rotated rigidly with the nodal drilling
     rotations held: six geometries with `A/t^2` from 25 to 400, `\nu` = 0 and 0.3, a distorted
@@ -875,7 +875,13 @@ class Shell4:
     drill_geometry = 'initial'
 
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
@@ -1031,7 +1037,18 @@ class Shell4:
 
     def char_length(self, xe=None):
         r"""Characteristic length `L_c` of each element (initial geometry by default); see the
-        Notes of :class:`Shell4`"""
+        Notes of :class:`Shell4`
+
+        Parameters
+        ----------
+        xe : (ne, 4, 3) tensor, optional
+            Nodal positions of the elements. Default ``None``: the initial ones.
+
+        Returns
+        -------
+        (ne,) tensor
+            Characteristic lengths, in the length unit of the model.
+        """
         if xe is None:
             xe = self.X0[self.c]
         _, _, _, xl, yl, _, A = self.geometry(xe)
@@ -1055,12 +1072,34 @@ class Shell4:
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
         safety factor), as OpenRadioss recomputes them at every cycle; eroded elements give
-        `+\infty`. With :attr:`dt_damaged`, on the damaged moduli (see Notes)."""
+        `+\infty`. With :attr:`dt_damaged`, on the damaged moduli (see Notes).
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         dte = self._dt_now((solver.X0 + solver.u)[self.c])
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
     def stable_dt_of(self, xe):
-        r"""Element time steps `L_c / c` of the nodal positions ``xe`` (ne, 4, 3)"""
+        r"""Element time steps `L_c / c` of the nodal positions ``xe`` (ne, 4, 3)
+
+        Parameters
+        ----------
+        xe : (ne, 4, 3) tensor
+            Nodal positions of the elements.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         return self.char_length(xe) / self.wave_speed
 
     def dt_delete_threshold(self):
@@ -1141,7 +1180,7 @@ class Shell4:
             Solver: reads ``X0``, ``u`` (time ``n + 1``), ``v`` and ``w`` (half step), adds to
             ``fint`` and ``mint``.
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
 
         Notes
         -----
@@ -1229,7 +1268,18 @@ class Shell4:
     def drilling_stiffness(self, A):
         r"""Drilling penalty `k` of each node (moment per radian about the element normal) for
         the areas ``A`` (ne,); see the Notes (drilling). With ``drill_geometry = 'initial'``
-        the initial area and thickness are used (``A`` ignored)"""
+        the initial area and thickness are used (``A`` ignored)
+
+        Parameters
+        ----------
+        A : (ne,) tensor
+            Element areas, in length^2 of the model.
+
+        Returns
+        -------
+        (ne,) tensor
+            Moment per radian at each node of the element.
+        """
         t = self.thk
         if self.drill_geometry == 'initial':
             t = torch.as_tensor(self.t0, dtype=self.dtype, device=self.dev)
@@ -1435,8 +1485,6 @@ class ShellQEPH(Shell4):
     N : int
         Number of points through the thickness (1 to 15), see :func:`thickness_rule`. Default 5.
         Ignored for a layered section (``material.N``).
-    thickness_rule : {'trapezoid', 'simpson'}
-        As :class:`Shell4`.
     dn : float
         Coefficient of the hourglass damping (``dn`` of ``/PROP/SHELL``). Default 0.015, the
         OpenRadioss default of ``Ishell = 24``.
@@ -1456,8 +1504,6 @@ class ShellQEPH(Shell4):
     drilling : float
         Factor of the drilling penalty of Abaqus/Explicit (see :class:`Shell4`), default 0;
         not the ``Idrill = 1`` formulation of OpenRadioss.
-    drill_geometry : {None, 'initial', 'current'}
-        Geometry of the drilling penalty stiffness, as for :class:`Shell4`.
     drilling_model : {None, 'zhu'}
         ``'zhu'``: drilling rotations of Zhu and Zacharia (1996), the formulation of
         ``Idrill = 1`` of OpenRadioss (see Notes, drilling). Default ``None`` (no drilling
@@ -1470,6 +1516,12 @@ class ShellQEPH(Shell4):
         ``'none'`` (default; passes the membrane patch test) or ``'radioss'``, minus the mean
         of their linear Allman field over the element, as OpenRadioss does (differs only for
         elements that are not parallelograms; see Notes, drilling).
+    drill_geometry : {None, 'initial', 'current'}
+        Geometry of the drilling penalty stiffness, as for :class:`Shell4`.
+    thickness_rule : {'trapezoid', 'simpson'}
+        As :class:`Shell4`.
+    hg_visc_energy : {'end', 'trapezoid'}
+        Booking of the viscous hourglass work, as :class:`Shell4`. Default ``'end'``.
 
     Attributes
     ----------
@@ -1736,7 +1788,20 @@ class ShellQEPH(Shell4):
 
     # -----------------------------------------------------------------------------------------
     def masses(self, scale):
-        r"""Lumped masses `\rho t A/4` and rotary inertias `m (A + t^2)/12` of the nodes"""
+        r"""Lumped masses `\rho t A/4` and rotary inertias `m (A + t^2)/12` of the nodes
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m : (nn,) tensor
+            Nodal masses, in the mass unit of the model.
+        Ir : (nn,) tensor
+            Nodal rotary inertias, mass times length^2.
+        """
         t = self.thk
         me = self.material.rho * t * self.A0 * scale / 4.
         Ie = me * (self.A0 + t * t) / 12.
@@ -1773,7 +1838,18 @@ class ShellQEPH(Shell4):
 
     def char_length(self, xe=None):
         r"""Characteristic length of the time step of each element (initial geometry by
-        default); see the Notes"""
+        default); see the Notes
+
+        Parameters
+        ----------
+        xe : (ne, 4, 3) tensor, optional
+            Nodal positions of the elements. Default ``None``: the initial ones.
+
+        Returns
+        -------
+        (ne,) tensor
+            Characteristic lengths, in the length unit of the model.
+        """
         if xe is None:
             xe = self.X0[self.c]
         g = self._geom(xe)
@@ -1799,7 +1875,18 @@ class ShellQEPH(Shell4):
         return self.stable_dt_of(self.X0[self.c])
 
     def stable_dt_of(self, xe):
-        r"""Element time steps of the nodal positions ``xe`` (ne, 4, 3); see the Notes"""
+        r"""Element time steps of the nodal positions ``xe`` (ne, 4, 3); see the Notes
+
+        Parameters
+        ----------
+        xe : (ne, 4, 3) tensor
+            Nodal positions of the elements.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         mu = self.dt_damping
         return self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed
 
@@ -2031,7 +2118,15 @@ class ShellQEPH(Shell4):
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
-        r"""Internal forces and moments at the end of the increment (see :meth:`Shell4.forces`)"""
+        r"""Internal forces and moments at the end of the increment (see :meth:`Shell4.forces`)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver; its nodal force arrays are added to.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         c = self.c
         xe = (s.X0 + s.u)[c]
         g = self._geom(xe)

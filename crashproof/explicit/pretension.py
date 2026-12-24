@@ -1,6 +1,6 @@
 r"""
 Bolt pretension sections (:mod:`crashproof.explicit.pretension`)
-==============================================================
+================================================================
 
 A :class:`PretensionSection` cuts a fastener (a bolt modelled with beams, springs, solids or a
 :class:`~crashproof.explicit.fastener.Fasteners` connector) into two parts and gives the cut one
@@ -92,6 +92,20 @@ class ElementCut:
         self.normal = normal
 
     def attach(self, model, ghost_of):
+        r"""Give each cut element a ghost copy of its last node and re-connect the element to it
+
+        Parameters
+        ----------
+        model : CrashModel
+            The model, before its solver is built.
+        ghost_of : callable
+            ``ghost_of(node)`` creates a ghost of a node and returns its index.
+
+        Returns
+        -------
+        int
+            Number of sections.
+        """
         b = self.block
         X = np.asarray(model.X0, float)
         conn = b.conn
@@ -115,7 +129,18 @@ class ElementCut:
         return k
 
     def k_estimate(self, solver):
-        r"""Axial stiffness `EA/L` (beams) or the spring stiffness, per section"""
+        r"""Axial stiffness `EA/L` (beams) or the spring stiffness, per section
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, for the device and the precision.
+
+        Returns
+        -------
+        (k,) tensor or None
+            Stiffness in force per length; ``None`` when the block does not give one.
+        """
         b = self.block
         e = torch.as_tensor(self.elements, device=solver.dev)
         if hasattr(b, 'E') and hasattr(b, 'A') and hasattr(b, 'L0'):
@@ -159,6 +184,20 @@ class SurfaceCut:
         self.elements = elements
 
     def attach(self, model, ghost_of):
+        r"""Find the elements under the surface, create the ghosts of its nodes and re-connect them
+
+        Parameters
+        ----------
+        model : CrashModel
+            The model, before its solver is built.
+        ghost_of : callable
+            ``ghost_of(node)`` creates a ghost of a node and returns its index.
+
+        Returns
+        -------
+        int
+            Number of sections (1).
+        """
         X = np.asarray(model.X0, float)
         S = self.nodes
         xs = X[S].mean(0)
@@ -217,7 +256,18 @@ class SurfaceCut:
 
     def k_estimate(self, solver):
         r"""Stiffness of one layer of underlying elements, `\sum_e E V_e / h_e^2` (an upper
-        bound of the axial stiffness of the fastener at the cut)"""
+        bound of the axial stiffness of the fastener at the cut)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, for the coordinates, the device and the precision.
+
+        Returns
+        -------
+        tensor or None
+            Stiffness in force per length; ``None`` when a material has no modulus ``E``.
+        """
         n = torch.as_tensor(self.n[0], dtype=solver.dtype, device=solver.dev)
         k = torch.zeros((), dtype=solver.dtype, device=solver.dev)
         for b, rows in self.under:
@@ -254,6 +304,25 @@ class FastenerCut:
         self.elements = np.atleast_1d(np.asarray(connectors, np.int64))
 
     def attach(self, model, ghost_of):
+        r"""Check the block; the cut acts inside the fastener law and creates no ghost nodes
+
+        Parameters
+        ----------
+        model : CrashModel
+            The model, before its solver is built.
+        ghost_of : callable
+            Not used.
+
+        Returns
+        -------
+        int
+            Number of sections, one per element.
+
+        Raises
+        ------
+        TypeError
+            The block has no fastener law.
+        """
         self.ghosts = self.masters = np.zeros(0, np.int64)
         self.sec = np.zeros(0, np.int64)
         self.n = np.zeros((len(self.elements), 3))
@@ -262,6 +331,18 @@ class FastenerCut:
         return len(self.elements)
 
     def k_estimate(self, solver):
+        r"""Normal stiffness ``law.kn`` of the fasteners
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, for the device and the precision.
+
+        Returns
+        -------
+        (k,) tensor
+            Stiffness in force per length.
+        """
         return torch.full((len(self.elements),), float(self.block.law.kn), dtype=solver.dtype,
                           device=solver.dev)
 
@@ -400,6 +481,16 @@ class PretensionSection:
 
         Called by :func:`add_pretension`; changes ``model.X0`` (and ``rot``, ``v0``, ``w0``,
         ``added_mass``) and the connectivity ``conn`` of the cut blocks.
+
+        Parameters
+        ----------
+        model : CrashModel
+            The model, before its solver is built.
+
+        Raises
+        ------
+        RuntimeError
+            The section is already attached.
         """
         if self.attached:
             raise RuntimeError('section already attached')
@@ -437,7 +528,13 @@ class PretensionSection:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, s):
-        r"""Move the ghost masses to the masters; state tensors"""
+        r"""Move the ghost masses to the masters; state tensors
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
         dev, dt_ = s.dev, s.dtype
         c = self.cut
         tt = lambda a: torch.as_tensor(np.asarray(a, float), dtype=dt_, device=dev)
@@ -525,7 +622,18 @@ class PretensionSection:
         return self.mode
 
     def update_velocity(self, s, dtavg, dt=None):
-        r"""Adjustment rate over the increment; velocities (and positions) of the ghost nodes"""
+        r"""Adjustment rate over the increment; velocities (and positions) of the ghost nodes
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dtavg : float
+            Mean of the current and the previous time increment, with which the adjustment rate is
+            integrated (time unit of the model).
+        dt : float, optional
+            Time increment, in the time unit of the model. Default ``None``: 0.
+        """
         dt = float(dt) if dt is not None else 0.
         self._dt = dt
         t0 = float(s.t)
@@ -551,7 +659,17 @@ class PretensionSection:
             self.cut.block.pre_delta[self.cut.block.pre_rows] = self.delta
 
     def update_acceleration(self, s, a, wd):
-        r"""Transfer the ghost forces to the masters; force across the cut; `\ddot\delta`"""
+        r"""Transfer the ghost forces to the masters; force across the cut; `\ddot\delta`
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a : (nn, 3) tensor
+            Accelerations of the nodes, changed in place.
+        wd : (nn, 3) tensor
+            Angular accelerations of the nodes, 1/time^2, changed in place.
+        """
         t1 = float(s.t) + self._dt
         if len(self.cut.ghosts):
             g, m, sec, n = self.g, self.m, self.sec, self.n
@@ -589,6 +707,13 @@ class PretensionSection:
         self.T = T
 
     def kinetic_energy(self):
+        r"""Kinetic energy of the section: zero, its ghost nodes have no mass
+
+        Returns
+        -------
+        float
+            0.
+        """
         return 0.
 
     # -----------------------------------------------------------------------------------------
@@ -600,7 +725,20 @@ class PretensionSection:
 
     def agent_probes(self, index, Probe):
         r"""History datasets ``<name>_force`` (force across the cut), ``<name>_target`` (applied
-        preload force, nan once locked), ``<name>_delta`` (adjustment) and ``<name>_work``"""
+        preload force, nan once locked), ``<name>_delta`` (adjustment) and ``<name>_work``
+
+        Parameters
+        ----------
+        index : int
+            Number of the section, for the name of an unnamed one.
+        Probe : type
+            The class :class:`~crashproof.explicit.agent_output.Probe`.
+
+        Returns
+        -------
+        list of Probe
+            The four histories.
+        """
         pre = self.name or 'pretension%d' % index
         n = lambda x: x.detach().cpu().numpy()
         if self.k == 1:
@@ -626,6 +764,13 @@ def add_pretension(model, *sections):
     ``model.walls`` before the damping objects (:func:`~crashproof.explicit.damping.add_damping`)
     and rigid walls: the ghost forces go to the master nodes before the damping acts on their
     accelerations. Unnamed sections get ``pretension<i>``.
+
+    Parameters
+    ----------
+    model : CrashModel
+        The model, before its solver is built.
+    *sections : PretensionSection
+        The sections.
 
     Returns
     -------

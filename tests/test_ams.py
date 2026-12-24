@@ -101,6 +101,11 @@ def chain(n, k=None, m=None, **kw):
 
 
 def test_rigid_translation_and_total_mass():
+    r"""Nodal forces `m_i g` on a random chain give the uniform acceleration `g`
+    with the scaled mass.
+
+    The error is below 1e-12 (absolute, round-off with the solver tolerance ``tol = 1e-24``). The
+    total scaled mass equals the lumped mass to 1e-14, and the rows of the added mass sum to zero."""
     rng = np.random.default_rng(0)
     n = 12
     model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=1.)
@@ -122,6 +127,12 @@ def test_rigid_translation_and_total_mass():
 
 
 def test_chain_frequencies():
+    r"""Highest eigenfrequency of (K, M^) of a free chain against the target time step (dense solve).
+
+    Uniform chain: `2 / omega_max` equals the target to 1e-10 of the element step (the zigzag mode
+    is the element mode), and the first flexible frequency changes by less than `0.01 fac^2` (4 %
+    and 25 % for target steps of 2 and 5 times the element step). Random chain: the target is a
+    lower bound of `2 / omega_max`."""
     n, k, m = 20, 100., 0.5
     dte = np.sqrt(2 * m / k)
     for fac in (2., 5.):
@@ -150,6 +161,13 @@ def test_chain_frequencies():
 
 
 def test_cg_against_dense_and_prescribed():
+    r"""Conjugate-gradient accelerations with a fixed node against a dense solve
+    of the scaled system.
+
+    With ``tol = 1e-26`` they agree to 1e-10 of the largest acceleration. The reaction at the fixed
+    node is `(M^ a - f)` to 1e-12 and zero elsewhere, and the net forces are not changed. With the
+    default tolerance the OpenRadioss rule `|r|^2 <= 1e-3 |r0|^2` is met in fewer than 30
+    iterations."""
     rng = np.random.default_rng(2)
     n = 30
     model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=1.,
@@ -182,6 +200,12 @@ def test_cg_against_dense_and_prescribed():
 
 
 def test_rigid_body_coupling():
+    r"""Rigid body on two nodes of a scaled chain: its update reproduces the
+    accelerations of the solve.
+
+    They agree to 1e-9 after 3 increments. The rate of the total linear momentum equals the sum of
+    the nodal forces (1e-10 of the largest internal force). The coupling force goes through
+    ``fadd``, sums to zero, and leaves ``fcont`` at zero."""
     from crashproof.explicit.rigid import RigidBody
     rng = np.random.default_rng(3)
     n = 10
@@ -216,6 +240,7 @@ def test_rigid_body_coupling():
 
 
 def test_unsupported_block():
+    r"""A block without the AMS element data raises ``TypeError`` when the solver is created."""
     model = chain(3, T=1.)
     model.blocks = [BarBase(model.blocks[0].conn, 100., 0.5)]
     model.ams = AMS(dtmin=1.)
@@ -241,6 +266,14 @@ def _plate_model(n=4, L=20., T=0.1, ams=None):
 
 
 def test_shell_plate():
+    r"""Clamped Shell4 plate with an impulse at 5 times its stable step: bounded
+    with AMS, divergent without.
+
+    Set-up: every element reaches the target step, the total mass is kept, and ALLKE is the kinetic
+    energy of the lumped and added mass (1e-12). Run: ALLIE + ALLKE - ALLWK stays within 30 % of the
+    initial energy (full-step velocity estimate at `omega dt` of about 1.8 after an impulsive
+    start), and its mean over the last third is within 3 % of that over the first third (no growth).
+    """
     m0 = _plate_model()
     s0 = CrashSolver(m0)
     dt_ref = s0.dt
@@ -295,6 +328,11 @@ class _Contact:
 
 
 def test_solver_hooks_time_step():
+    r"""The increment is ``dtmin`` of AMS whatever the contact time step, unless ``contact_dt=True``.
+
+    A contact stub with 0.1 of the element step stands for the contact. With ``contact_dt=True`` the
+    increment is 0.9 times that contact step (1e-14 of the step). ``next_dt`` stays the solver
+    method."""
     n, k, m = 10, 100., 0.5
     dte = np.sqrt(2 * m / k)
     dtmin = 0.9 * 4. * dte
@@ -312,6 +350,12 @@ def test_solver_hooks_time_step():
 
 
 def test_initial_accelerations_and_explicit_dt():
+    r"""Accelerations at `t = 0` of a loaded chain against a dense solve with
+    the scaled mass (1e-10).
+
+    The lumped division `f / m` differs from it by more than 1e-3. An explicit increment ``step(h)``
+    below ``solver.dt`` reaches the solve: a velocity ramp of slope 1 gives a prescribed
+    acceleration of 1 to 1e-12."""
     from crashproof.explicit.model import Load
     rng = np.random.default_rng(5)
     n = 12
@@ -348,6 +392,11 @@ def test_initial_accelerations_and_explicit_dt():
 
 
 def test_reactions_prescribed_displacement():
+    r"""Chain pulled by a prescribed displacement: momentum and energy balance with the scaled mass.
+
+    At every increment the rate of the linear momentum equals the forces plus the reactions
+    `M^ a - f`, to 1e-9 of the largest reaction. ALLIE + ALLKE - ALLWK stays below 1e-2 of ALLWK;
+    this error is second order in the increment (7e-3 at 34 increments, 5e-4 at 136)."""
     rng = np.random.default_rng(6)
     n = 16
     model = chain(n, k=rng.uniform(50, 500, n), m=rng.uniform(0.2, 2., n), T=6.,
@@ -375,6 +424,11 @@ def test_reactions_prescribed_displacement():
 
 
 def test_from_radioss_ams(tmp_path):
+    r"""Decks with ``/AMS`` and ``/DT/AMS`` give an ``AMS`` with the values written on the cards.
+
+    Checked exactly: the fields and the blocks of a part group, the defaults, ``/AMS`` alone (no
+    mass scaling, with a note), ``/DT/AMS`` alone (``NotImplementedError``), and the nodes of a
+    ``/GRNOD/GRSHEL`` group."""
     import warnings
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from test_from_radioss import write_deck, i10, f20
@@ -437,6 +491,10 @@ class _Damper:
 
 
 def test_cycle0_initial_velocity_forces():
+    r"""Viscous forces `-c v0` of the initial velocities give the accelerations at `t = 0`.
+
+    The reference is `f / m` for the lumped mass and a dense solve for the scaled mass, with zero at
+    the fixed node. The tolerance is 1e-10 of the largest acceleration."""
     rng = np.random.default_rng(7)
     n = 8
     v0 = np.zeros((n + 1, 3))

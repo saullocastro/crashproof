@@ -53,6 +53,8 @@ def strip(material, v=4e3, T=1.5e-4, N=3, **kw):
 
 
 def test_defaults():
+    r"""Defaults of the stabilisation: ``hg_plastic`` is ``'tangent'`` and ``hg_min`` 0.03; an
+    unknown ``hg_plastic`` raises ``ValueError``."""
     b = TShell8(np.arange(8)[None], ElasticSolid(E, NU, RHO))
     assert b.hg_plastic == 'tangent' and b.hg_min == 0.03
     with pytest.raises(ValueError):
@@ -68,6 +70,9 @@ def test_tangent_leaves_elastic_runs_unchanged():
 
 
 def test_tangent_softer_in_plasticity():
+    r"""Plastic strip: with the default ``'tangent'`` the stabilisation is softer than with
+    ``'elastic'``: the sum of the hourglass stresses is below 0.9 of the elastic one and the
+    hourglass energy is lower."""
     s1, b1 = strip(j2(), hg_plastic='elastic')
     s2, b2 = strip(j2())
     assert float(b1.edis.sum()) > 0.
@@ -123,6 +128,11 @@ class _Recorder:
 
 @pytest.mark.parametrize('src', ['volume', 'area', 'timestep', None])
 def test_charlen_passed(src):
+    r"""Element length that a material receives, against the closed forms for a box a x b x t.
+
+    ``'volume'`` gives ``(a b t)^(1/3)``, ``'area'`` gives ``sqrt(a b)``, ``'timestep'`` the
+    length of the time step (tolerance 1e-12, round-off); without ``charlen_source`` the
+    material gets ``None``."""
     a, b_, t = 3., 2., 0.4
     X = (np.stack(np.meshgrid([0, 1], [0, 1], [0, 1], indexing='ij'), -1).reshape(-1, 3)).astype(float)
     order = [0, 4, 6, 2, 1, 5, 7, 3]                   # (x, y, z) corners -> /BRICK numbering

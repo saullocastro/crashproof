@@ -392,6 +392,9 @@ class Tet4(_PointSolid):
     bv_form : {'abaqus', 'radioss'}
         Form of the bulk viscosity pressure, as :class:`~crashproof.explicit.hex8r.Hex8R`.
         Default ``'abaqus'``.
+    erosion : {'any', 'all'}
+        An element is deleted when the material flags any (default) or all of its points; the same
+        with the one point of this element.
     bv_energy : {'end', 'trapezoid'}
         Integration of the bulk viscosity work, as :class:`~crashproof.explicit.hex8r.Hex8R`:
         `-q^{n+1}\dot\varepsilon_v\Delta t V` (default) or `-\tfrac12(q^n +
@@ -461,7 +464,7 @@ class Tet4(_PointSolid):
 
     **Verification** (``tests/test_tetpenta.py``, ``verif/crash/tetpenta``): patch tests,
     energy conservation, Abaqus/Explicit C3D4 single elements and cantilevers, OpenRadioss
-    ``/TETRA4`` (see :doc:`explicit_verification`).
+    ``/TETRA4`` (see :doc:`/explicit_verification`).
 
     References
     ----------
@@ -489,8 +492,24 @@ class Tet4(_PointSolid):
     def radioss(cls, conn, material, itetra4=1000, qa=1.1, qb=0.05, iframe=1):
         r"""Block with the settings of an OpenRadioss ``/PROP/SOLID`` for ``/TETRA4``
 
-        ``itetra4`` 1000 (or 0): constant strain; 3: average nodal pressure. ``iframe`` 2 gives
-        the corotational update."""
+        Parameters
+        ----------
+        conn : (ne, 4) int array
+            Connectivity (0-based), as :class:`Tet4`.
+        material : object
+            Material of the points, as :class:`Tet4`.
+        itetra4 : {1000, 0, 3}
+            ``Itetra4``: 1000 (default) or 0, constant strain; 3, average nodal pressure.
+        qa, qb : float
+            Quadratic and linear bulk viscosity coefficients. Defaults 1.1 and 0.05.
+        iframe : {1, 2}
+            ``Iframe``: 1 (default), Jaumann stress update; 2, corotational.
+
+        Returns
+        -------
+        Tet4
+            The block.
+        """
         if itetra4 not in (0, 1000, 3):
             raise ValueError('Itetra4 = %d not supported (0, 1000, 3)' % itetra4)
         return cls(conn, material, pressure='nodal' if itetra4 == 3 else 'element',
@@ -542,10 +561,12 @@ class Tet10M(_PointSolid):
     volumetric : {'point', 'mean'}
         ``'point'`` (default): the projected strain at each point; ``'mean'``: the volumetric
         part replaced by its element mean (mean dilatation, Hughes 1980), see :class:`Penta6`.
-    bulk_viscosity, bv_form, bv_energy :
+    bulk_viscosity, bv_form : tuple of float, str
         As :class:`Tet4`.
     erosion : {'any', 'all'}
         An element is deleted when the material flags any (default) or all of its points.
+    bv_energy : {'end', 'trapezoid'}
+        As :class:`Tet4`.
 
     Attributes
     ----------
@@ -604,7 +625,7 @@ class Tet10M(_PointSolid):
     shares these properties (piecewise linear interpolation with internal structure, four
     points, positive lumped masses, faces made of four flat triangles for contact) but it is
     a different element; agreement with C3D10M is to discretisation error, see
-    :doc:`explicit_verification`. Abaqus' ``Itetra10`` counterpart in OpenRadioss is the
+    :doc:`/explicit_verification`. Abaqus' ``Itetra10`` counterpart in OpenRadioss is the
     standard quadratic tetrahedron (``/TETRA10``, four points), also not this element.
 
     References
@@ -631,7 +652,24 @@ class Tet10M(_PointSolid):
 
     @classmethod
     def radioss(cls, conn, material, qa=1.1, qb=0.05, iframe=1):
-        r"""Block with the bulk viscosity and frame of an OpenRadioss ``/PROP/SOLID``"""
+        r"""Block with the bulk viscosity and frame of an OpenRadioss ``/PROP/SOLID``
+
+        Parameters
+        ----------
+        conn : (ne, 10) int array
+            Connectivity (0-based), as :class:`Tet10M`.
+        material : object
+            Material of the points, as :class:`Tet10M`.
+        qa, qb : float
+            Quadratic and linear bulk viscosity coefficients. Defaults 1.1 and 0.05.
+        iframe : {1, 2}
+            ``Iframe``: 1 (default), Jaumann stress update; 2, corotational.
+
+        Returns
+        -------
+        Tet10M
+            The block.
+        """
         return cls(conn, material, stress_update='corotational' if iframe == 2 else 'jaumann',
                    bulk_viscosity=(qb, qa), bv_form='radioss')
 
@@ -687,7 +725,18 @@ class Tet10M(_PointSolid):
 
     def faces(self, X0=None):
         r"""External faces as four flat triangles each (corner triangles and the middle one),
-        see :func:`external_faces`"""
+        see :func:`external_faces`
+
+        Parameters
+        ----------
+        X0 : (nn, 3) array, optional
+            Initial nodal coordinates, passed to :func:`external_faces`. Default ``None``.
+
+        Returns
+        -------
+        tuple
+            As :func:`external_faces`.
+        """
         return super().faces(X0)
 
 
@@ -705,7 +754,7 @@ class Penta6(_PointSolid):
     volumetric : {'mean', 'point'}
         ``'mean'`` (default): mean dilatation (B-bar) against volumetric locking; ``'point'``:
         plain six-point integration.
-    stress_update, bulk_viscosity, bv_form, bv_energy, erosion :
+    stress_update, bulk_viscosity, bv_form, erosion, bv_energy : str or tuple of float
         As :class:`Tet10M`.
 
     Notes
@@ -761,14 +810,44 @@ class Penta6(_PointSolid):
 
     @classmethod
     def radioss(cls, conn, material, qa=1.1, qb=0.05, iframe=1):
-        r"""Block with the bulk viscosity and frame of an OpenRadioss ``/PROP/SOLID``"""
+        r"""Block with the bulk viscosity and frame of an OpenRadioss ``/PROP/SOLID``
+
+        Parameters
+        ----------
+        conn : (ne, 6) int array
+            Connectivity (0-based), as :class:`Penta6`.
+        material : object
+            Material of the points, as :class:`Penta6`.
+        qa, qb : float
+            Quadratic and linear bulk viscosity coefficients. Defaults 1.1 and 0.05.
+        iframe : {1, 2}
+            ``Iframe``: 1 (default), Jaumann stress update; 2, corotational.
+
+        Returns
+        -------
+        Penta6
+            The block.
+        """
         return cls(conn, material, stress_update='corotational' if iframe == 2 else 'jaumann',
                    bulk_viscosity=(qb, qa), bv_form='radioss')
 
     @staticmethod
     def shape_derivatives(g, h, r):
         r"""``dN[a, j]`` (6, 3), derivatives of the six shape functions with respect to
-        ``(g, h, r)`` at one point"""
+        ``(g, h, r)`` at one point
+
+        Parameters
+        ----------
+        g, h : float
+            Triangle coordinates (dimensionless), each and their sum between 0 and 1.
+        r : float
+            Coordinate along the axis (dimensionless), between -1 and 1.
+
+        Returns
+        -------
+        (6, 3) ndarray
+            The derivatives.
+        """
         lam = np.array([1. - g - h, g, h])
         dlam = np.array([[-1., -1.], [1., 0.], [0., 1.]])
         dN = np.zeros((6, 3))
@@ -780,7 +859,20 @@ class Penta6(_PointSolid):
 
     @staticmethod
     def shape(g, h, r):
-        r"""The six shape functions at one point"""
+        r"""The six shape functions at one point
+
+        Parameters
+        ----------
+        g, h : float
+            Triangle coordinates (dimensionless), each and their sum between 0 and 1.
+        r : float
+            Coordinate along the axis (dimensionless), between -1 and 1.
+
+        Returns
+        -------
+        (6,) ndarray
+            Values of the shape functions.
+        """
         lam = np.array([1. - g - h, g, h])
         return np.concatenate((lam * 0.5 * (1. - r), lam * 0.5 * (1. + r)))
 

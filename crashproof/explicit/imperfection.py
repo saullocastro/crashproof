@@ -1,6 +1,6 @@
 r"""
 Geometric imperfections (:mod:`crashproof.explicit.imperfection`)
-===============================================================
+=================================================================
 
 Perturbations of the nodal coordinates of a :class:`~crashproof.explicit.model.CrashModel`
 before the solver is built, for thin-walled structures whose collapse load depends on the
@@ -315,6 +315,8 @@ def scale_field(field, amplitude, norm='max', normals=None):
     norm : str
         ``'max'``: largest nodal displacement magnitude; ``'normal'``: largest normal
         component (``normals`` required).
+    normals : (nn, 3) float array, optional
+        Unit normals at the nodes, used by ``norm='normal'``. Default ``None``.
 
     Returns
     -------
@@ -392,6 +394,10 @@ def measured_field(X, points, deviations, method='idw', k=4, power=2., normals=N
     method : str
         ``'nearest'`` or ``'idw'`` (inverse-distance weighting of the ``k`` nearest points with
         exponent ``power``). Default ``'idw'``.
+    k : int
+        Number of nearest points of ``'idw'``. Default 4.
+    power : float
+        Exponent of the inverse distance of ``'idw'``. Default 2.
     normals : (nn, 3) float array, optional
         Unit normals at the nodes (:func:`nodal_normals`) for scalar deviations.
     max_distance : float
@@ -450,7 +456,7 @@ def field_from_ids(model, ids, vectors):
 
 
 def dimple(X, center, radius, depth, direction=None, normals=None):
-    r"""Smooth dimple: `\delta(r) = d\, \tfrac12 (1 + \cos(\pi r / R))` for `r < R`, else 0
+    r"""Smooth dimple inside a sphere, zero outside it
 
     Parameters
     ----------
@@ -469,6 +475,11 @@ def dimple(X, center, radius, depth, direction=None, normals=None):
     Returns
     -------
     (nn, 3) float array
+
+    Notes
+    -----
+    The perturbation is `\delta(r) = d\, \tfrac12 (1 + \cos(\pi r / R))` for `r < R` and 0 otherwise,
+    with `r` the distance to the centre. It and its first derivative vanish at `r = R`.
     """
     X = np.asarray(X, float)
     r = np.linalg.norm(X - np.asarray(center, float), axis=1)
@@ -483,7 +494,7 @@ def dimple(X, center, radius, depth, direction=None, normals=None):
 
 
 def sine_field(X, amplitude, wavevectors, phases=0., direction=None, normals=None, window=None):
-    r"""Product of sines: `\delta = A \prod_j \sin(\boldsymbol k_j \cdot \boldsymbol X + \phi_j)`
+    r"""Product of sine waves along given wave vectors
 
     Parameters
     ----------
@@ -494,7 +505,7 @@ def sine_field(X, amplitude, wavevectors, phases=0., direction=None, normals=Non
         `\boldsymbol k_j` (rad per length unit); e.g. a half-wave of length `l` along `x`:
         ``[(pi / l, 0, 0)]``.
     phases : float or (m,) float array
-        `\phi_j`.
+        `\phi_j`, rad.
     direction, normals : see :func:`dimple`.
     window : callable, optional
         ``window(X) -> (nn,)`` factor (e.g. to restrict the field to a band of a tube).
@@ -502,6 +513,10 @@ def sine_field(X, amplitude, wavevectors, phases=0., direction=None, normals=Non
     Returns
     -------
     (nn, 3) float array
+
+    Notes
+    -----
+    `\delta = A \prod_j \sin(\boldsymbol k_j \cdot \boldsymbol X + \phi_j)`, times the window.
 
     Examples
     --------

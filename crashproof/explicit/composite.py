@@ -1,6 +1,6 @@
 r"""
 Layered composite shells (:mod:`crashproof.explicit.composite`)
-=============================================================
+===============================================================
 
 .. currentmodule:: crashproof.explicit.composite
 
@@ -106,11 +106,30 @@ def rotate_stress(sig, c, s, inverse=False):
 
 
 def reduced_stiffness(E1, E2, nu12, G12):
-    r"""Plane-stress stiffness `\boldsymbol{Q}` (3, 3) of an orthotropic ply in its axes
+    r"""Plane-stress stiffness of an orthotropic ply in its axes
 
-    Acting on the strain 11, 22, 12 with engineering shear; `\nu_{21} = \nu_{12} E_2/E_1`,
-    `Q_{11} = E_1/(1 - \nu_{12}\nu_{21})`, `Q_{22} = E_2/(1 - \nu_{12}\nu_{21})`,
-    `Q_{12} = \nu_{12} Q_{22}`, `Q_{66} = G_{12}`.
+    Parameters
+    ----------
+    E1, E2 : float
+        Young's moduli along the fibres and transverse to them, MPa.
+    nu12 : float
+        Major Poisson's ratio.
+    G12 : float
+        In-plane shear modulus, MPa.
+
+    Returns
+    -------
+    (3, 3) ndarray
+        Stiffness `\boldsymbol{Q}`, MPa, acting on the strain 11, 22, 12 with engineering shear.
+
+    Notes
+    -----
+    `\nu_{21} = \nu_{12} E_2/E_1`, `Q_{11} = E_1/(1 - \nu_{12}\nu_{21})`,
+    `Q_{22} = E_2/(1 - \nu_{12}\nu_{21})`, `Q_{12} = \nu_{12} Q_{22}`, `Q_{66} = G_{12}`.
+
+    References
+    ----------
+    R. M. Jones, Mechanics of Composite Materials, 2nd ed., Taylor & Francis, 1999, chapter 2.
     """
     nu21 = nu12 * E2 / E1
     den = 1. - nu12 * nu21
@@ -184,6 +203,12 @@ class Ply(object):
         ply axes.
     npt : int, optional
         Number of points through the ply. Default 1.
+
+    Notes
+    -----
+    The ply carries the stress of its points in its own axes; the rotation from the element axes, the
+    position of the points and their weights are set by the section, see the Notes of
+    :class:`LayeredSection`.
     """
     def __init__(self, t, angle, material, npt=1):
         if t <= 0 or int(npt) < 1:
@@ -198,6 +223,16 @@ def ply_a11(m):
     :mod:`crashproof.explicit.plane_stress`: `E/(1 - \nu^2)`, ``PM(24)`` of OpenRadioss laws 1
     and 2; the orthotropic plies: `\max(E_1, E_2)/(1 - \nu_{12}\nu_{21})`, ``PM(24)`` of law
     25; OpenRadioss starter source), else `E/(1 - \nu^2)` of ``m.E``, ``m.nu``.
+
+    Parameters
+    ----------
+    m : object
+        Ply material.
+
+    Returns
+    -------
+    float
+        The modulus, MPa.
     """
     if hasattr(m, 'wave_modulus'):
         return float(m.wave_modulus)
@@ -459,7 +494,23 @@ class LayeredSection(object):
     # ---------------------------------------------------------------------------------------
     def sv0(self, n=None):
         r"""Initial state variables (n, nsv), ``n`` a multiple of ``N`` (points of whole
-        elements), or (N, nsv) for ``n = None``"""
+        elements), or (N, nsv) for ``n = None``
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points, a multiple of ``N``. Default ``None``: one element.
+
+        Returns
+        -------
+        (n, nsv) or (N, nsv) tensor
+            Initial state variables.
+
+        Raises
+        ------
+        ValueError
+            ``n`` is not a multiple of ``N``.
+        """
         ne = 1 if n is None else n // self.N
         if ne * self.N != (self.N if n is None else n):
             raise ValueError('n must be a multiple of N')
@@ -531,7 +582,18 @@ class LayeredSection(object):
         return rotate_stress(sig_l, c, s, inverse=True), sv_new, dener, de33
 
     def delete_flag(self, sv):
-        r"""Element deletion decision at every point (ne N,) bool, see the Notes"""
+        r"""Element deletion decision at every point (ne N,) bool, see the Notes
+
+        Parameters
+        ----------
+        sv : (ne N, nsv) tensor
+            State variables of the points, element by element.
+
+        Returns
+        -------
+        (ne N,) bool tensor
+            True at all the points of the elements to delete.
+        """
         N = self.N
         ne = sv.shape[0] // N
         sve = sv.reshape(ne, N, sv.shape[1])
@@ -611,11 +673,33 @@ class OrthotropicPlaneStress(object):
         self.wave_modulus = self.E
 
     def sv0(self, n=None):
-        r"""Initial state variables: none"""
+        r"""Initial state variables: none
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         return _sv0([], n)
 
     def elastic(self, d):
-        r"""Stress increment (n, 3) of the strain increment ``d`` (n, 3), material axes"""
+        r"""Stress increment (n, 3) of the strain increment ``d`` (n, 3), material axes
+
+        Parameters
+        ----------
+        d : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+
+        Returns
+        -------
+        (n, 3) tensor
+            Stress increment 11, 22, 12, MPa.
+        """
         Q = self.Q
         return torch.stack((Q[0, 0] * d[:, 0] + Q[0, 1] * d[:, 1],
                             Q[0, 1] * d[:, 0] + Q[1, 1] * d[:, 1], Q[2, 2] * d[:, 2]), 1)
@@ -624,12 +708,48 @@ class OrthotropicPlaneStress(object):
         return -self.nu13 * ds[:, 0] / self.E1 - self.nu23 * ds[:, 1] / self.E2
 
     def update(self, deps, sig_old, sv, dt, epsd=None):
-        r"""Stress update, see the material interface in :mod:`crashproof.explicit.plane_stress`"""
+        r"""Stress update, see the material interface in :mod:`crashproof.explicit.plane_stress`
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/time. Default ``None``.
+
+        Returns
+        -------
+        sig_new : (n, 3) tensor
+            Stress 11, 22, 12 at the end of the increment.
+        sv_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        dener : (n,) tensor
+            Dissipated energy per unit volume of the increment.
+        deps33 : (n,) tensor
+            Thickness strain increment.
+        """
         ds = self.elastic(deps)
         return sig_old + ds, sv, torch.zeros_like(deps[:, 0]), self._de33(ds)
 
     def delete_flag(self, sv):
-        r"""No failure: all False (n,)"""
+        r"""No failure: all False (n,)
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
 
@@ -666,7 +786,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     fcut : float, optional
         Cut-off frequency of the strain-rate filter, Hz. Default ``inf`` (none).
     eps_t1, eps_m1, eps_f1, eps_t2, eps_m2, eps_f2 : float, optional
-        Tensile damage: strain of damage initiation, of maximum damage and of total failure
+        Tensile damage (dimensionless strains): strain of damage initiation, of maximum damage and of total failure
         along 1 and 2. Default ``inf`` (none).
     dmax : float, optional
         Largest damage. Default 0.999.
@@ -813,11 +933,24 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
 
         Parameters
         ----------
-        rho, E11, ..., Fcut : float or int
+        rho, E11, E22, NU12, G12, G23, G31 : float
+            Density and elastic constants, units of the deck.
+        EPS_f1, EPS_f2, EPS_t1, EPS_m1, EPS_t2, EPS_m2, dmax : float
+            Tensile failure strains of the directions 1 and 2 and largest damage.
+        Wpmax, Wpref, Ioff, ratio, b, n, fmax : float or int
+            Plastic work at failure and of reference, deletion rule and hardening.
+        sig_1yt, sig_2yt, sig_1yc, sig_2yc, alpha, sig_12yc, sig_12yt : float
+            Yield stresses, units of the deck, and reduction factor of `F_{12}`.
+        c_12, Eps_rate_0, ICC, Fcut : float or int
             The fields of the keyword under their names in the Radioss input format;
             ``c_12`` is the strain-rate coefficient ``c``.
-        **kw
+        \*\*kw : float
             ``nu13``, ``nu23`` of :class:`TsaiWuCompSh`.
+
+        Returns
+        -------
+        TsaiWuCompSh
+            The material.
         """
         big = math.inf
         r = ratio if 0 < ratio <= 1 else (-1. if ratio < 0 else 1.)
@@ -830,11 +963,33 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
                    dmax=dmax or 0.999, **kw)
 
     def sv0(self, n=None):
-        r"""Initial state variables (10,) or (n, 10): all zero"""
+        r"""Initial state variables (10,) or (n, 10): all zero
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         return _sv0([0.] * 10, n)
 
     def tsai_wu(self, s):
-        r"""Tsai-Wu function `F(\boldsymbol\sigma)` (n,) of the stress ``s`` (n, 3), ply axes"""
+        r"""Tsai-Wu function `F(\boldsymbol\sigma)` (n,) of the stress ``s`` (n, 3), ply axes
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Stress 11, 22, 12 in the ply axes, MPa.
+
+        Returns
+        -------
+        (n,) tensor
+            The function (dimensionless).
+        """
         return (self.F1 * s[:, 0] + self.F2 * s[:, 1] + self.F11 * s[:, 0] ** 2
                 + self.F22 * s[:, 1] ** 2 + self.F44 * s[:, 2] ** 2
                 + 2. * self.F12 * s[:, 0] * s[:, 1])
@@ -846,18 +1001,52 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
                 sv[:, 1] >= self.dmax, sv[:, 2] >= self.dmax)
 
     def failure_modes(self, sv):
-        r"""Failed points (n,) bool by plastic work, in direction 1 and in direction 2"""
+        r"""Failed points (n,) bool by plastic work, in direction 1 and in direction 2
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        wp, f1, f2 : (n,) bool tensors
+            Failed by plastic work; failed in direction 1 or by plastic work; failed in direction
+            2 or by plastic work.
+        """
         wp, t1, t2, d1, d2 = self._fail_bits(sv)
         return wp, wp | d1 | t1, wp | d2 | t2
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: plastic work or failure in direction 1 or 2"""
+        r"""Failed points (n,) bool: plastic work or failure in direction 1 or 2
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         wp, f1, f2 = self.failure_modes(sv)
         return wp | f1 | f2
 
     def element_failed(self, sve):
         r"""Element deletion (ne,) bool of the ``Ioff`` rule from the state (ne, N, nsv) of its
-        points, see Notes"""
+        points, see Notes
+
+        Parameters
+        ----------
+        sve : (ne, N, nsv) tensor
+            State variables of the points of each element.
+
+        Returns
+        -------
+        (ne,) bool tensor
+            True at the elements to delete.
+        """
         ne, N = sve.shape[:2]
         wp, f1, f2 = (x.reshape(ne, N).sum(1) for x in self.failure_modes(sve.reshape(ne * N, -1)))
         nf = N - 1 if self.ratio < 0 else N - int(round(N * (1. - self.ratio)))
@@ -889,7 +1078,32 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
 
     def update(self, deps, sig_old, sv, dt, epsd=None):
         r"""Stress update in the ply axes, see the material interface in
-        :mod:`crashproof.explicit.plane_stress` and the class Notes"""
+        :mod:`crashproof.explicit.plane_stress` and the class Notes
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/time. Default ``None``.
+
+        Returns
+        -------
+        sig_new : (n, 3) tensor
+            Stress 11, 22, 12 at the end of the increment.
+        sv_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        dener : (n,) tensor
+            Dissipated energy per unit volume of the increment.
+        deps33 : (n,) tensor
+            Thickness strain increment.
+        """
         zero = torch.zeros_like(deps[:, 0])
         wp, t1, t2, d1m, d2m = self._fail_bits(sv)
         decay = (wp & (self.ioff >= 0)) | t1 | t2
@@ -976,7 +1190,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
 
 # ---------------------------------------------------------------------------------------------
 class CCF3DPlaneStress(object):
-    r"""ccf3d fibre-layer damage model in plane stress (`\sigma_{33} = 0`)
+    r"""ccf3d fibre-layer damage model in plane stress
 
     Parameters
     ----------
@@ -1049,17 +1263,52 @@ class CCF3DPlaneStress(object):
         self.G13, self.G23 = G13, G23
 
     def sv0(self, n=None):
-        r"""Initial state (31,) or (n, 31): zeros and the deletion flag 1"""
+        r"""Initial state (31,) or (n, 31): zeros and the deletion flag 1
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         v = [0.] * 31
         v[30] = 1.
         return _sv0(v, n)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: deletion flag (state variable 31) zero"""
+        r"""Failed points (n,) bool: deletion flag (state variable 31) zero
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return sv[:, 30] < 0.5
 
     def thickness_strain(self, deps, sv):
-        r"""Thickness strain increment (n,) that makes `\sigma_{33} = 0`, see Notes"""
+        r"""Thickness strain increment that keeps the thickness stress zero, see Notes of the class
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) tensor
+            The strain increment 33.
+        """
         m = self.core
         e0 = sv[:, 24:30]
         eps = e0.clone()
@@ -1082,8 +1331,29 @@ class CCF3DPlaneStress(object):
 
         Parameters
         ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12, engineering shear.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment.
+        sv : (n, nsv) tensor
+            State variables of the points.
+        dt : float
+            Time increment, in the time unit of the model.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/time. Default ``None``.
         charlen : (n,) tensor or None
             Characteristic length, mm; required unless PROPS ``l`` > 0.
+
+        Returns
+        -------
+        sig_new : (n, 3) tensor
+            Stress 11, 22, 12 at the end of the increment.
+        sv_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        dener : (n,) tensor
+            Dissipated energy per unit volume of the increment.
+        deps33 : (n,) tensor
+            Thickness strain increment.
         """
         from ..materials.ccf3d import vumat_ccf3d
         n = deps.shape[0]

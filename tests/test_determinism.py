@@ -1,7 +1,9 @@
-r"""Reproducible scatter sums (:mod:`crashproof.explicit.determinism`): off by default; on the
-CPU the option changes nothing; on CUDA two identical runs with the option on give bitwise equal
-histories (nodal masses of the blocks and internal forces of the torch shells are scatter sums,
-which ``index_add_`` adds with floating-point atomics on a GPU).
+r"""Reproducible scatter sums (:mod:`crashproof.explicit.determinism`): off by default, no change
+on the CPU, bitwise equal repeated runs on CUDA.
+
+The nodal masses of the blocks and the internal forces of the torch shells are scatter sums,
+which ``index_add_`` adds with floating-point atomics on a GPU. With the option on, two identical
+runs on CUDA give bitwise equal histories.
 """
 import os
 import sys
@@ -42,16 +44,22 @@ def _run(device, on, name='al_plate_impulse'):
 
 
 def test_default_off():
+    r"""The option is on at import only if the environment variable ``FEX_DETERMINISTIC`` is set to
+    something other than ``0``."""
     assert determinism._ON == (os.environ.get('FEX_DETERMINISTIC', '') not in ('', '0'))
 
 
 def test_cpu_unchanged(option):
+    r"""On the CPU the option changes nothing: masses, displacements and internal forces of 300
+    increments of a shell plate are bitwise equal with and without it."""
     a, b = _run('cpu', False), _run('cpu', True)
     assert all(torch.equal(x, y) for x, y in zip(a, b))
 
 
 @pytest.mark.parametrize('device', ['cpu'] + (['cuda'] if CUDA else []))
 def test_index_add_matches(option, device):
+    r"""The deterministic ``index_add`` equals torch ``index_add_`` for 5000 random entries on 50
+    targets (1e-12, round-off) and repeats bitwise."""
     g = torch.Generator().manual_seed(0)
     idx = torch.randint(0, 50, (5000,), generator=g).to(device)
     val = torch.randn(5000, 3, generator=g, dtype=torch.float64).to(device)
@@ -67,6 +75,8 @@ def test_index_add_matches(option, device):
 
 @pytest.mark.skipif(not CUDA, reason='needs CUDA')
 def test_cuda_runs_bitwise_equal(option):
+    r"""Two CUDA runs of a shell plate with the option on give bitwise equal masses, displacements
+    and internal forces over 300 increments."""
     a, b = _run('cuda', True), _run('cuda', True)
     assert all(torch.equal(x, y) for x, y in zip(a, b))
 
@@ -108,6 +118,8 @@ def _run_cohesive(device, on, n=200, offset='auto'):
 
 @pytest.mark.parametrize('offset', ['filtered', 'normals'])
 def test_cohesive_cpu_unchanged(option, offset):
+    r"""On the CPU the option changes nothing for two plates bonded by a cohesive contact: histories
+    of motion, forces and interface state bitwise equal over 60 increments."""
     a, b = _run_cohesive('cpu', False, 60, offset), _run_cohesive('cpu', True, 60, offset)
     assert all(torch.equal(x, y) for x, y in zip(a, b))
 
@@ -115,6 +127,9 @@ def test_cohesive_cpu_unchanged(option, offset):
 @pytest.mark.skipif(not CUDA, reason='needs CUDA')
 @pytest.mark.parametrize('offset', ['filtered', 'normals'])
 def test_cohesive_cuda_runs_bitwise_equal(option, offset):
+    r"""Two CUDA runs of the bonded plates with the option on are bitwise equal over 200 increments.
+
+    They agree with the CPU run to 1e-9 of the largest value of each array."""
     a, b = _run_cohesive('cuda', True, 200, offset), _run_cohesive('cuda', True, 200, offset)
     assert all(torch.equal(x, y) for x, y in zip(a, b))
     c = _run_cohesive('cpu', False, 200, offset)

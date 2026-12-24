@@ -48,6 +48,11 @@ def run(direction, smax=SMAX, rupt=2, dn_max=1e20, dt_max=0.3, isym=0, T=0.6):
 
 
 def test_shear_plateau_and_rupture():
+    r"""Tie force of a node moved in shear: `K \delta` in the elastic part (1e-9), then a plateau at
+    the stress limit times the area (2 %, never above).
+
+    The tie breaks within two time steps of the sliding distance 0.3 and then carries no force. Its
+    energy equals the work of the force (1e-3, the trapezoidal sum over the time steps)."""
     s, tie, h = run([1., 0., 0.])
     F = np.array([np.linalg.norm(x[3]) for x in h])
     dt = np.array([x[2] for x in h])
@@ -66,6 +71,12 @@ def test_shear_plateau_and_rupture():
 
 
 def test_normal_isym_and_quadratic():
+    r"""Rupture in tension at ``Max_N_Dist`` with the force never above the stress limit times the
+    area.
+
+    In compression with ``Isym`` = 1 the force is `K \delta` (1e-6), not limited, and the tie does
+    not break. With the quadratic criterion a diagonal motion breaks the tie before either distance
+    reaches its own limit."""
     # tension: limited and broken at Max_N_Dist
     s, tie, h = run([0., 0., 1.], dn_max=0.25, dt_max=1e20)
     dn = np.array([x[1] for x in h])
@@ -86,6 +97,11 @@ def test_normal_isym_and_quadratic():
 
 
 def test_reader(tmp_path):
+    r"""The rupture card of a lap-joint deck gives a ``TiedType2Rupture`` with the limits, flags and
+    stress curves of the card.
+
+    The areas of the secondary nodes sum to 60 mm^2 and the stiffness is `E t` times
+    ``TYPE2_RUPTURE_STFAC``."""
     import or_type2_rupture as ot
     from crashproof.explicit.from_radioss import TYPE2_RUPTURE_STFAC, model_from_radioss
     ot.decks(str(tmp_path))
@@ -103,12 +119,14 @@ def test_reader(tmp_path):
 
 
 def test_lap_joint_energy_balance(tmp_path):
-    r"""The energy balance of the OpenRadioss TYPE2-rupture lap joint (r21, to 0.6 ms): the tie
-    books exactly the work of its forces (released elastic energy and sliding included in
-    ``eint``); the 2-5 % gap of the comparison runs is the end-of-increment integration of the
-    elastic membrane hourglass work (``hg_energy='radioss'``, the reader's default, as
-    OpenRadioss reports it), which grows once the rupture sets the plates ringing. With
-    ``hg_energy='trapezoid'`` the same motion closes the balance within 0.5 %."""
+    r"""Energy balance of the OpenRadioss TYPE2-rupture lap joint (r21, to 0.6 ms): the tie books
+    exactly the work of its forces (1e-12 relative).
+
+    Released elastic energy and sliding are included in ``eint``. The 2-5 % gap of the comparison
+    runs is the end-of-increment integration of the elastic membrane hourglass work
+    (``hg_energy='radioss'``, the reader's default, as OpenRadioss reports it), which grows once the
+    rupture sets the plates ringing. With ``hg_energy='trapezoid'`` the same motion closes the
+    balance within 0.5 %."""
     import or_type2_rupture as ot
     from crashproof.explicit.from_radioss import model_from_radioss
     ot.decks(str(tmp_path))
