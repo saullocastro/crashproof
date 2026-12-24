@@ -36,6 +36,7 @@ crashproof/explicit/contact.py
 crashproof/explicit/contact_extra.py
 crashproof/explicit/determinism.py
 crashproof/explicit/ductile.py
+crashproof/explicit/failure.py
 crashproof/explicit/fastener.py
 crashproof/explicit/from_abaqus.py
 crashproof/explicit/from_radioss.py
