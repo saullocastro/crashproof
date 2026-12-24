@@ -389,12 +389,40 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'links/fused']
 
 
+def tube(v0=0.):
+    r"""The crash tube of the environment variable ``CRASHPROOF_RADIOSS_TUBE`` (starter file; 35,000 ShellQEPH,
+    three rigid bodies, TYPE25, nodal time step; mm, ms, kg); ``v0``: seeded random velocities of the shell nodes, which
+    bend the shells and close the contact before the impactor arrives"""
+    import warnings
+    from crashproof.explicit.from_radioss import model_from_radioss
+    p = os.environ['CRASHPROOF_RADIOSS_TUBE']
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m = model_from_radioss(p, p.replace('_0000', '_0001'), strict=False)
+    m.rigid = [r for r in m.rigid if np.size(r.slaves)]
+    if v0:
+        rng = np.random.default_rng(0)
+        free = np.setdiff1d(np.concatenate([np.unique(b.conn) for b in m.blocks]), np.concatenate([r.slaves for r in m.rigid]))
+        m.v0 = np.zeros((m.nn, 3)) if m.v0 is None else np.array(m.v0, float)
+        m.v0[free] += v0 * rng.standard_normal((len(free), 3))
+    return m
+
+
 def model(name):
-    r"""``(function that builds the model, increments)`` of ``MODELS``, or of the patches in
-    ``verif/crash/fused``: ``shell3:<case>`` (``check_shell3_aniso.py``), ``foam:<case>`` (``check_foam.py``)"""
+    r"""``(function that builds the model, increments)`` of ``MODELS``, of ``tube`` and ``tube_v0``, of
+    ``mixed_model<scale>`` (``verif/crash/fused/time_mixed.py``), or of the patches in ``verif/crash/fused``:
+    ``shell3:<case>`` (``check_shell3_aniso.py``), ``foam:<case>`` (``check_foam.py``)"""
+    fused = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'fused')
+    if fused not in sys.path:
+        sys.path.insert(0, fused)
+    if name.startswith('tube'):
+        n, v0 = {'tube': (300, 0.), 'tube_v0': (300, 20.)}[name]
+        return (lambda: tube(v0)), n
+    if name.startswith('mixed_model'):
+        from time_mixed import mixed_model
+        return (lambda: mixed_model(float(name[11:] or 1))), 300
     if ':' not in name:
         return MODELS[name]
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'fused'))
     src, q = name.split(':')
     if src == 'shell3':
         import check_shell3_aniso
@@ -558,9 +586,11 @@ def main():
                 worst += nb
                 e = max([rel.pop(q) for q in list(rel) if q.startswith('E')] + [0.])
                 top = sorted(rel.items(), key=lambda q: -q[1])[:3]
-                print('%-14s %d processes: %3d arrays, %3d differ%s; energies %.1e; deleted %s; interface nodes, '
-                      'corners, elements %s' % (c, n, na, nb, ''.join(', %s %.1e' % q for q in top), e,
-                                                ' '.join(deleted(r)), r['info'].tolist()), flush=True)
+                pairs = [int(r[k][0]) for k in sorted(r) if k.startswith('c:')]
+                print('%-14s %d processes: %3d arrays, %3d differ%s; energies %.1e; deleted %s; %sinterface nodes, '
+                      'corners, elements %s' % (c, n, na, nb, ''.join(', %s %.1e' % q for q in top), e, ' '.join(deleted(r)),
+                                                'contact pairs at the end %s; ' % pairs if pairs else '', r['info'].tolist()),
+                      flush=True)
     print('device %s, backend %s, %d threads: %s' % (a.device, a.backend, a.threads,
                                                      'all bitwise equal' if not worst else '%d arrays differ' % worst))
 
