@@ -23,7 +23,8 @@ void loop_coh_dt(const CohParams& P, const CohArrays& S);
 void loop_gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* fe, double* fint,
                   int nb);
 // point solids: P.kind 0 Tet4 (nodal pressure), 1 Tet10M, 2 Penta6
-void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha);
+// (part 0; 1 up to the nodal pressure, 2 from there: decomposed runs)
+void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int part = 0);
 void loop_pt_dt(const PtParams& P, const PtArrays& S);
 // one kind of the point solids (NEN nodes, NG points)
 template <int NEN, int NG>

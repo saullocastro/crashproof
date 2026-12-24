@@ -478,6 +478,9 @@ class Tet4(_PointSolid):
     """
     nen, ng = 4, 1
     elem_type = 'tet4'
+    #: domain decomposition: completes the nodal sums of `p V` and `V` over the partitions
+    #: (:class:`crashproof.explicit.distributed_hooks.NodalPressureSum`); ``None`` in one process
+    nodal_sum = None
 
     def __init__(self, conn, material, pressure='element', stress_update='jaumann',
                  bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any', bv_energy='end'):
@@ -540,6 +543,8 @@ class Tet4(_PointSolid):
         idx = self.c.flatten()
         index_add(num, idx, pv[:, None].expand(-1, 4).flatten())
         index_add(den, idx, V[:, None].expand(-1, 4).flatten())
+        if self.nodal_sum is not None:
+            num, den = self.nodal_sum(num, den)
         pa = num / torch.where(den > 0, den, torch.ones_like(den))
         return pa[self.c].mean(1)[:, None]
 

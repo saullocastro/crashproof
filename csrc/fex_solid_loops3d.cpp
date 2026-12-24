@@ -102,19 +102,23 @@ void loop_gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj
 // Notes:
 //   With nodal pressure (Tet4) three passes: elements to the material pressure (phase 1), the
 //   pressure averaged at the nodes, elements with it (phase 2); otherwise one pass (phase 0).
+//   part 0 runs all of it; 1 stops after the average at the nodes and 2 continues from there, so
+//   that a decomposed run can complete S.pa at the nodes it shares with other processes.
 // References:
 //   tetpenta.py, _PointSolid.forces, Tet4._pressure_for_forces (torch reference).
-void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha) {
+void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int part) {
     auto el = [&](int phase) {
         if (P.kind == 0) loop_pt_kind<4, 1>(P, S, dt, alpha, phase);
         else if (P.kind == 1) loop_pt_kind<10, 4>(P, S, dt, alpha, phase);
         else loop_pt_kind<6, 6>(P, S, dt, alpha, phase);
     };
     if (P.nodal) {
-        el(1);
+        if (part != 2) {
+            el(1);
 #pragma omp parallel for schedule(static)
-        for (int j = 0; j < S.nb; j++) pt_nodal_pressure(S, P.nen, j);
-        el(2);
+            for (int j = 0; j < S.nb; j++) pt_nodal_pressure(S, P.nen, j);
+        }
+        if (part != 1) el(2);
     } else {
         el(0);
     }
