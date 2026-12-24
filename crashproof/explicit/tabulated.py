@@ -75,7 +75,7 @@ class TabulatedHardening(object):
     scales : sequence of float, optional
         Scale factors of the yield stresses of the curves. Default 1.
     eps_max : float, optional
-        Failure plastic strain. Default ``inf``.
+        Equivalent plastic strain at failure, dimensionless. Default ``inf``.
     fcut : float, optional
         Cut-off frequency of the strain-rate filter, Hz. Default ``inf`` (no filtering); see
         :meth:`radioss_args` for the OpenRadioss default.
@@ -123,6 +123,10 @@ class TabulatedHardening(object):
     The interface is that of :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening`:
     :meth:`rate_factor` returns the strain rate unchanged, so the "rate factor" ``q`` passed
     to :meth:`flow` is the strain rate, and the Johnson-Cook point materials run unchanged.
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/MAT/LAW36`` (``/MAT/PLAS_TAB``).
     """
     def __init__(self, curves, rates=None, scales=None, eps_max=math.inf, fcut=math.inf, vp=2,
                  log_interp=False):
@@ -160,9 +164,10 @@ class TabulatedHardening(object):
         Parameters
         ----------
         functions : dict
-            ``{fct_id: (x, y)}``, the ``/FUNCT`` of the deck.
+            ``{fct_id: (x, y)}``, the ``/FUNCT`` of the deck: plastic strain, yield stress (MPa).
         fct_ids, scales, rates : sequences
-            ``func_ID_k``, ``Fscale_k`` (0 meaning 1) and ``Eps_dot_k`` of the keyword.
+            ``func_ID_k``, ``Fscale_k`` (0 meaning 1) and ``Eps_dot_k`` (1/time unit of the deck)
+            of the keyword.
         eps_max, fsmooth, fcut, vp : float or int
             ``Eps_p_max`` (0: none), ``Fsmooth`` (2: logarithmic interpolation), ``Fcut``
             (0: 10 kHz) and ``VP`` (1: plastic strain rate; 0, 2, 3: total strain rate) of the
@@ -173,6 +178,7 @@ class TabulatedHardening(object):
         Returns
         -------
         dict
+            Keyword arguments of the class.
         """
         n = len(fct_ids)
         sc = [float(s) if s else 1. for s in (scales if scales is not None else [1.] * n)]
@@ -192,17 +198,40 @@ class TabulatedHardening(object):
             self._dev = dev
 
     def alpha(self, dt):
-        r"""Coefficient `\alpha` of the strain-rate filter for the increment ``dt``"""
+        r"""Coefficient of the strain-rate filter
+
+        Parameters
+        ----------
+        dt : float
+            Time increment, s.
+
+        Returns
+        -------
+        float
+            Weight of the new rate, between 0 and 1; 1 with one curve or without a cut-off
+            frequency.
+        """
         if self.nrate == 1 or math.isinf(self.fcut):
             return 1.
         return min(1., 2. * math.pi * self.fcut * float(dt))
 
     def rate_factor(self, rate):
-        r"""The strain rate itself (n,): the second argument of :meth:`flow`"""
+        r"""Second argument of :meth:`flow`: the strain rate itself
+
+        Parameters
+        ----------
+        rate : (n,) tensor
+            Strain rate, 1/s.
+
+        Returns
+        -------
+        (n,) tensor
+            ``rate``.
+        """
         return rate
 
     def flow(self, ep, q):
-        r"""Flow stress `\sigma_y` and hardening slope `H` (n,)
+        r"""Flow stress and hardening slope
 
         Parameters
         ----------
@@ -214,8 +243,8 @@ class TabulatedHardening(object):
         Returns
         -------
         sy, H : (n,) tensors
-            Flow stress and slope, MPa, times the damage factor ``_fac`` when set by the point
-            material.
+            Flow stress `\sigma_y` and slope `H`, MPa, times the damage factor ``_fac`` when set
+            by the point material.
         """
         self._setup(ep.device)
         if self.nrate == 1:
@@ -256,8 +285,8 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
         :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` iterated to the
         tolerance; ``'radioss'``, the fixed iterations of OpenRadioss for this law (Notes).
     eps_t1, eps_t2, eps_f : float, optional
-        Tension failure strains ``Eps_t``, ``Eps_m``, ``Eps_f`` of the keyword (Notes). Default
-        ``inf`` (none).
+        Tension failure strains ``Eps_t``, ``Eps_m``, ``Eps_f`` of the keyword, dimensionless
+        (Notes). Default ``inf`` (none).
     tol, maxit : float, int, optional
         Tolerance and iterations of ``'converged'``. Defaults 1e-12, 50.
 
@@ -299,6 +328,10 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
     Not implemented (``from_radioss`` raises): kinematic hardening ``Chard``, the
     pressure-dependent yield factor ``Fct_IDp`` and the plastic-strain-dependent Young's
     modulus ``Fct_IDE``/``EINF``/``CE``.
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/MAT/LAW36`` (``/MAT/PLAS_TAB``).
     """
     def __init__(self, E, nu, rho, hardening, iplas=1, return_map='converged', eps_t1=math.inf,
                  eps_t2=math.inf, eps_f=math.inf, tol=1e-12, maxit=50):
@@ -315,8 +348,31 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
     def from_radioss(cls, E, nu, rho, functions, fct_ids, scales=None, rates=None, eps_max=0.,
                      eps_t=0., eps_m=0., eps_f=0., fsmooth=0, chard=0., fcut=0., vp=0,
                      fct_idp=0, fct_ide=0, time_unit=1., iplas=1, return_map='converged'):
-        r"""Material from the fields of ``/MAT/PLAS_TAB`` (zero meaning the default), see
-        :meth:`TabulatedHardening.radioss_args`; ``iplas`` is that of ``/PROP/SHELL``
+        r"""Material from the fields of ``/MAT/PLAS_TAB``, zero meaning the default
+
+        Parameters
+        ----------
+        E, nu, rho : float
+            Young's modulus (MPa), Poisson's ratio, density (tonne/mm^3).
+        functions, fct_ids, scales, rates, eps_max
+            As :meth:`TabulatedHardening.radioss_args`, in the same units.
+        eps_t, eps_m, eps_f : float, optional
+            ``Eps_t``, ``Eps_m``, ``Eps_f``, strains, dimensionless (0: none).
+        fsmooth, chard : int, float
+            ``Fsmooth`` as :meth:`TabulatedHardening.radioss_args`; ``Chard``: only 0.
+        fcut, vp
+            As :meth:`TabulatedHardening.radioss_args`.
+        fct_idp, fct_ide : int
+            ``Fct_IDp``, ``Fct_IDE``: only 0.
+        time_unit : float, optional
+            Time unit of the deck in s. Default 1.
+        iplas, return_map
+            As the class; ``iplas`` is that of ``/PROP/SHELL``.
+
+        Returns
+        -------
+        TabulatedJ2PlaneStress
+            The material.
 
         Raises
         ------
@@ -333,7 +389,18 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
                    eps_f=eps_f if eps_f > 0 else inf)
 
     def sv0(self, n=None):
-        r"""Initial state variables (nsv,) or (n, nsv)"""
+        r"""Initial state variables: zero, with the initial yield stress
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            State variables, see ``nsv`` of the class.
+        """
         return _sv0([0., 0., self.h.a] + [0.] * (self.nsv - 3), n)
 
     @staticmethod
@@ -342,8 +409,18 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
         return 0.5 * (e[:, 0] + e[:, 1] + torch.sqrt((e[:, 0] - e[:, 1]) ** 2 + e[:, 2] ** 2))
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: `\bar\varepsilon_p > \varepsilon_{max}` or `\varepsilon_1 >
-        \varepsilon_f`"""
+        r"""Points beyond a failure strain
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True where `\bar\varepsilon_p > \varepsilon_{max}` or `\varepsilon_1 > \varepsilon_f`.
+        """
         f = sv[:, 0] > self.h.eps_max
         if self.tension:
             f = f | (self._eps1(sv[:, 3:6]) > self.eps_f)
@@ -377,6 +454,19 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
 
     def update(self, deps, sig_old, sv, dt, epsd=None):
         r"""Stress update, see the material interface in :mod:`crashproof.explicit.plane_stress`
+
+        Parameters
+        ----------
+        deps : (n, 3) tensor
+            Strain increment 11, 22, 12 (engineering shear), element frame.
+        sig_old : (n, 3) tensor
+            Stress 11, 22, 12 at the start of the increment, MPa.
+        sv : (n, nsv) tensor
+            State variables.
+        dt : float
+            Time increment, s.
+        epsd : (n,) tensor, optional
+            Equivalent total strain rate of the element, 1/s. Default ``None``: from ``deps``.
 
         Returns
         -------
@@ -451,9 +541,11 @@ class TabulatedJ2Solid(J2JohnsonCookSolid):
     hardening : TabulatedHardening
         Yield curves, strain-rate options and failure plastic strain.
     pressure, return_mapping, tol, maxit
-        As in :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`;
-        ``return_mapping = 'linearised'`` is the OpenRadioss scheme of this law for solids
-        (one radial-return step with the slope of the start, ``sigeps36``, ``Iplas = 1``).
+        As in :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`; ``return_mapping =
+        'linearised'`` is the OpenRadioss scheme of this law for solids (one radial-return step
+        with the slope of the start, ``sigeps36``, ``Iplas = 1``).
+    thermal : None, optional
+        Only ``None``: tabulated curves have no temperature term.
 
     Notes
     -----
@@ -462,12 +554,45 @@ class TabulatedJ2Solid(J2JohnsonCookSolid):
     norm of the total strain rate, filtered). The point fails (:meth:`delete_flag`) once
     `\bar\varepsilon_p > \varepsilon_{max}`. The tension failure strains of the keyword are not
     implemented for solids.
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/MAT/LAW36`` (``/MAT/PLAS_TAB``).
     """
     @classmethod
     def from_radioss(cls, E, nu, rho, functions, fct_ids, scales=None, rates=None, eps_max=0.,
                      fsmooth=0, chard=0., fcut=0., vp=0, fct_idp=0, fct_ide=0, eps_t=0., eps_m=0.,
                      eps_f=0., time_unit=1., **kw):
-        r"""Material from the fields of ``/MAT/PLAS_TAB``, see :meth:`TabulatedJ2PlaneStress.from_radioss`"""
+        r"""Material from the fields of ``/MAT/PLAS_TAB``, zero meaning the default
+
+        Parameters
+        ----------
+        E, nu, rho : float
+            Young's modulus (MPa), Poisson's ratio, density (tonne/mm^3).
+        functions, fct_ids, scales, rates, eps_max, fsmooth
+            As :meth:`TabulatedHardening.radioss_args`, in the same units.
+        chard : float, optional
+            ``Chard``: only 0.
+        fcut, vp
+            As :meth:`TabulatedHardening.radioss_args`.
+        fct_idp, fct_ide, eps_t, eps_m, eps_f
+            ``Fct_IDp``, ``Fct_IDE`` and the strains ``Eps_t``, ``Eps_m``, ``Eps_f``: only 0
+            (dimensionless).
+        time_unit : float, optional
+            Time unit of the deck in s. Default 1.
+        \*\*kw
+            Further keyword arguments of the class.
+
+        Returns
+        -------
+        TabulatedJ2Solid
+            The material.
+
+        Raises
+        ------
+        NotImplementedError
+            For a non-zero ``chard``, ``fct_idp``, ``fct_ide``, ``eps_t``, ``eps_m`` or ``eps_f``.
+        """
         if chard or fct_idp or fct_ide or eps_t or eps_m or eps_f:
             raise NotImplementedError('/MAT/PLAS_TAB (solid): Chard, Fct_IDp, Fct_IDE and the '
                                       'tension failure strains not supported')

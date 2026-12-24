@@ -126,30 +126,75 @@ class J2JohnsonCookSolid(object):
 
     @classmethod
     def from_radioss(cls, E, nu, rho, **fields):
-        r"""Material from the fields of ``/MAT/PLAS_JOHNS``, see
-        :meth:`~crashproof.explicit.plane_stress.JohnsonCookHardening.radioss_args`; the keyword
-        arguments ``pressure`` and ``return_mapping`` are passed on"""
+        r"""Material from the fields of ``/MAT/PLAS_JOHNS``
+
+        Parameters
+        ----------
+        E, nu, rho : float
+            Young's modulus (MPa), Poisson's ratio, density (tonne/mm^3).
+        \*\*fields
+            Fields of the keyword, see
+            :meth:`~crashproof.explicit.plane_stress.JohnsonCookHardening.radioss_args`;
+            ``pressure``, ``return_mapping`` and ``thermal`` go to the class.
+
+        Returns
+        -------
+        J2JohnsonCookSolid
+            The material.
+        """
         kw = {k: fields.pop(k) for k in ('pressure', 'return_mapping', 'thermal') if k in fields}
         return cls(E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(
             E=E, **fields)), **kw)
 
     def sv0(self, n=None):
-        r"""Initial state variables (4,) or (n, 4)"""
+        r"""Initial state variables: zero, with the initial yield stress (and temperature)
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            State variables, see ``nsv`` of the class.
+        """
         return _sv0([0., 0., self.h.a, 0.] + ([self.thermal.t0] if self.thermal is not None else []), n)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: `\bar\varepsilon_p > \varepsilon_{max}`"""
+        r"""Points beyond the plastic strain at failure
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True where `\bar\varepsilon_p > \varepsilon_{max}`.
+        """
         return sv[:, 0] > self.h.eps_max
 
     def update(self, deps, sig_old, sv, dt):
-        r"""Stress update, see the material interface in
-        :mod:`crashproof.explicit.solid_materials`
+        r"""Stress update, see the material interface in :mod:`crashproof.explicit.solid_materials`
+
+        Parameters
+        ----------
+        deps : (n, 6) tensor
+            Strain increment 11, 22, 33, 12, 23, 13 (engineering shear), corotational frame.
+        sig_old : (n, 6) tensor
+            Stress at the start of the increment, same order, MPa.
+        sv : (n, nsv) tensor
+            State variables.
+        dt : float
+            Time increment, s.
 
         Returns
         -------
         sig_new : (n, 6) tensor
             Stress, MPa.
-        sv_new : (n, 4) tensor
+        sv_new : (n, nsv) tensor
             State variables.
         dener : (n,) tensor
             Dissipated energy density of the increment, MPa.

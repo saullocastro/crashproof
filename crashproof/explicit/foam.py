@@ -71,6 +71,10 @@ class CurveTable(object):
     segments are extended linearly, in `x` and in `r` (beyond the last strain rate the
     table is extrapolated from the last two curves, as the OpenRadioss Reference Guide states
     for ``/MAT/LAW70``).
+
+    References
+    ----------
+    Altair Engineering, Radioss Reference Guide, ``/MAT/LAW70`` (extrapolation in the strain rate).
     """
 
     def __init__(self, x, y, r=None):
@@ -101,11 +105,19 @@ class CurveTable(object):
         return i, (x - x0) / (x1 - x0)
 
     def __call__(self, x, r=None):
-        r"""Values at the points ``x`` (n,) and rates ``r`` (n,) (ignored for one curve)
+        r"""Interpolated values
+
+        Parameters
+        ----------
+        x : (n,) tensor
+            Abscissae.
+        r : (n,) tensor, optional
+            Second argument (strain rates, 1/s). Not used with one curve.
 
         Returns
         -------
         (n,) tensor
+            Ordinates, in the unit of ``y``.
         """
         xg, yg, rg = self._tensors(x)
         i, w = self._lin(xg, x)
@@ -185,9 +197,9 @@ class TabulatedFoam(object):
     Parameters
     ----------
     rho : float
-        Initial density.
+        Initial density, tonne/mm^3.
     E0 : float
-        Initial Young's modulus (0: the initial slope of the loading curves).
+        Initial Young's modulus, MPa (0: the initial slope of the loading curves).
     nu : float
         Poisson's ratio of the foam (directions of the stress, see Notes).
     load : CurveTable
@@ -196,7 +208,7 @@ class TabulatedFoam(object):
     unload : CurveTable, optional
         Unloading curves `\sigma_U(\varepsilon, \dot\varepsilon)` (``iflag`` 0, 1, 2).
     Emax : float, optional
-        Largest Young's modulus, reached at ``eps_ref`` (0, default: the largest slope of the
+        Largest Young's modulus, MPa, reached at ``eps_ref`` (0, default: the largest slope of the
         loading curves).
     eps_ref : float, optional
         Strain of ``Emax`` (OpenRadioss ``eps_max``; 0, default: 1). Beyond it the stress
@@ -296,6 +308,8 @@ class TabulatedFoam(object):
     ----------
     L. J. Gibson and M. F. Ashby, Cellular Solids: Structure and Properties, 2nd edition,
     Cambridge University Press, 1997. https://doi.org/10.1017/CBO9781139878326
+
+    Altair Engineering, Radioss Reference Guide, ``/MAT/LAW70``.
     """
     nsv = 15
 
@@ -365,7 +379,8 @@ class TabulatedFoam(object):
         Parameters
         ----------
         rho, E0, nu, Emax, eps_max, fcut : float
-            Fields `\rho_i`, `E_0`, `\nu`, `E_{max}`, `\varepsilon_{max}`, `F_{cut}`.
+            Fields `\rho_i` (tonne/mm^3), `E_0` (MPa), `\nu`, `E_{max}` (MPa), `\varepsilon_{max}`
+            (strain), `F_{cut}` (1/s).
         nratep_curves, nraten_curves : sequence of ((x, y), rate, scale)
             Loading and unloading functions with their strain rates and scale factors.
         iflag : int
@@ -375,6 +390,11 @@ class TabulatedFoam(object):
             Shape and hysteresis factors (0: 1).
         itens : int
             Must be 0.
+
+        Returns
+        -------
+        TabulatedFoam
+            The material.
 
         Raises
         ------
@@ -395,13 +415,35 @@ class TabulatedFoam(object):
                    shape=shape, hys=hys, fcut=fcut)
 
     def sv0(self, n=None):
-        r"""Initial state variables (15,) or (n, 15): zero strain, `E = E_0`, loading"""
+        r"""Initial state variables: zero strain, initial modulus, loading
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (15,) or (n, 15) tensor
+            State variables, see ``nsv`` of the class.
+        """
         v = [0.] * 15
         v[6], v[12] = self.E0, 1.
         return _sv0(v, n)
 
     def delete_flag(self, sv):
-        r"""No failure: all False (n,)"""
+        r"""Failed points: this law has no failure
+
+        Parameters
+        ----------
+        sv : (n, 15) tensor
+            State variables.
+
+        Returns
+        -------
+        (n,) bool tensor
+            All ``False``.
+        """
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
     def _dir(self, e):
@@ -414,8 +456,18 @@ class TabulatedFoam(object):
         return torch.cat(((a1 - a2) * e[:, :3] + a2 * tr, g * e[:, 3:]), 1)
 
     def update(self, deps, sig_old, sv, dt):
-        r"""Stress update, see the material interface in
-        :mod:`crashproof.explicit.solid_materials`
+        r"""Stress update, see the material interface in :mod:`crashproof.explicit.solid_materials`
+
+        Parameters
+        ----------
+        deps : (n, 6) tensor
+            Strain increment 11, 22, 33, 12, 23, 13 (engineering shear), corotational frame.
+        sig_old : (n, 6) tensor
+            Stress at the start of the increment, same order, MPa.
+        sv : (n, 15) tensor
+            State variables.
+        dt : float
+            Time increment, s.
 
         Returns
         -------
@@ -595,11 +647,11 @@ class Honeycomb(object):
     Parameters
     ----------
     rho : float
-        Initial density.
+        Initial density, tonne/mm^3.
     E : (3,) sequence of float
-        Young's moduli `E_{11}, E_{22}, E_{33}` of the material axes.
+        Young's moduli `E_{11}, E_{22}, E_{33}` of the material axes, MPa.
     G : (3,) sequence of float
-        Shear moduli `G_{12}, G_{23}, G_{31}`.
+        Shear moduli `G_{12}, G_{23}, G_{31}`, MPa.
     curves : sequence of 6 CurveTable or None
         Limit stress (positive) of the directions 11, 22, 33, 12, 23, 31 as functions of the
         strain measure of ``iflag``; ``None``: no limit.
@@ -667,6 +719,8 @@ class Honeycomb(object):
     ----------
     L. J. Gibson and M. F. Ashby, Cellular Solids: Structure and Properties, 2nd edition,
     Cambridge University Press, 1997. https://doi.org/10.1017/CBO9781139878326
+
+    Altair Engineering, Radioss Reference Guide, ``/MAT/LAW28``.
     """
     nsv = 8
 
@@ -693,8 +747,33 @@ class Honeycomb(object):
     @classmethod
     def from_radioss(cls, rho, E, G, funcs, iflag1=0, iflag2=0, scale=(0.,) * 6,
                      eps_max=(0.,) * 6, axes=None, small_strain=False):
-        r"""Material from the fields of ``/MAT/LAW28``; ``funcs`` six ``(x, y)`` pairs or
-        ``None`` (function identifier 0)"""
+        r"""Material from the fields of ``/MAT/LAW28``
+
+        Parameters
+        ----------
+        rho : float
+            Initial density, tonne/mm^3.
+        E, G : (3,) sequences of float
+            Young's moduli 11, 22, 33 and shear moduli 12, 23, 31, MPa.
+        funcs : sequence of 6
+            ``(x, y)`` pairs of the limit stresses (MPa) of 11, 22, 33, 12, 23, 31, or ``None``
+            (function identifier 0: no limit).
+        iflag1, iflag2 : int, optional
+            Abscissa of the normal and of the shear curves, ``iflag`` of the class. Default 0.
+        scale : (6,) sequence of float, optional
+            Ordinate scale factors (0: 1).
+        eps_max : (6,) sequence of float, optional
+            Failure strains (0: none).
+        axes : dict, optional
+            Material axes from :func:`material_axes`.
+        small_strain : bool, optional
+            As in the class. Default False.
+
+        Returns
+        -------
+        Honeycomb
+            The material.
+        """
         cur = [None if f is None else CurveTable(*f) for f in funcs]
         return cls(rho, E, G, cur, (iflag1, iflag2), scale, eps_max, axes, small_strain)
 
@@ -748,24 +827,60 @@ class Honeycomb(object):
         return self.A.to(like.device).repeat_interleave(n // ne, 0)
 
     def sv0(self, n=None):
-        r"""Initial state variables (8,) or (n, 8): zeros"""
+        r"""Initial state variables: zeros
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (8,) or (n, 8) tensor
+            State variables, see ``nsv`` of the class.
+        """
         return _sv0([0.] * 8, n)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool"""
+        r"""Points that have reached a failure strain
+
+        Parameters
+        ----------
+        sv : (n, 8) tensor
+            State variables.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return sv[:, 7] > 0.5
 
     def update(self, deps, sig_old, sv, dt):
-        r"""Stress update, see the material interface in
-        :mod:`crashproof.explicit.solid_materials`; ``deps`` and ``sig_old`` in the element frame
-        (rotated to the material axes when bound)
+        r"""Stress update, see the material interface in :mod:`crashproof.explicit.solid_materials`
+
+        The strain increment and the stress are given in the element frame. They are rotated to the
+        material axes when these are bound.
+
+        Parameters
+        ----------
+        deps : (n, 6) tensor
+            Strain increment 11, 22, 33, 12, 23, 13 (engineering shear), element frame.
+        sig_old : (n, 6) tensor
+            Stress at the start of the increment, element frame, MPa.
+        sv : (n, 8) tensor
+            State variables.
+        dt : float
+            Time increment, s. Not used: the law has no rate dependence.
 
         Returns
         -------
         sig_new : (n, 6) tensor
+            Stress, element frame, MPa.
         sv_new : (n, 8) tensor
+            State variables.
         dener : (n,) tensor
-            Dissipated energy density.
+            Dissipated energy density of the increment, MPa.
         """
         A = self._rot(deps.shape[0], deps)
         if A is not None:
@@ -821,10 +936,33 @@ class Hex8RAxes(Hex8R):
     ------
     ValueError
         With ``stress_update = 'jaumann'`` and a material that has ``bind``.
+
+    Notes
+    -----
+    The element is that of :class:`~crashproof.explicit.hex8r.Hex8R`. The axes `\boldsymbol A` of the
+    material are constant in the element frame, `\boldsymbol\sigma = \boldsymbol R\boldsymbol A
+    \boldsymbol\sigma_{mat}\boldsymbol A^T\boldsymbol R^T` in global components, with `\boldsymbol R`
+    the frame of the element. This holds for the corotational update only: in the Jaumann update the
+    stress is integrated in global components.
+
+    References
+    ----------
+    See :class:`~crashproof.explicit.hex8r.Hex8R` and :class:`Honeycomb`.
     """
 
     def setup(self, solver):
-        r"""As :meth:`crashproof.explicit.hex8r.Hex8R.setup`, then ``material.bind(self.E0)``"""
+        r"""Set-up of the element, then the material axes from the initial element frames
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Raises
+        ------
+        ValueError
+            With ``stress_update = 'jaumann'`` and a material that has ``bind``.
+        """
         super().setup(solver)
         if hasattr(self.material, 'bind'):
             if self.stress_update != 'corotational':
