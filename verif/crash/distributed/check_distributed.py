@@ -475,6 +475,7 @@ def dampfree():
 def kerel():
     m = ties()
     m.v0 *= 0.3
+    m.dt_factor = 0.6                                          # with 0.9 the restarts from rest add energy, in one process too
     add_damping(m, KineticRelaxation())
     return m
 
@@ -523,10 +524,10 @@ def pretension():
     m.blocks.insert(2, bar)                                    # partitioned blocks first
     m.prescribed.append(Prescribed(np.nonzero(np.abs(X[:, 0]) > 23.9)[0] + n, (0, 1, 2)))
     beam, fast = [b for b in m.blocks if isinstance(b, Beam)][0], [b for b in m.blocks if isinstance(b, Fasteners)][0]
-    add_pretension(m, PretensionSection(SurfaceCut(np.nonzero(np.abs(X[:, 0]) < 0.1)[0] + n, (1., 0., 0.)), 5e3, t_lock=1e-4,
+    add_pretension(m, PretensionSection(SurfaceCut(np.nonzero(np.abs(X[:, 0]) < 0.1)[0] + n, (1., 0., 0.)), 5e3, t_lock=5e-5,
                                         damping_ratio=0.2),
                    PretensionSection(ElementCut(beam, [1, 3]), (150., 100.), t_lock=8e-5, damping_ratio=0.1),
-                   PretensionSection(FastenerCut(fast, [0, 2]), 200., t_lock=1.2e-4, damping_ratio=0.1))
+                   PretensionSection(FastenerCut(fast, [0, 2]), 200., t_lock=9e-5, damping_ratio=0.1))
     add_damping(m, RayleighDamping(alpha=2e3, tstop=1e-4))
     return m
 
