@@ -83,12 +83,15 @@ strain-rate filter (a linear estimate with the elastic stiffness; 1 without filt
 rates this is violated and the smallest perturbation grows until the rates it
 causes are high enough: a rate noise of small amplitude, not a bifurcation of the structure. In a
 pulled strip with a hole (`C = 0.01`, about 370/s) a perturbation of 1e-15
-grows to 8e-6 of the displacements in 120 increments, and to 9e-8 and 2e-12 in the same
+grows to 4e-6 to 8e-6 of the displacements in 120 increments, and to 9e-8 and 2e-12 in the same
 time with a half and a quarter of the increment; without the rate term, with
 `\dot\varepsilon_0` above the rates, for `C \le 0.003` or with a filter
 (``fcut`` of 200 kHz or lower) it stays at 1e-15. The energies change by less than
-2e-4 and the mean force by 5e-4 against a quarter of the increment. Set ``fcut`` (the 10 kHz of
-OpenRadioss is far enough below) where runs are to be compared to round-off
+2e-4 and the mean force by 5e-4 against a quarter of the increment, the plastic strains by 0.3 %
+(rms, against an eighth). The filter has its own error, the lag `1 / (2 \pi f_{cut})` of the
+rate: 0.4 % in the plastic strains at 400 kHz (nearly stable), 0.6 % at 200 kHz and 1.8 % at 50 kHz in this
+event of 0.0185 ms. Set ``fcut`` where runs are to be compared to round-off, as high as the
+criterion allows and with a lag well below the duration of the event
 (``verif/crash/rate_stability/perturbed_strip.py``). Tabulated curves interpolated linearly in
 the rate have a bounded viscosity and did not show the growth.
 

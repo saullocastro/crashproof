@@ -213,7 +213,8 @@ Shell elements
         round-off grows, also in torch: displacements 9.0e-9 compiled, 3.9e-9
         torch against torch with a 1e-15 perturbation. Not caused by the
         damage: a material without damage does the same; tabulated hardening
-        stays at 6e-16
+        stays at 6e-16. The cause is the explicit rate term
+        (:doc:`explicit_materials`)
     * - time-step deletion of the four-node shells
         (:func:`~crashproof.explicit.shell4.set_dt_delete`), torch and
         compiled
@@ -842,12 +843,21 @@ Constraints, walls, loads and contact
         clamped strip (``tests/test_tied.py``)
       - motion equal to that of the single tie to 1e-11; force and moment balance to 1e-12 (before
         2026-12-24 the last tie overwrote the angular accelerations: 0.45 of a moment of 0.60 was left)
+    * - tabulated plasticity with ``Eps_f`` or ``Eps_t`` but no ``Eps_m``
+      - one point, each return mapping (``tests/test_tabulated.py``)
+      - stress and plastic strain equal in every bit to those without tension failure; failure at
+        ``Eps_f`` (before 2026-12-24 the flow stress was NaN and the point elastic)
+    * - round-off with Johnson-Cook rate hardening
+      - strip with a hole, 3,920 shells, velocities perturbed by 1e-15, over `C`, filter and increment
+        (``verif/crash/rate_stability/perturbed_strip.py``, :doc:`explicit_materials`)
+      - displacements after 0.0185 ms: 4e-6 to 8e-6; 9e-8 and 2e-12 with a half and a quarter of the increment;
+        1e-15 for `C \le 0.003` or with a filter of 200 kHz or lower
     * - damping at ties, RBE2 and RBE3
       - six point masses, translating or spinning, or under a varying force on a tied, reference or
         independent node; mass, stiffness and both damping terms, dynamic relaxation; torch and
         compiled ties (``tests/test_damping.py``)
       - velocities, spins and damping work equal to those without the constraint to 1e-12; momentum
-        equal to that of one free node with the whole mass to 1e-11 (before 2026-12-24 the spin of
+        equal to that of one free node with the whole mass to 1e-11; CUDA against CPU 1e-10 (before 2026-12-24 the spin of
         the main nodes of a tie and the whole motion of an RBE2 were not damped)
     * - loads of ``t = 0`` on tied nodes and RBE3 reference nodes
       - constant force on a free body, directly and through a tie
