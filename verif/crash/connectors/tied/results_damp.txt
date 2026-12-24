@@ -1,4 +1,25 @@
-# this version
+# no damping force at dofs with prescribed motion (end: KE + IE + HG and external work at the last output)
+lap  none  u=6.5e-07 u_sec=7.7e-07 w=2.7e-06 reac=2.8e-06 KE=5.8e-07 IE=7.1e-07 WK=2.9e-06
+     end: OpenRadioss 0.68652, WK 0.687115; crashproof 0.68652, WK 0.687115
+lap  mass  u=5.7e-07 u_sec=6.3e-07 w=1.1e-06 reac=2.5e-06 KE=5.8e-07 IE=5.2e-07 WK=6.0e-02
+     end: OpenRadioss 0.650994, WK 0.61409; crashproof 0.650994, WK 0.651221
+lap  rot   u=5.7e-07 u_sec=6.8e-07 w=1.6e-06 reac=2.3e-06 KE=5.2e-07 IE=5.9e-07 WK=1.4e-05
+     end: OpenRadioss 0.684981, WK 0.685548; crashproof 0.684981, WK 0.685558
+lap  stiff u=6.3e-07 u_sec=7.4e-07 w=1.5e-06 reac=2.6e-06 KE=6.8e-07 IE=7.4e-07 WK=1.2e-02
+     end: OpenRadioss 0.685655, WK 0.694475; crashproof 0.685655, WK 0.686075
+lap  sec   u=6.3e-07 u_sec=7.2e-07 w=2.4e-06 reac=2.7e-06 KE=6.4e-07 IE=6.0e-07 WK=2.8e-06
+     end: OpenRadioss 0.686527, WK 0.687118; crashproof 0.686527, WK 0.687119
+edge none  u=6.0e-07 u_sec=7.3e-07 w=6.1e-06 reac=1.3e-06 KE=6.5e-07 IE=7.7e-07 WK=2.4e-05
+     end: OpenRadioss 0.000767352, WK 0.000767337; crashproof 0.000767352, WK 0.000767337
+edge mass  u=5.2e-07 u_sec=4.9e-07 w=2.1e-06 reac=4.8e-07 KE=5.4e-07 IE=4.3e-07 WK=1.4e-02
+     end: OpenRadioss 0.000706873, WK 0.000717175; crashproof 0.000706873, WK 0.000706872
+edge rot   u=5.2e-07 u_sec=6.9e-07 w=3.0e-06 reac=1.4e-06 KE=6.6e-07 IE=7.5e-07 WK=1.3e-04
+     end: OpenRadioss 0.000741344, WK 0.000741293; crashproof 0.000741344, WK 0.000741334
+edge stiff u=5.3e-07 u_sec=6.9e-07 w=1.9e-06 reac=1.4e-06 KE=6.9e-07 IE=8.3e-07 WK=3.4e-05
+     end: OpenRadioss 0.000760045, WK 0.000760046; crashproof 0.000760045, WK 0.000760037
+edge sec   u=5.2e-07 u_sec=7.0e-07 w=5.4e-06 reac=1.4e-06 KE=6.8e-07 IE=7.9e-07 WK=2.3e-05
+     end: OpenRadioss 0.000767345, WK 0.000767331; crashproof 0.000767345, WK 0.000767331
+# 65c94e2 (damping force at the driven dofs counted in WK)
 lap  none  u=6.5e-07 u_sec=7.7e-07 w=2.7e-06 reac=2.8e-06 KE=5.8e-07 IE=7.1e-07 WK=2.9e-06
 lap  mass  u=5.7e-07 u_sec=6.3e-07 w=1.1e-06 reac=2.5e-06 KE=5.8e-07 IE=5.2e-07 WK=6.6e-02
 lap  rot   u=5.7e-07 u_sec=6.8e-07 w=1.6e-06 reac=2.3e-06 KE=5.2e-07 IE=5.9e-07 WK=1.4e-05

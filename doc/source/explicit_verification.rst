@@ -888,11 +888,35 @@ Constraints, walls, loads and contact
         rotations, stiffness damping, all nodes or the secondary nodes only
         (``connectors/tied/or_tied_damp.py``)
       - displacements, spins, reactions, kinetic and internal energy 4e-7 to 6e-6 (OpenRadioss; spins
-        up to 0.16 before)
-    * - tabulated plasticity with ``Eps_f`` or ``Eps_t`` but no ``Eps_m``
-      - one point, each return mapping (``tests/test_tabulated.py``)
+        up to 0.16 before). Edge joint, mass damping, at the end: kinetic + internal energy
+        0.706873e-3 in both codes, ``ALLWK`` 0.706872e-3, OpenRadioss 0.717175e-3 (``ALLWK`` was
+        0.29e-3 when the driven dofs were damped)
+    * - damping at dofs with prescribed motion
+      - node held at a constant velocity with a free second dof; spring pulled by a damped driven node; mass,
+        stiffness damping, dynamic relaxation (``tests/test_damping.py``)
+      - no damping work at the held dof, that of the free dof to 1e-12 (-1.61 before 2026-12-24); energy
+        balance of the spring: error falls with the increment
+    * - tabulated plasticity with one of ``Eps_f``, ``Eps_t``, ``Eps_m`` alone
+      - one point, each return mapping (``tests/test_tabulated.py``); pulled plate of Shell3, ShellQEPH
+        and Shell4, compiled against torch (``tests/test_fused_shell3.py``)
       - stress and plastic strain equal in every bit to those without tension failure; failure at
-        ``Eps_f`` (before 2026-12-24 the flow stress was NaN and the point elastic)
+        ``Eps_f`` (before 2026-12-24 the flow stress was NaN and the point elastic; with ``Eps_m`` alone it
+        was zero); compiled against torch 1e-9 over the run, same deleted elements
+    * - Barlat 1989 and Yld2000-2d with no flow stress left (tension softening beyond ``eps_m``)
+      - one point under 40 random strain increments (``tests/test_anisotropic.py``); the pulled plate, compiled
+        against torch (``*_soft0`` in ``tests/test_fused_shell3.py``)
+      - zero stress, thickness strain and dissipation exact; plastic strain 0.91 to 1.00 of the
+        associated one; the plate runs through and agrees with the compiled block to 1e-9 (before 2026-12-24
+        torch stopped with a singular matrix)
+    * - PlyDamage: a mode that starts at zero stress; ``dmax = 1`` with viscosity
+      - pulled plate of [0/45/-45/90] plies on Shell3, ShellQEPH and Shell4 (``tests/test_fused_shell3.py``)
+      - compiled against torch 1e-9 over the run (4 to 130 % before 2026-12-24); torch and compiled, CPU and
+        CUDA, fail the same points
+    * - CUDA graphs with Shell3, anisotropic shells, foams and honeycombs
+      - 22 models with fixed supports and a start velocity, 300 increments, 13 of them with deleted elements
+        (``tests/test_fused_graph.py``)
+      - device time against the default increment 1e-9 (CPU); on CUDA (A100 slice) captured once and replayed,
+        equal to the eager increment in every bit of the solver and block states
     * - round-off with Johnson-Cook rate hardening
       - strip with a hole, 3,920 shells, velocities perturbed by 1e-15, over `C`, filter and increment
         (``verif/crash/rate_stability/perturbed_strip.py``, :doc:`explicit_materials`)
