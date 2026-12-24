@@ -57,7 +57,7 @@ _F64 = torch.float64
 
 # ---------------------------------------------------------------------------------------------
 def hill_coefficients(r0, r45, r90, iyield0=0):
-    r"""Coefficients of the plane-stress Hill (1948) yield function from the Lankford values
+    r"""Coefficients of the plane-stress Hill yield function from the Lankford values
 
     Parameters
     ----------
@@ -138,10 +138,31 @@ class YieldFunction(object):
 
     Subclasses define :meth:`phi`; :meth:`derivatives` returns the gradient and the Hessian
     (by automatic differentiation of :meth:`phi` unless overridden).
+
+    Notes
+    -----
+    The plane-stress yield condition is `\bar\sigma(\boldsymbol\sigma) = \sigma_y`. `\bar\sigma` is
+    convex and homogeneous of degree one, `\bar\sigma(\lambda\boldsymbol\sigma) = |\lambda|\bar
+    \sigma(\boldsymbol\sigma)`, so that `\nabla\bar\sigma\cdot\boldsymbol\sigma = \bar\sigma`
+    (Euler's theorem) and `\nabla^2\bar\sigma\,\boldsymbol\sigma = 0`. With the associated flow
+    `\Delta\boldsymbol\varepsilon^p = \Delta\bar\varepsilon_p\nabla\bar\sigma` the plastic work is
+    `\bar\sigma\,\Delta\bar\varepsilon_p`. The sources are in the ``References`` of the subclasses,
+    :class:`HillYield`, :class:`Barlat89Yield` and :class:`Yld2000Yield`.
     """
 
     def phi(self, s):
-        r"""Equivalent stress (n,) of the stresses ``s`` (n, 3) (11, 22, 12), MPa"""
+        r"""Equivalent stress
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+
+        Returns
+        -------
+        f : (n,) tensor
+            `\bar\sigma`, MPa.
+        """
         raise NotImplementedError
 
     def _unit(self, s):
@@ -189,20 +210,45 @@ class YieldFunction(object):
         return torch.stack((c * c, s * s, c * s), 1), c, s
 
     def uniaxial_yield(self, theta):
-        r"""Uniaxial yield stress at the angle ``theta`` (rad, from the rolling direction) per
-        unit equivalent stress, `1/\bar\sigma(\cos^2\theta, \sin^2\theta, \cos\theta\sin
-        \theta)` (n,)"""
+        r"""Uniaxial yield stress per unit equivalent stress at an angle from the rolling direction
+
+        Parameters
+        ----------
+        theta : float or array-like
+            Angle from the rolling direction, rad.
+
+        Returns
+        -------
+        (n,) tensor
+            Ratio of the uniaxial yield stress to the flow stress `\sigma_y`, dimensionless.
+
+        Notes
+        -----
+        `1/\bar\sigma(\cos^2\theta, \sin^2\theta, \cos\theta\sin\theta)`: the stress of a uniaxial
+        tension of unit size, in the orthotropy axes.
+        """
         u, _, _ = self._uniaxial_dir(theta)
         return 1. / self.phi(u)
 
     def r_value(self, theta):
-        r"""Lankford coefficient at the angle ``theta`` (rad) from associated flow (n,)
+        r"""Lankford coefficient at an angle from the rolling direction
+
+        Parameters
+        ----------
+        theta : float or array-like
+            Angle from the rolling direction, rad.
+
+        Returns
+        -------
+        (n,) tensor
+            Ratio of the plastic width strain to the plastic thickness strain.
 
         Notes
         -----
-        With `\boldsymbol g = \nabla\bar\sigma` at the uniaxial stress `(c^2, s^2, cs)`: width
-        strain `\varepsilon_w = s^2 g_1 + c^2 g_2 - cs\,g_3`, thickness strain `\varepsilon_t =
-        -(g_1 + g_2)` (plastic incompressibility), `r = \varepsilon_w/\varepsilon_t`.
+        With associated flow and `\boldsymbol g = \nabla\bar\sigma` at the uniaxial stress `(c^2,
+        s^2, cs)`: width strain `\varepsilon_w = s^2 g_1 + c^2 g_2 - cs\,g_3`, thickness strain
+        `\varepsilon_t = -(g_1 + g_2)` (plastic incompressibility), `r =
+        \varepsilon_w/\varepsilon_t`.
         """
         u, c, s = self._uniaxial_dir(theta)
         _, g, _ = self.derivatives(u)
@@ -210,15 +256,38 @@ class YieldFunction(object):
         return ew / (-(g[:, 0] + g[:, 1]))
 
     def equibiaxial(self):
-        r"""Equibiaxial yield stress per unit equivalent stress and `r_b = d\varepsilon_{22} /
-        d\varepsilon_{11}` there (floats)"""
+        r"""Yield stress and strain ratio in equibiaxial tension
+
+        Returns
+        -------
+        sb : float
+            Ratio of the equibiaxial yield stress to the flow stress `\sigma_y`.
+        rb : float
+            Ratio `r_b` of the plastic strain increments 22 and 11.
+
+        Notes
+        -----
+        `1/\bar\sigma(1, 1, 0)` and `r_b = g_2/g_1`, with `\boldsymbol g = \nabla\bar\sigma` at (1, 1, 0).
+        """
         u = torch.tensor([[1., 1., 0.]], dtype=_F64)
         f, g, _ = self.derivatives(u)
         return float(1. / f[0]), float(g[0, 1] / g[0, 0])
 
     def rho_max(self):
-        r"""Upper bound of `|\boldsymbol\sigma|/\bar\sigma(\boldsymbol\sigma)` (the largest
-        radius of the unit yield surface, sampled on 4000 directions, times 1.05; cached)"""
+        r"""Upper bound of the ratio of the stress norm to the equivalent stress
+
+        The value is computed once and stored.
+
+        Returns
+        -------
+        float
+            Bound of `|\boldsymbol\sigma|/\bar\sigma(\boldsymbol\sigma)`, dimensionless.
+
+        Notes
+        -----
+        The largest radius of the unit yield surface over 4000 directions, spread on the sphere by a
+        spiral with the golden angle, times 1.05 for the directions between them.
+        """
         if getattr(self, '_rho', None) is None:
             k = np.arange(4000) + 0.5
             z = 1. - 2. * k / 4000.
@@ -231,7 +300,7 @@ class YieldFunction(object):
 
 
 class HillYield(YieldFunction):
-    r"""Hill (1948) quadratic yield function in plane stress
+    r"""Quadratic yield function of Hill in plane stress
 
     Parameters
     ----------
@@ -248,7 +317,11 @@ class HillYield(YieldFunction):
     -----
     `\nabla\bar\sigma = \boldsymbol P\boldsymbol\sigma/\bar\sigma`, `\nabla^2\bar\sigma =
     (\boldsymbol P - \nabla\bar\sigma\,\nabla\bar\sigma^T)/\bar\sigma`. Positive definite
-    `\boldsymbol P` (convex surface) is required. References: :func:`hill_coefficients`.
+    `\boldsymbol P` (convex surface) is required.
+
+    References
+    ----------
+    See :func:`hill_coefficients`.
     """
     def __init__(self, A11, A22, A1122, A12):
         self.A11, self.A22, self.A1122, self.A12 = float(A11), float(A22), float(A1122), float(A12)
@@ -261,18 +334,52 @@ class HillYield(YieldFunction):
 
     @classmethod
     def from_lankford(cls, r0, r45, r90, iyield0=0):
-        r"""Yield function from the Lankford coefficients, :func:`hill_coefficients`"""
+        r"""Yield function from the Lankford coefficients
+
+        Parameters
+        ----------
+        r0, r45, r90 : float
+            Lankford coefficients at 0, 45 and 90 degrees from the rolling direction, > 0.
+        iyield0 : {0, 1}, optional
+            Normalisation, see :func:`hill_coefficients`. Default 0.
+
+        Returns
+        -------
+        HillYield
+            The yield function.
+        """
         return cls(*hill_coefficients(r0, r45, r90, iyield0))
 
     def phi(self, s):
-        r"""Equivalent stress (n,)"""
+        r"""Equivalent stress
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+
+        Returns
+        -------
+        f : (n,) tensor
+            `\bar\sigma`, MPa.
+        """
         return torch.sqrt(torch.clamp(self.A11 * s[:, 0] ** 2 + self.A22 * s[:, 1] ** 2
                                       - self.A1122 * s[:, 0] * s[:, 1] + self.A12 * s[:, 2] ** 2,
                                       min=0.))
 
     def derivatives(self, s):
-        r"""Equivalent stress, gradient and Hessian in closed form (see
-        :meth:`YieldFunction.derivatives`)"""
+        r"""Equivalent stress, gradient and Hessian in closed form
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+
+        Returns
+        -------
+        f, g, Hm : (n,), (n, 3), (n, 3, 3) tensors
+            As :meth:`YieldFunction.derivatives`; the equations are in the ``Notes`` of the class.
+        """
         P = self.P.to(s)
         Ps = s @ P
         f = torch.sqrt(torch.clamp((Ps * s).sum(1), min=1e-300))
@@ -282,12 +389,12 @@ class HillYield(YieldFunction):
 
 
 class Barlat89Yield(YieldFunction):
-    r"""Plane-stress yield function of Barlat and Lian (1989)
+    r"""Three-parameter plane-stress yield function of Barlat and Lian
 
     Parameters
     ----------
     a, c, h, p : float
-        Anisotropy coefficients.
+        Anisotropy coefficients, dimensionless.
     m : float
         Exponent (6 for bcc, 8 for fcc metals are the usual values), `m \ge 2` here.
 
@@ -319,7 +426,24 @@ class Barlat89Yield(YieldFunction):
 
     @classmethod
     def from_lankford(cls, r0, r45, r90, m):
-        r"""Coefficients from the Lankford values at 0, 45, 90 degrees
+        r"""Yield function from the Lankford values
+
+        Parameters
+        ----------
+        r0, r45, r90 : float
+            Lankford coefficients at 0, 45 and 90 degrees from the rolling direction, > 0.
+        m : float
+            Exponent.
+
+        Returns
+        -------
+        Barlat89Yield
+            The yield function.
+
+        Raises
+        ------
+        ValueError
+            If no `p` between `10^{-3}` and `10^3` gives ``r45``.
 
         Notes
         -----
@@ -348,7 +472,18 @@ class Barlat89Yield(YieldFunction):
         return cls(a, 2. - a, h, math.sqrt(lo * hi), m)
 
     def phi(self, s):
-        r"""Equivalent stress (n,)"""
+        r"""Equivalent stress
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+
+        Returns
+        -------
+        f : (n,) tensor
+            `\bar\sigma`, MPa.
+        """
         m = self.m
         K1 = 0.5 * (s[:, 0] + self.h * s[:, 1])
         u = (0.5 * (s[:, 0] - self.h * s[:, 1])) ** 2 + (self.p * s[:, 2]) ** 2
@@ -357,7 +492,7 @@ class Barlat89Yield(YieldFunction):
 
 
 class Yld2000Yield(YieldFunction):
-    r"""Yld2000-2d plane-stress yield function of Barlat et al. (2003)
+    r"""Yld2000-2d plane-stress yield function
 
     Parameters
     ----------
@@ -422,7 +557,18 @@ class Yld2000Yield(YieldFunction):
         return 0.5 * (x11 + x22), (0.5 * (x11 - x22)) ** 2 + x12 ** 2
 
     def phi(self, s):
-        r"""Equivalent stress (n,)"""
+        r"""Equivalent stress
+
+        Parameters
+        ----------
+        s : (n, 3) tensor
+            Stress 11, 22, 12, MPa.
+
+        Returns
+        -------
+        f : (n,) tensor
+            `\bar\sigma`, MPa.
+        """
         a = self.a
         _, u1 = self._mr(self.L1, s)
         m2, u2 = self._mr(self.L2, s)
@@ -467,8 +613,11 @@ def fit_yld2000(sig0, sig45, sig90, sigb, r0, r45, r90, rb, a, sref=None, tol=1e
     with a forward-difference Jacobian (least-squares steps: it is singular at the isotropic
     start for some data) and backtracking on the residual norm. OpenRadioss
     (``/MAT/BARLAT2000``, ``Ifit = 1``) uses as `\sigma_{ref}` the flow stress at
-    `\bar\varepsilon_p = 0.002` (see :meth:`AnisotropicPlaneStress.law87`). References:
-    :class:`Yld2000Yield`.
+    `\bar\varepsilon_p = 0.002` (see :meth:`AnisotropicPlaneStress.law87`).
+
+    References
+    ----------
+    See :class:`Yld2000Yield`.
     """
     sref = float(sig0 if sref is None else sref)
     tgt = [r0, r45, r90, rb]
@@ -516,13 +665,13 @@ class SwiftHardening(object):
     A : float
         Yield parameter, MPa.
     eps0 : float, optional
-        Strain offset `\varepsilon_0`. Default 0.
+        Strain offset `\varepsilon_0`, dimensionless. Default 0.
     n : float, optional
         Hardening exponent, `0 < n \le 1`. Default 1.
     sig_max : float, optional
         Largest flow stress, MPa. Default ``inf``.
     eps_max : float, optional
-        Failure plastic strain. Default ``inf``.
+        Equivalent plastic strain at failure, dimensionless. Default ``inf``.
     m : float, optional
         Strain-rate exponent. Default 0 (rate independent).
     eps_dot0 : float, optional
@@ -556,17 +705,54 @@ class SwiftHardening(object):
             self.a *= self.eps_dot0 ** self.m
 
     def alpha(self, dt):
-        r"""No strain-rate filter: 1"""
+        r"""Coefficient of the strain-rate filter: 1, this law has no filter
+
+        Parameters
+        ----------
+        dt : float
+            Time increment, s. Not used.
+
+        Returns
+        -------
+        float
+            1.
+        """
         return 1.
 
     def rate_factor(self, rate):
-        r"""`q = \max(\dot\varepsilon, \dot\varepsilon_0)^m` (n,)"""
+        r"""Strain-rate factor of the flow stress
+
+        Parameters
+        ----------
+        rate : (n,) tensor
+            Strain rate, 1/s.
+
+        Returns
+        -------
+        q : (n,) tensor
+            `q` of the class ``Notes``; 1 without rate dependence.
+        """
         if self.m == 0.:
             return torch.ones_like(rate)
         return torch.clamp(rate, min=self.eps_dot0) ** self.m
 
     def flow(self, ep, q):
-        r"""Flow stress and slope (n,), MPa"""
+        r"""Flow stress and its slope
+
+        Parameters
+        ----------
+        ep : (n,) tensor
+            Equivalent plastic strain.
+        q : (n,) tensor
+            Rate factor, from :meth:`rate_factor`.
+
+        Returns
+        -------
+        sy : (n,) tensor
+            Flow stress, MPa.
+        H : (n,) tensor
+            Slope `d\sigma_y/d\bar\varepsilon_p`, MPa; 0 where ``sig_max`` limits the flow stress.
+        """
         e = torch.clamp(ep + self.eps0, min=1e-12)
         s = self.A * e ** self.n * q
         H = self.n * self.A * q * e ** (self.n - 1.)
@@ -584,26 +770,34 @@ class SwiftVoceHardening(object):
     alpha : float
         Weight of the Swift part, `0 \le \alpha \le 1`.
     A, eps0, n : float
-        Swift law `A(\varepsilon_0 + \bar\varepsilon_p)^n`.
+        Swift part: factor (MPa), strain offset and exponent (dimensionless).
     K0, Q, beta : float
-        Voce law `K_0 + Q(1 - e^{-\beta\bar\varepsilon_p})`.
+        Voce part: initial stress (MPa), stress increase at saturation (MPa) and exponential
+        constant (dimensionless).
     c, p : float, optional
-        Cowper-Symonds constants, `q = 1 + (\dot\varepsilon/c)^{1/p}`; 0 (default): rate
-        independent.
+        Cowper-Symonds constants, `c` in 1/s and `p` dimensionless. Default 0: rate independent.
     fcut : float, optional
         Cut-off frequency of the strain-rate filter, Hz. Default ``inf`` (none).
     vp : {2, 1}, optional
         Rate of the rate factor: 2, total strain rate; 1, filtered plastic strain rate.
     eps_max : float, optional
-        Failure plastic strain. Default ``inf``.
+        Equivalent plastic strain at failure, dimensionless. Default ``inf``.
 
     Notes
     -----
     `\sigma_y = q[\alpha A(\varepsilon_0 + \bar\varepsilon_p)^n + (1 - \alpha)(K_0 + Q(1 -
-    e^{-\beta\bar\varepsilon_p}))]` (Swift, 1952, for the first part), `q = 1` for a zero
-    rate. Conventions of the OpenRadioss starter and engine of ``/MAT/BARLAT2000`` (read for
-    them): the keyword's ``c`` and ``P`` enter as `1/c` and `1/P`, and `q` multiplies the flow
-    stress and its slope.
+    e^{-\beta\bar\varepsilon_p}))]` with the rate factor `q = 1 + (\dot\varepsilon/c)^{1/p}` of
+    Cowper and Symonds, 1 for a zero rate. The first part is the law of Swift
+    (:class:`SwiftHardening`). Conventions of the OpenRadioss starter and engine of
+    ``/MAT/BARLAT2000`` (read for them): the keyword's ``c`` and ``P`` enter as `1/c` and `1/P`,
+    and `q` multiplies the flow stress and its slope.
+
+    References
+    ----------
+    G. R. Cowper and P. S. Symonds, Strain-hardening and strain-rate effects in the impact loading
+    of cantilever beams, Brown University report. https://doi.org/10.21236/AD0144762
+
+    Swift law: see :class:`SwiftHardening`.
     """
     def __init__(self, alpha, A, eps0, n, K0, Q, beta, c=0., p=0., fcut=math.inf, vp=2,
                  eps_max=math.inf):
@@ -615,20 +809,61 @@ class SwiftVoceHardening(object):
         self.a = float(self.flow(torch.zeros(1, dtype=_F64), torch.ones(1, dtype=_F64))[0][0])
 
     def alpha(self, dt):
-        r"""Coefficient of the strain-rate filter `\min(1, 2\pi f_{cut}\Delta t)`"""
+        r"""Coefficient of the strain-rate filter
+
+        Parameters
+        ----------
+        dt : float
+            Time increment, s.
+
+        Returns
+        -------
+        float
+            Weight of the new rate, between 0 and 1.
+
+        Notes
+        -----
+        `\min(1, 2\pi f_{cut}\Delta t)`, the first-order low-pass filter in its explicit form.
+        """
         if math.isinf(self.fcut):
             return 1.
         return min(1., 2. * math.pi * self.fcut * float(dt))
 
     def rate_factor(self, rate):
-        r"""Cowper-Symonds factor `1 + (\dot\varepsilon/c)^{1/p}` (n,), 1 for zero rate"""
+        r"""Cowper-Symonds factor of the flow stress
+
+        Parameters
+        ----------
+        rate : (n,) tensor
+            Strain rate, 1/s.
+
+        Returns
+        -------
+        q : (n,) tensor
+            `q` of the class ``Notes``.
+        """
         if self.c == 0.:
             return torch.ones_like(rate)
         r = torch.clamp(rate, min=0.)
         return 1. + (r / self.cs) ** (1. / self.ps)
 
     def flow(self, ep, q):
-        r"""Flow stress and slope (n,), MPa"""
+        r"""Flow stress and its slope
+
+        Parameters
+        ----------
+        ep : (n,) tensor
+            Equivalent plastic strain.
+        q : (n,) tensor
+            Rate factor, from :meth:`rate_factor`.
+
+        Returns
+        -------
+        sy : (n,) tensor
+            Flow stress, MPa.
+        H : (n,) tensor
+            Slope `d\sigma_y/d\bar\varepsilon_p`, MPa.
+        """
         e = ep + self.eps0
         pos = e > 0
         ec = torch.where(pos, e, torch.ones_like(e))
@@ -647,7 +882,7 @@ class TableHardening(TabulatedHardening):
     Parameters
     ----------
     curves, rates, scales, eps_max, fcut, vp
-        As :class:`crashproof.explicit.tabulated.TabulatedHardening`.
+        As :class:`crashproof.explicit.tabulated.TabulatedHardening`, in the same units.
 
     Notes
     -----
@@ -873,17 +1108,22 @@ class AnisotropicPlaneStress(object):
         Parameters
         ----------
         rho, E, nu : float
-            ``RHO_I``, ``E``, ``NU``.
+            ``RHO_I`` (tonne/mm^3), ``E`` (MPa), ``NU``.
         A, eps0, n, eps_max, sig_max : float
-            ``A``, ``EPSILON_0``, ``n``, ``EPS_max``, ``SIGMA_max``.
+            ``A`` (MPa), ``EPSILON_0``, ``n``, ``EPS_max``, ``SIGMA_max`` (MPa).
         eps_dot0, m : float
-            ``EPS_DOT_0``, ``m``.
+            ``EPS_DOT_0`` (1/s), ``m``.
         r00, r45, r90, iyield0 : float, int
-            ``r00``, ``r45``, ``r90``, ``Iyield0``.
+            ``r00``, ``r45``, ``r90`` (Lankford coefficients), ``Iyield0``.
         ref, phi
             Orthotropy axes of the shell property (``/PROP/SH_ORTH``: ``Vx, Vy, Vz``, ``Phi``).
         **kw
             Further keyword arguments of the class (``return_map``, ``tol``, ``maxit``).
+
+        Returns
+        -------
+        AnisotropicPlaneStress
+            The material.
 
         Notes
         -----
@@ -910,21 +1150,32 @@ class AnisotropicPlaneStress(object):
         Parameters
         ----------
         rho, E, nu : float
-            ``RHO_I``, ``E``, ``NU``.
+            ``RHO_I`` (tonne/mm^3), ``E`` (MPa), ``NU``.
         functions : dict
-            ``{fct_id: (x, y)}``, the ``/FUNCT`` of the deck.
+            ``{fct_id: (x, y)}``, the ``/FUNCT`` of the deck: plastic strain, yield stress (MPa).
         fct_ids, scales, rates : sequences
-            ``func_IDi``, ``Fscale_i`` (0: 1), ``EPS_dot_i``.
+            ``func_IDi``, ``Fscale_i`` (0: 1), ``EPS_dot_i`` (1/time unit of the deck).
         r00, r45, r90, chard, iyield0 : float, int
             ``r00``, ``r45``, ``r90``, ``C_hard`` (only 0), ``Iyield0``.
         eps_max, eps_t, eps_m, fcut, fsmooth : float, int
-            ``EPSP_max``, ``EPS_t``, ``EPS_m``, ``Fcut``, ``Fsmooth``.
+            ``EPSP_max``, ``EPS_t``, ``EPS_m`` (strains), ``Fcut`` (1/time unit of the deck),
+            ``Fsmooth``.
         fct_ide, e_inf, ce : int, float
-            ``FUNCT_IDE`` (only 0), ``EINF``, ``CE``.
+            ``FUNCT_IDE`` (only 0), ``EINF`` (MPa), ``CE``.
         time_unit : float, optional
             Time unit of the deck in s (for the 10 kHz default). Default 1.
         ref, phi, **kw
             As :meth:`law32`.
+
+        Returns
+        -------
+        AnisotropicPlaneStress
+            The material.
+
+        Raises
+        ------
+        NotImplementedError
+            For ``C_hard != 0`` or ``FUNCT_IDE != 0``.
 
         Notes
         -----
@@ -934,11 +1185,6 @@ class AnisotropicPlaneStress(object):
         ``'principal'`` (unfiltered) unless ``Fcut`` is given or ``Fsmooth`` set (10 kHz), then
         the filtered element rate; ``EPSP_max = 0``: the last abscissa of the first curve if its
         last ordinate is 0, else none; ``EPS_t = 0``, ``EPS_m = 0``: none.
-
-        Raises
-        ------
-        NotImplementedError
-            For ``C_hard != 0`` or ``FUNCT_IDE != 0``.
         """
         if chard:
             raise NotImplementedError('/MAT/HILL_TAB: kinematic hardening C_hard')
@@ -968,13 +1214,24 @@ class AnisotropicPlaneStress(object):
         Parameters
         ----------
         rho, E, nu, functions, fct_ids, scales, rates, r00, r45, r90, chard
-            As :meth:`law43`.
+            As :meth:`law43`, in the same units.
         m : float
             Exponent (0: 6).
         eps_max, eps_t, eps_m, fcut, fsmooth, vp : float, int
-            ``EPSP_max`` (0: none), ``EPS_T``, ``EPS_M``, ``Fcut``, ``Fsmooth``, ``VP``.
+            ``EPSP_max`` (0: none), ``EPS_T``, ``EPS_M`` (strains), ``Fcut`` (1/time unit of the
+            deck), ``Fsmooth``, ``VP``.
         fct_ide, e_inf, ce, time_unit, ref, phi, **kw
             As :meth:`law43`.
+
+        Returns
+        -------
+        AnisotropicPlaneStress
+            The material.
+
+        Raises
+        ------
+        NotImplementedError
+            For ``C_hard != 0`` or ``FUNCT_IDE != 0``.
 
         Notes
         -----
@@ -1012,24 +1269,39 @@ class AnisotropicPlaneStress(object):
         Parameters
         ----------
         rho, E, nu : float
-            ``RHO_I``, ``E``, ``Nu``.
+            ``RHO_I`` (tonne/mm^3), ``E`` (MPa), ``Nu``.
         a : float
             ``exp_a`` (0: 2).
         alpha : sequence of 8 floats, optional
             ``a1`` to ``a8`` (``Ifit = 0``).
         fit : sequence of 8 floats, optional
-            ``Sigma_00, Sigma_45, Sigma_90, Sigma_b, r_00, r_45, r_90, r_b`` (``Ifit = 1``).
+            ``Sigma_00, Sigma_45, Sigma_90, Sigma_b`` (MPa), ``r_00, r_45, r_90, r_b`` (``Ifit =
+            1``). Used when ``alpha`` is not given.
         iflag : {0, 1}
             0, tabulated yield curves (``functions``, ``fct_ids``, ``scales``, ``rates``);
             1, Swift-Voce (``swift_voce``).
         vflag, c, p : int, float
-            ``VP``, ``c``, ``P``: Cowper-Symonds rate factor of ``Iflag = 1``; ``VP = 1``: the
-            plastic strain rate.
+            ``VP``, ``c`` (1/s), ``P``: Cowper-Symonds rate factor of ``Iflag = 1``; ``VP = 1``:
+            the plastic strain rate.
+        functions, fct_ids, scales, rates
+            Yield curves of ``Iflag = 0``, as :meth:`law43`.
         swift_voce : dict, optional
             ``alpha, A, eps0, n, K0, Q, beta`` (``alpha``, ``ASwift``, ``Eps0``, ``n``, ``KO``,
-            ``Qvoce``, ``Beta``).
+            ``Qvoce``, ``Beta``), in the units of :class:`SwiftVoceHardening`.
         fcut, fsmooth, chard, time_unit, ref, phi, **kw
             As :meth:`law43`.
+
+        Returns
+        -------
+        AnisotropicPlaneStress
+            The material.
+
+        Raises
+        ------
+        NotImplementedError
+            For ``Chard != 0`` or ``Iflag`` other than 0 and 1.
+        ValueError
+            Without ``alpha`` and ``fit``.
 
         Notes
         -----
@@ -1112,12 +1384,33 @@ class AnisotropicPlaneStress(object):
 
     # ---------------------------------------------------------------------- interface
     def sv0(self, n=None):
-        r"""Initial state variables (6,) or (n, 6): zero plastic strain, rate and strain, flow
-        stress ``hardening.a``"""
+        r"""Initial state variables: zero, with the flow stress ``hardening.a``
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (6,) or (n, 6) tensor
+            State variables, see ``nsv`` of the class.
+        """
         return _sv0([0., 0., float(getattr(self.h, 'a', 0.)), 0., 0., 0.], n)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: `\bar\varepsilon_p \ge \varepsilon_{max}`"""
+        r"""Points that have reached the plastic strain at failure
+
+        Parameters
+        ----------
+        sv : (n, 6) tensor
+            State variables.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True where `\bar\varepsilon_p \ge \varepsilon_{max}`.
+        """
         return sv[:, 0] >= getattr(self.h, 'eps_max', math.inf)
 
     def _rate(self, deps, deps_l, sv, dt, epsd):
