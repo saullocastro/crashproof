@@ -10,14 +10,16 @@
 #include "fex_torch.h"
 #include <vector>
 #include "fex_shell.h"
+#include "fex_solid_ext.h"
 
 namespace fexs {
 
 // Number of entries of the settings vector of make_params and of the element tensor list.
 constexpr int NPLYPAR = 90;
 constexpr int NFAILP = 6 + 5 * MAXFLD + MAXN;
-constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR + NFAILP;
-constexpr int NELEM_T = 29;
+constexpr int NSMAT = 7 + fexv::MAXCRIT + MAXN + fexv::NMATB + fexv::NMATX;
+constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR + NFAILP + NSMAT;
+constexpr int NELEM_T = 30;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
@@ -38,15 +40,20 @@ constexpr int NELEM_T = 29;
 //   FailureMaterial with FLD criteria (zeros otherwise), from F = L + 8 + MAXN + MAXPLY NPLYPAR:
 //   F fm  F+1 fk0  F+2 fie  F+3 filc  F+4 flccur  F+5 nfc, then MAXFLD criteria of 5 entries each
 //   (fci, fish, fp, fnp, foff), then fw (MAXN)
+//   tabulated or heated J2 material, general FailureMaterial (LAY 4; zeros otherwise), from
+//   G = F + NFAILP (ShellMat): G on  G+1 area  G+2 imm  G+3 tens  G+4 et1  G+5 et2  G+6 ef, then
+//   fp (MAXCRIT), fw (MAXN), the hardening (NMATB entries, parse_mat) and the extension (NMATX
+//   entries, parse_ext) of fex_solid_ext.h
 //   last four (NPARAM - 4 .. NPARAM - 1): dtdel, the time-step deletion threshold (0: off);
 //   dtdam (1: time step on the damaged moduli); dtfloor; dtrel (per-element deletion ratio)
-// The ply materials go to Y and the ccf3d constants to C (MAXPLY entries each, host memory);
-// P.ply and P.ccf are set by ShellBlockBase to the copy on the device of the block.
-inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DProps* C) {
+// The ply materials go to Y and the ccf3d constants to C (MAXPLY entries each, host memory), the
+// material of LAY 4 to F (gen true); P.ply, P.ccf and P.sm are set by ShellBlockBase to the copy on the device of the block.
+inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DProps* C, ShellMat& F, bool& gen) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
     P.ply = nullptr;
     P.ccf = nullptr;
+    P.sm = nullptr;
     P.kind = (int)p[0]; P.ne = (int)p[1]; P.N = (int)p[2]; P.nsv = (int)p[3]; P.ishell = (int)p[4];
     P.frame = (int)p[5]; P.rotcorr = (int)p[6]; P.hgE = (int)p[7]; P.ithick = (int)p[8]; P.proj = (int)p[9];
     P.hm = p[10]; P.hf = p[11]; P.hr = p[12]; P.kshear = p[13]; P.dn = p[14]; P.dm = p[15];
@@ -96,6 +103,16 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
         P.fci[c] = (int)q[0]; P.fish[c] = (int)q[1]; P.fp[c] = q[2]; P.fnp[c] = (int)q[3]; P.foff[c] = (int)q[4];
     }
     for (int k = 0; k < MAXN; k++) P.fw[k] = f[6 + 5 * MAXFLD + k];
+    const double* g = f + NFAILP;
+    gen = g[0] != 0.;
+    if (gen) {
+        F.area = (int)g[1]; F.imm = (int)g[2]; F.tens = (int)g[3]; F.et1 = g[4]; F.et2 = g[5]; F.ef = g[6];
+        for (int c = 0; c < fexv::MAXCRIT; c++) F.fp[c] = g[7 + c];
+        for (int k = 0; k < MAXN; k++) F.fw[k] = g[7 + fexv::MAXCRIT + k];
+        const double* q = g + 7 + fexv::MAXCRIT + MAXN;
+        fexv::parse_mat(q, F.h);
+        F.h.x = fexv::parse_ext(q + fexv::NMATB, 5);
+    }
     P.dtdel = p[NPARAM - 4];
     P.dtdam = (int)p[NPARAM - 3];
     P.dtfloor = p[NPARAM - 2];
@@ -108,7 +125,13 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
         TORCH_CHECK(P.nsv <= MAXSVL, "fex_shell: too many state variables");
     } else {
         TORCH_CHECK(P.N <= 10, "fex_shell: N out of range");
-        if (P.fm) {
+        if (gen) {
+            const fexv::MatExt& X = F.h.x;
+            const int k0 = F.tens ? 6 : (X.therm ? 4 : 3);
+            TORCH_CHECK(P.m.type == 1 && !P.fm && P.nsv == (X.fm ? X.nsv : k0) && (!X.fm || X.k0 == k0) &&
+                        !(F.tens && X.therm), "fex_shell: state variables of the material");
+            TORCH_CHECK(F.h.htype == 0 || (F.h.nrate >= 1 && F.h.nrate <= fexv::MAXRATE), "fex_shell: yield curves");
+        } else if (P.fm) {
             TORCH_CHECK(P.m.type == 1 && P.fk0 >= 1 && P.fk0 <= MAXSV && P.nsv <= MAXSVF && P.nfc >= 1 &&
                         P.nfc <= MAXFLD && P.fie + 3 <= P.nsv && P.filc < P.nsv, "fex_shell: FailureMaterial settings");
             for (int c = 0; c < P.nfc; c++)
@@ -122,7 +145,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 }
 
 // ShellBlockBase: the element tensors (kept alive here) and settings of one block.
-//   elem  29 contiguous tensors on the device of the module (shapes in fex_shell.h):
+//   elem  30 contiguous tensors on the device of the module (shapes in fex_shell.h):
 //          0 conn  1 nlist  2 nptr  3 nadj                         int32
 //          4 thk  5 sig  6 sv  7 off                               float64
 //          8 active                                                bool
@@ -131,15 +154,17 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
 //          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current)
 //          27 fld  FLD curves of a FailureMaterial (P.fm; layout at ShellArrays::fld), float64
-//                  (empty otherwise)
+//                  (LAY 4: hardening curves and tables of the criteria; empty otherwise)
 //          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end')
+//          29 edmd (ne,)  damage part of edis, float64
 //   p     settings vector (make_params)
-// The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) are kept in the uint8 tensor
-// mats on the device of the block and reached through the pointers P.ply and P.ccf, so the
+// The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) and the ShellMat of LAY 4 are kept in the uint8 tensor
+// mats on the device of the block and reached through the pointers P.ply, P.ccf and P.sm, so the
 // kernel parameter block (ShellParams, ShellArrays and two doubles; 4 KB limit) does not grow
 // with the ply models. lay: 0 point material, 1 layered section, 2 layered section with
-// CCF3DPlaneStress plies, 3 point material in a FailureMaterial with FLD criteria (template
-// argument LAY of shell_element).
+// CCF3DPlaneStress plies, 3 point material in a FailureMaterial with FLD criteria, 4
+// tabulated or heated J2 material or FailureMaterial with any criteria (template argument LAY of
+// shell_element).
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
     torch::Tensor mats;
@@ -148,23 +173,28 @@ struct ShellBlockBase {
     ShellArrays A;
     static ShellParams params_and_mats(const std::vector<double>& p, const torch::Tensor& like, torch::Tensor& mats,
                                        int& lay) {
-        const int64_t nb = (int64_t)(MAXPLY * (sizeof(PlyMat) + sizeof(CCF3DProps)));
+        const size_t o = MAXPLY * (sizeof(PlyMat) + sizeof(CCF3DProps));   // offset of the ShellMat
+        static_assert(alignof(ShellMat) <= 8 && (sizeof(PlyMat) + sizeof(CCF3DProps)) % 8 == 0, "fex_shell: mats");
+        const int64_t nb = (int64_t)(o + sizeof(ShellMat));
         torch::Tensor h = torch::zeros({nb}, torch::dtype(torch::kUInt8));
         PlyMat* Y = reinterpret_cast<PlyMat*>(h.data_ptr<uint8_t>());
         CCF3DProps* C = reinterpret_cast<CCF3DProps*>(h.data_ptr<uint8_t>() + MAXPLY * sizeof(PlyMat));
-        ShellParams P = make_params(p, Y, C);
+        bool gen = false;
+        ShellParams P = make_params(p, Y, C, *reinterpret_cast<ShellMat*>(h.data_ptr<uint8_t>() + o), gen);
         lay = 0;
         if (P.m.type == 2) {
             lay = 1;
             for (int j = 0; j < P.nply; j++) if (Y[j].type == 3) lay = 2;
         }
         if (P.fm) lay = 3;
+        if (gen) lay = 4;
         mats = h.to(like.device());
         const uint8_t* b = mats.data_ptr<uint8_t>();
         if (P.m.type == 2) {
             P.ply = reinterpret_cast<const PlyMat*>(b);
             P.ccf = reinterpret_cast<const CCF3DProps*>(b + MAXPLY * sizeof(PlyMat));
         }
+        if (gen) P.sm = reinterpret_cast<const ShellMat*>(b + o);
         return P;
     }
     ShellBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p)
@@ -197,8 +227,10 @@ struct ShellBlockBase {
                 TORCH_CHECK(P.foff[c] >= 0 && P.foff[c] + 2 * P.fnp[c] <= T[27].numel(), "fex_shell: FLD curves");
             A.fld = T[27].data_ptr<double>();
         } else {
-            A.fld = nullptr;
+            A.fld = P.sm && T[27].numel() ? T[27].data_ptr<double>() : nullptr;
         }
+        TORCH_CHECK(T[29].numel() == P.ne, "fex_shell: damage dissipation tensor");
+        A.edmd = T[29].data_ptr<double>();
         TORCH_CHECK(T[28].numel() == 0 || T[28].numel() == 6 * P.ne, "fex_shell: viscous hourglass forces");
         A.hgv = T[28].numel() ? T[28].data_ptr<double>() : nullptr;
         TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");

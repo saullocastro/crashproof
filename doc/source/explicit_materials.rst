@@ -289,9 +289,36 @@ with the total strain, the principal strains and the curve of each
 criterion evaluated as in torch (``verif/crash/fused/check_cases.py
 --variants``, the ``+fld`` cases: plates of QEPH and Belytschko-Tsay shells
 torn by the forming limit, equal to torch to round-off with the same
-elements deleted at the same increments). The other OpenRadioss criteria on
-shells (Johnson-Cook, tabulated, biquad, Cockcroft-Latham) stay in torch
-with the reason.
+elements deleted at the same increments).
+
+All other failure models of J2 shells run in a second, general instance of
+the kernel (``csrc/fex_shell_fm.h``):
+
+* the points: :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress`
+  with or without adiabatic heating (``thermal``), and
+  :class:`~crashproof.explicit.tabulated.TabulatedJ2PlaneStress` (up to 16
+  rate curves, both returns, ``iplas`` 0 and 1, tension failure strains),
+  each alone or in a FailureMaterial;
+* one to six criteria in any order: Johnson-Cook (with ``d5``), tabulated
+  (``/FAIL/TAB1`` with element-size factor and fading), biquad,
+  Cockcroft-Latham, FLD, and one
+  :class:`~crashproof.explicit.ductile.DuctileDamage` (one to three
+  mechanisms, evolution, viscosity, ``dmax``, ``delete``), with the split of the
+  dissipated energy into ``ALLPD`` and ``ALLDMD`` and the heating by its plastic part;
+* the element length of the criterion (time step or `\sqrt{A}`, first or current
+  increment), the ``P_thickfail`` rules by weight and by count, progressive or
+  immediate removal.
+
+The criteria are the functions of the compiled solids (``csrc/fex_solid.h``),
+which take the plane stress as the three-dimensional stress `(\sigma_{11},
+\sigma_{22}, 0, \sigma_{12}, 0, 0)`; the triaxiality, the Cockcroft-Latham
+criterion (largest in-plane principal stress) and the elastic energy have
+their plane-stress form. The settings are in the device buffer of the block,
+so the kernel arguments do not grow. Checked against torch by
+``verif/crash/fused/check_shell_fail.py`` and ``tests/test_fused_shell_fail.py``.
+A FailureMaterial on other shell materials (Hill, Barlat, layered sections),
+two DuctileDamage criteria and more than six criteria stay in torch with the reason, and so do
+the blocks ``Shell3`` and ``Shell4FI`` with any material.
 
 
 Ply failure criteria and progressive damage
@@ -472,8 +499,8 @@ each point, the `\bar{\boldsymbol F}` of de Souza Neto et al. (1996) with the
 mean dilatation). The Cauchy stress is `\boldsymbol\tau/J` with the Kirchhoff
 stress of the strain energy, so the response is path-independent and
 objective with both stress updates; the stress work equals the strain energy
-(ALLIE = ALLSE). The materials have no compiled path: the fused solid blocks
-keep them in torch with the reason "no compiled version".
+(ALLIE = ALLSE). The compiled solid blocks take them
+(:ref:`explicit-compiled-solids`).
 
 *Time step.* ``wave_modulus`` is `K_0 + \tfrac43\mu_0` with the initial
 moduli; each point also keeps the bulk tangent of the volumetric term,

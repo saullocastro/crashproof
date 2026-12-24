@@ -548,6 +548,8 @@ def _crit_tables(fm, start):
                 vals += _curve(c.reg_fn)
         elif t is CockcroftLathamFailure:
             vals += [c.c0, c.alpha]
+        elif t is FLDFailure:     # shells only (csrc/fex_shell_fm.h)
+            vals += [c.ifail_sh] + _curve((c.x, c.y))
     return [float(v) for v in vals], offs
 
 
@@ -607,7 +609,7 @@ def _ext_params(m, extra, csrc_ok=('volume',)):
         crit = m.criteria
         x[f:f + 3] = [len(crit), 1 if m.softening else 0, max(getattr(c, 'ifail_so', 1) for c in crit)]
         kind = {DuctileDamage: 0, JohnsonCookFailure: 1, TabulatedFailure: 2, BiquadFailure: 3,
-                CockcroftLathamFailure: 4}
+                CockcroftLathamFailure: 4, FLDFailure: 5}
         for k, c in enumerate(crit):
             x[f + 3 + 4 * k:f + 7 + 4 * k] = [kind[type(c)], m.i_crit[k], 1 if getattr(c, 'ifail_so', 1) == 1 else 0,
                                               extra[4][k]]

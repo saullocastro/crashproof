@@ -184,6 +184,36 @@ Shell elements
         ``bitwise_shell.py``, all ``check_composite``, ``check_plydamage`` and
         shell cases, old (31cd578) against new build
       - bitwise equal CPU (241 cases, 6,177 arrays)
+    * - compiled shell blocks with tabulated, heated and failing J2 materials
+        (:mod:`~crashproof.explicit.fused_shell`, *General failure*)
+      - 39 materials on a QEPH and a Belytschko-Tsay plate
+        (``verif/crash/fused/check_shell_fail.py``, 78 cases, up to 300
+        increments): TabulatedJ2PlaneStress (one and three rates, both return
+        maps, ``iplas`` 0, tension failure), Johnson-Cook with adiabatic
+        heating, FailureMaterial with every criterion of
+        :mod:`crashproof.explicit.failure` alone and combined (``ifail_sh``,
+        thickness fraction and count, size functions, fading, current length),
+        DuctileDamage (three initiations, displacement and energy evolution,
+        both combinations, viscosity, ``dmax``, no deletion), and up to six
+        criteria on one material
+      - CPU, whole runs against torch (``fused/shell_fail_cpu_1075591.txt``):
+        same deleted elements, 4.3e-11 in the worst case (a stress of
+        ``q_ftab3_band``; its resultants 8e-15), most cases 1e-15 to 1e-14;
+        one increment from the same state 4.8e-15 (torch against torch with a
+        1e-15 perturbation 3e-15 to 7e-15); plastic and damage energies
+        (``edis``, ``edmd``) included. CUDA (A100 slice), every second case
+        against torch on the GPU (``fused/shell_fail_cuda_2218346.txt``):
+        same deleted elements, 6.7e-11 in the same worst case, all others
+        3e-13 or less
+    * -
+      - tensile strip with a hole, 3,920 QEPH shells, Johnson-Cook hardening
+        with DuctileDamage, 100 increments in lockstep
+        (``fused/shell_fail_coupon_sens_1075616.txt``)
+      - one increment from the same state 1e-15 (moments 5e-14); over the run
+        round-off grows, also in torch: displacements 9.0e-9 compiled, 3.9e-9
+        torch against torch with a 1e-15 perturbation. Not caused by the
+        damage: a material without damage does the same; tabulated hardening
+        stays at 6e-16
     * - time-step deletion of the four-node shells
         (:func:`~crashproof.explicit.shell4.set_dt_delete`), torch and
         compiled
@@ -512,8 +542,8 @@ Solid, cohesive and line elements
         from the same state (``fused/fail_onestep_cpu_1075045.txt``) 4e-16 to
         1.9e-14, torch against perturbed torch 4e-16 to 6.5e-15. Previously
         compiled cases bitwise unchanged (``bitwise_solid.py``, 198 cases,
-        4088 arrays). CUDA: tests written (``tests/test_fused_fail.py -k
-        cuda``), not run here
+        4088 arrays). CUDA (A100 slice): the 12 cases of
+        ``tests/test_fused_fail.py -k cuda`` pass (job 2218287)
     * -
       - the other hyperelastic materials compiled
         (``verif/crash/fused/check_hyper.py``, 84 cases): polynomial

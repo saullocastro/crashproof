@@ -197,6 +197,71 @@ version before took (rows in the order of the table) 1.68, 5.83 and 5.58 ms
 on the slice and 1.29, 1.87 and 1.83 ms on the full GPU: a gain of at most
 0.03 ms on the slice and none that can be measured on the full GPU.
 
+Shells with failure
+~~~~~~~~~~~~~~~~~~~
+
+Tensile strip with a central hole (``verif/crash/fused/time_shell_fail.py``;
+100 x 40 mm, QEPH, 5 points), yielding during the timed increments, before
+any element is deleted. *TAB1*: tabulated hardening with three rate
+curves and :class:`~crashproof.explicit.failure.TabulatedFailure` (three
+curves, element-size factor, fading). *Ductile*: Johnson-Cook hardening with
+:class:`~crashproof.explicit.ductile.DuctileDamage`. Milliseconds per
+increment of the whole solver, fp64; before, these materials ran in torch only:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Material
+      - Shells
+      - Device
+      - torch
+      - Compiled
+      - Ratio
+    * - TAB1
+      - 3,920
+      - CPU, 1 thread
+      - 117
+      - 11.1
+      - 10.6
+    * - TAB1
+      - 3,920
+      - CPU, 4 threads
+      - 96.7
+      - 4.84
+      - 20.0
+    * - Ductile
+      - 3,920
+      - CPU, 4 threads
+      - 59.9
+      - 8.56
+      - 7.0
+    * - TAB1
+      - 8,828
+      - A100, MIG 1g.10gb
+      - 21.0
+      - 1.74
+      - 12.1
+    * - Ductile
+      - 8,828
+      - A100, MIG 1g.10gb
+      - 15.3
+      - 1.77
+      - 8.7
+    * - TAB1
+      - 35,284
+      - A100, MIG 1g.10gb
+      - 49.2
+      - 3.20
+      - 15.4
+    * - Ductile
+      - 35,284
+      - A100, MIG 1g.10gb
+      - 39.4
+      - 3.33
+      - 11.8
+
+CPU: Xeon Gold 5218 (a node shared with other jobs), increments 60 to 100. GPU:
+increments 60 to 120, reproducible sums off, without CUDA graphs. One run each.
 The open-hole coupon of the previous section with the fused solver
 (:class:`~crashproof.fused.FusedSolver`, ``verif/bench_fused.py``, 2000
 increments before damage). Its increment is one compiled call, so there are no

@@ -5,9 +5,10 @@ Runs the compiled block (only) of the shell cases that compiled before the CCF3D
 sections) and ``check_plydamage`` (PlyDamage plies), each for ``--n`` increments on the CPU, and
 saves the nodal arrays and every state tensor of the blocks to ``--out`` (npz). Run once with
 each tree (its own ``FEX_BUILD_DIR``), then ``--compare a.npz b.npz`` prints the number of
-arrays that differ in any bit.
+arrays that differ in any bit. ``--more`` runs instead the instances added later: the variants of
+``check_cases`` (forming-limit failure and block options) and the ccf3d sections of ``check_ccf3d``.
 
-    python verif/crash/fused/bitwise_shell.py --out new.npz [--n 150] [--device cuda]
+    python verif/crash/fused/bitwise_shell.py --out new.npz [--n 150] [--device cuda] [--more]
     python verif/crash/fused/bitwise_shell.py --compare old.npz new.npz
 """
 import argparse
@@ -85,6 +86,29 @@ def run(n, out_path, device='cpu'):
     print('%d arrays saved to %s' % (len(out), out_path))
 
 
+def run_more(n, out_path, device='cpu'):
+    r"""``check_cases._variants()`` and the ccf3d sections of ``check_ccf3d.SHELL_CASES`` (every second one)"""
+    import check_cases
+    import check_ccf3d
+    from crashproof.explicit.solver import CrashSolver
+    torch.set_default_dtype(torch.float64)
+    todo = [('variants/' + k, check_cases.ALL[b], dict(o)) for k, (b, o) in sorted(check_cases._variants().items())]
+    for k in sorted(check_ccf3d.SHELL_CASES)[::2]:
+        base, sname, o = check_ccf3d.SHELL_CASES[k]
+        todo.append(('ccf3d/' + k, check_cases.ALL[base], dict(o, mat=check_ccf3d._sec(sname))))
+    out = {}
+    for key, c, o in todo:
+        m, blk = check_cases.build(c, True, o)
+        s = CrashSolver(m, device=device)
+        for _ in range(n):
+            if s.t >= m.T * (1 - 1e-12):
+                break
+            s.step()
+        _save(out, key, s, [blk])
+    np.savez_compressed(out_path, **out)
+    print('%d arrays saved to %s' % (len(out), out_path))
+
+
 def compare(a, b):
     A, B = np.load(a), np.load(b)
     ka, kb = set(A.files), set(B.files)
@@ -110,8 +134,12 @@ if __name__ == '__main__':
     ap.add_argument('--n', type=int, default=150)
     ap.add_argument('--compare', nargs=2)
     ap.add_argument('--device', default='cpu')
+    ap.add_argument('--more', action='store_true')
     a = ap.parse_args()
     if a.compare:
         compare(*a.compare)
     else:
-        run(a.n, a.out, a.device)
+        if a.device != 'cpu':
+            from crashproof.explicit.determinism import set_deterministic
+            set_deterministic(True)          # reproducible sums in the torch parts of the solver
+        (run_more if a.more else run)(a.n, a.out, a.device)

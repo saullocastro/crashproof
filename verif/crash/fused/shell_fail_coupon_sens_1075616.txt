@@ -1,0 +1,26 @@
+# coupon of time_shell_fail.py, material duc, hpc12 job 1075616: torch against torch with velocities (1 + 1e-15) v ('pert') and compiled ('comp'),
+# whole runs in lockstep, then one increment from the same state ('1pert', '1comp'); edis there is round-off while the strip is elastic
+k   1 dt_equal True | pert u 1.1e-15 sig 1.1e-13 sv 3.6e-15 (col 7) edmd 0.0e+00 | comp u 0.0e+00 sig 4.8e-15 sv 1.6e-16 (col 9) edmd 0.0e+00 | 1pert edis 2.0e+00 eint 1.2e-14 | 1comp edis 1.2e-05 fint 3.2e-15
+k   2 dt_equal True | pert u 1.1e-15 sig 6.6e-14 sv 4.8e-15 (col 7) edmd 0.0e+00 | comp u 1.9e-16 sig 5.6e-15 sv 4.1e-16 (col 7) edmd 0.0e+00 | 1pert edis 9.2e-01 eint 1.2e-14 | 1comp edis 3.8e-02 mint 5.0e-15
+k   3 dt_equal True | pert u 1.2e-15 sig 4.7e-14 sv 5.1e-15 (col 7) edmd 0.0e+00 | comp u 1.2e-16 sig 5.5e-15 sv 6.0e-16 (col 7) edmd 0.0e+00 | 1pert edis 9.2e-01 eint 4.8e-15 | 1comp edis 4.6e-02 mint 5.0e-15
+k   4 dt_equal True | pert u 1.3e-15 sig 3.4e-14 sv 5.0e-15 (col 7) edmd 0.0e+00 | comp u 1.9e-16 sig 4.5e-15 sv 6.7e-16 (col 7) edmd 0.0e+00 | 1pert edis 1.0e+00 fint 3.8e-15 | 1comp edis 1.3e-01 mint 1.0e-14
+k   5 dt_equal True | pert u 1.3e-15 sig 2.6e-14 sv 5.2e-15 (col 7) edmd 0.0e+00 | comp u 1.5e-16 sig 4.2e-15 sv 3.2e-15 (col 2) edmd 0.0e+00 | 1pert edis 9.4e-01 eint 4.6e-15 | 1comp edis 1.3e-01 mint 1.0e-14
+k  10 dt_equal True | pert u 1.3e-15 sig 1.2e-14 sv 5.7e-15 (col 7) edmd 0.0e+00 | comp u 3.0e-16 sig 2.6e-15 sv 1.3e-15 (col 7) edmd 0.0e+00 | 1pert edis 6.5e-01 fint 3.1e-15 | 1comp edis 8.2e-02 mint 2.0e-14
+k  15 dt_equal True | pert u 1.3e-15 sig 6.6e-15 sv 5.3e-15 (col 7) edmd 0.0e+00 | comp u 3.0e-16 sig 2.0e-15 sv 1.6e-15 (col 7) edmd 0.0e+00 | 1pert edis 5.7e-01 fint 1.4e-15 | 1comp edis 9.2e-02 mint 3.1e-14
+k  20 dt_equal True | pert u 1.5e-15 sig 5.3e-15 sv 5.3e-15 (col 7) edmd 0.0e+00 | comp u 4.5e-16 sig 4.5e-15 sv 4.5e-15 (col 9) edmd 0.0e+00 | 1pert fint 1.2e-15 edis 1.2e-15 | 1comp mint 4.0e-14 fint 4.6e-16
+k  25 dt_equal True | pert u 1.5e-15 sig 5.8e-15 sv 5.8e-15 (col 7) edmd 0.0e+00 | comp u 4.8e-16 sig 2.7e-15 sv 3.1e-15 (col 2) edmd 0.0e+00 | 1pert fint 9.5e-16 edis 6.1e-16 | 1comp mint 4.1e-14 fint 4.8e-16
+k  30 dt_equal True | pert u 1.4e-15 sig 5.4e-15 sv 5.4e-15 (col 7) edmd 0.0e+00 | comp u 4.0e-16 sig 3.8e-15 sv 3.8e-15 (col 9) edmd 0.0e+00 | 1pert fint 8.8e-16 sv 5.3e-16 | 1comp mint 4.2e-14 fint 4.0e-16
+k  35 dt_equal True | pert u 1.2e-15 sig 6.0e-15 sv 6.0e-15 (col 9) edmd 0.0e+00 | comp u 5.1e-16 sig 3.5e-15 sv 3.5e-15 (col 9) edmd 0.0e+00 | 1pert fint 7.6e-16 sv 4.1e-16 | 1comp mint 4.1e-14 fint 4.6e-16
+k  40 dt_equal True | pert u 1.3e-15 sig 5.2e-15 sv 8.0e-15 (col 2) edmd 0.0e+00 | comp u 5.9e-16 sig 3.3e-15 sv 3.3e-15 (col 9) edmd 0.0e+00 | 1pert fint 6.6e-16 sv 6.0e-16 | 1comp mint 4.3e-14 fint 5.2e-16
+k  45 dt_equal True | pert u 1.3e-15 sig 5.7e-15 sv 5.7e-15 (col 7) edmd 0.0e+00 | comp u 5.3e-16 sig 4.1e-15 sv 4.1e-15 (col 9) edmd 0.0e+00 | 1pert fint 5.8e-16 sv 4.9e-16 | 1comp mint 5.0e-14 fint 5.1e-16
+k  50 dt_equal True | pert u 1.3e-15 sig 1.1e-12 sv 1.1e-12 (col 7) edmd 0.0e+00 | comp u 3.2e-15 sig 2.5e-12 sv 2.5e-12 (col 7) edmd 0.0e+00 | 1pert fint 1.0e-15 sv 8.6e-16 | 1comp mint 4.9e-14 sv 8.6e-16
+k  55 dt_equal True | pert u 2.2e-14 sig 2.8e-12 sv 2.8e-12 (col 7) edmd 0.0e+00 | comp u 4.7e-14 sig 7.1e-12 sv 7.1e-12 (col 7) edmd 0.0e+00 | 1pert fint 6.3e-16 sv 5.6e-16 | 1comp mint 4.9e-14 sv 7.5e-16
+k  60 dt_equal True | pert u 5.3e-14 sig 1.4e-11 sv 1.4e-11 (col 7) edmd 0.0e+00 | comp u 1.2e-13 sig 3.4e-11 sv 3.4e-11 (col 7) edmd 0.0e+00 | 1pert sv 9.2e-16 fint 8.4e-16 | 1comp mint 5.2e-14 fint 6.3e-16
+k  65 dt_equal True | pert u 3.3e-13 sig 5.1e-11 sv 1.1e-10 (col 2) edmd 0.0e+00 | comp u 8.0e-13 sig 1.2e-10 sv 2.6e-10 (col 2) edmd 0.0e+00 | 1pert sv 9.1e-16 fint 7.6e-16 | 1comp mint 4.9e-14 sv 9.1e-16
+k  70 dt_equal True | pert u 1.0e-12 sig 1.2e-10 sv 1.5e-10 (col 2) edmd 0.0e+00 | comp u 2.4e-12 sig 2.7e-10 sv 3.2e-10 (col 2) edmd 0.0e+00 | 1pert sv 1.1e-15 sig 8.0e-16 | 1comp mint 4.8e-14 sv 1.1e-15
+k  75 dt_equal True | pert u 9.8e-13 sig 1.1e-10 sv 2.1e-10 (col 2) edmd 0.0e+00 | comp u 2.3e-12 sig 2.4e-10 sv 4.5e-10 (col 2) edmd 0.0e+00 | 1pert sv 1.0e-15 fint 6.8e-16 | 1comp mint 6.8e-14 sv 8.7e-16
+k  80 dt_equal True | pert u 1.4e-12 sig 3.5e-10 sv 3.5e-10 (col 7) edmd 0.0e+00 | comp u 3.0e-12 sig 1.2e-09 sv 1.2e-09 (col 7) edmd 0.0e+00 | 1pert sv 1.1e-15 sig 1.0e-15 | 1comp mint 5.0e-14 sv 9.5e-16
+k  85 dt_equal True | pert u 8.3e-12 sig 5.7e-09 sv 5.6e-09 (col 7) edmd 4.4e-14 | comp u 2.6e-11 sig 1.7e-08 sv 1.7e-08 (col 7) edmd 1.1e-14 | 1pert edmd 1.7e-15 fint 8.8e-16 | 1comp mint 6.1e-14 sv 6.8e-16
+k  90 dt_equal True | pert u 9.3e-11 sig 4.1e-08 sv 4.0e-08 (col 7) edmd 2.0e-14 | comp u 2.1e-10 sig 1.0e-07 sv 9.7e-08 (col 7) edmd 4.3e-15 | 1pert sig 1.0e-15 sv 1.0e-15 | 1comp mint 6.8e-14 sv 1.1e-15
+k  95 dt_equal True | pert u 2.4e-10 sig 3.5e-07 sv 3.3e-07 (col 7) edmd 1.0e-14 | comp u 5.5e-10 sig 8.2e-07 sv 7.8e-07 (col 7) edmd 4.1e-15 | 1pert sv 9.1e-16 fint 6.1e-16 | 1comp mint 5.0e-14 sv 1.2e-15
+k 100 dt_equal True | pert u 3.9e-09 sig 3.8e-06 sv 3.5e-06 (col 7) edmd 7.2e-15 | comp u 9.0e-09 sig 8.7e-06 sv 8.1e-06 (col 7) edmd 6.1e-15 | 1pert sv 1.3e-15 sig 1.1e-15 | 1comp mint 5.5e-14 sv 2.4e-15

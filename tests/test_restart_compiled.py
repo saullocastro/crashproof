@@ -24,6 +24,7 @@ for d in (os.path.join('verif', 'crash', 'fused'), os.path.join('verif', 'crash'
 
 check_solid = pytest.importorskip('check_solid')
 check_composite = pytest.importorskip('check_composite')
+check_shell_fail = pytest.importorskip('check_shell_fail')
 import test_fused_contact as tfc  # noqa: E402
 import test_fused_rigid as tfr  # noqa: E402
 import test_fused_tied as tft  # noqa: E402
@@ -58,6 +59,11 @@ def _layered(name):
     return _shell(base, dict(opts, mat=check_composite._sec(sname)))
 
 
+def _shell_fail(name):
+    c, mk = check_shell_fail.CASES[name]
+    return lambda fused: check_shell_fail.cc.build(c, fused, dict(mat=mk()))[0]
+
+
 def _pressed(shell):
     def mk(fused):
         m, *_ = th.pressed(shell=shell, T=1e-3, v0=-2e3, kseg=th.K0, fric=0.2)
@@ -84,6 +90,7 @@ CASES.update({
     'shell_qeph_drill': _shell('q_free_hourglass_warp_wz', dict(drilling=1.)),
     'shell_qeph_zhu': _shell('q_free_hourglass_warp_wz', dict(drilling_model='zhu')),
     'shell_qeph_layers': _layered('qal_plate_impulse/tw'), 'shell_bt_layers': _layered('al_plate_impulse/tw+drill'),
+    'shell_qeph_fail': _shell_fail('q_fmulti'), 'shell_bt_ductile': _shell_fail('b_duc_th'),
     'type25_solid': _pressed(False), 'type25_shell': _pressed(True),
     'type25_sheets': _sheets(), 'type25_sheets_idel': _sheets(idel=2, istf=4, seed=5),
     'type25_sheets_shift': _sheets(penetration_jump='shift', seed=8),

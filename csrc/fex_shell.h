@@ -167,6 +167,9 @@ struct PlyMat {
 //            fish Ifail_sh, fp the effective pthk (FailureMaterial._pthk_eff), fnp, foff the
 //            points of its curve in S.fld
 //   fw       thickness weights of the points (FailureMaterial.w)
+// Tabulated or heated J2 material, or a FailureMaterial with any criteria (LAY 4):
+//   sm       ShellMat (fex_shell_fm.h) in the device buffer of the block (null otherwise)
+struct ShellMat;
 struct ShellParams {
     int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
     double hm, hf, hr, kshear, dn, dm, wave, dtdamp, drill;
@@ -188,6 +191,7 @@ struct ShellParams {
     int fci[MAXFLD], fish[MAXFLD], fnp[MAXFLD], foff[MAXFLD];
     double fp[MAXFLD];
     double fw[MAXN];
+    const ShellMat* sm;            // LAY 4 (device buffer; null otherwise)
 };
 
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
@@ -206,7 +210,9 @@ struct ShellArrays {
     const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point
                                    // (ne, N), transverse shear stiffness (ne, 2, 2); else null
     const double* fld;             // FLD curves of a FailureMaterial (LAY 3): per criterion c the
-                                   // abscissae then the ordinates, fnp[c] each, from foff[c]; else null
+                                   // abscissae then the ordinates, fnp[c] each, from foff[c]; LAY 4:
+                                   // hardening curves and tables of the criteria; else null
+    double* edmd;                  // (ne,) damage part of edis (LAY 4 with ductile damage)
 };
 
 FEX_HD inline double sq(double x) { return x * x; }
@@ -403,6 +409,12 @@ FEX_HD inline void ps_update(const PSMat& M, const double* d, const double* so, 
     sy0o = sy0;
     pw1o = pw1;
 }
+
+}  // namespace fexs
+
+#include "fex_shell_fm.h"   // ShellMat, fm_point: tabulated / heated J2 and FailureMaterial (LAY 4)
+
+namespace fexs {
 
 // NaN-propagating maximum / minimum (torch.maximum, torch.minimum, clamp)
 FEX_HD inline double tmax(double a, double b) { return (a != a || b != b) ? NAN : (a > b ? a : b); }
@@ -907,7 +919,9 @@ struct PlasticFactors {
 //   LAY         0 point material; 1 layered section (P.m.type 2): LayeredSection.update at the
 //               points, the transverse shear stiffness Gts and the deletion rule of the section;
 //               2 the same with CCF3DPlaneStress plies (a separate instance, so the ccf3d code
-//               does not enter the kernels of the other sections)
+//               does not enter the kernels of the other sections); 3 FailureMaterial with FLD
+//               criteria around the Johnson-Cook material; 4 tabulated or heated J2 material
+//               and FailureMaterial with any criteria (P.sm, fm_point)
 // Returns:
 //   the element activity after the erosion update
 // fld_point: FailureMaterial.update with FLDFailure criteria at point k, after the update of the
@@ -1031,6 +1045,48 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
                 default: failed = L.nf3 >= nf;
             }
         }
+    } else if constexpr (LAY == 4) {
+        const ShellMat& F = *P.sm;
+        const fexv::MatExt& X = F.h.x;
+        const double lc = F.area ? sqrt(fabs(A)) : lcf;
+        double fwf[fexv::MAXCRIT], fcf[fexv::MAXCRIT], sdmd = 0.;
+        for (int c = 0; c < fexv::MAXCRIT; c++) { fwf[c] = 0.; fcf[c] = 0.; }
+        for (int k = 0; k < N; k++) {
+            const double zt = P.zeta[k] * t;
+            const double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
+            double* sg = S.sig + 3 * (N * e + k);
+            double* sv = S.sv + nsv * (N * e + k);
+            const double so[3] = {sg[0], sg[1], sg[2]}, ep0 = sv[0];
+            double sn[3], dener, dmd, de33;
+            bool yld;
+            fm_point(M, F, S.fld, d, so, sv, dt, epsd, alpha, lc, N % 2 == 1 && k == N / 2, F.fw[k], sn, dener, dmd,
+                     de33, yld, fwf, fcf);
+            for (int i = 0; i < 3; i++) sg[i] = sn[i];
+            s33 += P.wN[k] * de33;
+            sden += P.wN[k] * dener;
+            sdmd += P.wN[k] * dmd;
+            for (int i = 0; i < 3; i++) { sN[i] += P.wN[k] * sn[i]; sM[i] += P.wM[k] * sn[i]; }
+            if (sm_delete(M, F, sv)) failed = true;
+            if (qeph) {   // _plastic_factors (no thermal factor and no tension failure factor)
+                const double q = fexv::rate_factor(F.h, sv[1]);
+                double sy0, H;
+                fexv::flow(F.h, S.fld, ep0, q, sy0, H);
+                if (F.h.htype == 1) {
+                    H = H < 0. ? 0. : H;
+                } else {
+                    const double smax = F.h.icc == 1 ? F.h.sig_max * q : F.h.sig_max;
+                    H = F.h.n == 1. ? F.h.b * q : F.h.n * F.h.b * q * pow(ep0 + 1e-7, F.h.n - 1.);
+                    if (sy0 >= smax) H = 0.;
+                }
+                const double etse = yld ? H / (H + M.E) : 1.;
+                ps1 += etse;
+                ps2 = etse < ps2 ? etse : ps2;
+                psy += sy0;
+            }
+        }
+        for (int c = 0; X.fm && c < X.ncrit; c++)   // FailureMaterial.element_failed
+            failed = failed || (F.fp[c] > 0. ? fwf[c] >= F.fp[c] : fcf[c] / N >= -F.fp[c]);
+        if (X.nmech > 0) S.edmd[e] = S.edmd[e] + t * A * sdmd * fa;
     } else {
     double fwf[FM ? MAXFLD : 1], fcf[FM ? MAXFLD : 1];   // weight and number of the points failed by each criterion
     if constexpr (FM) for (int c = 0; c < P.nfc; c++) { fwf[c] = 0.; fcf[c] = 0.; }
@@ -1087,8 +1143,10 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     }
     if (P.ithick) S.thk[e] = t + t * s33 * fa;
     S.edis[e] = S.edis[e] + t * A * sden * fa;
-    // progressive removal (0.8), or immediate (layered section with erosion = 'immediate')
-    if (failed && off == 1. && act) off = (LY && P.lay_imm) ? 0. : 0.8;
+    // progressive removal (0.8), or immediate (erosion = 'immediate': layered section, ductile_material)
+    bool imm = LY && P.lay_imm;
+    if constexpr (LAY == 4) imm = P.sm->imm;
+    if (failed && off == 1. && act) off = imm ? 0. : 0.8;
     off = off * fa;
     S.off[e] = off;
     double* tau = S.tau + 2 * e;
@@ -1848,8 +1906,8 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     double dg[2] = {r[6] * dt, r[7] * dt};
     double Nn[3], Mn[3], Qn[2];
     PlasticFactors pf;
-    // FLD criteria: element length of the time step on this geometry (Shell4._resultants)
-    const double lcf = LAY == 3 ? qeph_charlen(g) : 0.;
+    // failure criteria: element length of the time step on this geometry (Shell4._resultants)
+    const double lcf = LAY >= 3 ? qeph_charlen(g) : 0.;
     bool act = resultants<LAY>(P, S, e, de, dk, dg, g.A, dt, alpha, Nn, Mn, Qn, pf, 1, lcf);
     double fa = act ? 1. : 0.;
     double F[14];
@@ -2005,7 +2063,7 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     }
     double Nn[3], Mn[3], Qn[2];
     PlasticFactors pf;
-    const double lcf = LAY == 3 ? bt_charlen(P, xl, yl, A) : 0.;
+    const double lcf = LAY >= 3 ? bt_charlen(P, xl, yl, A) : 0.;
     bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, lcf);
     double fa = act ? 1. : 0.;
     double fx[4], fy[4], fz[4], mx[4], my[4];
@@ -2131,7 +2189,8 @@ FEX_HD inline void gather_node(const ShellArrays& S, int j) {
 }
 
 // shell_element: dispatch on the block kind (LAY: 1 layered section, P.m.type 2; 2 with
-// CCF3DPlaneStress plies; 3 point material in a FailureMaterial with FLD criteria; 0 otherwise).
+// CCF3DPlaneStress plies; 3 point material in a FailureMaterial with FLD criteria; 4 tabulated or
+// heated J2 material, FailureMaterial with any criteria; 0 otherwise).
 template <int LAY>
 FEX_HD inline void shell_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     if (P.kind == 1) qeph_element<LAY>(P, S, e, dt, alpha);
