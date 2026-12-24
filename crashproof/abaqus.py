@@ -118,16 +118,53 @@ class Keyword:
         self.owner = None
 
     def p(self, key, default=None):
-        r"""Parameter ``key`` (upper case), or ``default``"""
+        r"""Parameter ``key`` (upper case), or ``default``
+
+        Parameters
+        ----------
+        key : str
+            Name of the parameter, upper case.
+        default : object, optional
+            Value when the parameter is absent. Default ``None``.
+
+        Returns
+        -------
+        str or True
+            The value; True for a parameter without value.
+        """
         return self.params.get(key, default)
 
     def pname(self, key, default=None):
-        r"""Parameter ``key`` as an upper-case name, or ``default``"""
+        r"""Parameter ``key`` as an upper-case name, or ``default``
+
+        Parameters
+        ----------
+        key : str
+            Name of the parameter, upper case.
+        default : object, optional
+            Value when the parameter is absent or has no value. Default ``None``.
+
+        Returns
+        -------
+        str
+            The name.
+        """
         v = self.params.get(key)
         return default if v is None or v is True else str(v).upper()
 
     def has(self, key):
-        r"""Whether the parameter ``key`` is given"""
+        r"""Whether the parameter ``key`` is given
+
+        Parameters
+        ----------
+        key : str
+            Name of the parameter, upper case.
+
+        Returns
+        -------
+        bool
+            The parameter is given.
+        """
         return key in self.params
 
     def fields(self):
@@ -135,19 +172,52 @@ class Keyword:
         return [f for row in self.data for f in row if f != '']
 
     def floats(self, row=None):
-        r"""Floats of all data fields (``row`` given: of that data line), blanks as 0"""
+        r"""Floats of all data fields (``row`` given: of that data line), blanks as 0
+
+        Parameters
+        ----------
+        row : int, optional
+            Index of the data line. Default ``None``: all lines.
+
+        Returns
+        -------
+        list of float
+            The values.
+        """
         rows = self.data if row is None else [self.data[row]]
         return [_float(f) for r in rows for f in _trim(r)]
 
     def option(self, name):
-        r"""First option keyword ``name`` (e.g. ``'DENSITY'``) or ``None``"""
+        r"""First option keyword ``name`` (e.g. ``'DENSITY'``) or ``None``
+
+        Parameters
+        ----------
+        name : str
+            Name of the keyword, upper case, without the star.
+
+        Returns
+        -------
+        Keyword or None
+            The option.
+        """
         for o in self.options:
             if o.name == name:
                 return o
         return None
 
     def options_named(self, name):
-        r"""All option keywords ``name``"""
+        r"""All option keywords ``name``
+
+        Parameters
+        ----------
+        name : str
+            Name of the keyword, upper case, without the star.
+
+        Returns
+        -------
+        list of Keyword
+            The options, in the order of the deck.
+        """
         return [o for o in self.options if o.name == name]
 
     def where(self):
@@ -801,14 +871,50 @@ class AbaqusInput:
         return None
 
     def nset(self, name, scope=''):
-        r"""Node indices of a node set (qualified or seen from the instance ``scope``)"""
+        r"""Node indices of a node set (qualified or seen from the instance ``scope``)
+
+        Parameters
+        ----------
+        name : str
+            Name of the set.
+        scope : str
+            Instance from which the name is seen. Default ``''``: the assembly.
+
+        Returns
+        -------
+        (n,) int ndarray
+            Node indices (0-based).
+
+        Raises
+        ------
+        KeyError
+            There is no such set.
+        """
         q = self._qualified(name, scope, self.nsets)
         if q is None:
             raise KeyError('no node set %s' % name)
         return self.nsets[q]
 
     def elset(self, name, scope=''):
-        r"""Element indices of an element set"""
+        r"""Element indices of an element set
+
+        Parameters
+        ----------
+        name : str
+            Name of the set.
+        scope : str
+            Instance from which the name is seen. Default ``''``: the assembly.
+
+        Returns
+        -------
+        (n,) int ndarray
+            Element indices (0-based).
+
+        Raises
+        ------
+        KeyError
+            There is no such set.
+        """
         q = self._qualified(name, scope, self.elsets)
         if q is None:
             raise KeyError('no element set %s' % name)
@@ -816,7 +922,25 @@ class AbaqusInput:
 
     def node_ref(self, ref, scope=''):
         r"""Node indices of a data-line node reference: a label, ``INSTANCE.label`` or a set
-        name (qualified or not)"""
+        name (qualified or not)
+
+        Parameters
+        ----------
+        ref : str or int
+            The reference.
+        scope : str
+            Instance from which it is seen. Default ``''``: the assembly.
+
+        Returns
+        -------
+        (n,) int ndarray
+            Node indices (0-based).
+
+        Raises
+        ------
+        KeyError
+            There is no such node or set.
+        """
         ref = str(ref).strip()
         m = re.match(r'^(?:(.+)\.)?([+-]?\d+)$', ref)
         if m:
@@ -828,7 +952,25 @@ class AbaqusInput:
         return self.nset(ref, scope)
 
     def elem_ref(self, ref, scope=''):
-        r"""Element indices of a data-line element reference (label, ``INSTANCE.label``, set)"""
+        r"""Element indices of a data-line element reference (label, ``INSTANCE.label``, set)
+
+        Parameters
+        ----------
+        ref : str or int
+            The reference.
+        scope : str
+            Instance from which it is seen. Default ``''``: the assembly.
+
+        Returns
+        -------
+        (n,) int ndarray
+            Element indices (0-based).
+
+        Raises
+        ------
+        KeyError
+            There is no such element or set.
+        """
         ref = str(ref).strip()
         m = re.match(r'^(?:(.+)\.)?([+-]?\d+)$', ref)
         if m:
@@ -840,7 +982,25 @@ class AbaqusInput:
         return self.elset(ref, scope)
 
     def surface(self, name, scope=''):
-        r"""Surface dictionary of a name (qualified or seen from ``scope``)"""
+        r"""Surface dictionary of a name (qualified or seen from ``scope``)
+
+        Parameters
+        ----------
+        name : str
+            Name of the surface.
+        scope : str
+            Instance from which the name is seen. Default ``''``: the assembly.
+
+        Returns
+        -------
+        dict
+            The surface; its ``type`` is ``'ELEMENT'`` for an element-based one.
+
+        Raises
+        ------
+        KeyError
+            There is no such surface.
+        """
         q = self._qualified(name, scope, self.surfaces)
         if q is None:
             raise KeyError('no surface %s' % name)
@@ -848,6 +1008,13 @@ class AbaqusInput:
 
     def surface_segments(self, name, scope=''):
         r"""Segments of an element-based surface
+
+        Parameters
+        ----------
+        name : str
+            Name of the surface.
+        scope : str
+            Instance from which the name is seen. Default ``''``: the assembly.
 
         Returns
         -------
@@ -858,6 +1025,11 @@ class AbaqusInput:
             :func:`element_faces`).
         elems : (ns,) int ndarray
             Element of each segment.
+
+        Raises
+        ------
+        NotImplementedError
+            The surface is not element-based.
         """
         s = self.surface(name, scope)
         if s['type'] != 'ELEMENT':
@@ -871,10 +1043,12 @@ class AbaqusInput:
 
     @property
     def nn(self):
+        r"""Number of nodes"""
         return len(self.nodes)
 
     @property
     def ne(self):
+        r"""Number of elements"""
         return len(self.etype)
 
 
