@@ -41,7 +41,7 @@ class ElasticSolid:
     nu : float
         Poisson's ratio.
     rho : float
-        Initial density.
+        Initial density, mass per length^3 (units of the model).
 
     Attributes
     ----------
@@ -72,12 +72,34 @@ class ElasticSolid:
         self.wave_modulus = self.lam + 2. * self.G
 
     def sv0(self, n=None):
-        r"""Initial state variables, shape ``(0,)`` or ``(n, 0)``"""
+        r"""Initial state variables, shape ``(0,)`` or ``(n, 0)``
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of points. Default ``None``: one point, without the leading axis.
+
+        Returns
+        -------
+        (nsv,) or (n, nsv) tensor
+            Initial state variables.
+        """
         return torch.zeros(0, dtype=torch.float64) if n is None else torch.zeros(
             n, 0, dtype=torch.float64)
 
     def delete_flag(self, sv):
-        r"""Failed points (n,) bool: never"""
+        r"""Failed points (n,) bool: never
+
+        Parameters
+        ----------
+        sv : (n, nsv) tensor
+            State variables of the points.
+
+        Returns
+        -------
+        (n,) bool tensor
+            True at the failed points.
+        """
         return torch.zeros(sv.shape[0], dtype=torch.bool, device=sv.device)
 
     def update(self, deps, sig_old, sv, dt):
@@ -92,7 +114,7 @@ class ElasticSolid:
         sv : (n, 0) tensor
             State variables (none).
         dt : float
-            Time increment (unused).
+            Time increment, in the time unit of the model (not used).
 
         Returns
         -------
@@ -498,6 +520,10 @@ class Hex8R:
 
         Parameters
         ----------
+        conn : (ne, 8) int array
+            Connectivity (0-based), as :class:`Hex8R`.
+        material : object
+            Material of the points, as :class:`Hex8R`.
         isolid : {1, 24}
             1: viscous orthogonal hourglass control; 24: HEPH, physical stabilisation.
         h, dn, icpre, qa, qb : float, int
@@ -505,6 +531,11 @@ class Hex8R:
         iframe : {1, 2}
             1: Jaumann stress update (non-corotational); 2: corotational. ``isolid = 24`` is
             always corotational.
+
+        Returns
+        -------
+        Hex8R
+            The block.
         """
         if isolid not in (1, 24):
             raise ValueError('isolid must be 1 or 24')
@@ -515,7 +546,13 @@ class Hex8R:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne = self.ne
@@ -585,7 +622,22 @@ class Hex8R:
 
     def char_length(self, xe=None, b=None, V=None):
         r"""Characteristic length (``length`` option) of each element, initial geometry by
-        default"""
+        default
+
+        Parameters
+        ----------
+        xe : (ne, 8, 3) tensor, optional
+            Nodal positions of the elements. Default ``None``: the initial ones.
+        b : (ne, 8, 3) tensor, optional
+            Gradient vectors at ``xe`` (length^2). Default ``None``: computed.
+        V : (ne,) tensor, optional
+            Volumes at ``xe`` (length^3), given with ``b``.
+
+        Returns
+        -------
+        (ne,) tensor
+            Characteristic lengths, in the length unit of the model.
+        """
         if xe is None:
             xe = self.X0[self.c]
         if b is None:
@@ -599,7 +651,20 @@ class Hex8R:
 
     def masses(self, scale):
         r"""Lumped nodal masses `\rho_0 V_0 s_e / 8` (``scale`` (ne,) mass factors); no rotary
-        inertia"""
+        inertia
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m : (nn,) tensor
+            Nodal masses, in the mass unit of the model.
+        Ir : (nn,) tensor
+            Nodal rotary inertias, mass times length^2.
+        """
         me = self.material.rho * self.V0 * scale / 8.
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         index_add(m, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
@@ -638,11 +703,28 @@ class Hex8R:
     def deformation_gradient(self, x1, act=None, E1=None):
         r"""Mean deformation gradient of the elements (materials with ``uses_F``)
 
-        `\boldsymbol F = \sum_I \boldsymbol x_I \otimes \boldsymbol b_I^0 / V_0` (``gradient =
-        'fb'``: the volume average of `\boldsymbol F`, exact for the uniform strain element) or
-        `\boldsymbol J(0)\boldsymbol J_0(0)^{-1}` (``'centre'``); in the corotational frame
-        `\boldsymbol E^T\boldsymbol F` when ``E1`` is given (``stress_update =
-        'corotational'``); the identity for elements not in ``act``.
+        It is the identity for elements not in ``act``.
+
+        Parameters
+        ----------
+        x1 : (ne, 8, 3) tensor
+            Nodal positions of the elements.
+        act : (ne,) bool tensor, optional
+            Active elements. Default ``None``: all.
+        E1 : (ne, 3, 3) tensor, optional
+            Axes of the corotational frame as columns. Default ``None``: global components.
+
+        Returns
+        -------
+        (ne, 3, 3) tensor
+            The deformation gradient (dimensionless).
+
+        Notes
+        -----
+        `\boldsymbol F = \sum_I \boldsymbol x_I \otimes \boldsymbol b_I^0 / V_0` with ``gradient =
+        'fb'`` (the volume average of `\boldsymbol F`, exact for the uniform strain element), or
+        `\boldsymbol J(0)\boldsymbol J_0(0)^{-1}` with ``'centre'``. In the corotational frame
+        (``stress_update = 'corotational'`` and ``E1`` given) it is `\boldsymbol E^T\boldsymbol F`.
         """
         if self.gradient == 'fb':
             F = torch.einsum('eai,eaj->eij', x1, self._b0V)
@@ -691,7 +773,7 @@ class Hex8R:
         s : CrashSolver
             Solver: reads ``X0``, ``u`` (time ``n + 1``) and ``v`` (half step); adds to ``fint``.
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
 
         Notes
         -----
