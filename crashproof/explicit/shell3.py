@@ -36,7 +36,7 @@ class Shell3:
     conn : (ne, 3) int array
         Connectivity (0-based node indices), counter-clockwise about the normal.
     t : float or (ne,) array
-        Initial thickness.
+        Initial thickness, in the length unit of the model.
     material : object
         Material of the points through the thickness with the interface of
         :mod:`crashproof.explicit.plane_stress` (``E``, ``nu``, ``rho``, ``nsv``, ``sv0``,
@@ -53,9 +53,6 @@ class Shell3:
         Number of points through the thickness (1 to 15), see
         :func:`crashproof.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered section
         (``material.N``).
-    thickness_rule : {'trapezoid', 'simpson'}
-        Weights of the points (:func:`crashproof.explicit.shell4.thickness_rule`); default
-        ``'trapezoid'``, ``'simpson'`` as Abaqus S3R. Ignored for a layered section.
     ish3n : int
         Formulation flag of the OpenRadioss ``/PROP/SHELL`` reproduced: 1 (standard C0
         triangle) or 2 (C0 triangle with the correction for large in-plane rotations, the
@@ -63,8 +60,8 @@ class Shell3:
     shear_factor : float
         Transverse shear factor, default 5/6.
     ithick : bool
-        Update the thickness from the thickness strain of the points (``Ithick = 1``).
-        Default ``False`` (constant thickness).
+        Update the thickness from the thickness strain of the points (``Ithick = 1``). Default
+        ``False`` (constant thickness).
     lumping : str
         Distribution of the element mass to the nodes: ``'angle'`` (default, in proportion to
         the interior angles, as OpenRadioss) or ``'equal'`` (one third each).
@@ -72,6 +69,9 @@ class Shell3:
         Wave speed `c` of the element time step. Default `\sqrt{E/\rho}`, the value OpenRadioss
         uses for ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` (element time step printed by its
         starter).
+    thickness_rule : {'trapezoid', 'simpson'}
+        Weights of the points (:func:`crashproof.explicit.shell4.thickness_rule`); default
+        ``'trapezoid'``, ``'simpson'`` as Abaqus S3R. Ignored for a layered section.
 
     Attributes
     ----------
@@ -244,7 +244,13 @@ class Shell3:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        r"""Create the state tensors on the device of the solver
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; read: ``dev``, ``dtype``, ``nn``, ``X0``.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
@@ -394,8 +400,23 @@ class Shell3:
         return m, Ir
 
     def char_length(self, xe=None):
-        r"""Characteristic length `L_c = 2A / l_{max}` of each element (initial geometry by
-        default): the smallest height, the length of the OpenRadioss C0 triangle"""
+        r"""Characteristic length of each element: the smallest height of the triangle
+
+        Parameters
+        ----------
+        xe : (ne, 3, 3) tensor, optional
+            Nodal positions of the elements. Default ``None``: the initial geometry.
+
+        Returns
+        -------
+        (ne,) tensor
+            Characteristic lengths, in the length unit of the model.
+
+        Notes
+        -----
+        `L_c = 2A/\max(l_{12}, l_{23}, l_{31})`, the length of the OpenRadioss C0 triangle (Radioss Theory
+        Manual, Stability Time Step).
+        """
         if xe is None:
             xe = self.X0[self.c]
         A = self.geometry(xe)[5]
@@ -464,8 +485,15 @@ class Shell3:
         return w * L / (2. * math.sqrt(E / rho))
 
     def reference_ratio(self):
-        r"""Frequency ratio :meth:`frequency_ratio` of the equilateral triangle (same Poisson ratio,
-        thickness to side 1/10)"""
+        r"""Frequency ratio of the equilateral triangle, :meth:`frequency_ratio`
+
+        The triangle has the Poisson ratio of the block and a thickness of 1/10 of its side.
+
+        Returns
+        -------
+        float
+            The ratio `r_{eq}`, dimensionless.
+        """
         h = 0.5 * math.sqrt(3.)
         xe = torch.tensor([[[0., 0., 0.], [1., 0., 0.], [0.5, h, 0.]]], dtype=self.dtype, device=self.dev)
         t0 = self.t0
@@ -476,8 +504,15 @@ class Shell3:
             self.t0 = t0
 
     def stable_dt(self):
-        r"""Element time steps on the initial geometry (before the safety factor)
+        r"""Element time steps on the initial geometry
 
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+
+        Notes
+        -----
         `\Delta t_e = (L_c / c) \min(1, r_{eq} / r_e)`: the time step of the OpenRadioss C0
         triangle `L_c / c` (smallest height `L_c` of :meth:`char_length`, wave speed `c`), reduced
         for the elements whose highest natural frequency relative to `2 c / L_c`
@@ -503,8 +538,18 @@ class Shell3:
     _delete_small_dt = Shell4._delete_small_dt
 
     def stable_dt_of(self, xe):
-        r"""Element time steps of the nodal positions ``xe`` (ne, 3, 3): :meth:`stable_dt` on that
-        geometry (used with the time-step options)"""
+        r"""Element time steps on given nodal positions, for the time-step options
+
+        Parameters
+        ----------
+        xe : (ne, 3, 3) tensor
+            Nodal positions of the elements.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         req = getattr(self, '_req', None)
         req = self.reference_ratio() if req is None else req
         return self.char_length(xe) / self.wave_speed * (req / self.frequency_ratio(xe)).clamp(max=1.)
@@ -551,7 +596,7 @@ class Shell3:
             Solver: reads ``X0``, ``u`` (time ``n + 1``), ``v`` and ``w`` (half step), adds to
             ``fint`` and ``mint``.
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
 
         Notes
         -----

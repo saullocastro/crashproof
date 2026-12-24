@@ -74,8 +74,8 @@ class SpringLaw:
     fct3 : (x, y), optional
         ``fct_ID3``: second curve of ``H = 4`` and ``H = 7``.
     E, F : float
-        Weight of ``fct2`` (default 1; 0 when ``fct`` is ``None``) and velocity scale of ``fct2``
-        (default 1).
+        Weight of ``fct2``, dimensionless (default 1; 0 when ``fct`` is ``None``), and velocity
+        scale of ``fct2`` (length or radian per time, default 1).
     Ascale : float
         Abscissa scale of ``fct`` and ``fct3`` (default 1).
     dmin, dmax : float
@@ -435,7 +435,13 @@ class Spring4(_Massless):
         self.ileng = bool(ileng)
 
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver``"""
+        r"""Create the state tensors on the device of the solver
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         self.c = torch.as_tensor(self.conn, device=dev)
@@ -458,7 +464,18 @@ class Spring4(_Massless):
             self.stable_dt_current = self._stable_dt_current_massless
 
     def masses(self, scale):
-        r"""Lumped masses (half of the spring mass at each node) and zero rotary inertias"""
+        r"""Lumped masses: half of the spring mass at each node
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Nodal masses, in the mass unit of the model, and zero rotary inertias.
+        """
         me = 0.5 * self.mass * self.xl0 * scale
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         index_add(m, self.c[:, 0], me)
@@ -466,7 +483,17 @@ class Spring4(_Massless):
         return m, torch.zeros_like(m)
 
     def stable_dt(self):
-        r"""Element time steps `m / (\sqrt{c^2 + m k} + c)` (see the Notes)"""
+        r"""Element time steps on the initial geometry
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+
+        Notes
+        -----
+        `\Delta t = m / (\sqrt{c^2 + m k} + c)`, see the ``Notes`` of the class.
+        """
         if self.massless:
             return self._stable_dt_massless()
         p = self._law
@@ -481,7 +508,7 @@ class Spring4(_Massless):
         s : CrashSolver
             Reads ``X0`` and ``u`` (time ``n + 1``).
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
         """
         c1, c2 = self.c[:, 0], self.c[:, 1]
         x = s.X0 + s.u
@@ -626,7 +653,13 @@ class Spring13(_Massless):
         self.ileng = bool(ileng)
 
     def setup(self, solver):
-        r"""Create the state tensors and the initial frames on the device of ``solver``"""
+        r"""Create the state tensors and the initial frames on the device of the solver
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         self.c = torch.as_tensor(self.conn[:, :2], device=dev)
@@ -707,7 +740,18 @@ class Spring13(_Massless):
         return self._massless13_dt(solver.mass, solver.Ir, self._lam_nodes(solver))
 
     def masses(self, scale):
-        r"""Half of the mass and of the inertia of each spring at each of its two nodes"""
+        r"""Lumped masses and inertias: half of those of each spring at each of its two nodes
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Nodal masses and rotary inertias, in the units of the model.
+        """
         me = 0.5 * self.mass * self.xl0 * scale
         ie = 0.5 * self.inertia * self.xl0 * scale
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
@@ -728,13 +772,30 @@ class Spring13(_Massless):
         return torch.minimum(_crit_dt(m, kt, ct), _crit_dt(I, kr, cr))
 
     def stable_dt(self):
-        r"""Element time steps on the initial length (see the Notes)"""
+        r"""Element time steps on the initial length (see the Notes)
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         if self.massless:
             return self._massless13_dt(self._node_masses(), self._node_masses(rotary=True), None)
         return self._dt(self.L0)
 
     def stable_dt_current(self, s):
-        r"""Element time steps on the current length"""
+        r"""Element time steps on the current length
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         x = s.X0 + s.u
         return self._dt((x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1))
 
@@ -746,7 +807,7 @@ class Spring13(_Massless):
         s : CrashSolver
             Reads ``X0``, ``u`` (time ``n + 1``), ``v`` and ``w`` (half step).
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
         """
         c1, c2 = self.c[:, 0], self.c[:, 1]
         x = s.X0 + s.u
