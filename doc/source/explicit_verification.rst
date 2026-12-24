@@ -1333,10 +1333,11 @@ rounding depends on the position of the element. The run folder of 2 and 4
 processes has the fields, probes, time steps and deletion counts of one process
 bit for bit, and its energies to round-off.
 
-On CUDA (``gloo`` through the host, two processes on one MIG slice of an A100) the
-compiled cases are equal bit for bit as well, except Tet10M (at most 2e-14), whose nodal
-masses already differ between two set-ups of one process
-(``verif/crash/distributed/tet10m_masses_cuda.py``); torch blocks: at most 7e-14.
+On CUDA (two A100 with ``nccl``; also two processes on one MIG slice with ``gloo``
+through the host) the compiled cases with two processes are equal to one GPU bit for bit
+as well, except Tet10M (at most 2e-14), whose nodal masses already differ between two
+set-ups of one process (``verif/crash/distributed/tet10m_masses_cuda.py``); torch
+blocks: at most 8e-14.
 
 Runs in one process are unchanged by the hooks added to the solver: 0 of the
 arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),

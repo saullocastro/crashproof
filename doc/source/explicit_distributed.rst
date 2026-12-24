@@ -88,6 +88,50 @@ needs the memory of one whole block at a time during the set-up. ``exact_setup=F
 avoids this and gives equality to round-off.
 
 
+Time per increment
+------------------
+
+Mixed model of ``verif/crash/distributed/time_distributed.py`` (compiled blocks; ties
+and contact of the benchmark of :doc:`performance` removed, so the times are not
+those of its tables), A100 80 GB PCIe, both GPUs in one node, ``nccl``:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 28 16 16 16
+
+    * - Elements
+      - Mode
+      - 1 GPU [ms]
+      - 2 GPUs [ms]
+      - Exchange [ms]
+    * - 84,400
+      - time increment on the host
+      - 1.84-1.86
+      - 2.01-2.03
+      - 0.27
+    * - 84,400
+      - device-time
+      - 1.40-1.43
+      - 1.68-1.69
+      - 0.27
+    * - 84,400
+      - device-time, CUDA graphs
+      - 1.23
+      - not covered
+      -
+    * - 542,400
+      - device-time
+      - 4.67
+      - 3.57
+      - 0.56
+
+Two GPUs are slower than one at 84,400 elements: without the exchange an increment
+takes about as long with half the elements (1.41 ms in device-time mode). Costs that do
+not depend on the number of elements probably dominate; this was not profiled. At
+542,400 elements two GPUs are 1.3 times faster. A model that does not fit on one GPU
+was not tried; it needs ``exact_setup=False`` if one block alone does not fit.
+
+
 Not covered
 -----------
 
