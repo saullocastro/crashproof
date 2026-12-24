@@ -16,8 +16,7 @@ Two layers: reader and builder
 into a :class:`~crashproof.radioss.RadiossDeck`: numpy arrays for nodes and
 elements, dictionaries for the other keywords, with the card fields stored
 under the names of the Reference Guide, in the units of the deck. The field
-layouts are those of the keyword configuration files of the OpenRadioss
-release used for the verification (``latest-20260615``). Keywords that the
+layouts are those of the card tables of the Radioss Reference Guide. Keywords that the
 reader does not parse are kept as text and reported with one
 :class:`~crashproof.radioss.RadiossWarning` per keyword name, so nothing is
 dropped silently; modules that need such a keyword parse its text block
@@ -87,8 +86,8 @@ Conventions reproduced as options
 ---------------------------------
 
 Some results of OpenRadioss depend on algorithmic choices that the
-documentation does not describe and that were identified by comparing runs
-and, where needed, by reading its source. They are reproduced so that a
+documentation does not describe and that reproduce its runs
+(:doc:`explicit_verification`). They are reproduced so that a
 comparison can be one to one, and most are options, so that the solver's
 own, cleaner variant stays available. ``radioss_conventions=True`` (the
 default of the builder) selects them where a block offers them.
@@ -200,9 +199,9 @@ What is not reproduced, and why
 
 OpenRadioss is distributed under the GNU Affero General Public License. The
 solver is implemented from the published papers, the Theory Manual and the
-Reference Guide; the source code was read only to confirm conventions and
-was never copied or translated. Where a formulation exists only in that
-source, it is left out, and its effect is measured with OpenRadioss alone:
+Reference Guide, and its open choices are compared with runs of OpenRadioss.
+Where no manual or paper gives a formulation, it is left out, and its effect
+is measured with OpenRadioss alone:
 
 * **Drilling stiffness of the shells** (``Idrill = 1``). It is modelled, not
   copied: for ``Ishell 24`` the reader uses the drilling rotations of Zhu and
@@ -232,8 +231,8 @@ source, it is left out, and its effect is measured with OpenRadioss alone:
   degenerated ``/BRICK`` tetrahedra or wedges is split onto them with
   ``degenerated_bricks='split'`` (default: kept as ``Hex8R``, with a note).
 * **Stabilisation factors of the HSEPH solid-shell** (``Isolid 15``).
-  OpenRadioss scales the stabilisation of this element with factors found
-  only in its source. The solid-shell of this solver is verified against
+  OpenRadioss scales the stabilisation of this element with factors that its
+  manuals do not give. The solid-shell of this solver is verified against
   theory, the one-point hexahedron and the Abaqus continuum shell instead;
   on clamped plates it differs from OpenRadioss by about 21 %
   (:doc:`explicit_verification`).

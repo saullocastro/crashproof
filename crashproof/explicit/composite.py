@@ -220,9 +220,10 @@ def ply_a11(m):
     r"""Plane-stress modulus `A_{11}` of a ply material for the wave speed of a layered shell
 
     ``m.wave_modulus`` when given (the plane-stress materials of
-    :mod:`crashproof.explicit.plane_stress`: `E/(1 - \nu^2)`, ``PM(24)`` of OpenRadioss laws 1
-    and 2; the orthotropic plies: `\max(E_1, E_2)/(1 - \nu_{12}\nu_{21})`, ``PM(24)`` of law
-    25; OpenRadioss starter source), else `E/(1 - \nu^2)` of ``m.E``, ``m.nu``.
+    :mod:`crashproof.explicit.plane_stress`: `E/(1 - \nu^2)`; the orthotropic plies:
+    `\max(E_1, E_2)/(1 - \nu_{12}\nu_{21})`, the modulus of the OpenRadioss time step of
+    ``/MAT/COMPSH`` shells found in ``verif/crash/composite/law25.py``), else `E/(1 - \nu^2)` of
+    ``m.E``, ``m.nu``.
 
     Parameters
     ----------
@@ -279,10 +280,11 @@ class LayeredSection(object):
         Modulus of the stable time step, the hourglass control and the contact stiffness of
         the shell: the thickness-weighted mean `\sum_k h_k A_{11,k}` of the plane-stress moduli
         of the plies (:func:`ply_a11`), so that the wave speed `\sqrt{E/\rho}` of the shells is
-        that of the OpenRadioss layered shells (``/PROP/SH_SANDW`` and the ply stacks: the
-        global material of the section, thickness-weighted `A_{11}` and density, read from its
-        starter source); Poisson's ratio of the ply material with the largest ``E`` (for the
-        orthotropic plies `\sqrt{\nu_{12}\nu_{21}}`); the thickness-weighted density.
+        that of the OpenRadioss layered shells (whose global properties come from
+        the materials and the layup, Radioss Reference Guide, ``/PROP/TYPE11``; the time step of
+        its runs corresponds to the thickness-weighted `A_{11}` and density); Poisson's ratio of the
+        ply material with the largest ``E`` (for the orthotropic plies `\sqrt{\nu_{12}\nu_{21}}`);
+        the thickness-weighted density.
     wave_modulus : float
         Largest wave modulus of the plies, MPa.
     psi : (ne,) tensor or None
@@ -310,11 +312,11 @@ class LayeredSection(object):
     on the initial geometry. Both are counter-clockwise about the normal `\boldsymbol{n} =
     \boldsymbol{e}_1\times\boldsymbol{e}_2` of the element, given by the node numbering. The
     angle is fixed in the corotational element frame afterwards: the material axes turn with
-    the element axes (OpenRadioss ``Iorth = 0``, its default; conventions checked in its
-    source). The strain increments and the stress of the start of the increment are rotated
-    into the ply axes with :func:`rotate_strain` and :func:`rotate_stress`, the ply material is
-    updated there and the stress is rotated back; the stress stored by the shell stays in the
-    element frame. As the rotation is constant, this equals storing the ply stress.
+    the element axes (OpenRadioss ``Iorth = 0``, its default; laminate runs in
+    ``verif/crash/composite``). The strain increments and the stress of the start of the increment
+    are rotated into the ply axes with :func:`rotate_strain` and :func:`rotate_stress`, the ply
+    material is updated there and the stress is rotated back; the stress stored by the shell stays
+    in the element frame. As the rotation is constant, this equals storing the ply stress.
 
     **Transverse shear.** `\boldsymbol{G}_{ts} = \sum_k w^N_k \boldsymbol{T}_k^T
     \operatorname{diag}(G_{13}, G_{23})_k \boldsymbol{T}_k` with `\boldsymbol{T}_k =
@@ -805,9 +807,11 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     Notes
     -----
     The model of the Radioss documentation for ``/MAT/COMPSH`` with the Tsai-Wu criterion
-    (Tsai and Wu, 1971); the algorithm follows the OpenRadioss shell routine, whose conventions
-    (order of the operations, signs, defaults, the single-step return, the failure counters)
-    were read in its source and are restated here.
+    (Tsai and Wu, 1971). The yield function, the hardening, the damage, the options and the
+    defaults are those of the Radioss Reference Guide (Tsai-Wu formulation, ``Iform = 0``). The
+    guide does not give the integration scheme: the order of the operations, the single-step
+    return and the stress decay of failed points below reproduce the OpenRadioss runs of
+    ``verif/crash/composite/law25.py`` (forces and energy within 1e-6).
 
     *Yield function.* With the stress in the ply axes,
     `F(\boldsymbol\sigma) = F_1\sigma_1 + F_2\sigma_2 + F_{11}\sigma_1^2 + F_{22}\sigma_2^2 +
@@ -929,7 +933,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
                      sig_2yc=0., alpha=0., sig_12yc=0., sig_12yt=0., c_12=0., Eps_rate_0=0.,
                      ICC=0, Fcut=0., **kw):
         r"""Material from the fields of ``/MAT/COMPSH`` (``Iform = 0``), zero meaning the
-        OpenRadioss default (defaults checked in its starter)
+        default of the Radioss Reference Guide
 
         Parameters
         ----------

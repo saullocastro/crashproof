@@ -528,10 +528,10 @@ class Shell4:
     - H_{k\alpha} H_{k\beta})`, `H_{k\alpha} = \Delta t\, \partial v_k / \partial x_\alpha`
     (`k = x, y, z`, `\alpha, \beta = x, y`, engineering shear twice the off-diagonal term), exact
     for a rigid rotation of a flat element; ``'normal'``
-    keeps only `-\tfrac12 H_{z\alpha}^2` in the normal strains (the second-order term of the
-    OpenRadioss ``Ishell = 4`` shell, read from its source), ``'none'`` uses `\Delta t\,
+    keeps only `-\tfrac12 H_{z\alpha}^2` in the normal strains (the variant used
+    for ``Ishell = 4``), ``'none'`` uses `\Delta t\,
     \dot\varepsilon`. ``'radioss'`` is ``'normal'`` for ``ishell = 4`` and, for ``ishell = 1``,
-    the correction of the OpenRadioss ``Ishell = 1`` shell (read from its source): with
+    a correction that reproduces the OpenRadioss ``Ishell = 1`` runs of ``verif/crash/shell4``: with
     `v_{z13} = v_{z1} - v_{z3}`, `v_{z24} = v_{z2} - v_{z4}`, the in-plane velocity differences
     along the diagonals are corrected by `c_1 = \Delta t (v_{z13} - v_{z24})^2 / (4A(b_{y1} +
     b_{y2}))` (`v_{x13} \mathrel{-}= c_1`, `v_{x24} \mathrel{+}= c_1`) and `c_2 = \Delta t
@@ -602,9 +602,8 @@ class Shell4:
     (`d_{13}`, `d_{24}` the diagonals), with nodal forces `F_i \gamma_I` and moments
     `R_i \Gamma_I`. The membrane elastic term is the `h_m E t/8` of the Theory Manual; the
     out-of-plane stiffness, the viscous constants (the manual's coefficients with its factors
-    0.5 of the elastic and viscous parts) and the absence of a linear viscous term are the
-    conventions of OpenRadioss, confirmed by reading its source and checked against its runs
-    (``verif/crash/shell4``). The hourglass energy grows by
+    0.5 of the elastic and viscous parts) and the absence of a linear viscous term are not in the
+    manual; they reproduce OpenRadioss runs (``verif/crash/shell4``). The hourglass energy grows by
     `\Delta t (\sum F_i \dot q_i + \sum R_i \dot r_i)` with the elastic part of `F_i` the mean
     of its values at the start and the end of the increment (``hg_energy = 'trapezoid'``, which
     keeps the energy balance); OpenRadioss takes the end value (``'radioss'``), which adds
@@ -662,11 +661,12 @@ class Shell4:
     **Erosion.** When the material flags a failed point (``delete_flag``), the element factor
     is set to 0.8 and multiplied by 0.8 at each following increment; the resultants and the
     hourglass control are scaled by it and the element is deleted (``active`` False, no forces)
-    once the factor at the start of an increment is below 0.1: the progressive removal of
-    OpenRadioss for ``/MAT/PLAS_JOHNS`` (``P_thick_fail`` not applied: one failed point
-    suffices), read from its source. A material (or layered section) with ``erosion =
-    'immediate'`` sets the factor to 0 at once instead: the resultants of the increment are
-    zero and the element is deleted, the removal of Abaqus/Explicit
+    once the factor at the start of an increment is below 0.1: a progressive removal that
+    reproduces OpenRadioss for ``/MAT/PLAS_JOHNS`` (single shell ``sh_smax_fail_ip1`` of
+    ``verif/crash/materials``). ``P_thick_fail`` is not applied, one failed point suffices
+    (Radioss Reference Guide, ``/PROP/TYPE1`` and ``/MAT/LAW2``). A material (or layered section)
+    with ``erosion = 'immediate'`` sets the factor to 0 at once instead: the resultants of the
+    increment are zero and the element is deleted, the removal of Abaqus/Explicit
     (:class:`~crashproof.explicit.ply_damage.PlyDamage`).
 
     **Time-step deletion** (off by default; :func:`set_dt_delete`). With a threshold
@@ -963,7 +963,8 @@ class Shell4:
         and follows the mean in-plane rotation of the element; for ``'v4'``,
         `\boldsymbol{e}_1 \propto |\boldsymbol{g}_2|^2 \boldsymbol{g}_1 + \boldsymbol{g}_2 \times
         (\boldsymbol{g}_1 \times \boldsymbol{g}_2)`. These are the frames of OpenRadioss without
-        and with ``/SHFRA/V4`` (conventions read from its source).
+        and with ``/SHFRA/V4``, measured on distorted ``Ishell = 1`` shells (case
+        ``frame`` of ``verif/crash/conventions``); ``Ishell = 24`` keeps the first with the option.
         `\boldsymbol{e}_2 = \boldsymbol{n} \times \boldsymbol{e}_1`.
         """
         g1 = xe[:, 1] + xe[:, 2] - xe[:, 0] - xe[:, 3]
@@ -1636,7 +1637,8 @@ class ShellQEPH(Shell4):
     \boldsymbol h^x\cdot\boldsymbol S^x`, `F_2 = t\tfrac A3\boldsymbol h^y\cdot\boldsymbol
     S^y`, `F_{3,4} = \tfrac{t^3}{12}\tfrac A3\boldsymbol h^{x,y}\cdot\boldsymbol S^{b\,x,y}`,
     `F_{5,6} = \tfrac t4 \tfrac A3 \boldsymbol h_{\eta,\xi}\cdot\boldsymbol T^{5,6}`.
-    Elasto-plastic materials (the conventions of OpenRadioss, read from its source): with
+    Elasto-plastic materials (the factors reproduce the plastic OpenRadioss runs of
+    ``verif/crash/shell4``; the manual has only the two ratios named at the end): with
     `E_t/E = H/(H + E)` at the points whose trial stress exceeds the flow stress (``last_yield``
     of the material; `H` the hardening slope at the plastic strain of the start plus
     `10^{-7}`; 1 elsewhere), its mean `\lambda_m` and
@@ -1650,7 +1652,7 @@ class ShellQEPH(Shell4):
     0`). The manual's `\lambda_m = \bar E_t/E`, `\lambda_b = \min E_t/E`, with the bending
     hourglass stresses nearly frozen in the plastic range.
 
-    **Damping.** Hourglass damping (OpenRadioss conventions): `\eta_h = d_n\sqrt{\rho A}`,
+    **Damping.** Hourglass damping (reproduces ``verif/crash/shell4``): `\eta_h = d_n\sqrt{\rho A}`,
     `F_1 \mathrel{+}= t\eta_h \tfrac A3 (\sqrt{A_{11}}|\boldsymbol h^x|^2\dot q_1 -
     \sqrt{A_{12}}\,\boldsymbol h^x\cdot\boldsymbol h^y\dot q_2)`, the same for `F_2`, for
     `F_{3,4}` with a factor `t^2/\sqrt{12}`, and `F_{5,6} \mathrel{+}= \tfrac{t}{4}\eta_h
@@ -2101,11 +2103,11 @@ class ShellQEPH(Shell4):
         q = h.rate_factor(sv1[..., 1].reshape(-1)).reshape(ep0.shape)
         if not (hasattr(h, 'b') and hasattr(h, 'n') and hasattr(h, 'icc')):
             # any other hardening (e.g. /MAT/PLAS_TAB): slope of the flow curve at the plastic
-            # strain of the start, clamped at 0 (OpenRadioss law 36 ETSE)
+            # strain of the start, clamped at 0
             sy0, H = h.flow(ep0.reshape(-1), q.reshape(-1))
             sy0, H = sy0.reshape(ep0.shape), torch.clamp(H, min=0.).reshape(ep0.shape)
-            etse = torch.where(yielded, H / (H + E), torch.ones_like(H))
-            return etse.mean(1), etse.min(1).values, sy0.mean(1)
+            et_e = torch.where(yielded, H / (H + E), torch.ones_like(H))
+            return et_e.mean(1), et_e.min(1).values, sy0.mean(1)
         sy0 = h.flow(ep0.reshape(-1), q.reshape(-1))[0].reshape(ep0.shape)
         smax = h.sig_max * q if h.icc == 1 else torch.full_like(q, h.sig_max)
         if h.n == 1.:
@@ -2113,8 +2115,8 @@ class ShellQEPH(Shell4):
         else:
             H = h.n * h.b * q * (ep0 + 1e-7) ** (h.n - 1.)
         H = torch.where(sy0 >= smax, torch.zeros_like(H), H)
-        etse = torch.where(yielded, H / (H + E), torch.ones_like(H))
-        return etse.mean(1), etse.min(1).values, sy0.mean(1)
+        et_e = torch.where(yielded, H / (H + E), torch.ones_like(H))
+        return et_e.mean(1), et_e.min(1).values, sy0.mean(1)
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):

@@ -101,8 +101,8 @@ class RigidWallPlane:
     relative to the wall, tied gives it the wall velocity, friction follows a Coulomb law; the
     wall force is the impulse of the velocity changes divided by the increment. The conventions
     below (penetration test on the predicted position, impulses, moving-wall reaction with the
-    impacted mass, friction filter) were confirmed by reading the OpenRadioss engine source
-    (no code taken from it) and by our reruns of OpenRadioss (``verif/crash/rwall``).
+    impacted mass, friction filter of the Reference Guide, ``/RWALL``) match OpenRadioss runs
+    (``verif/crash/rwall``, and case ``walls`` of ``verif/crash/conventions``).
 
     With the half-step velocity ``v`` after the velocity update (OpenRadioss applies the wall
     between the acceleration and the velocity update, which acts on the same ``v``), the

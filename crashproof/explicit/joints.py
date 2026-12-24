@@ -65,13 +65,15 @@ def joint_frame(x1, x2, x3=None, x4=None, jtype=1, axes=None):
     Notes
     -----
     Frame rules of the Radioss Reference Guide (``/PROP/KJOINT2``: "the local skew is taken
-    from the joint's nodes if possible, otherwise ``Skew_ID1``"), with the choices of the
-    OpenRadioss starter (read only): with a fourth node, `e_x` points from node 1 to node 3
-    and `e_y` lies in the plane of nodes 1, 3, 4 (orthogonalised); with three nodes, `e_x`
-    points from node 1 to node 3; with two separate nodes, from node 1 to node 2. In the last
-    two cases `e_y` is the vector `(-a_y, a_x, 0)` when the largest component of
-    `a = e_x` is not `z`, else `(0, a_z, -a_y)`, normalised, and `e_z = e_x \times e_y`. Two
-    coincident nodes of a spherical or fixed joint without skew use the global axes.
+    from the joint's nodes if possible, otherwise ``Skew_ID1``"); the axes agree with those
+    measured on OpenRadioss to 1e-7 (case ``joint`` of ``verif/crash/conventions``), except for a
+    spherical joint with two separate nodes, which has the global axes there. With a fourth node,
+    `e_x` points from node 1 to node 3 and `e_y` lies in the plane of nodes 1, 3, 4
+    (orthogonalised); with three nodes, `e_x` points from node 1 to node 3; with two separate nodes,
+    from node 1 to node 2. In the last two cases `e_y` is the vector `(-a_y, a_x, 0)` when the
+    largest component of `a = e_x` is not `z`, else `(0, a_z, -a_y)`, normalised, and `e_z = e_x
+    \times e_y`. Two coincident nodes of a spherical or fixed joint without skew use the global
+    axes.
     """
     x1, x2 = np.asarray(x1, float), np.asarray(x2, float)
 
@@ -150,8 +152,10 @@ class KJoint2:
 
     Notes
     -----
-    Joint spring of the Radioss Reference Guide (``/PROP/KJOINT2``), with the conventions of the OpenRadioss engine (read only) for the frame
-    update, the relative rotation, the damping and the moment transfer. At every increment,
+    Joint spring of the Radioss Reference Guide (``/PROP/KJOINT2``: forces, blocked and free
+    degrees of freedom, moment transfer). The update of the frame and of the relative rotation
+    is derived here; a pendulum agrees with OpenRadioss to 1.6e-6 in the angle
+    (``verif/crash/kinematics/or_kin_compare.py``). At every increment,
     with the half-step angular velocities `\omega_1, \omega_2`:
 
     - the frame turns with the mean rotation of the nodes, `E \leftarrow E

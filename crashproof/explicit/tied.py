@@ -199,14 +199,14 @@ def project_nodes(Xs, Xn, segs, dsearch):
     -----
     A quadrilateral is split into the four triangles formed by its centre and each edge, as in the
     projection of the Radioss tied interface (Radioss Theory Manual, "Tied Interface (TYPE2)";
-    the split, the parametric map and the selection rule were confirmed on the OpenRadioss
-    starter): the distance from the point to the segment is the smallest distance to the four
-    closed triangles, and in the triangle that gives it the in-plane projection is mapped
-    linearly to ``(s, t)``, the centre going to ``(0, 0)`` and the corners to ``(+-1, +-1)``.
-    For a flat parallelogram this is the exact inverse of the bilinear map; for a distorted or
-    warped segment it is a piecewise-linear approximation of it. A triangle uses its barycentric
-    coordinates. Among the segments within their search distance the closest one is selected;
-    equal distances go to the segment with the smaller ``max(|s|, |t|)``.
+    the split, the parametric map and the selection rule reproduce the OpenRadioss
+    runs of ``verif/crash/connectors/tied``): the distance from the point to the segment is the
+    smallest distance to the four closed triangles, and in the triangle that gives it the in-plane
+    projection is mapped linearly to ``(s, t)``, the centre going to ``(0, 0)`` and the corners to
+    ``(+-1, +-1)``. For a flat parallelogram this is the exact inverse of the bilinear map; for a
+    distorted or warped segment it is a piecewise-linear approximation of it. A triangle uses its
+    barycentric coordinates. Among the segments within their search distance the closest one is
+    selected; equal distances go to the segment with the smaller ``max(|s|, |t|)``.
     """
     from scipy.spatial import cKDTree
     Xs, Xn, segs = np.asarray(Xs, float), np.asarray(Xn, float), np.asarray(segs, np.int64)
@@ -324,8 +324,9 @@ class TiedType2:
     Notes
     -----
     Kinematic tied interface as described in the Radioss Theory Manual (Altair Engineering,
-    chapter "Interfaces", "Tied Interface (TYPE2)"); flag meanings, defaults and the order of
-    operations were confirmed on the OpenRadioss reader and engine (read only). With the
+    chapter "Interfaces", "Tied Interface (TYPE2)"); flag meanings and defaults are those
+    of the Reference Guide (``/INTER/TYPE2``). The order of operations matches the runs of
+    ``verif/crash/connectors/tied``. With the
     shape functions `H_j` of the projection (see :func:`project_nodes`) and the offset
     `d = x_s - \sum_j H_j x_j` of the secondary node from its projection (current geometry):
 

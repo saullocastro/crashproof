@@ -56,8 +56,8 @@ Use it for thick walls (3D-printed walls, sandwich skins meshed with
 solids) or where contact on both faces and through-thickness stresses are
 needed; in the thin limit it does not lock (checked from `L/t = 10` to
 1000) and in the thick limit it is the one-point hexahedron. Its
-stabilisation is not scaled as in OpenRadioss, whose factors exist only in
-its source (:ref:`explicit-not-supported`). In plasticity the increment of
+stabilisation is not scaled as in OpenRadioss, whose manuals do not give the
+factors (:ref:`explicit-not-supported`). In plasticity the increment of
 its stabilisation forces takes, as in Hex8R above, the effective shear
 modulus of the material's increment, here the mean through the thickness
 of the moduli of the points, each bounded by `[0.03\,G, G]`

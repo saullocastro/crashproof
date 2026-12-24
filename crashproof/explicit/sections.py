@@ -186,11 +186,11 @@ class Section:
     equals the reaction of a support beyond the cut (with the sign of ``solver.rf``). The
     OpenRadioss ``/TH/SECTIO`` output has the same sign (checked on the QA deck ``box1_42``). The normal and the
     tangential parts and the centre follow the ``/SECT`` definition of the OpenRadioss Reference
-    Guide (frame from N1, N2, N3; ``Iframe``), the centre of ``Iframe = 0`` and the normal
-    direction in global output (``Iframe >= 10``, normal from N1, N2, N3) as confirmed in the
-    OpenRadioss source. Positions are those of time `t^{n+1}`, at which the forces are
-    evaluated. OpenRadioss writes impulses, `\sum_k \boldsymbol F^k \Delta t^{k+1/2}` (force of
-    cycle `k` times an increment); :func:`impulse` forms them from :attr:`history`.
+    Guide (frame from N1, N2, N3; ``Iframe``); the centres and the normal direction match the
+    OpenRadioss output of the QA deck ``box1_42`` for all the values of ``Iframe``
+    (``verif/crash/output/sect_box1.py``). Positions are those of time `t^{n+1}`, at which the
+    forces are evaluated. OpenRadioss writes impulses, `\sum_k \boldsymbol F^k \Delta t^{k+1/2}`
+    (force of cycle `k` times an increment); :func:`impulse` forms them from :attr:`history`.
 
     Only the forces of the elements are counted (OpenRadioss can add interfaces, ``Ninter``; not
     supported). An eroded element contributes nothing (its forces are zero).

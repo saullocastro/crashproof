@@ -222,15 +222,15 @@ class RayleighDamping(_NodalControl):
     with `a_i = f_i / m_i` the undamped acceleration (`-K v \approx \dot f`, so the stiffness
     term is `-\beta K v / m`), `a^n` the undamped acceleration of the previous increment and
     the mass term implicit in the full-step velocity `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\,
-    \tilde a^{n+1}`. This is the discretisation of OpenRadioss (its damping routine, read to
-    confirm the conventions; the limit `\beta^* \le \Delta t` is stated in the Reference Guide).
-    The start accelerations `a^0` are damped in the same way, with a zero previous acceleration
-    (as the cycle 0 of OpenRadioss), by correcting the first half-step velocity; the undamped
-    `a^0` is the previous acceleration of the first increment. For a single dof with stiffness
-    `k` and mass `m` the damping ratio is `\zeta = \alpha / (2\omega) + \beta\omega / 2`,
-    `\omega = \sqrt{k/m}`. The work of the damping forces `f_d = m (\tilde a - a)` is added to
-    :attr:`work` with the rule of the external work of the solver, `\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta
-    t\, v^{n+1/2}`.
+    \tilde a^{n+1}`. The Radioss Reference Guide (``/DAMP``) gives the damping `C = \alpha M +
+    \beta K` and the limit `\beta^* \le \Delta t`; the discretisation reproduces the OpenRadioss
+    runs of ``verif/crash/connectors/tied/or_tied_damp.py``. The start accelerations `a^0` are
+    damped in the same way, with a zero previous acceleration (as the cycle 0 of OpenRadioss), by
+    correcting the first half-step velocity; the undamped `a^0` is the previous acceleration of the
+    first increment. For a single dof with stiffness `k` and mass `m` the damping ratio is `\zeta =
+    \alpha / (2\omega) + \beta\omega / 2`, `\omega = \sqrt{k/m}`. The work of the damping forces
+    `f_d = m (\tilde a - a)` is added to :attr:`work` with the rule of the external work of the
+    solver, `\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta t\, v^{n+1/2}`.
 
     References
     ----------
@@ -411,8 +411,8 @@ class DynamicRelaxation(_NodalControl):
         \omega = \frac{\beta\, \Delta t}{T},
 
     so that the next half-step velocity is `v^{n+3/2} = (1 - 2\omega)\, v^{n+1/2} + (1 -
-    \omega)\, a\, \Delta t` (OpenRadioss Reference Guide, ``/DYREL``; `\omega = \beta\Delta t/T`
-    as in its source); the same for the angular velocities. The work of the forces `m (\tilde a
+    \omega)\, a\, \Delta t` with `\omega = \beta\Delta t/T` (Radioss Reference Guide, ``/DYREL``);
+    the same for the angular velocities. The work of the forces `m (\tilde a
     - a)` goes to :attr:`work` as in :class:`RayleighDamping`.
 
     References
@@ -545,7 +545,7 @@ def damping_from_radioss(model, strict=True, add=True):
 
     Notes
     -----
-    Card (OpenRadioss configuration file of ``/DAMP``): ``alpha beta grnod_ID skew_ID Tstart
+    Card (Radioss Reference Guide, ``/DAMP``): ``alpha beta grnod_ID skew_ID Tstart
     Tstop`` (20, 20, 10, 10, 20, 20 characters), then optionally five lines ``alpha beta`` for
     the y, z, xx, yy, zz dofs (the first line then holds x). ``Tstop = 0`` means no end.
     """

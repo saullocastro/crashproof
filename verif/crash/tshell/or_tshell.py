@@ -27,7 +27,7 @@ stabilisation differ: clamped 4 x 4 plates with an initial velocity 0.21 (regula
 (distorted), with a few per cent per period and more damping in OpenRadioss; free elements in
 single hourglass modes: membrane and trilinear in-plane modes 4-5 % longer periods here,
 thickness-strain modes (``eta zeta`` and ``xi eta zeta`` of the normal velocity) 2.3 and 3.7
-times shorter (OpenRadioss scales these stiffnesses down by factors found only in its source),
+times shorter (OpenRadioss scales these stiffnesses down by factors that its manuals do not give),
 w-hourglass 5e-4. OpenRadioss reports the stabilisation energy inside INTERNAL ENERGY (its
 HOURGLASS ENERGY is 0) and its internal energy in a free hourglass oscillation exceeds the
 initial kinetic energy (up to 2.3 times), so energies are not compared in those cases. First

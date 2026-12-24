@@ -48,7 +48,7 @@ class J2JohnsonCookSolid(object):
     return_mapping : {'newton', 'linearised'}, optional
         ``'newton'`` (default): the radial return solved exactly for the nonlinear hardening;
         ``'linearised'``: one step with the hardening slope of the start of the increment, the
-        scheme of OpenRadioss law 2 for solids (checked in its source).
+        scheme that matches OpenRadioss law 2 for solids (``verif/crash/materials``, bricks).
     tol, maxit : float, int, optional
         Relative tolerance and largest number of iterations of ``'newton'``. Defaults 1e-12, 50.
     thermal : ~crashproof.explicit.plane_stress.AdiabaticHeating, optional

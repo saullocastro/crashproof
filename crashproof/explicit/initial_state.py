@@ -18,7 +18,7 @@ Typical use::
     solver = CrashSolver(model)
     apply_to_solver(solver, state)        # stresses, plastic strains, energies, a0
 
-Keywords read (formats of the OpenRadioss ``hm_cfg_files``, input versions 2021 and later):
+Keywords read (card formats of the Radioss Reference Guide, input versions 2021 and later):
 
 ======================================================  ===================================================
 ``/INISHE/THICK``, ``/INISH3/THICK``                    element thickness
