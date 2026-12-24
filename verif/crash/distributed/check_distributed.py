@@ -29,7 +29,16 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
   friction and element deletion; Type7 has a second interface without friction, Type24 a tied stiffener, Type25 is a
   self-contact with edges and the nodal time step, with a rigid body;
 * ``layers``: two plates bonded by a cohesive contact with its layer contact, two solid layers with Cohesive8;
-* ``links``: plates connected by springs (with and without mass), beams and fasteners.
+* ``links``: plates connected by springs (with and without mass), beams and fasteners;
+* ``sensors``: ``contact7`` with sensors on nodes, on the energy of a block and of the model, combined, that switch the contacts, a load
+  and a prescribed motion, and a stop criterion;
+* ``damped``: ``ties`` with Rayleigh damping of all nodes and dynamic relaxation of some; ``dampfree``: ``mixed`` with Rayleigh
+  damping, without shared nodes; ``kerel``: ``ties`` with kinetic relaxation;
+* ``pressure``: ``contact7`` with follower pressure on the plates (segments that leave with their elements) and a load;
+  ``pressfree``: pressure on the wall and flange of ``mixed``, without contacts;
+* ``ams``: ``mixed`` with a rigid body and selective mass scaling of all blocks; ``amspart``: ``contact25`` with that of its plates only;
+* ``pretension``: ``links`` and a bar of solids, with pretension of a beam, a fastener and the bar, locked during the run;
+* ``tetnodal``: Tet4 boxes with average nodal pressure, two blocks with common nodes.
 
 ``all`` in place of ``fused``: also contacts, rigid bodies and ties compiled.
 """
@@ -44,6 +53,7 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
+from crashproof.explicit.ams import AMS  # noqa: E402
 from crashproof.explicit.beam import Beam  # noqa: E402
 from crashproof.explicit.beam_sections import abaqus_section  # noqa: E402
 from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8  # noqa: E402
@@ -51,16 +61,22 @@ from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
 from crashproof.explicit.composite import LayeredSection, Ply  # noqa: E402
 from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
 from crashproof.explicit.contact_extra import Lines, Type11, Type24  # noqa: E402
+from crashproof.explicit.damping import DynamicRelaxation, KineticRelaxation, RayleighDamping, add_damping  # noqa: E402
 from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
 from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
+from crashproof.explicit.pressure import Pressure  # noqa: E402
+from crashproof.explicit.pretension import (ElementCut, FastenerCut, PretensionSection, SurfaceCut,  # noqa: E402
+                                            add_pretension)
 from crashproof.explicit.rbe import RBE2, RBE3  # noqa: E402
 from crashproof.explicit.rigid import RigidBody, RigidPredictor  # noqa: E402
 from crashproof.explicit.rwall import RigidWallPlane  # noqa: E402
 from crashproof.explicit.rwall_shapes import RigidWallSphere  # noqa: E402
+from crashproof.explicit.sensors import (AndSensor, ArrestSensor, DistanceSensor, EnergySensor, GatedContact,  # noqa: E402
+                                         NotSensor, OrSensor, SensorAmplitude, StopCriteria, TimeSensor, VelocitySensor)
 from crashproof.explicit.shell3 import Shell3  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_delete  # noqa: E402
 from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
@@ -417,7 +433,120 @@ def bars():
     return m
 
 
-MODELS = {'bars': (bars, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
+def sensors():
+    r"""``contact7`` with every sensor type. The first contact acts from the approach of two nodes on, the second one until the
+    internal energy of the first plate is large; the load starts with the impact, the prescribed motion with a combination"""
+    m = contact7()
+    A, B, C = m.blocks
+    a, b = len(np.unique(A.conn)), len(np.unique(A.conn)) + len(np.unique(B.conn))
+    ia, ib, ic = a // 2, a + (b - a) // 2, b + 5
+    near = DistanceSensor(ia, ib, dmin=float(np.linalg.norm(m.X0[ib] - m.X0[ia])) - 0.02, name='near')
+    ie = EnergySensor([A], iemax=100., name='IE of plate A')
+    ke = EnergySensor(iemax=300., tmin=2e-6, name='model')
+    fast = VelocitySensor(ia, 5e3, tdelay=3e-6, name='fast')
+    along = VelocitySensor(ib, -2.5e4, direction=(0., 0., 1.), name='along z')
+    arrest = ArrestSensor(ic, tdelay=1e-5, name='arrest')
+    late, slow = TimeSensor(4e-5, 9e-5), NotSensor(fast)
+    both, any_ = AndSensor(fast, along), OrSensor(ie, late)
+    stop = StopCriteria(emax=0.5, dt_min=1e-12, sensors=[arrest])
+    m.monitors = [near, ie, ke, fast, along, arrest, late, slow, both, any_, stop]
+    m.contacts = [GatedContact(m.contacts[0], near), GatedContact(m.contacts[1], ie, when=False)]
+    mid = np.arange(a // 2 - 5, a // 2 + 6)
+    m.loads = [Load(mid, 2, 30., SensorAmplitude(Amplitude('table', [0., 2e-5], [0., 1.]), fast))]
+    edge = np.nonzero(m.X0[a:b, 0] > m.X0[a:b, 0].max() - 4.)[0] + a
+    m.prescribed.append(Prescribed(edge, (1,), 'velocity', 5e3, SensorAmplitude(Amplitude('const'), any_)))
+    return m
+
+
+def damped():
+    m = ties()
+    n = len(m.X0)
+    add_damping(m, RayleighDamping(alpha=(2e3, 2e3, 3e3, 1e3, 1e3, 1e3), beta=1e-7),
+                DynamicRelaxation(2e-3, nodes=np.arange(n // 3, n), tstart=3e-5, tstop=1.2e-4))
+    return m
+
+
+def dampfree():
+    m = mixed(True)
+    add_damping(m, RayleighDamping(np.arange(100, len(m.X0)), alpha=4e3, beta=2e-7))
+    return m
+
+
+def kerel():
+    m = ties()
+    m.v0 *= 0.3
+    add_damping(m, KineticRelaxation())
+    return m
+
+
+def pressure():
+    m = contact7()
+    A, B, C = m.blocks
+    al = lambda bl: [(bl, np.arange(bl.ne), np.arange(bl.ne))]
+    m.loads = [Pressure(A.conn[:, ::-1].copy(), 8., Amplitude('table', [0., 1e-4], [0.2, 1.]), al(A), idel=1),
+               Load(np.arange(40, 50), 0, 15., Amplitude('smooth', T=2e-4)),
+               Pressure(B.conn, np.linspace(1., 6., B.ne), elements=al(B), idel=2)]
+    return m
+
+
+def pressfree():
+    m = mixed(False)
+    W, F = m.blocks[1:]
+    al = lambda bl: [(bl, np.arange(bl.ne), np.arange(bl.ne))]
+    m.loads = [Pressure(W.conn, 6., elements=al(W), idel=1),
+               Pressure(np.concatenate((F.conn[:, [0, 1, 2, 2]], F.conn[:, [0, 2, 3, 3]])), 3.)]
+    return m
+
+
+def ams():
+    m = hooks()
+    m.walls, m.rigid = [], m.rigid[:1]
+    m.prescribed, m.loads = m.prescribed[:1], m.loads + [Load(np.arange(400, 405), 1, 10.)]
+    m.ams = AMS(1.6e-6, tol=1e-6)
+    return m
+
+
+def amspart():
+    m = contact25()
+    m.dt_nodal = None
+    m.ams = AMS(1.2e-6, blocks=[0, 1], contact_dt=True)
+    return m
+
+
+def pretension():
+    m = links()
+    X, c, _, _ = _hexes(12, 2, 2, 4., np.array([-24., 20., 0.]))
+    n = len(m.X0)
+    bar = Hex8R(c + n, J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4)), hourglass='physical')
+    m.X0, m.v0 = np.vstack((m.X0, X)), np.vstack((0.1 * m.v0, 0. * X))
+    m.rot = np.r_[m.rot, np.zeros(len(X), bool)]
+    m.blocks.insert(2, bar)                                    # partitioned blocks first
+    m.prescribed.append(Prescribed(np.nonzero(np.abs(X[:, 0]) > 23.9)[0] + n, (0, 1, 2)))
+    beam, fast = [b for b in m.blocks if isinstance(b, Beam)][0], [b for b in m.blocks if isinstance(b, Fasteners)][0]
+    add_pretension(m, PretensionSection(SurfaceCut(np.nonzero(np.abs(X[:, 0]) < 0.1)[0] + n, (1., 0., 0.)), 5e3, t_lock=1e-4,
+                                        damping_ratio=0.2),
+                   PretensionSection(ElementCut(beam, [1, 3]), (150., 100.), t_lock=8e-5, damping_ratio=0.1),
+                   PretensionSection(FastenerCut(fast, [0, 2]), 200., t_lock=1.2e-4, damping_ratio=0.1))
+    add_damping(m, RayleighDamping(alpha=2e3, tstop=1e-4))
+    return m
+
+
+def tetnodal():
+    x, c = box_mesh(9, 4, 3, (18., 8., 6.), 'tet4')
+    c = np.asarray(c)
+    x = x + 0.08 * np.random.default_rng(9).uniform(-1, 1, x.shape)
+    J = lambda s: J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(s, 400., 0.4))
+    low = x[c].mean(1)[:, 1] < 4.
+    v0 = np.zeros_like(x)
+    v0[:, 2] = -6e4 * (x[:, 0] / 18.) ** 2
+    return CrashModel(X0=x, v0=v0, T=1e-3, prescribed=[Prescribed(np.nonzero(x[:, 0] < 0.3)[0], (0, 1, 2))],
+                      blocks=[Tet4(c[low], J(250.), pressure='nodal'),
+                              Tet4(c[~low], J(150.), pressure='nodal', stress_update='corotational')])
+
+
+MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
+          'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
+          'bars': (bars, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
@@ -428,6 +557,11 @@ CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev'
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
           'links/fused', 'bars/torch', 'bars/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
+#: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
+CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
+          'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',
+          'amspart/torch', 'amspart/fused', 'amspart/all', 'pretension/torch', 'pretension/fused', 'tetnodal/torch', 'tetnodal/fused',
+          'tetnodal/dev']
 
 
 def tube():
@@ -505,6 +639,19 @@ def _run(s, n, nodal, elements, energies, swap=None):
     for i, w in enumerate(sh.walls):
         out.update({'w:%d:%s' % (i, k): num(getattr(w, k)) for k in ('imp_n', 'imp_t', 'fn', 'ft', 'ncontact', 'work')
                     if hasattr(w, 'fn')})
+        if isinstance(w, PretensionSection):
+            out.update({'w:%d:%s' % (i, k): num(getattr(w, k)) for k in ('T', 'delta', 'delta_dot', 't_locked')})
+        if isinstance(w, KineticRelaxation):
+            out['w:%d:resets' % i] = np.array(w.resets)
+    if sh.ams is not None:
+        out['ams'] = np.array([sh.ams.iters_total, sh.ams.res])
+    for i, x in enumerate(ld for ld in sh.loads if isinstance(ld, Pressure)):
+        out['p:%d' % i] = np.array([x.force, x.area])
+    for i, x in enumerate(getattr(s, 'global_model', s.model).monitors):
+        if hasattr(x, 't_act'):
+            out['s:%d' % i] = np.r_[float(x.active), x.t_crit, x.t_act, np.ravel(x.value)]
+        else:
+            out.update({'s:%d' % i: np.array([float(x.stop)]), 'E:s%d@%d' % (i, n): np.array([1. + x.error])})
     return out
 
 
@@ -595,7 +742,7 @@ def main():
     from crashproof.explicit.distributed import spawn
     ap = argparse.ArgumentParser()
     ap.add_argument('cases', nargs='*')
-    ap.add_argument('--set', choices=('blocks', 'hooks'), default='blocks', help='cases without names')
+    ap.add_argument('--set', choices=('blocks', 'hooks', 'more'), default='blocks', help='cases without names')
     ap.add_argument('--nprocs', type=int, nargs='+', default=[2, 4])
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--backend', default='gloo')
@@ -603,7 +750,7 @@ def main():
     ap.add_argument('--restart', action='store_true',
                     help='save half way, continue with new solvers (one process: without interruption)')
     a = ap.parse_args()
-    cases = a.cases or (CASES if a.set == 'blocks' else CASES2)
+    cases = a.cases or ({'blocks': CASES, 'hooks': CASES2, 'more': CASES3}[a.set])
     torch.set_num_threads(a.threads)
     t0 = time.time()
     ref = {c: one(c, a.device) for c in cases}
