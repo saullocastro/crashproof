@@ -318,6 +318,10 @@ class TShell8:
 
         Parameters
         ----------
+        conn : (ne, 8) int array
+            Connectivity (0-based), as :class:`TShell8`.
+        material : object
+            Material of the points, as :class:`TShell8`.
         inpts : int
             ``Inpts`` (points through the thickness, 1-9; 0 or blank: 2, the default of the
             property). With an elastic material (``/MAT/LAW1``) any value other than 1 becomes 2,
@@ -326,6 +330,11 @@ class TShell8:
             Fields of ``/PROP/TSHELL`` (0 or blank: the defaults 0.1, 1.1, 0.05).
         elastic : bool, optional
             Whether the material is ``/MAT/LAW1``; default: ``material`` has no ``nsv`` state.
+
+        Returns
+        -------
+        TShell8
+            The block.
         """
         N = int(inpts) or 2
         if elastic is None:
@@ -337,7 +346,13 @@ class TShell8:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)"""
+        r"""Create the state tensors on the device of ``solver`` (``solver.dev``, ``solver.dtype``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
@@ -418,7 +433,22 @@ class TShell8:
         return Lh, ge, gxi
 
     def char_length(self, xe=None, b=None, V=None):
-        r"""Characteristic length (``length`` option), initial geometry by default"""
+        r"""Characteristic length (``length`` option), initial geometry by default
+
+        Parameters
+        ----------
+        xe : (ne, 8, 3) tensor, optional
+            Nodal positions of the elements. Default ``None``: the initial ones.
+        b : (ne, 8, 3) tensor, optional
+            Gradient vectors at ``xe`` (length^2). Default ``None``: computed.
+        V : (ne,) tensor, optional
+            Volumes at ``xe`` (length^3), given with ``b``.
+
+        Returns
+        -------
+        (ne,) tensor
+            Characteristic lengths, in the length unit of the model.
+        """
         if xe is None:
             xe = self.X0[self.c]
         if b is None:
@@ -429,7 +459,20 @@ class TShell8:
 
     def masses(self, scale):
         r"""Lumped nodal masses `\rho_0 V_0 s_e / 8` (``scale`` (ne,) mass factors); no rotary
-        inertia"""
+        inertia
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m : (nn,) tensor
+            Nodal masses, in the mass unit of the model.
+        Ir : (nn,) tensor
+            Nodal rotary inertias, mass times length^2.
+        """
         me = self.material.rho * self.V0 * scale / 8.
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         index_add(m, self.c.flatten(), me[:, None].expand(-1, 8).flatten())
@@ -440,12 +483,34 @@ class TShell8:
         return self.stable_dt_of(self.X0[self.c])
 
     def stable_dt_current(self, solver):
-        r"""Element time steps on the current geometry; eroded elements give `+\infty`"""
+        r"""Element time steps on the current geometry; eroded elements give `+\infty`
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         dte = self.stable_dt_of((solver.X0 + solver.u)[self.c])
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
     def stable_dt_of(self, xe):
-        r"""Element time steps `(L/c)(\sqrt{1 + b_{lin}^2} - b_{lin})` of positions (ne, 8, 3)"""
+        r"""Element time steps `(L/c)(\sqrt{1 + b_{lin}^2} - b_{lin})` of positions (ne, 8, 3)
+
+        Parameters
+        ----------
+        xe : (ne, 8, 3) tensor
+            Nodal positions of the elements.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         f = math.sqrt(1. + self.b_lin ** 2) - self.b_lin
         return self.char_length(xe) / self._c * f
 
@@ -458,7 +523,7 @@ class TShell8:
         s : CrashSolver
             Solver: reads ``X0``, ``u`` (time ``n + 1``) and ``v`` (half step); adds to ``fint``.
         dt : float
-            Increment.
+            Time increment, in the time unit of the model.
 
         Notes
         -----
