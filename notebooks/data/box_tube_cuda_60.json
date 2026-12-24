@@ -1,0 +1,41 @@
+[
+ {
+  "n": 60,
+  "mode": "torch",
+  "device": "cuda",
+  "shells": 28800,
+  "steps": 200,
+  "t": 3.1053151104685116e-05,
+  "ms_per_inc": 39.15483811643854,
+  "IE": 11485.177117622601,
+  "KE": 2488540.983487946,
+  "device_name": "NVIDIA A100 80GB PCIe MIG 1g.10gb",
+  "torch": "2.4.0+cu121"
+ },
+ {
+  "n": 60,
+  "mode": "compiled",
+  "device": "cuda",
+  "shells": 28800,
+  "steps": 1000,
+  "t": 0.00015353938451697423,
+  "ms_per_inc": 2.360368947907142,
+  "IE": 138949.31749604852,
+  "KE": 2361076.981182048,
+  "device_name": "NVIDIA A100 80GB PCIe MIG 1g.10gb",
+  "torch": "2.4.0+cu121"
+ },
+ {
+  "n": 60,
+  "mode": "graph",
+  "device": "cuda",
+  "shells": 28800,
+  "steps": 1000,
+  "t": 0.00015353938451697423,
+  "ms_per_inc": 2.1673050254692647,
+  "IE": 138949.3174960485,
+  "KE": 2361076.981182048,
+  "device_name": "NVIDIA A100 80GB PCIe MIG 1g.10gb",
+  "torch": "2.4.0+cu121"
+ }
+]
