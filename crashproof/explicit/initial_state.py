@@ -89,7 +89,13 @@ class InitialState:
     notes: list = field(default_factory=list)
 
     def merge(self, other):
-        r"""Add the entries of ``other`` (later entries replace earlier ones field by field)"""
+        r"""Add the entries of ``other`` (later entries replace earlier ones field by field)
+
+        Parameters
+        ----------
+        other : InitialState
+            The state to add.
+        """
         self.thick.update(other.thick)
         for k, r in other.shell.items():
             cur = self.shell.setdefault(k, _shell_rec(r['npt'], r['npg']))
@@ -439,7 +445,18 @@ def read_state_file(path, _depth=0):
 
 
 def read_initial_state(deck):
-    r"""Initial state of a :class:`crashproof.radioss.RadiossDeck` (from ``deck.unknown``)"""
+    r"""Initial state of a :class:`crashproof.radioss.RadiossDeck` (from ``deck.unknown``)
+
+    Parameters
+    ----------
+    deck : crashproof.radioss.RadiossDeck
+        The starter deck.
+
+    Returns
+    -------
+    InitialState
+        The state; empty when the deck has no such cards.
+    """
     blocks = [u for u in deck.unknown
               if u['keyword'].strip().upper().split('/')[1:2][0] in
               ('INISHE', 'INISH3', 'INIBRI', 'INISTA')]
@@ -820,15 +837,25 @@ def _contact_cycle0(s, c):
 def initial_accelerations(solver):
     r"""Recompute the accelerations at ``t = 0`` with the internal forces of the initial state
 
+    To be called after an initial stress has been applied. The accelerations of the solver are
+    replaced; the internal energy of the blocks is not changed.
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver, before its first increment.
+
+    Notes
+    -----
     The solver computes `a^0` at construction from the loads and the viscous forces of the
-    initial velocities only (a stress-free start). After an initial stress has been applied this
-    function repeats that start with the internal forces of the stresses: the blocks are called
-    with a vanishing increment (``1e-300``, no strain increment, the cycle 0 of
+    initial velocities only (a stress-free start). This function repeats that start with the
+    internal forces of the stresses: the blocks are called with a vanishing increment
+    (``1e-300``, no strain increment, the cycle 0 of
     :class:`~crashproof.explicit.solver.CrashSolver`), and the contacts on the initial geometry
     (:func:`_contact_cycle0`): `a^0 = (f_{ext} + f_{cont} - f_{int}) / m` (or the accelerations
     of the selective mass scaling), zero at the prescribed dofs. Without the contact forces a
-    state clamped through penalty contacts (a preloaded bolted joint) started with its clamping
-    force as an unbalanced nodal force and was not at rest.
+    state clamped through penalty contacts (a preloaded bolted joint) would start with its
+    clamping force as an unbalanced nodal force and would not be at rest.
     """
     s = solver
     m = s.model
@@ -872,6 +899,21 @@ def state_from_solver(solver, emap=None, kinds=('SHELL', 'SH3N')):
     the transverse shear ``tau`` repeated at every point, ``energy`` ``(eint, 0, H1, H2, H3)``
     with the hourglass forces ``hgf`` of :class:`~crashproof.explicit.shell4.Shell4` (zeros for
     the other blocks).
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver.
+    emap : dict, optional
+        ``{(kind, eid): (block, row)}``, the elements to read. Default: :func:`element_map` of the
+        model.
+    kinds : sequence of str
+        Element kinds to keep. Default ``('SHELL', 'SH3N')``.
+
+    Returns
+    -------
+    InitialState
+        The state at the current time.
     """
     emap = element_map(solver.model) if emap is None else emap
     st = InitialState()
