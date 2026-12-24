@@ -20,11 +20,11 @@ kind              hard  meaning
 missing           yes   public module, class, function or method without docstring
 mismatch          yes   names or order of ``Parameters`` differ from the signature
 no_summary        no    the first paragraph is empty or longer than three lines
-no_parameters     no    the object takes arguments and has no ``Parameters`` section
+no_parameters     no    arguments without ``Parameters`` (nor ``Attributes`` of the same names)
 no_units          no    parameter named as a physical quantity without unit or shape
 no_notes          no    class of a formulation module without ``Notes``
 no_references     no    idem without ``References``, and its ``Notes`` link to no other object
-theory_summary    no    equation or citation before the first section of the docstring
+theory_summary    no    equation or citation before the first section (modules: display equations)
 c_no_comment      no    C++ or CUDA function without a comment block above it
 c_no_notes        no    kernel whose comment block has no ``Notes:``
 c_no_references   no    kernel whose comment block has no ``References:``
@@ -69,12 +69,12 @@ cohesive_contact beam spring joints fastener contact contact_extra tied tied_rup
 rwall_shapes pressure damping ams admas nodal_dt hex8 basic ccf3d ccf3d_mat'''.split())
 
 #: names of physical quantities, whose description states a unit or a shape
-PHYSICAL = re.compile(r'^(E\d*|G\d*|nu\d*|rho|sig\w*|eps\w*|deps\w*|thk|thickness|t|dt\w*|mass\w*|area\w*|'
+PHYSICAL = re.compile(r'^(E\d*|G\d*|nu\d*|rho|sig\w*|eps\w*|deps\w*|thk|thickness|t|dt|dt_\w+|dtavg|mass\w*|area\w*|'
                       r'vol\w*|length\w*|lc|u|v|v0|w|w0|x|X0?|coords|force\w*|f|gap\w*|stiff\w*|k|rate\w*|'
                       r'density|velocity|pressure|temp\w*|T|energy|GI*c\w*|sy\w*|sigy\w*|h|d|disp\w*)$')
 UNIT = re.compile(r'\([^()]*(,\s*\d*[^()]*)\)|\bunits?\b|dimensionless|\bratio\b|fraction|\bfactor\b|'
                   r'\b(mm|m|s|ms|kg|N|kN|MPa|GPa|Pa|J|mJ|K|rad|t|tonne)\b(\^?-?\d|/|\)|,|\.|;|$|\s)|'
-                  r'time|scalar|per (unit|point|element|node)|as :|see :', re.M)
+                  r'time|scalar|^ \{|per (unit|point|element|node)|as :|see :', re.M)
 _CITATION = re.compile(r'\bet al\b|\(\s*(19|20)\d\d[a-z]?\s*\)|[A-Z]\w+,? (19|20)\d\d\b|\[\d+\]_')
 _EQUATION = re.compile(r'\.\. math::|(?<![:`\w])`[^`]*=[^`]*`(?!`|_)')
 _ROLE = re.compile(r':(class|func|meth|mod|doc):')
@@ -252,14 +252,18 @@ def audit_docstring(doc, params, formulation=False):
             gaps.append(('mismatch', 'not in signature: %s; undocumented: %s%s' % (
                 extra, lost, '' if extra or lost else '; order differs')))
         gaps += [('no_units', n) for n, d in items if PHYSICAL.match(n) and not UNIT.search(d)]
-    elif params and not all(n.startswith('_') for n in params):
+    elif params and not all(n.startswith('_') for n in params) and not (
+            {n.lstrip('*') for n in params if not n.startswith('_')}
+            <= {n for n, _ in documented_parameters(sec.get('Attributes', ''))}):
         gaps.append(('no_parameters', ', '.join(params)))
     if formulation:
         if 'Notes' not in sec:
             gaps.append(('no_notes', ''))
         if 'References' not in sec and not _ROLE.search(sec.get('Notes', '')):
             gaps.append(('no_references', ''))
-    m = _EQUATION.search(head) or _CITATION.search(head)
+    module = params is None and inspect.cleandoc(doc).split('\n')[1:2] and re.match(
+        r'^[=-]{4,}$', inspect.cleandoc(doc).split('\n')[1])       # overview: may name its sources
+    m = re.search(r'\.\. math::', head) if module else _EQUATION.search(head) or _CITATION.search(head)
     if m:
         gaps.append(('theory_summary', m.group(0)[:60].replace('\n', ' ')))
     return gaps
@@ -436,13 +440,15 @@ def group_of(rel):
     return 'deferred' if p.stem in DEFERRED else _GROUP.get(p.stem, 'explicit_other')
 
 
-def audit(root=ROOT):
+def audit(root=ROOT, parts=('crashproof', 'tests', 'csrc')):
     r"""Audit the repository
 
     Parameters
     ----------
     root : pathlib.Path
         Root of the repository.
+    parts : sequence of str
+        Folders to audit, of ``'crashproof'``, ``'tests'`` and ``'csrc'`` (default: all).
 
     Returns
     -------
@@ -453,7 +459,8 @@ def audit(root=ROOT):
     """
     root = Path(root)
     package = _Package()
-    files = sorted((root / 'crashproof').rglob('*.py')) + sorted((root / 'tests').glob('test_*.py'))
+    files = sorted((root / 'crashproof').rglob('*.py')) if 'crashproof' in parts else []
+    files += sorted((root / 'tests').glob('test_*.py')) if 'tests' in parts else []
     for f in files:
         package.add(str(f.relative_to(root)), ast.parse(f.read_text()))
     counts, gaps = {}, []
@@ -461,7 +468,7 @@ def audit(root=ROOT):
         n, g = audit_module(f, package, root)
         counts[str(f.relative_to(root))] = n
         gaps += g
-    for f in sorted((root / 'csrc').iterdir()):
+    for f in sorted((root / 'csrc').iterdir()) if 'csrc' in parts else ():
         if f.suffix in ('.h', '.cuh', '.cpp', '.cu'):
             n, g = audit_csrc(f, root)
             counts[str(f.relative_to(root))] = n
@@ -518,11 +525,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Audit of the documentation levels 1 and 2')
     ap.add_argument('--root', default=str(ROOT))
     ap.add_argument('--json', help='write the counts and all gaps to this file')
+    ap.add_argument('--parts', nargs='+', default=('crashproof', 'tests', 'csrc'), help='folders')
     ap.add_argument('--per-module', action='store_true')
     ap.add_argument('--list', nargs='+', metavar='FILE', help='list the gaps of these files')
     ap.add_argument('--kind', nargs='+', choices=KINDS, help='restrict --list to these kinds')
     a = ap.parse_args(argv)
-    counts, gaps = audit(a.root)
+    counts, gaps = audit(a.root, a.parts)
     if a.json:
         Path(a.json).write_text(json.dumps(dict(counts=counts, gaps=gaps), indent=1))
     if a.list:
