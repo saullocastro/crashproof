@@ -337,8 +337,14 @@ def ties(plate=Shell4):
 
 
 def tiesdt():
-    r"""``ties`` with tied plates of ShellQEPH, whose nodes have element stiffness, and the nodal time step"""
+    r"""``ties`` with tied plates of ShellQEPH, whose nodes have element stiffness, and the nodal time step.
+
+    A tie alone averages the time steps of its nodes, so that a free node has the smallest one. A stiff cohesive
+    contact between the first tied plate and the wall adds interface stiffness to the tied nodes; the smallest nodal
+    time step, compared in every increment, is then that of a wall node that carries some of them."""
     m = ties(ShellQEPH)
+    m.blocks.append(CohesiveContact(m.blocks[3].conn, m.blocks[1].conn, BilinearTractionSeparation(1e5, 1e3, 1e3, 10., 10.),
+                                    t_main=1., t_sec=1., dsearch=3., ignore=True))
     m.dt_nodal = 'interface'
     return m
 
@@ -477,7 +483,7 @@ def _run(s, n, nodal, elements, energies, swap=None):
         s.step()
         if swap is not None and k == n // 2 + 7:
             s = swap(s)
-        H.append([float(s.t), float(s.dt)])
+        H.append([float(s.t), float(s.dt)] + ([s.nodal_dt.dt_node] if getattr(s, 'nodal_dt', None) is not None else []))
         if k % EVERY == 0 or k == n:
             x = nodal(s)
             out.update({'n:%s@%d' % (q, k): v for q, v in (x or {}).items()})

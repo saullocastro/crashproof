@@ -1530,9 +1530,9 @@ increments, all element states at the end, the time increments.
     * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)
       - bit for bit
       - at most 9e-13
-    * - ShellQEPH plates with the ties, RBE2 and RBE3 above and the nodal time step of the interface nodes (360; 50 and 104)
+    * - ShellQEPH plates with the ties, RBE2 and RBE3 above, a stiff cohesive contact at tied nodes and the nodal time step, compared in every increment; its smallest value is at a node that carries tied nodes (360; 50 and 104)
       - bit for bit
-      - at most 9e-12
+      - at most 3e-11
     * - Shell3, anisotropic shells and all their failure models (116 patches); foams and honeycombs on Hex8R, Hex8RAxes and Tet4 (9 boxes)
       - bit for bit (4 processes also on a processor with AVX-512)
       - at most 4e-14 (2 honeycomb boxes)

@@ -22,6 +22,7 @@ from crashproof.explicit import distributed as D  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
 from crashproof.explicit.model import Prescribed  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.tied import TiedType2  # noqa: E402
 
 NPROCS = (2, 4)
 UNITS = ('t', 'mm', 's')
@@ -232,7 +233,7 @@ def test_bars_are_not_trivial(runs):
     pipes lose elements, some but not all points of the pipes fail, and the shared sheets lie in both partitions."""
     r, m = runs[1]['bars/fused'], cd.bars()
     for i, b in enumerate(m.blocks[2:], 2):
-        assert np.abs(r['e:%d:F' % i]).max() > 0.
+        assert np.abs(r['e:%d:eint' % i]).max() > 0.              # the truss with a gap is open again at the end
         if b.hardening is not None:
             ep = r['e:%d:svf' % i][..., 0] if 'e:%d:svf' % i in r else r['e:%d:edis' % i]
             assert ep.max() > 1e-3, i
@@ -250,15 +251,25 @@ def _plates(m):
 
 
 def test_nodal_time_step_of_tied_nodes_is_not_trivial(runs):
-    r"""In the case ``tiesdt`` a node, not an element, limits the first increment, and the tied nodes
-    have element stiffness (without the transfer their time step would be zero)."""
+    r"""In the case ``tiesdt`` the smallest nodal time step is that of a node that carries tied nodes,
+    and the massless tied nodes have stiffness (without the transfer their time step would be zero).
+
+    The nodal time step of every increment is in the compared history."""
     m = cd.tiesdt()
     s = CrashSolver(m)
     k = s.nodal_dt.stiffness(s, [b.stable_dt() for i, b in enumerate(m.blocks) if i in s.nodal_dt.blocks])
-    for t in (m.rigid[1], m.rigid[2]):
+    ties = [t for t in m.rigid if isinstance(t, TiedType2)]
+    assert len(ties) == 2
+    for t in ties:
         assert float(k[t.sec].min()) > 0. and float(s.mass[t.sec].max()) == 0.
-    assert 0. < s.nodal_dt.dt_node < s.dt_elem
-    assert runs[1]['tiesdt/fused']['H'][0, 1] > 0.
+    carry = set(ties[0].seg.unique().tolist())
+    limit = set()
+    for _ in range(20):
+        s.step()
+        limit.add(s.nodal_dt.node)
+    assert limit <= carry
+    H = runs[1]['tiesdt/fused']['H']
+    assert H.shape[1] == 3 and np.isfinite(H).all() and H.min() > 0.
 
 
 def test_ordered_sum():
