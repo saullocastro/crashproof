@@ -42,7 +42,7 @@ def beam_y_axis(X1, X2, X3=None, vec=None):
 
     Notes
     -----
-    The OpenRadioss conventions (read from its starter): a non-zero vector first, otherwise
+    The order of the Radioss Reference Guide (``/BEAM``): a non-zero vector first, otherwise
     the direction from node 1 to node 3; without either, the global ``Y`` axis, or the global
     ``Z`` axis when the beam is parallel to ``Y``.
     """
@@ -364,10 +364,9 @@ class Beam(_BeamKinematics):
     `r_{ai}` on the axes of increment `n`; then `\alpha = \tfrac12 (r_{1x} + r_{2x})`. For a
     rigid rotation `\boldsymbol{r}_1 = \boldsymbol{r}_2` is a pure twist about
     `\boldsymbol{e}_1^n` whatever the size of the increment, so that the beam can turn any
-    number of times without strain. The update of the ``y`` axis by the mean twist is that of
-    OpenRadioss (read from its source), which uses `\tfrac12 (\Delta\boldsymbol\theta_1 +
-    \Delta\boldsymbol\theta_2) \cdot \boldsymbol{e}_1^{n+1}` and projects the old axis on the
-    new normal plane instead of the swing; both agree to second order in the increment.
+    number of times without strain. The update of the ``y`` axis by the mean twist agrees with
+    OpenRadioss in the cases ``rot`` and ``spin`` of ``verif/crash/connectors/beam``; the Radioss
+    Theory Manual also turns the local axes with the beam in every cycle.
 
     **Deformation increments**:
 
@@ -400,8 +399,8 @@ class Beam(_BeamKinematics):
     `S_y` alike with `I_{yy}` (``ishear = 1``: `S = 12 E I / L^2`). With the constant moment
     of the element and the nodal moments below this is the exact stiffness of a straight
     Timoshenko beam loaded at its ends (one element gives the cantilever tip deflection
-    `P L^3/(3 E I) + P L/(k G A)` exactly); the same series combination is used by OpenRadioss
-    (read from its source).
+    `P L^3/(3 E I) + P L/(k G A)` exactly); the same series combination is in the Radioss
+    Theory Manual (beam elements, shear factor `\phi`).
 
     **Global plasticity** (Radioss Theory Manual, beam elements). The equivalent stress of the
     section is `\sigma_{eq} = \sqrt{F_1^2 + 3 A (M_1^2/I_{xx} + M_2^2/I_{yy} + M_3^2/I_{zz})}/A`;
@@ -429,7 +428,8 @@ class Beam(_BeamKinematics):
     \sqrt{2 E \rho}`, `F_{2,3} \mathrel{+}= d_f \dot\gamma A L \sqrt{2 E \rho}`,
     `M_1 \mathrel{+}= d_f \dot\kappa_x L I_{xx} \sqrt{2 G \rho}`, `M_{2,3} \mathrel{+}= d_f
     \dot\kappa_{y,z} L I \sqrt{2 E \rho}`, added to the elastic resultants for the nodal forces
-    only (OpenRadioss conventions, including the default ``df = 0.01``, read from its source).
+    only. The default ``df = 0.01`` is that of the Radioss Reference Guide (``/PROP/TYPE3``);
+    the forces match the OpenRadioss runs of ``verif/crash/connectors/beam``.
 
     **Nodal forces and moments** (the gradient of the internal power
     `L (F \cdot \dot\varepsilon + M \cdot \dot\kappa)`):
@@ -439,8 +439,8 @@ class Beam(_BeamKinematics):
     internal energy grows by `\tfrac L2 (F^n + F^{n+1}) \cdot \Delta\varepsilon + \dots`.
 
     **Masses** (:meth:`masses`): `m_a = \rho A L_0 / 2` per node. The rotary inertia of
-    OpenRadioss (``'radioss'``, read from its starter and checked against the rotational
-    kinetic energy of its runs): `I_a = 1.2\, m_a (1.2 L_0)^2/12 + \rho L_0 I_{max}/2`,
+    OpenRadioss (``'radioss'``; the Radioss Theory Manual has the form without the factors 1.2,
+    which are found from the rotational kinetic energy of its runs): `I_a = 1.2\, m_a (1.2 L_0)^2/12 + \rho L_0 I_{max}/2`,
     `I_{max} = \max(I_{yy}, I_{zz})`, times
     `\max(1, \Phi)`, `\Phi = k_\phi / (1 + f)`, when `f = A L_0^2 / (12 I_{max}) < 1`
     (`k_\phi = (4 + \phi_{min})/(1 + \phi_{min})`, `\phi_{max} = 1.2 (E/G)/f`,
@@ -449,8 +449,9 @@ class Beam(_BeamKinematics):
 
     **Time step** (:meth:`stable_dt`): `\Delta t_e = (\sqrt{1 + \delta^2} - \delta)\,
     L / (c \sqrt{s})` with `c = \sqrt{E/\rho}`, `\delta = \sqrt2 \max(d_m, d_f)` and
-    `s = \max(1, L/(f + 1.2 E/G))` (`f` as above on the current length), the formula of
-    OpenRadioss (read from its source; `s` has the units of a length there too).
+    `s = \max(1, L/(f + 1.2 E/G))` (`f` as above on the current length), the formula of the
+    Radioss Theory Manual (beam elements, minimum time step; `s` has the units of a length
+    there too).
 
     **Plastic work** (``edis``): `L A \sigma_y \Delta\bar\varepsilon_p` per increment, with `\sigma_y` the hardening
     curve without `q`, times the factor ``off`` of the elements that are being removed.
