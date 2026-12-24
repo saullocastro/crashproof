@@ -8,6 +8,7 @@ ramped smoothly (in-plane: over many axial and in-plane bending periods, quasi-s
 - a section at mid-span with the elements on the clamped side gives the tip load and its
   moment about the section centre (static equilibrium of the free part, to the inertia left by
   the ramp);
+- torch and compiled blocks give the same section forces, in every mode of the solver;
 - the impulse rule and the deck parser of ``/SECT``.
 """
 import os
@@ -101,6 +102,66 @@ def test_midspan_section_quasi_static():
     assert abs(abs(o['axes'][2] @ np.array([0., 0., 1.])) - 1.) < 1e-6
     assert np.abs(o['FN'] + o['FT'] - o['F']).max() < 1e-18
     assert np.abs(o['M'] - o['axes'] @ o['Mg']).max() < 1e-15
+
+
+def _cut_model(case, compiled_only=False):
+    r"""Model of ``verif/crash/distributed/check_distributed.py`` and one section per block, at its mid plane;
+    ``compiled_only`` leaves out the blocks without a compiled version (device-time mode)"""
+    from crashproof.explicit.fused_shell import supported as shell_ok
+    from crashproof.explicit.fused_solid import supported as solid_ok
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'distributed'))
+    import check_distributed as cd
+    m = cd.mixed(False) if case == 'mixed' else getattr(cd, case)()
+    m.loads = []
+    if compiled_only:
+        m.blocks = [b for b in m.blocks if shell_ok(b) or solid_ok(b)]
+    secs = []
+    for b in m.blocks:
+        x = m.X0[np.asarray(b.conn)]
+        k = int(np.argmax(np.ptp(x.reshape(-1, 3), axis=0)))
+        side = np.nonzero(x.mean(1)[:, k] < np.median(x.mean(1)[:, k]))[0]
+        inner, outer = (np.unique(b.conn[e]) for e in (side, np.setdiff1d(np.arange(len(x)), side)))
+        secs.append(Section(np.intersect1d(inner, outer), [(b, side)], iframe=3))
+    # and all blocks together
+    secs.append(Section(np.concatenate([q.nodes for q in secs]), [e for q in secs for e in q.elements], iframe=3))
+    return m, secs
+
+
+@pytest.mark.parametrize('mode', ['host', 'device', 'before', 'cuda', 'graph'])
+@pytest.mark.parametrize('case', ['mixed', 'shells', 'solids'])
+def test_compiled_blocks(case, mode):
+    r"""Sections through compiled blocks give the resultants of the torch blocks, force, moment and power
+
+    Shells and solids of every compiled kind in the models, after 40 increments with one section through
+    each block and one through all of them. The kernel sums the same element forces as the torch blocks to
+    round-off, which grows with the increments: 1e-9 of the largest component. ``host`` and ``device``:
+    the time step on the host or on the device; ``before``: the sections attached before the blocks are
+    switched to compiled ones; ``cuda``, ``graph``: device-time mode and replayed CUDA graphs."""
+    from crashproof.explicit.fused_shell import fuse_model
+    if mode in ('cuda', 'graph') and not torch.cuda.is_available():
+        pytest.skip('no CUDA')
+    out = []
+    for fused in (False, True):
+        m, secs = _cut_model(case, mode in ('device', 'cuda', 'graph'))
+        if mode == 'before' or not fused:
+            attach_sections(m, secs)
+        if fused:
+            assert fuse_model(m) >= 1
+            if mode != 'before':
+                attach_sections(m, secs)
+        m.monitors = list(secs)
+        kw = dict(device='cuda' if mode in ('cuda', 'graph') else 'cpu')
+        if fused:
+            kw.update(device_time=mode not in ('host', 'before'), cuda_graph=mode == 'graph')
+        s = CrashSolver(m, **kw)
+        for _ in range(40):
+            s.step()
+        out.append([q.history for q in secs])
+    for a, b in zip(*out):
+        assert len(a) == len(b) == 40
+        for key in ('F', 'Mg', 'P'):
+            x, y = (np.array([np.atleast_1d(h[1][key]) for h in q]) for q in (a, b))
+            assert np.abs(x).max() > 0. and np.abs(x - y).max() < 1e-9 * np.abs(x).max(), key
 
 
 def test_spring_rows_and_impulse():
