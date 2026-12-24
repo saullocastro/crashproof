@@ -75,6 +75,7 @@ crashproof/materials/ccf3d.py
 crashproof/materials/ccf3d_mat.py
 crashproof/radioss.py
 crashproof/results/__init__.py
+crashproof/results/__main__.py
 """.split()
 
 
