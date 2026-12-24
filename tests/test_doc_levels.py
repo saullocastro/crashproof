@@ -24,6 +24,7 @@ crashproof/explicit/agent_output.py
 crashproof/explicit/from_abaqus.py
 crashproof/explicit/from_radioss.py
 crashproof/explicit/handover.py
+crashproof/explicit/imperfection.py
 crashproof/explicit/initial_state.py
 crashproof/explicit/model.py
 crashproof/explicit/sections.py
