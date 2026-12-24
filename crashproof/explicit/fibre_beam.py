@@ -107,9 +107,9 @@ def beam_probes(b, index, Probe, name):
     n = lambda a: a.detach().cpu().numpy().copy()
     p = '%s%d_' % (name, index)
     beam = getattr(b, 'M', None) is not None
+    what = 'N, V2, V3 in the element axes' if beam else 'axial force (tension +)'
     out = [Probe(p + 'failed_count', lambda s: float((~b.active).sum()), 'count', 'removed elements of block %d' % index),
-           Probe(p + 'force', lambda s: n(b.F), 'force', 'N, V2, V3 in the element axes' if beam else 'axial force (tension +)',
-                 key=False, shape=(b.ne, 3) if beam else (b.ne,))]
+           Probe(p + 'force', lambda s: n(b.F), 'force', what, key=False, shape=(b.ne, 3) if beam else (b.ne,))]
     if beam:
         out.append(Probe(p + 'moment', lambda s: n(b.M), 'moment', 'torque, bending moments about the local 2 and 3 axes at '
                          'mid-length, about the line of the nodes', key=False, shape=(b.ne, 3)))
@@ -224,12 +224,15 @@ class FibreBeam(_BeamKinematics):
     :class:`~crashproof.explicit.beam.Beam`, and at least `\rho L_0 (I_{yy} + I_{zz})/2`; it is large and
     lowers the bending frequencies of coarse meshes.
 
-    **Time step**: `2 f_d/\omega_{max}` of the unsupported element with its lumped masses (an upper
+    **Time step**: the smallest `2 (\sqrt{1 + \xi^2} - \xi)/\omega` of the modes of the unsupported element with its lumped masses (an upper
     bound of the frequencies of the assembly): axial `\omega^2 = 2 E A/(L m)`, bending `2 E I/(L I_a)`,
     torsion `2 G J/(L I_a)`, shear `S L (2/(m L^2) + 1/(2 I_a))` on the current length; the
     coupling of sections with their centroid off the line of the nodes enters by the ratio of
-    the eigenvalues of the initial element with and without it. `f_d = \sqrt{1 + \delta^2} - \delta`,
-    `\delta = \sqrt 2\max(d_m, d_f)`.
+    the eigenvalues of the initial element with and without it. `\xi` is the damping ratio of the
+    mode, `\xi = \omega\,c/(2 K)` for the damping coefficient `c` and the stiffness `K` of its strain; it is
+    largest for the shear, whose damping force scales with `E A` and not with `S`. With
+    ``rotary_inertia = 'radioss'`` not above `(\sqrt{1 + 2 d^2} - \sqrt 2 d) L/c`, `d = \max(d_m, d_f)` (Reference
+    Guide, ``/PROP/TYPE18``).
 
     Limits: no temperature, no rotation releases, no warping stiffness, damage or softening.
 
@@ -281,6 +284,7 @@ class FibreBeam(_BeamKinematics):
         self.A, self.Iyy, self.Izz, self.Ixx = full(sec.area), full(sec.Iyy), full(sec.Izz), full(sec.J)
         # about the centroid: transverse shear stiffness and twist
         self._Iyc, self._Izc = sec.Iyy - sec.area * sec.zc ** 2, sec.Izz - sec.area * sec.yc ** 2
+        self._Iyp, self._Izp = float(sec.A @ (sec.z - sec.zc) ** 2), float(sec.A @ (sec.y - sec.yc) ** 2)   # points only
         self.F, self.M, self.Fd, self.Md = z(3), z(3), z(3), z(3)
         self.Fel, self.Mel = z(2), z()                    # elastic section shear forces and torque
         self.twist = z()                                  # accumulated twist per length
@@ -297,9 +301,14 @@ class FibreBeam(_BeamKinematics):
     def _shear_stiffness(self, L):
         r"""``S_z, S_y``: stiffness of the shears along ``y`` and ``z``"""
         sec, E, out = self.section, self.E, []
-        for k, I in ((sec.ky, self._Izc), (sec.kz, self._Iyc)):
+        for k, I in ((sec.ky, self._Izp), (sec.kz, self._Iyp)):
             kGA = k * self.G * sec.area
-            r = 0. if self.scf == 0. else kGA / (12. * E * I) if self.scf is None else self.scf * sec.area / (12. * I)
+            if self.scf == 0.:
+                r = 0.
+            elif I < 1e-9 * sec.area ** 2:               # no bending stiffness in this plane
+                r = 1e30
+            else:
+                r = kGA / (12. * E * I) if self.scf is None else self.scf * sec.area / (12. * I)
             out.append(kGA / (1. + r * L * L))
         return out
 
@@ -321,14 +330,24 @@ class FibreBeam(_BeamKinematics):
             Ia = torch.maximum(Ia, S * rho * L ** 3 / (8. * (self.E - S / A).clamp_min(1e-3 * self.E)))
         return Ia
 
+    def _modes(self, L):
+        r"""``(omega^2, 2 xi/omega)`` of the uncoupled deformation modes of the free element of length ``L``"""
+        sec, E, G, rho, m, I = self.section, self.E, self.G, self.rho, self._m, self._Ia
+        q = math.sqrt(2. * rho)
+        out = [(2. * E * sec.area / (L * m), self.dm * L * q / math.sqrt(E)),
+               (2. * E * max(self._Iyc, self._Izc) / (L * I), self.df * L * q / math.sqrt(E)),
+               (2. * G * sec.J / (L * I), self.df * L * q / math.sqrt(G))]
+        for S in self._shear_stiffness(L):
+            out.append((S * L * (2. / (m * L * L) + 0.5 / I), self.df * sec.area * L * q * math.sqrt(E) / S.clamp_min(1e-300)))
+        return out
+
     def _omega2(self, L):
         r"""Largest squared frequency of the uncoupled free element of length ``L``"""
-        sec, m, I = self.section, self._m, self._Ia
-        w = 2. * self.E * sec.area / (L * m)
-        w = torch.maximum(w, 2. * max(self.E * self._Iyc, self.E * self._Izc, self.G * sec.J) / (L * I))
-        for S in self._shear_stiffness(L):
-            w = torch.maximum(w, S * L * (2. / (m * L * L) + 0.5 / I))
-        return w
+        w = self._modes(L)
+        out = w[0][0]
+        for v, _ in w[1:]:
+            out = torch.maximum(out, v)
+        return out
 
     def _coupling_factor(self):
         r"""Time-step factor (<= 1) of the axial-bending-torsion coupling of offset sections"""
@@ -372,8 +391,15 @@ class FibreBeam(_BeamKinematics):
         return m, Ir
 
     def _dt(self, L):
-        d = math.sqrt(2.) * max(self.dm, self.df)
-        return (math.sqrt(1. + d * d) - d) * self._dtc * 2. / torch.sqrt(self._omega2(L))
+        dt = torch.full_like(L, math.inf)
+        for w2, c in self._modes(L):                     # xi = c omega/2; 2/omega (sqrt(1 + xi^2) - xi)
+            w = torch.sqrt(w2.clamp_min(1e-300))
+            xi = 0.5 * c * w
+            dt = torch.minimum(dt, 2. / (w * (torch.sqrt(1. + xi * xi) + xi)))
+        if self.rotary_inertia == 'radioss':             # not above the element time step of OpenRadioss
+            d = math.sqrt(2.) * max(self.dm, self.df)
+            dt = torch.minimum(dt, (math.sqrt(1. + d * d) - d) * L * math.sqrt(self.rho / self.E))
+        return self._dtc * dt
 
     def stable_dt(self):
         r"""Element time steps on the initial geometry (before the safety factor)"""
@@ -399,7 +425,16 @@ class FibreBeam(_BeamKinematics):
         f = ((~self.alive).to(self.dtype) @ self.Af) / self.section.area
         return torch.where(self.active, f, torch.ones_like(f))
 
+    def mises(self):
+        r"""Largest von Mises stress over the points, (ne,)"""
+        return torch.sqrt(self.sigf[:, :, 0] ** 2 + 3. * (self.sigf[:, :, 1:] ** 2).sum(2)).max(1).values
+
+    def line_fields(self):
+        r"""Element fields of the outputs (:data:`crashproof.explicit.vtk_out.LINE_FIELDS`)"""
+        return dict(SF=self.F, SM=self.M, LE=torch.log(self.Lold / self.L0), FAILED=self.failed_fraction())
+
     def agent_probes(self, index, Probe):
+        r"""History datasets of the run folder (:func:`beam_probes`)"""
         return beam_probes(self, index, Probe, 'beam')
 
     # -----------------------------------------------------------------------------------------
@@ -432,12 +467,10 @@ class FibreBeam(_BeamKinematics):
             al = h.alpha(dt)
             if h.c != 0. and h.vp != 1 and not cyc0:
                 rate = al * torch.sqrt(dep ** 2 + (g1 ** 2 + g2 ** 2) / 3.) / dt + (1. - al) * rate
-            q = h.rate_factor(rate.reshape(-1))
             impl = dt if implicit_rate(h) and not cyc0 else None
+            q = h.rate_factor((rate if impl is None else 0. * rate).reshape(-1))
             fs, ft, dp, sy = j2_uniaxial_shear(sg[:, :, 0].reshape(-1), (sg[:, :, 1] ** 2 + sg[:, :, 2] ** 2).reshape(-1),
-                                               ep.reshape(-1), 
-                                               q if impl is None else h.rate_factor(torch.zeros_like(rate.reshape(-1))), h, E, G,
-                                               self.flow == 'radial', impl)
+                                               ep.reshape(-1), q, h, E, G, self.flow == 'radial', impl)
             fs, ft, dp, sy = (v.reshape(ep.shape) for v in (fs, ft, dp, sy))
             sg = sg * torch.stack((fs, ft, ft), 2)
             dp = dp * live

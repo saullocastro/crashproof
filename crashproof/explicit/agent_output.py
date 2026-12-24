@@ -393,11 +393,14 @@ class AgentOutput:
                            ('PEEQ', 'strain', 'largest equivalent plastic strain over the points'),
                            ('EINT', 'energy', 'internal energy of the element')):
             F.define('element', k, d, desc, dtype='u1' if k == 'active' else None)
-        from crashproof.explicit.vtk_out import STATE_FIELDS, state_field_names
-        self._state_fields = state_field_names(m.blocks)
+        from crashproof.explicit.vtk_out import LINE_FIELDS, STATE_FIELDS, line_field_names, state_field_names
+        self._state_fields = state_field_names(m.blocks) + line_field_names(m.blocks)
         for k, _, desc in STATE_FIELDS:
             if k in self._state_fields:
                 F.define('element', k, 'temperature' if k == 'TEMP' else 'none', desc)
+        for k, d, desc in LINE_FIELDS:                       # beams and trusses
+            if k in self._state_fields:
+                F.define('element', k, d, desc)
 
     def start(self):
         r"""Manifest, first status, ``run_start`` event, first history row and frame"""

@@ -362,7 +362,7 @@ def rect_torsion(a, b, y, z, nterms=60):
     r = lambda s: np.exp(p * (np.abs(z) - b / 2)) * (1 + s * np.exp(-2 * p * np.abs(z))) / (1 + np.exp(-p * b))
     c = 8 * a * a * sg / (n * math.pi) ** 3
     gxy = (-c * p * np.sign(z) * r(-1) * np.cos(p * y)).sum(0)
-    gxz = (c * p * (1 - r(1)) * np.sin(p * y)).sum(0)
+    gxz = 2. * y[0] - (c * p * r(1) * np.sin(p * y)).sum(0)      # sum c p sin(p y) = 2 y
     m = n[:, 0]
     J = a ** 3 * b / 3. * (1 - 192. * a / (math.pi ** 5 * b) * (np.tanh(m * math.pi * b / (2 * a)) / m ** 5.).sum())
     return J, gxy, gxz

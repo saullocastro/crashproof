@@ -42,7 +42,7 @@ class Truss:
 
     Attributes
     ----------
-    F, sig, epsp, rate : (ne,) tensors
+    F, stress, epsp, rate : (ne,) tensors
         Axial force (tension positive), stress, equivalent plastic strain, filtered strain rate.
     area_now : (ne,) tensor
         Current area.
@@ -98,7 +98,7 @@ class Truss:
         self.Lold = self.L0.clone()
         self.area_now = self.A.clone()
         z = lambda: torch.zeros(ne, dtype=dt, device=dev)
-        self.F, self.sig, self.epsp, self.rate = z(), z(), z(), z()
+        self.F, self.stress, self.epsp, self.rate = z(), z(), z(), z()
         self.eint, self.ehg, self.edis = z(), z(), z()
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
 
@@ -135,7 +135,16 @@ class Truss:
         r"""1 for removed elements, else 0"""
         return (~self.active).to(self.dtype)
 
+    def mises(self):
+        r"""Absolute axial stress, (ne,)"""
+        return self.stress.abs()
+
+    def line_fields(self):
+        r"""Element fields of the outputs (:data:`crashproof.explicit.vtk_out.LINE_FIELDS`)"""
+        return dict(SF=torch.stack((self.F, 0. * self.F, 0. * self.F), 1), LE=torch.log(self.Lold / self.L0), FAILED=self.failed_fraction())
+
     def agent_probes(self, index, Probe):
+        r"""History datasets of the run folder (:func:`~crashproof.explicit.fibre_beam.beam_probes`)"""
         return beam_probes(self, index, Probe, 'truss')
 
     def forces(self, s, dt):
@@ -157,7 +166,7 @@ class Truss:
         elif self.area_rule == 'incompressible':
             self.area_now = self.A * self.L0 / L
         # Radioss: rate form of the force, dF = E A de; otherwise of the stress
-        sg = (self.F / self.area_now if self.area_rule == 'poisson' else self.sig) + E * de
+        sg = (self.F / self.area_now if self.area_rule == 'poisson' else self.stress) + E * de
         h = self.hardening
         if h is not None:
             cyc0 = dt < 1e-200
@@ -165,8 +174,8 @@ class Truss:
             impl = dt if implicit_rate(h) and not cyc0 else None
             if h.c != 0. and h.vp != 1 and not cyc0:
                 self.rate = al * de.abs() / dt + (1. - al) * self.rate
-            fs, _, dp, sy = j2_uniaxial_shear(sg, torch.zeros_like(sg), self.epsp, h.rate_factor(self.rate if impl is None else 0. * self.rate), h, E,
-                                              self.G, dt=impl)
+            q = h.rate_factor(self.rate if impl is None else 0. * self.rate)
+            fs, _, dp, sy = j2_uniaxial_shear(sg, torch.zeros_like(sg), self.epsp, q, h, E, self.G, dt=impl)
             sg = sg * fs
             dp = dp * act
             self.epsp = self.epsp + dp
@@ -177,8 +186,8 @@ class Truss:
         sg = torch.where(slack, torch.zeros_like(sg), torch.where(has, torch.clamp(sg, max=0.), sg))
         e = torch.log(L / self.L0)
         self.active = self.active & (e < self.eps_t) & (-e < self.eps_c)
-        self.sig = sg * self.active
-        F = self.sig * self.area_now
+        self.stress = sg * self.active
+        F = self.stress * self.area_now
         self.eint = self.eint + 0.5 * (self.F + F) * dL
         self.F, self.Lold = F, L
         f = (F / L)[:, None] * d

@@ -437,6 +437,10 @@ class Beam(_BeamKinematics):
         r"""1 for removed elements, else 0"""
         return (~self.active).to(self.dtype)
 
+    def line_fields(self):
+        r"""Element fields of the outputs (:data:`crashproof.explicit.vtk_out.LINE_FIELDS`)"""
+        return dict(SF=self.F, SM=self.M, LE=torch.log(self.Lold / self.L0), FAILED=self.failed_fraction())
+
     def agent_probes(self, index, Probe):
         r"""History datasets of the run folder (:func:`~crashproof.explicit.fibre_beam.beam_probes`)"""
         from .fibre_beam import beam_probes
