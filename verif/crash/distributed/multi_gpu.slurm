@@ -6,7 +6,7 @@
 #SBATCH --gres=gpu:2
 #SBATCH --cpus-per-task=6
 #SBATCH --mem-per-cpu=7900M
-#SBATCH --time=00:30:00
+#SBATCH --time=00:20:00
 #SBATCH --output=/scratch/%u/cp_multigpu1_runs/%x_%j.out
 # two GPUs of one node, nccl: the cases of check_distributed.py against one GPU, then ms per increment on 1 and 2 GPUs.
 # The CUDA modules are built beforehand (python -m crashproof.ext_build --cuda, no GPU needed).

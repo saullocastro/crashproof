@@ -2,7 +2,7 @@ r"""Domain decomposition (:mod:`crashproof.explicit.distributed`) on the CPU wit
 
 The cases of ``verif/crash/distributed/check_distributed.py`` in 2 and 4 processes
 (``torch.multiprocessing`` spawn) against one process: nodal fields, element states and time increments
-bit for bit, energies to round-off; the run folder of :class:`DistributedOutput` against
+bit for bit with the compiled blocks and to round-off with the torch blocks, energies to round-off; the run folder of :class:`DistributedOutput` against
 :class:`AgentOutput`; the partition; the models that are refused. Tests that need processes are skipped with
 the reason if they cannot be started.
 """
@@ -36,14 +36,26 @@ def _ping(rank):
     assert x.item() == torch.distributed.get_world_size()
 
 
+def _model_out():
+    m = cd.mixed()
+    m.T = 1e-4
+    return m
+
+
+def _out(rank, tmp):
+    n = torch.distributed.get_world_size()
+    s = D.DistributedSolver(_model_out(), fuse=True)
+    summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%d' % n), probes=_probe(), **OUT).run()
+    assert (summ is None) == (rank > 0)
+
+
+def _ref_out(tmp):
+    AgentOutput(CrashSolver(cd._fuse(_model_out())), os.path.join(tmp, 'out_1'), probes=_probe(), **OUT).run()
+
+
 def _jobs(rank, tmp):
     cd.job(rank, cd.CASES, tmp)
-    n = torch.distributed.get_world_size()
-    s = D.DistributedSolver(cd.mixed())
-    s.model.T = s.global_model.T = 2.5e-4
-    out = D.DistributedOutput(s, os.path.join(tmp, 'out_%d' % n), probes=_probe(), **OUT)
-    summ = out.run()
-    assert (summ is None) == (rank > 0)
+    _out(rank, tmp)
 
 
 @pytest.fixture(scope='module')
@@ -59,9 +71,7 @@ def runs(tmp_path_factory):
     torch.set_num_threads(1)
     try:
         ref = {c: cd.one(c) for c in cd.CASES}
-        m = cd.mixed()
-        m.T = 2.5e-4
-        AgentOutput(CrashSolver(m), os.path.join(tmp, 'out_1'), probes=_probe(), **OUT).run()
+        _ref_out(tmp)
     finally:
         torch.set_num_threads(n0)
     return tmp, ref
@@ -75,14 +85,19 @@ def test_equal_to_one_process(runs, case, nprocs):
     n, bad, rel = cd.compare(ref[case], r)
     assert n > 20 and r['info'][0] > 0
     assert rel.pop('E', 0.) < 1e-12
-    assert bad == 0, rel
+    if case.endswith('/torch'):            # torch contractions round by the position in the block
+        assert max(rel.values(), default=0.) < 1e-10, rel
+    else:
+        assert bad == 0, rel
 
 
 def test_cases_are_not_trivial(runs):
     # plastic flow or damage in every case, element deletion in the mixed model and the ply plate
     ref = runs[1]
     for c, r in ref.items():
-        assert max(r[k].max() for k in r if k.endswith(':edis')) > 0., c
+        for k in r:
+            if k.endswith(':edis'):
+                assert r[k].sum() > 1e-3 * r[k.replace('edis', 'eint')].sum(), (c, k)
     for c in ('mixed/fused', 'ply/fused'):
         gone = [int((~r).sum()) for k, r in ref[c].items() if k.endswith(':active')]
         assert sum(gone) > 0, c

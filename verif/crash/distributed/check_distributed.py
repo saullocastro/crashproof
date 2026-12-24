@@ -79,7 +79,7 @@ def mixed(loads=True, dt_target=0.):
     rot[np.unique(np.concatenate((wall, flange)))] = True
     jc = lambda e: JohnsonCookHardening(250., 400., 0.4, eps_max=e)
     shell = J2JohnsonCookPlaneStress(E, NU, RHO, jc(0.12))
-    blocks = [Hex8R(hexa, J2JohnsonCookSolid(E, NU, RHO, jc(0.5)), hourglass='physical'),
+    blocks = [Hex8R(hexa, J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(40., 400., 0.4)), hourglass='physical'),
               Shell4(wall, 1. + 0.2 * rng.uniform(size=len(wall)), shell, N=3), ShellQEPH(flange, 1.5, shell, N=5)]
     v0, w0 = np.zeros((nn, 3)), np.zeros((nn, 3))
     v0[n0:, 2] = -6e4
@@ -111,11 +111,11 @@ def ply():
     sec = LayeredSection([Ply(0.25, a, m) for a in (0., 45., -45., 90.)])
     r = np.hypot(X[:, 0] - h * n / 2, X[:, 1] - h * n / 2)
     v0 = np.zeros_like(X)
-    v0[r < 12., 2] = -9e4
+    v0[r < 12., 2] = -1.2e5
     edge = np.nonzero((X[:, 0] < 0.4 * h) | (X[:, 0] > h * (n - 0.4)))[0]
     M = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[Shell4(_grid(n, n), 1., sec)], v0=v0, T=1e-3,
                    prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))])
-    set_dt_delete(M, ratio=0.6)
+    set_dt_delete(M, ratio=0.999)
     return M
 
 
@@ -242,8 +242,10 @@ def compare(a, b):
                 continue
             bad += 1
         x, y = x.astype(float), y.astype(float)
-        d = np.abs(x - y).max() / max(np.abs(x).max(), 1e-300)
         q = k.split('@')[0]
+        # parts of the internal energy are compared with it (zero but for round-off in an elastic block)
+        z = a[q.rsplit(':', 1)[0] + ':eint'] if q.endswith((':edis', ':edmd', ':ehg')) else x
+        d = np.abs(x - y).max() / max(np.abs(z).max(), 1e-300)
         rel[q] = max(rel.get(q, 0.), float(d))
     return n, bad, rel
 
