@@ -71,6 +71,7 @@ crashproof/fused.py
 crashproof/hex8.py
 crashproof/materials/__init__.py
 crashproof/materials/basic.py
+crashproof/materials/ccf3d.py
 """.split()
 
 
