@@ -199,6 +199,50 @@ def test_outputs(tmp_path):
     assert c['FAILED'][k] == 0. and c['Mises'][k] > 0.3 and np.isfinite(c['PEEQ']).all()
 
 
+def test_restart(tmp_path):
+    """A run continued from a restart file is bitwise the uninterrupted one"""
+    from crashproof.explicit.restart import load_restart, save_restart
+    V = (1., 0.3, 0, .05, .1, 0)
+
+    def solver():
+        return solver_from_radioss(radioss(tmp_path, [
+            ('BEAM', sec(14, 2, (20., 2., 30., 1.5)), 1, 50., V), ('BEAM', p3, 1, 50., V),
+            ('TRUSS', lambda pid: od.p2(pid, 60., 0.1), 1, 50., (-1., 0, 0, 0, 0, 0))], [od.jc(1, c=0.1, e0=1e-3)]))
+    s = solver()
+    for _ in range(60):
+        s.step()
+    save_restart(s, str(tmp_path / 'r.pt'))
+    r = solver()
+    load_restart(r, str(tmp_path / 'r.pt'))
+    for _ in range(40):
+        s.step()
+        r.step()
+    assert s.t == r.t
+    for a, b in zip(s.model.blocks, r.model.blocks):
+        assert torch.equal(a.F, b.F) and torch.equal(a.peeq(), b.peeq()) and torch.equal(a.eint, b.eint)
+        assert float(a.peeq().max()) > 0.
+
+
+@pytest.mark.parametrize('kind', ['fibre', 'truss'])
+def test_pretension(kind):
+    """Bolt of fibre beams or trusses with its ends held: tightened to 10 kN, then locked"""
+    from crashproof.explicit.beam_sections import abaqus_section
+    from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
+    from crashproof.explicit.pretension import ElementCut, PretensionSection, add_pretension
+    from crashproof.explicit.solver import CrashSolver
+    X = np.array([[0., 0., 0.], [50., 0., 0.], [100., 0., 0.]])
+    c = np.array([[0, 1], [1, 2]])
+    b = (FibreBeam(c, abaqus_section('CIRC', (5.,)), 210., 0.3, 7.85e-6) if kind == 'fibre'
+         else Truss(c, 78.5, 210., 0.3, 7.85e-6))
+    m = CrashModel(X0=X, rot=np.full(3, kind == 'fibre'), blocks=[b], T=2.,
+                   prescribed=[Prescribed([0, 2], tuple(range(6 if kind == 'fibre' else 3)))])
+    add_pretension(m, PretensionSection(ElementCut(b, [0]), force=10., amplitude=Amplitude('table', [0., 1., 9.], [0., 1., 1.]),
+                                        t_lock=1.5, damping_ratio=1.))
+    s = CrashSolver(m)
+    s.run()
+    assert b.F.reshape(2, -1)[:, 0].numpy() == pytest.approx([10., 10.], rel=2e-2)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs CUDA')
 def test_cuda(tmp_path):
     out = []

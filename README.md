@@ -9,7 +9,7 @@ VUMAT (progressive compressive failure). It reads the Abaqus deck of a coupon an
 on one A100 GPU a coupon takes minutes instead of hours.
 
 A second, general explicit solver (`crashproof.explicit`) covers thin-walled structures under impact
-and crush: shells, solids, beams, springs and cohesive elements, rigid bodies and constraints, penalty
+and crush: shells, solids, beams, trusses, springs and cohesive elements, rigid bodies and constraints, penalty
 contact and selective mass scaling. It reads OpenRadioss decks and reproduces OpenRadioss time
 histories one to one.
 
@@ -52,7 +52,7 @@ coupons; the units of the OpenRadioss deck for the general solver.
   composite sections.
 - Solid-shell (`Isolid 15`, assumed strain), one-point hexahedron with viscous, stiffness or physical
   (HEPH) hourglass control, 8-node cohesive element (bilinear mixed-mode law), corotational resultant
-  beam, axial and beam-type springs, penalty joints.
+  resultant and integrated (fibre) beams, trusses, axial and beam-type springs, penalty joints.
 - Materials: J2 Johnson-Cook (shells and solids, rate term), tabulated J2 (`PLAS_TAB`), failure
   criteria (Johnson-Cook, tabulated, biquadratic, Cockcroft-Latham, FLD) and erosion by time step,
   Hill 1948, Barlat 1989 and Yld2000-2d, orthotropic and Tsai-Wu plies, ccf3d in plane stress,

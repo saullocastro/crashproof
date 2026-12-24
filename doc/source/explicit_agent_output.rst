@@ -315,6 +315,11 @@ Limits
   which network file systems are not): a reader opening them during a flush
   retries; ``history.h5`` holds the rows up to the last flush (``n_rows``),
   ``status.json`` gives the rows recorded so far.
+- Beams, trusses and springs are lines in the frames and in the VTK files. Beams and trusses fill
+  ``SF`` (axial force, shear forces), ``SM`` (torque, bending moments) in the local axes, ``LE``
+  (logarithmic axial strain), ``PEEQ`` and ``Mises`` (largest of the section points), ``FAILED`` (failed fraction
+  of the section); other elements have zeros there. ``history.h5`` has the same as probes, named
+  ``beam<block>_force``, ``truss<block>_peeq`` and so on
 - The general solver's frames have the element data of the VTK output
   (stresses averaged over the integration points); per-point data are not
   written.

@@ -1547,10 +1547,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     moves the whole body, with :class:`~crashproof.explicit.rigid.RigidPredictor` first in
     ``model.walls``), ``/PLOAD`` follower pressures in ``model.loads``
     (:func:`~crashproof.explicit.pressure.ploads_from_deck`). Node groups: ``/GRNOD/SURF`` become
-    the nodes of their surfaces (:func:`_grnod_surf_to_nodes`). ``/BEAM`` (``/PROP/BEAM``,
-    ``LAW1``/``PLAS_JOHNS``) -> :class:`~crashproof.explicit.beam.Beam`, ``/SPRING`` ->
-    :func:`~crashproof.explicit.spring.springs_from_deck`; ``/TRUSS`` has no block (reported) and
-    only gives contact lines (:func:`_one_d_blocks`). ``//SUBMODEL`` markers are ignored (no
+    the nodes of their surfaces (:func:`_grnod_surf_to_nodes`). ``/BEAM`` with ``/PROP/BEAM``
+    -> :class:`~crashproof.explicit.beam.Beam`, with ``/PROP/TYPE18`` ->
+    :class:`~crashproof.explicit.fibre_beam.FibreBeam`; ``/TRUSS`` ->
+    :class:`~crashproof.explicit.truss.Truss` (``LAW1``, ``PLAS_JOHNS``, ``PLAS_TAB``); ``/SPRING`` ->
+    :func:`~crashproof.explicit.spring.springs_from_deck` (:func:`_one_d_blocks`). ``//SUBMODEL`` markers are ignored (no
     offsets or transforms applied).
     Functions are extended linearly beyond their abscissae (:func:`function_amplitude`).
 
