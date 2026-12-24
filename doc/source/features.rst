@@ -1,0 +1,545 @@
+Features at a glance
+====================
+
+What the general solver has, the keyword that brings it from a deck, the class
+that implements it and where it was checked. **The tables were checked by hand
+against the code at commit** ``65f05b5`` **(December 2026).** When a feature is
+added, add its row and update the commit.
+
+How to read the columns:
+
+* *OpenRadioss*, *Abaqus*: the keyword that the readers map
+  (:doc:`explicit_radioss_decks`, :doc:`explicit_abaqus_decks`). "By hand"
+  means that the feature exists but no reader builds it. A dash means that
+  there is no mapping.
+* *Compiled*: there is a compiled CPU and CUDA version of the object, or, for
+  objects that only read or prescribe nodal quantities, it works beside
+  compiled blocks. "No" means that it runs in torch, also in a model with
+  compiled blocks. The limits are in :doc:`compiled_blocks`.
+* *Several GPUs*: accepted by the domain decomposition
+  (:doc:`explicit_distributed`).
+* *Verified in*: the section of :doc:`explicit_verification` and the main unit
+  tests in ``tests/``.
+
+
+Elements
+--------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 16 16 22 10 8 18
+
+    * - Feature
+      - OpenRadioss
+      - Abaqus
+      - crashproof
+      - Compiled
+      - Several GPUs
+      - Verified in
+    * - 4-node shell, one point, Belytschko-Tsay hourglass
+      - ``/SHELL``, ``Ishell`` 1, 4
+      - ``S4R``, ``S4RS``
+      - :class:`~crashproof.explicit.shell4.Shell4`
+      - yes
+      - yes
+      - Shells; ``test_shell4``, ``test_fused_shell``
+    * - 4-node shell, physical stabilisation (QEPH)
+      - ``Ishell`` 24, ``Idrill``
+      - --
+      - :class:`~crashproof.explicit.shell4.ShellQEPH`
+      - yes
+      - yes
+      - Shells; ``test_shell4``, ``test_qeph_drilling``
+    * - 4-node shell, 2 x 2 points
+      - not mapped (``Ishell`` 12 by hand)
+      - ``S4`` (approximated)
+      - :class:`~crashproof.explicit.shell4fi.Shell4FI`
+      - no
+      - yes
+      - Shells; ``test_shell4fi``
+    * - 3-node shell
+      - ``/SH3N``, ``Ish3n`` 1, 2
+      - ``S3``, ``S3R`` (approximated)
+      - :class:`~crashproof.explicit.shell3.Shell3`
+      - no
+      - yes
+      - Shells; ``test_shell3``
+    * - 8-node solid-shell
+      - ``/PROP/TSHELL``, ``Isolid`` 15
+      - ``SC8R``
+      - :class:`~crashproof.explicit.tshell.TShell8`
+      - yes
+      - yes
+      - Solids; ``test_tshell``
+    * - 8-node solid, one point
+      - ``/BRICK``, ``Isolid`` 1, 24
+      - ``C3D8R``, ``C3D8`` (approximated)
+      - :class:`~crashproof.explicit.hex8r.Hex8R`
+      - yes
+      - yes
+      - Solids; ``test_hex8r``, ``test_fused_solid``
+    * - 4-node tetrahedron
+      - ``/TETRA4``, ``Itetra4`` 1000, 3
+      - ``C3D4``
+      - :class:`~crashproof.explicit.tetpenta.Tet4`
+      - yes
+      - element pressure only
+      - Solids; ``test_tetpenta``
+    * - 10-node composite tetrahedron
+      - ``/TETRA10``
+      - ``C3D10M`` (approximated)
+      - :class:`~crashproof.explicit.tetpenta.Tet10M`
+      - yes
+      - yes
+      - Solids; ``test_tetpenta``
+    * - 6-node wedge
+      - ``/PENTA6``
+      - ``C3D6`` (approximated)
+      - :class:`~crashproof.explicit.tetpenta.Penta6`
+      - yes
+      - yes
+      - Solids; ``test_tetpenta``
+    * - 8-node cohesive element
+      - not mapped (LAW117 by hand)
+      - ``COH3D8``
+      - :class:`~crashproof.explicit.cohesive.Cohesive8`
+      - yes
+      - no
+      - Solids; ``test_cohesive``
+    * - Resultant beam
+      - ``/BEAM``, ``/PROP/BEAM``
+      - --
+      - :class:`~crashproof.explicit.beam.Beam`
+      - no
+      - no
+      - Solids (line elements); ``test_beam``
+    * - Axial spring, dashpot
+      - ``/SPRING``, ``/PROP/SPRING``
+      - ``SPRINGA``, ``DASHPOTA``
+      - :class:`~crashproof.explicit.spring.Spring4`
+      - no
+      - no
+      - Solids (line elements); ``test_spring``, ``test_spring_massless``
+    * - Beam-type spring, six laws
+      - ``/PROP/SPR_BEAM``
+      - --
+      - :class:`~crashproof.explicit.spring.Spring13`
+      - no
+      - no
+      - Solids (line elements); ``test_spring``
+    * - Penalty joints
+      - not mapped (``/PROP/KJOINT2`` by hand)
+      - --
+      - :class:`~crashproof.explicit.joints.KJoint2`
+      - no
+      - no
+      - ``test_joints``
+
+
+Materials
+---------
+
+A material runs on several GPUs if its element does.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 16 16 22 10 18
+
+    * - Feature
+      - OpenRadioss
+      - Abaqus
+      - crashproof
+      - Compiled
+      - Verified in
+    * - Elastic, plane stress and solid
+      - ``ELAST``
+      - ``*ELASTIC``
+      - :class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`, :class:`~crashproof.explicit.hex8r.ElasticSolid`
+      - yes
+      - ``test_plane_stress``, ``test_hex8r``
+    * - Johnson-Cook plasticity, adiabatic heating
+      - ``PLAS_JOHNS``
+      - ``*PLASTIC, HARDENING=JOHNSON COOK``
+      - :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress`, :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`, :class:`~crashproof.explicit.plane_stress.AdiabaticHeating`
+      - yes
+      - Materials; ``test_plane_stress``
+    * - Tabulated plasticity
+      - ``PLAS_TAB``
+      - ``*PLASTIC``
+      - :class:`~crashproof.explicit.tabulated.TabulatedJ2PlaneStress`, :class:`~crashproof.explicit.tabulated.TabulatedJ2Solid`
+      - up to 16 rate curves
+      - Materials; ``test_tabulated``
+    * - Anisotropic sheet: Hill 1948, Barlat 1989, Yld2000-2d
+      - ``HILL``, ``HILL_TAB``, ``BARLAT3``, ``BARLAT2000``
+      - --
+      - :class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`
+      - no
+      - Materials; ``test_anisotropic``
+    * - Hyperelastic: polynomial, Ogden, Arruda-Boyce
+      - ``LAW42`` (Ogden)
+      - ``*HYPERELASTIC``
+      - :class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic`, :class:`~crashproof.explicit.hyperelastic.OgdenHyperelastic`, :class:`~crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic`
+      - yes, not on ``TShell8``
+      - Materials; ``test_hyperelastic``, ``test_fused_hyper``
+    * - Viscoelastic (Prony), Mullins effect
+      - ``LAW34``, viscous terms of ``LAW42``
+      - ``*VISCOELASTIC``, ``*MULLINS EFFECT``
+      - :class:`~crashproof.explicit.hyperelastic.Viscoelastic`, :class:`~crashproof.explicit.hyperelastic.Mullins`
+      - yes
+      - Materials; ``test_hyperelastic``
+    * - Tabulated foam, honeycomb
+      - ``LAW70``, ``LAW28``
+      - --
+      - :class:`~crashproof.explicit.foam.TabulatedFoam`, :class:`~crashproof.explicit.foam.Honeycomb`
+      - no
+      - Materials; ``test_foam``
+    * - Layered shell section
+      - ``/PROP/TYPE11``
+      - ``*SHELL SECTION, COMPOSITE``
+      - :class:`~crashproof.explicit.composite.LayeredSection`
+      - up to 32 points, 4 ply materials
+      - Shells; ``test_composite``, ``test_fused_composite``
+    * - Orthotropic ply
+      - --
+      - ``*ELASTIC, TYPE=LAMINA``
+      - :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`
+      - yes
+      - ``test_composite_shell``
+    * - Tsai-Wu ply
+      - ``COMPSH``
+      - --
+      - :class:`~crashproof.explicit.composite.TsaiWuCompSh`
+      - yes
+      - Shells; ``test_composite``
+    * - Progressive ply damage: Hashin, Puck
+      - --
+      - ``*DAMAGE INITIATION, CRITERION=HASHIN`` (Puck by hand)
+      - :class:`~crashproof.explicit.ply_damage.PlyDamage`
+      - Hashin; Puck in closed form
+      - Shells, Materials; ``test_ply_damage``, ``test_fused_plydamage``
+    * - ccf3d ply, plane stress
+      - --
+      - --
+      - :class:`~crashproof.explicit.composite.CCF3DPlaneStress`
+      - yes
+      - Shells; ``test_fused_ccf3d``
+    * - Cohesive law, BK or power law
+      - not mapped (LAW117 by hand)
+      - ``*DAMAGE INITIATION, CRITERION=QUADS``
+      - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
+      - yes
+      - Solids; ``test_cohesive``
+
+
+Failure and deletion
+--------------------
+
+The criteria act through :class:`~crashproof.explicit.failure.FailureMaterial`
+(:doc:`failure`).
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 16 16 22 10 18
+
+    * - Feature
+      - OpenRadioss
+      - Abaqus
+      - crashproof
+      - Compiled
+      - Verified in
+    * - Ductile, shear and Johnson-Cook damage with evolution
+      - --
+      - ``*DAMAGE INITIATION``, ``*DAMAGE EVOLUTION``
+      - :class:`~crashproof.explicit.ductile.DuctileDamage`
+      - one per material, J2 only
+      - Materials; ``test_ductile``
+    * - Johnson-Cook failure strain
+      - ``/FAIL/JOHNSON``
+      - --
+      - :class:`~crashproof.explicit.failure.JohnsonCookFailure`
+      - yes
+      - Materials; ``test_failure``, ``test_fused_fail``
+    * - Tabulated failure strain
+      - ``/FAIL/TAB1``, ``/FAIL/TAB``
+      - --
+      - :class:`~crashproof.explicit.failure.TabulatedFailure`
+      - yes
+      - ``test_failure``, ``test_fused_fail``
+    * - Biquadratic failure strain
+      - ``/FAIL/BIQUAD``
+      - --
+      - :class:`~crashproof.explicit.failure.BiquadFailure`
+      - yes
+      - Solids; ``test_failure``, ``test_fused_fail``
+    * - Cockcroft-Latham
+      - ``/FAIL/COCKCROFT``
+      - --
+      - :class:`~crashproof.explicit.failure.CockcroftLathamFailure`
+      - yes
+      - Solids; ``test_failure``, ``test_fused_fail``
+    * - Forming limit diagram (shells)
+      - ``/FAIL/FLD``
+      - --
+      - :class:`~crashproof.explicit.failure.FLDFailure`
+      - yes
+      - Shells; ``test_failure``, ``test_fused_shell_fail``
+    * - Deletion by time step
+      - not mapped (``/DT/SHELL/DEL`` by hand)
+      - --
+      - :func:`~crashproof.explicit.shell4.set_dt_delete`, :class:`~crashproof.explicit.failure.TimeStepErosion`
+      - shells
+      - Shells; ``test_dt_delete``
+
+
+Constraints, walls and contact
+------------------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 16 16 22 10 8 18
+
+    * - Feature
+      - OpenRadioss
+      - Abaqus
+      - crashproof
+      - Compiled
+      - Several GPUs
+      - Verified in
+    * - Rigid body
+      - ``/RBODY``
+      - ``*RIGID BODY``
+      - :class:`~crashproof.explicit.rigid.RigidBody`
+      - yes
+      - torch version only
+      - Constraints; ``test_rigid``, ``test_fused_rigid``
+    * - Rigid element (RBE2)
+      - not mapped
+      - ``*COUPLING`` + ``*KINEMATIC``, ``*MPC``
+      - :class:`~crashproof.explicit.rbe.RBE2`
+      - no
+      - no
+      - Constraints; ``test_rbe``
+    * - Interpolation element (RBE3)
+      - not mapped
+      - ``*COUPLING`` + ``*DISTRIBUTING``
+      - :class:`~crashproof.explicit.rbe.RBE3`
+      - no
+      - no
+      - Constraints; ``test_rbe``
+    * - Tied interface
+      - ``/INTER/TYPE2``
+      - ``*TIE``
+      - :class:`~crashproof.explicit.tied.TiedType2`
+      - yes
+      - no
+      - Constraints; ``test_tied``, ``test_fused_tied``
+    * - Tied interface with rupture
+      - ``/INTER/TYPE2``, ``Spotflag`` 20-22
+      - --
+      - :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`
+      - no
+      - no
+      - Constraints; ``test_tied_rupture``, ``test_radioss_type2``
+    * - Mesh-independent fasteners
+      - --
+      - ``*FASTENER``, ``*CONNECTOR BEHAVIOR``
+      - :class:`~crashproof.explicit.fastener.Fasteners`, :class:`~crashproof.explicit.fastener.FastenerLaw`
+      - no
+      - no
+      - Constraints; ``test_fastener``, ``test_fastener_reader``
+    * - Bolt pretension
+      - ``/PRELOAD``, ``/PRELOAD/AXIAL``
+      - refused, with the routes
+      - :class:`~crashproof.explicit.pretension.PretensionSection`
+      - no
+      - no
+      - Constraints; ``test_pretension``
+    * - Rigid walls: plane, cylinder, sphere, parallelogram
+      - ``/RWALL``
+      - --
+      - :class:`~crashproof.explicit.rwall.RigidWallPlane`, :class:`~crashproof.explicit.rwall_shapes.RigidWallCylinder`, :class:`~crashproof.explicit.rwall_shapes.RigidWallSphere`, :class:`~crashproof.explicit.rwall_shapes.RigidWallParallelogram`
+      - no
+      - yes
+      - Constraints; ``test_rwall``, ``test_rwall_shapes``
+    * - Penalty contact, node to surface and self-contact
+      - ``/INTER/TYPE7``
+      - ``*CONTACT PAIR``
+      - :class:`~crashproof.explicit.contact.Type7`
+      - no
+      - no
+      - Constraints; ``test_contact``
+    * - Penalty contact, stiffness-based, with edges
+      - ``/INTER/TYPE25``
+      - ``*CONTACT``
+      - :class:`~crashproof.explicit.contact.Type25`
+      - yes
+      - no
+      - Constraints; ``test_contact``, ``test_fused_contact``
+    * - Edge-to-edge contact
+      - ``/INTER/TYPE11``
+      - --
+      - :class:`~crashproof.explicit.contact_extra.Type11`
+      - no
+      - no
+      - Constraints; ``test_contact_extra``
+    * - Node to surface with offset
+      - ``/INTER/TYPE24``
+      - --
+      - :class:`~crashproof.explicit.contact_extra.Type24`
+      - no
+      - no
+      - Constraints; ``test_contact_extra``
+    * - Cohesive contact
+      - --
+      - ``*COHESIVE BEHAVIOR``
+      - :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
+      - no
+      - no
+      - Constraints; ``test_cohesive_contact``
+
+
+Loads, mass scaling, state and output
+-------------------------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 16 16 22 10 8 18
+
+    * - Feature
+      - OpenRadioss
+      - Abaqus
+      - crashproof
+      - Compiled
+      - Several GPUs
+      - Verified in
+    * - Supports, imposed motions
+      - ``/BCS``, ``/IMPDISP``, ``/IMPVEL``
+      - ``*BOUNDARY``
+      - :class:`~crashproof.explicit.model.Prescribed`
+      - yes
+      - yes
+      - ``test_explicit_framework``
+    * - Nodal loads
+      - ``/CLOAD``, ``/GRAV``
+      - ``*CLOAD``
+      - :class:`~crashproof.explicit.model.Load`
+      - yes
+      - yes
+      - ``test_explicit_framework``
+    * - Follower pressure
+      - ``/PLOAD``
+      - ``*DSLOAD``, ``*DLOAD``
+      - :class:`~crashproof.explicit.pressure.Pressure`
+      - no
+      - no
+      - Constraints; ``test_pressure``
+    * - Added nodal mass
+      - ``/ADMAS``
+      - ``*MASS``
+      - ``added_mass``, :func:`~crashproof.explicit.admas.admas_to_added_mass`
+      - yes
+      - yes
+      - ``test_from_radioss_extras``
+    * - Conventional mass scaling
+      - ``/DT/NODA/CST`` and similar
+      - ``*FIXED MASS SCALING``
+      - ``dt_min_target``
+      - yes
+      - yes
+      - :doc:`explicit_mass_scaling`; ``test_explicit_framework``
+    * - Selective mass scaling
+      - ``/AMS``, ``/DT/AMS``
+      - --
+      - :class:`~crashproof.explicit.ams.AMS`
+      - no
+      - no
+      - Constraints; ``test_ams``
+    * - Nodal time step
+      - default with penalty contact
+      - --
+      - :class:`~crashproof.explicit.nodal_dt.NodalTimeStep`
+      - yes
+      - no
+      - ``test_nodal_dt``
+    * - Rayleigh damping
+      - ``/DAMP`` (helper function)
+      - --
+      - :class:`~crashproof.explicit.damping.RayleighDamping`
+      - no
+      - no
+      - ``test_damping``
+    * - Dynamic and kinetic relaxation
+      - --
+      - --
+      - :class:`~crashproof.explicit.damping.DynamicRelaxation`, :class:`~crashproof.explicit.damping.KineticRelaxation`
+      - no
+      - no
+      - ``test_damping``
+    * - Initial stress, strain, thickness
+      - ``/INISHE``, ``/INISH3``, ``/INIBRI``, ``/INISTA``
+      - --
+      - :class:`~crashproof.explicit.initial_state.InitialState`
+      - yes
+      - not checked
+      - ``test_initial_state``
+    * - Hand-over of a static preload
+      - --
+      - state of an Abaqus/Standard run
+      - :class:`~crashproof.explicit.handover.PreloadState`
+      - yes
+      - not checked
+      - Constraints; ``test_handover_v2``
+    * - Geometric imperfections
+      - --
+      - --
+      - :mod:`~crashproof.explicit.imperfection`
+      - yes
+      - yes
+      - ``test_imperfection``
+    * - Section forces
+      - ``/SECT`` (helper function)
+      - --
+      - :class:`~crashproof.explicit.sections.Section`
+      - yes
+      - no
+      - Decks; ``test_sections``
+    * - Sensors, stop criteria
+      - ``/SENSOR``, ``/STOP`` (by hand)
+      - --
+      - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
+      - yes
+      - no
+      - ``test_sensors``
+    * - Restart
+      - --
+      - --
+      - :class:`~crashproof.explicit.restart.RestartWriter`
+      - yes
+      - no
+      - Decks; ``test_restart``, ``test_restart_compiled``
+    * - Run folder, JSON and HDF5
+      - --
+      - ``*OUTPUT``
+      - :class:`~crashproof.explicit.agent_output.AgentOutput`
+      - yes
+      - yes, ``DistributedOutput``
+      - Run folders; ``test_results``
+    * - VTK files
+      - --
+      - --
+      - :class:`~crashproof.explicit.vtk_out.VTKWriter`
+      - yes
+      - no
+      - ``test_vtk_out``
+
+
+Coupon solver
+-------------
+
+The coupon solver has one element, the C3D8 hexahedron with mean dilatation,
+and four materials: isotropic and orthotropic elasticity, J2 perfect plasticity
+and ``ccf3d`` (:doc:`materials`). It reads Abaqus decks, applies prescribed
+displacements and fixed mass scaling, and runs in torch or compiled on the CPU
+and CUDA, one device per run; several coupons can run in one batch
+(:doc:`batching`). It was verified against Abaqus/Explicit
+(:doc:`verification`).

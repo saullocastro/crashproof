@@ -1,0 +1,263 @@
+What runs compiled
+==================
+
+The torch blocks are the reference. Compiled versions (C++ with OpenMP on the
+CPU, CUDA on the GPU) exist for the most used ones and give the same result to
+round-off (:doc:`implementation`). This chapter lists what they cover, how they
+were checked and what they cost. They are switched on per model, before the
+solver is created::
+
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_rigid import fuse_rigid
+    from crashproof.explicit.fused_shell import fuse_model
+
+    report = []
+    fuse_model(model, report=report)     # shells, solids and cohesive elements
+    fuse_contacts(model)                 # Type25
+    fuse_rigid(model, report=report)     # rigid bodies and TYPE2 ties
+    print('\n'.join(map(str, report)))   # what stays in torch, and why
+    solver = CrashSolver(model, device='cuda')
+
+What is not covered stays in torch, and the two kinds work in one model. The
+following have no compiled version: beams, trusses, springs, joints, fasteners, the
+cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
+``Type25``, rigid walls and selective mass scaling. The compiled code is always
+in double precision. :ref:`performance-compiled-inventory` has the same coverage as
+tables of blocks and materials, next to the timings.
+
+
+Compiled shell blocks
+---------------------
+
+:class:`~crashproof.explicit.shell4.Shell4`,
+:class:`~crashproof.explicit.shell4.ShellQEPH` and
+:class:`~crashproof.explicit.shell3.Shell3` compile with
+:class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`, the J2 materials,
+anisotropic sheet plasticity and layered sections. A homogeneous section has at most 10 points through the
+thickness.
+
+The compiled shell blocks (:mod:`~crashproof.explicit.fused_shell`,
+``csrc/fex_shell.h``, one thread per element on the CPU or the GPU) take
+layered sections of
+:class:`~crashproof.explicit.composite.OrthotropicPlaneStress`,
+:class:`~crashproof.explicit.composite.TsaiWuCompSh`,
+:class:`~crashproof.explicit.ply_damage.PlyDamage` and
+:class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies (up to 32 points
+through the thickness and four ply materials per section), with the
+rotations into the ply axes, the transverse shear stiffness ``Gts``, the
+Tsai-Wu return, tensile damage, the stress decay of failed points, the
+progressive damage of PlyDamage (Hashin, or Puck in closed form; viscous
+regularisation, ``dmax``, the dissipated energy ``ALLDMD``), the ccf3d
+update of CCF3DPlaneStress (the thickness strain of `\sigma_{33} = 0`, the
+three-dimensional core of ``csrc/ccf3d.cuh`` shared with the coupon solver:
+fibre tension and kinking, the matrix bound and fracture-plane search, crack
+band, viscosity, the deletion flag) and the deletion rules of the section
+(``Ioff``, ``P_thick_fail``; progressive or immediate removal).
+:func:`~crashproof.explicit.fused_shell.fuse_model` switches such blocks to
+the compiled ones; the results equal those of the torch blocks to round-off
+(``verif/crash/fused/check_composite.py``, ``check_plydamage.py``,
+``check_ccf3d.py``; for ccf3d plies two state variables that plane stress
+leaves to the sign of a round-off quantity, `d_3` and the fracture-plane
+angle, may differ without effect on the stress). The ply materials of a
+block are kept in a buffer in device memory (about 27 kB, read through a
+pointer), so the kernel arguments stay at 1.5 kB of the 4 kB limit. Puck
+plies with ``method='search'`` and subclasses of the ply materials stay in
+torch; :func:`~crashproof.explicit.fused_shell.why_not` and the ``report``
+of ``fuse_model`` give the reason.
+
+Shells with forming-limit failure also compile: a
+:class:`~crashproof.explicit.failure.FailureMaterial` around
+:class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` with one
+to four :class:`~crashproof.explicit.failure.FLDFailure` criteria (any curve,
+``Ifail_sh`` 1, 2, 3, ``Istrain`` 0 and 1, ``P_thick_fail`` by weight or
+count, progressive removal) runs in a separate instance of the shell kernel
+with the total strain, the principal strains and the curve of each
+criterion evaluated as in torch (``verif/crash/fused/check_cases.py
+--variants``, the ``+fld`` cases: plates of QEPH and Belytschko-Tsay shells
+torn by the forming limit, equal to torch to round-off with the same
+elements deleted at the same increments).
+
+All other failure models of J2 shells run in a second, general instance of
+the kernel (``csrc/fex_shell_fm.h``):
+
+* the points: :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress`
+  with or without adiabatic heating (``thermal``), and
+  :class:`~crashproof.explicit.tabulated.TabulatedJ2PlaneStress` (up to 16
+  rate curves, both returns, ``iplas`` 0 and 1, tension failure strains),
+  each alone or in a FailureMaterial;
+* one to six criteria in any order: Johnson-Cook (with ``d5``), tabulated
+  (``/FAIL/TAB1`` with element-size factor and fading), biquad,
+  Cockcroft-Latham, FLD, and one
+  :class:`~crashproof.explicit.ductile.DuctileDamage` (one to three
+  mechanisms, evolution, viscosity, ``dmax``, ``delete``), with the split of the
+  dissipated energy into ``ALLPD`` and ``ALLDMD`` and the heating by its plastic part;
+* the element length of the criterion (time step or `\sqrt{A}`, first or current
+  increment), the ``P_thickfail`` rules by weight and by count, progressive or
+  immediate removal.
+
+The criteria are the functions of the compiled solids (``csrc/fex_solid.h``),
+which take the plane stress as the three-dimensional stress `(\sigma_{11},
+\sigma_{22}, 0, \sigma_{12}, 0, 0)`; the triaxiality, the Cockcroft-Latham
+criterion (largest in-plane principal stress) and the elastic energy have
+their plane-stress form. The settings are in the device buffer of the block,
+so the kernel arguments do not grow. Checked against torch by
+``verif/crash/fused/check_shell_fail.py`` and ``tests/test_fused_shell_fail.py``.
+A FailureMaterial on layered sections, two DuctileDamage criteria and more than six criteria
+stay in torch with the reason, and so does the block ``Shell4FI`` with any material.
+
+Anisotropic sheet plasticity
+(:class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`, see :doc:`metals`: Hill,
+Barlat 1989 and Yld2000-2d, every hardening, strain-rate definition, return map
+and the plastic-strain dependent modulus), alone or in a FailureMaterial, runs in an instance of
+its own (``csrc/fex_shell_an.h``). The return equations are those of the torch class; the
+derivatives of the yield functions are in closed form and the iterations end at the same relative
+tolerance (`10^{-12}`).
+
+The three-node block :class:`~crashproof.explicit.shell3.Shell3` compiles with all the materials
+above (``csrc/fex_shell_tri.h``: its own kinematics, the same integration through the thickness),
+so a mesh of quadrilaterals and triangles is compiled as a whole. Only its time step on the
+damaged moduli (``set_dt_delete(damaged=True)``) stays in torch. Both are checked against torch by
+``verif/crash/fused/check_shell3_aniso.py`` and ``tests/test_fused_shell3.py``.
+:ref:`performance-compiled-inventory` lists what is compiled.
+
+
+.. _explicit-compiled-solids:
+
+Compiled solid blocks
+---------------------
+
+:mod:`~crashproof.explicit.fused_solid` gives compiled versions (C++ with
+OpenMP on the CPU, CUDA on the GPU, one thread per element) of
+:class:`~crashproof.explicit.hex8r.Hex8R`,
+:class:`~crashproof.explicit.foam.Hex8RAxes`,
+:class:`~crashproof.explicit.tshell.TShell8`,
+:class:`~crashproof.explicit.tetpenta.Tet4` (element and average nodal
+pressure), :class:`~crashproof.explicit.tetpenta.Tet10M`,
+:class:`~crashproof.explicit.tetpenta.Penta6` and
+:class:`~crashproof.explicit.cohesive.Cohesive8`, as
+:mod:`~crashproof.explicit.fused_shell` does for the shells. The compiled
+blocks (``FusedHex8R``, ``FusedHex8RAxes``, ``FusedTShell8``, ``FusedTet4``, ``FusedTet10M``,
+``FusedPenta6``, ``FusedCohesive8``)
+are subclasses of the torch blocks with the same parameters and state
+attributes; only ``forces`` (and the time step on the current geometry) run in
+the extension, so the solver, the output and the restart files see the same
+blocks. Each element writes its nodal forces into its own rows of a work
+array; a second loop adds them node by node in the order of the torch
+``index_add_``, without atomic operations, so a run is reproducible on the
+GPU as well. With every block, contact and rigid body compiled and only
+fixed supports, the solver runs in its device-time mode (no host
+synchronisation in the increment).
+
+``fuse_model(model)`` (:func:`crashproof.explicit.fused_shell.fuse_model`)
+switches the eligible shell and solid blocks in place before the solver is
+created (``solids=False`` keeps the solids in torch); ``report=[]`` receives
+one line per block that stays in torch, with the reason. Covered: all
+options of the six blocks; the materials
+:class:`~crashproof.explicit.hex8r.ElasticSolid`,
+:class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid` and
+:class:`~crashproof.explicit.tabulated.TabulatedJ2Solid` (Johnson-Cook or
+tabulated hardening up to 16 curves, both pressure laws and return mappings,
+all strain-rate options, failure strain and erosion), the Johnson-Cook solid
+with adiabatic heating and thermal softening (``thermal``), and a
+:class:`~crashproof.explicit.failure.FailureMaterial` around these J2 solids
+with one :class:`~crashproof.explicit.ductile.DuctileDamage` criterion (the
+Abaqus ductile, shear and Johnson-Cook initiation, up to three mechanisms,
+displacement or energy evolution, linear or exponential, maximum or
+multiplicative combination, maximum degradation, viscosity, deletion, the
+``ALLDMD`` split and heating by the plastic part) or with the OpenRadioss criteria of :mod:`~crashproof.explicit.failure`
+(:class:`~crashproof.explicit.failure.JohnsonCookFailure`,
+:class:`~crashproof.explicit.failure.TabulatedFailure`,
+:class:`~crashproof.explicit.failure.BiquadFailure`,
+:class:`~crashproof.explicit.failure.CockcroftLathamFailure`, all their solid
+options), up to six criteria in any mix with at most one ``DuctileDamage``
+(stress of failed points by the largest ``ifail_so``, product of the
+softening scales, deletion by the criteria with ``ifail_so = 1``); the hyperelastic
+materials (not on ``TShell8``) with the deformation gradient of the block
+and the time step on the bulk tangent `K_t(J)` and the tracked shear
+modulus:
+:class:`~crashproof.explicit.hyperelastic.PolynomialHyperelastic` with any
+`C_{ij}` and `D_i` (Neo-Hooke, Mooney-Rivlin, full and reduced polynomial,
+Yeoh; up to 10 terms and 6 `D_i`),
+:class:`~crashproof.explicit.hyperelastic.OgdenHyperelastic` (up to 10
+pairs, both volumetric forms; the principal stretches by Jacobi rotations
+in the kernel where torch calls ``eigh``) and
+:class:`~crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic`, each
+alone, with the finite-strain Prony series
+(:class:`~crashproof.explicit.hyperelastic.Viscoelastic`, up to 10 terms,
+both ``moduli`` and both ``dissipation_form``) or with the Mullins effect
+(:class:`~crashproof.explicit.hyperelastic.Mullins`); the linear Prony
+series on :class:`~crashproof.explicit.hex8r.ElasticSolid` (Radioss
+``/MAT/LAW34``) on all the solid blocks, its stress tensors rotated with
+the Jaumann update as in torch; the bilinear
+traction-separation law with BK or power-law mixed mode, damage, deletion
+and ``ALLDMD``. On ``Hex8R``, ``Hex8RAxes`` and ``Tet4`` (``pressure='element'``) also
+:class:`~crashproof.explicit.foam.TabulatedFoam` and
+:class:`~crashproof.explicit.foam.Honeycomb` with all their options and the material axes that
+``Hex8RAxes`` binds, in instances of their own (``csrc/fex_solid_foam.h``;
+``verif/crash/fused/check_foam.py``). The average nodal pressure of ``Tet4`` runs in three passes
+(elements up to the material pressure; the volume-weighted pressure summed
+at each node in a fixed order; the elements with the averaged pressure), so
+it is reproducible as well. Not covered (the block stays in torch):
+``FLDFailure`` on solids (a shell criterion; on the compiled shells it is
+covered), FailureMaterials with two
+``DuctileDamage`` criteria or more than six criteria, foams and honeycombs on
+``TShell8``, ``Tet10M``, ``Penta6`` and ``Tet4`` with the nodal pressure, hyperelastic materials
+beyond the term limits above, a FailureMaterial on a hyperelastic material or a foam,
+and materials or hardening laws with attributes the compiled
+path does not know (options added after it).
+
+The kernels are line-by-line ports of the torch blocks. Single elements
+agree with the torch blocks to 1e-14 over whole runs, and one increment from
+the same state to 1e-15 to 1e-11. The largest one-increment differences are
+those of the ``'radioss'`` pressure of the J2 solids, `K(e^{-\varepsilon_v}
+- 1)`, which loses digits at small volumetric strains (a one-ulp difference
+of ``exp`` grows by `1/\varepsilon_v`; with ``pressure = 'hypo'`` the
+difference is 6e-15). The histories of models that yield, soften or crack
+differ more, at the level of two torch runs whose coordinates differ by
+1e-15 (the table in :doc:`explicit_verification`). The hyperelastic blocks
+were the extreme case while their time step used the secant bulk modulus of
+the last increment, `\hat K = \Delta\sigma_m / \Delta\varepsilon_v`: two torch
+runs differed by up to 0.45 in the time step of a 27-element ``Tet10M``
+block. With the closed-form bulk tangent `K_t(J)` (:doc:`hyperelastic`)
+torch against torch with a 1e-15 perturbation is 4e-14 to 1e-11 for single
+elements and blocks and 9e-7 / 4e-5 for the two rubber cantilevers (time step,
+from the tracked shear modulus), and the compiled blocks agree with torch to
+4e-14 to 2e-11 (cantilevers 1e-7, 6e-7). Times per increment on a
+MIG slice of an A100 (1g.10gb), bonded plates of J2 hexahedra with a
+cohesive interface, reproducible sums on: 18,000 elements 22.7 ms (torch),
+1.65 ms (compiled), 1.20 ms (compiled, device-time mode); 50,000 elements
+53.7, 3.10 and 2.70 ms (``verif/crash/fused/check_solid.py --timing``).
+On four CPU threads (hpc12) the same models take 96.8 and 38.6 ms (18,000
+elements) and 205 and 97.6 ms (50,000 elements), torch and compiled
+(speed-ups 2.5 and 2.1). Per block on one CPU thread the compiled
+``Tet4`` (nodal pressure), ``Tet10M`` and ``Penta6`` are 7 to 10 times faster
+than torch and ``Hex8R`` about 2 times; on an A100 MIG slice 11 to 28 times
+(``verif/crash/fused/time_more.py``, the table in
+:doc:`explicit_verification`).
+
+Re-timed after the state arrays per point grew from 4 to 40 and then 120
+entries (``MAXSVS``, for the failure criteria and the Prony series), with the
+same tree built with ``MAXSVS = 4`` as reference: the bonded plates take
+1.78 / 1.31 ms (compiled / device time, 18,000 elements) and 3.36 / 2.97 ms
+(50,000) on the A100 slice against 1.77 / 1.30 and 3.33 / 2.95 ms with 4
+entries (within 1 %), and on one CPU thread 110 and 299 ms against 113 and
+301 ms; the larger arrays cost nothing measurable (logs
+``gpu_more2_2204855.txt``, ``plate_cpu_1075025.txt``).
+
+A mixed model of a whole increment (``verif/crash/fused/time_mixed.py``: a
+J2 Hex8R base block, a J2 Shell4 tube tied to it, a shell cap tied to the
+tube with rotational coupling, an elastic Hex8R impactor in TYPE25 contact
+with the shells, plastic flow and contact during the timed increments) takes
+on the A100 slice, 14,700 elements: 49.4 ms (torch), 5.75 ms (compiled
+blocks and contact, torch ties), 2.93 ms (all compiled), 2.36 ms (device
+time), 1.67 ms (CUDA graphs), a speed-up of 30; 84,400 elements: 116, 9.4,
+6.4, 5.8 and 5.6 ms over increments 150 to 350. All times, by model, device
+and mode, are in :doc:`performance`. The graphs are captured once, in the
+second increment, and again only when a contact buffer has to grow. They copy
+the state they rebind back after each replay with one batched copy per data
+type; the device-time phases update the nodal state in place, and so does
+:class:`~crashproof.explicit.fused_contact.FusedType25` with its contact
+force, displacement and stiffness of the last increment, so few tensors
+are rebound. The compiled tie
+(:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
+the compiled model with torch ties and makes the device-time mode possible.

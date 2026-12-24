@@ -1,22 +1,65 @@
 # CrashProof: explicit finite element solver for crash and crush, on GPU and CPU
 
-The Python package is `crashproof`, named after the CrashProof Lab. It runs in fp64 on NVIDIA GPUs
-(CUDA) and on CPUs (OpenMP), with the same results to round-off.
+The Python package is `crashproof`, named after the CrashProof Lab. It integrates finite element
+models in time with central differences, in fp64, on NVIDIA GPUs (CUDA) and on CPUs (OpenMP), with
+the same results to round-off.
 
-Explicit finite element dynamics of meshes of 8-node hexahedra, in fp64 on CPU or CUDA, written to
-reproduce Abaqus/Explicit analyses of 3D-printed continuous-fibre composite coupons with the ccf3d
-VUMAT (progressive compressive failure). It reads the Abaqus deck of a coupon and runs the same model;
-on one A100 GPU a coupon takes minutes instead of hours.
+It has two solvers:
 
-A second, general explicit solver (`crashproof.explicit`) covers thin-walled structures under impact
-and crush: shells, solids, beams, trusses, springs and cohesive elements, rigid bodies and constraints, penalty
-contact and selective mass scaling. It reads OpenRadioss decks and reproduces OpenRadioss time
-histories one to one.
+- the **general explicit solver** (`crashproof.explicit`) for structures under impact, crash and
+  crush: shells, solids, cohesive elements, beams, trusses and springs, metals, elastomers, foams and composites
+  with failure, rigid bodies, constraints, rigid walls and penalty contact. It reads OpenRadioss and
+  Abaqus/Explicit decks;
+- the **coupon solver** (`crashproof.solver`, `crashproof.fused`) for meshes of 8-node hexahedra with
+  the ccf3d VUMAT. It reproduces Abaqus/Explicit analyses of the compression of 3D-printed
+  continuous-fibre composite coupons, and reads their decks.
 
-Units are those of the decks: mm, N, s, tonne/mm^3, MPa for the
-coupons; the units of the OpenRadioss deck for the general solver.
+Units are those of the deck, in any consistent set. The table of all features, with the keyword, the
+class and the test of each, is the page "Features at a glance" of the documentation
+(`doc/source/features.rst`).
 
 ## Features
+
+### General explicit solver (`crashproof/explicit/`, `crashproof/radioss.py`, `crashproof/abaqus.py`)
+
+- Central differences for translations and rotations (6-dof nodes), increment recomputed every cycle
+  from the element and contact time steps; every feature enters through a hook of the increment
+  (element blocks, kinematic constraints, walls, contacts, loads, monitors, mass scaling); energies
+  ALLWK, ALLIE, ALLHG, ALLKE, ALLCT with a second-order energy balance, and the dissipated parts
+  ALLPD, ALLDMD, ALLCD.
+- Shells: Belytschko-Lin-Tsay 4-node shell with the OpenRadioss `Ishell` 1/4 hourglass control, QEPH
+  (`Ishell 24`, physical stabilisation of Zeng and Combescure), fully integrated QBAT (as `Ishell 12`, built by hand or from Abaqus `S4`),
+  C0 triangle (`Ish3n` 1/2); N points through the thickness, thickness change, erosion; layered
+  composite sections.
+- Solid-shell (`Isolid 15`, assumed strain), one-point hexahedron with viscous, stiffness or physical
+  (HEPH) hourglass control, tetrahedra with 4 and 10 nodes, wedge, 8-node cohesive element (bilinear
+  mixed-mode law), corotational resultant and integrated (fibre) beams, trusses, axial and beam-type
+  springs, penalty joints.
+- Materials: J2 Johnson-Cook (shells and solids, rate term), tabulated J2 (`PLAS_TAB`), failure
+  criteria (Johnson-Cook, tabulated, biquadratic, Cockcroft-Latham, FLD) and erosion by time step,
+  Hill 1948, Barlat 1989 and Yld2000-2d, orthotropic and Tsai-Wu plies, ccf3d in plane stress,
+  progressive ply damage (Hashin, Puck), ductile damage with evolution, hyperelasticity (polynomial,
+  Ogden, Arruda-Boyce) with Prony series or Mullins effect, tabulated foam and honeycomb.
+- Rigid bodies (energy-momentum rotation update), RBE2/RBE3, tied interfaces (TYPE2, also with
+  rupture), mesh-independent fasteners, bolt pretension, cohesive contact, planar,
+  cylindrical, spherical and finite rigid walls, penalty contact TYPE7, TYPE11, TYPE24, TYPE25
+  (self-contact, edge-to-edge, friction) with a deterministic sort-based search, follower pressure.
+- Conventional mass scaling and selective mass scaling (`/AMS`, matrix-free preconditioned CG).
+- Initial stresses, strains and thicknesses (`/INISHE`, `/INIBRI`, `/INISTA`), geometric
+  imperfections from linear buckling modes (with structfea), measured fields and triggers.
+- Section forces, sensors and stop criteria (incl. stop at arrest), Rayleigh damping and relaxation,
+  bit-for-bit restart (torch and compiled), VTK output, run folders in JSON and HDF5 with quality
+  checks for scripts and AI agents (`crashproof/results/`).
+- Two implementations: torch (the reference) and compiled C++/CUDA versions of the most used shells,
+  solids, cohesive elements, contact, rigid bodies and ties (`fuse_model`, `fuse_contacts`,
+  `fuse_rigid`).
+- Domain decomposition over several processes, one CPU or GPU each (`explicit/distributed.py`,
+  `torch.distributed`), for solid and shell blocks with rigid bodies and rigid walls, without contact or ties.
+- OpenRadioss starter and engine deck reader and model builder (`model_from_radioss`), with the
+  OpenRadioss algorithmic conventions available as options for one-to-one comparisons, and an
+  Abaqus/Explicit deck reader (`model_from_abaqus`). Both refuse what they cannot reproduce.
+
+### Coupon solver (`crashproof/solver.py`, `crashproof/fused.py`)
 
 - C3D8 element with 2x2x2 Gauss points and mean dilatation (volumetric part from the element mean).
 - Row-sum lumped mass; fixed mass scaling with element factors read from Abaqus or computed from a
@@ -39,36 +82,6 @@ coupons; the units of the OpenRadioss deck for the general solver.
   one thread per element, deterministic node gather, many increments per host call), wrapped by
   `crashproof/fused.py`. Several coupons can be run as one system of disjoint meshes
   (`crashproof/batch.py`).
-
-### General explicit solver (`crashproof/explicit/`, `crashproof/radioss.py`)
-
-- Central differences for translations and rotations (6-dof nodes), increment recomputed every cycle
-  from the element and contact time steps; every feature enters through a hook of the increment
-  (element blocks, kinematic constraints, walls, contacts, loads, monitors, mass scaling); energies
-  ALLWK, ALLIE, ALLHG, ALLKE, ALLCT with a second-order energy balance.
-- Shells: Belytschko-Lin-Tsay 4-node shell with the OpenRadioss `Ishell` 1/4 hourglass control, QEPH
-  (`Ishell 24`, physical stabilisation of Zeng and Combescure), fully integrated QBAT (`Ishell 12`),
-  C0 triangle (`Ish3n` 1/2); N points through the thickness, thickness change, erosion; layered
-  composite sections.
-- Solid-shell (`Isolid 15`, assumed strain), one-point hexahedron with viscous, stiffness or physical
-  (HEPH) hourglass control, 8-node cohesive element (bilinear mixed-mode law), corotational resultant
-  resultant and integrated (fibre) beams, trusses, axial and beam-type springs, penalty joints.
-- Materials: J2 Johnson-Cook (shells and solids, rate term), tabulated J2 (`PLAS_TAB`), failure
-  criteria (Johnson-Cook, tabulated, biquadratic, Cockcroft-Latham, FLD) and erosion by time step,
-  Hill 1948, Barlat 1989 and Yld2000-2d, orthotropic and Tsai-Wu plies, ccf3d in plane stress,
-  tabulated foam and honeycomb.
-- Rigid bodies (energy-momentum rotation update), RBE2/RBE3, tied interfaces (TYPE2), planar,
-  cylindrical, spherical and finite rigid walls, penalty contact TYPE7, TYPE11, TYPE24, TYPE25
-  (self-contact, edge-to-edge, friction) with a deterministic sort-based search, follower pressure.
-- Conventional mass scaling and selective mass scaling (`/AMS`, matrix-free preconditioned CG).
-- Initial stresses, strains and thicknesses (`/INISHE`, `/INIBRI`, `/INISTA`), geometric
-  imperfections from linear buckling modes (with structfea), measured fields and triggers.
-- Section forces, sensors and stop criteria (incl. stop at arrest), Rayleigh damping and relaxation,
-  bit-for-bit restart (torch and compiled), VTK output.
-- Domain decomposition over several processes, one CPU or GPU each (`explicit/distributed.py`,
-  `torch.distributed`), for solid and shell blocks with rigid bodies and rigid walls, without contact or ties.
-- OpenRadioss starter and engine deck reader and model builder (`model_from_radioss`), with the
-  OpenRadioss algorithmic conventions available as options for one-to-one comparisons.
 
 ## Verification summary
 
@@ -112,9 +125,9 @@ difference over the history relative to the largest OpenRadioss value) and Abaqu
 | QA deck AMS/boxbeam without AMS (897 shells, TYPE7) | internal energy within 0.2 % up to 0.4 ms |
 | Restart, torch and compiled | bit for bit |
 
-Not reproduced: the shell drilling stiffness (`Idrill = 1`) and the HSEPH stabilisation factors, whose
-formulations exist only in the OpenRadioss (AGPL) source; their effect is measured with OpenRadioss
-(crushed tube: mean force +0.19 % with `Idrill = 1`).
+The shell drilling stiffness (`Idrill = 1`) is modelled on QEPH shells with the published formulation of
+Zhu and Zacharia (1996). Not reproduced: the HSEPH stabilisation factors, which exist only in the
+OpenRadioss (AGPL) source.
 
 ## Installation
 
@@ -125,6 +138,19 @@ with `python -m crashproof.ext_build --all` (`--cpu`, `--cuda`, or module names)
 build targets compute capability 8.0 (A100).
 
 ## Usage
+
+General solver, from an OpenRadioss deck (`BOX_0001.rad` next to it) to a run folder:
+
+```python
+from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss
+from crashproof.explicit.agent_output import AgentOutput
+
+model = model_from_radioss('BOX_0000.rad')
+solver = solver_from_radioss(model, device='cuda')
+summary = AgentOutput(solver, 'runs/box', hist_dt=0.01, fields_dt=0.5).run()
+```
+
+Coupon solver:
 
 ```python
 import numpy as np
@@ -144,13 +170,14 @@ Abaqus mass-scaling factors, batches).
 
 ## Repository layout
 
-- `crashproof/`: deck reader (`deck.py`), model builder (`build.py`), batching (`batch.py`), hexahedron
+- `crashproof/`, coupon solver: deck reader (`deck.py`), model builder (`build.py`), batching (`batch.py`), hexahedron
   kernels (`hex8.py`), torch solver (`solver.py`), fused solver (`fused.py`).
 - `crashproof/materials/`: material updates vectorised over points (`basic.py`, `ccf3d.py`,
   `ccf3d_mat.py`).
-- `csrc/`: the fused increment (`fex_core.h`), its CPU and CUDA bindings, the C++ ccf3d
-  (`ccf3d.cuh`) and its standalone tests (`test/`).
-- `crashproof/radioss.py`, `crashproof/explicit/`: OpenRadioss deck reader and the general explicit
+- `csrc/`: the compiled code: the coupon increment (`fex_core.h`), the blocks, contact, rigid bodies and
+  ties of the general solver, the CPU and CUDA bindings, the C++ ccf3d (`ccf3d.cuh`) and its
+  standalone tests (`test/`).
+- `crashproof/radioss.py`, `crashproof/abaqus.py`, `crashproof/explicit/`: the deck readers and the general explicit
   solver (model, solver, element blocks, materials, constraints, contact, mass scaling, controls,
   output, deck builder).
 - `tests/`: pytest tests (CPU).
@@ -165,10 +192,10 @@ The documentation has four levels:
 1. functional: the docstrings (numpydoc) and comments, and this README;
 2. theory: the `Notes` and `References` sections of the docstrings (C++: the `Notes:` and
    `References:` comment blocks), with the equations in the notation of the code and the sources;
-3. theory in a larger context: the Sphinx pages in `doc/source/`, built with `make -C doc html`
-   (requirements in `requirements_doc.txt`);
+3. theory in a larger context: the Sphinx pages in `doc/source/` (user guide, theory, analyses and
+   solvers, verification), built with `make -C doc html` (requirements in `requirements_doc.txt`);
 4. worked examples: Jupyter notebooks in `notebooks/` with stored outputs, rendered under "Worked
-   examples" in the Sphinx site.
+   examples" and "Tutorials" in the Sphinx site.
 
 ## Development environment
 

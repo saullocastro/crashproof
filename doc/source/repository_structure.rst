@@ -1,7 +1,7 @@
 Repository structure
 ====================
 
-The repository holds the Python package, the compiled increment, the tests,
+The repository holds the Python package, the compiled code, the tests,
 the verification scripts and this documentation.
 
 Overall layout
@@ -12,46 +12,68 @@ Overall layout
     crashproof/
     ├── README.md
     ├── requirements_doc.txt     # packages of this documentation
-    ├── crashproof/                # Python package
-    │   ├── deck.py              #   reader of Abaqus input decks
-    │   ├── build.py             #   Model from a deck (materials, couplings, step)
-    │   ├── hex8.py              #   C3D8 shape functions, gradients, lengths, 3x3 helpers
-    │   ├── solver.py            #   Model and the torch reference Solver
-    │   ├── fused.py             #   FusedSolver: build and call of the compiled increment
-    │   ├── batch.py             #   concatenation of several models into one
+    ├── crashproof/              # Python package
     │   ├── radioss.py           #   reader of OpenRadioss starter and engine decks
-    │   ├── materials/
-    │   │   ├── basic.py         #   isotropic, orthotropic, J2 perfectly plastic
-    │   │   ├── ccf3d.py         #   ccf3d material point (torch port of the Fortran)
-    │   │   └── ccf3d_mat.py     #   ccf3d as a solver material (VUMAT conventions)
-    │   └── explicit/            #   general explicit solver (shells, contact, crash)
-    │       ├── model.py         #     CrashModel, prescribed motions, loads
-    │       ├── solver.py        #     CrashSolver: the increment and its hooks
-    │       ├── shell4.py ...    #     element blocks (shell4, shell3, shell4fi, tshell,
-    │       │                    #     hex8r, tetpenta, cohesive, beam, fibre_beam, truss, spring, joints)
-    │       ├── plane_stress.py  #     point materials (also solid_materials, tabulated,
-    │       │                    #     failure, anisotropic, composite, foam)
-    │       ├── rigid.py ...     #     constraints, walls, contact (rbe, tied, rwall,
-    │       │                    #     rwall_shapes, contact, contact_extra, pressure)
-    │       ├── ams.py           #     selective mass scaling
-    │       ├── sensors.py ...   #     control and output (sections, damping, restart,
-    │       │                    #     vtk_out, initial_state, imperfection)
-    │       └── from_radioss.py  #     CrashModel from an OpenRadioss deck
-    ├── csrc/                    # compiled increment (C++ for host and device)
-    │   ├── fex_core.h           #   element, node predictor and node force routines
+    │   ├── abaqus.py            #   parser of Abaqus input decks
+    │   ├── ext_build.py         #   build and cache of the compiled extensions
+    │   ├── results/             #   run folders: JSON and HDF5 writer, schema, metrics, command line
+    │   ├── explicit/            #   general explicit solver
+    │   │   ├── model.py         #     CrashModel, prescribed motions, loads
+    │   │   ├── solver.py        #     CrashSolver: the increment and its hooks (nodal_dt, ams)
+    │   │   ├── shell4.py ...    #     elements (shell3, shell4fi, tshell, hex8r, tetpenta,
+    │   │   │                    #     cohesive, beam, fibre_beam, truss, spring, joints)
+    │   │   ├── plane_stress.py ...  # materials (solid_materials, tabulated, anisotropic,
+    │   │   │                    #     hyperelastic, foam, composite, ply_damage, failure, ductile)
+    │   │   ├── rigid.py ...     #     constraints and walls (rbe, tied, tied_rupture, fastener,
+    │   │   │                    #     pretension, rwall, rwall_shapes)
+    │   │   ├── contact.py ...   #     contact and loads (contact_extra, cohesive_contact, pressure)
+    │   │   ├── fused_shell.py ...   # compiled versions (fused_solid, fused_contact, fused_rigid,
+    │   │   │                    #     fused_tied) and CUDA graphs (step_graph)
+    │   │   ├── distributed.py   #     several GPUs; determinism.py: reproducible sums
+    │   │   ├── initial_state.py ... # initial state, control and output (handover, imperfection,
+    │   │   │                    #     sections, sensors, damping, restart, vtk_out, agent_output)
+    │   │   └── from_radioss.py, from_abaqus.py  # CrashModel from a deck
+    │   ├── solver.py            #   coupon solver: Model and the torch reference Solver
+    │   ├── deck.py, build.py    #     its deck reader and model builder
+    │   ├── hex8.py              #     C3D8 shape functions, gradients, lengths, 3x3 helpers
+    │   ├── fused.py, batch.py   #     compiled increment; several models in one
+    │   ├── coupon_output.py     #     its run folders
+    │   └── materials/           #     its materials (basic, ccf3d, ccf3d_mat)
+    ├── csrc/                    # compiled code (C++ for host and device)
+    │   ├── fex_core.h           #   increment of the coupon solver
     │   ├── ccf3d.cuh            #   ccf3d material point (C++ port of the Fortran)
-    │   ├── fex_bind_common.h    #   packing of the torch tensors into flat arrays
-    │   ├── fex_torch.h          #   torch headers of the bindings
-    │   ├── fex_cpu.cpp          #   CPU binding (loops in fex_cpu_loops.cpp)
-    │   ├── fex_cuda.cpp         #   CUDA binding (kernels in fex_cuda_k*.cu)
+    │   ├── fex_shell.h, fex_shell_fm.h, fex_solid.h, fex_solid_pt.h  # element blocks
+    │   ├── fex_contact.h, fex_rigid.h, fex_tied.h  # contact, rigid bodies, ties
+    │   ├── fex_*_cpu.cpp, fex_*_loops*.cpp  # CPU bindings and loops
+    │   ├── fex_*_cuda.cpp, fex_*_k*.cu      # CUDA bindings and kernels
     │   └── test/                #   host and nvcc builds of ccf3d.cuh for the tests
     ├── tests/                   # pytest unit tests, data in tests/data
     ├── verif/                   # verification and benchmark scripts, job scripts
     │   └── crash/               #   verification of the general explicit solver
+    ├── notebooks/               # worked examples, with stored outputs
     └── doc/                     # Sphinx documentation
 
 Key components
 --------------
+
+**General explicit solver**
+
+* **Model and solver** - :mod:`crashproof.explicit.model` and
+  :mod:`crashproof.explicit.solver`, see :doc:`overview` and
+  :doc:`explicit_integration`.
+* **Elements, materials, constraints and contact** - one module per family; the
+  table of :doc:`features` gives the class of each feature.
+* **Decks** - :mod:`crashproof.radioss` with
+  :mod:`crashproof.explicit.from_radioss`, and :mod:`crashproof.abaqus` with
+  :mod:`crashproof.explicit.from_abaqus`: a reader of the keyword language and a
+  builder of the model, see :doc:`explicit_radioss_decks` and
+  :doc:`explicit_abaqus_decks`.
+* **Compiled code** - the ``fused_*`` modules, see :doc:`implementation` and
+  :doc:`compiled_blocks`.
+* **Output** - :mod:`crashproof.explicit.agent_output` and
+  :mod:`crashproof.results`, see :doc:`explicit_agent_output`.
+
+**Coupon solver**
 
 * **Deck and model** - :mod:`crashproof.deck` reads the deck,
   :mod:`crashproof.build` builds the :class:`.Model`, see :doc:`overview` and
@@ -68,32 +90,29 @@ Key components
   see :doc:`materials`. The Fortran user material that ``ccf3d`` reproduces
   belongs to the project that uses this solver; it is not part of this
   repository.
-* **Compiled increment** - ``csrc/fex_core.h`` is written once for the
-  host and the device and compiled by :mod:`crashproof.ext_build` for the CPU
-  (``fex_cpu.cpp``, ``fex_cpu_loops.cpp``) and for CUDA (``fex_cuda.cpp``, ``fex_cuda_k*.cu``), see
-  :doc:`implementation` and :doc:`gpu_notes`. The extensions of the general
-  explicit solver have a binding ``fex_*_cpu.cpp`` / ``fex_*_cuda.cpp`` and kernel
-  units without torch headers, ``fex_*_loops*.cpp`` / ``fex_*_k*.cu``.
-* **Tests** - ``tests/test_*.py``, run with pytest on the CPU: the element
-  routines, the ccf3d ports against the Fortran on recorded strain paths, and
-  the deletion of inverted elements in both solvers.
-* **Verification scripts** - ``verif/`` runs decks and coupons
-  (``run_deck.py``, ``run_se.py``, ``run_coupon.py``), compares the fused
-  and torch increments (``fused_check.py``), checks the ccf3d ports
-  (``ccf3d_port_check.py``, ``ccf3d_cuh_check.py``, ``vumat_replay.f``),
-  converts the Abaqus element mass-scaling factors (``emsf_to_npz.py``),
-  times the solvers (``bench_coupon.py``, ``bench_fused.py``) and submits
-  the GPU jobs (``*.slurm``). Their results are written outside the
-  repository, see :doc:`verification`.
 
-* **General explicit solver** - :mod:`crashproof.radioss` and the modules of
-  ``crashproof/explicit/``, see :doc:`explicit_overview`; their verification
-  scripts are in ``verif/crash/``, see :doc:`explicit_verification`.
+**Shared**
+
+* **Compiled code** - the sources in ``csrc/`` are written once for the host
+  and the device and compiled by :mod:`crashproof.ext_build`. Each extension has
+  a binding, ``fex_*_cpu.cpp`` or ``fex_*_cuda.cpp``, and kernel units without
+  torch headers, ``fex_*_loops*.cpp`` or ``fex_*_k*.cu``; those of the coupon
+  solver are named ``fex_cpu*``, ``fex_cuda*``. See :doc:`implementation` and
+  :doc:`gpu_notes`.
+* **Tests** - ``tests/test_*.py``, run with pytest on the CPU; tests that need a
+  GPU or an optional package are skipped where it is missing.
+* **Verification scripts** - ``verif/crash/`` has one folder per feature of the
+  general solver, see :doc:`explicit_verification`. ``verif/`` itself holds the
+  scripts of the coupon solver: runs of decks and coupons, checks of the
+  ``ccf3d`` ports, and timings, see :doc:`verification`. The results are written
+  outside the repository.
+
 
 Where to start
 --------------
 
-1. Read :doc:`overview` for the workflow from a deck to the outputs.
+1. Read :doc:`overview` for the workflow from a deck to the outputs, and
+   :doc:`features` for what is available.
 2. Read the theory chapters in the order of one increment, starting with
    :doc:`explicit_integration`.
 3. Run the tests: ``python -m pytest -q tests``.

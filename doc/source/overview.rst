@@ -1,99 +1,159 @@
-Overview
-========
+Overview and workflow of an analysis
+====================================
 
-What the solver solves
-----------------------
+An analysis has four stages: a deck, a model, a solver that advances
+increments, and outputs. This page follows them for the general solver and
+points to the chapter on each one. The coupon solver has the same stages with
+its own classes, see :doc:`coupon_solver`.
 
-The solver integrates in time the semi-discrete equations of motion of a
-solid mesh of 8-node hexahedra,
+.. code-block:: text
 
-.. math::
-    :label: ov-motion
-
-    \boldsymbol{M} \boldsymbol{a} = -\boldsymbol{f}_{int}(\boldsymbol{u})
-    \quad \text{(free degrees of freedom)}, \qquad
-    \boldsymbol{u} = \bar{\boldsymbol{u}}(t)
-    \quad \text{(prescribed degrees of freedom)},
-
-with a diagonal (lumped) mass matrix `\boldsymbol{M}`, the internal force
-`\boldsymbol{f}_{int}` of the current stresses and no external loads other
-than the prescribed displacements `\bar{\boldsymbol{u}}(t)` of the grips.
-The analysis is geometrically non-linear: the internal forces are integrated
-on the current configuration, and the stresses are updated from strain
-increments in a frame that rotates with the material. Equation
-:eq:`ov-motion` is integrated with central differences and a fixed
-increment, see :doc:`explicit_integration`.
-
-The problem it was written for is the compression of coupons of
-3D-printed composites made of continuous-fibre layers and nylon walls, up to
-and beyond the peak load, as computed by Abaqus/Explicit with the user
-material ``ccf3d``. The elements, the material frames, the bulk viscosity,
-the mass scaling and the deletion of elements follow that model, so that the
-force-displacement curves, the energies and the damage maps can be compared
-increment by increment, see :doc:`verification`.
-
-All arrays are in double precision (fp64). The units are those of the deck;
-the coupon decks use N, mm, s, MPa and t/mm\ :sup:`3`.
+    deck (.rad, .inp)  ->  CrashModel  ->  CrashSolver  ->  run folder, VTK, restart
+    or arrays in Python    blocks,         increments       JSON + HDF5
+                           constraints,
+                           contacts
 
 
-Workflow
---------
+A first run
+-----------
 
-An analysis has four stages.
+From an OpenRadioss deck::
 
-1. **Deck.** :class:`.AbaqusDeck` reads the subset of the Abaqus keyword
-   language used by the coupon decks: nodes, C3D8 elements, sets, surfaces,
-   orientations, sections, materials, kinematic couplings, the smooth-step
-   amplitude, the boundary conditions, ``*Fixed Mass Scaling`` and
-   ``*Bulk Viscosity``.
+    from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss
+    from crashproof.explicit.agent_output import AgentOutput
 
-2. **Model.** :func:`.model_from_deck` turns the deck into a
-   :class:`.Model`: node coordinates, zero-based connectivity, one material
-   object per section material (:func:`.make_material`), the orientation of
-   each element, the prescribed degrees of freedom with their values at
-   amplitude 1, the node groups whose reactions are summed in the history,
-   the step time, the amplitude time, the bulk viscosity parameters and the
-   mass-scaling target. The kinematic couplings of the grips are reduced to
-   prescribed displacements of the surface nodes, see
-   :doc:`boundary_conditions`. A :class:`.Model` can also be built directly
-   from arrays, e.g. for single-element tests. Element mass-scaling factors
-   exported from Abaqus can be passed as ``ms_factor``, see
-   :doc:`explicit_integration`.
+    model = model_from_radioss('BOX_0000.rad')      # engine deck BOX_0001.rad next to it
+    solver = solver_from_radioss(model, device='cuda')
+    out = AgentOutput(solver, 'runs/box', hist_dt=0.01, fields_dt=0.5)
+    summary = out.run()
 
-3. **Solver.** :class:`crashproof.solver.Solver` copies the model to the
-   device (``'cpu'`` or ``'cuda'``), assembles the lumped and scaled mass,
-   computes the wave speeds and the stable increment, and groups the elements
-   by material. :meth:`crashproof.solver.Solver.step` advances one increment.
-   :class:`.FusedSolver` takes the same model and the same set-up, and
-   advances ``n`` increments per call with a compiled routine,
-   :meth:`.FusedSolver.advance` and :meth:`.FusedSolver.advance_to`.
-   Several models can be concatenated into one with :func:`.concat_models`
-   and solved together, see :doc:`batching`.
+The Abaqus/Explicit counterpart is in :doc:`explicit_abaqus_decks`. The same
+model can be written without a deck. A 10 mm square aluminium shell, clamped
+on one edge and loaded at the opposite one, in mm, s, t, N and MPa::
 
-4. **Outputs.** :meth:`crashproof.solver.Solver.history` returns the time,
-   the increment, the summed reactions ``RF_<group>`` and mean displacements
-   ``U_<group>`` of each node group and the energies ``ALLWK``, ``ALLIE``,
-   ``ALLPD``, ``ALLDMD``, ``ALLVD``, ``ALLKE`` and ``ALLSE``, see :doc:`energies`. The
-   state is available on the solver: displacements ``u``, velocities ``v``,
-   stresses ``stress`` in the material frame of each integration point,
-   state variables per material group, integrated corotational strains
-   ``le``, and the flags of active points and elements. The script
-   ``verif/run_coupon.py`` writes the force-displacement history and element
-   fields of coupon runs in the format used by the project.
+    import numpy as np
+    from crashproof.explicit.model import CrashModel, Prescribed, Load
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import ShellQEPH
+    from crashproof.explicit.solver import CrashSolver
 
-A minimal run reads::
+    X = np.array([[0., 0., 0.], [10., 0., 0.], [10., 10., 0.], [0., 10., 0.]])
+    shell = ShellQEPH([[0, 1, 2, 3]], 1., ElasticPlaneStress(70000., 0.33, 2.7e-9), N=5)
+    model = CrashModel(X, rot=np.ones(4, bool), blocks=[shell],
+                       prescribed=[Prescribed(np.array([0, 3]), range(6))],
+                       loads=[Load(np.array([1, 2]), 2, 1.)], T=1e-4)
+    solver = CrashSolver(model)
+    solver.run()
+    print(solver.u[1:3, 2], solver.E)
 
-    from crashproof.build import model_from_deck
-    from crashproof.fused import FusedSolver
-    from crashproof.materials.ccf3d_mat import CCF3D
 
-    model = model_from_deck('coupon.inp', user_factory=lambda md: CCF3D(md))
-    solver = FusedSolver(model, device='cuda')
-    while solver.t < solver.T:
-        solver.advance_to(solver.t + solver.T / 100)
-        print(solver.history())
+Deck
+----
 
-The chapters under "Theory" follow the order of one increment: the time
-integration, the element, the kinematics and the material frames, the bulk
-viscosity, the boundary conditions, the materials, the deletion of elements
-and the energies.
+:func:`~crashproof.explicit.from_radioss.model_from_radioss` and
+:func:`~crashproof.explicit.from_abaqus.model_from_abaqus` read a deck and
+build the model. In their default strict mode they raise an error for a
+keyword that would change the mechanics and is not reproduced, so a deck that
+is read without error runs as described in :doc:`explicit_radioss_decks` and
+:doc:`explicit_abaqus_decks`. The approximations are listed in
+``model.radioss.notes`` and ``model.abaqus.report``: read them before the
+results.
+
+
+Model
+-----
+
+A :class:`~crashproof.explicit.model.CrashModel` is a plain container. What it
+holds decides what takes part in an increment:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 26 48 26
+
+    * - Attribute
+      - Content
+      - Chapter
+    * - ``X0``, ``rot``
+      - initial coordinates; mask of the nodes with rotations
+      - :doc:`conventions`
+    * - ``blocks``
+      - element blocks, one object per group of elements of the same
+        formulation and material; also the fasteners, the penalty joints, the
+        cohesive contact and the ties with rupture
+      - :doc:`explicit_elements`, :doc:`explicit_materials`
+    * - ``rigid``
+      - rigid bodies, RBE2, RBE3 and tied interfaces
+      - :doc:`constraints`
+    * - ``walls``
+      - rigid walls; also damping, pretension sections and other hooks on the
+        half-step velocities
+      - :doc:`constraints`, :doc:`explicit_output_control`, :doc:`fasteners`
+    * - ``contacts``
+      - penalty contact interfaces
+      - :doc:`contact`
+    * - ``prescribed``, ``loads``, ``v0``, ``w0``, ``added_mass``
+      - prescribed motions (:class:`~crashproof.explicit.model.Prescribed`),
+        concentrated and follower loads
+        (:class:`~crashproof.explicit.model.Load`,
+        :class:`~crashproof.explicit.pressure.Pressure`), initial velocities,
+        nodal masses
+      - :doc:`explicit_integration`
+    * - ``dt_factor``, ``dt_nodal``, ``dt_min_target``, ``ams``
+      - safety factor, nodal time step, conventional and selective mass
+        scaling
+      - :doc:`explicit_integration`, :doc:`explicit_mass_scaling`
+    * - ``monitors``
+      - sensors, stop criteria and output, called after each increment
+      - :doc:`explicit_output_control`
+    * - ``T``
+      - duration of the step
+      -
+
+An initial state (stresses, thickness, a preload from an implicit run) or a
+geometric imperfection is applied to the model at this stage, see
+:doc:`explicit_initial_state`. So is the switch to the compiled blocks,
+:func:`~crashproof.explicit.fused_shell.fuse_model`, see
+:doc:`implementation`.
+
+
+Solver
+------
+
+:class:`~crashproof.explicit.solver.CrashSolver` moves the model to a device
+(``'cpu'`` or ``'cuda'``), sets up every object, assembles the lumped masses
+and rotary inertias and computes the initial accelerations. Its state is a
+set of nodal tensors: displacements ``u``, half-step velocities ``v`` and
+``w``, accelerations ``a`` and ``wdot``, and the internal, contact and
+external forces and moments.
+:meth:`~crashproof.explicit.solver.CrashSolver.step` advances one increment
+and :meth:`~crashproof.explicit.solver.CrashSolver.run` steps to the end time
+or until a monitor stops the run. The order of the operations is in
+:doc:`explicit_integration`.
+
+A solver sets up the objects of its model in place: build a new model for a
+second run.
+
+
+Outputs
+-------
+
+* The run folder of :class:`~crashproof.explicit.agent_output.AgentOutput`:
+  manifest, status, events and summary in JSON, histories and fields in HDF5,
+  with quality checks, see :doc:`explicit_agent_output`.
+* VTK files for ParaView, section forces, sensors and restart files, see
+  :doc:`explicit_output_control`.
+* The energies ``solver.E`` and the nodal state on the solver, for scripts.
+
+
+Is the result usable?
+---------------------
+
+Check in this order; ``summary.json`` has the first three:
+
+1. the energy balance (:doc:`energies`): a drift of a few per cent needs an
+   explanation;
+2. the hourglass energy ``ALLHG`` against ``ALLIE``, for one-point elements;
+3. the added mass and, in a quasi-static analysis, ``ALLKE`` against
+   ``ALLIE``;
+4. the approximations reported by the deck reader;
+5. the influence of the mesh, and of the mass scaling if there is any.

@@ -214,7 +214,7 @@ Shell elements
         torch against torch with a 1e-15 perturbation. Not caused by the
         damage: a material without damage does the same; tabulated hardening
         stays at 6e-16. The cause is the explicit rate term
-        (:doc:`explicit_materials`)
+        (:doc:`metals`)
     * - compiled ``Shell3`` with every compiled material, and compiled
         anisotropic sheet plasticity on ``ShellQEPH``, ``Shell4`` and ``Shell3``
         (:mod:`~crashproof.explicit.fused_shell`)
@@ -367,7 +367,7 @@ Shell elements
       - Hex8R base block (J2), Shell4 tube tied to it, shell cap tied to the
         tube with rotational coupling, elastic Hex8R impactor with TYPE25
         (``time_mixed.py``)
-      - see :doc:`explicit_elements` (compiled solids) and the report table
+      - see :doc:`compiled_blocks` (compiled solids) and the report table
     * - reproducible sums in the cohesive contact (``'filtered'``, ``'normals'``)
       - two bonded plates pulled apart to release; cost per increment with
         torch blocks (``det_cost.py``, A100 MIG)
@@ -923,7 +923,7 @@ Constraints, walls, loads and contact
         ``Eps_f`` (before 2026-12-24 the flow stress was NaN and the point elastic)
     * - round-off with Johnson-Cook rate hardening
       - strip with a hole, 3,920 shells, velocities perturbed by 1e-15, over `C`, filter and increment
-        (``verif/crash/rate_stability/perturbed_strip.py``, :doc:`explicit_materials`)
+        (``verif/crash/rate_stability/perturbed_strip.py``, :doc:`metals`)
       - displacements after 0.0185 ms: 4e-6 to 8e-6; 9e-8 and 2e-12 with a half and a quarter of the increment;
         1e-15 for `C \le 0.003` or with a filter of 200 kHz or lower
     * - damping at ties, RBE2 and RBE3

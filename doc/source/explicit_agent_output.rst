@@ -81,7 +81,7 @@ Layout
         Mises, PEEQ, EINT; nf x ne [x k]); float64 or float32
     * - ``schema.json``
       - at the start
-      - :data:`crashproof.results.schema.SCHEMA`: every file and key with its
+      - ``SCHEMA`` in :mod:`crashproof.results.schema`: every file and key with its
         type, dimension and meaning
 
 Rules that a reader can rely on:
