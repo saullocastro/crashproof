@@ -1,0 +1,35 @@
+# Third-party files
+
+The crashproof code is licensed under the 3-clause BSD license (`LICENSE`). The files listed here
+are not: they keep their own licenses, stated in each file's header, and are not covered by
+`LICENSE`.
+
+## OpenRadioss QA models (CC BY-NC 4.0)
+
+These input decks are models from the OpenRadioss QA suite, used here unchanged or with the
+changes named below, only to compare crashproof with OpenRadioss. Each keeps its original header:
+
+    Copyright (C) 2026 SISW Siemens Industry Software Inc. ("Holder")
+    Model is licensed by Holder under CC BY-NC 4.0
+    (https://creativecommons.org/licenses/by-nc/4.0/legalcode)
+
+The license does not allow commercial use of these models. They are not needed to use crashproof;
+remove the folders below if that restriction matters to you.
+
+| Files | Source model | Changes |
+|---|---|---|
+| `verif/crash/ams/runs/boxbeam/{ams,noams}/BOXBEAM_000[01].rad` | `BOXBEAM` | `noams`: `/AMS` removed |
+| `verif/crash/failure/runs/elem_samp/1ELEM_SAMP_000[01].rad`, `.../twin/1ELEM_SAMP_0000.rad` | `1ELEM_SAMP` | `twin`: the tabulated material `/MAT/PLAS_TAB` replaced by `/MAT/PLAS_JOHNS` |
+| `verif/crash/shell3/runs/{ct3a,ct3a_iplas1,ct3a_ish3n2}/CT3AV4_000[01].rad` | `CT3AV4` | `iplas1`: plane-stress plasticity flag `Iplas` 1; `ish3n2`: triangle formulation `Ish3n` 2 |
+
+## Other decks
+
+All other `.rad` and `.inp` files in this repository were written by the crashproof authors (by hand
+or by the scripts next to them) and are covered by `LICENSE`. The provenance of the decks in
+`tests/data/radioss/` is being checked; this file will be updated.
+
+## Trademarks
+
+OpenRadioss, Radioss, Abaqus and the other product names mentioned in this repository are
+trademarks of their owners. crashproof is not affiliated with or endorsed by them. It reads their
+input formats and compares results with them, and does not contain their source code.
