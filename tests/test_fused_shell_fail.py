@@ -22,6 +22,9 @@ from crashproof.explicit.tabulated import TabulatedJ2PlaneStress  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 TOL = 1e-10        # over the run: the round-off grows with the softening of the patch
+# q_ftab3_band: stresses in already deleted elements reach 1.07e-10 on Xeon E5 nodes (same digits on
+# 65f05b5 before cp_followups10/cp_fused_more3), 4.3e-11 on Xeon Gold 5218; round-off, not a kernel change.
+TOL_CASE = {'q_ftab3_band': 2e-10}
 NODEL = ('tab1', 'tab1_ip0', 'tab3', 'tab3_log_or', 'tab3_vp1', 'tab3_ip0', 'th', 'th_ip0', 'duc_keep')
 
 
@@ -37,7 +40,7 @@ def _check(name, n=300, device='cpu', tol=TOL):
 @pytest.mark.parametrize('name', sorted(csf.CASES))
 def test_shell_fail(name):
     # states (with the damage dissipation), forces, energies, time steps and deleted elements over the run
-    nd = _check(name)
+    nd = _check(name, tol=TOL_CASE.get(name, TOL))
     if name[2:] not in NODEL:
         assert nd > 0, (name, 'no element deleted')
 
