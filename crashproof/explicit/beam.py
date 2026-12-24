@@ -251,6 +251,8 @@ class Beam(_BeamKinematics):
     eint, ehg : (ne,) tensors
         Cumulative internal energy (membrane + shear + bending + torsion) and hourglass energy
         (zero: no hourglass modes).
+    edis : (ne,) tensor
+        Cumulative plastic work, part of ``eint`` (``ALLPD`` of the solver).
     edamp : (ne,) tensor
         Cumulative work of the damping forces (not included in ``eint``, as in OpenRadioss).
     active : (ne,) bool tensor
@@ -361,6 +363,9 @@ class Beam(_BeamKinematics):
     `s = \max(1, L/(f + 1.2 E/G))` (`f` as above on the current length), the formula of
     OpenRadioss (read from its source; `s` has the units of a length there too).
 
+    **Plastic work** (``edis``): `L A \sigma_y \Delta\bar\varepsilon_p` per increment, with `\sigma_y` the hardening
+    curve without `q`, times the factor ``off`` of the elements that are being removed.
+
     Limits: no rotation releases (``Wdof``), ``Ismstr = 4`` only, no temperature.
 
     References
@@ -420,6 +425,7 @@ class Beam(_BeamKinematics):
         self.epsp = torch.zeros(ne, dtype=dt, device=dev)
         self.eint = torch.zeros(ne, dtype=dt, device=dev)
         self.ehg = torch.zeros(ne, dtype=dt, device=dev)
+        self.edis = torch.zeros(ne, dtype=dt, device=dev)
         self.edamp = torch.zeros(ne, dtype=dt, device=dev)
         self.off = torch.ones(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
@@ -575,6 +581,7 @@ class Beam(_BeamKinematics):
             off = torch.where((off == 1.) & (self.epsp >= self.eps_max) & act, torch.full_like(off, 0.8), off)
             self.off = off
             self.active = act & (off > 0)
+            self.edis = self.edis + L * A * sy0 * depsp * act * off
         F = F * self.off[:, None]
         M = M * self.off[:, None]
         self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1)

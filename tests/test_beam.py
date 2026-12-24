@@ -239,6 +239,34 @@ def test_plastic_hinge():
     assert E_['ALLWK'] == pytest.approx(E_['ALLIE'] + E_['ALLKE'] + float(blk.edamp.sum()), rel=2e-3)
 
 
+def test_plastic_work_in_allpd():
+    r"""``ALLPD`` of a resultant beam is its plastic work: ``ALLIE`` less the elastic energy of the resultants
+
+    A cantilever of one element is stretched and bent beyond yield, without damping. The elastic energy
+    `L (F_1^2/EA + F_2^2/S_z + F_3^2/S_y + M_1^2/GI_x + M_2^2/EI_y + M_3^2/EI_z)/2` uses the
+    stiffnesses of the element, so the relation holds up to the changes of the length in the increments
+    (1e-3). An elastic beam has ``ALLPD`` zero."""
+    L, T = 100., 10.
+    for a in (0.3, None):
+        blk = beam([[0, 1]], df=1e-30, yield_a=a, hard_b=0.5, hard_n=0.5)
+        q = np.array([[0.6, 0.02]])
+        m = CrashModel(X0=np.array([[0., 0, 0], [L, 0, 0]]), rot=np.ones(2, bool), blocks=[blk], T=T,
+                       prescribed=[Prescribed(np.array([0]), (0, 1, 2, 3, 4, 5)),
+                                   Prescribed(np.array([1]), (0, 4), 'displacement', q, Amplitude('smooth', T=T)),
+                                   Prescribed(np.array([1]), (1, 3, 5))])
+        s = CrashSolver(m)
+        s.run()
+        if a is None:
+            assert s.E['ALLPD'] == 0. and s.E['ALLIE'] > 0.
+            continue
+        S = 1. / (1. / (5. / 6. * G * A) + L * L / (12. * E * I))
+        F, M = blk.F[0].numpy(), blk.M[0].numpy()
+        el = 0.5 * float(blk.Lold[0]) * (F[0] ** 2 / (E * A) + (F[1] ** 2 + F[2] ** 2) / S + M[0] ** 2 / (G * J)
+                                         + (M[1] ** 2 + M[2] ** 2) / (E * I))
+        assert s.E['ALLPD'] == float(blk.edis.sum()) > 0.5 * s.E['ALLIE']
+        assert s.E['ALLPD'] == pytest.approx(s.E['ALLIE'] - el, rel=1e-3)
+
+
 def test_masses_and_time_step_as_openradioss():
     """Element L = 25 mm: nodal mass, rotary inertia and time step of OpenRadioss latest-20260615"""
     X, conn = line(1, 25.)

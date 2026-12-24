@@ -667,6 +667,10 @@ Solid, cohesive and line elements
       - strain-rate term, 12 single elements in tension, bending, torsion and shear
         (``verif/crash/connectors/fibre``)
       - 3e-7 to 5e-5 of the largest force (OpenRadioss); 2 % to 8 % with ``VP = 1``
+    * -
+      - ``ALLPD`` of a plastic element stretched and bent: ``ALLIE`` less the elastic energy of the
+        resultants (``tests/test_beam.py``)
+      - within 1e-3
     * - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
       - closed forms (``tests/test_fibre_beam.py``): exact elastic stiffness of a
         Timoshenko beam, tip load, plastic moments of a rectangle and a pipe, Euler load,
