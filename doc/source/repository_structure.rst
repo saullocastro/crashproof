@@ -11,7 +11,8 @@ Overall layout
 
     crashproof/
     ├── README.md
-    ├── requirements_doc.txt     # packages of this documentation
+    ├── requirements_doc.txt     # packages of this documentation, with their versions
+    ├── .github/workflows/       # auto_doc.yml: build of this documentation on GitHub
     ├── crashproof/              # Python package
     │   ├── radioss.py           #   reader of OpenRadioss starter and engine decks
     │   ├── abaqus.py            #   parser of Abaqus input decks
@@ -56,6 +57,9 @@ Overall layout
     ├── notebooks/               # worked examples (ex_*) and tutorials (tut_*) with stored outputs,
     │                            #   inputs and references in notebooks/data
     └── doc/                     # Sphinx documentation
+        ├── Makefile
+        └── source/              #   pages (.rst, or .md in MyST Markdown) and conf.py;
+                                 #   source/notebooks is a symbolic link to notebooks/
 
 Key components
 --------------
@@ -98,7 +102,11 @@ Key components
 **Shared**
 
 * **Worked examples** - the notebooks in ``notebooks/``, listed with their references
-  in :doc:`worked_examples`; ``doc/source/notebooks/*.nblink`` links them into this site.
+  in :doc:`worked_examples`. MyST-NB renders them into this site with their stored
+  outputs, through the symbolic link ``doc/source/notebooks``.
+* **Documentation site** - Sphinx with ``conf.py`` in ``doc/source/``, see
+  :doc:`contributing_docs`. ``.github/workflows/auto_doc.yml`` builds it on every
+  push to ``main`` and on every tag, and stores the HTML as an artifact of the run.
 * **Documentation audit** - ``tools/doc_audit.py`` compares the docstrings and the
   comments of ``csrc/`` with the rules of :doc:`documentation_levels`;
   ``tests/test_doc_levels.py`` applies its hard rules.
@@ -125,6 +133,4 @@ Where to start
 2. Read the theory chapters in the order of one increment, starting with
    :doc:`explicit_integration`.
 3. Run the tests: ``python -m pytest -q tests``.
-4. Build this documentation from ``doc/`` with
-   ``python -m sphinx -b html source build/html``, after installing the
-   packages of ``requirements_doc.txt``.
+4. Build this documentation as described in :doc:`contributing_docs`.

@@ -40,6 +40,7 @@ User guide
     conventions.rst
     element_choice.rst
     documentation_levels.rst
+    contributing_docs.md
     repository_structure.rst
 
 
@@ -96,8 +97,8 @@ Worked examples
     :maxdepth: 1
 
     worked_examples.rst
-    notebooks/getting_started.nblink
-    notebooks/single_element_abaqus.nblink
+    notebooks/getting_started
+    notebooks/single_element_abaqus
 
 
 crashproof API
