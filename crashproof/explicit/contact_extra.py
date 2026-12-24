@@ -253,9 +253,10 @@ class Lines:
         User identifiers of all the model nodes; the self-contact keeps each pair of lines once,
         chosen with the identifiers as OpenRadioss does. Default: the node indices.
 
-    Attributes (after :meth:`setup`)
-    --------------------------------
+    Attributes
+    ----------
     edges : (nl, 2) int64 tensor
+        Node indices of the lines (this and the following after :meth:`setup`).
     gap : (nl,) tensor
         Line gap ``DX / 2``.
     k : (nl,) tensor
@@ -265,6 +266,12 @@ class Lines:
     lmin_adj : (nl,) tensor
         Smallest initial length of the line and of the lines sharing one of its nodes (the
         element size of ``Igap`` 3).
+
+    Notes
+    -----
+    A line is the axis of a beam, truss or spring or an edge of a shell; its gap is half of its
+    section size. How the gap and the stiffness enter the penalty law is in the Notes of
+    :class:`Type11`.
     """
 
     def __init__(self, edges, size=0., kline=0., kind='beam', name='', elements=None,
@@ -292,24 +299,77 @@ class Lines:
 
     @staticmethod
     def beam_stiffness(E, A):
-        r"""Line stiffness of a beam or truss, ``E sqrt(A)`` (Reference Guide /INTER/TYPE11)"""
+        r"""Line stiffness of a beam or truss, ``E sqrt(A)`` (Reference Guide /INTER/TYPE11)
+
+        Parameters
+        ----------
+        E : float or array_like
+            Young's modulus, units of the model.
+        A : float or array_like
+            Area of the cross-section, length^2 (units of the model).
+
+        Returns
+        -------
+        ndarray
+            Stiffness, force per length.
+        """
         return np.asarray(E, float) * np.sqrt(np.asarray(A, float))
 
     @classmethod
     def from_beams(cls, conn, A, E, name='', elements=None, node_ids=None, kind='beam'):
-        r"""Lines of beam or truss elements: ``conn`` (ne, 2) nodes, area ``A``, modulus ``E``"""
+        r"""Lines of beam or truss elements
+
+        Parameters
+        ----------
+        conn : (ne, 2) int array_like
+            Nodes of the elements (0-based).
+        A : float or (ne,) array_like
+            Area of the cross-sections, length^2 of the model.
+        E : float or (ne,) array_like
+            Young's modulus, units of the model.
+        name : str
+            Label. Default empty.
+        elements : list, optional
+            Elements of the lines, as :class:`Lines`. Default ``None``.
+        node_ids : (nn,) int array_like, optional
+            User identifiers of the nodes, as :class:`Lines`. Default ``None``.
+        kind : str
+            Kind of the lines, as :class:`Lines`. Default ``'beam'``.
+
+        Returns
+        -------
+        Lines
+            The line set.
+        """
         A = np.asarray(A, float)
         return cls(conn, size=np.sqrt(A), kline=cls.beam_stiffness(E, A), kind=kind, name=name,
                    elements=elements, node_ids=node_ids)
 
     @classmethod
     def from_shell_edges(cls, segs, thick, E, free_only=False, name='', node_ids=None):
-        r"""Lines of the edges of shell segments (``/LINE/SURF``; ``/LINE/EDGE`` with
-        ``free_only``, the edges of one segment only)
+        r"""Lines of the edges of shell segments (``/LINE/SURF``, ``/LINE/EDGE``)
 
-        ``segs`` (ns, 4) node indices (triangles repeat the third node), ``thick`` and ``E`` per
-        segment or scalars. An edge shared by several segments takes their largest thickness
-        and stiffness ``E t``.
+        An edge shared by several segments takes their largest thickness and stiffness ``E t``.
+
+        Parameters
+        ----------
+        segs : (ns, 4) int array_like
+            Node indices of the segments (0-based); a triangle repeats its third node.
+        thick : float or (ns,) array_like
+            Shell thickness of the segments, units of the model.
+        E : float or (ns,) array_like
+            Young's modulus of the segments, units of the model.
+        free_only : bool
+            Keep the edges of one segment only (``/LINE/EDGE``). Default False.
+        name : str
+            Label. Default empty.
+        node_ids : (nn,) int array_like, optional
+            User identifiers of the nodes, as :class:`Lines`. Default ``None``.
+
+        Returns
+        -------
+        Lines
+            The line set.
         """
         segs = np.asarray(segs, dtype=np.int64).reshape(-1, 4)
         ns = len(segs)
@@ -331,9 +391,18 @@ class Lines:
                    node_ids=node_ids)
 
     def alive(self, idel=1):
-        r"""Lines whose elements are alive, (nl,) bool tensor: with ``idel`` 1 a line dies when
-        all its elements are eroded, with 2 when one of them is (all True without
-        :attr:`elements`); after :meth:`setup`"""
+        r"""Lines whose elements are alive, after :meth:`setup`
+
+        Parameters
+        ----------
+        idel : {1, 2}
+            1 (default): a line dies when all its elements are eroded; 2: when one of them is.
+
+        Returns
+        -------
+        (nl,) bool tensor
+            True at the alive lines; all True without :attr:`elements`.
+        """
         if not self.elements:
             return torch.ones(self.nl, dtype=torch.bool, device=self.dev)
         n_all = torch.zeros(self.nl, dtype=torch.long, device=self.dev)
@@ -350,7 +419,13 @@ class Lines:
         return (n_ok > 0) | (n_all == 0)
 
     def setup(self, X0):
-        r"""Move the line set to the device of ``X0`` (nn, 3) and compute the line data"""
+        r"""Move the line set to the device of ``X0`` (nn, 3) and compute the line data
+
+        Parameters
+        ----------
+        X0 : (nn, 3) tensor
+            Initial nodal coordinates.
+        """
         if self.dev is not None and self.dev == X0.device and self.X0 is X0:
             return
         dev, dt = X0.device, X0.dtype
@@ -371,7 +446,20 @@ class Lines:
         self.first_id = ids[self.edges[:, 0]]
 
     def default_gap(self, igap, gap_min=0.):
-        r"""Default minimum gap of the set (one side of the interface), see :class:`Type11`"""
+        r"""Default minimum gap of the set (one side of the interface), see :class:`Type11`
+
+        Parameters
+        ----------
+        igap : int
+            Gap option ``Igap`` of the interface.
+        gap_min : float
+            Minimum gap given by the user, in the length unit of the model. Default 0: computed.
+
+        Returns
+        -------
+        float
+            The gap, in the length unit of the model.
+        """
         if gap_min > 0:
             return float(gap_min)
         lmin = float(self.length[self.length > 0].min()) if self.nl else 0.
@@ -579,7 +667,13 @@ class Type11(_Interface):
 
     # --- setup ---
     def setup(self, solver):
-        r"""Build the device data, the gaps and the initial state"""
+        r"""Build the device data, the gaps and the initial state
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         X0 = solver.X0
         S, M = self.sec_lines, self.main_lines
         S.setup(X0)
@@ -808,7 +902,7 @@ class Type24(Type25):
     stfac, stmin, stmax, stfac_mdt : float
         As :class:`~crashproof.explicit.contact.Type25`.
     gap_max_s, gap_max_m : float
-        Bounds of the secondary and main gaps (0: none).
+        Bounds of the secondary and main gaps, length unit of the model (0: none).
     igap0 : int
         1: zero gap at secondary shell nodes on a free edge. Default 1000.
     iedge : int
@@ -990,7 +1084,13 @@ class Type24(Type25):
         return p
 
     def setup(self, solver):
-        r"""Build the passes (node-to-surface, edge-to-edge) and the initial state"""
+        r"""Build the passes (node-to-surface, edge-to-edge) and the initial state
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         X0 = solver.X0
         dev, dt = solver.dev, solver.dtype
         s1, s2 = self.surf1, self.surf2
