@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'fused'))
 sys.path.insert(0, HERE)
+from check_distributed import own_device, tube  # noqa: E402
 from time_mixed import mixed_model  # noqa: E402
 from crashproof.explicit.distributed import DistributedSolver, spawn  # noqa: E402
 from crashproof.explicit.fused_contact import fuse_contacts  # noqa: E402
@@ -47,12 +48,12 @@ def bodies(scale):
 
 def build(a):
     if a.model == 'tube':
-        from check_distributed import tube
         return tube()
     return bodies(a.scale) if a.model == 'bodies' else mixed_model(a.scale)
 
 
 def job(rank, a):
+    own_device(rank)
     size = torch.distributed.get_world_size()
     cuda = a.device == 'cuda'
     dev = 'cuda:%d' % (rank % torch.cuda.device_count()) if cuda else 'cpu'
