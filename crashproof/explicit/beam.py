@@ -126,6 +126,9 @@ class _BeamKinematics:
             Xn = X.cpu().numpy()
             y = beam_y_axis(Xn[:, 0], Xn[:, 1])
         self.triad = self._orthonormal(e1, torch.as_tensor(y, dtype=solver.dtype, device=solver.dev))
+        L0 = getattr(self, 'length0', None)              # hand-over: length before the preload
+        if L0 is not None:
+            self.L0 = torch.as_tensor(L0, dtype=solver.dtype, device=solver.dev)
         if not bool(solver.rot[self.c].all()):
             raise ValueError('beam nodes must have rotational degrees of freedom (model.rot)')
 

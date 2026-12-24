@@ -1065,6 +1065,12 @@ Constraints, walls, loads and contact
       - at rest: kinetic energy < 1e-9 of the strain energy, preload drift 1e-9 (beam),
         2e-5 (solid)
     * -
+      - fibre beam and truss bolts; cantilever bent, twisted and stretched to 3 % plastic strain; truss with
+        plasticity, gap and strain limit; section forces of a ``beam`` group on fibre beams of four sections
+        (``tests/test_handover_line.py``)
+      - at rest and drift as above; lengths and masses before the preload 1e-12; stresses of the points 1e-9;
+        after a reversed load the end forces of the run without hand-over to 1e-3; section forces 1e-10
+    * -
       - bolted lap joint (S4R plates, B31 bolt coupled to washers, three friction pairs
         mu = 0.2), P = 10 kN then 1 mm pull, against Abaqus/Standard (``*PRE-TENSION
         SECTION``) and Abaqus/Explicit ``*IMPORT`` of that state (``verif/crash/pretension``,
