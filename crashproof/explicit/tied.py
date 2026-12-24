@@ -85,7 +85,8 @@ def shape4(s, t):
     Parameters
     ----------
     s, t : array_like
-        Parametric coordinates (``-1 .. 1`` inside the segment; values outside extrapolate).
+        Parametric coordinates, dimensionless (``-1 .. 1`` inside the segment; values outside
+        extrapolate).
 
     Returns
     -------
@@ -378,6 +379,11 @@ class TiedType2:
     :class:`~crashproof.explicit.rbe.RBE3`: the element adds the forces and moments this tie moves to
     its nodes to its own sums (:func:`crashproof.explicit.rbe.link_ties`). Secondary nodes may not be
     nodes of these elements (``NotImplementedError``).
+
+    References
+    ----------
+    Altair Engineering, Radioss Theory Manual, "Tied Interface (TYPE2)" and "Numerical Starting
+    Procedure"; Radioss Reference Guide, ``/INTER/TYPE2``.
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
@@ -396,7 +402,18 @@ class TiedType2:
 
     # -----------------------------------------------------------------------------------------
     def search_distance(self, X0):
-        r"""Search distance of each main segment (``dsearch`` or the OpenRadioss default)"""
+        r"""Search distance of each main segment
+
+        Parameters
+        ----------
+        X0 : (nn, 3) array
+            Initial coordinates of all nodes, in the length unit of the model.
+
+        Returns
+        -------
+        (nm,) array
+            ``dsearch``, or the OpenRadioss default when it is 0 (see ``dsearch`` of the class).
+        """
         if self.dsearch > 0:
             return np.full(len(self.main), self.dsearch)
         P = X0[self.main]
@@ -406,7 +423,20 @@ class TiedType2:
         return np.maximum(0.05 * diag, 0.6 * (tm + self.t_sec))
 
     def setup(self, solver):
-        r"""Project the secondary nodes and move their mass and inertia to the main nodes"""
+        r"""Project the secondary nodes and move their mass and inertia to the main nodes
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``mass``, ``Ir`` and ``ke_mask`` are changed.
+
+        Raises
+        ------
+        ValueError
+            For secondary nodes without a segment (``ignore = 0``), on a main segment, with
+            prescribed degrees of freedom or tied twice; for chained ties and ties on a rigid body
+            (see the class ``Notes``).
+        """
         dev, dt_ = solver.dev, solver.dtype
         X0 = solver.X0.cpu().numpy()
         sec = np.unique(self.secondary)
@@ -557,7 +587,18 @@ class TiedType2:
         return (self.H[:, :, None] * f[self.seg]).sum(1)
 
     def update_velocity(self, solver, dtavg=None, dt=None):
-        r"""Set the half-step velocities of the secondary nodes from their main segments"""
+        r"""Set the half-step velocities of the secondary nodes from their main segments
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``v`` and ``w`` of the secondary nodes are changed in place.
+        dtavg : float, optional
+            Mean time increment (interface of the kinematic hooks). Not used.
+        dt : float, optional
+            Time increment over which the offsets turn, in the time unit of the model. Default
+            ``None``: the offsets do not turn.
+        """
         self._dt = 0. if dt is None else float(dt)
         v = self._interp(solver.v)
         if self.rotc:
@@ -581,9 +622,17 @@ class TiedType2:
     def update_acceleration(self, solver, a, wd):
         r"""Transfer the secondary forces, moments (and inertia) to the main nodes
 
-        Modifies ``a`` and ``wd`` in place: main nodes get ``(f_j + sum H_j f_s) / m_j``, the
-        secondary nodes the interpolated accelerations (informative only: their velocities are
-        reset by :meth:`update_velocity`).
+        The main nodes get the accelerations of the transferred forces, the secondary nodes the
+        interpolated accelerations (informative only: their velocities are reset by
+        :meth:`update_velocity`).
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, with the forces and moments of time ``n + 1``.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
         """
         s = self.sec
         tm = self.tied[:, None]
@@ -633,8 +682,18 @@ class TiedType2:
             self._check_rupture(solver, fs, nrm)
 
     def initial_acceleration(self, solver, a, wd):
-        r"""Transfer the forces of ``t = 0`` (called by the solver for its initial accelerations); the rupture
-        criterion is checked from the end of the first increment on"""
+        r"""Transfer the forces of ``t = 0`` (called by the solver for its initial accelerations)
+
+        The rupture criterion is checked from the end of the first increment on.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         rupture, self.rupture = self.rupture, None
         try:
             self.update_acceleration(solver, a, wd)
@@ -642,8 +701,22 @@ class TiedType2:
             self.rupture = rupture
 
     def main_forces(self, solver):
-        r"""Forces and moments (nn, 3) that the tie moves to the main nodes, from the nodal forces of the
-        solver as they are (``sum H_j f_s``, ``sum H_j (m_s + d x f_s)``); changes nothing"""
+        r"""Forces and moments that the tie moves to the main nodes; changes nothing
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, whose nodal forces are read as they are.
+
+        Returns
+        -------
+        F, M : (nn, 3) tensors
+            Forces and moments on the main nodes, zero elsewhere, in the units of the model.
+
+        Notes
+        -----
+        `F_j = \sum_s H_j f_s` and `M_j = \sum_s H_j(m_s + d \times f_s)`, as in the class ``Notes``.
+        """
         s, tm = self.sec, self.tied[:, None]
         fs = (solver.fext + solver.fcont - solver.fint)[s] * tm
         F, M = torch.zeros_like(solver.fext), torch.zeros_like(solver.fext)
@@ -654,8 +727,18 @@ class TiedType2:
         return F, M
 
     def follow_acceleration(self, solver, a, wd):
-        r"""Interpolate the accelerations of the secondary nodes again, after an RBE2 or RBE3 has changed
-        those of the main nodes (in place)"""
+        r"""Interpolate the accelerations of the secondary nodes again
+
+        Called after an RBE2 or RBE3 has changed those of the main nodes.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         s = self.sec
         tm = (self.tied if self.rupture is None else self._moved)[:, None]
         acc = self._interp(a)
@@ -699,9 +782,17 @@ class TiedType2:
     def reactions(self, solver):
         r"""Remove the transferred forces from the reactions of prescribed main nodes
 
-        The solver computes ``rf = m a - f_net`` with the main-node mass that includes the
-        secondary masses but ``f_net`` without the transferred forces; this adds them. Also
-        accumulates :attr:`impulse` with the increment of the step.
+        Also accumulates :attr:`impulse` with the increment of the step.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``rf`` and ``rm`` are changed in place.
+
+        Notes
+        -----
+        The solver computes ``rf = m a - f_net`` with the main-node mass that includes the secondary
+        masses but ``f_net`` without the transferred forces; this adds them.
         """
         mn = self.mn
         solver.rf[mn] -= torch.where(solver.presc[mn, :3], self._Fm[mn], torch.zeros_like(self._Fm[mn]))
@@ -709,5 +800,11 @@ class TiedType2:
         self.impulse = self.impulse + self._fn_ft * self._dt
 
     def kinetic_energy(self):
-        r"""0: the secondary masses are part of the main-node masses"""
+        r"""Kinetic energy of the tie: 0, the secondary masses are part of the main-node masses
+
+        Returns
+        -------
+        float
+            0.
+        """
         return 0.

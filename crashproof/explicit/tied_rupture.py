@@ -47,6 +47,8 @@ class TiedType2Rupture:
     sn, st : (x, y) pair of sequences
         Largest normal and tangential stress as functions of the normal and tangential relative
         displacement (``fct_IDsn``, ``fct_IDst``; abscissa in length / ``scale_dist``).
+    k : float or (ns,) array_like
+        Penalty stiffness of each tie, force / length (see Notes).
     sr : (x, y) pair of sequences, optional
         Stress factor as a function of the stress rate / ``scale_rate`` (``fct_IDsr``); ``None``:
         factor 1.
@@ -54,7 +56,8 @@ class TiedType2Rupture:
         Rupture criterion: 1, `(\delta_N/\delta_{N,max})^2 + (\delta_T/\delta_{T,max})^2 \ge
         1`; 2 (default), `\delta_N \ge \delta_{N,max}` or `\delta_T \ge \delta_{T,max}`.
     dn_max, dt_max : float, optional
-        ``Max_N_Dist``, ``Max_T_Dist``. Default ``1e20``.
+        ``Max_N_Dist``, ``Max_T_Dist``: relative displacements at rupture, in the length unit of
+        the model. Default ``1e20``.
     isym : {0, 1}, optional
         1: asymmetric, only separation (tension) limits and breaks the normal part. Default 0.
     ifiltr : {0, 1}, optional
@@ -65,12 +68,10 @@ class TiedType2Rupture:
     scale_stress, scale_rate, scale_dist : float, optional
         ``Fscalestress``, ``Fscalestr_rate``, ``Fscaledist`` (0 means 1).
     area : float, optional
-        Area of a secondary node whose shells give none (``Area``).
+        Area of a secondary node whose shells give none (``Area``), in the length unit squared.
     area_node : (ns,) array_like, optional
-        Area of each secondary node (default: :attr:`area`; the reader gives the quarter areas
-        of the shells at the node, ``Spotflag`` 21).
-    k : float or (ns,) array_like
-        Penalty stiffness of each tie, force / length (see Notes).
+        Area of each secondary node, length^2 (default: :attr:`area`; the reader gives the quarter
+        areas of the shells at the node, ``Spotflag`` 21).
     dsearch : float, optional
         Search distance of the projection. Default 0: per segment ``max(0.05 d, 0.6 (t_main +
         t_sec))`` (``d`` its longer diagonal), the OpenRadioss default of TYPE2.
@@ -78,6 +79,7 @@ class TiedType2Rupture:
         Thicknesses of the main segments and of the secondary side for the default search
         distance.
     name : str, optional
+        Label used in messages.
 
     Attributes
     ----------
@@ -162,6 +164,18 @@ class TiedType2Rupture:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
+        r"""Project the secondary nodes and create the state of the ties
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Raises
+        ------
+        ValueError
+            If a secondary node finds no main segment or has no area.
+        """
         dev, dt_ = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt_, solver.nn
         X0 = solver.X0.cpu().numpy()
@@ -210,13 +224,51 @@ class TiedType2Rupture:
         return n / n.norm(dim=1, keepdim=True).clamp_min(1e-300)
 
     def masses(self, scale):
+        r"""Nodal masses of the ties: zero
+
+        Parameters
+        ----------
+        scale : (ns,) tensor
+            Mass factors (mass scaling). Not used.
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Zeros.
+        """
         z = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         return z, z.clone()
 
     def stable_dt(self):
+        r"""Time steps at the start: no limit, the current ones are given by :meth:`stable_dt_current`
+
+        Returns
+        -------
+        (ns,) tensor
+            ``inf``.
+        """
         return torch.full((self.ns,), math.inf, dtype=self.dtype, device=self.dev)
 
     def stable_dt_current(self, s):
+        r"""Time steps of the penalty springs with the current nodal masses
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ns,) tensor
+            Time steps before the safety factor, in the time unit of the model; ``inf`` for broken
+            ties.
+
+        Notes
+        -----
+        `\Delta t = 2/\sqrt{\lambda}`, `\lambda = k\,(1/m_s + \sum_j H_j^2/m_j)`: the only non-zero
+        eigenvalue of a spring between the secondary node and its projection. `\Delta t \le 2/\omega` is
+        the limit of the central-difference scheme.
+        """
         m = s.mass
         inv = lambda a: torch.where(a > 0, 1. / a.clamp_min(1e-300), torch.zeros_like(a))
         c = inv(m[self.sec]) + (self.H ** 2 * inv(m[self.seg])).sum(1)
@@ -230,6 +282,15 @@ class TiedType2Rupture:
         return _interp(ds[0], ds[1], d / self.scale_dist)
 
     def forces(self, s, dt):
+        r"""Tie forces at the current displacements, with limit and rupture, added to the internal forces
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         x = s.X0 + s.u
         delta = self._offset(x) - self.d0
         n = self._normal(x) * torch.where(self.side != 0, self.side, torch.ones_like(self.side))[:, None]
@@ -289,8 +350,15 @@ class TiedType2Rupture:
         self._fs_old, self._fn_old = f, Fm
 
     def history(self):
-        r"""``{name: ndarray}``: ``force`` (ns, 3), ``dn``, ``dt``, ``sig_n``, ``sig_t``,
-        ``failed`` (ns,)"""
+        r"""Current state of the ties as numpy arrays
+
+        Returns
+        -------
+        dict
+            ``force`` (ns, 3), ``dn``, ``dt`` (normal and tangential relative displacement),
+            ``sig_n``, ``sig_t`` (stresses) and ``failed`` (0 or 1), each (ns,), in the units of
+            the model.
+        """
         c = lambda a: a.detach().cpu().numpy()
         return dict(force=c(self.f), dn=c(self.dn), dt=c(self.dtg), sig_n=c(self.sig_n),
                     sig_t=c(self.sig_t), failed=c(~self.active).astype(np.uint8))

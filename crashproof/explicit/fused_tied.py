@@ -132,6 +132,11 @@ class FusedTiedType2(TiedType2):
     def setup(self, solver):
         r"""Torch set-up (:meth:`TiedType2.setup`), then the arrays of the compiled updates
 
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
         Raises
         ------
         NotImplementedError
@@ -208,7 +213,18 @@ class FusedTiedType2(TiedType2):
             self._dtv.fill_(0. if dt is None else float(dt))
 
     def update_velocity(self, solver, dtavg=None, dt=None):
-        r"""As :meth:`TiedType2.update_velocity`, compiled (``dt`` a number or a device scalar)"""
+        r"""As :meth:`TiedType2.update_velocity`, compiled (``dt`` a number or a device scalar)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``v`` and ``w`` of the secondary nodes are changed in place.
+        dtavg : float, optional
+            Mean time increment (interface of the kinematic hooks). Not used.
+        dt : float or 0-d tensor, optional
+            Time increment, in the time unit of the model. Default ``None``: the offsets do not
+            turn.
+        """
         self._set_dt(dt)
         for t in (solver.v, solver.w):
             if not t.is_contiguous():
@@ -216,7 +232,16 @@ class FusedTiedType2(TiedType2):
         _ext(solver.dev).tie_velocity(self._tie(solver), self._node(solver), self._rotc, self._dtv)
 
     def update_acceleration(self, solver, a, wd):
-        r"""As :meth:`TiedType2.update_acceleration`, compiled, in place in ``a``, ``wd``"""
+        r"""As :meth:`TiedType2.update_acceleration`, compiled, in place in ``a``, ``wd``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, with the forces and moments of time ``n + 1``.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model,
+            changed in place.
+        """
         if not (a.is_contiguous() and wd.is_contiguous()):
             raise ValueError('fused tied interface: accelerations must be contiguous')
         _ext(solver.dev).tie_acceleration(self._tie(solver, True), self._node(solver, a, wd), self._rotc)
@@ -225,7 +250,13 @@ class FusedTiedType2(TiedType2):
 
     def reactions(self, solver):
         r"""As :meth:`TiedType2.reactions`, compiled (reactions of prescribed main dofs in
-        ``solver.rf``, ``solver.rm``, in place; impulses)"""
+        ``solver.rf``, ``solver.rm``, in place; impulses)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver; ``rf`` and ``rm`` are changed in place.
+        """
         for t in (solver.rf, solver.rm):
             if not t.is_contiguous():
                 raise ValueError('fused tied interface: reactions must be contiguous')
