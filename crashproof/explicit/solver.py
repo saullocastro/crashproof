@@ -257,13 +257,14 @@ class CrashSolver:
         dte = [b.stable_dt() for b in model.blocks]
         self._dt_block0 = [float(d.min()) for d in dte]
         self._dt_last = dict(enumerate(dte))    # element time steps of each block (last evaluation)
-        self.dt_elem = min(self._dt_block0) if dte else np.inf
+        self.dt_elem = self._min_dt(min(self._dt_block0) if dte else np.inf)
         target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
         for b, d in zip(model.blocks, dte):
             scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
             mb, ib = b.masses(scale)
             m += mb
             Ir += ib
+        self._share_masses(m, Ir)
         self.mass_unscaled = None
         if model.added_mass is not None:
             m += tt(model.added_mass)
@@ -321,9 +322,10 @@ class CrashSolver:
         # contacts are not called: no contact force at t = 0.
         for x in (self.fint, self.mint, self.fcont, self.mcont):
             x.zero_()
-        if bool(self.v.abs().max() > 0) or bool((self.w * self.rot[:, None]).abs().max() > 0):
+        if self._any(bool(self.v.abs().max() > 0) or bool((self.w * self.rot[:, None]).abs().max() > 0)):
             for b in model.blocks:
                 b.forces(self, 1e-300)
+            self._share_forces()
         fnet = self.fext + self.fcont - self.fint
         mnet = self.mext + self.mcont - self.mint
         if model.ams is not None:
@@ -389,6 +391,31 @@ class CrashSolver:
             if not isinstance(r, FusedRigidBody):
                 return False, 'rigid body %s is not compiled' % type(r).__name__
         return True, ''
+
+    # ---------------------------------------------------------------------------------------
+    # hooks of the domain decomposition (crashproof.explicit.distributed); one process: no effect
+    def _share_masses(self, m, Ir):
+        r"""Complete the nodal masses and inertias of the element blocks over the partitions, in place"""
+
+    def _share_forces(self):
+        r"""Complete ``fint`` and ``mint`` over the partitions, in place (after the element blocks)"""
+
+    def _min_dt(self, d):
+        r"""Smallest of the element time steps ``d`` of the partitions (float)"""
+        return d
+
+    def _min_dt_t(self, d):
+        r""":meth:`_min_dt` of a device scalar (device-time mode)"""
+        return d
+
+    def _any(self, flag):
+        r"""``True`` if ``flag`` is true in any partition"""
+        return flag
+
+    def _own(self, x):
+        r"""Nodal quantity ``x`` (nn, 3) of a sum over the nodes, zero at the nodes that another
+        partition counts"""
+        return x
 
     # ---------------------------------------------------------------------------------------
     def _apply_prescribed(self, t0, dt):
@@ -473,8 +500,8 @@ class CrashSolver:
         # work of the velocity overwrite at prescribed dofs (the impulse of a step in a prescribed
         # velocity, which the finite-difference reaction misses; ~0 for smooth amplitudes)
         pt, pr = self.presc[:, :3], self.presc[:, 3:]
-        self._wk += float((0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
-                          + (0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
+        self._wk += float(self._own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
+                          + self._own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
         for w in self.model.walls:
             w.update_velocity(self, dtavg, dt)
         for r in self.model.rigid:
@@ -499,6 +526,7 @@ class CrashSolver:
                                                       device=self.dev) * ld.amplitude(self.t + dt)
         for b in self.model.blocks:
             b.forces(self, dt)
+        self._share_forces()
         for c in self.model.contacts:
             c.forces(self, dt)
         fnet = self.fext + self.fcont - self.fint
@@ -534,8 +562,8 @@ class CrashSolver:
         self._E_ke(self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd)
         # energies
         dth = dt * self.w
-        self._wk += float((0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
-                                 + (0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
+        self._wk += float(self._own(0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
+                                 + self._own(0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
         # external work: loads, reactions and rigid walls (OpenRadioss counts the wall work there)
         self.E['ALLWK'] = self._wk + float(sum(w.work for w in self.model.walls))
         self.E['ALLIE'] = float(sum(b.eint.sum() for b in self.model.blocks)) if self.model.blocks else 0.
@@ -592,6 +620,7 @@ class CrashSolver:
                 d = min(d, d0)
             if nod is not None and i in nod.blocks:
                 dte.append(b.stable_dt() if x is None else x)
+        d = self._min_dt(d)
         self.dt_elem = d
         if nod is not None:
             d = min(d, nod(self, dte))
@@ -707,6 +736,7 @@ class CrashSolver:
                 d = torch.clamp(d, max=d0)
             if nod is not None and i in nod.blocks:
                 dte.append(b.stable_dt() if x is None else x)
+        d = self._min_dt_t(d)
         self._dt_elem_t = d
         if nod is not None:
             d = torch.minimum(d, nod.min_t(self, dte))
@@ -779,8 +809,9 @@ class CrashSolver:
         # assignment of the default mode copies the dof index to the device)
         self.v.view(-1).index_fill_(0, self._fix_v, 0.)
         self.w.view(-1).index_fill_(0, self._fix_w, 0.)
-        D['_wk'] = D['_wk'] + ((0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
-                               + (0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
+        own = self._own
+        D['_wk'] = D['_wk'] + (own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
+                               + own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
         du = torch.mul(dt, self.v, out=self._ph_du)
@@ -823,6 +854,7 @@ class CrashSolver:
         r"""Device-time phase 2: element forces (no synchronisation)"""
         for b in self.model.blocks:
             b.forces_dev(self, self._ph_dt)
+        self._share_forces()
 
     def _dev_rebuild(self, flags=None):
         r"""Contact rebuilds (host): the schedule and the displacement flags of :meth:`_dev_a1`
@@ -866,8 +898,9 @@ class CrashSolver:
         Et = D['_E_t']
         Et['ALLKE'] = ke
         dth = dt * self.w
-        D['_wk'] = D['_wk'] + ((0.5 * (self._rf_old + self.rf + self._f_old + self.fext) * du).sum()
-                               + (0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * dth).sum())
+        own = self._own
+        D['_wk'] = D['_wk'] + (own(0.5 * (self._rf_old + self.rf + self._f_old + self.fext) * du).sum()
+                               + own(0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * dth).sum())
         Et['ALLWK'] = D['_wk'] + 0.
         Et['ALLIE'] = sum(b.eint.sum() for b in self.model.blocks) if self.model.blocks else Et['ALLIE'] * 0.
         Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
