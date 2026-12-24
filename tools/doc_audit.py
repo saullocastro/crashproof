@@ -70,7 +70,7 @@ rwall_shapes pressure damping ams admas nodal_dt hex8 basic ccf3d ccf3d_mat'''.s
 
 #: names of physical quantities, whose description states a unit or a shape
 PHYSICAL = re.compile(r'^(E\d*|G\d*|nu\d*|rho|sig\w*|eps\w*|deps\w*|thk|thickness|t|dt|dt_\w+|dtavg|mass\w*|area\w*|'
-                      r'vol\w*|length\w*|lc|u|v|v0|w|w0|x|X0?|coords|force\w*|f|gap\w*|stiff\w*|k|rate\w*|'
+                      r'vol\w*|length\w*|lc|u|v|v0|w|w0|x|X0?|coords|forces|f|gap\w*|stiff\w*|rate\w*|'
                       r'density|velocity|pressure|temp\w*|T|energy|GI*c\w*|sy\w*|sigy\w*|h|d|disp\w*)$')
 UNIT = re.compile(r'\([^()]*(,\s*\d*[^()]*)\)|\bunits?\b|dimensionless|\bratio\b|fraction|\bfactor\b|'
                   r'\b(mm|m|s|ms|kg|N|kN|MPa|GPa|Pa|J|mJ|K|rad|t|tonne)\b(\^?-?\d|/|\)|,|\.|;|$|\s)|'
@@ -206,6 +206,18 @@ class _Package:
                         and 'ClassVar' not in ast.dump(n.annotation)], None
         return None, None
 
+    def inherits_parameters(self, mod, cls):
+        r"""Whether the constructor comes from a base class that documents its ``Parameters``"""
+        for i, c in enumerate(self.mro(mod, cls)):
+            own = any(isinstance(n, ast.FunctionDef) and n.name == '__init__' for n in c.body)
+            if i == 0 and own:
+                return False
+            if i and 'Parameters' in sections(ast.get_docstring(c, clean=False) or ''):
+                return True
+            if own:
+                return False
+        return False
+
     def inherited_doc(self, mod, cls, name):
         r"""Docstring of the nearest base method of the same name"""
         for c in self.mro(mod, cls)[1:]:
@@ -312,6 +324,8 @@ def audit_module(path, package, root=ROOT):
                 sec = sections(idoc)
                 if 'Parameters' in sec:
                     doc = inspect.cleandoc(doc) + '\n\nParameters\n----------\n' + sec['Parameters']
+            if doc and 'Parameters' not in sections(doc) and package.inherits_parameters(rel, n):
+                params = []             # the constructor and its documentation are the base's
             add(n.name, n.lineno, audit_docstring(doc, params, form))
             for f in n.body:
                 if not isinstance(f, ast.FunctionDef) or (f.name.startswith('_') and f.name != '__call__'):
