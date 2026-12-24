@@ -428,3 +428,54 @@ def test_contact_tests_with_fused(name, kind, monkeypatch):
     monkeypatch.setattr(test_contact, 'Type25', FusedType25)
     f = getattr(test_contact, name)
     f(kind) if kind else f()
+
+
+# ------------------------------------------------------------------------------------- nodal arrays
+_NODAL = ('stifn', 'f_prev', 'u_prev')
+
+
+@pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=pytest.mark.skipif(
+    not torch.cuda.is_available(), reason='no CUDA device'))])
+def test_nodal_arrays_updated_in_place(device, tmp_path):
+    r"""``stifn``, ``f_prev`` and ``u_prev`` keep their memory over the increments, outside the active
+    time of the interface and after a restart, and are not shared with the solver"""
+    from crashproof.explicit.restart import load_restart, save_restart
+
+    def make():
+        model, ct, _ = case_drop()
+        fuse_contacts(model)
+        return CrashSolver(model, device=device), ct
+    s, ct = make()
+    ptr = {k: getattr(ct, k).data_ptr() for k in _NODAL}
+    assert len(set(ptr.values())) == 3 and s.u.data_ptr() not in ptr.values()
+    on = 0
+    for _ in range(400):                        # the contact closes after about 350 increments
+        s.step()
+        on += ct.npairs > 0
+        assert torch.equal(ct.u_prev, s.u) and torch.equal(ct.f_prev, s.fcont)
+    assert on > 0 and ct.stifn.any() and ct.f_prev.any()
+    assert {k: getattr(ct, k).data_ptr() for k in _NODAL} == ptr
+    save_restart(s, str(tmp_path / 'r.rst'))
+    s2, ct2 = make()
+    load_restart(s2, str(tmp_path / 'r.rst'))
+    ptr2 = {k: getattr(ct2, k).data_ptr() for k in _NODAL}
+    assert all(torch.equal(getattr(ct2, k), getattr(ct, k)) for k in _NODAL)
+    assert len(set(ptr2.values())) == 3 and s2.u.data_ptr() not in ptr2.values()
+    ct2.tstop = 0.                              # switched off: zero force and stiffness, same memory
+    s2.step()
+    assert not ct2.stifn.any() and not ct2.f_prev.any()
+    assert {k: getattr(ct2, k).data_ptr() for k in _NODAL} == ptr2
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
+def test_nodal_arrays_not_rebound_in_graphs():
+    r"""The CUDA graphs have no nodal array of the interface to copy back"""
+    import test_fused_tied as tft
+    m = tft._fuse_all(tft.tied_model('type25')[0])
+    s = CrashSolver(m, device='cuda', device_time=True, cuda_graph=True)
+    for _ in range(50):
+        s.step()
+    g, ct = s._graph, m.contacts[0]
+    assert g.replays > 0 and g.captures >= 1
+    rebound = {key for ph in g.changed.values() for key in ph}
+    assert not rebound & {(id(ct), k) for k in _NODAL}

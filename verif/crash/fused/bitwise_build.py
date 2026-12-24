@@ -11,6 +11,10 @@ largest relative difference.
 
     python verif/crash/fused/bitwise_build.py --out new.npz [--root tree] [--device cuda] [group ...]
     python verif/crash/fused/bitwise_build.py --compare old.npz new.npz
+
+The group ``graph`` (not in the default list) runs the tube, the tied impact and the mixed model of
+``time_mixed.py`` in the device-time mode without and, on CUDA, with CUDA graphs; ``--graphs file.npz``
+compares the two within one file.
 """
 import argparse
 import os
@@ -42,11 +46,19 @@ def _run(out, key, m, n, device, **kw):
             _put(out, kk, s, ('u', 'v', 'w', 'a', 'wdot', 'rf', 'rm', 'fint', 'mint', 'fcont'))
             out[kk + '|t'] = np.array([float(s.t), float(s.dt)])
             for i, c in enumerate(m.contacts):
+                _put(out, '%s|c%d' % (kk, i), c, ('stifn', 'f_prev', 'u_prev', 'impulse_n', 'impulse_t', 'fn_sum'))
+                out['%s|c%d|scalars' % (kk, i)] = np.array([float(getattr(c, q, 0.)) for q in (
+                    'energy', 'efric', 'wfric', 'edamp', 'eelastic', 'dt_contact', 'npairs')])
                 for j, p in enumerate(getattr(c, 'passes', [])):
                     _put(out, '%s|c%dp%d' % (kk, i, j), p, ('ft', 'side', 'p0', 'pold', 'kold', 'pshift', 'hseg'))
             for i, r in enumerate(m.rigid):
                 _put(out, '%s|r%d' % (kk, i), r, ('R', 'V', 'w', 'pi', 'F', 'Mc', 'A', 'rf', 'rm', 'fsec', 'Fm', 'Mm'))
     out[key + '|E'] = np.array([float(s.E[q]) for q in sorted(s.E)])
+    g = s.__dict__.get('_graph')
+    if g is not None:
+        big = sorted({str(q[1]) for ph in g.changed.values() for q in ph} & {'stifn', 'f_prev', 'u_prev'})
+        print('%s: %d captures, %d replays, contact buffers %s, rebound nodal arrays of the contact: %s'
+              % (key, g.captures, g.replays, [c.buf_gen for c in m.contacts], big), flush=True)
 
 
 def _four(m):
@@ -93,6 +105,15 @@ def run(root, groups, device, path):
                 _run(out, 'tied.' + nm, tt._fuse_tie(mk()), n, device)
         for dtm in (False, True):
             _run(out, 'tied.impact%d' % dtm, tt._fuse_all(tt.tied_model('type25')[0]), 200, device, device_time=dtm)
+    if 'graph' in groups:
+        import test_fused_rigid as tr
+        import test_fused_tied as tt
+        sys.path.append(os.path.join(root, 'verif', 'crash', 'fused'))
+        import time_mixed as tm
+        for g in ((False, True) if device != 'cpu' else (False,)):
+            for nm, mk, n in (('tube', tr._tube, 200), ('impact', lambda: tt._fuse_all(tt.tied_model('type25')[0]), 300),
+                              ('mixed', lambda: tm._fuse(tm.mixed_model(0.5)), 300)):
+                _run(out, 'graph%d.%s' % (g, nm), mk(), n, device, device_time=True, cuda_graph=g)
     if 'base' in groups:
         import test_fused as tf
         from crashproof.fused import FusedSolver
@@ -110,6 +131,15 @@ def run(root, groups, device, path):
                         'ipact', 'eact'))
     np.savez(path, **out)
     print('%d arrays, device %s, from %s -> %s' % (len(out), device, root, path))
+
+
+def graphs(path):
+    r"""Device-time runs without against with CUDA graphs, of one file"""
+    A = np.load(path)
+    keys = [k for k in A.files if k.startswith('graph0.')]
+    bad = [k for k in keys if A[k].tobytes() != A['graph1' + k[6:]].tobytes()]
+    print('%s: graphs off against on: %d arrays, %d differ %s' % (path, len(keys), len(bad), bad[:10]))
+    return len(bad)
 
 
 def compare(a, b):
@@ -140,8 +170,11 @@ if __name__ == '__main__':
     ap.add_argument('--root', default=os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--compare', nargs=2)
+    ap.add_argument('--graphs')
     a = ap.parse_args()
-    if a.compare:
+    if a.graphs:
+        graphs(a.graphs)
+    elif a.compare:
         compare(*a.compare)
     else:
         run(os.path.abspath(a.root), a.groups or GROUPS, a.device, a.out)

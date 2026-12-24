@@ -26,7 +26,8 @@ and writes the same tensors. The copies cost memory bandwidth: the device-time p
 solver update the large nodal state (``v``, ``w``, ``u``, ``th``) in place and keep a constant
 zero tensor of prescribed accelerations, so that they are not rebound (84,400-element mixed
 model on an A100 MIG slice: 82 copy nodes, 44 MB per increment before, see
-``verif/crash/fused/profile_graph.py``). A slot
+``verif/crash/fused/profile_graph.py``). The compiled TYPE25 contact likewise updates its nodal
+arrays (``f_prev``, ``u_prev``, ``stifn``) in place; its scalars are still rebound. A slot
 that a phase creates is left bound to its graph-pool tensor. The capture itself does not run
 the phase: it is replayed right after, so the capture increment does the Python side effects of
 an increment once; in the following increments the replay does the device work and
