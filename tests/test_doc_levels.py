@@ -41,6 +41,7 @@ crashproof/explicit/fastener.py
 crashproof/explicit/from_abaqus.py
 crashproof/explicit/from_radioss.py
 crashproof/explicit/fused_contact.py
+crashproof/explicit/fused_rigid.py
 crashproof/explicit/handover.py
 crashproof/explicit/hex8r.py
 crashproof/explicit/imperfection.py

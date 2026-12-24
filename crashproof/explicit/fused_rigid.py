@@ -60,6 +60,11 @@ class RigidGroup:
     r"""State of the :class:`FusedRigidBody` objects of one solver as stacked tensors, and the
     compiled calls
 
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver of the bodies.
+
     Attributes
     ----------
     bodies : list of FusedRigidBody
@@ -77,12 +82,25 @@ class RigidGroup:
         self.built = False
 
     def add(self, body):
+        r"""Add a body to the group
+
+        Parameters
+        ----------
+        body : FusedRigidBody
+            The body; it gets a reference to the group and its index in it.
+        """
         body.__dict__['_grp'] = self
         body.__dict__['_k'] = len(self.bodies)
         self.bodies.append(body)
 
     def build(self, solver):
-        r"""Stack the state of the bodies (after their torch set-up)"""
+        r"""Stack the state of the bodies (after their torch set-up)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, f64 = solver.dev, dict(dtype=torch.float64, device=solver.dev)
         B = self.bodies
         nodes, rho, nptr, flags = [], [], [0], []
@@ -109,7 +127,13 @@ class RigidGroup:
 
     def restored(self, solver):
         r"""After :func:`~crashproof.explicit.restart.load_restart` of a run with stacked bodies into a
-        solver before its first increment: the state is in the group, drop the bodies' own copies"""
+        solver before its first increment: the state is in the group, drop the bodies' own copies
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         if self.built:
             for r in self.bodies:
                 for name in _STATE + ('ke',):
@@ -126,7 +150,15 @@ class RigidGroup:
                 c(s.mcont), c(s.mint), s.rot.contiguous(), c(a), c(wd), c(acc), c(s.rf), c(s.rm)]
 
     def set_dt(self, dt, dtavg):
-        r"""Fill the device increment ``[dt, dtavg]`` from numbers or device scalars"""
+        r"""Fill the device increment ``[dt, dtavg]`` from numbers or device scalars
+
+        Parameters
+        ----------
+        dt : float or 0-d tensor
+            Time increment, in the time unit of the model.
+        dtavg : float or 0-d tensor
+            Mean of the last two time increments.
+        """
         for k, x in enumerate((dt, dtavg)):
             if isinstance(x, torch.Tensor):
                 self._dtv[k].copy_(x)
@@ -135,7 +167,22 @@ class RigidGroup:
 
     def velocity(self, s, dt, dtavg):
         r"""``update_velocity`` of all bodies: velocities of the masters and slaves in ``s.v``,
-        ``s.w`` (which must be contiguous; the solver's are)"""
+        ``s.w`` (which must be contiguous; the solver's are)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float or 0-d tensor
+            Time increment, in the time unit of the model.
+        dtavg : float or 0-d tensor
+            Mean of the last two time increments.
+
+        Raises
+        ------
+        ValueError
+            The velocity tensors are not contiguous.
+        """
         self.set_dt(dt, dtavg)
         for t in (s.v, s.w):
             if not t.is_contiguous():
@@ -143,11 +190,32 @@ class RigidGroup:
         _ext(s.dev).velocity(self._body(), self._node(s), self._dtv)
 
     def collect(self, s):
-        r"""Force sums ``F``, ``Mc`` of all bodies"""
+        r"""Force sums ``F``, ``Mc`` of all bodies
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
         _ext(s.dev).collect(self._body(), self._node(s))
 
     def acceleration(self, s, a, wd):
-        r"""``update_acceleration`` of all bodies, in place in ``a``, ``wd``"""
+        r"""``update_acceleration`` of all bodies, in place in ``a``, ``wd``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a : (nn, 3) tensor
+            Accelerations of the nodes.
+        wd : (nn, 3) tensor
+            Angular accelerations of the nodes, 1/time^2.
+
+        Raises
+        ------
+        ValueError
+            The tensors are not contiguous.
+        """
         if not (a.is_contiguous() and wd.is_contiguous()):
             raise ValueError('fused rigid bodies: accelerations must be contiguous')
         acc = None
@@ -163,7 +231,13 @@ class RigidGroup:
         return float(dt)
 
     def reactions(self, s):
-        r"""Reactions of the masters in ``s.rf``, ``s.rm`` (zero at the slaves)"""
+        r"""Reactions of the masters in ``s.rf``, ``s.rm`` (zero at the slaves)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
         _ext(s.dev).reactions(self._body(), self._node(s))
 
     def check(self):
@@ -212,7 +286,18 @@ class FusedRigidBody(RigidBody):
             self.__dict__['ke'] = value
 
     def setup(self, solver):
-        r"""Torch set-up (:meth:`RigidBody.setup`), then join the group of ``solver``"""
+        r"""Torch set-up (:meth:`RigidBody.setup`), then join the group of ``solver``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Raises
+        ------
+        NotImplementedError
+            The solver does not work in ``torch.float64``.
+        """
         if solver.dtype != torch.float64:
             raise NotImplementedError('the compiled rigid bodies work in float64')
         self.__dict__.pop('_grp', None)
@@ -233,7 +318,18 @@ class FusedRigidBody(RigidBody):
         return self.__dict__['_grp'].bodies[0] is self
 
     def update_velocity(self, solver, dtavg, dt=None):
-        r"""As :meth:`RigidBody.update_velocity`, compiled, for the whole group (first body)"""
+        r"""As :meth:`RigidBody.update_velocity`, compiled, for the whole group (first body)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dtavg : float
+            Mean of the last two time increments, in the time unit of the model.
+        dt : float, optional
+            Time increment, in the time unit of the model. Default ``None``: that of the solver,
+            shortened to end at ``model.T``.
+        """
         if dt is None:
             dt = solver.dt
             if solver.t + dt > solver.model.T * (1 - 1e-12):
@@ -250,17 +346,41 @@ class FusedRigidBody(RigidBody):
         g.velocity(solver, dt, dtavg)
 
     def predict_master(self, solver, dtavg):
-        r"""As :meth:`RigidBody.predict_master` (torch); builds the group first"""
+        r"""As :meth:`RigidBody.predict_master` (torch); builds the group first
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dtavg : float
+            Half the first time increment, in the time unit of the model.
+        """
         self._group(solver)
         return super().predict_master(solver, dtavg)
 
     def update_acceleration(self, solver, a, wd):
-        r"""As :meth:`RigidBody.update_acceleration`, compiled, for the whole group (first body)"""
+        r"""As :meth:`RigidBody.update_acceleration`, compiled, for the whole group (first body)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a : (nn, 3) tensor
+            Accelerations of the nodes, changed in place.
+        wd : (nn, 3) tensor
+            Angular accelerations of the nodes, 1/time^2, changed in place.
+        """
         if self._lead():
             self._group(solver).acceleration(solver, a, wd)
 
     def reactions(self, solver):
-        r"""As :meth:`RigidBody.reactions`, compiled, for the whole group (first body)"""
+        r"""As :meth:`RigidBody.reactions`, compiled, for the whole group (first body)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         if self._lead():
             self._group(solver).reactions(solver)
 
@@ -279,7 +399,18 @@ class FusedRigidBody(RigidBody):
         return self.ke if isinstance(self.ke, torch.Tensor) else torch.tensor(float(self.ke))
 
     def history(self, solver):
-        r"""As :meth:`RigidBody.history` (checks the convergence flag)"""
+        r"""As :meth:`RigidBody.history` (checks the convergence flag)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        dict
+            As :meth:`RigidBody.history`.
+        """
         self.__dict__['_grp'].check()
         h = super().history(solver)
         h['KE'] = float(h['KE'])
@@ -287,15 +418,17 @@ class FusedRigidBody(RigidBody):
 
 
 def fuse_rigid(model, ties=True, report=None):
-    r"""Switch the :class:`~crashproof.explicit.rigid.RigidBody` objects of a model (exactly that
-    class) to :class:`FusedRigidBody`, in place, before the solver is created, and (with
-    ``ties``) the tied interfaces without rupture to
+    r"""Switch the rigid bodies of a model to :class:`FusedRigidBody`, before the solver is created
+
+    In place, for objects of exactly the class :class:`~crashproof.explicit.rigid.RigidBody`. With
+    ``ties`` the tied interfaces without rupture also become
     :class:`~crashproof.explicit.fused_tied.FusedTiedType2`
-    (:func:`~crashproof.explicit.fused_tied.fuse_ties`)
+    (:func:`~crashproof.explicit.fused_tied.fuse_ties`).
 
     Parameters
     ----------
     model : CrashModel
+        The model, changed in place.
     ties : bool, optional
         Also switch the :class:`~crashproof.explicit.tied.TiedType2` interfaces. Default ``True``.
     report : list, optional
