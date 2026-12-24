@@ -23,7 +23,8 @@ struct HexBlock : fexv::HexBlockBase {
     int block_e = 64, block_n = 128;
     using fexv::HexBlockBase::HexBlockBase;
     void launch(const fexv::HexArrays& S, double dt, double alpha, const double* dtv) {
-        fexv::launch_hex(P, S, dt, alpha, dtv, block_e, block_n, stream());
+        if (P.m.type >= 4) fexv::launch_hex_foam(P, S, dt, alpha, dtv, block_e, block_n, stream());
+        else fexv::launch_hex(P, S, dt, alpha, dtv, block_e, block_n, stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
@@ -76,7 +77,8 @@ struct TetBlock : fexv::TetBlockBase {
     int block_e = 64, block_n = 128;
     using fexv::TetBlockBase::TetBlockBase;
     void launch(const fexv::TetArrays& S, double dt, double alpha, const double* dtv) {
-        fexv::launch_tet(P, S, dt, alpha, dtv, block_e, block_n, stream());
+        if (P.m.type >= 4) fexv::launch_tet_foam(P, S, dt, alpha, dtv, block_e, block_n, stream());
+        else fexv::launch_tet(P, S, dt, alpha, dtv, block_e, block_n, stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {

@@ -148,7 +148,8 @@ struct MatExt {
 //   type     0 ElasticSolid, 1 J2JohnsonCookSolid / TabulatedJ2Solid, 2 hyperelastic
 //            (PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyceHyperelastic, alone or in
 //            a Viscoelastic or Mullins; MatExt hb, hw, ...; state 0, 1: the effective moduli
-//            K, mu of the last increment), 3 Viscoelastic on ElasticSolid (MatExt np, ...)
+//            K, mu of the last increment), 3 Viscoelastic on ElasticSolid (MatExt np, ...),
+//            4 TabulatedFoam, 5 Honeycomb (Hex8R and Tet4 only; settings in tab, fex_solid_foam.h)
 //   E, nu, rho, G, K, lam, wave   elastic constants (lam = K - 2 G / 3, wave = wave_modulus)
 //   pres     0 'radioss', 1 'hypo';  rm  0 'newton', 1 'linearised';  tol, maxit (newton)
 //   htype    0 JohnsonCookHardening, 1 TabulatedHardening
@@ -1352,6 +1353,10 @@ FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
     return f;
 }
 
+}  // namespace fexv
+#include "fex_solid_foam.h"   // foam_point, foam_delete: TabulatedFoam, Honeycomb (instances FO)
+namespace fexv {
+
 // =======================================================================================
 // Hex8R
 // =======================================================================================
@@ -1569,6 +1574,8 @@ FEX_HD inline void hex_defgrad(const HexParams& P, const HexArrays& S, int e, co
     }
 }
 
+// FO: foam or honeycomb (SolidMat type 4, 5; fex_solid_foam.h), a separate instance
+template <bool FO = false>
 FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 8 * e;
     double ve[8][3], x1[8][3], du[8][3], xm[8][3];
@@ -1634,8 +1641,9 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     double clen = (M.x.fm && M.x.csrc == 1) ? pow(V1s, 1. / 3.) : -1.;
     double F[9] = {1., 0., 0., 0., 1., 0., 0., 0., 1.};
     if (M.type == 2 && act) hex_defgrad(P, S, e, x1, E1, F);
-    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd, F);
-    bool failed = mat_delete(M, sv1);
+    if constexpr (FO) { foam_point(M, S.tab, e, deps, sold, sv, dt, alpha, snew, sv1, dener); dmd = 0.; }
+    else mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd, F);
+    bool failed = FO ? foam_delete(M, sv1) : mat_delete(M, sv1);
     if (!act) {
         for (int i = 0; i < 6; i++) snew[i] = sold[i];
     } else {
@@ -2484,6 +2492,8 @@ FEX_HD inline void tet_frame(const TetArrays& S, int e, const double x[4][3], do
 }
 
 // tet_element: _PointSolid.forces of Tet4 (pressure = 'element') for element e
+// (FO as hex_element)
+template <bool FO = false>
 FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 4 * e;
     double ve[4][3], x1[4][3], du[4][3], xm[4][3];
@@ -2547,13 +2557,14 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
     double clen = (M.x.fm && M.x.csrc == 1) ? pow(S.V0[e], 1. / 3.) : -1.;
     double F[9] = {1., 0., 0., 0., 1., 0., 0., 0., 1.};
     if (M.type == 2 && act) pt_defgrad<4>(S.gradX + 12 * e, x1, P.su == 0 ? E1 : nullptr, F);
-    mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd, F);
+    if constexpr (FO) { foam_point(M, S.tab, e, deps, sold, sv, dt, alpha, snew, sv1, dener); dmd = 0.; }
+    else mat_update(M, S.tab, deps, sold, P.nsv ? sv : svz, dt, alpha, clen, snew, sv1, dener, dmd, F);
     if (!act) {
         for (int i = 0; i < 6; i++) snew[i] = sold[i];
     } else {
         for (int k = 0; k < P.nsv; k++) sv[k] = sv1[k];
     }
-    bool fl = P.nsv ? mat_delete(M, sv) : false;
+    bool fl = FO ? foam_delete(M, sv) : (P.nsv ? mat_delete(M, sv) : false);
     S.failed[e] = fl;
     S.edis[e] = S.edis[e] + Wm * dener * actf;
     if (M.x.fm) S.edmd[e] = S.edmd[e] + Wm * dmd * actf;

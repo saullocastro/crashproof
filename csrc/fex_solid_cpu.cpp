@@ -22,7 +22,8 @@ struct HexBlock : fexv::HexBlockBase {
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::HexArrays S = with_nodes(X0, u, v, fint);
         const fexv::HexParams& P = this->P;
-        fexv::loop_hex(P, S, dt, alpha);
+        if (P.m.type >= 4) fexv::loop_hex_foam(P, S, dt, alpha);
+        else fexv::loop_hex(P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
@@ -77,7 +78,8 @@ struct TetBlock : fexv::TetBlockBase {
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::TetArrays S = with_nodes(X0, u, v, fint);
         const fexv::TetParams& P = this->P;
-        fexv::loop_tet(P, S, dt, alpha);
+        if (P.m.type >= 4) fexv::loop_tet_foam(P, S, dt, alpha);
+        else fexv::loop_tet(P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
