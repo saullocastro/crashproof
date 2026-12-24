@@ -49,6 +49,13 @@ def _f(x):
 def history_metrics(t, y):
     r"""Metrics of one history ``y(t)`` (scalar rows; vector rows give one dict per component)
 
+    Parameters
+    ----------
+    t : (n,) array_like
+        Times, in the time unit of the run.
+    y : (n,) or (n, k) array_like
+        Values.
+
     Returns
     -------
     dict
@@ -77,7 +84,8 @@ def energy_error(E):
     Parameters
     ----------
     E : dict of arrays
-        ``ALLKE``, ``ALLIE``, ``ALLWK`` and optionally ``ALLCT``, ``ALLVD``.
+        ``ALLKE``, ``ALLIE``, ``ALLWK`` and optionally ``ALLCT``, ``ALLVD``, each (n,), in one
+        energy unit.
     """
     ke, ie, wk = (np.asarray(E[k], float) for k in ('ALLKE', 'ALLIE', 'ALLWK'))
     tot = ke + ie
@@ -93,7 +101,22 @@ def energy_error(E):
 
 
 def ratio_series(num, ie, frac=1e-2):
-    r"""``num / ie`` on the rows with ``ie`` above ``frac`` of its largest value (else ``nan``)"""
+    r"""``num / ie`` on the rows with ``ie`` above ``frac`` of its largest value (else ``nan``)
+
+    Parameters
+    ----------
+    num : (n,) array_like
+        Numerator.
+    ie : (n,) array_like
+        Denominator, the internal energy (unit of ``num``).
+    frac : float
+        Fraction of the largest denominator below which a row is skipped. Default 0.01.
+
+    Returns
+    -------
+    (n,) ndarray
+        The ratio.
+    """
     num, ie = np.asarray(num, float), np.asarray(ie, float)
     big = np.nanmax(np.abs(ie)) if len(ie) else 0.
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -116,6 +139,12 @@ def _last(x):
 
 def energy_metrics(E):
     r"""Energy-balance and ratio metrics from the energy histories
+
+    Parameters
+    ----------
+    E : dict of arrays
+        Energy histories by Abaqus name, as :func:`energy_error`, and optionally ``ALLHG`` (one
+        energy unit).
 
     Returns
     -------
@@ -142,6 +171,22 @@ def check(name, value, thresholds=None, description=''):
     r"""One quality check: ``{name, value, comparison, threshold, passed, severity, description}``
 
     ``passed`` is ``None`` when the value or the threshold is undefined (informational).
+
+    Parameters
+    ----------
+    name : str
+        Name of the check, a key of :data:`DEFAULT_CHECKS` or of ``thresholds``.
+    value : float or None
+        The value.
+    thresholds : dict, optional
+        ``{name: (comparison, threshold, severity)}`` replacing the defaults. Default ``None``.
+    description : str
+        Description of the check. Default empty.
+
+    Returns
+    -------
+    dict
+        The result of the check.
     """
     th = dict(DEFAULT_CHECKS)
     th.update(thresholds or {})
@@ -195,5 +240,16 @@ def standard_checks(summary, histories_finite, thresholds=None):
 
 
 def checks_passed(checks):
-    r"""True if no check of severity ``'error'`` or ``'warning'`` failed"""
+    r"""True if no check of severity ``'error'`` or ``'warning'`` failed
+
+    Parameters
+    ----------
+    checks : iterable of dict
+        Results of :func:`check`.
+
+    Returns
+    -------
+    bool
+        No failure; an undefined check does not count as one.
+    """
     return all(c['passed'] is not False for c in checks if c['severity'] in ('error', 'warning'))

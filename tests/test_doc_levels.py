@@ -77,6 +77,7 @@ crashproof/radioss.py
 crashproof/results/__init__.py
 crashproof/results/__main__.py
 crashproof/results/cli.py
+crashproof/results/metrics.py
 """.split()
 
 
