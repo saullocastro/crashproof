@@ -1288,6 +1288,61 @@ Checks of :doc:`explicit_agent_output` (``tests/test_results.py``; scripts in
         use): 2.5 % and 1.5 % (time inside the output; A/B block pairs agree
         within their 0.5-1.7 % scatter)
 
+.. _explicit-distributed-verification:
+
+Domain decomposition
+--------------------
+
+:doc:`explicit_distributed` against one process of the same solver
+(``verif/crash/distributed/check_distributed.py``, ``tests/test_distributed.py``;
+CPU, ``gloo``, one thread per process). Compared: ten nodal fields every 50
+increments, all element states at the end, the time increments.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 44 28 28
+
+    * - Case (elements; interface nodes with 2 and 4 processes)
+      - Compiled blocks
+      - Torch blocks
+    * - hexahedral base, Shell4 wall and ShellQEPH flange with common nodes, loads, prescribed motions, plastic flow, element deletion (300; 111 and 145)
+      - bit for bit
+      - at most 7e-14
+    * - the same without loads, device-time mode (300; 111 and 145)
+      - bit for bit
+      - not run
+    * - the same with conventional mass scaling (300; 111 and 145)
+      - bit for bit
+      - not run
+    * - layered PlyDamage plate (Shell4), damage, time-step deletion with a ratio (256; 17 and 33)
+      - bit for bit
+      - bit for bit
+    * - Shell3, Shell4FI and Shell4 sheets, plastic (144; 10 and 22)
+      - no compiled version
+      - at most 6e-15
+    * - TShell8, Penta6 and Tet4 boxes, plastic (324; 30 and 63)
+      - bit for bit
+      - at most 4e-15
+    * - Tet10M box, plastic (216; 35 and 157)
+      - bit for bit
+      - not run
+
+The model energies agree to 5e-16. Torch blocks differ because torch evaluates
+some element expressions as one matrix product over the whole block, whose
+rounding depends on the position of the element. The run folder of 2 and 4
+processes has the fields, probes, time steps and deletion counts of one process
+bit for bit, and its energies to round-off.
+
+On CUDA (``gloo`` through the host, two processes on one MIG slice of an A100) the
+compiled cases are equal bit for bit as well, except Tet10M (at most 2e-14), whose nodal
+masses already differ between two set-ups of one process
+(``verif/crash/distributed/tet10m_masses_cuda.py``); torch blocks: at most 7e-14.
+
+Runs in one process are unchanged by the hooks added to the solver: 0 of the
+arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),
+``bitwise_solid.py`` and ``bitwise_shell.py`` differ from the version before in any
+bit (CPU).
+
 A full-scale crash model
 ------------------------
 

@@ -66,10 +66,12 @@ def _jobs(rank, tmp):
 
 @pytest.fixture(scope='module')
 def runs(tmp_path_factory):
+    if not torch.distributed.is_gloo_available():
+        pytest.skip('torch without gloo')
     try:
         D.spawn(_ping, 2, timeout=600.)
-    except Exception as e:       # noqa: BLE001 - any failure to start processes here
-        pytest.skip('no process group on this machine: %s' % str(e).strip().splitlines()[-1])
+    except OSError as e:         # no new process or socket allowed; any other error is a failure
+        pytest.skip('no processes on this machine: %s' % e)
     tmp = str(tmp_path_factory.mktemp('distributed'))
     for n in NPROCS:
         D.spawn(_jobs, n, (tmp,), threads=1)

@@ -89,6 +89,7 @@ PyTorch documentation, Distributed communication package:
 https://pytorch.org/docs/stable/distributed.html
 """
 import copy
+import ctypes
 import datetime
 import os
 import tempfile
@@ -893,6 +894,17 @@ def spawn(fn, nprocs, args=(), backend='gloo', threads=None, timeout=1800.):
     An exception in a process ends the others and is raised here
     (``torch.multiprocessing.spawn``).
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        init = 'file://' + os.path.join(tmp, 'init')
-        torch.multiprocessing.spawn(_entry, (fn, nprocs, init, backend, threads, timeout, tuple(args)), nprocs)
+    # numpy imported before torch makes mkl-service write MKL_THREADING_LAYER=INTEL with the setenv of C, which
+    # os.environ does not show; a new process inherits it, imports torch (libgomp) first and stops there
+    getenv = ctypes.CDLL(None).getenv
+    getenv.restype = ctypes.c_char_p
+    layer = None if 'MKL_THREADING_LAYER' in os.environ else getenv(b'MKL_THREADING_LAYER')
+    if layer is not None:
+        os.unsetenv('MKL_THREADING_LAYER')
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            init = 'file://' + os.path.join(tmp, 'init')
+            torch.multiprocessing.spawn(_entry, (fn, nprocs, init, backend, threads, timeout, tuple(args)), nprocs)
+    finally:
+        if layer is not None:
+            os.putenv('MKL_THREADING_LAYER', layer.decode())

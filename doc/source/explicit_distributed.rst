@@ -75,8 +75,17 @@ position in its block. The model energies are added in another order and
 agree to round-off; they do not act on the motion. See
 :ref:`explicit-distributed-verification`.
 
-Two cases are equal to round-off only: interface nodes at the doubled corner of
-a triangle written as a quadrilateral, and torch blocks on CUDA.
+Three cases are equal to round-off only:
+
+* interface nodes at the doubled corner of a triangle written as a quadrilateral;
+* torch blocks, whose matrix products over the whole block round by the position
+  of the element;
+* Tet10M on CUDA, whose nodal masses are not summed in a fixed order.
+
+The initial element constants come from such torch expressions for compiled blocks too.
+They are therefore evaluated on the whole block and cut (``exact_setup=True``), which
+needs the memory of one whole block at a time during the set-up. ``exact_setup=False``
+avoids this and gives equality to round-off.
 
 
 Not covered
