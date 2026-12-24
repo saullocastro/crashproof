@@ -70,7 +70,7 @@ def test_no_rupture_below_criterion_is_identical():
 def test_lap_shear_rupture_releases_and_keeps_mass():
     """The brittle release of single nodes excites the highest mode of the mesh, for which the
     energy measure of central differences is poor near the stability limit (38 % at dt factor 0.9
-    here): the balance is checked at dt factor 0.3 (masses and inertias are restored exactly)"""
+    here): the balance is checked at dt factor 0.3, to 1 % (0.49 %, 0.04 % at half the increment; masses and inertias are restored exactly)"""
     model, tie, right = lap_model(TieRupture(fn_max=800., fs_max=600., filter=0.5))
     model.dt_factor = 0.3
     s, m0, F = run(model, right)
@@ -81,7 +81,7 @@ def test_lap_shear_rupture_releases_and_keeps_mass():
     assert F.max() > 1000.
     assert float(tie.fsec.abs().max()) == 0.             # the released ties carry nothing
     E = s.E
-    assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) < 0.02 * E['ALLWK']
+    assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) < 0.01 * E['ALLWK']
 
 
 def test_criterion_side_and_compression():

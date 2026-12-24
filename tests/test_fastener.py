@@ -270,9 +270,9 @@ def test_lap_shear_run_energy_and_failure():
     r"""Lap-shear run of one fastener with the energy law: failure, damage energy and energy
     balance.
 
-    The damage energy is `G` plus the elastic energy at initiation (2 %), ``ALLDMD`` is the sum over
-    the fasteners (1e-12), and external work equals internal plus kinetic energy within 1 % of the
-    work. The peak force lies between 3000 (the shear limit) and 3600."""
+    The damage energy is `G` plus the elastic energy at initiation (3e-3; the error 1.4e-3 is of first order in the increment), ``ALLDMD`` is the sum over
+    the fasteners (1e-12), and external work equals internal plus kinetic energy within 2e-5 of the
+    work (measured 5e-6). The peak force lies between 3000 (the shear limit) and 3600."""
     law = FastenerLaw(kn=5e4, ks=5e4, fn_max=4000., fs_max=3000., evolution='energy', G=600.)
     model, fa, right = _lap_model(6, 4, 6, 4, law=law)
     s = CrashSolver(model)
@@ -285,26 +285,30 @@ def test_lap_shear_run_energy_and_failure():
     assert float(fa.d[0]) == 1.
     # damage energy: G plus the elastic energy at initiation (Abaqus TYPE=ENERGY)
     F0 = float(fa.F0[0])
-    assert math.isclose(float(fa.edis[0]), 600. + 0.5 * F0 * float(fa.ubar0[0]), rel_tol=2e-2)
+    assert math.isclose(float(fa.edis[0]), 600. + 0.5 * F0 * float(fa.ubar0[0]), rel_tol=3e-3)
     assert math.isclose(E['ALLDMD'], float(fa.edis.sum()), rel_tol=1e-12)
-    assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) < 1e-2 * E['ALLWK']
+    assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE']) < 2e-5 * E['ALLWK']
     assert 3000. < fmax < 3600.                         # peak at initiation (shear limit)
 
 
 def test_mesh_independence_lap_shear():
-    """Same fastener in two non-matching meshes: peak force and failure time within 3 %"""
-    res = []
+    r"""Same fastener in two non-matching meshes: failure criterion and failure time of the closed form
+
+    The connector fails when its force reaches `(F_s / 3000)^2 + (F_n / 4000)^2 = 1` (2e-3: one increment of
+    loading) and is gone `du_f = 0.2` later: at the joint displacement `3000 / k_s + 0.2 = 0.35`, or 1.75e-3 s, to
+    1 % (the sheets are stiff against the connector). The reaction at the grip is not compared: it holds
+    the elastic waves of the sheets and does not converge with the mesh."""
     for mesh in ((6, 4, 6, 4), (9, 7, 11, 5)):
         law = FastenerLaw(kn=2e4, ks=2e4, fn_max=4000., fs_max=3000., evolution='linear', du_f=0.2)
         model, fa, right = _lap_model(*mesh, law=law, radius_influence=6.)
         s = CrashSolver(model)
-        fmax = 0.
+        crit = 0.
         while s.t < model.T * (1 - 1e-12) and bool(fa.active[0]):
             s.step()
-            fmax = max(fmax, float(s.rf[right, 0].sum()))
-        res.append((fmax, float(fa.t_fail[0])))
-    assert abs(res[1][0] / res[0][0] - 1) < 0.03
-    assert abs(res[1][1] / res[0][1] - 1) < 0.03
+            f = fa.f[0].tolist()
+            crit = max(crit, math.sqrt((f[0] ** 2 + f[1] ** 2) / 3000. ** 2 + max(f[2], 0.) ** 2 / 4000. ** 2))
+        assert crit == pytest.approx(1., abs=2e-3)
+        assert float(fa.t_fail[0]) == pytest.approx((3000. / 2e4 + 0.2) / 200., rel=1e-2)
 
 
 def test_three_layers_rigid_and_pull():

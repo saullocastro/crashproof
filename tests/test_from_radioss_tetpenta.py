@@ -142,7 +142,8 @@ def test_degenerated_bricks(tmp_path, which):
 def test_tetra10_run_energy(tmp_path):
     r"""A short free run of a tet10 bar with an initial bending velocity conserves energy.
 
-    Kinetic plus internal energy stays within 1 % of the initial kinetic energy."""
+    Kinetic plus internal energy stays within 4e-3 of the initial kinetic energy (0.19, 0.046 and
+    0.012 % at 1, 1/2 and 1/4 of the increment: second order)."""
     st, X, _ = _deck(tmp_path, 'TETRA10')
     m = _build(st, strict=False)
     v = np.zeros((len(X), 3))
@@ -152,5 +153,5 @@ def test_tetra10_run_energy(tmp_path):
     s = CrashSolver(m)
     ke0 = s.E['ALLKE']
     s.run()
-    assert abs(s.E['ALLKE'] + s.E['ALLIE'] - ke0) < 1e-2 * ke0
+    assert abs(s.E['ALLKE'] + s.E['ALLIE'] - ke0) < 4e-3 * ke0
     assert torch.isfinite(s.u).all()

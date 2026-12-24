@@ -60,8 +60,9 @@ def test_undamped_oscillator():
     r"""Mass on a massless spring against `u = (v_0 / \omega) \sin \omega t`.
 
     The time step is 0.9 of the exact limit `2 / \omega` (1e-12), where the run stays bounded by the
-    central-difference amplitude `2.29 v_0 / \omega` and does not grow. At 0.05 of the limit the
-    displacement error is below 5e-3 of the amplitude and the energy error below 1 %."""
+    central-difference amplitude `2.29 v_0 / \omega` and does not grow. At 0.05 of the limit,
+    `\omega dt = 0.1`, the displacement error is that of the frequency, `(\omega dt)^2 \omega T / 24` of the amplitude, and
+    the energy error at most `(\omega dt)^2 / 4`."""
     k, m, v0 = 1000., 1e-3, 1000.
     law = SpringLaw(K=k)
     mk = lambda: Spring4([[0, 1]], 0., law)
@@ -75,22 +76,22 @@ def test_undamped_oscillator():
     assert np.abs(u[3 * n // 4:]).max() < 1.0001 * np.abs(u[:n // 4]).max() + 1e-12
     s, t, u = _oscillator(mk(), m, (v0, 0., 0.), T=6e-3, dtf=0.05)
     err = np.abs(u - v0 / w * np.sin(w * t)).max() / (v0 / w)
-    assert err < 5e-3
+    assert err < 0.1 ** 2 * w * 6e-3 / 24.
     e0 = 0.5 * m * v0 ** 2
-    assert abs(s.E['ALLKE'] + s.E['ALLIE'] - e0) < 1e-2 * e0
+    assert abs(s.E['ALLKE'] + s.E['ALLIE'] - e0) < 0.1 ** 2 / 4. * e0
 
 
 def test_dashpot_decay_and_step():
     r"""Mass on a massless dashpot against `u = (v_0 m / c)(1 - e^{-c t / m})`.
 
-    The time step is 0.01 of the limit `2 m / c` (1e-12), and the displacement error is below 1 % of
-    its final value."""
+    The time step is 0.01 of the limit `2 m / c` (1e-12), and the displacement error is below `c\, dt / (2 m)`
+    of its final value: the force uses the velocity of the half step before."""
     c, m, v0 = 0.5, 1e-3, 1000.
     blk = Spring4([[0, 1]], 0., SpringLaw(C=c))
     s, t, u = _oscillator(blk, m, (v0, 0., 0.), T=5e-3, dtf=0.01)
     assert s.dt == pytest.approx(0.01 * 2. * m / c, rel=1e-12)
     uex = v0 * m / c * (1. - np.exp(-c / m * t))
-    assert np.abs(u - uex).max() / uex.max() < 0.01
+    assert np.abs(u - uex).max() / uex.max() < c * s.dt / (2. * m)
 
 
 def test_axial_spring_follows_rotation():

@@ -261,7 +261,7 @@ def test_type25_self_contact_separate_bodies_start_close():
 
     The initial-distance exclusion of self-contact acts only within a connected piece (OpenRadioss
     tube impactor 2 mm from the tube top, gaps 0.5 + 0.57 mm). The square does not pass through, the
-    energy balance holds to 1 % and the rebound speed is above 90 % of the impact speed."""
+    energy balance and the rebound speed hold to `(\omega dt)^2 = 1e-4`."""
     m, v0, E, t1, t2 = 0.5, 2.0, 1e5, 0.2, 0.1
     Xp, segp = _plate(0)
     gap = 0.5 * (t1 + t2)
@@ -282,9 +282,9 @@ def test_type25_self_contact_separate_bodies_start_close():
     while s.t < model.T * (1 - 1e-12):
         s.step()
         zmin = min(zmin, float((s.X0 + s.u)[4:, 2].min()))
-        assert abs(s.E['ALLKE'] + s.E['ALLCT'] - ke0) < 1e-2 * ke0
+        assert abs(s.E['ALLKE'] + s.E['ALLCT'] - ke0) < 1e-4 * ke0
     assert zmin > 0.                                   # no pass-through
-    assert float(s.v[4:, 2].mean()) > 0.9 * v0         # rebound
+    assert float(s.v[4:, 2].mean()) == pytest.approx(v0, rel=1e-4)      # rebound
 
 
 @pytest.mark.parametrize('kind', ['type25', 'type7_viscous', 'type7_incremental'])
@@ -292,8 +292,10 @@ def test_block_sliding_with_friction(kind):
     r"""A block sliding on a plate under gravity decelerates at `\mu g` and stops after `v_0^2 / (2
     \mu g)`, with TYPE25 and with both friction forms of TYPE7.
 
-    Velocity at half time within 2 % of `v_0` (the tangential penalty oscillates), distance within 1
-    %, final velocity below 3 % of `v_0`, friction work within 2 % of the initial kinetic energy."""
+    The tangential penalty `k_t` is an undamped oscillator: the velocity at half time and at the end is
+    accurate to its amplitude `\mu g / \omega_t`, and the distance to twice the elastic slip `\mu m g / k_t`
+    (`k_t = E t` with TYPE25, at least half of it with TYPE7). The friction work, with the velocity at the
+    start of an increment, is the initial kinetic energy to `\mu g\, dt / v_0 = 1.06e-3`."""
     m, mu, g, v0, E, t1 = 1.0, 0.3, 50., 1.0, 1e7, 0.1
     Xp, segp = _plate(0)
     k0 = 0.5 * E * t1
@@ -324,15 +326,16 @@ def test_block_sliding_with_friction(kind):
     while s.t < 0.5 * T:
         s.step()
     vx = float(s.v[4:, 0].mean())
-    # tolerance: the tangential penalty (elastic slip) oscillates with the amplitude mu g / omega_t
-    assert abs(vx - (v0 - mu * g * s.t)) < 0.02 * v0
+    kt = E * t1 if kind == 'type25' else k0
+    dv = mu * g / math.sqrt(kt / m)                      # amplitude of the oscillation of the elastic slip
+    assert abs(vx - (v0 - mu * g * s.t)) < dv
     s.run()
     dist = float(s.u[4:, 0].mean())
-    assert abs(dist - v0 ** 2 / (2 * mu * g)) < 0.01 * v0 ** 2 / (2 * mu * g)
-    assert abs(float(s.v[4:, 0].mean())) < 0.03 * v0            # stopped (stick)
+    assert abs(dist - v0 ** 2 / (2 * mu * g)) < 2. * mu * m * g / kt
+    assert abs(float(s.v[4:, 0].mean())) < dv            # stopped (stick)
     # the dissipation is the initial kinetic energy (plus the small normal oscillation)
     ke0 = 4 * 0.5 * m * v0 ** 2
-    assert abs(ct.efric - ke0) < 0.02 * ke0
+    assert abs(ct.efric - ke0) < 1.05 * mu * g * dt / v0 * ke0
 
 
 def test_frictionless_oblique_impact_energy():

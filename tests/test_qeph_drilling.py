@@ -215,7 +215,9 @@ def _turn(X, axis, nsteps, **kw):
 def test_rigid_rotation():
     r"""Warped element turned rigidly by 90 degrees: drilling stresses vanish with the increment
 
-    Ten times more increments reduce them to less than 0.12, and the internal energy changes by less
+    They are of first order in the increment: ten times more increments reduce them to a tenth, with 5 %
+    for the second-order part (3.3 % at 200 increments). Their size, 7.7e-6 `G`, has no closed form;
+    the limit 1e-5 `G` keeps this value. And the internal energy changes by less
     than 1e-3. For a turn about the normal the drilling stresses stay below 1e-7 `G`."""
     # a warped, distorted element turned rigidly by 90 degrees about an oblique axis with the
     # nodal rotations of the motion: the drilling stresses are of the order of the rotation
@@ -232,7 +234,7 @@ def test_rigid_rotation():
         h.append(float(b1.hgd.abs().max()))
         assert abs(float(b1.eint.sum()) / float(b0.eint.sum()) - 1.) < 1e-3
         assert abs(float(b1.edrill.sum())) < 1e-6 * float(b0.eint.sum())
-    assert h[1] / h[0] < 0.12 and h[0] < 1e-5 * G
+    assert abs(h[1] / h[0] / 0.1 - 1.) < 0.05 and h[0] < 1e-5 * G
     b1 = _turn(X, np.array([0., 0., 1.]), 200, drilling_model='zhu')
     assert float(b1.hgd[:, [0, 1, 2, 3, 5, 6]].abs().max()) < 1e-7 * G
     assert float(b1.hgd[:, 4].abs().max()) < 1e-4 * 1e-3 * G       # drilling strain < 1e-4 rad

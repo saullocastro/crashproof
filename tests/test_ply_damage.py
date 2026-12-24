@@ -421,7 +421,8 @@ def test_shell_element_deletion_and_alldmd(comp, deleted):
     failure.
 
     ``ALLDMD`` equals the dissipation of the block (1e-12). At matrix failure it is also the
-    fracture energy times the crack area, to 5 % (inertia of the run)."""
+    fracture energy times the crack area, to the strain at initiation `e_0 = 0.0067`: the length and the
+    volume are those of the element strained by it (measured `e_0 / 2`, also with twice and half of `e_0`)."""
     from crashproof.explicit.composite import LayeredSection, Ply
     from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
     from crashproof.explicit.shell4 import Shell4
@@ -446,8 +447,8 @@ def test_shell_element_deletion_and_alldmd(comp, deleted):
     k = 0 if comp == 0 else 2
     if not deleted:
         assert float(b.sv[0, :, SV['d']][:, k].min()) == 1.
-        # dissipated energy G * crack area (width h, thickness 0.2), within the inertia of the run
-        assert s.E['ALLDMD'] == pytest.approx(GC[k] * h * 0.2, rel=0.05)
+        # dissipated energy G * crack area (width h, thickness 0.2)
+        assert s.E['ALLDMD'] == pytest.approx(GC[k] * h * 0.2, rel=e0)
     else:
         assert float(b.off[0]) == 0.
 

@@ -82,8 +82,10 @@ def cylinder(R, L, nt, nz):
 def test_pressurised_cylinder_hoop_stress_and_work():
     r"""Thin open cylinder under a slowly ramped pressure against membrane theory
 
-    Mean hoop stress `p R/t` and radial displacement `p R^2/(E t)` within 2 %, work
-    `\pi p^2 R^3 L/(E t)` within 3 %, internal plus kinetic energy equal to the work within 1 %. The
+    The mesh is a polygon of `n = 24` sides: hoop stress `p R/t` and radial displacement `p R^2/(E t)` are those of
+    its inner radius, times `\cos(\pi/n)`, and the work `\pi p^2 R^3 L/(E t)` has the factor `\cos(\pi/n) \sin(2\pi/n) /
+    (2\pi/n)` with its area. The rest is the change of geometry: 3 and 4 times the hoop strain `w/R = 4.8e-4`.
+    Internal plus kinetic energy equal the work to 1e-5 (measured 1.7e-6, inertia of the ramp). The
     external work of the solver is that of the pressure (1e-3), and the resultant on the closed
     surface vanishes."""
     R, L, t, E, nu, rho = 10., 5., 0.1, 210000., 0.3, 7.8e-9
@@ -107,12 +109,13 @@ def test_pressurised_cylinder_hoop_stress_and_work():
             sh.append((c + r).mean())
     w_ex = p * R * R / (E * t)
     s_ex = p * R / t
-    assert abs(np.mean(ur) / w_ex - 1) < 0.02, np.mean(ur) / w_ex
-    assert abs(np.mean(sh) / s_ex - 1) < 0.02, np.mean(sh) / s_ex
+    c, a, strain = math.cos(math.pi / 24), 2 * math.pi / 24, w_ex / R
+    assert abs(np.mean(ur) / (c * w_ex) - 1) < 3 * strain, np.mean(ur) / w_ex
+    assert abs(np.mean(sh) / (c * s_ex) - 1) < 3 * strain, np.mean(sh) / s_ex
     W_ex = math.pi * p * p * R ** 3 * L / (E * t)
-    assert abs(pr.work / W_ex - 1) < 0.03, pr.work / W_ex
+    assert abs(pr.work / (W_ex * c * math.sin(a) / a) - 1) < 4 * strain, pr.work / W_ex
     assert abs(s.E['ALLWK'] - pr.work) < 1e-9 * W_ex + 1e-3 * abs(pr.work)
-    assert abs((s.E['ALLIE'] + s.E['ALLKE']) / pr.work - 1) < 0.01
+    assert abs((s.E['ALLIE'] + s.E['ALLKE']) / pr.work - 1) < 1e-5
     # the resultant on the closed cylinder vanishes; the loaded area is the current one of the
     # polygon: hoop strain w / R, axial strain -nu w / R
     assert abs(float(pr.f.sum(0).norm())) < 1e-9 * p * R * L

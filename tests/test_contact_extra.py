@@ -281,10 +281,12 @@ def test_type24_rebound_energy():
 def test_type24_friction_stick_slip(ratio):
     r"""Coulomb friction of TYPE24: a mass pressed by N and pulled by T sticks or slides.
 
-    For T = 0.5 mu N the tangential force stays below mu N, its mean over the last 200 increments is
-    T to 5 % (it oscillates undamped), the node moves by less than 2.5 T / (E t), and no friction
-    energy is dissipated. For T = 1.5 mu N the acceleration is ``(T - mu N) / m`` and the friction
-    force ``mu N``, both to 1 %."""
+    For T = 0.5 mu N the node is an undamped oscillator on the tangential stiffness `K = E t`: after the
+    linear ramp of duration `t_r` the force oscillates about T with the relative amplitude
+    `|\sin(\omega t_r / 2)| / (\omega t_r / 2) = 0.1085`, `\omega = \sqrt{K / m}`. The largest force and displacement
+    follow it to 1e-3 (`(\omega dt)^2 = 8e-4`), and no friction energy is dissipated. For T = 1.5 mu N the
+    acceleration is ``(T - mu N) / m`` and the friction force ``mu N``, both to 1e-3 (the normal force still
+    oscillates by the damped rest of its settling)."""
     m, N, mu = 1.0, 50.0, 0.3
     T = ratio * mu * N
     X, plate = _plate_node(0.5 * tp)            # touching; N then T applied after settling
@@ -298,27 +300,30 @@ def test_type24_friction_stick_slip(ratio):
                        prescribed=[Prescribed(np.arange(4), (0, 1, 2))], T=Tend)
     s, hist = _run(model, ct)
     if ratio < 1:
-        # stick: the tangential force stays below mu N (it oscillates about T on the elastic
-        # tangential stiffness K, undamped) and the node moves by about T / K only
+        # stick: undamped oscillation about T on the elastic tangential stiffness K
+        K = Ep * tp
+        x = 0.5 * math.sqrt(K / m) * 0.05
+        amp = abs(math.sin(x)) / x
+        f = np.array([-h[7] for h in hist if h[0] > 0.15])
+        assert abs(f / T - 1.).max() == pytest.approx(amp, abs=1e-3)
+        assert max(abs(h[4][4, 0].item()) for h in hist) == pytest.approx(T / K * (1. + amp), rel=1e-3)
         assert max(abs(h[7]) for h in hist) < mu * N
-        assert abs(np.mean([h[7] for h in hist[-200:]]) + T) < 0.05 * T
-        assert max(abs(h[4][4, 0].item()) for h in hist) < 2.5 * T / (Ep * tp)
         assert ct.efric == pytest.approx(0., abs=1e-12)
     else:
         # slip: constant acceleration (T - mu N) / m once the pull is constant
         i0 = next(i for i, h in enumerate(hist) if h[0] >= 0.2)
         t0, v0 = hist[i0][0], hist[i0][5][4, 0].item()
         t1, v1 = hist[-1][0], hist[-1][5][4, 0].item()
-        assert (v1 - v0) / (t1 - t0) == pytest.approx((T - mu * N) / m, rel=1e-2)
-        assert abs(hist[-1][7]) == pytest.approx(mu * N, rel=1e-2)
+        assert (v1 - v0) / (t1 - t0) == pytest.approx((T - mu * N) / m, rel=1e-3)
+        assert abs(hist[-1][7]) == pytest.approx(mu * N, rel=1e-3)
         assert ct.efric > 0
 
 
 def test_type24_solid_face_contact_history():
     r"""A node driven deeper than half the size of a solid face stays in contact (TYPE24 history).
 
-    The largest penetration ``v0 sqrt(m/k) = 1`` (linear spring, to 2 %) exceeds the depth limit 0.5
-    of new contacts on the unit face, and the node still rebounds with the impact speed (to 2e-3).
+    The largest penetration ``v0 sqrt(m/k) = 1`` (linear spring, to `(\omega dt)^2 = 4e-6`) exceeds the depth limit 0.5
+    of new contacts on the unit face, and the node still rebounds with the impact speed (same limit).
     With the penetration rule of TYPE25, which has no such history, the node is lost and keeps
     moving down."""
     # one solid face (thick 0, size 1: new contacts within 0.5 behind it); a heavy node arrives
@@ -338,8 +343,8 @@ def test_type24_solid_face_contact_history():
                        T=1.2 * math.pi / om)
     s, hist = _run(model, ct)
     zmin = min(float(h[4][4, 2]) for h in hist) + 0.01
-    assert zmin == pytest.approx(-pmax, rel=2e-2)
-    assert s.v[4, 2].item() == pytest.approx(v0, rel=2e-3)
+    assert zmin == pytest.approx(-pmax, rel=4e-6)             # (om dt)^2, om dt = 0.002
+    assert s.v[4, 2].item() == pytest.approx(v0, rel=4e-6)
     # without the history (penetration depth limit only) the node is lost: TYPE25 rule
     ct25 = Type24(None, face, nodes=[4], vis_s=0.)
     ct25._penetration = lambda p, g: Type25._penetration(ct25, p, g)
@@ -355,7 +360,7 @@ def test_type24_edge_to_edge_crossing_plates():
 
     The upper plate moves down onto the top edge of the fixed one. Contact starts at the
     distance t/2 (square gap at the free edge of the main plate), to the travel of two
-    increments, and the plate rebounds with the impact speed to 5e-3 (no damping)."""
+    increments, and the plate rebounds with the impact speed to `(\omega dt)^2 = 2.5e-5` (no damping)."""
     # fixed plate in y = 0 (top edge along x at z = 0), plate in x = 0 above it (bottom edge
     # along y at z = h), both as one surface (self-contact) with Iedge 1, the upper plate as
     # four masses moving down together
@@ -380,7 +385,7 @@ def test_type24_edge_to_edge_crossing_plates():
     # main half thickness is not extended beyond the edge, Ishape 1 of TYPE25)
     zc = h + float(hist[on[0]][4][4, 2])
     assert zc == pytest.approx(0.5 * t, abs=2 * v0 * (hist[1][0] - hist[0][0]))
-    assert s.v[4, 2].item() == pytest.approx(v0, rel=5e-3)
+    assert s.v[4, 2].item() == pytest.approx(v0, rel=2.5e-5)
 
 
 def test_type24_card_and_flags():

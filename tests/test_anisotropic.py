@@ -365,7 +365,7 @@ def test_law43_conventions():
 
     Checked by hand-computed values: first curve repeated at rate 0 and linear interpolation in the
     rate, modulus `E - (E - E_\infty)(1 - e^{-C_E \bar\varepsilon^p})` (1e-10 relative), a lower
-    yield stress between ``eps_t`` and ``eps_m`` (only the bound 240 MPa), the default ``EPSP_max``
+    yield stress between ``eps_t`` and ``eps_m`` (closed form, 1e-10 relative), the default ``EPSP_max``
     from a curve that ends at 0, and the filtered element rate at 10 kHz with ``Fsmooth = 1``."""
     fun = {1: ([0., 0.1, 1.], [200., 260., 400.]), 2: ([0., 0.1, 1.], [220., 290., 450.])}
     m = AnisotropicPlaneStress.law43(RHO, E, NU, fun, [1, 2], scales=[0., 0.], rates=[10., 100.],
@@ -384,9 +384,10 @@ def test_law43_conventions():
     s, _, _, _ = m.update(d, torch.zeros(1, 3), sv, 1e-6)
     Ek = E - (E - 50000.) * (1. - math.exp(-0.5))
     assert s[0, 0].item() == pytest.approx(Ek / (1 - NU ** 2) * 1e-7, rel=1e-10)
-    # yield stress halved at e1 = 0.25 (between eps_t = 0.2 and eps_m = 0.3)
-    s, sv1, _, _ = m.update(torch.tensor([[0.05, -0.025, 0.]]), torch.zeros(1, 3), sv, 1e-6)
-    assert sv1[0, 2].item() < 0.6 * 400.
+    # softening factor (eps_m - e1) / (eps_m - eps_t) with the strain e1 = 0.25 + 0.002 at the end
+    s, sv1, _, _ = m.update(torch.tensor([[2e-3, -2e-3, 0.]]), torch.zeros(1, 3), sv, 1e-4)
+    flow = m.h.flow(sv1[0, :1], sv1[0, 1:2])[0].item()
+    assert sv1[0, 0].item() > 0.1 and sv1[0, 2].item() == pytest.approx((0.3 - 0.252) / 0.1 * flow, rel=1e-10)
     # EPSP_max default: the last abscissa when the first curve ends at 0
     f2 = {1: ([0., 0.5, 0.6], [200., 300., 0.])}
     assert AnisotropicPlaneStress.law43(RHO, E, NU, f2, [1], ref='e1').h.eps_max == 0.6

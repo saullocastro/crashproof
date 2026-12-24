@@ -251,7 +251,10 @@ def test_nodes_beside_a_solid_face(fused):
 @pytest.mark.parametrize('jump', [True, False])
 @pytest.mark.parametrize('size', [(0.45, 3.), (0.6, 2.8), (1., 2.)], ids=['side nodes', 'inside', 'flush'])
 def test_energy_balance_of_pressed_blocks(size, jump, fused):
-    r"""The load applied suddenly (no hand-over): kinetic + strain + contact energy equal to the work"""
+    r"""The load applied suddenly (no hand-over): kinetic + strain + contact energy equal to the work
+
+    The error is of second order in the increment (at most 1.0e-3, 2.5e-4 and 5.8e-5 of the work at the
+    factors 0.3, 0.15 and 0.075): below 2e-3."""
     m, ct, _, _ = pressed(size=size, penetration_jump=jump, T=1.)
     m.dt_factor = 0.3
     s = _compile(m, fused)
@@ -259,7 +262,7 @@ def test_energy_balance_of_pressed_blocks(size, jump, fused):
     for _ in range(200):
         s.step()
         w, b = max(w, abs(s.E['ALLWK'])), max(b, abs(_balance(s)))
-    assert w > 0. and b < 0.01 * w
+    assert w > 0. and b < 2e-3 * w
 
 
 def test_compiled_equals_torch(state):

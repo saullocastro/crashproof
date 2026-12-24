@@ -279,7 +279,7 @@ def test_pretension(kind):
                                         t_lock=1.5, damping_ratio=1.))
     s = CrashSolver(m)
     s.run()
-    assert b.F.reshape(2, -1)[:, 0].numpy() == pytest.approx([10., 10.], rel=2e-2)
+    assert b.F.reshape(2, -1)[:, 0].numpy() == pytest.approx([10., 10.], rel=1e-5)    # measured 3e-7 (vibration left)
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs CUDA')

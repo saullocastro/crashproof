@@ -366,7 +366,9 @@ def test_mixed_materials_state_layout():
     d = torch.tensor([[1e-4, 0., 0.]]).expand(6, 3).clone()
     s, sv1, w, d33 = sec.update(d, torch.zeros(6, 3), sv, 1e-6, charlen=torch.full((6,), 0.5))
     assert torch.allclose(s[0], torch.as_tensor(a.Q)[:, 0] * 1e-4)
-    assert float(s[1, 0]) == pytest.approx(PROPS[1] * 1e-4, rel=0.05)
+    # ply at 90 degrees, strained across the fibres at fixed fibre strain: E2 / (1 - nu12 nu21)
+    nu12, nu21 = PROPS[3], PROPS[3] * PROPS[1] / PROPS[0]
+    assert float(s[1, 0]) == pytest.approx(PROPS[1] / (1. - nu12 * nu21) * 1e-4, rel=1e-10)
 
 
 def test_ccf3d_dissipation_kind():

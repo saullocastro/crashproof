@@ -64,27 +64,28 @@ def run(m):
 def test_beam_preload_lock_energy():
     r"""Beam bolt held at both ends, preloaded by a force and locked: closed form
 
-    Force `F` in every element (1e-3 at the section, 2e-3 in the beams) and shortening `F L/(E A)`
-    (2e-3). The internal energy is `F \delta/2` (2e-3), and internal plus kinetic energy equal the
+    Force `F` in every element, shortening `F L/(E A)` and internal energy `F \delta/2`, all to the strain
+    `F/(E A) = 9.5e-4` (the change of the lengths, which the closed form leaves out). Internal plus kinetic energy equal the
     work of the adjustment (1e-6)."""
     F, L = 1e4, 20.
     m, blk, sec = beam_bolt(F=F, L=L)
     assert len(m.X0) == 6 and blk.conn[1, 1] == 5          # ghost node of the cut
     s = run(m)
-    # both ends held: delta = F L / (E A), every element carries F
-    assert sec.T[0].item() == pytest.approx(F, rel=1e-3)
-    assert sec.delta[0].item() == pytest.approx(F * L / (E * A), rel=2e-3)
-    assert torch.allclose(blk.F[:, 0], torch.full((4,), F, dtype=torch.float64), rtol=2e-3)
+    # both ends held: delta = F L / (E A), every element carries F; to the strain
+    strain = F / (E * A)
+    assert sec.T[0].item() == pytest.approx(F, rel=strain)
+    assert sec.delta[0].item() == pytest.approx(F * L / (E * A), rel=strain)
+    assert torch.allclose(blk.F[:, 0], torch.full((4,), F, dtype=torch.float64), rtol=strain)
     assert sec.t_locked == pytest.approx(1e-4, rel=1e-2)
     assert math.isnan(sec.F[0].item())
     # energy: ALLIE = ALLWK (work of the adjustment, int T d delta = F delta / 2)
-    assert s.E['ALLIE'] == pytest.approx(0.5 * F * sec.delta[0].item(), rel=2e-3)
+    assert s.E['ALLIE'] == pytest.approx(0.5 * F * sec.delta[0].item(), rel=strain)
     assert s.E['ALLIE'] + s.E['ALLKE'] == pytest.approx(s.E['ALLWK'], rel=1e-6)
 
 
 def test_beam_locked_length_carries_load():
     r"""After the lock the bolt is an ordinary part: pulling an end changes its force by
-    EA du / L (a free adjustment would keep F)"""
+    EA du / L (a free adjustment would keep F), to the total strain F / (E A) + du / L"""
     F, L = 1e4, 20.
     m, blk, sec = beam_bolt(F=F, L=L, T=4e-4)
     m.prescribed[0] = Prescribed(np.array([0]), (0, 1, 2, 3, 4, 5))
@@ -95,22 +96,22 @@ def test_beam_locked_length_carries_load():
                                              f=np.array([0., 0., 1.]))))
     add_damping(m, RayleighDamping(alpha=2e5))
     s = run(m)
-    assert sec.T[0].item() == pytest.approx(F + E * A * du / L, rel=5e-3)
+    assert sec.T[0].item() == pytest.approx(F + E * A * du / L, rel=F / (E * A) + du / L)
 
 
 def test_adjust_mode_and_hand_off_of_force():
-    r"""``mode='adjust'``: prescribed shortening gives the force E A delta / L"""
+    r"""``mode='adjust'``: prescribed shortening gives the force E A delta / L, to the strain delta / L"""
     L, d = 20., 0.01
     m, blk, sec = beam_bolt(L=L, F=0., mode='adjust', adjust=d, t_lock=1e-4,
                             amplitude=Amplitude('smooth', T=5e-5), damping_ratio=0.)
     add_damping(m, RayleighDamping(alpha=2e5))
     s = run(m)
     assert sec.delta[0].item() == pytest.approx(d, rel=1e-12)
-    assert sec.T[0].item() == pytest.approx(E * A * d / L, rel=2e-3)
+    assert sec.T[0].item() == pytest.approx(E * A * d / L, rel=d / L)
 
 
 def test_solid_surface_cut():
-    r"""Pretension section through a column of bricks: force and mean axial stress `F/a^2`, to 5e-3
+    r"""Pretension section through a column of bricks: force and mean axial stress `F/a^2`, to the strain `F/(E a^2)`
 
     The cut makes one ghost per node of the section (9). Internal plus kinetic energy equal the
     external work to 2e-3."""
@@ -118,8 +119,8 @@ def test_solid_surface_cut():
     m, blk, sec = solid_bolt(F=F, a=a)
     s = run(m)
     assert len(sec.g) == 9
-    assert sec.T[0].item() == pytest.approx(F, rel=5e-3)
-    assert blk.sig[:, 2].mean().item() == pytest.approx(F / a / a, rel=5e-3)
+    assert sec.T[0].item() == pytest.approx(F, rel=F / (E * a * a))
+    assert blk.sig[:, 2].mean().item() == pytest.approx(F / a / a, rel=F / (E * a * a))
     assert s.E['ALLIE'] + s.E['ALLKE'] == pytest.approx(s.E['ALLWK'], rel=2e-3)
 
 

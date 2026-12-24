@@ -246,8 +246,12 @@ def test_viscous_form_has_no_hourglass_stiffness():
 
 
 def test_cantilever_one_element_through_thickness_static():
-    """Cantilever 100 x 10 x 10, 10 x 1 x 1 and 10 x 2 x 2 elements, tip load: the physical
-    stabilisation gives the beam deflection; without hourglass stiffness the mesh is singular"""
+    r"""Cantilever 100 x 10 x 10, 10 x 1 x 1 and 10 x 2 x 2 elements, tip load: the physical
+    stabilisation gives the beam deflection; without hourglass stiffness the mesh is singular
+
+    The mesh of nx = 10 is up to 3 % too stiff: the clamped end holds the lateral contraction over the root
+    element, which carries 3 / nx of the deflection with the factor `\nu^2` (2.7 %), and the constant moment of
+    an element gives `1 / (4 nx^2)` (0.25 %). With nx = 20 the errors halve (1.1 to 0.6 % and 2.3 to 1.3 %)."""
     L, B, F = 100., 10., 1000.
     G = E / (2 * (1 + NU))
     exact = F * L ** 3 / (3 * E * B ** 4 / 12.) + F * L / (5. / 6. * G * B * B)
