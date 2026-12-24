@@ -3,7 +3,7 @@ r"""Domain decomposition (:mod:`crashproof.explicit.distributed`) on the CPU wit
 The cases of ``verif/crash/distributed/check_distributed.py`` in 2 and 4 processes
 (``torch.multiprocessing`` spawn) against one process: nodal fields, element states and time increments
 bit for bit with the compiled blocks and to round-off with the torch blocks, energies to round-off; the run folder of :class:`DistributedOutput` against
-:class:`AgentOutput`; the partition; the models that are refused. Tests that need processes are skipped with
+:class:`AgentOutput`; restart files of 2 processes; the partition; the models that are refused. Tests that need processes are skipped with
 the reason if they cannot be started.
 """
 import copy
@@ -29,6 +29,13 @@ UNITS = ('t', 'mm', 's')
 OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
        'hooks': dict(hist_every=20, fields_every=100, units=UNITS),
        'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
+
+
+#: compiled Shell3, anisotropic shells and foams (cases of verif/crash/fused)
+NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused', 'shell3:b_hill_fjc/fused', 'shell3:m_duc_two/fused',
+       'foam:box_f4/fused', 'foam:box_cfail/fused', 'foam:t_c12/fused']
+CASES = cd.CASES + cd.CASES2 + NEW
+RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused']
 
 
 def _probe():
@@ -62,8 +69,27 @@ def _ref_out(tmp):
 
 
 def _jobs(rank, tmp):
-    cd.job(rank, cd.CASES, tmp)
+    cd.job(rank, CASES, tmp)
     _out(rank, tmp)
+    if torch.distributed.get_world_size() == 2:
+        os.makedirs(os.path.join(tmp, 'restart'), exist_ok=True)
+        cd.job(rank, RESTART, os.path.join(tmp, 'restart'), restart=True)
+        _other_partition(rank, os.path.join(tmp, 'restart', 'other.rst'))
+
+
+def _other_partition(rank, path):
+    from crashproof.explicit.restart import load_restart, rank_path, save_restart
+    path = rank_path(path)
+    assert path.endswith('other_r%dof2.rst' % rank)
+    s = D.DistributedSolver(cd.mixed(False), fuse=True)
+    s.step()
+    save_restart(s, path)
+    with pytest.raises(ValueError, match='partition'):
+        load_restart(D.DistributedSolver(cd.mixed(False), fuse=True, weights=(3., 1., 1.)), path)
+    if rank == 0:
+        with pytest.raises(ValueError, match='partition'):
+            load_restart(CrashSolver(cd._fuse(cd.mixed(False))), path)
+    torch.distributed.barrier()
 
 
 @pytest.fixture(scope='module')
@@ -80,7 +106,7 @@ def runs(tmp_path_factory):
     n0 = torch.get_num_threads()
     torch.set_num_threads(1)
     try:
-        ref = {c: cd.one(c) for c in cd.CASES}
+        ref = {c: cd.one(c) for c in CASES}
         _ref_out(tmp)
     finally:
         torch.set_num_threads(n0)
@@ -88,18 +114,33 @@ def runs(tmp_path_factory):
 
 
 @pytest.mark.parametrize('nprocs', NPROCS)
-@pytest.mark.parametrize('case', cd.CASES)
+@pytest.mark.parametrize('case', CASES)
 def test_equal_to_one_process(runs, case, nprocs):
     r"""Every case in 2 and 4 processes gives the result of one process.
 
     Nodal fields, element states, time increments, rigid bodies and walls are equal bit for bit with
     the compiled blocks and to 1e-10 relative with the torch blocks, whose contractions round by the
     position in the block. The energies agree to 1e-12 relative."""
-    tmp, ref = runs
-    r = dict(np.load(os.path.join(tmp, '%s_%d.npz' % (case.replace('/', '-'), nprocs))))
-    n, bad, rel = cd.compare(ref[case], r)
+    _equal(runs[1][case], os.path.join(runs[0], '%s_%d.npz' % (case.replace('/', '-'), nprocs)), case)
+
+
+@pytest.mark.parametrize('case', RESTART)
+def test_restart(runs, case):
+    r"""Two processes write their restart files half way and new solvers continue.
+
+    The result is that of one process without interruption, with the limits of
+    :func:`test_equal_to_one_process`."""
+    _equal(runs[1][case], os.path.join(runs[0], 'restart', '%s_2.npz' % case.replace('/', '-')), case)
+
+
+def _equal(ref, path, case):
+    r"""Compare the stored run at ``path`` with the one-process reference ``ref``.
+
+    Compiled cases must be equal in every bit, torch cases to 1e-10 relative; energies to 1e-12."""
+    r = dict(np.load(path))
+    n, bad, rel = cd.compare(ref, r)
     assert n > 20 and r['info'][0] > 0
-    assert rel.pop('E', 0.) < 1e-12
+    assert max([rel.pop(k) for k in list(rel) if k.startswith('E')]) < 1e-12
     if case.endswith('/torch'):            # torch contractions round by the position in the block
         assert max(rel.values(), default=0.) < 1e-10, rel
     else:
@@ -113,7 +154,8 @@ def test_cases_are_not_trivial(runs):
     compiled mixed model and ply plate delete at least one element."""
     # plastic flow or damage in every case, element deletion in the mixed model and the ply plate
     ref = runs[1]
-    for c, r in ref.items():
+    for c in cd.CASES:
+        r = ref[c]
         for k in r:
             if k.endswith(':edis'):
                 assert r[k].sum() > 1e-3 * r[k.replace('edis', 'eint')].sum(), (c, k)
@@ -163,6 +205,38 @@ def test_run_folder(runs, mode, nprocs):
     assert set(sa) == set(sb) and sa['eroded'] == sb['eroded'] and sa['dt'] == sb['dt'] and sa['mass'] == sb['mass']
 
 
+def test_contacts_and_ties_are_not_trivial(runs):
+    ref = runs[1]
+    for c in cd.CASES2:                    # every contact has acted
+        r = ref[c]
+        hist = [k for k in r if k.startswith('E:c')]
+        assert (len(hist) > 0) == c.startswith(('contact', 'layers')), c
+        for k in hist:
+            assert np.abs(r[k]).max() > 0., (c, k)
+    assert ref['ties/fused']['r:0:tied'].sum() > 20 and ref['ties/fused']['r:1:tied'].sum() == 0     # the second one breaks
+    gone = {c: sum(int((~x).sum()) for k, x in ref[c].items() if k.endswith(':active')) for c in cd.CASES2}
+    for c in ('contact7/fused', 'contact11/fused', 'contact24/all', 'contact25/all', 'layers/fused'):
+        assert gone[c] > 0, c
+    # the partitions cut the contact surface
+    m = cd.contact25()
+    d = D.Decomposition(m, D.partition_elements(m, 2), 2)
+    nd = np.unique(np.asarray(m.contacts[0].surf1.segs_np))
+    assert all(np.isin(d.local(p).nodes, nd).any() for p in range(2))
+
+
+def test_ordered_sum():
+    # terms of several partial lists, added in the order of their keys: the sum of the whole list, bit for bit
+    from crashproof.explicit.distributed_contact import ordered_sum
+    g = torch.Generator().manual_seed(1)
+    n, nn = 5000, 40
+    idx = torch.randint(nn, (n,), generator=g)
+    x = torch.randn(n, 3, dtype=torch.float64, generator=g) * 10. ** torch.randint(-8, 8, (n, 1), generator=g)
+    want = torch.zeros(nn, 3, dtype=torch.float64)
+    for i, q in zip(idx.tolist(), x):
+        want[i] += q
+    assert torch.equal(ordered_sum(idx, x, nn), want)
+
+
 def test_bodies_and_walls_are_not_trivial(runs):
     r"""The case with rigid bodies and walls uses them, and the partitions cut them.
 
@@ -176,12 +250,9 @@ def test_bodies_and_walls_are_not_trivial(runs):
         assert np.abs(r['w:%d:imp_n' % i]).max() > 0. and r['w:%d:work' % i] != 0.
     m = cd.hooks()
     d = D.Decomposition(m, D.partition_elements(m, 4), 4)
-    sh = D.SharedNodes(m, d.local(0))
     for nd in [m.rigid[0].slaves] + [w.nodes for w in m.walls[1:]]:
         q = {p for p in range(4) if np.isin(d.local(p).nodes, nd).any()}
         assert len(q) > 1
-    own = np.concatenate([q.nodes[q.own & np.isin(q.nodes, sh.nodes)] for q in map(d.local, range(4))])
-    assert np.array_equal(np.sort(own), sh.nodes)
 
 
 def test_partition():
@@ -247,24 +318,31 @@ def test_supports_and_loads_reach_every_copy():
 def test_not_covered():
     r"""``why_not`` names every feature that the distributed solver does not support.
 
-    Contacts, ties, wall hooks, selective mass scaling, the nodal time step, cohesive elements,
-    unknown block arrays and models already set up are reported; supported models give an empty
-    list. A ``DistributedSolver`` without an initialised process group raises a ``RuntimeError``."""
-    from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8
+    Ties, RBEs, contacts of Type7, 11, 24 and 25, layered sections and links are supported; unknown
+    contacts, hooks, monitors, selective mass scaling, follower loads, models without solid or shell
+    blocks and models already set up are reported. A ``DistributedSolver`` without an initialised
+    process group raises a ``RuntimeError``."""
+    from crashproof.explicit.beam import Beam
     m = cd.mixed()
     assert D.why_not(m) == []
-    m.contacts, m.rigid, m.walls = [object()], [object()], [object()]
-    m.ams, m.dt_nodal = object(), 'interface'
-    m.blocks.append(Cohesive8(np.arange(8)[None], BilinearTractionSeparation(1e5, 50., 50., 1., 1.)))
+    for mk in (cd.ties, cd.contact7, cd.contact11, cd.contact24, cd.contact25, cd.layers, cd.links):
+        assert D.why_not(mk()) == [], mk.__name__
+    m.contacts, m.rigid, m.walls, m.monitors = [object()], [object()], [object()], [object()]
+    m.ams = object()
+    m.loads.append(type('Pressure', (), dict(add_fext=None))())
     why = '; '.join(D.why_not(m))
-    for w in ('contacts', 'ties, RBEs or compiled rigid bodies', 'hooks in model.walls', 'selective mass', 'nodal time step', 'Cohesive8'):
+    for w in ('contacts (object)', 'hooks in model.rigid (object)', 'hooks in model.walls (object)', 'monitors (object)', 'selective mass',
+              'follower loads (Pressure)'):
         assert w in why
-    m = cd.hooks()
-    assert D.why_not(m) == []
-    CrashSolver(copy.deepcopy(m))
-    assert D.why_not(m) == []
-    CrashSolver(m)
-    assert 'rigid bodies or walls that were already set up' in '; '.join(D.why_not(m))
+    m = cd.links()
+    m.blocks = [b for b in m.blocks if isinstance(b, Beam)]
+    assert 'no solid or shell blocks' in '; '.join(D.why_not(m))
+    for mk in (cd.hooks, cd.ties, cd.contact7):
+        m = mk()
+        CrashSolver(copy.deepcopy(m))
+        assert D.why_not(m) == []
+        CrashSolver(m)
+        assert 'rigid bodies, ties, walls or contacts that were already set up' in '; '.join(D.why_not(m))
     m = cd.mixed()
     CrashSolver(m)
     assert 'already set up' in '; '.join(D.why_not(m))

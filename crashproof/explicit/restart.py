@@ -30,8 +30,17 @@ rebuilt from the saved candidates (:meth:`FusedType25.restored
 :data:`KERNEL_KEEP` are not written. A file of a torch run can be continued with compiled blocks
 and contacts (to round-off); a file with compiled contacts or rigid bodies needs them compiled in
 the new model too.
+
+**Several processes.** A process of a decomposed run
+(:class:`~crashproof.explicit.distributed.DistributedSolver`) writes and reads the state of its own
+partition and of its copy of the shared nodes, hooks and contacts, so every process needs its own file
+(:func:`rank_path`), and the new solver the same partition: the same number of processes and the
+same ``parts`` (:func:`load_restart` compares the elements). All processes save after the same increment
+and all load, before the next one.
 """
 import numbers
+import os
+import zlib
 
 import numpy as np
 import torch
@@ -45,6 +54,38 @@ MODEL_KEEP = ('T', 'radioss')
 #: blocks and ties, CUDA graphs
 KERNEL_KEEP = frozenset(('_T', '_ftensors', '_kidx', '_bufs', '_gbufs', '_gather', '_alive_idx', '_graph',
                          'buf_gen', '_contact_mass_tied', 'solver_id'))
+
+
+#: attributes of a decomposed solver that follow from the model and its partition
+DIST_KEEP = ('global_model', 'gm', 'dec', 'loc', 'host')
+
+
+def rank_path(path, rank=None, size=None):
+    r"""File name of one process of a decomposed run: ``run.rst`` gives ``run_r0of4.rst``
+
+    Parameters
+    ----------
+    path : str
+    rank, size : int, optional
+        Default: those of ``torch.distributed``; ``path`` itself without a process group.
+    """
+    import torch.distributed as dist
+    if rank is None:
+        if not (dist.is_available() and dist.is_initialized()):
+            return path
+        rank, size = dist.get_rank(), dist.get_world_size()
+    root, ext = os.path.splitext(path)
+    return '%s_r%dof%d%s' % (root, rank, size, ext)
+
+
+def _partition(solver):
+    r"""``(rank, number of processes, checksum of the elements of the process)``, ``None`` without decomposition"""
+    if not hasattr(solver, 'dec'):
+        return None
+    c = 0
+    for i, e in zip(solver.loc.blocks, solver.loc.elems):
+        c = zlib.crc32(np.asarray(e, np.int64).tobytes(), zlib.crc32(b'%d' % i, c))
+    return [int(solver.rank), int(solver.size), c]
 
 
 def _is_leaf(x, depth=0):
@@ -112,9 +153,18 @@ def state_of(solver, extra=None):
     """
     out, seen = {}, set()
     seen.add(id(solver.model))
-    _walk(solver, (('r', 'solver'),), out, seen, skip_names=('model',))
+    sh = solver.__dict__.get('shared')                         # decomposed run
+    if sh is None:
+        _walk(solver, (('r', 'solver'),), out, seen, skip_names=('model',))
+    else:
+        seen.update((id(sh), id(sh.model)))
+        _walk(solver, (('r', 'solver'),), out, seen, skip_names=('model', 'shared') + DIST_KEEP)
     seen.discard(id(solver.model))
     _walk(solver.model, (('r', 'model'),), out, seen, skip_names=MODEL_KEEP)
+    if sh is not None:
+        seen.difference_update((id(sh), id(sh.model)))
+        _walk(sh, (('r', 'shared'),), out, seen, skip_names=('model',) + DIST_KEEP)
+        _walk(sh.model, (('r', 'shared_model'),), out, seen, skip_names=MODEL_KEEP)
     for name, obj in (extra or {}).items():
         _walk(obj, (('r', 'extra'), ('k', name)), out, seen)
     return out
@@ -142,7 +192,7 @@ def save_restart(solver, path, extra=None, meta=None):
     st = state_of(solver, extra)
     keys = list(st)
     torch.save({'format': FORMAT, 'keys': keys, 'values': [st[k] for k in keys], 'types': _types(solver.model),
-                't': solver.t, 'inc': solver.inc, 'meta': meta or {}}, path)
+                't': solver.t, 'inc': solver.inc, 'meta': meta or {}, 'partition': _partition(solver)}, path)
     return {'t': solver.t, 'inc': solver.inc, 'n': len(keys)}
 
 
@@ -250,8 +300,14 @@ def load_restart(solver, path, extra=None, strict=True):
         raise ValueError('restart format %r' % d.get('format'))
     if strict:
         _check_types(d.get('types') or {}, solver.model)
-    bound = _Bound(solver.model)
-    roots = {'solver': solver, 'model': solver.model, 'extra': extra or {}}
+    if d.get('partition') != _partition(solver):
+        raise ValueError('restart: the file is of the partition %s (rank, processes, checksum of the elements), the solver '
+                         'of %s' % (d.get('partition'), _partition(solver)))
+    sh = solver.__dict__.get('shared')
+    parts = [solver] + ([] if sh is None else [sh])
+    bound = [_Bound(s.model) for s in parts]
+    roots = {'solver': solver, 'model': solver.model, 'extra': extra or {}, 'shared': sh,
+             'shared_model': getattr(sh, 'model', None)}
     missing = []
     for key, val in zip(d['keys'], d['values']):
         if any(kind == 'a' and k in KERNEL_KEEP for kind, k in key[1:]):
@@ -265,12 +321,16 @@ def load_restart(solver, path, extra=None, strict=True):
             if strict:
                 raise ValueError('restart entry %s: %s' % (_fmt(key), e)) from e
             missing.append(_fmt(key))
-    bound.restore()
-    m = solver.model
-    group = solver.__dict__.get('_rigid_group')
-    for x in list(m.blocks) + list(m.contacts) + ([group] if group is not None else []):
-        if hasattr(x, 'restored'):
-            x.restored(solver)
+    for b in bound:
+        b.restore()
+    for s in parts:
+        m = s.model
+        group = s.__dict__.get('_rigid_group')
+        for x in list(m.blocks) + list(m.contacts) + ([group] if group is not None else []):
+            if hasattr(x, 'restored'):
+                x.restored(s)
+    if sh is not None and hasattr(sh, 'restored'):
+        sh.restored(solver)
     # device-time mode: its work arrays and CUDA graphs are made again at the next increment
     solver.__dict__.pop('_graph', None)
     if '_dev_ready' in solver.__dict__:

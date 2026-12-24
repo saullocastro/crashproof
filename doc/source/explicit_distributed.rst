@@ -3,12 +3,11 @@ Several GPUs: domain decomposition
 
 :mod:`crashproof.explicit.distributed` runs one model of the general solver
 in several processes, one device each, through ``torch.distributed``
-(``gloo`` on the CPU, ``nccl`` on CUDA). It covers solid and shell blocks with
-supports, prescribed motions, nodal loads, initial velocities, added masses,
-conventional mass scaling, rigid bodies (the torch
-:class:`~crashproof.explicit.rigid.RigidBody`) and rigid walls of the four
-shapes. Contact, ties and the other parts listed under
-`Not covered`_ are refused.
+(``gloo`` on the CPU, ``nccl`` on CUDA). It covers what a crash deck
+usually has: solid and shell blocks, supports, loads, mass scaling, rigid bodies
+and walls, ties, RBE2/RBE3, springs, beams, fasteners, cohesive elements, the
+penalty contacts, the nodal time step and restart files. The parts listed
+under `Not covered`_ are refused.
 
 
 Use
@@ -26,13 +25,29 @@ Use
         spawn(job, 2, backend='nccl')       # 2 processes on this node
 
 Every process builds the whole model and keeps its partition. ``fuse=True``
-switches the blocks to their compiled versions. Under ``torchrun`` or Slurm
+switches the blocks to their compiled versions, ``fuse='all'`` also the
+Type25 contacts, rigid bodies and ties. Under ``torchrun`` or Slurm
 call ``torch.distributed.init_process_group`` instead of ``spawn``. Creating
 the solver, stepping it, and
 :meth:`~crashproof.explicit.distributed.DistributedSolver.energies`,
 :meth:`~crashproof.explicit.distributed.DistributedSolver.gather_nodal` and
 :meth:`~crashproof.explicit.distributed.DistributedSolver.gather_elements` are
 collective: all processes call them.
+
+
+For a restart, every process writes and reads its own file, after the same
+increment:
+
+.. code-block:: python
+
+    from crashproof.explicit.restart import load_restart, rank_path, save_restart
+
+    save_restart(s, rank_path('tube.rst'))  # tube_r0of2.rst, tube_r1of2.rst
+    s = DistributedSolver(build_model(), device='cuda:%d' % rank, fuse=True)
+    load_restart(s, rank_path('tube.rst'))
+
+The new run needs the same number of processes and the same partition; a file
+of another partition is refused.
 
 
 Design
@@ -61,17 +76,39 @@ of the local elements; exchange and sum at the interface; accelerations. In the
 device-time mode the exchanges are queued on the GPU and the host does not wait
 for them.
 
-**Rigid bodies and rigid walls.** The force and moment of a body and the
-impulse of a wall are sums over nodes of several partitions. To give the last bits
-of one process, the processes share the terms and not the partial sums: the
-nodes of all bodies and walls (:class:`~crashproof.explicit.distributed.SharedNodes`)
-are collected in every process, which runs the unchanged operations of
-:class:`~crashproof.explicit.rigid.RigidBody` and
-:class:`~crashproof.explicit.rwall.RigidWallPlane` on them. Bodies and walls are
-therefore in the same state in every process (``solver.shared.rigid``,
-``solver.shared.walls``). The exchange is 33 numbers per such node and increment;
-restrict the secondary nodes of a wall to those that can reach it. These models
-run without the device-time mode.
+**Parts that join partitions.** Rigid bodies, rigid walls, ties (also with
+rupture), RBE2/RBE3, springs, beams, joints, fasteners, cohesive elements and
+interfaces and penalty ties connect nodes of any partitions. Their nodes are *shared*
+(:class:`~crashproof.explicit.distributed.SharedNodes`): every process gets the
+element forces at them, runs the unchanged operations of one process, and so has the
+same bodies, ties and springs in the same state (``solver.shared.model``). The exchange
+is six numbers per shared node and increment (three without rotations). This work
+is repeated in every process and not divided: it does not get faster with more
+GPUs. Restrict the secondary nodes of a wall to those that can reach it.
+
+**Contacts.** An interface is divided by its secondary entities (nodes or edges,
+:mod:`crashproof.explicit.distributed_contact`), for Type7, Type11, Type24 and Type25:
+
+* *Ownership.* A secondary entity belongs to the process that counts its (first)
+  node. This process finds its main segments, computes its pairs and keeps its friction and side.
+  The main surface is not divided: each process searches the whole of it, so
+  there are no search buckets to own and no pair is found twice or missed at a boundary.
+* *Halo.* At a search every process receives the motion of all contact nodes,
+  so the search distance and the candidates are those of one process. Until the next search it
+  receives only its *ghosts*: the nodes of its candidate pairs that it does not hold. All
+  processes search in the same increment.
+* *Sum of the forces.* One process adds the pair forces at a node in the order pass,
+  secondary entity, pair, node of the pair. The processes send the single terms, not
+  partial sums, with the number of the secondary entity. The receiver sorts by it
+  and adds in the order of one process.
+
+A contact coupled to a cohesive interface (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
+is not divided but evaluated whole in every process.
+
+**Nodal time step.** The nodal stiffnesses of elements, contacts and springs are
+summed like the forces; the smallest step of all processes is used.
+
+Models with shared nodes or contacts run without the device-time mode.
 
 **Energies and output.** Each process sums its own elements and the nodes it
 counts (each interface node is counted once). Process 0 adds the parts when a
@@ -89,11 +126,13 @@ position in its block. The model energies are added in another order and
 agree to round-off; they do not act on the motion. See
 :ref:`explicit-distributed-verification`.
 
-Two cases are equal to round-off only:
+Three cases are equal to round-off only:
 
 * interface nodes at the doubled corner of a triangle written as a quadrilateral;
 * torch blocks, whose matrix products over the whole block round by the position
-  of the element.
+  of the element;
+* a spring, beam, cohesive or penalty-tie block that comes before a solid or shell block
+  with common nodes in ``model.blocks`` (its forces are added last): put such blocks at the end.
 
 The initial element constants come from such torch expressions for compiled blocks too.
 They are therefore evaluated on the whole block and cut (``exact_setup=True``), which
@@ -104,9 +143,10 @@ avoids this and gives equality to round-off.
 Time per increment
 ------------------
 
-Mixed model of ``verif/crash/distributed/time_distributed.py`` (compiled blocks; ties
-and contact of the benchmark of :doc:`performance` removed, so the times are not
-those of its tables), A100 80 GB PCIe, both GPUs in one node, ``nccl``:
+**Without contacts and ties.** Mixed model of ``verif/crash/distributed/time_distributed.py``
+(``--model bodies``; compiled blocks; ties and contact of the benchmark of
+:doc:`performance` removed, so the times are not those of its tables), A100 80 GB PCIe,
+both GPUs in one node, ``nccl``:
 
 .. list-table::
     :header-rows: 1
@@ -144,6 +184,46 @@ not depend on the number of elements probably dominate; this was not profiled. A
 542,400 elements two GPUs are 1.3 times faster. A model that does not fit on one GPU
 was not tried; it needs ``exact_setup=False`` if one block alone does not fit.
 
+**With contacts and ties.** The mixed model with its Type25 contact and ties
+(``--model mixed``, ``fuse='all'``), time increment on the host, ms per increment. The GPU
+rows are two MIG slices of A100s, each with a process of its own on one CPU core; the slices
+cannot use ``nccl``, so the exchange passes through the host (``gloo``). They are not times of two full
+GPUs. CPU: one thread per process.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 16 32 17 17 18
+
+    * - Elements
+      - Device
+      - 1 process
+      - 2 processes
+      - 4 processes
+    * - 14,700
+      - CPU
+      - 42-48
+      - 38-40
+      - 30
+    * - 84,400
+      - CPU
+      - 250
+      - 186
+      - 130
+    * - 84,400
+      - MIG slices, ``gloo``
+      - 6.69
+      - 9.15
+      -
+    * - 542,400
+      - MIG slices, ``gloo``
+      - 36.3
+      - 30.9
+      -
+
+The exchange takes 2.0 ms and 5.3 ms of the two rows of the slices. The parts that are not divided
+(shared nodes, search of the whole main surface, loop on the host) make a second GPU
+useless for small models: at 84,400 elements it is slower.
+
 
 Not covered
 -----------
@@ -152,10 +232,12 @@ Not covered
 :class:`~crashproof.explicit.distributed.DistributedSolver` raises
 ``NotImplementedError`` with that list:
 
-* contacts, compiled rigid bodies, ties, RBE2/RBE3 and hooks other than rigid walls, also
-  when all their nodes are in one partition;
-* selective mass scaling and the nodal time step;
+* damping (``/DAMP``), sensors, pretension and other hooks in ``model.walls`` or ``model.rigid``;
+* contacts other than the penalty interfaces;
+* selective mass scaling;
 * follower loads (pressure);
-* cohesive elements, beams, springs, and Tet4 with nodal pressure, which sum
-  other quantities over the nodes;
-* sensors and other monitors, restart files and CUDA graphs.
+* Tet4 with nodal pressure, which sums other quantities over the nodes;
+* sensors and other monitors;
+* models without a solid or shell block.
+
+CUDA graphs are not used in a decomposed run.

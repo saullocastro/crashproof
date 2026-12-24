@@ -39,6 +39,12 @@ struct Type25Kernels : fexc::T25Base {
         check_ready();
         launch(nodes(X0, u, v, mass, f, stifn), dt, alpha, dtK, nullptr);
     }
+    // only the sum over the gather lists, of rows `out` that the caller has filled (decomposed runs)
+    void gather(torch::Tensor f, torch::Tensor stifn) {
+        TORCH_CHECK(G.nptr, "fex_contact: gather lists not set");
+        fexc::launch_gather(G, S, nodes(f, f, f, stifn, f, stifn), block_n, c10::cuda::getCurrentCUDAStream().stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
     // forces with dtv = [dt, alpha, dtK] in device memory (device-time mode, CUDA graphs)
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                     torch::Tensor stifn, torch::Tensor dtv) {
@@ -56,6 +62,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_xcap", &Type25Kernels::set_xcap)
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
+        .def("gather", &Type25Kernels::gather)
         .def("broad", &Type25Kernels::broad)
         .def("forces", &Type25Kernels::forces)
         .def("forces_dev", &Type25Kernels::forces_dev)

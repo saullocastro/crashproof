@@ -20,7 +20,16 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``solids``: TShell8, Penta6 and Tet4 boxes (not connected to each other);
 * ``hooks``: ``mixed`` with clamped supports, two rigid bodies and three rigid walls (fixed and moving planes with
   friction, a sphere);
-* ``tet10``: a Tet10M box.
+* ``tet10``: a Tet10M box;
+* ``ties``: ``mixed`` with clamped supports, two plates tied to its wall and flange (one with rupture), a penalty tie with
+  rupture, an RBE2, an RBE3, and a rigid body;
+* ``contact7``, ``contact11``, ``contact24``, ``contact25``: crossing plates and a solid block that hit each other, with
+  friction and element deletion; Type7 has a second interface without friction, Type24 a tied stiffener, Type25 is a
+  self-contact with edges and the nodal time step, with a rigid body;
+* ``layers``: two plates bonded by a cohesive contact with its layer contact, two solid layers with Cohesive8;
+* ``links``: plates connected by springs (with and without mass), beams and fasteners.
+
+``all`` in place of ``fused``: also contacts, rigid bodies and ties compiled.
 """
 import argparse
 import os
@@ -33,11 +42,18 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
+from crashproof.explicit.beam import Beam  # noqa: E402
+from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8  # noqa: E402
+from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
 from crashproof.explicit.composite import LayeredSection, Ply  # noqa: E402
+from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
+from crashproof.explicit.contact_extra import Lines, Type11, Type24  # noqa: E402
+from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
+from crashproof.explicit.rbe import RBE2, RBE3  # noqa: E402
 from crashproof.explicit.rigid import RigidBody, RigidPredictor  # noqa: E402
 from crashproof.explicit.rwall import RigidWallPlane  # noqa: E402
 from crashproof.explicit.rwall_shapes import RigidWallSphere  # noqa: E402
@@ -46,7 +62,10 @@ from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_delete  # noqa:
 from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.spring import Spring4, Spring13, SpringLaw  # noqa: E402
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh  # noqa: E402
+from crashproof.explicit.tied import TiedType2, TieRupture  # noqa: E402
+from crashproof.explicit.tied_rupture import TiedType2Rupture  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
 
 E, NU, RHO = 210000., 0.3, 7.85e-9
@@ -191,24 +210,239 @@ def solids(kinds=('hex', 'penta6', 'tet4')):
                       prescribed=[Prescribed(np.nonzero(X[:, 0] < 0.2)[0], (0, 1, 2))])
 
 
-MODELS = {'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
+def _plate(nx, ny, h, x0, angle=0., seed=1, noise=0.05):
+    rng = np.random.default_rng(seed)
+    X = np.array([[h * (i - nx / 2), h * (j - ny / 2), 0.] for j in range(ny + 1) for i in range(nx + 1)])
+    X[:, :2] += noise * h * rng.uniform(-1, 1, (len(X), 2))
+    c, s_ = np.cos(angle), np.sin(angle)
+    return X @ np.array([[c, s_, 0.], [-s_, c, 0.], [0., 0., 1.]]) + np.asarray(x0, float)
+
+
+def _hexes(nx, ny, nz, h, x0):
+    g = lambda i, j, k: (k * (ny + 1) + j) * (nx + 1) + i
+    X = np.array([[h * i, h * j, h * k] for k in range(nz + 1) for j in range(ny + 1) for i in range(nx + 1)]) + x0
+    c = np.array([[g(i, j, k), g(i + 1, j, k), g(i + 1, j + 1, k), g(i, j + 1, k), g(i, j, k + 1), g(i + 1, j, k + 1),
+                   g(i + 1, j + 1, k + 1), g(i, j + 1, k + 1)] for k in range(nz) for j in range(ny) for i in range(nx)])
+    bot = np.array([[g(i, j, 0), g(i, j + 1, 0), g(i + 1, j + 1, 0), g(i + 1, j, 0)] for j in range(ny) for i in range(nx)])
+    el = np.array([j * nx + i for j in range(ny) for i in range(nx)])
+    return X, c, bot, el
+
+
+def _impact():
+    r"""A clamped plate, a plate turned by 25 degrees flying onto it and a solid block flying onto that one"""
+    jc = lambda e: JohnsonCookHardening(250., 400., 0.4, eps_max=e)
+    nA, nB = (14, 8), (9, 7)
+    XA, XB = _plate(*nA, 5., (0., 0., 0.), 0., 1), _plate(*nB, 5., (3., 2., 1.6), 0.44, 2)
+    XC, cC, bot, el = _hexes(4, 3, 2, 5., np.array([-9., -7., 3.]))
+    a, b = len(XA), len(XA) + len(XB)
+    X = np.vstack((XA, XB, XC))
+    rot = np.arange(len(X)) < b
+    v0 = np.zeros_like(X)
+    v0[a:b, 2], v0[b:, 2] = -3e4, -9e4
+    v0[a:b, 0] = 1e4
+    A = Shell4(_grid(*nA), 1., J2JohnsonCookPlaneStress(E, NU, RHO, jc(0.06)), N=3)
+    B = ShellQEPH(_grid(*nB) + a, 1.2, J2JohnsonCookPlaneStress(E, NU, RHO, jc(0.3)), N=3)
+    C = Hex8R(cC + b, J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4)), hourglass='physical')
+    edge = np.nonzero(np.abs(XA[:, 0]) > 5. * (nA[0] / 2 - 0.3))[0]
+    m = CrashModel(X0=X, rot=rot, blocks=[A, B, C], v0=v0, T=1e-3, prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))])
+    al = lambda bl: [(bl, np.arange(bl.ne), np.arange(bl.ne))]
+    S = Surface
+    sA = S(A.conn, 1., E * 1., 'A', al(A))
+    sB = S(B.conn, 1.2, E * 1.2, 'B', al(B))
+    sC = S(bot + b, 0., E / (3 * (1 - 2 * NU)) * 25. ** 2 / 125., 'C', [(C, el, np.arange(len(el)))])
+    return m, sA, sB, sC
+
+
+def contact7():
+    m, sA, sB, sC = _impact()
+    m.contacts = [Type7(np.unique(sB.segs_np), sA, secondary_surface=sB, igap=1, fric=0.2, iform=2, idel=1, inacti=5),
+                  Type7(np.unique(sC.segs_np), sB, ks=E, igap=0, gap_min=1., idel=1)]
+    return m
+
+
+def contact11():
+    m, sA, sB, sC = _impact()
+    lA, lB = (Lines.from_shell_edges(s.segs_np, s.thick_np, E) for s in (sA, sB))
+    m.contacts = [Type11(lB, lA, gap_min=1.1, fric=0.2, iform=2, inacti=1),
+                  Type7(np.unique(sC.segs_np), sB, ks=E, igap=0, gap_min=1., idel=1)]
+    return m
+
+
+def contact24():
+    m, sA, sB, sC = _impact()
+    m.contacts = [Type24(sA, sB, iedge=1, fric=0.2, idel=1), Type24(sB, sC, fric=0.1, idel=1)]
+    # a stiffener under the first plate, tied to it
+    n, k = len(m.X0), (6, 3)
+    Xs = _plate(*k, 4., (4., 3., -1.1), 0.2, 3)
+    m.X0 = np.vstack((m.X0, Xs))
+    m.v0, m.rot = np.vstack((m.v0, 0. * Xs)), np.r_[m.rot, np.ones(len(Xs), bool)]
+    m.blocks.append(Shell4(_grid(*k) + n, 1.2, J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4)), N=3))
+    m.rigid = [TiedType2(np.arange(n, n + len(Xs)), sA.segs_np, spotflag=5, dsearch=2.)]
+    return m
+
+
+def contact25():
+    m, sA, sB, sC = _impact()
+    el = sA.elements + [(b, e, s + sA.ns) for b, e, s in sB.elements] + [(b, e, s + sA.ns + sB.ns) for b, e, s in sC.elements]
+    cat = lambda k: np.concatenate([getattr(s, k) for s in (sA, sB, sC)])
+    m.contacts = [Type25(Surface(cat('segs_np'), cat('thick_np'), cat('kseg_np'), 'all', el), iedge=1, fric=0.2, idel=1)]
+    # the top of the block is rigid
+    n = len(m.X0)
+    top = np.nonzero(m.X0[:, 2] > m.X0[:, 2].max() - 0.1)[0]
+    m.X0 = np.vstack((m.X0, m.X0[top].mean(0) + [0., 0., 3.]))
+    m.v0, m.rot = np.vstack((m.v0, [0., 0., -9e4])), np.r_[m.rot, True]
+    m.rigid = [RigidBody(n, top, mass=2e-6, J=(1e-4, 2e-4, 3e-4, 0., 0., 0.))]
+    m.dt_nodal = 'interface'
+    return m
+
+
+def ties():
+    m = mixed(False)
+    X, n0 = m.X0, len(m.X0)
+    wall, flange = m.blocks[1].conn, m.blocks[2].conn
+    jc = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4))
+    P = [_plate(6, 4, 4.1, (0., 0., 0.), 0.3, 3) @ np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]]) + [25., 16.2, 36.],
+         _plate(7, 2, 4.3, (24., 25., X[:, 2].max() + 1.4), 0.1, 4), _plate(5, 2, 4.2, (25., 24., 53.5), 0., 5)]
+    grids, k = [(6, 4), (7, 2), (5, 2)], n0
+    sec = []
+    for x, g in zip(P, grids):
+        m.blocks.append(Shell4(_grid(*g) + k, 1., jc, N=3))
+        sec.append(np.arange(k, k + len(x)))
+        k += len(x)
+    m.X0 = np.vstack([X] + P + [[25., 16., 60.], [25., 34., 57.], [25., 20., 53.5]])
+    new = len(m.X0) - n0
+    m.v0, m.w0 = (np.vstack((x, np.zeros((new, 3)))) for x in (m.v0, m.w0))
+    m.v0[n0:, 2] = -6e4
+    m.rot = np.r_[m.rot, np.ones(new, bool)]
+    row = np.array([4 * 77 + (7 - 1) * 11 + i for i in range(3, 8)])          # wall nodes of one row
+    tip = np.arange(n0 - 11, n0 - 4)
+    m.rigid = [RBE2(k, tip),
+               TiedType2(sec[0], wall, spotflag=5, dsearch=3., ignore=1),
+               TiedType2(sec[1], flange, spotflag=5, dsearch=4., ignore=1, rupture=TieRupture(150., 200.)),
+               RBE3(k + 1, [(1., row[[0, 2, 4]], '111111'), (0.5, row[[1, 3]], '111000')]),
+               RigidBody(k + 2, sec[2][:6], mass=1e-7, J=(1e-4,) * 3 + (0.,) * 3)]
+    am = np.zeros(len(m.X0))
+    am[[k, k + 1]] = 2e-7
+    m.added_mass = am
+    free = sec[2][6:]
+    m.blocks.append(TiedType2Rupture(free, flange, ([0., 1.], [400., 400.]), ([0., 1.], [300., 300.]), 2e4, area=16.,
+                                     dn_max=0.4, dt_max=0.4, dsearch=20.))
+    return m
+
+
+def layers():
+    n, h = (12, 5), 4.
+    jc = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4))
+    XA, XB = _plate(*n, h, (0., 0., 0.)), _plate(10, 4, 4.7, (0., 0., 1.), 0.05, 2)
+    a, b = len(XA), len(XA) + len(XB)
+    X1, c1, _, _ = _hexes(9, 4, 1, 3., np.array([-13., 20., 0.]))
+    nl = len(X1) // 2
+    X2 = X1 + [0., 0., 3.]
+    coh = np.concatenate((c1[:, 4:], c1[:, :4] + len(X1)), 1) + b
+    X = np.vstack((XA, XB, X1, X2))
+    rot = np.arange(len(X)) < b
+    law = lambda: BilinearTractionSeparation(1e5, 30., 40., 0.2, 0.4)
+    J = J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4))
+    A, B = Shell4(_grid(*n), 1., jc, N=3), Shell4(_grid(10, 4) + a, 1., jc, N=3)
+    cc = CohesiveContact(B.conn, A.conn, law(), t_main=1., t_sec=1., dsearch=2., ignore=True)
+    v0 = np.zeros_like(X)
+    x = (X[:, 0] - X[:, 0].min()) / np.ptp(X[:, 0])
+    v0[a:b, 1] = 1e5                                           # shears the interface, which fails, and presses the sheets
+    v0[a:b, 2] = -1e5 * x[a:b]                                 # on each other: layer contact
+    v0[b + len(X1):, 2] = 3e4 * x[b + len(X1):]
+    m = CrashModel(X0=X, rot=rot, v0=v0, T=1e-3, prescribed=[Prescribed(np.nonzero(x < 0.03)[0], (0, 1, 2))],
+                   blocks=[A, B, Hex8R(c1 + b, J), Hex8R(c1 + b + len(X1), J), Cohesive8(coh, law()), cc])
+    m.contacts = cc.layer_contacts(m)
+    return m
+
+
+def links():
+    n, h = (12, 4), 5.
+    jc = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4))
+    XA, XB = _plate(*n, h, (0., 0., 0.)), _plate(*n, h, (0., 0., 6.), 0., 2)
+    a = len(XA)
+    X = np.vstack((XA, XB))
+    v0 = np.zeros_like(X)
+    v0[a:, 2] = 2e4 * np.cos(XB[:, 0] / 20.)
+    A, B = Shell4(_grid(*n), 1., jc, N=3), Shell4(_grid(*n) + a, 1.2, jc, N=3)
+    k = np.arange(a)
+    pair = lambda i: np.stack((i, i + a), 1)
+    L = SpringLaw
+    pts = np.array([[x, 2., 3.] for x in (-22., -9., 4., 17.)])
+    blocks = [A, B, Spring4(pair(k[3::9]), 1e-7, L(K=2000., C=0.01)), Spring4(pair(k[5::9]), 0., L(K=3000., C=0.01)),
+              Spring13(pair(k[7::9]), 1e-7, 1e-6, [L(K=2000.)] * 3 + [L(K=5000.)] * 3),
+              Beam(pair(k[1::9]), 2., 1., 1., 2., E, NU, RHO, yield_a=300., hard_b=200., hard_n=0.5),
+              Fasteners(pts, [A.conn, B.conn], FastenerLaw(5e3, 3e3, fn_max=800., fs_max=500., du_f=0.5), radius=4.)]
+    return CrashModel(X0=X, rot=np.ones(len(X), bool), v0=v0, T=1e-3, blocks=blocks,
+                      prescribed=[Prescribed(np.nonzero(X[:, 0] < -29.)[0], (0, 1, 2))])
+
+
+MODELS = {'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
+          'contact25': (contact25, 300), 'layers': (layers, 300), 'links': (links, 300),
+          'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
          'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
+#: ties, contacts and connectors
+CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact11/fused', 'contact24/torch',
+          'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
+          'links/fused']
 
 
-def _fuse(m):
-    from crashproof.explicit.fused_shell import fuse_model
-    fuse_model(m)
+def tube():
+    r"""The crash tube of the environment variable ``CRASHPROOF_RADIOSS_TUBE`` (starter file; 35,000 ShellQEPH,
+    three rigid bodies, TYPE25, nodal time step); the impactor reaches the tube after about 430 increments"""
+    import warnings
+    from crashproof.explicit.from_radioss import model_from_radioss
+    p = os.environ['CRASHPROOF_RADIOSS_TUBE']
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m = model_from_radioss(p, p.replace('_0000', '_0001'), strict=False)
+    m.rigid = [r for r in m.rigid if np.size(r.slaves)]
     return m
 
 
-def _run(s, n, nodal, elements, energies):
+def model(name):
+    r"""``(function that builds the model, increments)`` of ``MODELS``, of ``tube``, of
+    ``mixed_model<scale>`` (``verif/crash/fused/time_mixed.py``), or of the patches in ``verif/crash/fused``:
+    ``shell3:<case>`` (``check_shell3_aniso.py``), ``foam:<case>`` (``check_foam.py``)"""
+    fused = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'fused')
+    if fused not in sys.path:
+        sys.path.insert(0, fused)
+    if name == 'tube':
+        return tube, 700
+    if name.startswith('mixed_model'):
+        from time_mixed import mixed_model
+        return (lambda: mixed_model(float(name[11:] or 1))), 300
+    if ':' not in name:
+        return MODELS[name]
+    src, q = name.split(':')
+    if src == 'shell3':
+        import check_shell3_aniso
+        return (lambda: check_shell3_aniso.build(q)), 200
+    import check_foam
+    return (lambda: check_foam.CASES[q](False)), 200
+
+
+def _fuse(m, hooks=False):
+    from crashproof.explicit.fused_shell import fuse_model
+    fuse_model(m)
+    if hooks:
+        from crashproof.explicit.fused_contact import fuse_contacts
+        from crashproof.explicit.fused_rigid import fuse_rigid
+        fuse_contacts(m)
+        fuse_rigid(m)
+    return m
+
+
+def _run(s, n, nodal, elements, energies, swap=None):
     r"""Step ``s`` and collect ``{key: array}`` (``None`` in the processes other than 0)"""
     out, H = {}, []
     for k in range(1, n + 1):
         s.step()
+        if swap is not None and k == n // 2 + 7:
+            s = swap(s)
         H.append([float(s.t), float(s.dt)])
         if k % EVERY == 0 or k == n:
             x = nodal(s)
@@ -218,10 +452,16 @@ def _run(s, n, nodal, elements, energies):
     for i, d in enumerate(elements(s) or []):
         out.update({'e:%d:%s' % (i, q): v for q, v in d.items()})
     out['H'] = np.array(H)
-    sh = getattr(s, 'shared', None) or s.model                 # state of the rigid bodies and walls
+    sh = getattr(s, 'shared', None)
+    sh = s.model if sh is None else sh.model                   # state of the rigid bodies, walls and contacts
     num = lambda x: np.asarray(x.detach().cpu() if isinstance(x, torch.Tensor) else x, float)
     for i, r in enumerate(sh.rigid):
-        out.update({'r:%d:%s' % (i, k): num(getattr(r, k)) for k in ('R', 'pi', 'F', 'Mc', 'rf', 'rm', 'V', 'w', 'ke')})
+        out.update({'r:%d:%s' % (i, k): num(getattr(r, k)) for k in ('R', 'pi', 'F', 'Mc', 'rf', 'rm', 'V', 'w', 'ke', 'fsec',
+                    'msec', 'tied', 'crit', 'Mo', 'A', 'WD', 'Fr') if hasattr(r, k)})
+    hist = s.contact_history() if hasattr(s, 'contact_history') else [c.history() for c in s.model.contacts]
+    out.update({'E:c%d@%d' % (i, n): np.array([h[k] for k in sorted(h) if k not in ('npairs', 'dt_contact')])
+                for i, h in enumerate(hist)})
+    out.update({'c:%d' % i: np.array([h['npairs'], h['dt_contact']]) for i, h in enumerate(hist)})
     for i, w in enumerate(sh.walls):
         out.update({'w:%d:%s' % (i, k): num(getattr(w, k)) for k in ('imp_n', 'imp_t', 'fn', 'ft', 'ncontact', 'work')
                     if hasattr(w, 'fn')})
@@ -244,24 +484,35 @@ def one(case, device='cpu'):
     r"""The case in one process: ``{key: array}``"""
     _setup(device)
     name, kind = case.split('/')
-    mk, n = MODELS[name]
-    m = mk() if kind == 'torch' else _fuse(mk())
+    mk, n = model(name)
+    m = mk() if kind == 'torch' else _fuse(mk(), kind == 'all')
     s = CrashSolver(m, device=device, device_time=kind == 'dev')
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 
-def job(rank, cases, out, device='cpu'):
+def job(rank, cases, out, device='cpu', restart=False):
     r"""The cases in this process of a group; process 0 writes ``out/<case>_<nprocs>.npz``"""
     from crashproof.explicit.distributed import DistributedSolver
+    from crashproof.explicit.restart import load_restart, rank_path, save_restart
     dev = device
     if device == 'cuda':
         dev = 'cuda:%d' % (rank % torch.cuda.device_count())
     _setup(dev)
     for case in cases:
         name, kind = case.split('/')
-        mk, n = MODELS[name]
-        s = DistributedSolver(mk(), device=dev, fuse=kind != 'torch', device_time=kind == 'dev')
-        r = _run(s, n, lambda s: s.gather_nodal(NODAL), lambda s: s.gather_elements(ELEM), lambda s: s.energies())
+        mk, n = model(name)
+        new = lambda: DistributedSolver(mk(), device=dev, fuse={'torch': False, 'all': 'all'}.get(kind, True),
+                                        device_time=kind == 'dev')
+
+        def swap(s):
+            path = rank_path(os.path.join(out, case.replace('/', '-') + '.rst'))
+            save_restart(s, path)
+            s = new()
+            load_restart(s, path)
+            return s
+        s = new()
+        r = _run(s, n, lambda s: s.gather_nodal(NODAL), lambda s: s.gather_elements(ELEM), lambda s: s.energies(),
+                 swap if restart else None)
         if rank == 0:
             r['info'] = np.array([s.dec.iface.sum(), len(s.dec.ent_node)] + list(s.dec.sizes))
             np.savez(os.path.join(out, '%s_%d.npz' % (case.replace('/', '-'), s.size)), **r)
@@ -277,10 +528,10 @@ def compare(a, b):
         x, y = np.asarray(a[k]), np.asarray(b[k])
         if x.shape != y.shape:
             raise ValueError('%s: %s %s' % (k, x.shape, y.shape))
-        if not k.startswith('E@'):
+        if not k.startswith('E'):
             n += 1
             # == : +0 and -0 are the same number
-            if np.array_equal(x, y):
+            if np.array_equal(x, y, equal_nan=x.dtype.kind == 'f'):
                 continue
             bad += 1
         x, y = x.astype(float), y.astype(float)
@@ -289,6 +540,8 @@ def compare(a, b):
         z = a[q.rsplit(':', 1)[0] + ':eint'] if q.endswith((':edis', ':edmd', ':ehg')) else x
         # tangential wall forces with the normal ones (round-off on a wall without friction)
         z = a[q[:-1] + 'n'] if q.startswith('w:') and q.endswith(('ft', 'imp_t')) else z
+        x, y = np.nan_to_num(x, posinf=0.), np.nan_to_num(y, posinf=0.)
+        z = np.nan_to_num(z, posinf=0.)
         d = np.abs(x - y).max() / max(np.abs(z).max(), 1e-300)
         rel[q] = max(rel.get(q, 0.), float(d))
     return n, bad, rel
@@ -302,12 +555,15 @@ def main():
     from crashproof.explicit.distributed import spawn
     ap = argparse.ArgumentParser()
     ap.add_argument('cases', nargs='*')
+    ap.add_argument('--set', choices=('blocks', 'hooks'), default='blocks', help='cases without names')
     ap.add_argument('--nprocs', type=int, nargs='+', default=[2, 4])
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--backend', default='gloo')
     ap.add_argument('--threads', type=int, default=1)
+    ap.add_argument('--restart', action='store_true',
+                    help='save half way, continue with new solvers (one process: without interruption)')
     a = ap.parse_args()
-    cases = a.cases or CASES
+    cases = a.cases or (CASES if a.set == 'blocks' else CASES2)
     torch.set_num_threads(a.threads)
     t0 = time.time()
     ref = {c: one(c, a.device) for c in cases}
@@ -315,18 +571,20 @@ def main():
     worst = 0
     with tempfile.TemporaryDirectory() as tmp:
         for n in a.nprocs:
-            spawn(job, n, (cases, tmp, a.device), backend=a.backend, threads=a.threads)
+            spawn(job, n, (cases, tmp, a.device, a.restart), backend=a.backend, threads=a.threads)
             print('%d processes: %.0f s' % (n, time.time() - t0), flush=True)
         for c in cases:
             for n in a.nprocs:
                 r = dict(np.load(os.path.join(tmp, '%s_%d.npz' % (c.replace('/', '-'), n))))
                 na, nb, rel = compare(ref[c], r)
                 worst += nb
-                e = rel.pop('E', 0.)
+                e = max([rel.pop(q) for q in list(rel) if q.startswith('E')] + [0.])
                 top = sorted(rel.items(), key=lambda q: -q[1])[:3]
-                print('%-14s %d processes: %3d arrays, %3d differ%s; energies %.1e; deleted %s; interface nodes, '
-                      'corners, elements %s' % (c, n, na, nb, ''.join(', %s %.1e' % q for q in top), e,
-                                                ' '.join(deleted(r)), r['info'].tolist()), flush=True)
+                pairs = [int(r[k][0]) for k in sorted(r) if k.startswith('c:')]
+                print('%-14s %d processes: %3d arrays, %3d differ%s; energies %.1e; deleted %s; %sinterface nodes, '
+                      'corners, elements %s' % (c, n, na, nb, ''.join(', %s %.1e' % q for q in top), e, ' '.join(deleted(r)),
+                                                'contact pairs at the end %s; ' % pairs if pairs else '', r['info'].tolist()),
+                      flush=True)
     print('device %s, backend %s, %d threads: %s' % (a.device, a.backend, a.threads,
                                                      'all bitwise equal' if not worst else '%d arrays differ' % worst))
 

@@ -40,6 +40,11 @@ struct Type25Kernels : fexc::T25Base {
         for (int p = 0; p < npass; p++) fexc::loop_secondary(P, S.p[p], N, dt, alpha, dtK);
         fexc::loop_gather(G, S.p, N);
     }
+    // only the sum over the gather lists, of rows `out` that the caller has filled (decomposed runs)
+    void gather(torch::Tensor f, torch::Tensor stifn) {
+        TORCH_CHECK(G.nptr, "fex_contact: gather lists not set");
+        fexc::loop_gather(G, S.p, nodes(f, f, f, stifn, f, stifn));
+    }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                     torch::Tensor stifn, torch::Tensor dtv) {
         TORCH_CHECK(dtv.numel() >= 3 && dtv.is_contiguous(), "fex_contact: dtv");
@@ -56,6 +61,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_xcap", &Type25Kernels::set_xcap)
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
+        .def("gather", &Type25Kernels::gather)
         .def("broad", &Type25Kernels::broad)
         .def("forces", &Type25Kernels::forces)
         .def("forces_dev", &Type25Kernels::forces_dev);
