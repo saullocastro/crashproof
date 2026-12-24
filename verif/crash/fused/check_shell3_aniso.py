@@ -215,10 +215,16 @@ STATE = ('sig', 'sv', 'thk', 'off', 'tau', 'eint', 'ehg', 'edis', 'edmd', 'Nres'
 
 def _state(b, nm, on=None):
     r"""State ``nm`` of a block, of the elements ``on``; without the two variables of ccf3d plies that the sign of
-    a round-off quantity decides (``check_ccf3d.TIES``)"""
+    a round-off quantity decides (``check_ccf3d.TIES``); PlyDamage plies with ``delta0 / deltaf`` in place of ``deltaf``:
+    in a mode that starts at zero stress ``deltaf = 2 Gc / s0`` divides by round-off or by its floor (3e14 against
+    2e300 on CUDA, the same damage to 1e-15)"""
     x = getattr(b, nm)
     if nm == 'sv' and x.shape[-1] == 31:
         x = x[..., [j for j in range(31) if j not in (6, 15)]]
+    if nm == 'sv' and x.shape[-1] == 27:
+        x = x.clone()
+        d0, df = x[..., SV['delta0']], x[..., SV['deltaf']]
+        x[..., SV['deltaf']] = torch.where(df > 0, d0 / torch.where(df > 0, df, torch.ones_like(df)), df)
     return x if on is None or nm not in ('sig', 'sv') else x[on]
 
 
