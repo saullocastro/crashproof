@@ -1,6 +1,6 @@
 r"""
 Model of the general explicit solver from an OpenRadioss deck (:mod:`crashproof.explicit.from_radioss`)
-====================================================================================================
+=======================================================================================================
 
 :func:`model_from_radioss` reads an OpenRadioss starter deck (``NAME_0000.rad``) and its engine
 deck (``NAME_0001.rad``) with :mod:`crashproof.radioss` and builds a

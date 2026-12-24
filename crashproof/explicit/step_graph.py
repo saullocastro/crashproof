@@ -1,6 +1,6 @@
 r"""
 CUDA graphs of the crash-solver increment (:mod:`crashproof.explicit.step_graph`)
-==============================================================================
+=================================================================================
 
 :class:`StepGraph` replays the increment of :class:`~crashproof.explicit.solver.CrashSolver` in
 its device-time mode from three CUDA graphs (``torch.cuda.CUDAGraph``), so that an increment

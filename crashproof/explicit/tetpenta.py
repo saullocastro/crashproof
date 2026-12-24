@@ -464,7 +464,7 @@ class Tet4(_PointSolid):
 
     **Verification** (``tests/test_tetpenta.py``, ``verif/crash/tetpenta``): patch tests,
     energy conservation, Abaqus/Explicit C3D4 single elements and cantilevers, OpenRadioss
-    ``/TETRA4`` (see :doc:`explicit_verification`).
+    ``/TETRA4`` (see :doc:`/explicit_verification`).
 
     References
     ----------
@@ -625,7 +625,7 @@ class Tet10M(_PointSolid):
     shares these properties (piecewise linear interpolation with internal structure, four
     points, positive lumped masses, faces made of four flat triangles for contact) but it is
     a different element; agreement with C3D10M is to discretisation error, see
-    :doc:`explicit_verification`. Abaqus' ``Itetra10`` counterpart in OpenRadioss is the
+    :doc:`/explicit_verification`. Abaqus' ``Itetra10`` counterpart in OpenRadioss is the
     standard quadratic tetrahedron (``/TETRA10``, four points), also not this element.
 
     References

@@ -1,6 +1,6 @@
 r"""
 Sensors, activation and stop criteria (:mod:`crashproof.explicit.sensors`)
-========================================================================
+==========================================================================
 
 Sensors watch a quantity of the solution and switch from inactive to active when a criterion has
 held for a time, as the ``/SENSOR`` options of OpenRadioss; their state can switch loads,

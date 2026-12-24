@@ -1,6 +1,6 @@
 r"""
 Eight-node cohesive elements (:mod:`crashproof.explicit.cohesive`)
-================================================================
+==================================================================
 
 :class:`Cohesive8` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): eight-node cohesive elements of zero or finite

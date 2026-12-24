@@ -1,6 +1,6 @@
 r"""
 Central-difference solver of the general explicit model (:mod:`crashproof.explicit.solver`)
-=========================================================================================
+===========================================================================================
 
 :class:`CrashSolver` integrates a :class:`crashproof.explicit.model.CrashModel` in time with central
 differences, for translations and, at the nodes that have them, rotations. The element blocks,

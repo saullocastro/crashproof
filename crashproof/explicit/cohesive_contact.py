@@ -1,6 +1,6 @@
 r"""
 Cohesive (tiebreak) contact between stacked shell layers (:mod:`crashproof.explicit.cohesive_contact`)
-=====================================================================================================
+======================================================================================================
 
 :class:`CohesiveContact` bonds the nodes of a secondary surface to a main surface with a penalty
 traction-separation law, node to surface, so that a laminate modelled as one shell layer per ply

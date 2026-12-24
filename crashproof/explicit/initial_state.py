@@ -1,6 +1,6 @@
 r"""
 Initial state of shells and solids (:mod:`crashproof.explicit.initial_state`)
-===========================================================================
+=============================================================================
 
 Reads the initial-state cards of an OpenRadioss starter deck (``/INISHE``, ``/INISH3``,
 ``/INIBRI``) or of a state file named by ``/INISTA`` (the ``.sta`` file written by the engine
@@ -20,21 +20,20 @@ Typical use::
 
 Keywords read (formats of the OpenRadioss ``hm_cfg_files``, input versions 2021 and later):
 
-=============================  ===========================================================
-``/INISHE/THICK``, ``/INISH3/THICK``          element thickness
-``/INISHE/EPSP``, ``/INISH3/EPSP``            equivalent plastic strain of the element
-``/INISHE/EPSP_F``, ``/INISH3/EPSP_F``        equivalent plastic strain per point
-``/INISHE/STRS_F``, ``/INISH3/STRS_F``        stresses (element frame), plastic strain and
-                                              energies per point; resultants for ``npt = 0``
-``/INISHE/STRS_F_GLOB``, ``/INISH3/STRS_F_GLOB``  the same in global axes
-``/INISHE/STRA_F``, ``/INISH3/STRA_F``        strains (read, not applied: the elements of
-                                              this solver have no total-strain state)
-``/INIBRI/STRS_F``, ``/INIBRI/STRS_FGLO``     solid stresses, plastic strain, energy density
-``/INIBRI/STRESS``, ``/INIBRI/EPSP``,
-``/INIBRI/ENER``                              older solid forms (one value set per element)
-``/INISTA``                                   state file: its ``/NODE`` (coordinates), ``/SHELL``
-                                              (thickness) and initial-state cards
-=============================  ===========================================================
+======================================================  ===================================================
+``/INISHE/THICK``, ``/INISH3/THICK``                    element thickness
+``/INISHE/EPSP``, ``/INISH3/EPSP``                      equivalent plastic strain of the element
+``/INISHE/EPSP_F``, ``/INISH3/EPSP_F``                  equivalent plastic strain per point
+``/INISHE/STRS_F``, ``/INISH3/STRS_F``                  stresses (element frame), plastic strain and
+                                                        energies per point; resultants for ``npt = 0``
+``/INISHE/STRS_F_GLOB``, ``/INISH3/STRS_F_GLOB``        the same in global axes
+``/INISHE/STRA_F``, ``/INISH3/STRA_F``                  strains (read, not applied: the elements of
+                                                        this solver have no total-strain state)
+``/INIBRI/STRS_F``, ``/INIBRI/STRS_FGLO``               solid stresses, plastic strain, energy density
+``/INIBRI/STRESS``, ``/INIBRI/EPSP``, ``/INIBRI/ENER``  older solid forms (one value set per element)
+``/INISTA``                                             state file: its ``/NODE`` (coordinates), ``/SHELL``
+                                                        (thickness) and initial-state cards
+======================================================  ===================================================
 """
 import os
 import warnings

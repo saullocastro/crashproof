@@ -1,6 +1,6 @@
 r"""
 Model of the general explicit solver (:mod:`crashproof.explicit.model`)
-=====================================================================
+=======================================================================
 
 :class:`CrashModel` holds the nodes, the element blocks, the rigid bodies, the contacts, the
 prescribed motions, the initial velocities and the step time. It is a plain container; the

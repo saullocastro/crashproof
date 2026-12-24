@@ -1,6 +1,6 @@
 r"""
 Restart files of the general explicit solver (:mod:`crashproof.explicit.restart`)
-===============================================================================
+=================================================================================
 
 :func:`save_restart` writes the complete state of a :class:`~crashproof.explicit.solver.CrashSolver`
 and its model (all element blocks with their stresses, state variables, thicknesses and

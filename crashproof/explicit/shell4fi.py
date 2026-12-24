@@ -1,6 +1,6 @@
 r"""
 Fully integrated four-node shell (:mod:`crashproof.explicit.shell4fi`)
-====================================================================
+======================================================================
 
 :class:`Shell4FI` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): four-node degenerated shells with two by two

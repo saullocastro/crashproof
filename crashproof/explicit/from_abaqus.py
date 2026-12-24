@@ -1,6 +1,6 @@
 r"""
 Model of the general explicit solver from an Abaqus/Explicit deck (:mod:`crashproof.explicit.from_abaqus`)
-=======================================================================================================
+==========================================================================================================
 
 :func:`model_from_abaqus` reads an Abaqus/Explicit input deck (``.inp``, written by Abaqus/CAE
 or by hand) with :class:`crashproof.abaqus.AbaqusInput` and builds a

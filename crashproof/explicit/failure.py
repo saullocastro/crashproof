@@ -1,6 +1,6 @@
 r"""
 Failure criteria attached to a material (:mod:`crashproof.explicit.failure`)
-==========================================================================
+============================================================================
 
 .. currentmodule:: crashproof.explicit.failure
 

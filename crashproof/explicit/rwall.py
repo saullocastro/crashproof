@@ -1,6 +1,6 @@
 r"""
 Planar rigid walls (:mod:`crashproof.explicit.rwall`)
-===================================================
+=====================================================
 
 :class:`RigidWallPlane` is the infinite planar rigid wall of OpenRadioss ``/RWALL/PLANE``:
 fixed, or moving with a wall node of given mass and initial velocity; secondary nodes from a

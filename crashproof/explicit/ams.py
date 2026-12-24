@@ -1,6 +1,6 @@
 r"""
 Selective mass scaling (:mod:`crashproof.explicit.ams`)
-=====================================================
+=======================================================
 
 :class:`AMS` adds to the lumped mass matrix a non-diagonal mass per element that lowers the
 highest element frequencies to a target time step while leaving rigid-body translations, and so

@@ -1,6 +1,6 @@
 r"""
 Edge-to-edge and general penalty contact (:mod:`crashproof.explicit.contact_extra`)
-==================================================================================
+===================================================================================
 
 Two further OpenRadioss interfaces for the general explicit solver, built on the kernels of
 :mod:`crashproof.explicit.contact`:

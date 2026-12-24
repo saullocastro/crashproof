@@ -1,6 +1,6 @@
 r"""
 Cylindrical, spherical and finite planar rigid walls (:mod:`crashproof.explicit.rwall_shapes`)
-=============================================================================================
+==============================================================================================
 
 :class:`RigidWallCylinder` (``/RWALL/CYL``, infinite cylinder), :class:`RigidWallSphere`
 (``/RWALL/SPHER``) and :class:`RigidWallParallelogram` (``/RWALL/PARAL``, finite plane) are

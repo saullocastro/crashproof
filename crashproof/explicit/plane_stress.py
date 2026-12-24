@@ -1,6 +1,6 @@
 r"""
 Plane-stress materials of the shell points (:mod:`crashproof.explicit.plane_stress`)
-==================================================================================
+====================================================================================
 
 .. currentmodule:: crashproof.explicit.plane_stress
 

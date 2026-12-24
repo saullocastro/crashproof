@@ -1,6 +1,6 @@
 r"""
 Nodal time step of OpenRadioss with contact interfaces (:mod:`crashproof.explicit.nodal_dt`)
-=========================================================================================
+============================================================================================
 
 The time-step control of OpenRadioss for decks with contact interfaces: :class:`NodalTimeStep`
 evaluates the nodal time step from the nodal masses and the stiffness of the elements and contact

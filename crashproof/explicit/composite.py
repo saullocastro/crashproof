@@ -1,6 +1,6 @@
 r"""
 Layered composite shells (:mod:`crashproof.explicit.composite`)
-=============================================================
+===============================================================
 
 .. currentmodule:: crashproof.explicit.composite
 

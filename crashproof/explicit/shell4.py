@@ -1,6 +1,6 @@
 r"""
 Four-node shell with one in-plane point (:mod:`crashproof.explicit.shell4`)
-=========================================================================
+===========================================================================
 
 :class:`Shell4` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): four-node shells with one in-plane integration
@@ -746,8 +746,8 @@ class Shell4:
     User's Guide: Section controls, "Selecting a scale factor for the drill stiffness in
     Abaqus/Explicit"; Shell section behavior, "Drill stiffness and transverse shear"; Using a
     shell section integrated during the analysis: "the average of the direct components of the
-    transverse shear stiffness multiplied by a scaling factor"; Abaqus Keywords Guide, *SECTION
-    CONTROLS, eighth entry of the data line). The coefficient is not documented; it was
+    transverse shear stiffness multiplied by a scaling factor"; Abaqus Keywords Guide,
+    ``*SECTION CONTROLS``, eighth entry of the data line). The coefficient is not documented; it was
     identified on Abaqus/Explicit 2023 single elements (S4R and S4RS, identical; a rotation about
     the normal at one node or at all nodes, the element rotated rigidly with the nodal drilling
     rotations held: six geometries with `A/t^2` from 25 to 400, `\nu` = 0 and 0.3, a distorted

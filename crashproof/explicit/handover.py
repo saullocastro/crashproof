@@ -1,6 +1,6 @@
 r"""
 Hand-over of a preloaded state from an implicit run (:mod:`crashproof.explicit.handover`)
-=======================================================================================
+=========================================================================================
 
 An implicit (static) run computes the preloaded state of a structure, e.g. a bolted joint after
 tightening; the explicit crash run starts from it. This module defines the file that carries the

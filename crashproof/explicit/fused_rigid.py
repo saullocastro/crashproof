@@ -1,6 +1,6 @@
 r"""
 Compiled rigid bodies (:mod:`crashproof.explicit.fused_rigid`)
-============================================================
+==============================================================
 
 :class:`FusedRigidBody` is :class:`~crashproof.explicit.rigid.RigidBody` whose per-increment
 updates (``update_velocity``, ``update_acceleration``, ``reactions``) run in a compiled

@@ -1,6 +1,6 @@
 r"""
 Compiled TYPE25 contact (:mod:`crashproof.explicit.fused_contact`)
-================================================================
+==================================================================
 
 :class:`FusedType25` is :class:`~crashproof.explicit.contact.Type25` whose broad phase, narrow
 phase, pair forces and nodal sums run in a compiled extension (``csrc/fex_contact.h``, CPU with

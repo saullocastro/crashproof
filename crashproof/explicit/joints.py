@@ -1,6 +1,6 @@
 r"""
 Kinematic joints of the general explicit solver (:mod:`crashproof.explicit.joints`)
-=================================================================================
+===================================================================================
 
 :class:`KJoint2` is the joint spring of OpenRadioss ``/PROP/KJOINT2`` (``/PROP/TYPE45``) on a
 two-node ``/SPRING`` element: a penalty connection between two nodes, usually nodes of two

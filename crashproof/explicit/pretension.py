@@ -1,6 +1,6 @@
 r"""
 Bolt pretension sections (:mod:`crashproof.explicit.pretension`)
-==============================================================
+================================================================
 
 A :class:`PretensionSection` cuts a fastener (a bolt modelled with beams, springs, solids or a
 :class:`~crashproof.explicit.fastener.Fasteners` connector) into two parts and gives the cut one

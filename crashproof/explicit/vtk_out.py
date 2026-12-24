@@ -1,6 +1,6 @@
 r"""
 VTK output for ParaView (:mod:`crashproof.explicit.vtk_out`)
-==========================================================
+============================================================
 
 :func:`write_vtu` writes the current state of a :class:`~crashproof.explicit.solver.CrashSolver` as
 a VTK XML unstructured grid (``.vtu``): the deformed nodes with the displacement, velocity and

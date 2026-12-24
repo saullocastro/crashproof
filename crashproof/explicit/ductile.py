@@ -1,6 +1,6 @@
 r"""
 Ductile damage of metals with mesh regularisation (:mod:`crashproof.explicit.ductile`)
-====================================================================================
+======================================================================================
 
 .. currentmodule:: crashproof.explicit.ductile
 

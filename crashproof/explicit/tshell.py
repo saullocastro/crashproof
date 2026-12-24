@@ -1,6 +1,6 @@
 r"""
 Eight-node solid-shell with one in-plane point (:mod:`crashproof.explicit.tshell`)
-================================================================================
+==================================================================================
 
 .. currentmodule:: crashproof.explicit.tshell
 

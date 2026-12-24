@@ -1,6 +1,6 @@
 r"""
 Section forces through a cut (:mod:`crashproof.explicit.sections`)
-================================================================
+==================================================================
 
 :class:`Section` measures the force and the moment transmitted through a cut of the model, as the
 ``/SECT`` option of OpenRadioss with its ``/TH/SECTIO`` output: the cut is given by a group of

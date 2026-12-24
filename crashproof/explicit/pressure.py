@@ -1,6 +1,6 @@
 r"""
 Follower pressure loads (:mod:`crashproof.explicit.pressure`)
-===========================================================
+=============================================================
 
 :class:`Pressure` is the pressure load of OpenRadioss ``/PLOAD``: a pressure, scaled by a time
 function and optionally switched by a sensor, on the segments of a surface (shell elements or

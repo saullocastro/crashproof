@@ -1,6 +1,6 @@
 r"""
 Progressive damage of composite plies in plane stress (:mod:`crashproof.explicit.ply_damage`)
-==========================================================================================
+=============================================================================================
 
 .. currentmodule:: crashproof.explicit.ply_damage
 

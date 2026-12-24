@@ -1,6 +1,6 @@
 r"""
 Geometric imperfections (:mod:`crashproof.explicit.imperfection`)
-===============================================================
+=================================================================
 
 Perturbations of the nodal coordinates of a :class:`~crashproof.explicit.model.CrashModel`
 before the solver is built, for thin-walled structures whose collapse load depends on the

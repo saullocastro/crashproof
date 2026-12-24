@@ -1,6 +1,6 @@
 r"""
 Eight-node hexahedron with one-point integration (:mod:`crashproof.explicit.hex8r`)
-=================================================================================
+===================================================================================
 
 .. currentmodule:: crashproof.explicit.hex8r
 

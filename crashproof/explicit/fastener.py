@@ -1,6 +1,6 @@
 r"""
 Mesh-independent point fasteners with failure (:mod:`crashproof.explicit.fastener`)
-==================================================================================
+===================================================================================
 
 :class:`Fasteners` joins two or more shell (or solid-face) surfaces at points given by
 coordinates, independent of the meshes, as spot welds, rivets or other point fasteners: the

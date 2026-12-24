@@ -1,6 +1,6 @@
 r"""
 Penalty contact of the general explicit solver (:mod:`crashproof.explicit.contact`)
-==================================================================================
+===================================================================================
 
 Node-to-surface and edge-to-edge penalty contact with Coulomb friction, in the sense of the
 OpenRadioss interfaces ``/INTER/TYPE7`` (:class:`Type7`: secondary nodes against a main surface,
