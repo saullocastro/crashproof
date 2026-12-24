@@ -32,6 +32,7 @@ crashproof/explicit/pretension.py
 crashproof/explicit/restart.py
 crashproof/explicit/sections.py
 crashproof/explicit/sensors.py
+crashproof/explicit/shell4.py
 crashproof/explicit/solver.py
 crashproof/explicit/vtk_out.py
 """.split()
