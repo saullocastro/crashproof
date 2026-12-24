@@ -26,7 +26,7 @@ from crashproof.explicit.admas import admas_to_added_mass, grnod_indices, unknow
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 
 __all__ = ['model_from_radioss', 'RadiossInfo', 'skews_from_deck', 'function_amplitude',
-           'surface_from_deck']
+           'surface_from_deck', 'NodalContactMassScaling', 'solver_from_radioss']
 
 _CLOAD = _layout('%10d%10s%10d%10d%10d%10d%20lg%20lg',
                  'fct_ID Dir skew_ID sens_ID grnd_ID Itypfun Ascale_x Fscale_y')

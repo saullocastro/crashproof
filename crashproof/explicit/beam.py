@@ -1,6 +1,6 @@
 r"""
 Two-node resultant beam (:mod:`crashproof.explicit.beam`)
-=======================================================
+=========================================================
 
 :class:`Beam` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): two-node beams with six degrees of freedom per

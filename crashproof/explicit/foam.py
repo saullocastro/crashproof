@@ -1,6 +1,6 @@
 r"""
 Foam and honeycomb materials of the solid elements (:mod:`crashproof.explicit.foam`)
-==================================================================================
+====================================================================================
 
 .. currentmodule:: crashproof.explicit.foam
 

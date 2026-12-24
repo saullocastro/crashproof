@@ -26,7 +26,7 @@ from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .determinism import index_add
 
 __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete',
-           'MAX_THICKNESS_POINTS']
+           'set_dt_damaged', 'MAX_THICKNESS_POINTS']
 
 
 # ---------------------------------------------------------------------------------------------

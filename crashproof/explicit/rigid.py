@@ -1,6 +1,6 @@
 r"""
 Rigid bodies of the general explicit solver (:mod:`crashproof.explicit.rigid`)
-=============================================================================
+==============================================================================
 
 :class:`RigidBody` makes a group of nodes (the slave nodes) move as one rigid body whose motion is
 carried by a master node, in the sense of the OpenRadioss keyword ``/RBODY``: mass, centre and inertia

@@ -34,7 +34,7 @@ from collections import OrderedDict
 import numpy as np
 
 __all__ = ['AbaqusInput', 'Keyword', 'read_keywords', 'HEX_FACES', 'TET_FACES', 'WEDGE_FACES',
-           'NODES_PER_ELEMENT']
+           'NODES_PER_ELEMENT', 'coupon_deck']
 
 #: Number of nodes of the element types the reader knows (others take all the data fields).
 NODES_PER_ELEMENT = {

@@ -1,6 +1,6 @@
 r"""
 Three-node C0 shell (:mod:`crashproof.explicit.shell3`)
-=====================================================
+=======================================================
 
 :class:`Shell3` is an element block of the general explicit solver
 (:class:`crashproof.explicit.solver.CrashSolver`): three-node flat shells with one in-plane

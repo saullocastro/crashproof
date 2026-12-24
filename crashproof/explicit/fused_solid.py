@@ -1,6 +1,6 @@
 r"""
 Compiled solid blocks (:mod:`crashproof.explicit.fused_solid`)
-============================================================
+==============================================================
 
 :class:`FusedHex8R`, :class:`FusedTShell8`, :class:`FusedTet4`, :class:`FusedTet10M`,
 :class:`FusedPenta6` and :class:`FusedCohesive8` are

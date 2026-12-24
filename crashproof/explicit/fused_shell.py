@@ -1,6 +1,6 @@
 r"""
 Compiled shell blocks (:mod:`crashproof.explicit.fused_shell`)
-============================================================
+==============================================================
 
 :class:`FusedShell4`, :class:`FusedShellQEPH` and :class:`FusedShell3` are
 :class:`~crashproof.explicit.shell4.Shell4`, :class:`~crashproof.explicit.shell4.ShellQEPH` and

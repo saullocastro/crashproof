@@ -1,6 +1,6 @@
 r"""
 Materials of the solid elements (:mod:`crashproof.explicit.solid_materials`)
-==========================================================================
+============================================================================
 
 .. currentmodule:: crashproof.explicit.solid_materials
 
