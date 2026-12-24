@@ -66,6 +66,7 @@ crashproof/explicit/step_graph.py
 crashproof/explicit/tetpenta.py
 crashproof/explicit/tshell.py
 crashproof/explicit/vtk_out.py
+crashproof/ext_build.py
 """.split()
 
 
