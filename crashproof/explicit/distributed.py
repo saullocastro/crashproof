@@ -1,6 +1,6 @@
 r"""
 Domain decomposition over several processes (:mod:`crashproof.explicit.distributed`)
-================================================================================
+====================================================================================
 
 :class:`DistributedSolver` integrates one :class:`~crashproof.explicit.model.CrashModel` with
 several processes, one device each, that communicate through ``torch.distributed`` (``gloo`` on

@@ -1,6 +1,6 @@
 r"""
 Rigid and interpolation elements of the general explicit solver (:mod:`crashproof.explicit.rbe`)
-==============================================================================================
+================================================================================================
 
 Two kinematic constraint elements in the sense of the OpenRadioss keywords ``/RBE2`` and
 ``/RBE3``:

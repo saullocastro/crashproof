@@ -1,6 +1,6 @@
 r"""
 Tabulated rate-dependent plasticity (:mod:`crashproof.explicit.tabulated`)
-========================================================================
+==========================================================================
 
 .. currentmodule:: crashproof.explicit.tabulated
 

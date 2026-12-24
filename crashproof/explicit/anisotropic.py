@@ -1,6 +1,6 @@
 r"""
 Anisotropic sheet plasticity in plane stress (:mod:`crashproof.explicit.anisotropic`)
-===================================================================================
+=====================================================================================
 
 .. currentmodule:: crashproof.explicit.anisotropic
 

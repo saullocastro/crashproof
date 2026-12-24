@@ -1,6 +1,6 @@
 r"""
 Spring elements of the general explicit solver (:mod:`crashproof.explicit.spring`)
-================================================================================
+==================================================================================
 
 Two element blocks of :class:`crashproof.explicit.solver.CrashSolver` for the OpenRadioss spring
 elements ``/SPRING``:

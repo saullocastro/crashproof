@@ -1,6 +1,6 @@
 r"""
 Compiled tied interface (:mod:`crashproof.explicit.fused_tied`)
-==============================================================
+===============================================================
 
 :class:`FusedTiedType2` is :class:`~crashproof.explicit.tied.TiedType2` (kinematic tied
 interface, OpenRadioss ``/INTER/TYPE2``, Abaqus ``*TIE`` as read by

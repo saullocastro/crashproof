@@ -1,6 +1,6 @@
 r"""
 Nodal damping and relaxation (:mod:`crashproof.explicit.damping`)
-===============================================================
+=================================================================
 
 Three ways of taking energy out of an explicit solution, as the OpenRadioss options of the same
 names:
