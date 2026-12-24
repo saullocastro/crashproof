@@ -18,7 +18,9 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``ply``: a layered PlyDamage plate (Shell4) with damage, and time-step deletion with a ratio;
 * ``shells``: Shell3, Shell4FI and Shell4 sheets that share edges;
 * ``solids``: TShell8, Penta6 and Tet4 boxes (not connected to each other);
-* ``tet10``: a Tet10M box. On CUDA two runs in one process already differ (``tet10m_masses_cuda.py``).
+* ``hooks``: ``mixed`` with clamped supports, two rigid bodies and three rigid walls (fixed and moving planes with
+  friction, a sphere);
+* ``tet10``: a Tet10M box.
 """
 import argparse
 import os
@@ -36,6 +38,9 @@ from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
+from crashproof.explicit.rigid import RigidBody, RigidPredictor  # noqa: E402
+from crashproof.explicit.rwall import RigidWallPlane  # noqa: E402
+from crashproof.explicit.rwall_shapes import RigidWallSphere  # noqa: E402
 from crashproof.explicit.shell3 import Shell3  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_delete  # noqa: E402
 from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
@@ -101,6 +106,34 @@ def mixed(loads=True, dt_target=0.):
                       dt_min_target=dt_target)
 
 
+def hooks():
+    r"""The mixed model with a rigid body on the free edge of the flange (master without elements, centre of mass),
+    one with a moving master on the side of the wall, a rough plane under the flange, a heavy moving plane and a sphere"""
+    m = mixed(False)
+    X, n = m.X0, len(m.X0)
+    tip, top = np.arange(n - 11, n), X[:, 2].max()
+    side = np.array([4 * 77 + (k - 1) * 11 for k in range(3, 7)])          # wall nodes at x = 0
+    flange = np.arange(n - 4 * 11, n - 11)
+    m.X0 = np.vstack((X, X[tip].mean(0) + [0., 4., 1.], X[side].mean(0) + [-6., 0., 0.], [25., X[:, 1].max() + 4.5, top]))
+    for k in ('v0', 'w0'):
+        setattr(m, k, np.vstack((getattr(m, k), np.zeros((3, 3)))))
+    m.v0[n] = [0., 0., -6e4]
+    m.w0[n] = [300., 0., 20.]
+    m.rot = np.r_[m.rot, False, True, False]
+    m.prescribed.append(Prescribed([n + 1], (0, 3, 5), 'velocity', np.array([[-2e4, 200., 0.]])))
+    m.loads.append(Load(np.array([n]), 0, 80.))
+    m.rigid = [RigidBody(n, tip, mass=2e-6, J=(1e-4, 2e-4, 3e-4, 0., 0., 0.)),
+               RigidBody(n + 1, side, mass=1e-6, J=(1e-5,) * 3 + (0.,) * 3, icog=3)]
+    z = top - 5.
+    m.walls = [RigidPredictor(m.rigid),
+               RigidWallPlane((25., 0., z + 1.), (25., 0., z), nodes=np.append(flange, n), d_search=3., exclude=tip,
+                              slide=2, fric=0.2),
+               RigidWallPlane(m.X0[n + 2] - [0., 1., 0.], nodes=np.append(flange, n), node=n + 2, slide=2, fric=0.3,
+                              mass=2e-4, v0=(0., -4e4, 0.)),
+               RigidWallSphere(16., (25., 20., top - 14.), nodes=flange)]
+    return m
+
+
 def ply():
     rng = np.random.default_rng(6)
     n, h = 16, 5.
@@ -158,10 +191,10 @@ def solids(kinds=('hex', 'penta6', 'tet4')):
                       prescribed=[Prescribed(np.nonzero(X[:, 0] < 0.2)[0], (0, 1, 2))])
 
 
-MODELS = {'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
+MODELS = {'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
-CASES = ['mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
+CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
          'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
 
 
@@ -185,6 +218,13 @@ def _run(s, n, nodal, elements, energies):
     for i, d in enumerate(elements(s) or []):
         out.update({'e:%d:%s' % (i, q): v for q, v in d.items()})
     out['H'] = np.array(H)
+    sh = getattr(s, 'shared', None) or s.model                 # state of the rigid bodies and walls
+    num = lambda x: np.asarray(x.detach().cpu() if isinstance(x, torch.Tensor) else x, float)
+    for i, r in enumerate(sh.rigid):
+        out.update({'r:%d:%s' % (i, k): num(getattr(r, k)) for k in ('R', 'pi', 'F', 'Mc', 'rf', 'rm', 'V', 'w', 'ke')})
+    for i, w in enumerate(sh.walls):
+        out.update({'w:%d:%s' % (i, k): num(getattr(w, k)) for k in ('imp_n', 'imp_t', 'fn', 'ft', 'ncontact', 'work')
+                    if hasattr(w, 'fn')})
     return out
 
 

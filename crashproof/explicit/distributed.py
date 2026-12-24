@@ -73,8 +73,13 @@ and each node counted by one process. :meth:`DistributedSolver.energies` adds th
 :class:`~crashproof.explicit.agent_output.AgentOutput` from process 0, in the numbering of the
 whole model.
 
-**Not covered** (``NotImplementedError`` naming each, :func:`why_not`): contacts, rigid bodies,
-ties, RBE2/RBE3 and rigid walls and other hooks (``model.contacts``, ``rigid``, ``walls``), also
+**Rigid bodies and rigid walls** (:class:`SharedNodes`). The nodes of all bodies and walls are
+shared: every process gets their nodal state and runs the unchanged operations of one process on
+them, so that their motion and sums are equal bit for bit too. The exchange grows with the number of these nodes
+(33 numbers per node and increment). They exclude the device-time mode.
+
+**Not covered** (``NotImplementedError`` naming each, :func:`why_not`): contacts, compiled rigid bodies,
+ties, RBE2/RBE3 and the other hooks (``model.contacts``, ``rigid``, ``walls``), also
 when they would fit in one partition; selective mass scaling; the nodal time step; follower
 loads; monitors other than :class:`DistributedOutput`; cohesive elements, beams, springs, and Tet4
 with nodal pressure (they sum other quantities over nodes); CUDA graphs; restart files. The
@@ -100,17 +105,25 @@ import torch
 import torch.distributed as dist
 
 from .model import CrashModel, Load, Prescribed
+from .rigid import RigidBody, RigidPredictor
+from .rwall import RigidWallPlane
+from .rwall_shapes import RigidWallCylinder, RigidWallParallelogram, RigidWallSphere
 from .solver import _EKEYS, CrashSolver
 
-__all__ = ['partition_elements', 'Decomposition', 'InterfaceSum', 'DistributedSolver', 'DistributedOutput',
-           'why_not', 'spawn']
+__all__ = ['partition_elements', 'Decomposition', 'InterfaceSum', 'SharedNodes', 'DistributedSolver',
+           'DistributedOutput', 'why_not', 'spawn']
 
 #: element blocks whose only sum over nodes is that of the corner forces and masses
 BLOCKS = ('Shell4', 'ShellQEPH', 'Shell3', 'Shell4FI', 'Hex8R', 'TShell8', 'Tet4', 'Tet10M', 'Penta6')
+#: hooks of ``model.walls`` that are covered
+WALLS = (RigidWallPlane, RigidWallCylinder, RigidWallSphere, RigidWallParallelogram, RigidPredictor)
 #: attributes of a block before its ``setup`` with one row per element
 _PER_ELEMENT = ('conn', 't0', 'elem_id', 'abaqus_elements')
 #: array attributes of a block before its ``setup`` that are not per element
 _CONSTANT = ('zeta', 'w')
+#: results of the rigid bodies and walls
+_HOOK_RESULTS = ('R', 'pi', 'F', 'Mc', 'rf', 'rm', 'A', 'wdot', 'V', 'w', 'ke', '_dt', 'fn', 'ft', 'imp_n', 'imp_t',
+                 'm_contact', 'ncontact', 'work')
 _NODAL = ('u', 'v', 'a', 'w', 'wdot', 'th', 'fint', 'mint', 'fext', 'mext', 'rf', 'rm')
 
 
@@ -134,10 +147,15 @@ def why_not(model):
     names = lambda x: ', '.join(sorted({type(i).__name__ for i in x}))
     if model.contacts:
         out.append('contacts (%s)' % names(model.contacts))
-    if model.rigid:
-        out.append('rigid bodies, ties or RBEs in model.rigid (%s)' % names(model.rigid))
-    if model.walls:
-        out.append('rigid walls or hooks in model.walls (%s)' % names(model.walls))
+    bad = [r for r in model.rigid if type(r) is not RigidBody]
+    if bad:
+        out.append('ties, RBEs or compiled rigid bodies in model.rigid (%s)' % names(bad))
+    bad = [w for w in model.walls if type(w) not in WALLS]
+    if bad:
+        out.append('hooks in model.walls (%s)' % names(bad))
+    if any(type(r) is RigidBody and hasattr(r, 'nodes') for r in model.rigid) \
+            or any(getattr(w, '_solver', None) is not None for w in model.walls):
+        out.append('rigid bodies or walls that were already set up by a solver')
     if model.monitors:
         out.append('monitors (%s)' % names(model.monitors))
     if model.ams is not None:
@@ -460,6 +478,207 @@ class InterfaceSum:
         return (tot + f if per_block else f)[self.back]
 
 
+class SharedNodes:
+    r"""Rigid bodies and rigid walls of a decomposed model, evaluated in every process
+
+    Parameters
+    ----------
+    model : CrashModel
+        The whole model.
+    loc : SimpleNamespace
+        The partition (:meth:`Decomposition.local`).
+    staged : bool
+        Reduce through host memory (``gloo`` with CUDA tensors).
+
+    Attributes
+    ----------
+    nodes : (ns,) int array
+        Global numbers of the nodes of all the bodies and of the secondary and wall nodes of all the
+        walls, increasing.
+    rigid, walls : list
+        Copies of the bodies and walls of the model on these nodes (the same numbers in every
+        process); :attr:`nodes` maps their node indices to the model.
+
+    Notes
+    -----
+    A sum over the nodes of a body (force, moment) or a wall (impulse, mass in contact) depends on the
+    order of its terms in the last bits. The processes therefore share the terms: each fills the rows of
+    the nodes that it counts in a table that is zero elsewhere, and the sum of the tables over the processes
+    (``all_reduce``; every row has one non-zero term, so it is exact) is the nodal state of one process.
+    This object has the attributes of the solver that the bodies and walls read, on these nodes only,
+    and each process then runs the unchanged :class:`~crashproof.explicit.rigid.RigidBody` and
+    :class:`~crashproof.explicit.rwall.RigidWallPlane` operations of one process and writes the result
+    to its nodes. Two reductions per increment: 12 numbers per node before the velocities and 21
+    before the accelerations. Process 0 counts the energies.
+    """
+
+    def __init__(self, model, loc, staged=False):
+        self.staged = staged
+        X0 = np.asarray(model.X0, float)
+        nn = len(X0)
+        # secondary nodes of the walls, selected on the whole model by their own set-up
+        slaves = {}
+        for i, w in enumerate(model.walls):
+            if isinstance(w, RigidPredictor):
+                continue
+            w = copy.copy(w)
+            x = torch.as_tensor(X0)
+            w.setup(SimpleNamespace(dev=x.device, dtype=x.dtype, X0=x, mass=torch.zeros_like(x[:, 0]),
+                                    v=torch.zeros_like(x)))
+            slaves[i] = w.slaves.numpy()
+        self.nodes = S = np.unique(np.concatenate(
+            [np.append(r.slaves, r.master) for r in model.rigid] + list(slaves.values())
+            + [[model.walls[i].node] for i in slaves if model.walls[i].node is not None]).astype(np.int64))
+        at = lambda x: np.searchsorted(S, x)
+        self.rigid, new = [], {}
+        for r in model.rigid:
+            q = new[id(r)] = copy.copy(r)
+            q.master, q.slaves = int(at(r.master)), at(r.slaves)
+            self.rigid.append(q)
+        self.walls = []
+        for i, w in enumerate(model.walls):
+            if isinstance(w, RigidPredictor):
+                self.walls.append(RigidPredictor([new[id(r)] for r in w.rigid if id(r) in new]))
+                continue
+            w = copy.copy(w)
+            w.nodes, w.exclude, w.d_search = at(slaves[i]), np.zeros(0, np.int64), 0.
+            w.node = None if w.node is None else int(at(w.node))
+            self.walls.append(w)
+        self.model = SimpleNamespace(rigid=self.rigid, walls=self.walls, T=model.T,
+                                     w0=None if model.w0 is None else np.asarray(model.w0)[S])
+        here = np.nonzero(np.isin(loc.nodes, S))[0]            # local nodes, all copies
+        self._here, self._pos = here, at(loc.nodes[here])
+        self._own = loc.own[here]
+        self.nn = len(S)
+
+    # -- exchange ------------------------------------------------------------------------------
+    def _reduce(self, xs):
+        r"""Rows of the shared nodes of the local nodal tensors ``xs``, the same in every process"""
+        xs = [x.reshape(len(x), -1).to(self.dtype) for x in xs]
+        T = torch.zeros(self.nn, sum(x.shape[1] for x in xs), dtype=self.dtype, device=self.dev)
+        T[self._opos] = torch.cat([x[self._ohere] for x in xs], 1)
+        if self.staged:
+            h = T.cpu()
+            dist.all_reduce(h)
+            T.copy_(h)
+        else:
+            dist.all_reduce(T)
+        return torch.split(T, [x.shape[1] for x in xs], 1)
+
+    def _get(self, solver, names):
+        for k, x in zip(names, self._reduce([getattr(solver, k) for k in names])):
+            setattr(self, k, x.contiguous())
+
+    def _put(self, solver, names):
+        for k in names:
+            getattr(solver, k)[self._lhere] = getattr(self, k)[self._lpos]
+
+    def _clock(self, solver):
+        self._s = solver
+        self.t, self.dt, self.inc = solver.t, solver.dt, solver.inc
+
+    def _presc_accel(self, t, dt):
+        return self._reduce([self._s._presc_accel(t, dt)])[0]
+
+    # -- phases of an increment (called through the hooks below) -------------------------------
+    def setup_walls(self, solver):
+        self.dev, self.dtype = solver.dev, solver.dtype
+        ix = lambda a: torch.as_tensor(a, dtype=torch.long, device=self.dev)
+        self._lhere, self._lpos = ix(self._here), ix(self._pos)
+        self._ohere, self._opos = ix(self._here[self._own]), ix(self._pos[self._own])
+        self._clock(solver)
+        self._get(solver, ('X0', 'u', 'v', 'w', 'mass', 'Ir', 'rot', 'presc'))
+        self.mass, self.Ir = self.mass[:, 0].clone(), self.Ir[:, 0].clone()
+        self.rot, self.presc = self.rot[:, 0] > 0., self.presc > 0.
+        self.ke_mask = torch.ones(self.nn, dtype=torch.bool, device=self.dev)
+        self.fcont, self.mcont, self.fadd = (torch.zeros_like(self.u) for _ in range(3))     # no contacts, no AMS
+        for w in self.walls:
+            w.setup(self)
+        self._put(solver, ('v', 'mass'))
+
+    def setup_bodies(self, solver):
+        for r in self.rigid:
+            r.setup(self)
+        self._put(solver, ('X0', 'v', 'w', 'rot'))
+        solver.ke_mask[self._lhere] &= self.ke_mask[self._lpos]
+        b = torch.zeros(self.nn, dtype=torch.bool, device=self.dev)
+        for r in self.rigid:
+            b[r.nodes] = True
+        k = b[self._lpos]
+        self._bhere, self._bpos = self._lhere[k], self._lpos[k]
+
+    def velocity(self, solver, hooks, dtavg, dt, first):
+        if first:
+            self._clock(solver)
+            self._get(solver, ('u', 'v', 'w', 'a'))
+            if self.inc == 0:                                  # the bodies start from the forces of t = 0
+                self._get(solver, ('fext', 'fint', 'mext', 'mint'))
+        for h in hooks:
+            h.update_velocity(self, dtavg, dt)
+        self._put(solver, ('v', 'w'))
+
+    def acceleration(self, solver, hooks, a, wd, first):
+        if first:
+            self._clock(solver)
+            names = ('u', 'fext', 'fint', 'mext', 'mint')
+            *x, self._a, self._wd = self._reduce([getattr(solver, k) for k in names] + [a, wd])
+            for k, y in zip(names, x):
+                setattr(self, k, y.contiguous())
+            self._a, self._wd = self._a.contiguous(), self._wd.contiguous()
+        for h in hooks:
+            h.update_acceleration(self, self._a, self._wd)
+        a[self._lhere], wd[self._lhere] = self._a[self._lpos], self._wd[self._lpos]
+
+    def reactions(self, solver):
+        self.rf, self.rm = torch.zeros_like(self.u), torch.zeros_like(self.u)
+        for r in self.rigid:
+            r.reactions(self)
+        solver.rf[self._bhere], solver.rm[self._bhere] = self.rf[self._bpos], self.rm[self._bpos]
+
+
+class _SharedWalls:
+    r"""Hook of ``model.walls`` of a partition: the walls of :class:`SharedNodes`. Always present with it
+    (it comes first in every phase and does the exchange)"""
+
+    def __init__(self, shared, rank):
+        self.shared, self.rank = shared, rank
+
+    @property
+    def work(self):
+        return sum(w.work for w in self.shared.walls) if self.rank == 0 else 0.
+
+    def setup(self, solver):
+        self.shared.setup_walls(solver)
+
+    def update_velocity(self, solver, dtavg, dt):
+        self.shared.velocity(solver, self.shared.walls, dtavg, dt, True)
+
+    def update_acceleration(self, solver, a, wd):
+        self.shared.acceleration(solver, self.shared.walls, a, wd, True)
+
+
+class _SharedBodies:
+    r"""Hook of ``model.rigid`` of a partition: the rigid bodies of :class:`SharedNodes`"""
+
+    def __init__(self, shared, rank):
+        self.shared, self.rank = shared, rank
+
+    def setup(self, solver):
+        self.shared.setup_bodies(solver)
+
+    def update_velocity(self, solver, dtavg, dt=None):
+        self.shared.velocity(solver, self.shared.rigid, dtavg, dt, False)
+
+    def update_acceleration(self, solver, a, wd):
+        self.shared.acceleration(solver, self.shared.rigid, a, wd, False)
+
+    def reactions(self, solver):
+        self.shared.reactions(solver)
+
+    def kinetic_energy(self):
+        return sum(r.kinetic_energy() for r in self.shared.rigid) if self.rank == 0 else 0.
+
+
 class DistributedSolver(CrashSolver):
     r""":class:`~crashproof.explicit.solver.CrashSolver` on one partition of a model
 
@@ -497,6 +716,8 @@ class DistributedSolver(CrashSolver):
     dec : Decomposition
     loc : SimpleNamespace
         Nodes and elements of this partition (:meth:`Decomposition.local`).
+    shared : SharedNodes or None
+        The rigid bodies and walls, in the same state in every process.
     E : dict
         Energies of **this partition**; :meth:`energies` gives those of the model.
 
@@ -533,6 +754,11 @@ class DistributedSolver(CrashSolver):
                                  self.size)
         self.loc = self.dec.local(self.rank)
         self._staged = self.backend == 'gloo' and dev.type == 'cuda'
+        self.shared = None
+        if gm.rigid or gm.walls:
+            self.shared = SharedNodes(gm, self.loc, self._staged)
+            self.loc.model.walls = [_SharedWalls(self.shared, self.rank)]
+            self.loc.model.rigid = [_SharedBodies(self.shared, self.rank)] if gm.rigid else []
         self._isum = InterfaceSum(self.dec, self.rank, dev, dtype, staged=self._staged)
         self._ncol = 6 if gm.rot is not None and np.any(gm.rot) else 3
         self._own_mask = torch.as_tensor(self.loc.own, device=dev)
@@ -723,6 +949,7 @@ class _View(CrashSolver):
             b.__class__ = _torch_class(b)
             b.material = mat
         m.monitors = []
+        m.rigid, m.walls = copy.deepcopy((m.rigid, m.walls))   # one call: a RigidPredictor keeps its bodies
         super().__init__(m, device='cpu', dtype=s.dtype, device_time=False)
         self.device_time = s.device_time
 
@@ -791,6 +1018,12 @@ class DistributedOutput:
             return
         self._time()
         v.E = E
+        if s.shared is not None:                               # results of the bodies and walls
+            for x, y in zip(v.model.rigid + v.model.walls, s.shared.rigid + s.shared.walls):
+                for k in _HOOK_RESULTS:
+                    if k in y.__dict__:
+                        q = y.__dict__[k]
+                        x.__dict__[k] = q.detach().cpu().clone() if isinstance(q, torch.Tensor) else q
         for k, x in (nd or {}).items():
             setattr(v, k, torch.as_tensor(x))
         for b, d in zip(v.model.blocks, el):

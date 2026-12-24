@@ -7,6 +7,7 @@ round-off perturbation, and the reasons of what stays in torch. The CUDA test is
 without a GPU (``pytest tests/test_fused_hyper.py -k cuda`` on a GPU node).
 """
 import os
+import re
 import sys
 
 import numpy as np
@@ -30,14 +31,21 @@ from crashproof.explicit.ductile import DuctileDamage, DuctileInitiation  # noqa
 
 TOL = 1e-12
 # The tracked shear modulus of the time step (state variable 1, 0.5 ds:de / de:de of the
-# increment) is a ratio of small increments: compiled and torch differ in it by up to 1e-11, as
-# two torch runs do; the stresses, displacements and energies agree to 1e-13.
+# increment) is a ratio of small increments: compiled and torch differ in it more than in the
+# stresses, displacements and energies, which agree to 1e-13.
 HTOL = 1e-10
+# The round-off of the stresses divided by the strain increment of the last step. It depends on the
+# CPU type (MKL and the C mathematical library choose their code paths by the CPU): compiled against
+# torch for h1_abinc (K / G = 20) 2.5e-11 on a Xeon Gold 5218 and 3.7e-10 on a Xeon E5-2640 v4. Two torch
+# runs with coordinates scaled by 1 + 1e-15 differ by up to 2.3e-10. The modulus acts on the time step only.
+GTOL = 2e-9
 
 
 def _check(name, n=400, device='cpu', tol=HTOL):
     d, k, _ = check_solid.run_pair(check_hyper.CASES[name], n, device)
-    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol}
+    # state variable 1 of the hyperelastic materials (tol HTOL): the shear modulus
+    lim = lambda kk: GTOL if tol == HTOL and re.fullmatch(r'sv\d+_1', kk) else tol
+    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > lim(kk)}
     assert not bad, (name, bad)
     assert d['deleted'] == '0/0'
 

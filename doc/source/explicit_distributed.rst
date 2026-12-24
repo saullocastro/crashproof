@@ -59,6 +59,18 @@ of the local elements; exchange and sum at the interface; accelerations. In the
 device-time mode the exchanges are queued on the GPU and the host does not wait
 for them.
 
+**Rigid bodies and rigid walls.** The force and moment of a body and the
+impulse of a wall are sums over nodes of several partitions. To give the last bits
+of one process, the processes share the terms and not the partial sums: the
+nodes of all bodies and walls (:class:`~crashproof.explicit.distributed.SharedNodes`)
+are collected in every process, which runs the unchanged operations of
+:class:`~crashproof.explicit.rigid.RigidBody` and
+:class:`~crashproof.explicit.rwall.RigidWallPlane` on them. Bodies and walls are
+therefore in the same state in every process (``solver.shared.rigid``,
+``solver.shared.walls``). The exchange is 33 numbers per such node and increment;
+restrict the secondary nodes of a wall to those that can reach it. These models
+run without the device-time mode.
+
 **Energies and output.** Each process sums its own elements and the nodes it
 counts (each interface node is counted once). Process 0 adds the parts when a
 history row is due, gathers the fields when a frame is due, and writes the
@@ -75,12 +87,11 @@ position in its block. The model energies are added in another order and
 agree to round-off; they do not act on the motion. See
 :ref:`explicit-distributed-verification`.
 
-Three cases are equal to round-off only:
+Two cases are equal to round-off only:
 
 * interface nodes at the doubled corner of a triangle written as a quadrilateral;
 * torch blocks, whose matrix products over the whole block round by the position
-  of the element;
-* Tet10M on CUDA, whose nodal masses are not summed in a fixed order.
+  of the element.
 
 The initial element constants come from such torch expressions for compiled blocks too.
 They are therefore evaluated on the whole block and cut (``exact_setup=True``), which
@@ -139,7 +150,7 @@ Not covered
 :class:`~crashproof.explicit.distributed.DistributedSolver` raises
 ``NotImplementedError`` with that list:
 
-* contacts, rigid bodies, ties, RBE2/RBE3, rigid walls and other hooks, also
+* contacts, compiled rigid bodies, ties, RBE2/RBE3 and hooks other than rigid walls, also
   when all their nodes are in one partition;
 * selective mass scaling and the nodal time step;
 * follower loads (pressure);

@@ -6,6 +6,7 @@ bit for bit with the compiled blocks and to round-off with the torch blocks, ene
 :class:`AgentOutput`; the partition; the models that are refused. Tests that need processes are skipped with
 the reason if they cannot be started.
 """
+import copy
 import json
 import os
 import sys
@@ -24,8 +25,9 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 NPROCS = (2, 4)
 UNITS = ('t', 'mm', 's')
-#: run folders: time increment on the host with rows by increment; device-time mode with rows by time
+#: run folders: time increment on the host with rows by increment, the same with rigid bodies and walls; device-time mode with rows by time
 OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
+       'hooks': dict(hist_every=20, fields_every=100, units=UNITS),
        'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
 
 
@@ -40,7 +42,7 @@ def _ping(rank):
 
 
 def _model_out(mode):
-    m = cd.mixed(loads=mode == 'host')
+    m = cd.hooks() if mode == 'hooks' else cd.mixed(loads=mode == 'host')
     m.T = 1e-4
     return m
 
@@ -146,6 +148,23 @@ def test_run_folder(runs, mode, nprocs):
     assert set(sa) == set(sb) and sa['eroded'] == sb['eroded'] and sa['dt'] == sb['dt'] and sa['mass'] == sb['mass']
 
 
+def test_bodies_and_walls_are_not_trivial(runs):
+    # the bodies turn, every wall is hit, and every one of these nodes sets is cut by the partitions
+    r = runs[1]['hooks/fused']
+    for i in range(2):
+        assert np.abs(r['r:%d:w' % i]).max() > 50. and r['r:%d:ke' % i] > 0.
+    for i in (1, 2, 3):
+        assert np.abs(r['w:%d:imp_n' % i]).max() > 0. and r['w:%d:work' % i] != 0.
+    m = cd.hooks()
+    d = D.Decomposition(m, D.partition_elements(m, 4), 4)
+    sh = D.SharedNodes(m, d.local(0))
+    for nd in [b.slaves for b in m.rigid] + [sh.nodes]:
+        q = {p for p in range(4) if np.isin(d.local(p).nodes, nd).any()}
+        assert len(q) > 1
+    own = np.concatenate([q.nodes[q.own & np.isin(q.nodes, sh.nodes)] for q in map(d.local, range(4))])
+    assert np.array_equal(np.sort(own), sh.nodes)
+
+
 def test_partition():
     m = cd.mixed()
     ne = sum(b.ne for b in m.blocks)
@@ -205,8 +224,14 @@ def test_not_covered():
     m.ams, m.dt_nodal = object(), 'interface'
     m.blocks.append(Cohesive8(np.arange(8)[None], BilinearTractionSeparation(1e5, 50., 50., 1., 1.)))
     why = '; '.join(D.why_not(m))
-    for w in ('contacts', 'rigid bodies, ties or RBEs', 'rigid walls', 'selective mass', 'nodal time step', 'Cohesive8'):
+    for w in ('contacts', 'ties, RBEs or compiled rigid bodies', 'hooks in model.walls', 'selective mass', 'nodal time step', 'Cohesive8'):
         assert w in why
+    m = cd.hooks()
+    assert D.why_not(m) == []
+    CrashSolver(copy.deepcopy(m))
+    assert D.why_not(m) == []
+    CrashSolver(m)
+    assert 'rigid bodies or walls that were already set up' in '; '.join(D.why_not(m))
     m = cd.mixed()
     CrashSolver(m)
     assert 'already set up' in '; '.join(D.why_not(m))

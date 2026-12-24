@@ -129,8 +129,15 @@ def _patch(contact, projection='closest', offset=True, auto=False):
 def test_patch_release_energy():
     """Release in shear under compression, then contact of the released layers (closest
     projection, release offset): energy balance with the contact energy within 0.1 % of the
-    external work, contact work = stored elastic energy within 1 %; the interface alone gives
-    the same dissipation (the contact acts on released pairs only)"""
+    external work, contact work = stored elastic energy within 2 %; the interface alone gives
+    the same dissipation (the contact acts on released pairs only)
+
+    The pairs of the symmetric patch are released one by one, each release setting the thin plates
+    vibrating, so round-off decides the order: from the first releases on a run depends on the last bits,
+    which differ between CPU types (MKL takes other code paths; also with ``MKL_CBWR=COMPATIBLE``).
+    Displacements changed by 1e-14 mm give the same scatter on one CPU: the balance of the interface
+    alone is -1.2e-3 +- 0.8e-3 of the external work (24 runs, largest 2.9e-3), with contact at most 2e-4
+    (8 runs) and work and stored energy differ by 0.5 to 0.9 %. The limits cover this."""
     res = {}
     for contact in (False, True):
         s, cc, ct = _patch(contact)
@@ -138,11 +145,11 @@ def test_patch_release_energy():
             s.step()
         E = s.E
         assert not bool(cc.active.any())
-        assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE'] - E['ALLCT']) < 2e-3 * E['ALLWK']
+        assert abs(E['ALLWK'] - E['ALLIE'] - E['ALLKE'] - E['ALLCT']) < (1e-3 if contact else 5e-3) * E['ALLWK']
         res[contact] = E['ALLDMD']
         if contact:
             assert E['ALLCT'] > 0.02 * E['ALLWK']
-            assert abs(ct.energy - ct.eelastic) < 1e-2 * ct.eelastic
+            assert abs(ct.energy - ct.eelastic) < 2e-2 * ct.eelastic
             assert ct.n_release_offset == len(cc.sec)
     assert math.isclose(res[True], res[False], rel_tol=5e-2)
 
