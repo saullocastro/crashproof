@@ -14,11 +14,11 @@ restart files. The parts listed under `Not covered`_ are refused.
 When to use it
 --------------
 
-**Use one GPU per run, and decompose only models of 500,000 elements or more.**
-Smaller models do not get faster with a second GPU (`Time per increment`_: at
-84,400 elements two GPUs are slower than one, at 542,400 they are 1.3 times faster
-without contacts). For several small runs, start one run on each GPU. A model
-that does not fit in the memory of one GPU is the other reason to decompose.
+**Use one GPU per run, and decompose only a model that does not fit in the memory of one GPU.**
+A second GPU does not make a run faster (`Time per increment`_): with contacts and ties two
+A100s were slower than one in every case measured, also at 542,400 elements; without contacts
+and ties they were 1.3 times faster at 542,400 elements and slower at 84,400. For several runs,
+start one run on each GPU.
 
 
 Use
