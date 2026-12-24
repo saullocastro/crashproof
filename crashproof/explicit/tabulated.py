@@ -112,13 +112,13 @@ class TabulatedHardening(object):
     the hardening slope `H = d\sigma_y/d\bar\varepsilon_p` is interpolated in the same way. The
     flow stress is kept above `10^{-20}`.
 
-    OpenRadioss rules (``hm_read_mat36`` and ``sigeps36c``/``sigeps36``, read for the
-    conventions): with several curves, when the first rate is not zero the first curve is
-    repeated at rate 0, so that rates below the first one use the first curve; the strain rate
-    of the interpolation is the element strain rate filtered by `\dot\varepsilon \leftarrow
-    \alpha\dot\varepsilon^{new} + (1-\alpha)\dot\varepsilon^{old}`, `\alpha = \min(1, 2\pi
-    f_{cut}\Delta t)`, with a default cut-off of 10 kHz (also for ``VP = 1``); a single curve
-    has no rate dependence and no filter.
+    Rules of the Radioss Reference Guide (``/MAT/LAW36``; single elements with rate curves agree
+    with OpenRadioss, cases ``tab_*`` of ``verif/crash/failure``): with several curves, when the
+    first rate is not zero the first curve is repeated at rate 0, so that rates below the first one
+    use the first curve; the strain rate of the interpolation is the element strain rate filtered by
+    `\dot\varepsilon \leftarrow \alpha\dot\varepsilon^{new} + (1-\alpha)\dot\varepsilon^{old}`,
+    `\alpha = \min(1, 2\pi f_{cut}\Delta t)`, with a default cut-off of 10 kHz (also for ``VP =
+    1``); a single curve has no rate dependence and no filter.
 
     The interface is that of :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening`:
     :meth:`rate_factor` returns the strain rate unchanged, so the "rate factor" ``q`` passed
@@ -303,12 +303,12 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
     :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` with the flow stress of
     :class:`TabulatedHardening`; the ``'converged'`` return assumes non-decreasing curves.
 
-    ``return_map = 'radioss'`` (OpenRadioss ``sigeps36c`` with ``Iplas = 1``, read for the
-    conventions): start `\Delta\bar\varepsilon_p^0 = (\bar\sigma^{tr} - \sigma_y^n)/(3G + H^n)`
-    with `H^n = \max(0, H(\bar\varepsilon_p^n))`, linear hardening `\sigma_y = \sigma_y^n +
-    H^n\Delta\bar\varepsilon_p` within the increment, three passes of the Newton update of
-    `f = \bar\sigma^2(\Delta\bar\varepsilon_p) - \sigma_y^2` of which the stress, the plastic
-    strain and the thickness strain take the second (the third is computed and dropped).
+    ``return_map = 'radioss'`` (OpenRadioss ``Iplas = 1``; matches the cases ``tab_*`` of
+    ``verif/crash/failure``): start `\Delta\bar\varepsilon_p^0 = (\bar\sigma^{tr} - \sigma_y^n)/(3G
+    + H^n)` with `H^n = \max(0, H(\bar\varepsilon_p^n))`, linear hardening `\sigma_y = \sigma_y^n +
+    H^n\Delta\bar\varepsilon_p` within the increment, two Newton updates of
+    `f = \bar\sigma^2(\Delta\bar\varepsilon_p) - \sigma_y^2 = 0`, clipped at
+    `\Delta\bar\varepsilon_p \ge 0`.
 
     ``iplas = 0`` (OpenRadioss ``Iplas = 0`` for this law): radial scaling of the trial stress
     onto `\sigma_y^n` and `\Delta\bar\varepsilon_p = (\bar\sigma^{tr} - \sigma_y^n)/(3G +
@@ -432,23 +432,24 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
         zero = torch.zeros_like(ep)
         H = torch.clamp(self.h.flow(ep, q)[1], min=0.)
         c1, c2 = 1. / (1. - nu), 3. / (1. + nu)
-        dj = torch.where(yld, (sbt - sy0) / (3. * self.G + H), zero)
-        for _ in range(3):
-            di = dj
-            Y = sy0 + H * di
-            r = 0.5 * E * di / Y
-            p, s = 1. / (1. + c1 * r), 1. / (1. + c2 * r)
+
+        def scaled(dep):
+            r"""Flow stress, `E d / 2Y` and the factors of `S_1`, `S_2` after the increment ``dep``"""
+            Y = sy0 + H * dep
+            r = 0.5 * E * dep / Y
+            return Y, r, 1. / (1. + c1 * r), 1. / (1. + c2 * r)
+
+        dep = torch.where(yld, (sbt - sy0) / (3. * self.G + H), zero)
+        for _ in range(2):
+            Y, r, p, s = scaled(dep)
             f = A * p * p + B * s * s - Y * Y
+            # negative: E - 2 r H = E sy0 / Y > 0
             df = -(A * c1 * p ** 3 + B * c2 * s ** 3) * (E - 2. * r * H) / Y - 2. * H * Y
-            df = torch.where(df >= 0, torch.clamp(df, min=1e-20), torch.clamp(df, max=-1e-20))
-            dj = torch.where(di > 0, torch.clamp(di - f / df, min=0.), zero)
-        Y = sy0 + H * di
-        r = 0.5 * E * di / Y
-        p, s = 1. / (1. + c1 * r), 1. / (1. + c2 * r)
+            dep = torch.where(dep > 0, torch.clamp(dep - f / df, min=0.), zero)
+        Y, r, p, s = scaled(dep)
         S1, S2 = (st[:, 0] + st[:, 1]) * p, (st[:, 0] - st[:, 1]) * s
         sig = torch.stack([0.5 * (S1 + S2), 0.5 * (S1 - S2), st[:, 2] * s], 1)
         sig = torch.where(yld[:, None], sig, st)
-        dep = torch.where(yld, di, zero)
         ezz = torch.where(yld, r * S1 / E, zero)
         return sig, dep, ezz, torch.where(yld, Y, sy0)
 
@@ -542,8 +543,8 @@ class TabulatedJ2Solid(J2JohnsonCookSolid):
         Yield curves, strain-rate options and failure plastic strain.
     pressure, return_mapping, tol, maxit
         As in :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`; ``return_mapping =
-        'linearised'`` is the OpenRadioss scheme of this law for solids (one radial-return step
-        with the slope of the start, ``sigeps36``, ``Iplas = 1``).
+        'linearised'`` is one radial-return step with the slope of the start, which matches the
+        OpenRadioss brick ``br_tab`` of ``verif/crash/failure``.
     thermal : None, optional
         Only ``None``: tabulated curves have no temperature term.
 

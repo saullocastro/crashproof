@@ -51,6 +51,7 @@ FX = [0., 0.05, 0.5, 0.7, 0.8]
 FY = [0., 0.30, 0.40, 1.0, 3.0]
 FOAM_RATES = [(0., 1.0), (100., 1.5), (1000., 2.0)]          # rate, scale of FY
 UNLOAD_Y = [0., 0.02, 0.05, 0.3, 1.5]                         # unloading curve (iflag 0-2)
+FY_CONCAVE = [0., 0.30, 0.40, 0.43, 0.44]                     # steepest at the origin
 # honeycomb curves: abscissa mu (compression +) or strain
 HX = [-1., 0., 0.02, 0.6, 0.8, 1.5]
 HY = [0.5, 0.5, 0.8, 0.8, 3.0, 20.]
@@ -68,7 +69,7 @@ def i10(x):
 
 def foam_kw(**k):
     d = dict(nu=0., E0=0., Emax=0., eps_max=0., fcut=0., iflag=4, shape=2., hys=0.1,
-             rates=FOAM_RATES, unload=False)
+             rates=FOAM_RATES, unload=False, fy=FY)
     d.update(k)
     return d
 
@@ -87,6 +88,8 @@ def hc_kw(**k):
 #   faces (x, y, z; None = free) and of the top face in x (shear)
 #   kind 'block': (n, wall velocity, wall mass, T)
 V = 1000.0
+#: load to a strain of 0.4, unload by half, reload
+EPROG = [(0., -V, 0., 0., 0.), (4e-3, V, 0., 0., 0.), (6e-3, -V, 0., 0., 0.)]
 CASES = {
     'f70_i4_uniax': ('70', foam_kw(), 'brick',
                      [(0., -V, None, None, 0.), (5e-3, V, None, None, 0.)], 8e-3),
@@ -106,6 +109,13 @@ CASES = {
                  [(0., -0.5 * V, None, None, 0.), (4e-3, -3 * V, None, None, 0.)], 5e-3),
     'f70_shear': ('70', foam_kw(nu=0.1), 'brick',
                   [(0., None, None, 0., 0.5 * V), (4e-3, None, None, 0., -0.5 * V)], 8e-3),
+    # the rules for E0, Emax, eps_max (the loading stress of iflag 0 follows the current modulus)
+    'f70_emax_reached': ('70', foam_kw(E0=2., Emax=10., iflag=0, unload=True), 'brick', EPROG,
+    8e-3), 'f70_emax_above': ('70', foam_kw(Emax=50., eps_max=0.5, iflag=0, unload=True), 'brick',
+                       EPROG, 8e-3),
+    'f70_e0_high': ('70', foam_kw(E0=100., iflag=0, unload=True), 'brick', EPROG, 8e-3),
+    'f70_e0_concave': ('70', foam_kw(E0=100., iflag=0, unload=True, fy=FY_CONCAVE), 'brick',
+                       EPROG, 8e-3),
     'h28_c33': ('28', hc_kw(), 'brick',
                 [(0., 0., 0., -V, 0.), (4e-3, 0., 0., V, 0.), (5e-3, 0., 0., -V, 0.)], 8e-3),
     'h28_c11_free': ('28', hc_kw(iflag1=-1), 'brick',
@@ -138,7 +148,7 @@ def mat70(k):
     if k['unload']:
         lines.append(i10(21) + f20(0.) + f20(1.))
     for j, (r, s) in enumerate(k['rates']):
-        lines += funct(11 + j, 'load%d' % j, FX, [s * y for y in FY])
+        lines += funct(11 + j, 'load%d' % j, FX, [s * y for y in k['fy']])
     if k['unload']:
         lines += funct(21, 'unload', FX, UNLOAD_Y)
     return lines
@@ -326,7 +336,7 @@ def cols(head, data, var, ids=None):
 # ---------------------------------------------------------------------------------------------
 def material(law, k):
     if law == '70':
-        load = [((FX, [s * y for y in FY]), r, 1.) for r, s in k['rates']]
+        load = [((FX, [s * y for y in k['fy']]), r, 1.) for r, s in k['rates']]
         unl = [((FX, UNLOAD_Y), 0., 1.)] if k['unload'] else []
         return TabulatedFoam.from_radioss(RHO_F, k['E0'], k['nu'], k['Emax'], k['eps_max'],
                                           k['fcut'], load, unl, iflag=k['iflag'],

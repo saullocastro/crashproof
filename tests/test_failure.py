@@ -144,13 +144,13 @@ def test_tab_fading_scale():
 
 
 def test_biquad_parabolas():
-    r"""The biquadratic failure strain passes through its five input points (2e-6).
+    r"""The biquadratic failure strain passes through its five input points (1e-12).
 
     With ``sflag=2`` the plane-strain point is not above its neighbours at `\pm` 1e-6 (the minimum
     of the curve). With ``mflag=2`` the five strains are the preset multiples of ``c3``."""
     c = fl.BiquadFailure(0.9, 0.6, 0.35, 0.2, 0.25, sflag=1)
     eta = T(-1. / 3., 0., 1. / 3., 1. / math.sqrt(3.), 2. / 3.)
-    assert torch.allclose(c.failure_strain(eta), T(0.9, 0.6, 0.35, 0.2, 0.25), atol=2e-6)
+    assert torch.allclose(c.failure_strain(eta), T(0.9, 0.6, 0.35, 0.2, 0.25), rtol=0, atol=1e-12)
     c2 = fl.BiquadFailure(0.9, 0.6, 0.35, 0.2, 0.25, sflag=2)
     s = 1. / math.sqrt(3.)
     e = c2.failure_strain(T(1. / 3., s - 1e-6, s, s + 1e-6, 2. / 3.))

@@ -181,6 +181,19 @@ def test_unloading_curve_iflag0_and_iflag2():
     assert abs(-S2[-1, 0].item() - np.interp(0.3, FX, UY)) < 1e-12
 
 
+def test_law70_moduli():
+    r"""`E_0`, `E_{max}` and its strain from the loading curve (Reference Guide, ``/MAT/LAW70``)"""
+    x, y = [0., 0.1, 0.5, 0.7, 0.8], [0., 0.2, 0.4, 1.4, 4.4]            # slopes 2, 0.5, 5, 30
+    m = lambda **k: TabulatedFoam(1e-10, k.pop('E0', 0.), 0., CurveTable(x, y), **k)
+    a = m()
+    assert (a.E0, a.Emax, a.eps_ref) == pytest.approx((2., 30., 0.7))
+    assert a.a == pytest.approx(28. / (0.7 - 1.4 / 30.))                 # over the strain less y / Emax
+    a = m(E0=3., Emax=5.)                                                # first reached at 0.5
+    assert (a.E0, a.Emax, a.eps_ref) == pytest.approx((3., 5., 0.5))
+    a = m(E0=3., Emax=100., eps_ref=0.9)                                 # not reached: as given
+    assert (a.E0, a.Emax, a.eps_ref, a.a) == pytest.approx((3., 100., 0.9, 97. / 0.9))
+
+
 def test_small_increment_shear_free_stretch():
     r"""``_small_increment`` solves its implicit equation for a stretch without shear
 

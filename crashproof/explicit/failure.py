@@ -168,16 +168,18 @@ class JohnsonCookFailure(object):
 
     with the triaxiality `\eta` of the stress at the end of the increment and the strain rate
     of the point; damage accumulates only when `\Delta\bar\varepsilon_p > 0` and
-    `\varepsilon_f > 0`; the point fails at `D \ge 1`. OpenRadioss conventions (``fail_johnson_c``,
-    ``fail_johnson``, ``hm_read_fail_johnson``, read for them): `\eta` positive in tension,
-    no factor on the stresses before failure, ``Ifail_sh = 1`` / 2 give a thickness fraction
-    `10^{-6}` / 1 for the element rule.
+    `\varepsilon_f > 0`; the point fails at `D \ge 1`. As in the Radioss Reference Guide
+    (``/FAIL/JOHNSON``), `\eta` is positive in tension and the shell is deleted when one point
+    (``Ifail_sh = 1``) or all of them (2) have failed; here these are the thickness fractions
+    `10^{-6}` and 1 of the element rule. The stresses are not reduced before failure. Single
+    elements in OpenRadioss fail within one increment of these (``verif/crash/failure``).
 
     References
     ----------
     G. R. Johnson and W. H. Cook, Fracture characteristics of three metals subjected to various
     strains, strain rates, temperatures and pressures, Engineering Fracture Mechanics 21 (1985)
     31-48. https://doi.org/10.1016/0013-7944(85)90052-9
+    Radioss Reference Guide, ``/FAIL/JOHNSON``.
     """
     nsv = 1
 
@@ -323,10 +325,12 @@ class TabulatedFailure(object):
     \varepsilon_{crit}` grows while `\eta \ge 0`; once `F \ge 1`, `G \leftarrow G + n D^{1-1/n}
     \Delta\bar\varepsilon_p / (\varepsilon_f - \varepsilon_{crit})`, and for `G > D` the
     stresses are multiplied by `1 - ((G - D)/(1 - D))^{m}` (``D`` = ``dd``, `m` = ``fade_exp``).
-    These conventions (defaults, the order of the factors, the fading variables, the element
-    length taken at the first increment) follow the OpenRadioss ``fail_tab_c`` and
-    ``hm_read_fail_tab1``, read for them. Not implemented: the instability table
-    ``table2_ID``, the damage function ``fct_IDd``, temperature, ``P_thinfail``.
+    The defaults, the factors of the failure strain and the damage law are those of the Radioss
+    Reference Guide (``/FAIL/TAB1``). The element length is that of the first increment. Single
+    elements with a rate table and an element-size factor fail within one increment of
+    OpenRadioss, and the QA test ``ELEM_SAMP`` at the same time to 3e-4 (``verif/crash/failure``);
+    the fading has no such comparison. Not implemented: the instability table ``table2_ID``, the
+    damage function ``fct_IDd``, temperature, ``P_thinfail``.
 
     References
     ----------
@@ -457,9 +461,7 @@ class TabulatedFailure(object):
 
 
 # ---------------------------------------------------------------------------------------------
-# triaxialities and squares used by OpenRadioss for the two parabolas (``biquad_coefficients``)
-_BQ_ETA = (-0.33333333, 0.0, 0.33333333, 0.57735, 0.66666667)
-_BQ_ETA2 = (0.111111, 0.0, 0.111111, 0.333333, 0.444444)
+# c1/c3, c2/c3, c4/c3, c5/c3 and the default c3 of the material classes (Reference Guide, M-Flag)
 _BQ_MAT = {1: (3.5, 1.6, 0.6, 1.5, 0.6), 2: (4.3, 1.4, 0.6, 1.6, 0.5), 3: (5.2, 3.1, 0.8, 3.5, 0.12),
            4: (5.0, 1.0, 0.4, 0.8, 0.3), 5: (7.8, 3.5, 0.6, 2.8, 0.17), 6: (3.6, 0.6, 0.5, 0.6, 0.1),
            7: (10.0, 2.7, 0.6, 0.7, 0.11)}
@@ -500,12 +502,14 @@ class BiquadFailure(object):
     `(1/3, c_3), (1/\sqrt3, c_4), (2/3, c_5)` (``sflag = 1``) or (``sflag = 2``) parabolas with
     their vertex at `(1/\sqrt3, s)`, `s` the value of the second parabola there, passing
     through the first parabola at `\eta = 1/3` (for `\eta \le 1/\sqrt3`) and through the second
-    at `\eta = 2/3` (beyond). The coefficients are solved, as in OpenRadioss, with the rounded
-    abscissae of its ``biquad_coefficients``. Damage `D \leftarrow D + \Delta\bar\varepsilon_p
+    at `\eta = 2/3` (beyond). Damage `D \leftarrow D + \Delta\bar\varepsilon_p
     / \max(\varepsilon_f, 10^{-6})` (only when `\Delta\bar\varepsilon_p \ne 0`), point failure at
     `D \ge 1`; with ``icoup = 1`` the stresses are multiplied by `1 - ((D - D_c)/(1 - D_c))^{e}`
-    for `D \ge D_c`. Conventions from ``fail_biquad_c`` and ``hm_read_fail_biquad``, read for
-    them. Not implemented: ``sflag = 3`` (instability), ``Ireg = 2``, ``icoup = 2``.
+    for `D \ge D_c`. The two parabolas that meet at `\eta = 1/3`, the smallest failure strain
+    `10^{-6}` and the factors of ``M-Flag`` are given in the Radioss Reference Guide
+    (``/FAIL/BIQUAD``); single elements with ``sflag`` 1 and 2 fail within one increment of
+    OpenRadioss (``verif/crash/failure``). Not implemented: ``sflag = 3`` (instability), ``Ireg =
+    2``, ``icoup = 2``.
 
     References
     ----------
@@ -526,11 +530,12 @@ class BiquadFailure(object):
         elif c1 == 0. and c2 == 0. and c4 == 0. and c5 == 0.:
             c1, c2, c4, c5 = (k * c3 for k in _BQ_MAT[1][:4])
         self.c = (float(c1), float(c2), float(c3), float(c4), float(c5))
-        e, e2 = _BQ_ETA, _BQ_ETA2
-        A = np.array([[e[0], e2[0]], [e[2], e2[2]]])
-        self.x1 = np.r_[c2, np.linalg.solve(A, [c1 - c2, c3 - c2])]          # a0, a1, a2
-        A = np.array([[1., e[2], e2[2]], [1., e[3], e2[3]], [1., e[4], e2[4]]])
-        self.x2 = np.linalg.solve(A, [c3, c4, c5])                           # b0, b1, b2
+        c1, c2, c3, c4, c5 = self.c
+        # parabola through (-1/3, c1), (0, c2), (1/3, c3): a0, a1, a2
+        self.x1 = np.array([c2, 1.5 * (c3 - c1), 4.5 * (c1 - 2. * c2 + c3)])
+        # parabola through (1/3, c3), (1/sqrt(3), c4), (2/3, c5): b0, b1, b2
+        eta = np.array([1. / 3., 1. / math.sqrt(3.), 2. / 3.])
+        self.x2 = np.linalg.solve(np.vander(eta, increasing=True), [c3, c4, c5])
         self.sflag = sflag
         pt = min(max(float(p_thick), -1.), 1.)
         self.pthk = pt if pt != 0. else 1e-6
@@ -650,8 +655,9 @@ class CockcroftLathamFailure(object):
     principal stress, and the point fails at `D \ge 1`. With `C_0 < 0`, `\bar\varepsilon =
     \sqrt{\tfrac23 \boldsymbol e:\boldsymbol e}` of the deviator of the total strain (in plane
     stress with `\varepsilon_{33}` taken as 0) and only its increases count. The point fails
-    by the property's ``P_thickfail`` rule (``pthk = 0``). Conventions from ``fail_cockroft_c``
-    and ``hm_read_fail_cockcroft``, read for them.
+    by the property's ``P_thickfail`` rule (``pthk = 0``). The integral, the filter and the meaning
+    of the sign of `C_0` are those of the Radioss Reference Guide; single elements with `C_0` of
+    either sign fail at the same increment as in OpenRadioss (``verif/crash/failure``).
 
     References
     ----------
@@ -748,9 +754,10 @@ class FLDFailure(object):
     With the principal values `\varepsilon_{maj} \ge \varepsilon_{min}` of the in-plane total
     strain of the point (sum of the logarithmic increments), the point fails when
     `\varepsilon_{maj} \ge \mathrm{FLC}(\varepsilon_{min})` (curve piecewise linear,
-    extrapolated linearly). Conventions from ``fail_fld_c`` and ``hm_read_fail_fld``, read for
-    them. Not implemented: ``Istrain = 2`` (incremental strain ratio) and the marginal zones
-    (output only in OpenRadioss).
+    extrapolated linearly). The input flags are those of the Radioss Reference Guide; single
+    elements in uniaxial tension and plane strain fail within one increment of OpenRadioss
+    (``verif/crash/failure``). Not implemented: ``Istrain = 2`` (incremental strain ratio) and the
+    marginal zones (output only in OpenRadioss).
 
     References
     ----------
@@ -874,7 +881,10 @@ class FailureMaterial(object):
     OpenRadioss damage scale acts on the forces only.
 
     Element deletion (:meth:`delete_flag`, the same decision at all the points of an element),
-    as the OpenRadioss rule for a shell of one layer (``fail_setoff_c``, read for it): for
+    after the ``P_thickfail`` rules of the Radioss Reference Guide (``/PROP/TYPE1``: a positive
+    value is a fraction of the thickness, a negative one a ratio of the points, and the smaller of
+    the values of the property and of the criterion counts); the QA test ``ELEM_SAMP`` loses its
+    elements at the same time as in OpenRadioss (``verif/crash/failure/elem_samp.py``). For
     each criterion, with its ``pthk`` bounded by the property's ``P_thickfail`` `p` (`\min(
     p_c, |p|)` within `[10^{-6}, 1 - 10^{-6}]` for `p_c > 0`; `\max(p_c, -|p|)` within
     `[-1 + 10^{-6}, -10^{-6}]` for `p_c < 0`; `p` for `p_c = 0`), the element is deleted when
@@ -1166,9 +1176,9 @@ class TimeStepErosion(object):
     Called with the solver after each increment (``solver.run(every=1, callback=erosion)``),
     it sets ``active`` (and ``off``, when the block has it) to zero for the active elements
     with `f\,\Delta t_e < t_{min}`, `\Delta t_e` the element time step on the current geometry;
-    the deletion is immediate, as the OpenRadioss ``/DT/SHELL/DEL`` (``cdt3``, read for the
-    convention), and the next time step of the solver ignores the deleted elements.
-    ``self.deleted`` counts the deleted elements per block.
+    the deletion is immediate (Radioss Reference Guide, ``/DT/Eltyp/DEL``: the element that
+    controls the time step is removed), and the next time step of the solver ignores the deleted
+    elements. ``self.deleted`` counts the deleted elements per block.
 
     References
     ----------

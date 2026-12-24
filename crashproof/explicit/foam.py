@@ -161,8 +161,9 @@ def law70_tables(curves, rates, scales):
 
     Notes
     -----
-    Steps (the conventions of the OpenRadioss starter, confirmed by reading its source and
-    checked against the tables it prints in its listing): the branch of each curve at
+    The Radioss Reference Guide (``/MAT/LAW70``) says that the curves are smoothed, sampled again
+    and freed of intersections, and that the starter prints the result. The steps below
+    reproduce these printed tables: the branch of each curve at
     positive strain is kept and its first point is replaced by the origin; the abscissae of
     all curves are merged and every curve is interpolated (and extended linearly) on the merged
     abscissae; the curves are made non-decreasing in the strain rate (no intersection, a
@@ -263,7 +264,7 @@ class TabulatedFoam(object):
     cancels). Loading curves `\sigma_L = L(\min(\varepsilon_t, \varepsilon_{ref}),
     \dot\varepsilon) + E_{max}\langle\varepsilon_t - \varepsilon_{ref}\rangle`, unloading
     curves likewise (one unloading curve is read at `\varepsilon_t` itself, as in the
-    OpenRadioss engine); for a
+    OpenRadioss runs of ``verif/crash/foam``); for a
     uniaxial stress with `\nu = 0` the axial stress is `\pm\sigma_L(|\varepsilon|)`.
     Loading is `\varepsilon_t \ge \varepsilon_t^n`.
 
@@ -272,7 +273,8 @@ class TabulatedFoam(object):
     \|\boldsymbol\sigma^{tr}\|), y^n)` (`y = \sigma_U` when the increment alone exceeds both),
     with the current modulus `E`. `E` grows from `E_0` towards `E_{max}` with the offset
     strain `\varepsilon_s = \langle\varepsilon_t - y/E\rangle`, `\Delta E = a\,\Delta
-    \varepsilon_s` (`a = (E_{max} - E_0)/\varepsilon_{ref}`), increasing on loading and
+    \varepsilon_s` (`a = E_{max} - E_0` over the offset strain at `\varepsilon_{ref}` when a
+    curve reaches `E_{max}`, over `\varepsilon_{ref}` otherwise), increasing on loading and
     decreasing on unloading, between `E_0` and `E_{max}`.
 
     ``iflag = 1, 2``: `y = \sigma_L`; on unloading the stress (deviator for 1, all of it for
@@ -291,10 +293,15 @@ class TabulatedFoam(object):
 
     These are the equations of the OpenRadioss Reference Guide for ``/MAT/LAW70``; where the
     guide is not explicit (the norm of the strain and stress, the energy `W`, the rules of
-    ``iflag = 0``, the use of the quasi-static curve, the factor `\sigma_U/\sigma_{L,0}` of
-    ``iflag`` 1, 2) the conventions were confirmed by reading the OpenRadioss source; the
-    small-strain measure and the factor `2\pi` of the filter by single-element OpenRadioss
-    runs (``verif/crash/foam``). The rule of ``iflag = 0`` that switches to the unloading
+    ``iflag = 0``, the small-strain measure, the factor `2\pi` of the filter) the choices match
+    single-element OpenRadioss runs (``verif/crash/foam``).
+
+    The guide also gives the rules of the moduli: `E_0` is not below the largest initial slope of
+    the loading curves, `E_{max}` is their largest slope when not given, and
+    `\varepsilon_{max}` the strain where a curve first reaches `E_{max}`. An `E_0` above
+    `E_{max}` is lowered to it here, where OpenRadioss keeps it (case ``f70_e0_high``).
+
+    The rule of ``iflag = 0`` that switches to the unloading
     curve when `\|\boldsymbol C_E : \Delta\boldsymbol\varepsilon\|` exceeds it depends on the
     size of the increment, as in OpenRadioss. OpenRadioss adapts the time step to the current
     modulus `E`; :attr:`wave_modulus` uses `E_{max}` (a smaller, safe step; the viscous
@@ -329,40 +336,27 @@ class TabulatedFoam(object):
         if strain not in ('small', 'log'):
             raise ValueError(strain)
         self.strain = strain
-        # moduli and reference strain (starter conventions)
-        sl = load.slopes()
-        stiff_ini, stiff_max = float(sl[:, 0].max()), float(sl.max())
-        E0, Emax, eps_ref = float(E0), float(Emax), float(eps_ref)
-        if Emax < E0:
-            Emax = 0.
-        if eps_ref == 0.:
-            eps_ref = 1.
-        if Emax == 0.:
-            Emax = stiff_max
-        e0_raised = E0 < stiff_ini
-        if e0_raised:
-            E0 = stiff_ini
-            Emax = max(Emax, E0)
-        a = (Emax - E0) / eps_ref
-        # first strain where a segment reaches Emax: the curve is continued with Emax there
-        ebar, epst = 1., 1.
-        hit = False
-        for k in range(sl.shape[0]):
-            for i in range(sl.shape[1]):
-                x1 = load.x[i]
-                if sl[k, i] >= Emax and x1 > 0.:
-                    if x1 <= ebar:
-                        ebar = x1
-                        epst = min(epst, abs(ebar - load.y[k, i] / Emax))
-                    hit = True
-        if hit:
+        # E0, Emax and the strain eps_ref of Emax (Notes)
+        slope = load.slopes()                                   # (curves, segments)
+        E0, Emax, eps_ref = float(E0), float(Emax), float(eps_ref) or 1.
+        if Emax < E0 or Emax == 0.:
+            Emax = float(slope.max())
+        initial = float(slope[:, 0].max())
+        raised = E0 < initial
+        if raised:
+            E0, Emax = initial, max(Emax, initial)
+        start = np.asarray(load.x[:slope.shape[1]], float)
+        steep = (slope >= Emax) & (start > 0.)                  # segments that reach Emax
+        eps_off = 1. if raised else eps_ref
+        if steep.any():
             E0 = min(E0, Emax)
-            a = (Emax - E0) / epst
-            eps_ref = ebar
-        if e0_raised:
-            E0 = min(E0, Emax)
-            a = (Emax - E0) / epst
-        self.E0, self.Emax, self.eps_ref, self.a = E0, Emax, eps_ref, a
+            eps_ref = eps_off = min(float(start[steep.any(0)].min()), 1.)
+            first = steep & (start == eps_ref)
+            if first.any():                                     # offset strain eps - y/Emax there
+                y1 = np.asarray(load.y)[:, :slope.shape[1]][first].max()
+                eps_off = eps_ref - float(y1) / Emax
+        self.E0, self.Emax, self.eps_ref = E0, Emax, eps_ref
+        self.a = (Emax - E0) / eps_off if eps_off > 0. else 0.     # dE / d(offset strain)
         # quasi-static loading stress at eps_ref
         x0 = torch.tensor([eps_ref], dtype=torch.float64)
         self.y_ref = float(CurveTable(load.x, load.y[0])(x0)[0])
@@ -711,9 +705,10 @@ class Honeycomb(object):
     ``expm1(-lnv)``, without the cancellation of `\exp(\cdot) - 1` at small volume changes
     (relative error `10^{-16}/|\ln(V/V_0)|` before; results change at that level only).
     Equations of the OpenRadioss Reference Guide for ``/MAT/LAW28``; the defaults (scale 0
-    -> 1, failure strain 0 -> none, function 0 -> no limit) and the tension/shear failure
-    tests were confirmed by reading the OpenRadioss source. Dissipated energy density:
-    `\sum_i \tfrac12(\sigma_i^n + \sigma_i)(\Delta\varepsilon_i - \Delta\sigma_i/E_i)`.
+    -> 1, failure strain 0 -> none, function 0 -> no limit) and the tension and shear failure
+    match single-element OpenRadioss runs (cases ``h28_*`` of ``verif/crash/foam``). Dissipated
+    energy density: `\sum_i \tfrac12(\sigma_i^n + \sigma_i)(\Delta\varepsilon_i -
+    \Delta\sigma_i/E_i)`.
 
     References
     ----------
@@ -790,8 +785,9 @@ class Honeycomb(object):
         -----
         The element axes `r, s, t` of ``/PROP/TYPE6`` are, with the node numbering of
         ``/BRICK``, the directions `\eta` (nodes 1-4 to 2-3), `\zeta` (bottom to top face)
-        and `\xi` (nodes 1-2): :data:`RST`, from the isoparametric directions of the
-        OpenRadioss starter (confirmed by reading its source and by single-element runs).
+        and `\xi` (nodes 1-2): :data:`RST`, the isoparametric frame that the Radioss
+        Reference Guide draws for solids, found again in single-element runs
+        (``verif/crash/foam``, cases ``h28_*``).
         OpenRadioss orthogonalises them in its own way; for distorted elements the axes differ
         slightly from those of the polar decomposition used here.
         """
