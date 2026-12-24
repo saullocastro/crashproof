@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
-from .fibre_beam import beam_probes, implicit_rate, j2_uniaxial_shear
+from .fibre_beam import _check_thermal, beam_probes, implicit_rate, j2_uniaxial_shear
 
 __all__ = ['Truss']
 
@@ -39,11 +39,16 @@ class Truss:
     eps_t, eps_c : float
         Logarithmic strains (dimensionless) in tension and compression (both positive numbers) at which the
         element is removed. Default infinite.
+    thermal : AdiabaticHeating, optional
+        Temperature from the plastic work (:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`), used by the
+        temperature term of a :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening`. Default ``None``.
 
     Attributes
     ----------
     F, stress, epsp, rate : (ne,) tensors
         Axial force (tension positive), stress, equivalent plastic strain, filtered strain rate.
+    temp : (ne,) tensor
+        Temperature, K (with ``thermal`` only).
     area_now : (ne,) tensor
         Current area.
     eint, edis : (ne,) tensors
@@ -59,7 +64,9 @@ class Truss:
     force rate of the Theory Manual, `\sigma = F/A`) with the uniaxial return of
     :func:`~crashproof.explicit.fibre_beam.j2_uniaxial_shear`, `F = \sigma A`. Strain rate of
     the hardening: `|\Delta\varepsilon|/\Delta t`, filtered, or (``vp = 1``) the filtered plastic strain
-    rate of the previous increment (without a filter: of the increment itself).
+    rate of the previous increment (without a filter: of the increment itself). Temperature (``thermal``): the
+    flow stress is multiplied by the temperature factor of the hardening at the start of the increment;
+    `\Delta T = \eta\,\sigma_y\Delta\bar\varepsilon_p/(\rho c_p)`, adiabatic.
 
     Mass `\rho A_0 L_0/2` per node. Time step: the smaller of `L/c`, `c = \sqrt{E/\rho}` (Theory
     Manual), and the exact limit of the unsupported element with its constant mass,
@@ -72,15 +79,15 @@ class Truss:
     - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.2.1 "Truss elements".
     """
 
-    def __init__(self, conn, A, E, nu, rho, hardening=None, area='poisson', gap=0., eps_t=math.inf, eps_c=math.inf):
+    def __init__(self, conn, A, E, nu, rho, hardening=None, area='poisson', gap=0., eps_t=math.inf, eps_c=math.inf,
+                 thermal=None):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
         self.ne = ne = len(self.conn)
         b = lambda x: np.broadcast_to(np.asarray(x, float), (ne,)).copy()
         self.A0_, self.gap_ = b(A), np.maximum(b(gap), 0.)
         self.E, self.nu, self.rho = float(E), float(nu), float(rho)
         self.G = self.E / (2. * (1. + self.nu))
-        if hardening is not None and getattr(hardening, 'm', 0.):
-            raise NotImplementedError('temperature term of the Johnson-Cook law on trusses')
+        self.thermal = _check_thermal(hardening, thermal)
         if area not in ('poisson', 'incompressible', 'constant'):
             raise ValueError(area)
         self.hardening, self.area_rule = hardening, area
@@ -108,6 +115,8 @@ class Truss:
         z = lambda: torch.zeros(ne, dtype=dt, device=dev)
         self.F, self.stress, self.epsp, self.rate = z(), z(), z(), z()
         self.eint, self.ehg, self.edis = z(), z(), z()
+        if self.thermal is not None:
+            self.temp = torch.full((ne,), self.thermal.t0, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
 
     def masses(self, scale):
@@ -236,13 +245,16 @@ class Truss:
             if h.c != 0. and h.vp != 1 and not cyc0:
                 self.rate = al * de.abs() / dt + (1. - al) * self.rate
             q = h.rate_factor(self.rate if impl is None else 0. * self.rate)
-            fs, _, dp, sy = j2_uniaxial_shear(sg, torch.zeros_like(sg), self.epsp, q, h, E, self.G, dt=impl)
+            fs, _, dp, sy = j2_uniaxial_shear(sg, torch.zeros_like(sg), self.epsp, q, h, E, self.G, dt=impl,
+                                              soft=None if self.thermal is None else h.thermal_factor(self.temp))
             sg = sg * fs
             dp = dp * act
             self.epsp = self.epsp + dp
             if h.c != 0. and h.vp == 1 and not cyc0:
                 self.rate = al * dp / dt + (1. - al) * self.rate
             self.edis = self.edis + sy * dp * self.area_now * L
+            if self.thermal is not None:
+                self.temp = self.temp + self.thermal.heating(self.rho) * sy * dp
             self.active = self.active & (self.epsp < h.eps_max)
         sg = torch.where(slack, torch.zeros_like(sg), torch.where(has, torch.clamp(sg, max=0.), sg))
         e = torch.log(L / self.L0)

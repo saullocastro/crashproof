@@ -686,8 +686,26 @@ Solid, cohesive and line elements
       - ``B31``, ``PIPE31`` with ``*BEAM SECTION``: constants and shear centres; plastic single
         elements; plastic pipe cantilever (Abaqus/Explicit 2023)
       - constants 1e-5; axial 1.1e-3, bending 1.5e-3 to 7e-3, torsion of the pipe 2e-3;
-        combined 3 % to 5 %; large twist of open sections 23 % to 60 % (I, L); cantilever:
+        combined 3 % to 5 %; twist of open sections (I, L) by 0.3 rad in 50 mm: axial force 0.05 %, torque
+        6 % and 22 %, end bending 21 % and 34 % (:doc:`beams_springs`); cantilever:
         root moment within 6 % from 0.4 ms on (dynamic), 2 % and internal energy 2.3 % at the end
+    * - :class:`~crashproof.explicit.beam.Beam`, :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
+        released ends
+      - closed forms (``tests/test_beam_release.py``): propped cantilever with the end released and fixed,
+        portal frame with hinged girder; bar turning on a hinge; plastic element
+      - deflections and reactions 1e-3; moment at the hinge zero to round-off
+    * -
+      - portal frame in space with ``*RELEASE``, deflection 5 mm in 300 mm (Abaqus/Standard 2023, static)
+      - displacements 0.5 %, forces 0.1 %, moments 0.3 %
+    * -
+      - single elements of ``TYPE3`` and ``TYPE18`` with rotation codes (OpenRadioss)
+      - released in torsion or in bending at both ends: 3e-7 elastic, 0.8 % plastic; bending released at
+        one end differs in short elements (:doc:`beams_springs`)
+    * - :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
+        :class:`~crashproof.explicit.truss.Truss`, adiabatic heating
+      - adiabatic heat balance in tension; pipe in tension, bending and torsion and truss
+        (Abaqus/Explicit 2023, ``ADIABATIC``)
+      - 2e-3; temperature rise 0.2 %, end loads 0.5 % (transverse force of the bent pipe 1.3 %), ``ALLPD`` 0.1 %
     * - :class:`~crashproof.explicit.truss.Truss`
       - tension, compression, rate term, against both programs
       - elastic 5e-4 to 7e-4, plastic 0.2 % at the end, 1.4 % to 2.2 % at yield

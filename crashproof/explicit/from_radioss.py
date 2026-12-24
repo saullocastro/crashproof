@@ -554,10 +554,18 @@ def _rows10(lines, n):
     return np.array(out, dtype=np.int64).reshape(-1, n)
 
 
+def _no_temperature(mid, issue, what):
+    r"""Note of the temperature term that beams and trusses leave out"""
+    issue.note('/MAT/PLAS_JOHNS/%d: the temperature term has no effect on %s elements%s'
+               % (mid, what, ' (without /HEAT/MAT)' if what == 'beam' else ''))
+
+
 def _uniaxial_material(mid, mat_of, issue, what, rate=True):
     r"""``E, nu, rho, hardening`` of beams and trusses: ``LAW1``, ``PLAS_JOHNS``, ``PLAS_TAB``
 
-    ``rate = False`` (trusses): without the strain-rate and temperature terms, which OpenRadioss
+    Without the temperature term: OpenRadioss applies it to beams only together with ``/HEAT/MAT`` (Reference
+    Guide, ``/MAT/LAW2``; its runs with and without ``m``, ``rhoC_p`` are equal) and not at all to trusses.
+    ``rate = False`` (trusses): also without the strain-rate term, which OpenRadioss
     does not apply to them (Reference Guide, ``/MAT/LAW2``); each term left out is a note.
     """
     from crashproof.explicit.plane_stress import JohnsonCookHardening
@@ -570,11 +578,8 @@ def _uniaxial_material(mid, mat_of, issue, what, rate=True):
     _, E, nu, rho, f = m
     f = dict(f)
     if law == 'PLAS_JOHNS':
-        if f.pop('thermal', None) is not None or f.get('m'):
-            if rate:
-                issue('/MAT/PLAS_JOHNS/%d: temperature term on %ss' % (mid, what))
-            else:
-                issue.note('/MAT/PLAS_JOHNS/%d: the temperature term has no effect on %s elements' % (mid, what))
+        if f.pop('thermal', None) is not None:
+            _no_temperature(mid, issue, what)
             f['m'] = 0.
         if not rate and f['c']:
             issue.note('/MAT/PLAS_JOHNS/%d: the strain-rate term has no effect on %s elements' % (mid, what))
@@ -586,8 +591,17 @@ def _uniaxial_material(mid, mat_of, issue, what, rate=True):
     return E, nu, rho, TabulatedHardening(**TabulatedHardening.radioss_args(**f))
 
 
+def _rotation_releases(line):
+    r"""Released rotations (2, 3) of a rotation code: six digits in the first ten columns, node 1 and node 2"""
+    c = line[:10].replace(' ', '')
+    if len(c) < 6:                               # blanks for zeros: columns 4-6 and 8-10
+        c = line[:10].ljust(10)
+        c = c[3:6] + c[7:10]
+    return np.array([x == '1' for x in c[:6]]).reshape(2, 3)
+
+
 def _type18_section(pid, pl):
-    r"""Section, ``Dm``, ``Df``, ``Ismstr`` and release code of a ``/PROP/TYPE18`` (``INT_BEAM``)"""
+    r"""Section, ``Dm``, ``Df``, ``Ismstr`` and released rotations of a ``/PROP/TYPE18`` (``INT_BEAM``)"""
     from crashproof.explicit.beam_sections import points_section, radioss_section
     f = lambda ln, a, b: float(ln[a:b]) if ln[a:b].strip() else 0.
     i = lambda ln, a, b: int(ln[a:b]) if ln[a:b].strip() else 0
@@ -606,7 +620,7 @@ def _type18_section(pid, pl):
         nitr = pl[k][:10].strip()
         sec = radioss_section(isect, int(nitr) if nitr else None, L)
         k += 2
-    return sec, f(pl[2], 0, 20), f(pl[2], 20, 40), ismstr, pl[k].replace(' ', '')
+    return sec, f(pl[2], 0, 20), f(pl[2], 20, 40), ismstr, _rotation_releases(pl[k])
 
 
 def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
@@ -697,10 +711,8 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
             sec, dm, df, ismstr, dof = _type18_section(part['prop_ID'], pl)
             if ismstr not in (0, 4):
                 issue('/PROP/TYPE18/%d: Ismstr = %d' % (part['prop_ID'], ismstr))
-            if '1' in dof:
-                issue('/PROP/TYPE18/%d: rotation releases' % part['prop_ID'])
             blk = FibreBeam(conn, sec, E, nu, rho, hard, yaxis=yaxis, scf=0., dm=dm, df=df or 0.01, rotary_inertia='radioss',
-                            flow='radial', fail_fraction=1e-9)   # removed with its first failed point
+                            flow='radial', fail_fraction=1e-9, release=dof)   # removed with its first failed point
             blk.part_id, blk.elem_id, blk.elem_kind = pid, rows[:, 0], 'BEAM'
             blocks.append(blk)
             info.parts[pid] = blk
@@ -716,12 +728,12 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
         ishear = int(pl[4][10:20]) if pl[4][10:20].strip() else 0
         if ismstr not in (0, 4):
             issue('/PROP/BEAM/%d: Ismstr = %d' % (part['prop_ID'], ismstr))
-        kw = dict(dm=dm, df=df, ishear=ishear)
+        kw = dict(dm=dm, df=df, ishear=ishear, release=_rotation_releases(pl[4]))
         if mat['law'] == 'PLAS_JOHNS':
             if mat.get('Iflag'):
                 raise NotImplementedError('/MAT/PLAS_JOHNS/%d: Iflag 1 on beams' % mid)
             if mat.get('m'):
-                issue('/MAT/PLAS_JOHNS/%d: temperature term on beams' % mid)
+                _no_temperature(mid, issue, 'beam')
             if mat.get('c'):
                 kw.update(hard_c=mat['c'], eps_dot0=mat.get('eps_dot_0') or 1., icc=mat.get('ICC') or 1)
                 if mat.get('VP') == 1:

@@ -8,6 +8,11 @@ Black-box comparisons with OpenRadioss (latest-20260615) and Abaqus/Explicit 202
 - `points.py`: integration points against those printed by the starter.
 - `abqdecks.py <file.inp>`, `compare_abq.py <inp> <hist.csv>`: `B31`, `PIPE31`, `T3D2` and a pipe cantilever,
   `results/abaqus_plas.txt` (each line: largest difference of the forces and of the moments).
+- `abqrel.py`: frame with `*RELEASE` against Abaqus/Standard, adiabatic beams and truss against Abaqus/Explicit;
+  `twist_error.py`: twist of an I and an L, error against the angle; `results/abaqus_release_heat_twist.txt`.
+- `compare.py <dir> RELE RELP THM`: released ends (elements 1-7 `TYPE3`, 8-14 `TYPE18`; codes 000 010, 010 000, 001 000, 011 011,
+  100 000, 000 111, none) and the temperature term (elements 1-6 `TYPE3`, 7-12 `TYPE18`; pairs with heating, at constant
+  temperature, without the term: OpenRadioss gives the same forces), `results/openradioss_release_heat.txt`.
 - `besh.py`: QA deck of shells, beams and trusses, internal energy 1.729e5 against 1.738e5.
 
 Reading `results/openradioss_*.txt` (largest difference over the history / largest value):

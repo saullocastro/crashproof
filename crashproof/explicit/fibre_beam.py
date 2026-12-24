@@ -22,7 +22,7 @@ from .determinism import index_add
 __all__ = ['FibreBeam', 'j2_uniaxial_shear', 'beam_probes']
 
 
-def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12, maxit=60):
+def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12, maxit=60, soft=None):
     r"""Backward-Euler return of a point with the stresses `\sigma, \tau_1, \tau_2` only
 
     Parameters
@@ -45,6 +45,8 @@ def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12
         Largest residual of the yield condition, relative to the flow stress.
     maxit : int
         Largest number of iterations; the last iterate is used beyond it.
+    soft : (n,) tensor, optional
+        Factor of the flow stress (the temperature term), which multiplies the rate factor. Default ``None``: 1.
 
     Returns
     -------
@@ -63,6 +65,10 @@ def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12
     integrated beams do (measured: the ratio of moment to shear force of plastic beams is `E/G`
     instead of 3 times that of the strains). It is the associated flow for `3 G = E`.
     """
+    factor = hard.rate_factor
+    if soft is not None:
+        soft = soft.clamp_min(1e-9)                   # molten points: practically no flow stress
+        q = q * soft
     sy, _ = hard.flow(ep, q)
     one = torch.ones_like(s)
     seq = torch.sqrt(s * s + 3. * t2)
@@ -71,17 +77,20 @@ def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12
         return one, one, torch.zeros_like(s), sy
     a, b, e0, qq, s0 = s[idx], 3. * t2[idx], ep[idx], q[idx], sy[idx]
     G = E / 3. if radial else G
+    if soft is not None:
+        cold = soft[idx]
+        factor = lambda rate: hard.rate_factor(rate) * cold
     lo = torch.zeros_like(a)
     hi = seq[idx] / min(E, 3. * G)
     x = (seq[idx] - s0) / max(E, 3. * G)
     # rate-factor hooks of the hardening classes work on whole vectors: flow is called on the subset
     for _ in range(maxit):
         if dt is not None:
-            qq = hard.rate_factor(x / dt)
+            qq = factor(x / dt)
         sg, H = hard.flow(e0 + x, qq)
         if dt is not None:                       # slope of the rate term by a forward difference
             h = 1e-6 * x + 1e-300
-            H = H + (hard.flow(e0 + x, hard.rate_factor((x + h) / dt))[0] - sg) / h
+            H = H + (hard.flow(e0 + x, factor((x + h) / dt))[0] - sg) / h
         r = x / sg
         u, v = 1. + E * r, 1. + 3. * G * r
         eq = torch.sqrt((a / u) ** 2 + b / (v * v))
@@ -92,7 +101,7 @@ def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12
         df = -(a * a * E / u ** 3 + b * 3. * G / v ** 3) / eq * (1. / sg - x * H / (sg * sg)) - H
         xn = x - f / df
         x = torch.where((xn > lo) & (xn < hi), xn, 0.5 * (lo + hi))
-    sg, _ = hard.flow(e0 + x, qq if dt is None else hard.rate_factor(x / dt))
+    sg, _ = hard.flow(e0 + x, qq if dt is None else factor(x / dt))
     r = x / sg
     fs, ft, dp, syo = one.clone(), one.clone(), torch.zeros_like(s), sy.clone()
     fs[idx], ft[idx], dp[idx], syo[idx] = 1. / (1. + E * r), 1. / (1. + 3. * G * r), x, sg
@@ -114,10 +123,20 @@ def implicit_rate(hard):
     return hard.c != 0. and hard.vp == 1 and (getattr(hard, 'fcut', None) is None or math.isinf(hard.fcut))
 
 
+def _check_thermal(hardening, thermal):
+    r"""``thermal`` of beams and trusses, which the temperature term of the hardening needs"""
+    if thermal is None and getattr(hardening, 'm', 0.):
+        raise ValueError('the temperature term of the hardening needs thermal')
+    if thermal is not None and not hasattr(hardening, 'thermal_factor'):
+        raise ValueError('thermal needs Johnson-Cook hardening')
+    return thermal
+
+
 def beam_probes(b, index, Probe, name):
     r"""History datasets of a two-node element block for the run folder: ``<name><index>_force`` (axial
     force and shears, or the axial force of trusses), ``_moment`` (torque, bending), ``_strain``
-    (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``
+    (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``,
+    with a temperature also ``_temperature`` (largest over the points)
 
     Parameters
     ----------
@@ -150,6 +169,9 @@ def beam_probes(b, index, Probe, name):
                   shape=(b.ne,)),
             Probe(p + 'failed', lambda s: n(b.failed_fraction()), 'ratio', 'failed fraction of the section (1: element removed)',
                   key=False, shape=(b.ne,))]
+    if getattr(b, 'temp', None) is not None:
+        out.append(Probe(p + 'temperature', lambda s: n(b.temp.reshape(b.ne, -1).max(1).values), 'temperature',
+                         'largest temperature over the section', key=False, shape=(b.ne,)))
     return out
 
 
@@ -190,9 +212,17 @@ class FibreBeam(_BeamKinematics):
     flow : {'associated', 'radial'}
         Return mapping of the points (:func:`j2_uniaxial_shear`); ``'radial'`` is that of
         OpenRadioss.
-    twist_axial : bool
-        Second-order axial strain of the twist, `\tfrac12 (y^2 + z^2)\kappa_x^2` (Wagner effect), as Abaqus.
-        Default False.
+    twist_axial : bool or 'average'
+        Second-order axial strain of the twist (Wagner effect): True, `\tfrac12 (y^2 + z^2)\kappa_x^2` at each
+        point; ``'average'``, its mean over the section at all points, as Abaqus. Default False: none.
+
+    thermal : AdiabaticHeating, optional
+        Temperature of the points from their plastic work
+        (:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`), used by the temperature term of a
+        :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening`. Default ``None``.
+    release : (2, 3) or (ne, 2, 3) bool array, optional
+        Released rotations about the local ``x, y, z`` axes at the two nodes (``Omega DOF`` of
+        ``/PROP/TYPE18``), :meth:`set_release`. Default ``None``: none.
 
     Attributes
     ----------
@@ -203,6 +233,8 @@ class FibreBeam(_BeamKinematics):
         `\sigma_{xx}, \tau_{xy}, \tau_{xz}` of the points.
     svf : (ne, np, 2) tensor
         Equivalent plastic strain and filtered strain rate of the points.
+    temp : (ne, np) tensor
+        Temperature of the points, K (with ``thermal`` only).
     alive : (ne, np) bool tensor
         Points that have not failed.
     eint, edis, edamp : (ne,) tensors
@@ -235,12 +267,20 @@ class FibreBeam(_BeamKinematics):
     `\gamma_z^s = \gamma_z + y_s\kappa_x`, whose forces add `y_s V_z - z_s V_y` to the torque.
 
     **Finite twist** (``twist_axial``): the fibres off the axis lengthen by `\tfrac12 (y^2 + z^2)\kappa_x^2`, and
-    their stresses add `\kappa_x\sum A_i (y_i^2 + z_i^2)\sigma_i` to the torque.
+    their stresses add `\kappa_x\sum A_i (y_i^2 + z_i^2)\sigma_i` to the torque. ``'average'`` replaces `y_i^2 + z_i^2`
+    by `\bar r^2 = \sum A_i (y_i^2 + z_i^2)/A` in both, the assumption of Abaqus (Theory Guide, 3.5.2: only the average axial
+    strain due to the second-order twist term is kept): the section then stays in uniform tension, and the
+    torque is lower by `\tfrac12 E \kappa_x^3 [\sum A_i r_i^4 - A\bar r^4]` in the elastic range. The two are the same for a thin
+    circular tube; for open sections the term at each point is the physical one.
 
     **Strain rate**: ``hardening.vp`` 2 or 3, `\dot\varepsilon = \sqrt{\Delta\varepsilon^2 +
     (\Delta\gamma_{xy}^2 + \Delta\gamma_{xz}^2)/3}/\Delta t`, filtered; 1, the filtered plastic
     strain rate of the previous increment, or without a filter that of the increment itself
     (:func:`implicit_rate`).
+
+    **Temperature** (``thermal``): the flow stress is multiplied by the temperature factor of the hardening at the
+    temperature of the start of the increment, as in the shells and solids. Adiabatic, `\Delta T = \eta\,\sigma_y
+    \Delta\bar\varepsilon_p/(\rho c_p)` at each point: points do not exchange heat.
 
     **Failure**: a point whose plastic strain reaches ``eps_max`` loses its stresses for good
     (the elastic section forces scale with the area left); the element is removed when
@@ -265,7 +305,7 @@ class FibreBeam(_BeamKinematics):
     ``rotary_inertia = 'radioss'`` not above `(\sqrt{1 + 2 d^2} - \sqrt 2 d) L/c`, `d = \max(d_m, d_f)` (Reference
     Guide, ``/PROP/TYPE18``).
 
-    Limits: no temperature, no rotation releases, no warping stiffness, damage or softening.
+    Limits: no warping stiffness, damage or softening.
 
     References
     ----------
@@ -274,19 +314,20 @@ class FibreBeam(_BeamKinematics):
       https://doi.org/10.1002/nme.1620110108
     - Altair Engineering, Radioss Theory Manual, Integrated Beam Elements (TYPE 18), and Reference
       Guide, ``/PROP/TYPE18``, https://help.altair.com/hwsolvers/rad/.
-    - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.3.3, 29.3.5 to 29.3.9.
+    - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.3.3, 29.3.5 to 29.3.9; Abaqus Theory Guide 2016,
+      3.5.2 "Beam element formulation".
     """
 
     def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, shear='integrated', scf=None, dm=0., df=0.,
-                 rotary_inertia='scaled', section_poisson=0., fail_fraction=1., flow='associated', twist_axial=False):
+                 rotary_inertia='scaled', section_poisson=0., fail_fraction=1., flow='associated', twist_axial=False,
+                 thermal=None, release=None):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
         self.ne = ne = len(self.conn)
         self.section = section
         self.E, self.nu, self.rho = float(E), float(nu), float(rho)
         self.G = self.E / (2. * (1. + self.nu))
         self.yaxis = None if yaxis is None else np.asarray(yaxis, float).reshape(ne, 3)
-        if hardening is not None and getattr(hardening, 'm', 0.):
-            raise NotImplementedError('temperature term of the Johnson-Cook law on beams')
+        self.thermal = _check_thermal(hardening, thermal)
         if shear not in ('integrated', 'elastic'):
             raise ValueError(shear)
         if rotary_inertia not in ('scaled', 'section', 'radioss'):
@@ -299,7 +340,10 @@ class FibreBeam(_BeamKinematics):
         self.fail_fraction = float(fail_fraction)
         if flow not in ('associated', 'radial'):
             raise ValueError(flow)
-        self.flow, self.twist_axial = flow, bool(twist_axial)
+        if twist_axial not in (False, True, 'average'):
+            raise ValueError(twist_axial)
+        self.flow, self.twist_axial = flow, twist_axial
+        self.set_release(release)
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
@@ -326,6 +370,8 @@ class FibreBeam(_BeamKinematics):
         self.Fel, self.Mel = z(2), z()                    # elastic section shear forces and torque
         self.twist = z()                                  # accumulated twist per length
         self.sigf, self.svf = z(sec.np, 3), z(sec.np, 2)
+        if self.thermal is not None:
+            self.temp = torch.full((ne, sec.np), self.thermal.t0, dtype=dt, device=dev)
         self.alive = torch.ones(ne, sec.np, dtype=torch.bool, device=dev)
         self.eint, self.ehg, self.edis, self.edamp = z(), z(), z(), z()
         self.off = torch.ones(ne, dtype=dt, device=dev)
@@ -531,17 +577,65 @@ class FibreBeam(_BeamKinematics):
             Increment, in the time unit of the model.
         """
         Q, L, de, dgy, dgz, dk = self._kinematics(s, dt)
-        act, E, G, A, sec = self.active, self.E, self.G, self.Af, self.section
-        y, z, ty, tz = self.yf[None], self.zf[None], self.tyf[None], self.tzf[None]
+        act = self._section_forces(L, de, dgy, dgz, dk, dt)
+        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
+
+    _state = ('F', 'M', 'Fel', 'Mel', 'twist', 'sigf', 'svf', 'temp', 'alive', 'eint', 'edis', 'off', 'active')
+
+    def _points(self, L):
+        r"""Coordinates, twist shears, areas and squared radii of the twist strain of the points at length ``L``"""
+        y, z, ty, tz, A = self.yf[None], self.zf[None], self.tyf[None], self.tzf[None], self.Af
         if self.section_poisson:
             lam = ((L / self.L0) ** (-self.section_poisson))[:, None]
             y, z, ty, tz, A = lam * y, lam * z, lam * ty, lam * tz, lam * lam * A
+        rr = None
+        if self.twist_axial:
+            rr = y * y + z * z
+            if self.twist_axial == 'average':
+                rr = (rr * self.Af).sum(1, keepdim=True).expand_as(rr) / self.section.area
+        return y, z, ty, tz, A, rr
+
+    def _tangent(self, L):
+        r"""Elastic stiffness (ne, 6, 6) of the section for the strains, shears, twist and curvatures"""
+        E, G, sec = self.E, self.G, self.section
+        y, z, ty, tz, A, rr = self._points(L)
+        w = self.alive.to(self.dtype) * A
+        left = (self.alive.to(self.dtype) @ self.Af) / sec.area
+        Sz, Sy = self._shear_stiffness(L)
+        z0 = torch.zeros_like(w)
+        ex = lambda a: a.expand_as(w)
+        tw = z0 if rr is None else rr * self.twist[:, None]
+        rows = [(E, (z0 + 1., z0, z0, tw, ex(z), -ex(y)))]
+        if self.shear == 'integrated':
+            ay, az = (torch.sqrt(S / (G * sec.area))[:, None] for S in (Sz, Sy))
+            rows += [(G, (z0, ex(ay), z0, ex(ty), z0, z0)), (G, (z0, z0, ex(az), ex(tz), z0, z0))]
+        else:
+            rows += [(G, (z0, z0, z0, ex(ty), z0, z0)), (G, (z0, z0, z0, ex(tz), z0, z0))]
+        D = torch.zeros(self.ne, 6, 6, dtype=self.dtype, device=self.dev)
+        for C, b in rows:
+            b = torch.stack(b, 2)
+            D = D + C * torch.einsum('ep,epi,epj->eij', w, b, b)
+        if self.shear != 'integrated':
+            ys, zs = self._shear_centre()
+            o, one = torch.zeros_like(L), torch.ones_like(L)
+            for S, b in ((Sz, (o, one, o, -zs * one, o, o)), (Sy, (o, o, one, ys * one, o, o))):
+                b = torch.stack(b, 1)
+                D = D + (S * left)[:, None, None] * b[:, :, None] * b[:, None, :]
+        D[:, 3, 3] += G * sec.J_elastic * left
+        if rr is not None:                               # tension of the fibres off the axis
+            D[:, 3, 3] += (w * rr * self.sigf[:, :, 0]).sum(1).clamp_min(0.)
+        return D
+
+    def _section_forces(self, L, de, dgy, dgz, dk, dt):
+        r"""Stresses of the points, section forces, failure and energies of the deformation increments; returns the
+        elements active after the increment"""
+        act, E, G, sec = self.active, self.E, self.G, self.section
+        y, z, ty, tz, A, rr = self._points(L)
         Sz, Sy = self._shear_stiffness(L)
         kx = dk[:, 0]
         dep = de[:, None] + z * dk[:, 1:2] - y * dk[:, 2:3]
         g1, g2 = ty * kx[:, None], tz * kx[:, None]
         if self.twist_axial:
-            rr = y * y + z * z
             dep = dep + rr * ((self.twist + 0.5 * kx) * kx)[:, None]
             self.twist = self.twist + kx
         integ = self.shear == 'integrated'
@@ -560,7 +654,8 @@ class FibreBeam(_BeamKinematics):
             impl = dt if implicit_rate(h) and not cyc0 else None
             q = h.rate_factor((rate if impl is None else 0. * rate).reshape(-1))
             fs, ft, dp, sy = j2_uniaxial_shear(sg[:, :, 0].reshape(-1), (sg[:, :, 1] ** 2 + sg[:, :, 2] ** 2).reshape(-1),
-                                               ep.reshape(-1), q, h, E, G, self.flow == 'radial', impl)
+                                               ep.reshape(-1), q, h, E, G, self.flow == 'radial', impl,
+                                               soft=None if self.thermal is None else h.thermal_factor(self.temp.reshape(-1)))
             fs, ft, dp, sy = (v.reshape(ep.shape) for v in (fs, ft, dp, sy))
             sg = sg * torch.stack((fs, ft, ft), 2)
             dp = dp * live
@@ -569,6 +664,8 @@ class FibreBeam(_BeamKinematics):
                 rate = al * dp / dt + (1. - al) * rate
             self.svf = torch.stack((ep, rate), 2)
             self.edis = self.edis + L * (sy * dp * A).sum(1)
+            if self.thermal is not None:
+                self.temp = self.temp + self.thermal.heating(self.rho) * sy * dp
             if math.isfinite(h.eps_max):
                 self.alive = self.alive & (ep < h.eps_max)
                 live = self.alive & act[:, None]
@@ -599,4 +696,4 @@ class FibreBeam(_BeamKinematics):
         self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1) + ((M0 + M) * dk).sum(1))
         self.F, self.M = F, M
         self.off = act.to(self.dtype)
-        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
+        return act
