@@ -1,0 +1,88 @@
+.. _worked-examples:
+
+Worked examples
+===============
+
+These notebooks are complete analyses, stored with their outputs, each compared
+with a reference: a closed form, a published result, or a run of OpenRadioss or
+Abaqus/Explicit. They are level 4 of the documentation
+(:doc:`documentation_levels`). The files are in ``notebooks/`` at the root of
+the repository, with their input files and stored references in
+``notebooks/data``. Names that start with ``ex_`` are short examples of one
+feature; ``tut_`` are longer tutorials.
+
+.. list-table:: General explicit solver
+    :header-rows: 1
+    :widths: 32 38 30
+
+    * - Notebook
+      - Shows
+      - Reference
+    * - :doc:`notebooks/ex_single_hex_tension`
+      - a model built in Python: one Hex8R element, Johnson-Cook plasticity,
+        unloading, strain rate
+      - closed form of uniaxial tension
+    * - :doc:`notebooks/ex_taylor_bar`
+      - impact of a copper cylinder on a rigid wall, adiabatic heating, mesh
+        dependence
+      - Johnson and Cook (1983), computed and measured shapes
+    * - :doc:`notebooks/ex_cantilever_shell_dynamic`
+      - Shell4 and ShellQEPH under a suddenly applied load
+      - beam theory: deflection, period, tip history
+    * - :doc:`notebooks/ex_radioss_deck_tube_crush`
+      - reading an OpenRadioss deck; the run folder in JSON and HDF5, for
+        agents and scripts
+      - OpenRadioss on the same deck
+    * - :doc:`notebooks/ex_abaqus_deck`
+      - reading an Abaqus/Explicit deck; rigid cap on a steel plate
+      - Abaqus/Explicit on the same deck
+    * - :doc:`notebooks/tut_composite_coupon_failure`
+      - layered shells with progressive ply damage, Hashin and Puck, damage
+        maps
+      - classical lamination theory: first-ply and fibre failure
+    * - :doc:`notebooks/tut_cohesive_dcb`
+      - cohesive elements in a double cantilever beam
+      - linear elastic fracture mechanics; beam on elastic foundation
+    * - :doc:`notebooks/tut_contact_and_ties`
+      - TYPE7, TYPE24 and a rigid spherical wall; a tied doubler
+      - mass on the spring of a clamped plate; energy balance
+    * - :doc:`notebooks/tut_gpu_and_compiled`
+      - switching between torch, compiled CPU and CUDA; timings
+      - the torch reference
+
+.. list-table:: Coupon solver
+    :header-rows: 1
+    :widths: 32 38 30
+
+    * - Notebook
+      - Shows
+      - Reference
+    * - :doc:`notebooks/getting_started`
+      - a nylon block in compression, torch and fused solver
+      - the torch solver
+    * - :doc:`notebooks/single_element_abaqus`
+      - single elements with the ``ccf3d`` damage model and nylon
+      - Abaqus/Explicit
+
+Every notebook states its run time. To run one again, start Jupyter in
+``notebooks/``, or execute it in place::
+
+    cd notebooks
+    jupyter nbconvert --to notebook --execute --inplace ex_single_hex_tension.ipynb
+
+The compiled kernels are built on the first use, which takes a few minutes;
+``python -m crashproof.ext_build --all`` builds them beforehand. The tube
+example needs a deck that is not in the repository, see its first section.
+
+.. toctree::
+    :hidden:
+
+    notebooks/ex_single_hex_tension.nblink
+    notebooks/ex_taylor_bar.nblink
+    notebooks/ex_cantilever_shell_dynamic.nblink
+    notebooks/ex_radioss_deck_tube_crush.nblink
+    notebooks/ex_abaqus_deck.nblink
+    notebooks/tut_composite_coupon_failure.nblink
+    notebooks/tut_cohesive_dcb.nblink
+    notebooks/tut_contact_and_ties.nblink
+    notebooks/tut_gpu_and_compiled.nblink
