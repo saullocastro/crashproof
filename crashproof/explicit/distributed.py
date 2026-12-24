@@ -768,12 +768,23 @@ class SharedNodes(CrashSolver):
                 self._surf.append((b, None if k is None else solver.model.blocks[k],
                                    None if k is None else ix(self.loc.elems[i])))
         self._gone = 0
+        self._grot = self.rot[self._gshared][:, None]
+        # the motion is integrated at the shared nodes only
+        keep = [self._shared[p[0]] for p in self._presc]
+        self._presc = [(nd[k], dofs, kind, val[k], amp) for k, (nd, dofs, kind, val, amp) in zip(keep, self._presc) if bool(k.any())]
+        C = torch.zeros(self.nn, dtype=torch.bool, device=self.dev)
+        for c in m.contacts:
+            C[c.nodes] = True
+        self._chere = torch.nonzero(C[self._lall]).reshape(-1)
+        self._cpos = self._lall[self._chere]
         if self.contact is not None:
             self.contact.start()
         self._ready = True
 
     # -- phases of an increment ----------------------------------------------------------------------
     def _loads(self, t):
+        if not self.gm.loads:
+            return
         self.fext, self.mext = torch.zeros_like(self.u), torch.zeros_like(self.u)
         for ld in self.gm.loads:
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
@@ -782,11 +793,15 @@ class SharedNodes(CrashSolver):
                 * ld.amplitude(t)
 
     def _free(self):
-        r"""Net forces and accelerations, as :meth:`CrashSolver.step`"""
-        fnet = self.fext + self.fcont - self.fint
-        mnet = self.mext + self.mcont - self.mint
-        a = fnet / torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))[:, None]
-        wd = mnet / torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))[:, None] * self.rot[:, None]
+        r"""Net forces (shared nodes only) and accelerations (whole-model numbering, valid at the shared nodes), as
+        :meth:`CrashSolver.step`"""
+        g = self._gshared
+        fnet = self.fext[g] + self.fcont[g] - self.fint[g]
+        mnet = self.mext[g] + self.mcont[g] - self.mint[g]
+        m, Ir = self.mass[g], self.Ir[g]
+        a, wd = torch.zeros_like(self.u), torch.zeros_like(self.u)
+        a[g] = fnet / torch.where(m > 0, m, torch.ones_like(m))[:, None]
+        wd[g] = mnet / torch.where(Ir > 0, Ir, torch.ones_like(Ir))[:, None] * self._grot
         return fnet, mnet, a, wd
 
     def _put_acc(self, a, wd):
@@ -806,16 +821,17 @@ class SharedNodes(CrashSolver):
     def velocity(self, solver, dtavg, dt):
         r"""Half-step velocities with the hooks, displacements"""
         self.t, self.dt, self.dt_prev, self.inc, self._dt1 = solver.t, solver.dt, solver.dt_prev, solver.inc, dt
-        self.v = self.v + dtavg * self.a
-        self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
+        g = self._gshared
+        self.v[g] = self.v[g] + dtavg * self.a[g]
+        self.w[g] = (self.w[g] + dtavg * self.wdot[g]) * self._grot
         self._apply_prescribed(self.t, dt)
         for h in self.model.walls:
             h.update_velocity(self, dtavg, dt)
         for h in self.model.rigid:
             h.update_velocity(self, dtavg, dt)
         self._put(solver, ('v', 'w'))
-        self.u = self.u + dt * self.v
-        self.th = self.th + dt * self.w
+        self.u[g] = self.u[g] + dt * self.v[g]
+        self.th[g] = self.th[g] + dt * self.w[g]
 
     def internal(self, solver, dt):
         r"""Internal forces of the partitioned blocks at the shared nodes, then the replicated blocks"""
@@ -836,8 +852,7 @@ class SharedNodes(CrashSolver):
         if self._surf:
             self._deleted()
         self.contact.forces(solver, dt)
-        solver.fcont[:] = self.fcont[self._lall]
-        solver.mcont[:] = self.mcont[self._lall]
+        solver.fcont[self._chere] = self.fcont[self._cpos]    # zero elsewhere; contacts give no moments
 
     def _deleted(self):
         r"""Deletion flags of the partitioned blocks, exchanged when one changed"""
@@ -857,7 +872,7 @@ class SharedNodes(CrashSolver):
         t1, dt = self.t + self._dt1, self._dt1
         self._loads(t1)
         self._fnet, self._mnet, self._a, self._wd = self._free()
-        self._acc = self._presc_accel(t1, dt)
+        self._acc = self._presc_accel(t1, dt)[self._gshared]
         for h in self.model.walls:
             h.update_acceleration(self, self._a, self._wd)
         for h in self.model.rigid:
@@ -866,14 +881,15 @@ class SharedNodes(CrashSolver):
 
     def reactions(self, solver):
         r"""Reactions, final accelerations and masses"""
-        pt, pr, acc = self.presc[:, :3], self.presc[:, 3:], self._acc
-        a, wd = torch.where(pt, acc[:, :3], self._a), torch.where(pr, acc[:, 3:], self._wd)
-        self.rf = torch.where(pt, self.mass[:, None] * a - self._fnet, torch.zeros_like(a))
-        self.rm = torch.where(pr, self.Ir[:, None] * wd - self._mnet, torch.zeros_like(wd))
+        g, acc = self._gshared, self._acc
+        pt, pr = self.presc[g, :3], self.presc[g, 3:]
+        a, wd = torch.where(pt, acc[:, :3], self._a[g]), torch.where(pr, acc[:, 3:], self._wd[g])
+        self.rf[g] = torch.where(pt, self.mass[g, None] * a - self._fnet, torch.zeros_like(a))
+        self.rm[g] = torch.where(pr, self.Ir[g, None] * wd - self._mnet, torch.zeros_like(wd))
         for r in self.model.rigid:
             if hasattr(r, 'reactions'):
                 r.reactions(self)
-        self.a, self.wdot = a, wd
+        self.a[g], self.wdot[g] = a, wd
         self._put(solver, ('rf', 'rm'))
         if self._moves:
             self._put(solver, ('mass', 'Ir'))
@@ -1042,7 +1058,7 @@ class NodalDt:
         iso = s._isum
         self.zero = nl + iso.n_all
         pos = getattr(iso, 'pos', np.full(len(dec.ent_node), -1, np.int64))
-        src = np.where(le >= 0, le, nl + pos[copy_])           # element of this process, or a received term
+        src = np.where(le >= 0, le, nl + (pos[copy_] if len(pos) else 0))           # element of this process, or a received term
         self.term = np.full(iso.n, -1, np.int64)
         k = (le >= 0) & (copy_ >= 0)
         self.term[pos[copy_[k]]] = le[k]
