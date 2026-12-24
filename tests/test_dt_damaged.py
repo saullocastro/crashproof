@@ -100,6 +100,12 @@ CRUSHED = dict(dv=[(0., 1., 0., 1.), (0., 0., 0., 1.)], failed=[1., 0.],
 
 # ---------------------------------------------------------------------------------------------
 def test_defaults_and_errors():
+    r"""The time-step options are off by default, and unsupported blocks, plies
+    or values are refused.
+
+    A ``floor`` outside (0, 1], a block without layers named explicitly, and a layered section with
+    ``TsaiWuCompSh`` plies raise ``ValueError``. Shell3 gets no current time step without the
+    options."""
     m, blk = _model(Shell4)
     assert blk.dt_damaged is False and blk.dt_delete_per_element is False
     with pytest.raises(ValueError):
@@ -153,6 +159,11 @@ def _ratio_numpy(blk, xe):
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 def test_ratio_against_numpy(cls):
+    r"""Time step of a damaged element against the membrane eigenvalues computed with numpy.
+
+    The step grows by `1 / sqrt(r)`, `r` the ratio of the largest eigenvalues of `B^T C B` with the
+    damaged and undamaged section stiffness, to `1e-10 / r`. An undamaged element keeps exactly its
+    default step."""
     # moderate damage: the membrane ratio is above the transverse-shear bound and the floor
     m, blk = _model(cls, angles=(30., -60.), W=0.4, skew=0.2)
     s = CrashSolver(m)
@@ -195,6 +206,12 @@ def _energy_run(cls, fused=False, n=3000, floor=0.01, tri=False):
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH, Shell4FI])
 def test_crushed_element_stable(cls):
+    r"""A crushed quadrilateral laminate runs 3000 increments on the larger time
+    step without energy growth.
+
+    The step stays above 2 times the default (1.3 for QEPH, whose ratio is at most `1 / sqrt(0.5)`).
+    The largest energy of the last third of the run is at most 1 % above that of the first third:
+    the leapfrog energy oscillates by a few per cent, an unstable mode would grow exponentially."""
     m, blk, s, H, dt0 = _energy_run(cls)
     assert bool(blk.active.all())
     grow = 1.3 if cls is ShellQEPH else 2.                  # QEPH: at most 1/sqrt(0.5)
@@ -204,6 +221,10 @@ def test_crushed_element_stable(cls):
 
 
 def test_crushed_triangles_stable():
+    r"""As ``test_crushed_element_stable`` for two Shell3 triangles.
+
+    The time step stays above 1.5 times the default, and the energy of the last third of the 3000
+    increments is at most 1 % above that of the first third."""
     m, blk, s, H, dt0 = _energy_run(Shell3, tri=True)
     assert min(H['dt']) > 1.5 * 0.9 * dt0
     e = np.array(H['ke'])
@@ -212,6 +233,10 @@ def test_crushed_triangles_stable():
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 def test_crushed_element_compiled(cls):
+    r"""Compiled Shell4 and QEPH against torch on the crushed element with the damaged time step.
+
+    Displacements, time steps, stresses and state variables agree to 1e-12 (relative) over 500
+    increments."""
     _, b0, _, H0, _ = _energy_run(cls, n=500)
     _, b1, _, H1, _ = _energy_run(cls, fused=True, n=500)
     assert type(b1).__name__.startswith('Fused')
@@ -224,6 +249,11 @@ def test_crushed_element_compiled(cls):
 @pytest.mark.parametrize('name', ['mt/hashin', 'mc/hashin', 'sh/puck', 'fc/hashin', 'mc/puck_qeph', 'lam/hashin',
                                   'lam/hashin_mixed_visc'])
 def test_plydamage_cases_compiled(name):
+    r"""Compiled against torch through the softening of PlyDamage with the damaged time step.
+
+    Single elements agree to 1e-12 in all quantities. The laminates agree to 1e-5, because round-off
+    grows through the damage thresholds (up to 2.4e-7 measured), and their discrete flags are not
+    compared. The number of deleted elements is the same."""
     case, kw = check_plydamage.CASES[name]
     d, k, _, sm = check_plydamage.run_pair(case, None, 'cpu', hook=set_dt_damaged, **kw)
     # laminate: torch and compiled first part at the damage onset (increment ~7560 of 20,500,
@@ -266,6 +296,10 @@ def test_plydamage_cases_energy(name):
 # ---------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('name', ['qal_plate_impulse', 'al_plate_impulse'])
 def test_per_element_threshold(name):
+    r"""Per-element deletion threshold equals `max(ratio * dt_e, dt)`, `dt_e`
+    the initial element step.
+
+    The tolerance is 1e-15 (relative); the absolute limit ``dt`` is stored unchanged."""
     m, blk = check_cases.build(check_cases.CASES[name], False)
     set_dt_delete(m, dt=1e-12, ratio=0.5, per_element=True)
     CrashSolver(m)
@@ -289,6 +323,10 @@ def _run_del(name, fused, **kw):
 
 @pytest.mark.parametrize('name', ['qal_plate_impulse', 'al_plate_impulse'])
 def test_per_element_deletion_compiled(name):
+    r"""Per-element time-step deletion, compiled against torch: the same elements are deleted.
+
+    The ratio is chosen from a run without deletion, so that some elements fall below it.
+    Displacements and time steps agree to 1e-12 (relative) over 150 increments."""
     b, H = _run_del(name, False)
     m, blk = check_cases.build(check_cases.CASES[name], False)
     CrashSolver(m)

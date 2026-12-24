@@ -370,6 +370,9 @@ def _stack():
 @pytest.mark.parametrize('fused', [False, True])
 @pytest.mark.parametrize('order', ['outer first', 'inner first'])
 def test_chained_ties_refused(order, fused):
+    r"""A node tied to nodes that are themselves tied raises ``ValueError`` with both ties named.
+
+    Checked in both orders of the ties, with the torch and the compiled interface."""
     X, blk = _stack()
     outer = TiedType2([12], [[8, 9, 10, 11]], name='OUTER')
     inner = TiedType2(np.arange(8, 12), [[4, 5, 6, 7]], name='INNER')
@@ -443,6 +446,7 @@ SC, SBU
 
 
 def test_chained_ties_refused_abaqus(tmp_path):
+    r"""Two chained ``*TIE`` of an Abaqus deck raise ``ValueError`` when the solver is created."""
     import warnings
     from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
     p = str(tmp_path / 'chain.inp')

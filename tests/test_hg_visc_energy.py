@@ -62,6 +62,11 @@ def _driven(cls, mode, booking, fused=False, n=6, v=2e4):
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 @pytest.mark.parametrize('mode', list(MODES))
 def test_trapezoid_books_the_work_of_the_forces(cls, mode, fused):
+    r"""With ``'trapezoid'`` the internal energy is the trapezoidal work of the nodal forces.
+
+    One element from rest under a constant hourglass velocity. The difference to the work is below 5
+    % of that with ``'end'``; the motion is the same, and the two energies differ only in the
+    hourglass part (1e-9)."""
     W, ie, hg, u = _driven(cls, mode, 'trapezoid', fused)
     We, iee, hge, ue = _driven(cls, mode, 'end', fused)
     assert torch.equal(u, ue) and W == We
@@ -91,6 +96,8 @@ def test_energy_balance_of_a_free_element(cls):
 
 @pytest.mark.parametrize('name', HGV)
 def test_compiled_equals_torch(name):
+    r"""Compiled shells with ``hg_visc_energy='trapezoid'`` against torch, to
+    1e-12 over 150 increments."""
     base, opts = check_cases._variants()[name]
     d, _, _ = check_cases.run_pair(check_cases.ALL[base], 150, opts=opts)
     bad = {k: v for k, v in d.items() if not isinstance(v, str) and v > 1e-12}
@@ -100,6 +107,7 @@ def test_compiled_equals_torch(name):
 @cuda
 @pytest.mark.parametrize('name', HGV)
 def test_cuda(name):
+    r"""Shells with ``hg_visc_energy='trapezoid'``, compiled against torch, both on CUDA (1e-11)."""
     base, opts = check_cases._variants()[name]
     d, _, _ = check_cases.run_pair(check_cases.ALL[base], 150, 'cuda', opts)
     bad = {k: v for k, v in d.items() if not isinstance(v, str) and v > 1e-11}
@@ -107,6 +115,7 @@ def test_cuda(name):
 
 
 def test_unknown_value():
+    r"""An unknown value of ``hg_visc_energy`` raises ``ValueError``."""
     with pytest.raises(ValueError, match='hg_visc_energy'):
         _block(Shell4, 'other', False)
 

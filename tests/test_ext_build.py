@@ -55,6 +55,11 @@ def fake(tmp_path, monkeypatch):
 
 
 def test_sources_exist_and_kernels_have_no_torch():
+    r"""Every source listed in ``MODULES`` exists, and the kernels include no
+    torch or pybind11 header.
+
+    The local includes are followed recursively. The binding files ``*_cpu.cpp`` and ``*_cuda.cpp``
+    are exempt."""
     for key, (files, _, _) in eb.MODULES.items():
         for f in files:
             p = os.path.join(eb.CSRC, f)
@@ -72,6 +77,7 @@ def test_sources_exist_and_kernels_have_no_torch():
 
 
 def test_cache_is_used_only_when_nothing_changed(fake, monkeypatch):
+    r"""A second load uses the cache; another compiler or a changed library causes a new build."""
     assert fake() == 'built' and len(fake.made[-1]) == NSHELL
     assert fake() == 'cached' and len(fake.made) == 1
     monkeypatch.setenv('CXX', '/other/g++')              # another compiler
@@ -83,6 +89,7 @@ def test_cache_is_used_only_when_nothing_changed(fake, monkeypatch):
 
 
 def test_changed_unit_is_rebuilt_even_with_an_old_date(fake):
+    r"""A source with new content but its old date is compiled again, and only that source."""
     fake()
     p = fake.src / 'fex_shell_loops2.cpp'
     st = os.stat(p)
@@ -92,6 +99,10 @@ def test_changed_unit_is_rebuilt_even_with_an_old_date(fake):
 
 
 def test_changed_header_rebuilds_the_units_that_include_it(fake):
+    r"""A changed header rebuilds exactly the units that include it, directly or indirectly.
+
+    Three headers are changed: one of all shell units, one of the binding only, and one of another
+    module (the cache stays valid)."""
     fake()
     p = fake.src / 'fex_shell.h'                          # indirect include of all units
     p.write_text(p.read_text() + '// changed\n')
@@ -105,6 +116,7 @@ def test_changed_header_rebuilds_the_units_that_include_it(fake):
 
 
 def test_copied_build_directory_is_not_trusted(fake, monkeypatch):
+    r"""A copy of the build directory under another path is not taken as a valid cache."""
     fake()
     new = str(fake.build) + '_copy'
     shutil.copytree(fake.build, new)
@@ -113,12 +125,15 @@ def test_copied_build_directory_is_not_trusted(fake, monkeypatch):
 
 
 def test_build_directory_without_stamp_is_built_from_scratch(fake):
+    r"""Without ``stamp.json`` all units are compiled again, although the objects are there."""
     fake()
     os.remove(fake.build / 'shell_cpu' / 'stamp.json')
     assert fake() == 'built' and len(fake.made[-1]) == NSHELL
 
 
 def test_variant_sources_follow_csrc(fake):
+    r"""The single-precision variant is cached, and both of its units are
+    rebuilt when ``fex_core.h`` changes."""
     assert fake('cpu_fp32') == 'built' and fake('cpu_fp32') == 'cached'
     p = fake.src / 'fex_core.h'
     p.write_text(p.read_text() + '// changed\n')
@@ -126,6 +141,8 @@ def test_variant_sources_follow_csrc(fake):
 
 
 def test_variant_sources_are_complete(tmp_path):
+    r"""The generated sources of the mixed variant hold every CPU and CUDA unit
+    and every local header."""
     from crashproof.fused import _variant_sources
     d = _variant_sources('mixed', str(tmp_path))
     for f in eb.MODULES['cpu'][0] + eb.MODULES['cuda'][0]:
@@ -136,6 +153,10 @@ def test_variant_sources_are_complete(tmp_path):
 
 
 def test_stale_lock_is_taken_over_and_live_lock_is_waited_for(fake, monkeypatch, capsys):
+    r"""A lock left by a killed job is taken over; a lock renewed by a live builder is waited for.
+
+    The live builder holds the lock for 2.5 s with a stale time of 1.5 s; the waiting process then
+    uses its result and compiles nothing."""
     monkeypatch.setattr(eb, 'STALE', 1.5)
     monkeypatch.setattr(eb, 'BEAT', 0.2)
     d = fake.build / 'shell_cpu'
@@ -162,6 +183,9 @@ def test_stale_lock_is_taken_over_and_live_lock_is_waited_for(fake, monkeypatch,
 
 
 def test_one_of_several_waiting_processes_takes_over(tmp_path, monkeypatch):
+    r"""Twelve threads that find the same stale lock at once hold it one after the other.
+
+    Every thread gets the lock, never two at the same time, and no lock file is left."""
     monkeypatch.setattr(eb, 'STALE', 1.)
     monkeypatch.setattr(eb, 'BEAT', 0.1)
     path = str(tmp_path / 'fex_lock')
@@ -189,6 +213,10 @@ def test_one_of_several_waiting_processes_takes_over(tmp_path, monkeypatch):
 
 
 def test_take_over_leaves_the_lock_of_a_live_builder(tmp_path):
+    r"""A late take-over does not remove the lock of a live builder.
+
+    An abandoned ``.stale`` claim is removed at the second attempt, and releasing a lock that
+    belongs to another owner has no effect."""
     live = eb._Lock(str(tmp_path / 'fex_lock'))
     assert live.acquire(lambda: False)
     late = eb._Lock(live.path)
@@ -206,6 +234,9 @@ def test_take_over_leaves_the_lock_of_a_live_builder(tmp_path):
 
 
 def test_build_reports_every_failure(fake, monkeypatch, capsys):
+    r"""``main`` returns 1 and prints the error of a failed module, and still builds the next one.
+
+    The failed module leaves no lock, and ``MAX_JOBS`` is not left in the environment."""
     ok = eb.load
 
     def load(name, **kw):
@@ -228,6 +259,11 @@ def test_variant_sources_of_the_package_after_a_test():
 
 
 def test_cores(monkeypatch, tmp_path):
+    r"""Number of cores for the build: from the affinity, the PBS node file and
+    ``SLURM_CPUS_PER_TASK``.
+
+    The lines of this host in the node file count (4) even with ``PBS_NUM_PPN = 1``; a node file
+    without this host is ignored; ``SLURM_CPUS_PER_TASK`` is used when it is set."""
     monkeypatch.setattr(os, 'sched_getaffinity', lambda pid: set(range(64)), raising=False)
     for k in ('PBS_NODEFILE', 'SLURM_CPUS_PER_TASK'):
         monkeypatch.delenv(k, raising=False)

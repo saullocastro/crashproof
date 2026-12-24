@@ -47,6 +47,10 @@ def model(P=(1e-3, 0., 2e-5), T=3.0):
 
 
 def test_clamp_section_equals_reaction():
+    r"""A section through the clamped nodes gives the reaction force and moment of the clamp.
+
+    The largest relative difference over 150 increments is below 1e-10. ``detach_sections`` restores
+    the ``forces`` method of the block."""
     m, blk, X, conn, clamp, tip = model(T=0.3)
     e_cl = np.nonzero(np.isin(conn, clamp).any(1))[0]
     sec = Section(clamp, [(blk, e_cl)], iframe=13)
@@ -70,6 +74,12 @@ def test_clamp_section_equals_reaction():
 
 
 def test_midspan_section_quasi_static():
+    r"""A section at mid-span gives the tip load and its moment about the
+    section centre (equilibrium).
+
+    The force agrees to 2e-3 and the moment to 1e-2; the inertia left by the load ramp remains. The
+    section axes follow the cut and the strip normal (1e-6), and the normal and shear parts sum to
+    the force."""
     # in-plane load (tension and in-plane bending: periods of 0.03 and ~0.2 ms, ramp of 2.4 ms)
     P = np.array([1e-3, 2e-4, 0.])
     m, blk, X, conn, clamp, tip = model(P=tuple(P))
@@ -127,6 +137,9 @@ def test_spring_rows_and_impulse():
 
 
 def test_sect_card_parsing():
+    r"""The eight ``/SECT`` cards of the OpenRadioss QA deck ``box1_42`` give the expected frames.
+
+    Section 1 has 14 nodes and 14 elements. The test is skipped without the deck."""
     qa = os.path.expanduser('~/repos/ext/openradioss_qa/runs/CRASH_crashsection_box1_42/BOX1BL_0000.rad')
     if not os.path.exists(qa):
         pytest.skip('QA deck not available')

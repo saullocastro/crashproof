@@ -72,6 +72,11 @@ def unit(v):
 
 
 def test_fixed_wall_sliding_plastic_impact():
+    r"""A point mass on an inclined sliding wall loses its normal velocity and
+    keeps the tangential one.
+
+    The wall takes the energy `m v_n^2 / 2` and the impulse `m v_n`; the closed form of the plastic
+    impact is met to round-off (1e-12 to 1e-14). The node does not cross the wall."""
     n = unit([0.3, -0.2, 1.0])
     t1 = unit(np.cross(n, [1., 0., 0.]))
     vn, vt, m = -2.0, 1.5, 3.0
@@ -91,6 +96,9 @@ def test_fixed_wall_sliding_plastic_impact():
 
 
 def test_fixed_wall_tied():
+    r"""A point mass on a tied wall stops, and the wall takes all its kinetic energy (1e-12).
+
+    The tangential impulse is `m v_t` to 1e-13."""
     m = 2.0
     w = RigidWallPlane(M=(0., 0., 1.), M1=(0., 0., 2.), nodes=[0], slide=1)
     s = solve([[0., 0., 1.05]], [[1., 0.5, -3.]], [m], [w], T=0.05)
@@ -100,6 +108,10 @@ def test_fixed_wall_tied():
 
 
 def test_friction_single_impact_and_sticking():
+    r"""One impact on a friction wall removes `mu |v_n|` of tangential speed, or
+    all of it if it is less.
+
+    One node slips and one sticks; the velocities agree with the closed form to round-off (1e-14)."""
     mu, m = 0.2, 1.0
     w = RigidWallPlane(M1=(0., 0., 1.), nodes=[0, 1], slide=2, fric=mu)
     # node 0: |v_t| = 1 > mu |v_n| = 0.4 -> slips, loses 0.4; node 1: |v_t| = 0.3 -> sticks
@@ -110,6 +122,12 @@ def test_friction_single_impact_and_sticking():
 
 
 def test_friction_deceleration_under_load():
+    r"""A node pressed on the wall by a force `F` slides with the deceleration
+    `mu F / m`, then sticks.
+
+    The velocities agree with the closed form to 1e-12, and the sliding distance with
+    `v0^2 / (2 mu F / m)` to 1e-3. The wall takes the initial kinetic energy (1e-12); ALLKE keeps
+    only the full-step term `m (F dt / 2m)^2 / 2` of the resting node."""
     mu, m, F, vt0 = 0.3, 1.0, 5.0, 0.5
     w = RigidWallPlane(M1=(0., 0., 1.), nodes=[0], slide=2, fric=mu)
     load = Load(nodes=np.array([0]), dof=2, value=-F)
@@ -140,6 +158,7 @@ def test_friction_deceleration_under_load():
 
 
 def test_friction_filter_alpha_one_is_unfiltered():
+    r"""The friction filter with a coefficient of 1 gives the same velocity as no filter (1e-15)."""
     kw = dict(M1=(0., 0., 1.), nodes=[0], slide=2, fric=0.3)
     load = Load(nodes=np.array([0]), dof=2, value=-5.)
     res = []
@@ -152,6 +171,12 @@ def test_friction_filter_alpha_one_is_unfiltered():
 
 
 def test_moving_wall_plastic_impact_and_momentum():
+    r"""A wall of mass `M` hits two masses at rest: after each impact its
+    velocity is `M V / (M + m)`.
+
+    Each mass leaves at the wall velocity before its impact (OpenRadioss kinematic wall), so the
+    momentum grows by `m (V - V')`. The velocities agree to 1e-12, and the energy with that taken by
+    the wall closes to 1e-9."""
     M, V, m1, m2 = 10.0, 3.0, 2.0, 2.0
     # wall node 0 at z = 0 moving +z; free masses at rest at 0.05 and 0.1
     X0 = [[0., 0., 0.], [0., 1., 0.05], [0.5, 1., 0.1]]
@@ -172,6 +197,8 @@ def test_moving_wall_plastic_impact_and_momentum():
 
 
 def test_moving_wall_zero_mass_keeps_velocity():
+    r"""A wall of zero mass keeps its velocity through an impact, and the node
+    leaves with it (1e-15)."""
     w = RigidWallPlane(M1=(0., 0., 1.), node=0, mass=0., v0=(0., 0., 2.), nodes=[1])
     s = solve([[0., 0., 0.], [0., 0., 0.05]], np.zeros((2, 3)), [0., 1.], [w], T=0.05)
     assert abs(float(s.v[0, 2]) - 2.) < 1e-15
@@ -180,6 +207,8 @@ def test_moving_wall_zero_mass_keeps_velocity():
 
 
 def test_secondary_selection():
+    r"""Secondary nodes: those within ``d_search`` in front of the wall and
+    those listed, minus the excluded."""
     X0 = np.array([[0., 0., -0.1], [0., 0., 0.], [0., 0., 0.05], [0., 0., 0.2], [0., 0., 0.3],
                    [0., 0., 0.1]])
     w = RigidWallPlane(M1=(0., 0., 1.), d_search=0.2, exclude=[5], nodes=[4])
@@ -188,6 +217,8 @@ def test_secondary_selection():
 
 
 def test_deck_reading():
+    r"""``/RWALL/PLANE`` and ``/ADMAS`` of the deck ``RWNODES_0000.rad`` against
+    the values on its cards."""
     path = os.path.join(ROOT, 'verif', 'crash', 'rwall', 'deck', 'RWNODES_0000.rad')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
@@ -239,6 +270,9 @@ final mass of part 1
 
 
 def test_admas_parts(tmp_path):
+    r"""``/ADMAS`` types 3, 6 and 7 on parts against nodal masses computed by hand (1e-14).
+
+    The total added mass is 3 + 1.5 + 4 kg to 1e-13."""
     p = tmp_path / 'PARTS_0000.rad'
     p.write_text(DECK_PARTS)
     with warnings.catch_warnings():
@@ -255,6 +289,7 @@ def test_admas_parts(tmp_path):
 
 
 def test_penalty_form_rejected(tmp_path):
+    r"""The penalty form of ``/RWALL/PLANE`` raises ``NotImplementedError``."""
     p = tmp_path / 'PEN_0000.rad'
     p.write_text("/BEGIN\nPEN\n      2026         0\n\n\n/NODE\n         1"
                  "                 0.0                 0.0                 1.0\n"

@@ -65,6 +65,10 @@ def crossings(t, y):
 
 
 def test_frame_rules():
+    r"""Axes of the joint frame for separate and coincident nodes against hand-computed directions.
+
+    The frame is orthonormal and right-handed. A revolute joint of coincident nodes without an axis
+    node raises ``ValueError``; joint type 5 and zero stiffness raise ``NotImplementedError``."""
     # two separate nodes: x along 1 -> 2; y = (-ax, ay..) rule
     E = joint_frame([0, 0, 0], [0, 0, 2.])
     assert np.allclose(E[0], [0, 0, 1]) and np.allclose(E @ E.T, np.eye(3))
@@ -83,6 +87,11 @@ def test_frame_rules():
 
 
 def test_pendulum_small_amplitude_period_and_energy():
+    r"""Period of a pendulum on a revolute joint against
+    `2 pi sqrt(I / (m g L)) (1 + theta0^2 / 16)`.
+
+    It agrees to 1e-3 at 0.05 rad. The energy balance closes to 1 % of the initial potential energy,
+    and the joint opens by less than `3 m g / kn`."""
     s, jt, body, H = pendulum(0.05)
     Ip = IC + MB * L ** 2
     T_exact = 2 * np.pi * np.sqrt(Ip / (MB * G * L))
@@ -98,6 +107,10 @@ def test_pendulum_small_amplitude_period_and_energy():
 
 
 def test_pendulum_large_amplitude_against_ode():
+    r"""Pendulum released at 1 rad against a fine integration of its equation of motion (scipy).
+
+    The angle agrees to 2e-3 of the amplitude over 2.5 s and the energy balance closes to 1e-4
+    `m g L`. The blocked rotations stay below 1e-8 rad."""
     th0 = 1.0
     s, jt, body, H = pendulum(th0, T=2.5)
     Ip = IC + MB * L ** 2
@@ -113,6 +126,10 @@ def test_pendulum_large_amplitude_against_ode():
 
 @pytest.mark.parametrize('jtype', [1, 3])
 def test_spherical_and_cylindrical_swing_freely(jtype):
+    r"""Spherical and cylindrical joints give the same in-plane swing as the revolute joint.
+
+    The angle agrees to 1e-4 of the amplitude over 1 s, interpolated to common times because the
+    increments differ."""
     # in-plane swing: the spherical joint (all rotations free) and the cylindrical joint (free
     # rotation and sliding along the axis y) give the same pendulum as the revolute one
     _, _, _, H2 = pendulum(0.3, jtype=2, T=1.)
@@ -122,6 +139,10 @@ def test_spherical_and_cylindrical_swing_freely(jtype):
 
 
 def test_damping_dissipates_only_blocked_motion():
+    r"""Damping of the blocked motions of a revolute joint leaves the free swing undamped.
+
+    The amplitude in the second half of 2 s is the initial one to 1e-3, and the energy balance
+    closes to 1e-4 `m g L`."""
     # critical damping of the blocked dofs: the swing (free rotation) keeps its energy
     _, jt, _, H = pendulum(0.3, cr=0.05, T=2.)
     bal = H['ke'] + H['ie'] - H['wk']
@@ -131,6 +152,10 @@ def test_damping_dissipates_only_blocked_motion():
 
 
 def test_translational_joint_slides_without_rotation():
+    r"""On a translational joint a body slides along the axis with `F t^2 / (2 m)` (1e-6).
+
+    The transverse force is carried by the joint (displacement below 30 times `F / kn`), and the
+    rotations stay at the elastic twist of the joint (below 3 times `M / k`)."""
     # two point bodies on a translational joint along x: a force along x slides body 2
     # freely (a = F/m), a force along y is carried by the joint (no relative motion)
     X = np.array([[0., 0., 0.], [0., 0., 0.], [1., 0., 0.], [0.5, 0., 0.]])

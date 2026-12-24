@@ -50,6 +50,10 @@ def _randF(n=5, s=0.25, seed=0):
 
 @pytest.mark.parametrize('m', _mats(), ids=lambda m: m.form)
 def test_stress_is_energy_derivative(m):
+    r"""The first Piola stress of every form equals `dW/dF` by central differences of the energy.
+
+    Five random deformation gradients, relative tolerance 1e-8 with a step of 1e-6. The Kirchhoff
+    stress is symmetric (1e-13) and zero at `F = I` (1e-14)."""
     F = _randF()
     tau, J = m.kirchhoff(F)
     P = tau @ torch.linalg.inv(F).transpose(1, 2)
@@ -68,6 +72,11 @@ def test_stress_is_energy_derivative(m):
 
 
 def test_special_cases():
+    r"""Forms that coincide give the same stress, and the initial moduli match their closed forms.
+
+    Ogden (2, -2) equals Mooney-Rivlin and Ogden (2) neo-Hooke (1e-12). The Arruda-Boyce initial
+    shear modulus follows its series (1e-14), and `D1 = 0` gives `K0 = 20 mu0`. At a strain of 1e-7
+    every form is linear elastic with its `mu0` and `K0` (1e-5)."""
     F = _randF()
     mr = mooney_rivlin(0.4, 0.1, 0.02, RHO)
     og = OgdenHyperelastic([0.8, 0.2], [2., -2.], [0.02], RHO)
@@ -94,6 +103,11 @@ def test_special_cases():
 
 
 def test_neo_hooke_uniaxial_closed_form():
+    r"""Uniaxial stress of a nearly incompressible neo-Hooke material against
+    `2 C10 (lam^2 - 1/lam)`.
+
+    Stretches of 0.5 to 3 agree to 2e-4. The closed form is the incompressible limit, here
+    approached with `D1 = 1e-6`."""
     # nearly incompressible: lateral stretch from sigma_22 = 0 by Newton, then compare sigma_11
     C10, D1 = 0.5, 1e-6
     m = neo_hooke(C10, D1, RHO)
@@ -134,6 +148,10 @@ H_TEST = np.array([[0.6, 0.3, 0.], [0., -0.2, 0.1], [0.05, 0., 0.1]])
 @pytest.mark.parametrize('su', ['corotational', 'jaumann'])
 @pytest.mark.parametrize('m', _mats()[::2] + [_mats()[4]], ids=lambda m: m.form)
 def test_hex8r_single_element(m, su):
+    r"""One Hex8R under a prescribed uniform `F(t)` reproduces the material stress of the final `F`.
+
+    The stress agrees to 1e-10 for both stress updates. ALLIE equals the stored energy `W V0` to
+    2e-3 (trapezoidal rule), with no dissipation and no hourglass energy."""
     blk = Hex8R(np.arange(8)[None], m, hourglass='physical', stress_update=su,
                 bulk_viscosity=(0., 0.))
     s, _ = _run_element(blk, CUBE, H_TEST)
@@ -149,6 +167,10 @@ def test_hex8r_single_element(m, su):
 
 @pytest.mark.parametrize('kind', ['tet4', 'penta6', 'tet10'])
 def test_tet_penta_single_cell(kind):
+    r"""One cell of Tet4, Penta6 or Tet10M under a uniform `F(t)` reproduces the
+    material stress of `F`.
+
+    All points agree to 1e-10 (relative) for an Ogden material and both stress updates."""
     m = OgdenHyperelastic([0.6, -0.1], [1.3, -2.], [0.02], RHO)
     X, conn = box_mesh(1, 1, 1, kind=kind)
     cls = {'tet4': Tet4, 'penta6': Penta6, 'tet10': Tet10M}[kind]
@@ -161,6 +183,10 @@ def test_tet_penta_single_cell(kind):
 
 
 def test_rigid_rotation_invariance():
+    r"""A Hex8R stretched and then rotated rigidly by 1.2 rad has the material stress of `F = R F_s`.
+
+    The nodal positions are imposed in small steps. The stress agrees to 1e-9 (relative) for both
+    stress updates."""
     m = mooney_rivlin(0.4, 0.1, 0.02, RHO)
     th = 1.2
     R = np.array([[math.cos(th), -math.sin(th), 0.], [math.sin(th), math.cos(th), 0.], [0., 0., 1.]])
@@ -205,6 +231,11 @@ def _conv_linear(g, tau, G, t, gam):
 
 @pytest.mark.parametrize('test', ['relax', 'cyclic'])
 def test_prony_linear_shear(test):
+    r"""Linear Prony series in shear, relaxation and cyclic, against quadrature
+    of the hereditary integral.
+
+    The stress agrees to 2e-4 of its peak with 20,000 increments. The work equals the energy stored
+    in the springs plus the dissipated energy, to 1e-3 of the work."""
     g, k, tau = [0.3, 0.2], [0.1, 0.0], [2e-4, 2e-3]
     base = ElasticSolid(10., 0.45, RHO)
     m = Viscoelastic(base, g, k, tau)
@@ -240,6 +271,10 @@ def test_prony_linear_shear(test):
 
 
 def test_prony_long_term_moduli():
+    r"""With ``moduli='long_term'`` the instantaneous moduli are
+    `G / (1 - sum g)` and `K / (1 - sum k)`.
+
+    Checked to round-off (``math.isclose``) on a linear elastic and on a neo-Hooke base."""
     base = ElasticSolid(10., 0.3, RHO)
     m = Viscoelastic(base, [0.5], [0.2], [1e-4], moduli='long_term')
     assert math.isclose(m.G, base.G / 0.5) and math.isclose(m.K, base.K / 0.8)
@@ -249,6 +284,11 @@ def test_prony_long_term_moduli():
 
 
 def test_prony_finite_long_time_limit_and_small_strain():
+    r"""Finite-strain Prony series against its two limits: fully relaxed, and small strain.
+
+    After a long hold the Kirchhoff stress is `tau0 - sum(g) dev(tau0) - sum(k) p0 I` (1e-10), and
+    the dissipation is positive. At strains of 1e-6 the stress equals that of the linear model with
+    the same initial moduli (1e-4)."""
     hb = OgdenHyperelastic([0.6, -0.1], [1.3, -2.], [0.02], RHO)
     g, k, tau = [0.3, 0.1], [0.2, 0.], [1e-4, 5e-4]
     m = Viscoelastic(hb, g, k, tau, dissipation_form='rate')     # deps not passed below
@@ -289,6 +329,10 @@ def test_prony_finite_long_time_limit_and_small_strain():
 
 
 def test_prony_finite_element_energy():
+    r"""One Hex8R with a finite-strain Prony series, stretched, brought back to `F = I` and held.
+
+    The stored energy has relaxed, so ALLIE equals the dissipated ALLCD to 5 %, and the stress is
+    below 4e-4 MPa."""
     hb = mooney_rivlin(0.4, 0.1, 0.02, RHO)
     m = Viscoelastic(hb, [0.4], [0.1], [3e-4])
     blk = Hex8R(np.arange(8)[None], m, hourglass='physical', bulk_viscosity=(0., 0.))
@@ -301,6 +345,10 @@ def test_prony_finite_element_energy():
 
 
 def test_time_step_current_tangent():
+    r"""The time step follows the current tangent of an Ogden material that stiffens in tension.
+
+    At a stretch of 1.5 the wave modulus is more than 1.2 times the initial one, and the element
+    time step is below that of the initial state."""
     m = OgdenHyperelastic([0.01, 0.2], [20., 2.], [0.02], RHO)     # strong stiffening in tension
     blk = Hex8R(np.arange(8)[None], m, hourglass='physical', bulk_viscosity=(0., 0.))
     s, _ = _run_element(blk, CUBE, np.diag([0.5, -0.2, -0.2]))
@@ -311,16 +359,18 @@ def test_time_step_current_tangent():
 
 
 def test_tshell_like_use_without_F_raises():
+    r"""A hyperelastic ``update`` called without the deformation gradient raises ``ValueError``."""
     m = neo_hooke(0.5, 0.02, RHO)
     with pytest.raises(ValueError):
         m.update(torch.zeros(1, 6, dtype=DT), torch.zeros(1, 6, dtype=DT), m.sv0(1), 1e-6)
 
 
 def test_prony_finite_against_abaqus_history():
-    """Material driven by the stretch history of an Abaqus/Explicit C3D8R run (Mooney-Rivlin +
-    Prony, cyclic uniaxial stretch 0.6-1.4, tests/data/abaqus_vh_cyclic.csv): S11 - S22 of the
-    Simo F-bar form agrees with Abaqus to 1e-3 of its peak (the mixed transport F_t^-1 tau F_t
-    differs by 19 %)"""
+    r"""Finite-strain Prony series driven by the stretches of an Abaqus/Explicit C3D8R run.
+
+    Mooney-Rivlin with Prony terms, cyclic uniaxial stretch 0.6-1.4
+    (``tests/data/abaqus_vh_cyclic.csv``). S11 - S22 of the Simo F-bar form agrees with Abaqus to
+    1e-3 of its peak (the mixed transport `F_t^-1 tau F_t` differs by 19 %)."""
     import os
     d = np.loadtxt(os.path.join(os.path.dirname(__file__), 'data', 'abaqus_vh_cyclic.csv'),
                    delimiter=',', skiprows=2)
@@ -393,11 +443,20 @@ def _abaqus_material(tmp_path, mat, strict=True):
     ('*Hyperelastic, neo hooke\n0.5, 0.', PolynomialHyperelastic, lambda m: m.K == 20.),
 ])
 def test_abaqus_reader_forms(tmp_path, mat, cls, check):
+    r"""Every form of ``*HYPERELASTIC`` gives the material class and the
+    coefficients of its data lines.
+
+    The values are compared exactly; `D1 = 0` gives `K = 20 G`."""
     m = _abaqus_material(tmp_path, mat)
     assert type(m) is cls and check(m)
 
 
 def test_abaqus_reader_viscoelastic(tmp_path):
+    r"""``*VISCOELASTIC, TIME=PRONY`` on hyperelastic and elastic materials
+    gives the expected moduli.
+
+    The default is ``MODULI=LONG TERM``: the instantaneous moduli are divided by `1 - sum g` and
+    `1 - sum k`. With ``INSTANTANEOUS`` they are those of the data line."""
     m = _abaqus_material(tmp_path, '*Hyperelastic, neo hooke\n0.5, 0.04\n'
                                    '*Viscoelastic, time=PRONY\n0.3, 0.1, 1e-4\n0.2, 0., 1e-3')
     assert type(m) is Viscoelastic and m.g == [0.3, 0.2] and m.tau == [1e-4, 1e-3]
@@ -416,11 +475,17 @@ def test_abaqus_reader_viscoelastic(tmp_path):
                                  '*Hyperelastic, marlow',
                                  '*Hyperelastic, neo hooke\n0.5, 0.04\n*Viscoelastic, frequency=PRONY\n0.3, 0.1, 1e-4'])
 def test_abaqus_reader_refused(tmp_path, mat):
+    r"""Test-data input, the Marlow form and a frequency-domain Prony series
+    raise with ``strict=True``."""
     with pytest.raises(Exception):
         _abaqus_material(tmp_path, mat, strict=True)
 
 
 def test_radioss_cards():
+    r"""Cards of LAW42 (Ogden), LAW34 (Boltzmann) and LAW69 give the expected materials.
+
+    LAW42: Ogden `mu = mu_p alpha_p / 2`, the bulk modulus from `nu`, and Prony terms relative to
+    the instantaneous modulus. LAW34: a linear Prony series. LAW69 raises ``NotImplementedError``."""
     from crashproof.explicit.from_radioss import _hyper_material
 
     class Issues:
@@ -452,6 +517,10 @@ def test_radioss_cards():
 
 
 def test_mullins_m0_undeformed():
+    r"""Mullins effect with `m = 0` in the undeformed state: `0/0` is taken as no damage (`eta = 1`).
+
+    Stress, state and dissipation are finite and zero there (stress below 1e-15). After loading and
+    partial unloading the damage energy is positive."""
     # m = 0: y = (U_m - U)/(m + beta U_m) is 0/0 while U_m = 0; taken as 0 (was NaN)
     m = Mullins(neo_hooke(0.5, 0.02, RHO), 2., 0., 0.3)
     z, eye = torch.zeros(1, 6, dtype=DT), torch.eye(3, dtype=DT)[None]
@@ -468,6 +537,16 @@ def test_mullins_m0_undeformed():
 
 
 def test_mullins():
+    r"""Mullins effect on a quasi-static path with unloading and reloading: softening and work.
+
+    At the same stretch the stress on reloading is below 0.97 of that on first loading. Back at
+    `F = I` the stress is zero (1e-12) and the work equals the damage energy `phi` (2e-4).
+
+    Notes
+    -----
+    `phi'(eta) = -U` is checked by finite differences (1e-5) on the closed form written in the test,
+    not on the method of the class.
+    """
     base = mooney_rivlin(0.4, 0.1, 0.04, RHO)
     m = Mullins(base, 2., 0.1, 0.1)
     I3 = torch.eye(3, dtype=DT)
@@ -511,11 +590,14 @@ def test_mullins():
 
 
 def test_abaqus_reader_mullins(tmp_path):
+    r"""``*MULLINS EFFECT`` after ``*HYPERELASTIC`` gives a ``Mullins`` material
+    with its `r` and base."""
     m = _abaqus_material(tmp_path, '*Hyperelastic, mooney-rivlin\n0.4, 0.1, 0.04\n*Mullins Effect\n2., 0.1, 0.1')
     assert type(m) is Mullins and m.r == 2. and type(m.base) is PolynomialHyperelastic
 
 
 def test_abaqus_reader_sc8r_refused(tmp_path):
+    r"""A hyperelastic material on SC8R continuum shells raises with ``strict=True``."""
     from crashproof.explicit.from_abaqus import model_from_abaqus
     deck = (_DECK % '*Hyperelastic, neo hooke\n0.5, 0.04').replace('type=C3D8R', 'type=SC8R').replace(
         '*Solid Section, elset=E, material=R\n,', '*Shell Section, elset=E, material=R\n1., 5')
@@ -531,7 +613,9 @@ def _ogden_log():
 
 @pytest.mark.parametrize('m', _mats() + [_ogden_log()], ids=lambda m: m.form + getattr(m, 'volumetric', ''))
 def test_bulk_tangent_is_pressure_derivative(m):
-    r"""``bulk_tangent(J)`` = `J dp/dJ` of the Cauchy pressure `p = vol(J)/J`; `K_0` at `J = 1`"""
+    r"""``bulk_tangent(J)`` equals `J dp/dJ` of the Cauchy pressure, by central differences (1e-7).
+
+    Every form is checked at `J` from 0.7 to 1.4. In the undeformed state it is `K0`, to 1e-12."""
     J = torch.tensor([0.7, 0.95, 1., 1.03, 1.4], dtype=DT)
     h = 1e-6
     p = lambda x: m._vol(x) / x
@@ -541,10 +625,11 @@ def test_bulk_tangent_is_pressure_derivative(m):
 
 
 def test_time_step_bulk_modulus_is_tangent_of_J():
-    r"""State variable 0 (bulk modulus of the time step) is the closed-form tangent `K_t(J)`,
-    not the secant `\Delta\sigma_m/\Delta\varepsilon_v` of the increment: for a nearly
-    isochoric increment with a strain increment whose trace disagrees with the change of `ln J`
-    the secant was far off (here by more than K_0)"""
+    r"""State variable 0 (bulk modulus of the time step) is the closed-form tangent `K_t(J)` (1e-14).
+
+    It is not the secant `\Delta\sigma_m/\Delta\varepsilon_v` of the increment: for a nearly
+    isochoric increment with a strain increment whose trace disagrees with the change of `ln J` the
+    secant was far off (here by more than K_0). For Neo-Hooke it is `K_0 J` (1e-12)."""
     m = neo_hooke(0.5, 0.0002, RHO)
     F0 = _randF(4, 0.05, seed=3)
     sv = m.sv0(4)
