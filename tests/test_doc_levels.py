@@ -51,6 +51,7 @@ crashproof/explicit/joints.py
 crashproof/explicit/model.py
 crashproof/explicit/nodal_dt.py
 crashproof/explicit/plane_stress.py
+crashproof/explicit/ply_damage.py
 crashproof/explicit/pretension.py
 crashproof/explicit/restart.py
 crashproof/explicit/sections.py
