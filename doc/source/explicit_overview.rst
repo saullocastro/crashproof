@@ -54,7 +54,7 @@ A :class:`~crashproof.explicit.model.CrashModel` is a plain container:
   stable increment (0.9, the OpenRadioss default).
 
 One model can also run in several processes with one device each
-(:doc:`explicit_distributed`), for now without contact and constraints.
+(:doc:`explicit_distributed`), for now without contact and ties.
 
 A model is built by hand from arrays (the tests do this) or from an
 OpenRadioss deck by :func:`~crashproof.explicit.from_radioss.model_from_radioss`.

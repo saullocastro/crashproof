@@ -66,7 +66,7 @@ coupons; the units of the OpenRadioss deck for the general solver.
 - Section forces, sensors and stop criteria (incl. stop at arrest), Rayleigh damping and relaxation,
   bit-for-bit restart (torch and compiled), VTK output.
 - Domain decomposition over several processes, one CPU or GPU each (`explicit/distributed.py`,
-  `torch.distributed`), for solid and shell blocks without contact or constraints (first step).
+  `torch.distributed`), for solid and shell blocks with rigid bodies and rigid walls, without contact or ties.
 - OpenRadioss starter and engine deck reader and model builder (`model_from_radioss`), with the
   OpenRadioss algorithmic conventions available as options for one-to-one comparisons.
 
