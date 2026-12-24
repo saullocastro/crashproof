@@ -363,6 +363,11 @@ class TiedType2:
     Add such secondary nodes to the slaves of the body, which is the same connection, or use the
     penalty tie :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, whose forces are nodal
     forces like those of an element.
+
+    Main segments may contain nodes of an :class:`~crashproof.explicit.rbe.RBE2` or
+    :class:`~crashproof.explicit.rbe.RBE3`: the element adds the forces and moments this tie moves to
+    its nodes to its own sums (:func:`crashproof.explicit.rbe.link_ties`). Secondary nodes may not be
+    nodes of these elements (``NotImplementedError``).
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
@@ -575,6 +580,8 @@ class TiedType2:
             wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
         else:
             a[s] = torch.where(tm, self._interp(a), a[s])
+        if self.rupture is not None:
+            self._moved = self.tied                # ties that carried force in this increment
         self._Fm, self._Mm = Fm, Mm
         # interface output: total force and the OpenRadioss /TH/INTER impulses (normal of the
         # segment from its diagonals, n+1 geometry)
@@ -588,6 +595,30 @@ class TiedType2:
         self._fn_ft = torch.cat([fn.sum(0), (fs - fn).sum(0)]).cpu().numpy()
         if self.rupture is not None:
             self._check_rupture(solver, fs, nrm)
+
+    def main_forces(self, solver):
+        r"""Forces and moments (nn, 3) that the tie moves to the main nodes, from the nodal forces of the
+        solver as they are (``sum H_j f_s``, ``sum H_j (m_s + d x f_s)``); changes nothing"""
+        s, tm = self.sec, self.tied[:, None]
+        fs = (solver.fext + solver.fcont - solver.fint)[s] * tm
+        F, M = torch.zeros_like(solver.fext), torch.zeros_like(solver.fext)
+        index_add(F, self.seg.reshape(-1), (self.H[:, :, None] * fs[:, None, :]).reshape(-1, 3))
+        if self.rotc:
+            mom = (solver.mext + solver.mcont - solver.mint)[s] * tm + torch.linalg.cross(self._offset(solver), fs)
+            index_add(M, self.seg.reshape(-1), ((self.H * self.rmask)[:, :, None] * mom[:, None, :]).reshape(-1, 3))
+        return F, M
+
+    def follow_acceleration(self, solver, a, wd):
+        r"""Interpolate the accelerations of the secondary nodes again, after an RBE2 or RBE3 has changed
+        those of the main nodes (in place)"""
+        s = self.sec
+        tm = (self.tied if self.rupture is None else self._moved)[:, None]
+        acc = self._interp(a)
+        if self.rotc:
+            wdbar = self._interp(wd)
+            acc = acc + torch.linalg.cross(wdbar, self._offset(solver))
+            wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
+        a[s] = torch.where(tm, acc, a[s])
 
     def _check_rupture(self, solver, fs, nrm):
         r"""Criterion of :class:`TieRupture` on the (filtered) tie forces; release of the nodes

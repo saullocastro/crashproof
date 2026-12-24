@@ -9,6 +9,7 @@ from crashproof.explicit.rbe import RBE2, RBE3, parse_trarot
 from crashproof.explicit.rigid import RigidBody, expso3
 from crashproof.explicit.shell4 import Shell4
 from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.tied import TiedType2
 
 MAT = dict(E=210., nu=0.3, rho=7.85e-6)        # steel, kg mm ms
 
@@ -247,3 +248,144 @@ def test_rbe3_load_transfer_free_plate():
     p = (s.mass[:r, None] * v1[:r]).sum(0)
     assert abs(float(p[2]) / I - 1) < 2e-3
     assert abs(float(p[0])) < 1e-6 * I and abs(float(p[1])) < 1e-6 * I
+
+
+# ---- ties on the nodes of the elements ----
+class _Masses:
+    """Point masses and rotary inertias, no forces"""
+
+    def __init__(self, m, Ir):
+        self.m, self.Ir = np.asarray(m, float), np.asarray(Ir, float)
+
+    def setup(self, s):
+        self.eint = torch.zeros(1, dtype=s.dtype)
+
+    def masses(self, scale):
+        return torch.as_tensor(self.m).clone(), torch.as_tensor(self.Ir).clone()
+
+    def stable_dt(self):
+        return torch.full((1,), 1e-3, dtype=torch.float64)
+
+    def forces(self, s, dt):
+        pass
+
+
+FT, MT = np.array([3., -2., 5.]), np.array([4., 1., -2.])          # force and moment on the tied node
+
+
+def _on_element(elem, X, tie_first, fused=False, presc=(), rot=True, sec=5, seg=(0, 1, 2, 3), rupture=None, Ir=0.05):
+    n = len(X)
+    tie = TiedType2([sec], [list(seg)], dsearch=3., name='T', rupture=rupture)
+    m = CrashModel(X0=np.asarray(X, float), blocks=[_Masses(np.full(n, 0.1), np.full(n, Ir * rot))],
+                   rot=np.full(n, rot), rigid=[tie] + elem if tie_first else elem + [tie], T=0.02, prescribed=list(presc),
+                   loads=[Load(np.array([sec]), k, FT[k]) for k in range(3)]
+                   + [Load(np.array([sec]), 3 + k, MT[k]) for k in range(3 if rot else 0)])
+    if fused:
+        from crashproof.explicit.fused_tied import fuse_ties
+        assert fuse_ties(m) == 1
+    return m
+
+
+# segment nodes 0-3, independent node 4 beside it, tied node 5 off the segment and off its centre
+XE = [[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [-1, 0.5, 0.7], [0.6, 1.3, 0.4]]
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('tie_first', [False, True])
+def test_tie_on_rbe2_dependents_balance(tie_first, fused):
+    r"""The force and moment of a node tied to the dependent nodes reach the independent node: reactions
+    of a clamped element, acceleration of a free one"""
+    r = np.array(XE[5]) - XE[4]
+    m = _on_element([RBE2(4, [0, 1, 2, 3])], XE, tie_first, fused, [Prescribed([4], range(6))])
+    s = CrashSolver(m)
+    s.run()
+    np.testing.assert_allclose(s.rf[4].cpu(), -FT, rtol=1e-12)
+    np.testing.assert_allclose(s.rm[4].cpu(), -(MT + np.cross(r, FT)), rtol=1e-12)
+    assert float(s.u.abs().max()) == 0.
+    m = _on_element([RBE2(4, [0, 1, 2, 3])], XE, tie_first, fused)
+    s = CrashSolver(m)
+    e, = [x for x in m.rigid if isinstance(x, RBE2)]
+    assert e.M == pytest.approx(0.6, rel=1e-14)                 # with the mass of the tied node
+    s.run()
+    np.testing.assert_allclose(s.u[4].cpu(), 0.5 * FT / 0.6 * s.t ** 2, rtol=1e-9)
+    d = (s.X0 + s.u).cpu().numpy()
+    np.testing.assert_allclose(e.Mo.cpu(), MT + np.cross(d[5] - d[4], FT), rtol=1e-10)
+    # the tied node moves with the rigid element
+    assert np.linalg.norm(d[5] - d[4]) == pytest.approx(np.linalg.norm(r), rel=1e-9)
+    assert s.E['ALLKE'] == pytest.approx(s.E['ALLWK'], rel=2e-3)
+
+
+def test_tie_on_rbe2_without_rotations():
+    r"""Solid-like nodes and a tied node in the segment plane, the case of cp_followups7: 5 N on 0.6 kg"""
+    X = np.array(XE)
+    X[4], X[5] = [1, 1, 0], [1, 1, 0]
+    u = []
+    for first in (False, True):
+        s = CrashSolver(_on_element([RBE2(4, [0, 1, 2, 3])], X, first, rot=False))
+        s.run()
+        np.testing.assert_allclose(s.u.cpu(), np.tile(0.5 * FT / 0.6 * s.t ** 2, (6, 1)), rtol=1e-9)
+        u.append(s.u)
+    assert torch.equal(*u)
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('tie_first', [False, True])
+@pytest.mark.parametrize('where', ['reference', 'independent', 'both'])
+def test_tie_on_rbe3_balance(where, tie_first, fused):
+    r"""Tie on segments with the reference node, an independent node, or both: `sum m a = f` and
+    `sum (x x m a + I wd) = m + x_s x f` over the nodes that carry mass"""
+    X = XE + [[3., 0, 0], [3, 3, 0], [0, 3, 1.], [-1, -1, 0]]
+    seg = (0, 1, 2, 3)
+    el = {'reference': [RBE3(0, [(1., [6, 7]), (2., [8, 9])])],
+          'independent': [RBE3(4, [(1., [0, 6, 7]), (2., [1, 9], '111111')])],
+          'both': [RBE3(0, [(1., [1, 2, 7]), (2., [8, 9], '111111')]), RBE3(4, [(1., [2, 6, 8])])]}[where]
+    m = _on_element(el, X, tie_first, fused, seg=seg)
+    if where == 'independent':                                 # a load on the reference node too
+        m.loads.append(Load(np.array([4]), 1, 7.))
+    s = CrashSolver(m)
+    M0 = float(s.mass.sum())
+    assert M0 == pytest.approx(0.1 * len(X), rel=1e-14)
+    for _ in range(5):
+        s.step()
+    x = (s.X0 + s.u).cpu().numpy()
+    a, wd, ma, I = s.a.cpu().numpy(), s.wdot.cpu().numpy(), s.mass.cpu().numpy()[:, None], s.Ir.cpu().numpy()[:, None].copy()
+    refs = [e.ref for e in m.rigid if isinstance(e, RBE3)]
+    I[refs] = 0.                                               # rotary inertia moved at the set-up
+    F, M = FT.copy(), MT + np.cross(x[5], FT)
+    if where == 'independent':
+        F[1] += 7.
+        M += np.cross(x[4], [0, 7., 0])
+    np.testing.assert_allclose((ma * a).sum(0), F, rtol=1e-11, atol=1e-11)
+    np.testing.assert_allclose((np.cross(x, ma * a) + I * wd).sum(0), M, rtol=1e-11, atol=1e-11)
+
+
+def test_tie_order_and_restrictions():
+    r"""Same motion bitwise in both orders; the tied node may not be a node of the element; the list of a
+    model without such ties stays as it is; rupture frees the node with its own acceleration"""
+    from crashproof.explicit.tied import TieRupture
+    s = [CrashSolver(_on_element([RBE2(4, [0, 1, 2, 3])], XE, k)) for k in (False, True)]
+    for x in s:
+        x.run()
+    assert torch.equal(s[0].u, s[1].u) and torch.equal(s[0].th, s[1].th)
+    for k in (False, True):
+        with pytest.raises(NotImplementedError, match='secondary nodes of a tied interface'):
+            CrashSolver(_on_element([RBE2(4, [5, 0])], XE, k, seg=(0, 1, 2, 3))).run()
+        with pytest.raises(NotImplementedError, match='leaves free'):
+            CrashSolver(_on_element([RBE3(0, [(1., [6, 7, 8])], trarot_ref='111000')],
+                                    XE + [[3., 0, 0], [3, 3, 0], [0, 3, 1.]], k))
+    X = XE + [[9., 0, 0], [11, 0, 0], [11, 2, 0], [9, 2, 0]]
+    X[5] = [9.6, 1.3, 0.4]                                     # the tie and the element apart
+    m = _on_element([RBE2(4, [0, 1, 2, 3])], X, False, seg=(6, 7, 8, 9))
+    old = m.rigid
+    CrashSolver(m)
+    assert m.rigid is old
+    m = _on_element([RBE2(4, [0, 1, 2, 3])], XE, False, rupture=TieRupture(fn_max=1., fs_max=1.))
+    x = CrashSolver(m)
+    x.step()
+    v = x.v[4].clone()
+    x.step()
+    assert not bool(m.rigid[0].tied.any())
+    x.step()
+    x.step()
+    np.testing.assert_allclose(x.a[5].cpu(), FT / 0.1, rtol=1e-12)
+    assert float(x.a[4].abs().max()) == 0. and float(v.abs().max()) > 0

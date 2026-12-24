@@ -20,9 +20,9 @@ Both plug into :class:`crashproof.explicit.solver.CrashSolver` as kinematic hook
 the solver is needed.
 
 Limits common to both: the nodes of an element may not belong to a rigid body
-(:class:`~crashproof.explicit.rigid.RigidBody`), to a tied interface
-(:class:`~crashproof.explicit.tied.TiedType2`) or, as dependent nodes, to another element of this
-module (the OpenRadioss hierarchy ``/RBODY > /RBE3 > /RBE2 > /INTER/TYPE2`` is not reproduced:
+(:class:`~crashproof.explicit.rigid.RigidBody`), be secondary nodes of a tied interface
+(:class:`~crashproof.explicit.tied.TiedType2`; main nodes are allowed, see :func:`link_ties`) or, as
+dependent nodes, belong to another element of this module (the OpenRadioss hierarchy ``/RBODY > /RBE3 > /RBE2 > /INTER/TYPE2`` is not reproduced:
 ``ValueError`` or ``NotImplementedError``); they are not combined with selective mass scaling
 (``model.ams``, ``NotImplementedError``).
 """
@@ -31,7 +31,7 @@ import torch
 
 from .determinism import index_add
 
-__all__ = ['RBE2', 'RBE3', 'parse_trarot']
+__all__ = ['RBE2', 'RBE3', 'link_ties', 'parse_trarot']
 
 
 def parse_trarot(code):
@@ -82,6 +82,48 @@ def _registry(solver):
     return solver._kin_dep, solver._kin_used
 
 
+def link_ties(model):
+    r"""Prepare the kinematic ties whose main segments contain nodes of an :class:`RBE2` or :class:`RBE3`
+
+    Called by :class:`~crashproof.explicit.solver.CrashSolver` before the set-up of ``model.rigid``.
+
+    Parameters
+    ----------
+    model : CrashModel
+        ``model.rigid`` is replaced by a list with the ties in question first when one of them stands
+        after its element (otherwise it is left as it is); each element gets the indices of its ties.
+
+    Notes
+    -----
+    A tie moves the force `f_s` of a secondary node to the main nodes `j`, `F_j = \sum_s H_j f_s` and
+    `M_j = \sum_s H_j (m_s + d \times f_s)`; an element of this module moves the force of its dependent
+    nodes to the independent ones. Both start from the nodal forces of the elements, contacts and
+    loads, so a force that has to pass through both was lost at the dependent node. The elements
+    therefore add `F_j`, `M_j` of their ties to the net forces of their nodes. The order of the
+    operations of an increment is then fixed by the load path, secondary -> dependent -> independent
+    node, whatever the order in ``model.rigid``:
+
+    - set-up: the ties first, so that the masses and inertias of the elements include the shares of
+      the secondary nodes;
+    - forces and reactions: the ties first;
+    - velocities: the elements first; each element updates its ties again after its own nodes (the
+      update of a tie is an interpolation, repeating it changes nothing else).
+    """
+    from .tied import TiedType2
+    elems = [r for r in model.rigid if isinstance(r, (RBE2, RBE3))]
+    if not elems:
+        return
+    linked = {id(e): [t for t in model.rigid if isinstance(t, TiedType2) and np.isin(t.main, e.all_nodes()).any()]
+              for e in elems}
+    pos = {id(r): i for i, r in enumerate(model.rigid)}
+    if any(pos[id(t)] > pos[id(e)] for e in elems for t in linked[id(e)]):
+        first = {id(t) for ts in linked.values() for t in ts}
+        model.rigid = [r for r in model.rigid if id(r) in first] + [r for r in model.rigid if id(r) not in first]
+        pos = {id(r): i for i, r in enumerate(model.rigid)}
+    for e in elems:
+        e._tie_idx = [pos[id(t)] for t in linked[id(e)]]
+
+
 def _check_foreign(solver, nodes, name):
     r"""Raise if ``nodes`` belong to a rigid body or are secondary nodes of a tied interface"""
     owner = getattr(solver, 'rigid_owner', None)
@@ -92,6 +134,24 @@ def _check_foreign(solver, nodes, name):
     if tied is not None and bool(tied[nodes].any()):
         raise NotImplementedError('%s: secondary nodes of a tied interface in a kinematic '
                                   'element' % name)
+
+
+class _Ties:
+    r"""Mixin: the ties on the nodes of an element (:func:`link_ties`)"""
+
+    _tie_idx = ()
+
+    def _ties(self, solver):
+        return [solver.model.rigid[i] for i in self._tie_idx]
+
+    def _tie_forces(self, solver, now=False):
+        r"""Sums (nn, 3) of the forces and moments moved by the ties, of the last transfer or (``now``)
+        from the present nodal forces; ``None`` without ties"""
+        F = M = None
+        for t in self._ties(solver):
+            f, m = t.main_forces(solver) if now else (t._Fm, t._Mm)
+            F, M = (f, m) if F is None else (F + f, M + m)
+        return F, M
 
 
 class _NoAMS:
@@ -107,7 +167,7 @@ class _NoAMS:
 
 
 # =============================================================================================
-class RBE2(_NoAMS):
+class RBE2(_NoAMS, _Ties):
     r"""Rigid element (OpenRadioss ``/RBE2``, ``Iflag`` 0)
 
     Parameters
@@ -226,6 +286,10 @@ class RBE2(_NoAMS):
         self.skew = None if skew is None else np.asarray(skew, float).reshape(3, 3)
         self.name = name
 
+    def all_nodes(self):
+        r"""Dependent nodes and independent node, (ns + 1,) int array"""
+        return np.append(self.dep, self.ind)
+
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
         r"""Projectors, mass transfer, initial velocities of the dependent nodes
@@ -310,11 +374,15 @@ class RBE2(_NoAMS):
                 + 0.5 * float((solver.Ir[s, None] * wf ** 2).sum())
         return ke
 
-    def _collect(self, solver):
-        r"""Transferred force and moment (:attr:`F`, :attr:`Mo`); returns the offsets ``r``"""
+    def _collect(self, solver, now=False):
+        r"""Transferred force and moment (:attr:`F`, :attr:`Mo`), with the forces of the ties on the
+        nodes of the element; returns the offsets ``r``"""
         m, s = self.ind, self.s
         fnet = solver.fext + solver.fcont - solver.fint + solver.fadd
         mnet = (solver.mext + solver.mcont - solver.mint)
+        Ft, Mt = self._tie_forces(solver, now)
+        if Ft is not None:
+            fnet, mnet = fnet + Ft, mnet + Mt
         x = solver.X0 + solver.u
         r = x[s] - x[m]
         fs = fnet[s] @ self.Pt
@@ -349,13 +417,15 @@ class RBE2(_NoAMS):
             self._checked = True
         if solver.inc == 0:
             # the solver's a^0 of the independent node used its nodal mass and force only
-            self._collect(solver)
+            self._collect(solver, now=True)
             pr = solver.presc[m]
             A0 = self.F / self.M
             W0 = self.Mo / self.I if self.I > 0 else torch.zeros_like(self.Mo)
             solver.v[m] = torch.where(pr[:3], solver.v[m], self._v0 + dtavg * A0)
             solver.w[m] = torch.where(pr[3:], solver.w[m], self._w0 + dtavg * W0)
         if not len(self.dep):
+            for t in self._ties(solver):
+                t.update_velocity(solver, dtavg, dt)
             return
         x = solver.X0 + solver.u
         r = x[s] - x[m]
@@ -363,6 +433,8 @@ class RBE2(_NoAMS):
         vr = vm + (_chord(dt * wm, r, dt) if dt > 0 else torch.linalg.cross(wm.expand_as(r), r))
         solver.v[s] = solver.v[s] + (vr - solver.v[s]) @ self.Pt
         solver.w[s] = (solver.w[s] + (wm - solver.w[s]) @ self.Pr) * solver.rot[s, None]
+        for t in self._ties(solver):
+            t.update_velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
         r"""Transfer the forces of the dependent nodes; accelerations of the element
@@ -403,6 +475,8 @@ class RBE2(_NoAMS):
         v1[nd] = solver.v[nd] + 0.5 * dt * a[nd]
         w1[nd] = solver.w[nd] + 0.5 * dt * wd[nd]
         self.ke = self._energy(solver, v1, w1)
+        for t in self._ties(solver):
+            t.follow_acceleration(solver, a, wd)
 
     def reactions(self, solver):
         r"""Reactions of the element at the prescribed dofs of the independent node
@@ -425,7 +499,7 @@ class RBE2(_NoAMS):
 
 
 # =============================================================================================
-class RBE3(_NoAMS):
+class RBE3(_NoAMS, _Ties):
     r"""Interpolation element (OpenRadioss ``/RBE3``, kinematic formulation)
 
     Parameters
@@ -557,6 +631,10 @@ class RBE3(_NoAMS):
         self.tw_np, self.rw_np = np.asarray(tw), np.asarray(rw)
         self.name = name
 
+    def all_nodes(self):
+        r"""Independent nodes and reference node, int array"""
+        return np.append(self.nodes_np, self.ref)
+
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
         r"""Weights, mass transfer of the reference node; check the element
@@ -594,6 +672,10 @@ class RBE3(_NoAMS):
         self.Wt = tt(self.tw_np)
         rotn = solver.rot[nd].to(dt_)
         self.Wr = tt(self.rw_np) * rotn[:, None, None]        # rotations only where they exist
+        ties = self._ties(solver)
+        if not self.rot_ref and bool(solver.rot[r]) and any(bool((t.mn == r).any()) for t in ties):
+            raise NotImplementedError('%s: tie on the reference node %d, whose rotations the element leaves free '
+                                      '(Trarot_ref)' % (self.name, r))
         if self.rot_ref:
             solver.rot[r] = True
         # mass of the reference node to the independent nodes
@@ -612,7 +694,13 @@ class RBE3(_NoAMS):
                 add = torch.zeros(solver.nn, dtype=dt_, device=dev)
                 index_add(add, nd, Irr * base / base.sum())
                 solver.Ir += add
+                for t in ties:
+                    if t.rotc:                     # the tie rebuilds the inertia of its main nodes from this
+                        t.Ir_base += add
             solver.Ir[r] = 0.
+            for t in ties:
+                if t.rotc:
+                    t.Ir_base[r] = 0.
         mtr = wtt > 0
         if bool((solver.mass[nd][mtr] <= 0).any()):
             raise ValueError('%s: independent nodes without mass' % self.name)
@@ -681,6 +769,9 @@ class RBE3(_NoAMS):
         solver.v[self.ref] = q[:3]
         if self.rot_ref:
             solver.w[self.ref] = q[3:]
+        if check:
+            for t in self._ties(solver):
+                t.update_velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
         r"""Distribute the force (and moment) of the reference node to the independent nodes
@@ -698,6 +789,10 @@ class RBE3(_NoAMS):
         self._matrices(solver)
         F = (solver.fext + solver.fcont - solver.fint + solver.fadd)[r]
         M = (solver.mext + solver.mcont - solver.mint)[r] if self.rot_ref else torch.zeros_like(F)
+        Ftie, Mtie = self._tie_forces(solver)
+        if Ftie is not None:
+            F = F + Ftie[r]
+            M = M + Mtie[r] if self.rot_ref else M
         P = torch.cat([F, M])
         self.Fr = P
         c = torch.linalg.solve(self.A, P)
@@ -717,6 +812,8 @@ class RBE3(_NoAMS):
         a[r] = q[:3]
         if self.rot_ref:
             wd[r] = q[3:]
+        for t in self._ties(solver):
+            t.follow_acceleration(solver, a, wd)
 
     def reactions(self, solver):
         r"""Add the distributed forces to the reactions of prescribed independent nodes

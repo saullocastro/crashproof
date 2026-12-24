@@ -33,6 +33,8 @@ import math
 import numpy as np
 import torch
 
+from crashproof.explicit.rbe import link_ties
+
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
 #: device-time mode: the increments between two host checks of the end time assume that the
 #: time increment grows by less than this factor over them
@@ -285,6 +287,7 @@ class CrashSolver:
             model.ams.setup(self)                  # may change self.dt (target time step)
         for w in model.walls:
             w.setup(self)
+        link_ties(model)                           # ties on RBE2/RBE3 nodes before these elements
         for r in model.rigid:
             r.setup(self)
         for c in model.contacts:
