@@ -60,6 +60,16 @@ damping. Stiffness damping shortens the increment, and the solver applies
 the shortening of OpenRadioss. Use them for a preload or a quasi-static step
 before the dynamic event, not during it.
 
+At the nodes of kinematic ties and of ``RBE2`` and ``RBE3`` elements the damping
+acts after these have moved their forces: the main or independent node has the
+equation of motion `M \dot v = F - \alpha M v` with the mass `M` (and the
+inertia) that includes the shares of the secondary or dependent nodes, and
+those nodes follow. Damping only the secondary or dependent nodes of such a
+connection has no effect. The Radioss manuals define the damping force per node
+(`C_i = \alpha m_i + \beta k_i`) and the tie as a transfer of forces and masses
+to the main nodes from which their accelerations are computed; they do not state
+the order of the two, and this one follows from the equations of motion.
+
 
 Restart
 -------

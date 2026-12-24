@@ -842,6 +842,13 @@ Constraints, walls, loads and contact
         clamped strip (``tests/test_tied.py``)
       - motion equal to that of the single tie to 1e-11; force and moment balance to 1e-12 (before
         2026-12-24 the last tie overwrote the angular accelerations: 0.45 of a moment of 0.60 was left)
+    * - damping at ties, RBE2 and RBE3
+      - six point masses, translating or spinning, or under a varying force on a tied, reference or
+        independent node; mass, stiffness and both damping terms, dynamic relaxation; torch and
+        compiled ties (``tests/test_damping.py``)
+      - velocities, spins and damping work equal to those without the constraint to 1e-12; momentum
+        equal to that of one free node with the whole mass to 1e-11 (before 2026-12-24 the spin of
+        the main nodes of a tie and the whole motion of an RBE2 were not damped)
     * - loads of ``t = 0`` on tied nodes and RBE3 reference nodes
       - constant force on a free body, directly and through a tie
         (``tests/test_tied.py``, ``tests/test_rbe.py``)

@@ -12,6 +12,8 @@ import os
 import sys
 
 import numpy as np
+import pytest
+import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -112,3 +114,127 @@ def test_kinetic_relaxation_static_deflection():
     assert len(d.resets) >= 1
     assert abs(d.resets[0] - 0.5 * np.pi / OM) < 2 * DT
     assert abs(float(s.u[1, 0]) - F / K) < 5e-3 * F / K
+
+
+# --- damping at the nodes of kinematic ties and RBE2 / RBE3 ------------------------------------
+XK = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [.5, .4, .3], [.7, .6, .2]])
+MK, IK = np.array([.1, .2, .15, .1, .05, .03]), np.array([.01, .02, .01, .015, .004, .002])
+DAMPERS = {'mass': lambda n: RayleighDamping(n, alpha=100.), 'stiffness': lambda n: RayleighDamping(n, beta=4e-4),
+           'both': lambda n: RayleighDamping(n, alpha=60., beta=3e-4), 'dyrel': lambda n: DynamicRelaxation(T=.02, nodes=n)}
+
+
+def _constrained(kind, damper=None, nodes=None, fused=False, device='cpu', **kw):
+    """Six point masses, free or with nodes 4 and 5 tied to the square or the element of ``kind`` on them"""
+    from test_tied import PointMasses
+    from crashproof.explicit.rbe import RBE2, RBE3
+    from crashproof.explicit.tied import TiedType2
+    r = {'free': lambda: [], 'tie': lambda: [TiedType2([4, 5], [[0, 1, 2, 3]], dsearch=1.)],
+         'two ties': lambda: [TiedType2([4], [[0, 1, 2, 3]], dsearch=1.), TiedType2([5], [[0, 1, 2, 3]], dsearch=1.)],
+         'rbe2': lambda: [RBE2(4, [0, 1, 2, 3, 5])], 'rbe3': lambda: [RBE3(4, [(1., [0, 1, 2, 3])])],
+         'tie on rbe2': lambda: [TiedType2([5], [[0, 1, 2, 3]], dsearch=1.), RBE2(4, [0, 1, 2, 3])],
+         'tie on rbe3': lambda: [TiedType2([5], [[0, 1, 2, 3]], dsearch=1.), RBE3(4, [(1., [0, 1, 2, 3])])]}[kind]()
+    pm = PointMasses(MK, IK)
+    pm.masses = lambda scale: (torch.as_tensor(MK, device=device), torch.as_tensor(IK, device=device))
+    m = CrashModel(X0=XK, rot=np.ones(6, bool), blocks=[pm], rigid=r, **dict(dict(T=1.), **kw))
+    if fused:
+        from crashproof.explicit.fused_tied import fuse_ties
+        assert fuse_ties(m, strict=True) == sum(isinstance(x, TiedType2) for x in r)
+    if damper:
+        add_damping(m, DAMPERS[damper](nodes))
+    return CrashSolver(m, device=device)
+
+
+KINDS = [('tie', False), ('tie', True), ('two ties', False), ('two ties', True), ('rbe2', False), ('rbe3', False),
+         ('tie on rbe2', False), ('tie on rbe3', False), ('tie on rbe3', True)]
+
+
+@pytest.mark.parametrize('damper', list(DAMPERS))
+@pytest.mark.parametrize('kind, fused', KINDS)
+def test_damped_motion_at_constrained_nodes(kind, fused, damper):
+    """Uniform motion (translation, or equal spin of the main nodes of a tie): decay as without the constraint"""
+    v0 = np.tile([3., -2., 1.], (6, 1))
+    s, f = [_constrained(k, damper, fused=fu, v0=v0) for k, fu in ((kind, fused), ('free', False))]
+    ke0 = s.E['ALLKE'] if 'rbe2' not in kind else 0.5 * MK.sum() * 14.
+    for _ in range(40):
+        s.step(), f.step()
+        assert torch.allclose(s.v, f.v, rtol=1e-12, atol=1e-13)
+        assert abs(s.E['ALLKE'] - f.E['ALLKE']) < 1e-12 * ke0
+        assert abs(s.E['ALLWK'] - f.E['ALLWK']) < 1e-12 * ke0       # the damping work: with the moved masses
+    if 'tie' == kind or 'two ties' == kind:
+        w0 = np.tile([0., 0., 2.], (6, 1))
+        # the tied nodes orbit with their offsets (in the plane of the square, too): only w is compared
+        s, f = [_constrained(k, damper, fused=fu, w0=w0) for k, fu in ((kind, fused), ('free', False))]
+        for _ in range(40):
+            s.step(), f.step()
+        assert torch.allclose(s.w[:4], f.w[:4], rtol=1e-12, atol=1e-13)
+        assert (float(s.w[0, 2]) < 1.8) == (damper != 'stiffness')
+
+
+@pytest.mark.parametrize('damper', list(DAMPERS))
+@pytest.mark.parametrize('kind, fused', KINDS)
+def test_damped_momentum_under_load(kind, fused, damper):
+    """Varying force on a tied, reference or independent node: the momentum of the damped model is that of
+    one damped free node with the whole mass (the damping is linear in the nodal equations of motion)"""
+    amp = lambda t: 1. + 0.8 * np.sin(400. * t)
+    ld = lambda n: [Load(np.array([n]), 0, 2., amp), Load(np.array([n]), 2, -1., amp)]
+    s = _constrained(kind, damper, fused=fused, loads=ld(4))
+    m = CrashModel(X0=XK[:1], rot=np.zeros(1, bool), blocks=[s.model.blocks[0].__class__([MK.sum()], [0.])], loads=ld(0), T=1.)
+    add_damping(m, DAMPERS[damper](None))
+    f = CrashSolver(m)
+    mass = s.mass.clone()
+    if 'rbe2' in kind:                                              # the element holds the mass of its nodes
+        mass[:] = 0.
+        mass[4] = s.model.rigid[-1].M
+    for _ in range(40):
+        s.step(), f.step()
+        p = (mass[:, None] * s.v).sum(0)
+        assert torch.allclose(p, MK.sum() * f.v[0], rtol=1e-11, atol=1e-14)
+
+
+@pytest.mark.parametrize('kind, fused', KINDS[:4] + KINDS[4:5])
+def test_damping_of_dependent_nodes_only_has_no_effect(kind, fused):
+    dep = [5] if kind == 'rbe2' else [4, 5]
+    v0 = np.tile([3., 0., 0.], (6, 1))
+    s, f = _constrained(kind, 'mass', dep, fused, v0=v0), _constrained(kind, None, None, fused, v0=v0)
+    for _ in range(10):
+        s.step(), f.step()
+    assert torch.equal(s.v, f.v) and abs(s.E['ALLWK']) < 1e-14
+
+
+@pytest.mark.parametrize('kind', ['tie', 'rbe2', 'rbe3'])
+def test_damping_energy_balance_at_constrained_nodes(kind):
+    """Rotating and translating bodies of point masses: kinetic energy lost = damping work, second order"""
+    err = []
+    for r in (1, 2, 4):
+        s = _constrained(kind, 'mass', v0=np.tile([3., -2., 1.], (6, 1)), T=0.01)
+        s.model.blocks[0].dt_elem = 1e-3 / r
+        ke0 = 0.5 * MK.sum() * 14.
+        s = CrashSolver(s.model)
+        s.run()
+        err.append(abs(s.E['ALLKE'] - s.E['ALLWK'] - ke0) / ke0)
+    assert err[2] < 1e-3 and err[0] > 3. * err[1] > 9. * err[2]
+
+
+@pytest.mark.parametrize('kind', ['tie', 'rbe2'])
+def test_damped_constrained_nodes_restart(kind, tmp_path):
+    from crashproof.explicit.restart import load_restart, save_restart
+    new = lambda: _constrained(kind, 'both', w0=np.tile([1., 0., 2.], (6, 1)), v0=np.tile([3., -2., 1.], (6, 1)))
+    s, q = new(), new()
+    for _ in range(5):
+        s.step()
+    save_restart(s, str(tmp_path / 'r.pt'))
+    load_restart(q, str(tmp_path / 'r.pt'))
+    for _ in range(10):
+        s.step(), q.step()
+    assert torch.equal(s.v, q.v) and torch.equal(s.w, q.w) and s.E == q.E
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='CUDA')
+@pytest.mark.parametrize('kind, fused', KINDS)
+def test_damped_constrained_nodes_cuda(kind, fused):
+    s, c = [_constrained(kind, 'both', fused=fused, device=d, w0=np.tile([1., 0., 2.], (6, 1)),
+                         v0=np.tile([3., -2., 1.], (6, 1))) for d in ('cpu', 'cuda')]
+    for _ in range(40):
+        s.step(), c.step()
+    assert torch.allclose(s.v, c.v.cpu(), rtol=1e-10, atol=1e-11)
+    assert torch.allclose(s.w, c.w.cpu(), rtol=1e-10, atol=1e-11)

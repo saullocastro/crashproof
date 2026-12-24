@@ -857,6 +857,9 @@ def initial_accelerations(solver):
             w.update_acceleration(s, a, wd)
     for r in m.rigid:
         r.update_acceleration(s, a, wd)
+    for w in m.walls:
+        if hasattr(w, 'after_kinematics'):
+            w.after_kinematics(s, a, wd)
     s.a = a * (~s.presc[:, :3])
     s.wdot = wd * s.rot[:, None] * (~s.presc[:, 3:])
     s._E_ke()

@@ -21,6 +21,15 @@ OpenRadioss, which counts the damping work in the external work, so the energy b
 ``ALLKE + ALLIE = ALLWK`` holds with damping. Nodes of rigid bodies are damped as nodes; the
 rigid bodies then overwrite their velocities (as OpenRadioss, damping a node group with rigid
 body nodes has no effect on the bodies).
+
+Nodes of kinematic ties (:class:`~crashproof.explicit.tied.TiedType2`) and of the elements
+:class:`~crashproof.explicit.rbe.RBE2` and :class:`~crashproof.explicit.rbe.RBE3` are damped after
+these have moved their forces (``after_kinematics``, called by the solver after ``model.rigid``): the
+damping force `-C v` of a main or independent node is part of its equation of motion, with the mass
+and inertia that include the shares of the secondary or dependent nodes. The dependent nodes then
+follow the damped accelerations. A tied secondary node, the reference node of an RBE3 and the
+coupled components of an RBE2 dependent node have no equation of motion of their own: damping them
+alone has no effect.
 """
 import math
 import re
@@ -75,6 +84,89 @@ class _NodalControl:
         self.m = s.mass[self.idx][:, None]
         self.I = s.Ir[self.idx][:, None]
         self.rot = s.rot[self.idx][:, None]
+        # nodes whose accelerations are set by a tie or an RBE2/RBE3: damped after these
+        kin = np.zeros(s.nn, bool)
+        for r in self._kinematic(s):
+            for n in (r.all_nodes(),) if hasattr(r, 'all_nodes') else (r.secondary, r.main.reshape(-1)):
+                kin[n] = True
+        late = torch.as_tensor(kin, device=s.dev)[self.idx][:, None]
+        self.late = late if bool(late.any()) else None
+        self._fd1 = None
+
+    @staticmethod
+    def _kinematic(s):
+        r"""RBE2 and RBE3 elements, then the kinematic ties of the model (the order in which they follow)"""
+        from .rbe import RBE2, RBE3
+        from .tied import TiedType2
+        return [r for r in s.model.rigid if isinstance(r, (RBE2, RBE3))] + \
+               [r for r in s.model.rigid if isinstance(r, TiedType2)]
+
+    def _live_masses(self, s):
+        r"""Masses, inertias and rotation flags of the nodes of ties and RBE2/RBE3 as they are now (they
+        carry the shares of other nodes, change with the offsets and at the release of a tie)"""
+        if self.late is None:
+            return
+        from .rbe import RBE2
+        mass, Ir = s.mass.clone(), s.Ir.clone()
+        for e in self._kinematic(s):
+            if isinstance(e, RBE2):
+                mass[e.ind], Ir[e.ind] = e.M, e.I
+        i = self.idx
+        self.m = torch.where(self.late, mass[i][:, None], self.m)
+        self.I = torch.where(self.late, Ir[i][:, None], self.I)
+        self.rot = s.rot[i][:, None]
+
+    def _free_part(self, s, k, fd):
+        r"""Damping forces ``fd`` (n, 3) without the components that an RBE2 takes over from its dependent
+        nodes (they act on nothing)"""
+        from .rbe import RBE2
+        for e in self._kinematic(s):
+            if isinstance(e, RBE2) and len(e.dep):
+                f = torch.zeros(s.nn, 3, dtype=fd.dtype, device=fd.device)
+                f[self.idx] = fd
+                f[e.s] = f[e.s] - f[e.s] @ (e.Pr if k else e.Pt)
+                fd = f[self.idx]
+        return fd
+
+    def _damp(self, s, a, wd, on, late=False):
+        r"""Damped accelerations (:meth:`_formula`) in place and the work of the damping forces, for the
+        nodes outside ties and RBE2/RBE3 or (``late``) for the nodes of these"""
+        i = self.idx
+        if late:
+            self._live_masses(s)
+        first = [] if self.late is not None and not late else None
+        for k, (acc, vel, mm) in enumerate(((a, s.v, self.m), (wd, s.w, self.I))):
+            a0, v = acc[i], vel[i]
+            fd = torch.zeros_like(a0)
+            if on:
+                an = self._formula(k, a0, v)
+                if k:
+                    an = torch.where(self.rot, an, a0)
+                if self.late is not None:
+                    an = torch.where(self.late if late else ~self.late, an, a0)
+                if late:                                   # a prescribed dof has no damping force
+                    pr = s.presc[i, 3:] if k else s.presc[i, :3]
+                    an = torch.where(pr, a0, an)
+                acc[i] = an
+                fd = mm * (an - a0)
+            if first is not None:
+                first.append(fd)                           # work and memory: with the second part
+            elif late:
+                self._work(k, self._fd1[k] + self._free_part(s, k, fd), v, self.dt)
+            else:
+                self._work(k, fd, v, self.dt)
+            self._remember(k, a0, late)
+        if first is not None:
+            self._fd1 = first
+        if late and on:
+            for r in self._kinematic(s):
+                r.follow_acceleration(s, a, wd)
+
+    def _formula(self, k, a0, v):
+        raise NotImplementedError
+
+    def _remember(self, k, a0, late):
+        r"""Store what the next increment needs of the undamped accelerations"""
 
     def update_velocity(self, s, dtavg, dt):
         self.dt = dt
@@ -195,6 +287,11 @@ class RayleighDamping(_NodalControl):
         if s.inc == 0 and self.a_prev is None:
             # damping of the start accelerations (the cycle 0 of OpenRadioss): correct the first
             # half-step velocities v^{1/2} = v^0 + dtavg a^0 of the free dofs
+            if self.late is not None:
+                self._live_masses(s)
+                for e in self._kinematic(s):               # RBE2: its a^0 is that of the whole element
+                    if hasattr(e, 'start_velocity') and not e._started:
+                        e.start_velocity(s, dtavg)
             self._init_prev(s)
             if self.tstart <= s.t <= self.tstop:
                 i = self.idx
@@ -209,30 +306,34 @@ class RayleighDamping(_NodalControl):
                     fd0.append(mm * (an - a0))      # force of time 0 in the work of the first increment
                 s.w.mul_(s.rot[:, None])
                 fd0[1] = fd0[1] * self.rot
+                if self.late is not None:
+                    fd0 = [self._free_part(s, k, f) for k, f in enumerate(fd0)]
                 self._fd = fd0
+
+    def _formula(self, k, a0, v):
+        dt = self.dt
+        al, be = (self.al[3:], self.be[3:]) if k else (self.al[:3], self.be[:3])
+        bs = torch.clamp(be, max=dt)
+        return (a0 - al * v + bs / dt * (a0 - (self.wd_prev if k else self.a_prev))) / (1. + 0.5 * al * dt)
+
+    def _remember(self, k, a0, late):
+        prev = self.wd_prev if k else self.a_prev
+        if self.late is None:
+            prev.copy_(a0)
+        else:
+            prev.copy_(torch.where(self.late if late else ~self.late, a0, prev))
 
     def update_acceleration(self, s, a, wd):
         if self.a_prev is None:
             self._init_prev(s)
-        dt = self.dt
         # no increment yet (an acceleration evaluation outside a step, e.g. of an initial state)
-        on = self._on(s) and dt > 0
-        i = self.idx
-        for k, (acc, vel, prev, al, be, mm, mask) in enumerate((
-                (a, s.v, self.a_prev, self.al[:3], self.be[:3], self.m, None),
-                (wd, s.w, self.wd_prev, self.al[3:], self.be[3:], self.I, self.rot))):
-            a0 = acc[i]
-            fd = torch.zeros_like(a0)
-            if on:
-                bs = torch.clamp(be, max=dt)
-                v = vel[i]
-                an = (a0 - al * v + bs / dt * (a0 - prev)) / (1. + 0.5 * al * dt)
-                if mask is not None:
-                    an = torch.where(mask, an, a0)
-                acc[i] = an
-                fd = mm * (an - a0)
-            self._work(k, fd, vel[i], dt)
-            prev.copy_(a0)
+        self._damp(s, a, wd, self._on(s) and self.dt > 0)
+
+    def after_kinematics(self, s, a, wd):
+        r"""Damping of the nodes of ties and RBE2/RBE3, whose accelerations are now those of the
+        constrained model (hook of the solver after ``model.rigid``)"""
+        if self.late is not None:
+            self._damp(s, a, wd, self._on(s) and self.dt > 0, late=True)
 
 
 class DynamicRelaxation(_NodalControl):
@@ -267,21 +368,20 @@ class DynamicRelaxation(_NodalControl):
         super().__init__(nodes, tstart, tstop)
         self.T, self.beta = float(T), float(beta)
 
+    def _formula(self, k, a0, v):
+        om = self.beta * self.dt / self.T
+        return (1. - om) * a0 - 2. * om / self.dt * v
+
     def update_acceleration(self, s, a, wd):
         if not (self._on(s) and self.dt > 0):
             self._fd = [None, None]
             return
-        dt = self.dt
-        om = self.beta * dt / self.T
-        i = self.idx
-        for k, (acc, vel, mm, mask) in enumerate(((a, s.v, self.m, None), (wd, s.w, self.I, self.rot))):
-            a0 = acc[i]
-            v = vel[i]
-            an = (1. - om) * a0 - 2. * om / dt * v
-            if mask is not None:
-                an = torch.where(mask, an, a0)
-            acc[i] = an
-            self._work(k, mm * (an - a0), v, dt)
+        self._damp(s, a, wd, True)
+
+    def after_kinematics(self, s, a, wd):
+        r"""Relaxation of the nodes of ties and RBE2/RBE3, as :meth:`RayleighDamping.after_kinematics`"""
+        if self.late is not None and self._on(s) and self.dt > 0:
+            self._damp(s, a, wd, True, late=True)
 
 
 class KineticRelaxation(_NodalControl):
@@ -318,6 +418,7 @@ class KineticRelaxation(_NodalControl):
         if not (self._on(s) and self.dt > 0):
             return
         i = self.idx
+        self._live_masses(s)
         v, w = s.v[i], s.w[i] * self.rot
         ke = float(0.5 * (self.m * v * v).sum() + 0.5 * (self.I * w * w).sum())
         if ke < self.ke_prev:

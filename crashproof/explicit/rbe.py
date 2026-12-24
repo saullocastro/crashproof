@@ -357,7 +357,7 @@ class RBE2(_NoAMS, _Ties):
         z = torch.zeros(3, dtype=dt_, device=dev)
         self.F, self.Mo, self.A, self.WD, self.rf, self.rm = (z.clone() for _ in range(6))
         self._dt = solver.dt
-        self._checked = False
+        self._checked = self._started = False
 
     # -----------------------------------------------------------------------------------------
     def _energy(self, solver, v, w):
@@ -415,14 +415,9 @@ class RBE2(_NoAMS, _Ties):
             _check_foreign(solver, torch.cat([s, torch.as_tensor([m], device=self.dev)]),
                            self.name)
             self._checked = True
-        if solver.inc == 0:
+        if solver.inc == 0 and not self._started:
             # the solver's a^0 of the independent node used its nodal mass and force only
-            self._collect(solver, now=True)
-            pr = solver.presc[m]
-            A0 = self.F / self.M
-            W0 = self.Mo / self.I if self.I > 0 else torch.zeros_like(self.Mo)
-            solver.v[m] = torch.where(pr[:3], solver.v[m], self._v0 + dtavg * A0)
-            solver.w[m] = torch.where(pr[3:], solver.w[m], self._w0 + dtavg * W0)
+            self.start_velocity(solver, dtavg)
         if not len(self.dep):
             for t in self._ties(solver):
                 t.update_velocity(solver, dtavg, dt)
@@ -459,6 +454,11 @@ class RBE2(_NoAMS, _Ties):
         self.A, self.WD = A, WD
         self.rf = torch.where(pr[:3], self.M * A - self.F, torch.zeros_like(A))
         self.rm = torch.where(pr[3:], self.I * WD - self.Mo, torch.zeros_like(WD))
+        self._spread(solver, a, wd, r)
+
+    def _spread(self, solver, a, wd, r):
+        r"""Accelerations of the element nodes from :attr:`A`, :attr:`WD`, kinetic energy, ties"""
+        m, s, dt, A, WD = self.ind, self.s, self._dt, self.A, self.WD
         a[m] = A
         wd[m] = WD
         if len(self.dep):
@@ -477,6 +477,31 @@ class RBE2(_NoAMS, _Ties):
         self.ke = self._energy(solver, v1, w1)
         for t in self._ties(solver):
             t.follow_acceleration(solver, a, wd)
+
+    def follow_acceleration(self, solver, a, wd):
+        r"""Take over a changed acceleration of the independent node (damping, in ``a``, ``wd``): the
+        dependent nodes, the kinetic energy and the ties follow; prescribed components stay"""
+        m = self.ind
+        pr = solver.presc[m]
+        self.A = torch.where(pr[:3], self.A, a[m])
+        self.WD = torch.where(pr[3:], self.WD, wd[m])
+        x = solver.X0 + solver.u
+        self._spread(solver, a, wd, x[self.s] - x[m])
+
+    def start_velocity(self, solver, dtavg):
+        r"""First increment: accelerations of ``t = 0`` and half-step velocity of the independent node from
+        the forces of the whole element (before a damping hook corrects them, else in
+        :meth:`update_velocity`)"""
+        m = self.ind
+        self._collect(solver, now=True)
+        pr = solver.presc[m]
+        A0 = self.F / self.M
+        W0 = self.Mo / self.I if self.I > 0 else torch.zeros_like(self.Mo)
+        solver.v[m] = torch.where(pr[:3], solver.v[m], self._v0 + dtavg * A0)
+        solver.w[m] = torch.where(pr[3:], solver.w[m], self._w0 + dtavg * W0)
+        solver.a[m] = torch.where(pr[:3], solver.a[m], A0)
+        solver.wdot[m] = torch.where(pr[3:], solver.wdot[m], W0)
+        self._started = True
 
     def reactions(self, solver):
         r"""Reactions of the element at the prescribed dofs of the independent node
@@ -812,6 +837,11 @@ class RBE3(_NoAMS, _Ties):
         a[un] += Ft[un] / msafe[:, None]
         wd[un] += Mt[un] / Isafe[:, None] * solver.rot[un, None]
         self._Ft, self._Mt = Ft, Mt
+        self.follow_acceleration(solver, a, wd)
+
+    def follow_acceleration(self, solver, a, wd):
+        r"""Fit of the independent accelerations at the reference node (in place), then its ties"""
+        r, nd = self.ref, self.nodes
         q = self._fit(torch.cat([a[nd], wd[nd] * solver.rot[nd, None]], 1))
         a[r] = q[:3]
         if self.rot_ref:

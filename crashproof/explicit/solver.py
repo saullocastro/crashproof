@@ -550,6 +550,9 @@ class CrashSolver:
             w.update_acceleration(self, a, wd)
         for r in self.model.rigid:
             r.update_acceleration(self, a, wd)
+        for w in self.model.walls:
+            if hasattr(w, 'after_kinematics'):     # damping at the nodes of ties and RBE2/RBE3
+                w.after_kinematics(self, a, wd)
         a = torch.where(self.presc[:, :3], acc[:, :3], a)
         wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
         if ams is not None:
