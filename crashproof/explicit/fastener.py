@@ -52,19 +52,6 @@ class FastenerLaw:
         term out of the criterion. Both ``inf``: no failure.
     a, b : float, optional
         Exponents of the normal and shear terms of the criterion. Default 2.
-    mr_max, mt_max : float, optional
-        Bending moment (magnitude of the moments 1, 2) and torsion moment (`|m_3|`) at damage
-        initiation; ``inf`` (default) leaves the term out of the criterion.
-    ar, at : float, optional
-        Exponents of the bending and torsion terms. Default 2.
-    motion : sequence of int, optional
-        Components (1-6: displacements 1, 2, 3, rotations 1, 2, 3) of the equivalent motion
-        `\bar u` of the damage evolution. Default ``(1, 2, 3)``.
-    affected : 'all' or sequence of int, optional
-        Components (1-6) that the damage degrades; the others stay elastic. Default ``'all'``.
-        The connector is removed at `d = 1` only when every component with a stiffness is
-        affected (Abaqus ``AFFECTED COMPONENTS``; its default, the components of the initiation
-        criterion, is what :func:`~crashproof.explicit.from_abaqus.model_from_abaqus` passes).
     evolution : {'linear', 'exponential', 'energy', 'none'}, optional
         Damage evolution after initiation (see Notes). ``'none'``: the connector fails at
         initiation. Default ``'linear'``.
@@ -78,6 +65,19 @@ class FastenerLaw:
         ``TYPE=ENERGY`` datum). Default 0 (fails at initiation).
     name : str, optional
         Label.
+    mr_max, mt_max : float, optional
+        Bending moment (magnitude of the moments 1, 2) and torsion moment (`|m_3|`) at damage
+        initiation; ``inf`` (default) leaves the term out of the criterion.
+    ar, at : float, optional
+        Exponents of the bending and torsion terms. Default 2.
+    motion : sequence of int, optional
+        Components (1-6: displacements 1, 2, 3, rotations 1, 2, 3) of the equivalent motion
+        `\bar u` of the damage evolution. Default ``(1, 2, 3)``.
+    affected : 'all' or sequence of int, optional
+        Components (1-6) that the damage degrades; the others stay elastic. Default ``'all'``.
+        The connector is removed at `d = 1` only when every component with a stiffness is
+        affected (Abaqus ``AFFECTED COMPONENTS``; its default, the components of the initiation
+        criterion, is what :func:`~crashproof.explicit.from_abaqus.model_from_abaqus` passes).
 
     Notes
     -----
@@ -197,7 +197,20 @@ class FastenerLaw:
 
     def criterion(self, fe, me=None):
         r"""Initiation criterion (left side of the inequality) for effective forces ``fe`` (n, 3)
-        and moments ``me`` (n, 3)"""
+        and moments ``me`` (n, 3)
+
+        Parameters
+        ----------
+        fe : (n, 3) tensor
+            Effective (undamaged) connector forces in the local axes, normal force last.
+        me : (n, 3) tensor, optional
+            Effective moments in the local axes, torsion last. Default ``None``: no moment terms.
+
+        Returns
+        -------
+        (n,) tensor
+            Value of the criterion; failure starts at 1.
+        """
         c = torch.zeros_like(fe[:, 0])
         if math.isfinite(self.fn_max):
             c = c + (torch.clamp(fe[:, 2], min=0.) / self.fn_max) ** self.a
@@ -210,7 +223,22 @@ class FastenerLaw:
         return c
 
     def damage(self, ubar_max, ubar0, F0):
-        r"""Damage from the largest equivalent displacement after initiation (see Notes)"""
+        r"""Damage from the largest equivalent displacement after initiation (see Notes)
+
+        Parameters
+        ----------
+        ubar_max : (n,) tensor
+            Largest equivalent motion reached, in the length unit of the model.
+        ubar0 : (n,) tensor
+            Equivalent motion at damage initiation.
+        F0 : (n,) tensor
+            Equivalent force at damage initiation, used by ``evolution='energy'``.
+
+        Returns
+        -------
+        (n,) tensor
+            Damage, between 0 and 1.
+        """
         ev = self.evolution
         if ev == 'none':
             return torch.ones_like(ubar_max)
@@ -226,7 +254,23 @@ class FastenerLaw:
 
 
 def connector_state(n, dtype=torch.float64, device='cpu'):
-    r"""Initial state of ``n`` connectors for :func:`connector_update` (undamaged, active)"""
+    r"""Initial state of ``n`` connectors for :func:`connector_update` (undamaged, active)
+
+    Parameters
+    ----------
+    n : int
+        Number of connectors.
+    dtype : torch.dtype
+        Floating-point type. Default ``torch.float64``.
+    device : str or torch.device
+        Device of the tensors. Default ``'cpu'``.
+
+    Returns
+    -------
+    types.SimpleNamespace
+        Tensors ``active``, ``initiated``, ``d``, ``crit``, ``ubar0``, ``ubar_max``, ``F0``,
+        ``edis`` and ``t_fail``, each (n,).
+    """
     from types import SimpleNamespace
     z = lambda: torch.zeros(n, dtype=dtype, device=device)
     return SimpleNamespace(active=torch.ones(n, dtype=torch.bool, device=device),
@@ -625,7 +669,13 @@ class Fasteners:
 
     # -----------------------------------------------------------------------------------------
     def build_geometry(self, X0):
-        r"""Fastening points, normals and couplings on the initial geometry ``X0`` (numpy)"""
+        r"""Fastening points, normals and couplings on the initial geometry ``X0`` (numpy)
+
+        Parameters
+        ----------
+        X0 : (nn, 3) array_like
+            Initial nodal coordinates, in the length unit of the model.
+        """
         X0 = np.asarray(X0, float)
         nf, ns = self.nfast, self.nsurf
         P = self.points
@@ -711,7 +761,13 @@ class Fasteners:
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Build the couplings on the initial geometry and create the state tensors"""
+        r"""Build the couplings on the initial geometry and create the state tensors
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         dev, dt_ = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt_, solver.nn
         self._solver = solver
@@ -754,7 +810,20 @@ class Fasteners:
 
     # -----------------------------------------------------------------------------------------
     def masses(self, scale):
-        r"""No mass: zero nodal masses and inertias"""
+        r"""No mass: zero nodal masses and inertias
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (mass scaling).
+
+        Returns
+        -------
+        m : (nn,) tensor
+            Nodal masses, in the mass unit of the model.
+        Ir : (nn,) tensor
+            Nodal rotary inertias, mass times length^2.
+        """
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         return m, torch.zeros_like(m)
 
@@ -855,7 +924,18 @@ class Fasteners:
 
     def stable_dt_current(self, solver):
         r"""Connector time steps with the nodal masses of the model, current geometry; failed
-        connectors give `+\infty` (see Notes, *Time step*; before the safety factor)"""
+        connectors give `+\infty` (see Notes, *Time step*; before the safety factor)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         lam_e = self._lam_elements(solver) if self.combine_dt else None
         return self._dt(solver.mass, solver.X0 + solver.u, lam_e)
 
@@ -877,7 +957,15 @@ class Fasteners:
 
     def forces(self, s, dt):
         r"""Connector forces at the end of the increment, distributed to the coupled nodes
-        (added to ``s.fint``)"""
+        (added to ``s.fint``)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver; its nodal force arrays are added to.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         L = self.law
         x = s.X0 + s.u
         xc = x[self.cn]                                                     # (nc, k, 3)
@@ -930,7 +1018,20 @@ class Fasteners:
     def agent_probes(self, index, Probe):
         r"""History datasets of the run folder (:class:`~crashproof.explicit.agent_output.AgentOutput`):
         ``fastener<index>_failed_count``, ``_force`` (ne, 3, local, damaged), ``_damage`` and
-        ``_failed`` (ne,)"""
+        ``_failed`` (ne,)
+
+        Parameters
+        ----------
+        index : int
+            Number of the object, used in the names of the datasets.
+        Probe : type
+            The class :class:`~crashproof.explicit.agent_output.Probe`.
+
+        Returns
+        -------
+        list of Probe
+            The histories.
+        """
         n = lambda a: a.detach().cpu().numpy()
         pre = 'fastener%d_' % index
         return [Probe(pre + 'failed_count', lambda s: float((~self.active).sum()), 'count',
