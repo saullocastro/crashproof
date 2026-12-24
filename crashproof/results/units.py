@@ -127,6 +127,16 @@ def radioss_units(deck):
 
     The ``/BEGIN`` input units; when that card is blank (no input-to-work conversion is
     possible), the work units, in which the deck values then are.
+
+    Parameters
+    ----------
+    deck : crashproof.radioss.RadiossDeck
+        The starter deck.
+
+    Returns
+    -------
+    dict
+        As :func:`unit_system`.
     """
     u = getattr(deck, 'units', None) or {}
 

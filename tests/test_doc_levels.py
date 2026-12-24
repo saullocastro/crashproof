@@ -79,6 +79,7 @@ crashproof/results/__main__.py
 crashproof/results/cli.py
 crashproof/results/metrics.py
 crashproof/results/schema.py
+crashproof/results/units.py
 """.split()
 
 
