@@ -165,17 +165,19 @@ def test_fastener_cut():
 def test_agent_output_probes(tmp_path):
     r""":class:`AgentOutput` writes the force and the adjustment of a section to ``history.h5``
 
-    The last force is the preload to 2e-3. The presence of the units is not enforced."""
+    The last force is the preload to 2e-3. Force and
+    adjustment carry the units of the run."""
     from crashproof.explicit.agent_output import AgentOutput
     import h5py
     m, blk, sec = beam_bolt(T=1.2e-4)
     s = CrashSolver(m)
-    out = AgentOutput(s, tmp_path / 'run', hist_every=20)
+    out = AgentOutput(s, tmp_path / 'run', hist_every=20, units=('t', 'mm', 's'))
     out.run()
     with h5py.File(tmp_path / 'run' / 'history.h5', 'r') as f:
         assert 'pretension0_force' in f and 'pretension0_delta' in f
         assert f['pretension0_force'][-1] == pytest.approx(1e4, rel=2e-3)
-        assert f['pretension0_force'].attrs.get('units') is not None or True
+        for k, unit in (('force', 'N'), ('delta', 'mm')):
+            assert f['pretension0_' + k].attrs['units'] == unit, k
 
 
 def test_errors():

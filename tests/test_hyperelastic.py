@@ -146,9 +146,10 @@ H_TEST = np.array([[0.6, 0.3, 0.], [0., -0.2, 0.1], [0.05, 0., 0.1]])
 
 
 @pytest.mark.parametrize('su', ['corotational', 'jaumann'])
-@pytest.mark.parametrize('m', _mats()[::2] + [_mats()[4]], ids=lambda m: m.form)
+@pytest.mark.parametrize('m', _mats(), ids=lambda m: m.form)
 def test_hex8r_single_element(m, su):
-    r"""One Hex8R under a prescribed uniform `F(t)` reproduces the material stress of the final `F`.
+    r"""One Hex8R under a prescribed uniform `F(t)` reproduces the material stress of the final `F`, for
+    every form of the strain energy.
 
     The stress agrees to 1e-10 for both stress updates. ALLIE equals the stored energy `W V0` to
     2e-3 (trapezoidal rule), with no dissipation and no hourglass energy."""

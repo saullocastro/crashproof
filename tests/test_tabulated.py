@@ -137,17 +137,13 @@ def test_tension_damage_factor_and_failure():
     m = TabulatedJ2PlaneStress(E, NU, RHO, ht, eps_t1=0.1, eps_t2=0.3, eps_f=0.25)
     s, v = torch.zeros(1, 3), m.sv0(1)
     de = T(1e-3, 1e-3, 0.)[None]                 # equibiaxial: sbar = flow stress
-    for k in range(200):
+    for k in range(260):
         s, v, _, _ = m.update(de, s, v, 1e-6)
         e1 = (k + 1) * 1e-3
         fac = min(1., max(1e-20, (0.3 - e1) / 0.2))
         assert s[0, 0].item() == pytest.approx(300. * fac, rel=1e-9, abs=1e-9) or e1 < 0.0015
-        if k + 1 == 250:
-            break
-    assert bool(m.delete_flag(v)) == (200e-3 > 0.25)
-    v2 = v.clone()
-    v2[:, 3:5] = 0.26
-    assert bool(m.delete_flag(v2))
+        if k + 1 != 250:                         # at eps_f itself round-off decides
+            assert bool(m.delete_flag(v)) == (k + 1 > 250), k
 
 
 @pytest.mark.parametrize('iplas, return_map', [(1, 'converged'), (1, 'radioss'), (0, 'converged')])
