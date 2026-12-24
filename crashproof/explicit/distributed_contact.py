@@ -47,8 +47,23 @@ _BASE = 1 << 32
 
 
 def divisible(contact, model):
-    r"""``True`` if the interface can be divided: one of the types of the module notes, not coupled with a cohesive
-    interface of ``model``"""
+    r"""Whether an interface can be divided among the processes
+
+    It is one of the types of the module notes and is not coupled with a cohesive interface of the
+    model.
+
+    Parameters
+    ----------
+    contact : object
+        Interface of ``model.contacts``.
+    model : CrashModel
+        The model.
+
+    Returns
+    -------
+    bool
+        ``True`` if the interface can be divided.
+    """
     return type(contact) in _TYPES and not getattr(contact, 'cohesive_links', None) \
         and not any(hasattr(b, 'layer_contacts') for b in model.blocks)
 
@@ -59,12 +74,16 @@ def ordered_sum(idx, val, n):
     Parameters
     ----------
     idx : (m,) long tensor
+        Row of the result to which each row of ``val`` goes.
     val : (m, k) tensor
+        Values.
     n : int
+        Number of rows of the result.
 
     Returns
     -------
     (n, k) tensor
+        The sums.
     """
     out = torch.zeros(n, val.shape[1], dtype=val.dtype, device=val.device)
     if not len(idx):
@@ -346,8 +365,17 @@ class DividedContacts:
         return False
 
     def forces(self, solver, dt):
-        r"""Contact forces of the increment in ``fcont`` of the shared nodes object, complete at the nodes
-        that this process holds"""
+        r"""Contact forces of the increment, complete at the nodes that this process holds
+
+        They are written to ``fcont`` of the shared nodes object.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            Solver of this process; ``u`` and ``v`` are read.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         new = self._state(solver) if self.divided else False
         for c in self.sh.model.contacts:
             c.forces(self.sh, dt)

@@ -101,7 +101,18 @@ LINE_FIELDS = (('SF', 'force', 'beam and truss section forces N, V2, V3 in the e
 
 
 def line_field_names(blocks):
-    r"""Names of :data:`LINE_FIELDS` if a block is made of beams or trusses, else empty"""
+    r"""Names of :data:`LINE_FIELDS` if a block is made of beams or trusses, else empty
+
+    Parameters
+    ----------
+    blocks : list
+        Element blocks of the model.
+
+    Returns
+    -------
+    list of str
+        The names.
+    """
     return [k for k, _, _ in LINE_FIELDS] if any(hasattr(b, 'line_fields') for b in blocks) else []
 
 

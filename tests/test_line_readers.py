@@ -36,6 +36,11 @@ def radioss(tmp, cases, mats, T=1., strict=True, extra='', ramp=0.02):
 
 
 def test_radioss_blocks(tmp_path):
+    r"""``/PROP/TYPE18``, ``TYPE2`` and ``TYPE3`` parts become FibreBeam, Truss and Beam blocks.
+
+    The fields of the decks are compared with the attributes of the blocks: points and offsets of the
+    section, y axis, hardening and rate constants (no rate effect on trusses), gap, and rotational
+    degrees of freedom at the beam nodes only."""
     U = [(0., 0., 20.), (4., 1., 15.), (-3., 5., 25.)]
     z = (0.,) * 6
     m = radioss(tmp_path, [('BEAM', sec(14, 2, (20., 2., 30., 1.5)), 1, 50., z),
@@ -54,6 +59,7 @@ def test_radioss_blocks(tmp_path):
 
 
 def test_radioss_refusals(tmp_path):
+    r"""End releases and the section type ``Isect = 21`` raise an error that names them."""
     z = (0.,) * 6
     rel = lambda pid: sec(1, 2, (10., 6.))(pid).replace('000 000', '010 000')
     with pytest.raises(Exception, match='release'):
@@ -105,6 +111,11 @@ def abaqus(tmp, text):
 
 
 def test_abaqus_blocks(tmp_path):
+    r"""Beam and truss sections of an Abaqus deck become the right blocks, with the right constants.
+
+    References: the shear centre of the I-section printed by Abaqus 2023 (0.9457014), the area of a
+    circle, and for the general section the eigenvalues of its inertia tensor (principal moments), with
+    the inertia about the y axis of the element evaluated from the same tensor."""
     m = abaqus(tmp_path, abqdecks.deck())
     assert not m.abaqus.errors()
     B = {k.split(':')[0]: b for k, b in m.abaqus.blocks.items()}
@@ -144,6 +155,12 @@ x
 
 
 def test_abaqus_section_options(tmp_path):
+    r"""Options of the Abaqus section keywords reach the block.
+
+    The orientation node replaces the direction of the data line; the section points, the Poisson
+    ratio, the transverse shear stiffness and its slenderness factor are those of the deck; the arbitrary
+    section has the area of its segments (20 x 2 + 30 x 1); the general section is elastic with the given
+    shear modulus."""
     s = '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT, POISSON=0.3\n10., 20.\n%s\n3, 7\n*TRANSVERSE SHEAR STIFFNESS\n4.E6, 8.E6, 0.1'
     b, = abaqus(tmp_path, INP % ('B31', ', 3', s % '0., 0., -1.')).blocks       # orientation node wins
     assert np.allclose(b.yaxis, [[0., 10., 0.]]) and b.section.np == 21 and b.section_poisson == 0.3
@@ -163,6 +180,7 @@ def test_abaqus_section_options(tmp_path):
     ('B31', '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=CIRC\n5.\n1., 0., 0.', 'parallel'),
     ('B31', '*BEAM GENERAL SECTION, ELSET=E, SECTION=GENERAL\n1., 1., 0., 1., 1.\n\n2., 1.', 'DENSITY')])
 def test_abaqus_refusals(tmp_path, et, sec_, msg):
+    r"""Unsupported element types, sections and incomplete data are listed as errors of the reader."""
     m = abaqus(tmp_path, INP % (et, '', sec_))
     assert any(msg in str(e) for e in m.abaqus.errors())
 
@@ -245,6 +263,7 @@ def test_pretension(kind):
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='needs CUDA')
 def test_cuda(tmp_path):
+    r"""Fibre and resultant beams give the same section forces on the CPU and on CUDA (1e-8 relative)."""
     out = []
     for d in ('cpu', 'cuda'):
         m = radioss(tmp_path, [('BEAM', sec(14, 2, (20., 2., 30., 1.5)), 1, 50., (1., 1., 2., .05, .02, -.03)),
