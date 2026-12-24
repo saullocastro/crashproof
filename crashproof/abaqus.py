@@ -43,7 +43,7 @@ NODES_PER_ELEMENT = {
     'C3D8RT': 8, 'SC8R': 8, 'SC6R': 6, 'COH3D8': 8, 'COH3D6': 6, 'C3D4': 4, 'C3D10M': 10,
     'C3D10': 10, 'C3D6': 6, 'MASS': 1, 'ROTARYI': 1, 'SPRINGA': 2, 'DASHPOTA': 2,
     'SPRING1': 1, 'SPRING2': 2, 'DASHPOT1': 1, 'DASHPOT2': 2, 'CONN3D2': 2, 'T3D2': 2,
-    'B31': 2, 'B31OS': 2, 'SFM3D4R': 4, 'SFM3D4': 4, 'SFM3D3': 3}
+    'B31': 2, 'B31OS': 2, 'PIPE31': 2, 'B32': 3, 'B32OS': 3, 'PIPE32': 3, 'T3D3': 3, 'SFM3D4R': 4, 'SFM3D4': 4, 'SFM3D3': 3}
 
 #: Faces S1-S6 of the 8-node bricks (C3D8, C3D8R, SC8R, COH3D8), zero-based local nodes, in
 #: the order of the Abaqus face definitions reversed, so that the normal
@@ -77,6 +77,9 @@ _OWNED = {
                'INCREMENTATION OUTPUT', 'INTEGRATED OUTPUT', 'RADIATION OUTPUT'},
     'SHELL SECTION': {'TRANSVERSE SHEAR STIFFNESS'},
     'SHELL GENERAL SECTION': {'TRANSVERSE SHEAR STIFFNESS'},
+    'BEAM SECTION': {'TRANSVERSE SHEAR STIFFNESS', 'BEAM ADDED INERTIA'},
+    'BEAM GENERAL SECTION': {'TRANSVERSE SHEAR STIFFNESS', 'BEAM ADDED INERTIA', 'CENTROID', 'SHEAR CENTER', 'AXIAL', 'M1', 'M2',
+                             'TORQUE', 'SECTION POINTS'},
     'CONNECTOR BEHAVIOR': {'CONNECTOR ELASTICITY', 'CONNECTOR DAMAGE INITIATION',
                            'CONNECTOR DAMAGE EVOLUTION', 'CONNECTOR POTENTIAL', 'CONNECTOR DAMPING',
                            'CONNECTOR PLASTICITY', 'CONNECTOR HARDENING', 'CONNECTOR FAILURE',
@@ -84,6 +87,10 @@ _OWNED = {
                            'CONNECTOR DERIVED COMPONENT', 'CONNECTOR CONSTITUTIVE REFERENCE',
                            'CONNECTOR UNIAXIAL BEHAVIOR'},
 }
+
+
+#: Beams, whose data line may end with an additional node that orients the section
+_BEAMS = {'B31', 'B31OS', 'PIPE31', 'B32', 'B32OS', 'PIPE32'}
 
 
 class Keyword:
@@ -351,6 +358,7 @@ class _Part:
         self.name, self.kw = name, kw
         self.nodes = OrderedDict()          # label -> xyz
         self.elements = OrderedDict()       # label -> (type, node labels, keyword)
+        self.beam_nodes = {}                # element label -> orientation node label (beams)
         self.nsets = OrderedDict()          # name -> list of labels
         self.elsets = OrderedDict()
         self.nset_kw, self.elset_kw = {}, {}
@@ -595,6 +603,8 @@ class AbaqusInput:
                 raise ValueError('*ELEMENT %s: element %d has %d nodes, %s needs %d'
                                  % (kw.where(), r[0], len(nodes), et, nn))
             tgt.elements[r[0]] = (et, nodes, kw)
+            if et in _BEAMS and len(r) > 1 + nn and r[1 + nn]:
+                tgt.beam_nodes[r[0]] = r[1 + nn]         # orientation node: first axis of the section
             labels.append(r[0])
         if kw.has('ELSET'):
             tgt.elsets.setdefault(kw.pname('ELSET'), []).extend(('#', '', l) for l in labels)
@@ -696,6 +706,8 @@ class AbaqusInput:
         self.node_ids, self.node_index = node_ids, node_index
         self.etype, self.conn, self.elem_ids = etype, conn, elem_ids
         self.elem_index, self.elem_kw = elem_index, elem_kw
+        self.beam_nodes = {elem_index[(iname, l)]: node_index[(iname, n)]
+                           for iname, pds, R, t, a in scopes for p in pds for l, n in p.beam_nodes.items()}
         self.nsets, self.elsets = nsets, elsets
         # sets: part sets first (qualified), then the assembly sets
         for iname, pds, R, t, a in scopes:

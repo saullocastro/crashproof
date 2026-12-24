@@ -1,0 +1,479 @@
+r"""
+Integrated (fibre) beam (:mod:`crashproof.explicit.fibre_beam`)
+===============================================================
+
+:class:`FibreBeam`: two-node corotational Timoshenko beam whose section forces come from the
+stresses at the integration points of its cross-section (:mod:`crashproof.explicit.beam_sections`),
+as the OpenRadioss integrated beam ``/PROP/TYPE18`` and the Abaqus ``B31`` with ``*BEAM SECTION``.
+Plasticity spreads through the section, points fail one by one, and the element is removed when
+enough of them have. The kinematics are those of :class:`~crashproof.explicit.beam.Beam`.
+:func:`j2_uniaxial_shear` is the point material (von Mises, one normal and two shear stresses), with
+any hardening object of :mod:`~crashproof.explicit.plane_stress` or
+:mod:`~crashproof.explicit.tabulated`.
+"""
+import math
+
+import numpy as np
+import torch
+
+from .beam import _BeamKinematics
+from .determinism import index_add
+
+__all__ = ['FibreBeam', 'j2_uniaxial_shear', 'beam_probes']
+
+
+def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12, maxit=60):
+    r"""Backward-Euler return of a point with the stresses `\sigma, \tau_1, \tau_2` only
+
+    Parameters
+    ----------
+    s, t2 : (n,) tensors
+        Trial normal stress and trial `\tau_1^2 + \tau_2^2`.
+    ep : (n,) tensor
+        Equivalent plastic strain.
+    q : (n,) tensor
+        Rate factor of ``hard``.
+    hard : JohnsonCookHardening or TabulatedHardening
+    E, G : float
+    radial : bool
+        Radial return instead of the associated flow, see Notes.
+    dt : float, optional
+        Given: ``q`` follows the plastic strain rate `\Delta\bar\varepsilon_p/\Delta t` of the increment
+        itself (:func:`implicit_rate`).
+
+    Returns
+    -------
+    fs, ft, dp, sy : (n,) tensors
+        Factors of the normal and shear stresses, plastic strain increment and flow stress.
+
+    Notes
+    -----
+    With the lateral stresses zero, the associated von Mises flow leaves `\sigma =
+    \sigma^{tr}/(1 + E r)` and `\tau = \tau^{tr}/(1 + 3 G r)`, `r = \Delta\bar\varepsilon_p/\sigma_y`;
+    `\sigma^2 + 3\tau^2 = \sigma_y^2(\bar\varepsilon_p + \Delta\bar\varepsilon_p)` is solved for
+    `\Delta\bar\varepsilon_p` by Newton iterations kept inside a bracket.
+
+    ``radial``: both stresses are scaled by `\sigma_y/\sigma_{eq}^{tr}`, with `\sigma_{eq}^{tr} -
+    E\Delta\bar\varepsilon_p = \sigma_y(\bar\varepsilon_p + \Delta\bar\varepsilon_p)`: what OpenRadioss
+    integrated beams do (measured: the ratio of moment to shear force of plastic beams is `E/G`
+    instead of 3 times that of the strains). It is the associated flow for `3 G = E`.
+    """
+    sy, _ = hard.flow(ep, q)
+    one = torch.ones_like(s)
+    seq = torch.sqrt(s * s + 3. * t2)
+    idx = torch.nonzero(seq > sy).reshape(-1)
+    if idx.numel() == 0:
+        return one, one, torch.zeros_like(s), sy
+    a, b, e0, qq, s0 = s[idx], 3. * t2[idx], ep[idx], q[idx], sy[idx]
+    G = E / 3. if radial else G
+    lo = torch.zeros_like(a)
+    hi = seq[idx] / min(E, 3. * G)
+    x = (seq[idx] - s0) / max(E, 3. * G)
+    # rate-factor hooks of the hardening classes work on whole vectors: flow is called on the subset
+    for _ in range(maxit):
+        if dt is not None:
+            qq = hard.rate_factor(x / dt)
+        sg, H = hard.flow(e0 + x, qq)
+        if dt is not None:                       # slope of the rate term by a forward difference
+            h = 1e-6 * x + 1e-300
+            H = H + (hard.flow(e0 + x, hard.rate_factor((x + h) / dt))[0] - sg) / h
+        r = x / sg
+        u, v = 1. + E * r, 1. + 3. * G * r
+        eq = torch.sqrt((a / u) ** 2 + b / (v * v))
+        f = eq - sg
+        if bool((f.abs() <= tol * sg).all()):
+            break
+        lo, hi = torch.where(f > 0, x, lo), torch.where(f > 0, hi, x)
+        df = -(a * a * E / u ** 3 + b * 3. * G / v ** 3) / eq * (1. / sg - x * H / (sg * sg)) - H
+        xn = x - f / df
+        x = torch.where((xn > lo) & (xn < hi), xn, 0.5 * (lo + hi))
+    sg, _ = hard.flow(e0 + x, qq if dt is None else hard.rate_factor(x / dt))
+    r = x / sg
+    fs, ft, dp, syo = one.clone(), one.clone(), torch.zeros_like(s), sy.clone()
+    fs[idx], ft[idx], dp[idx], syo[idx] = 1. / (1. + E * r), 1. / (1. + 3. * G * r), x, sg
+    return fs, ft, dp, syo
+
+
+def implicit_rate(hard):
+    r"""True if the rate term of ``hard`` is solved within the return mapping: plastic strain rate
+    (``vp = 1``) without a filter, the Abaqus definition; a lagged rate would oscillate"""
+    return hard.c != 0. and hard.vp == 1 and (getattr(hard, 'fcut', None) is None or math.isinf(hard.fcut))
+
+
+def beam_probes(b, index, Probe, name):
+    r"""History datasets of a two-node element block for the run folder: ``<name><index>_force`` (axial
+    force and shears, or the axial force of trusses), ``_moment`` (torque, bending), ``_strain``
+    (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``"""
+    n = lambda a: a.detach().cpu().numpy().copy()
+    p = '%s%d_' % (name, index)
+    beam = getattr(b, 'M', None) is not None
+    out = [Probe(p + 'failed_count', lambda s: float((~b.active).sum()), 'count', 'removed elements of block %d' % index),
+           Probe(p + 'force', lambda s: n(b.F), 'force', 'N, V2, V3 in the element axes' if beam else 'axial force (tension +)',
+                 key=False, shape=(b.ne, 3) if beam else (b.ne,))]
+    if beam:
+        out.append(Probe(p + 'moment', lambda s: n(b.M), 'moment', 'torque, bending moments about the local 2 and 3 axes at '
+                         'mid-length, about the line of the nodes', key=False, shape=(b.ne, 3)))
+    out += [Probe(p + 'strain', lambda s: n(b.axial_strain(s)), 'strain', 'logarithmic strain of the line of the nodes',
+                  key=False, shape=(b.ne,)),
+            Probe(p + 'peeq', lambda s: n(b.peeq()), 'strain', 'largest equivalent plastic strain over the section', key=False,
+                  shape=(b.ne,)),
+            Probe(p + 'failed', lambda s: n(b.failed_fraction()), 'ratio', 'failed fraction of the section (1: element removed)',
+                  key=False, shape=(b.ne,))]
+    return out
+
+
+class FibreBeam(_BeamKinematics):
+    r"""Block of two-node beams integrated over their cross-section
+
+    Parameters
+    ----------
+    conn : (ne, 2) int array
+        Connectivity; the nodes must carry rotations.
+    section : BeamSection
+        Integration points (:mod:`crashproof.explicit.beam_sections`); the line of the nodes is
+        the origin of its coordinates.
+    E, nu, rho : float
+        Young's modulus, Poisson's ratio, density.
+    hardening : JohnsonCookHardening or TabulatedHardening, optional
+        Flow stress, rate dependence and failure strain ``eps_max`` of the points. Default
+        ``None``: elastic.
+    yaxis : (ne, 3) array, optional
+        Vector in the local ``x-y`` plane (:func:`~crashproof.explicit.beam.beam_y_axis`).
+    shear : {'integrated', 'elastic'}
+        Transverse shear: at the integration points and part of their yield condition
+        (OpenRadioss), or a linear elastic section force that acts at the shear centre
+        (Abaqus); the torsional shear is at the points in both.
+    scf : float, optional
+        Slenderness compensation factor of Abaqus (0.25 there). Default ``None``: the series
+        combination of :class:`~crashproof.explicit.beam.Beam`.
+    dm, df : float
+        Membrane and flexural damping coefficients as in :class:`~crashproof.explicit.beam.Beam`
+        (used as given: 0 is no damping).
+    rotary_inertia : {'scaled', 'section', 'radioss'}
+        Lumped isotropic inertia of the nodes, see Notes. Default ``'scaled'``.
+    section_poisson : float
+        Effective Poisson's ratio of the section: its dimensions scale with
+        `(L/L_0)^{-\nu_s}` (Abaqus ``POISSON``). Default 0.
+    fail_fraction : float
+        Failed fraction of the section area at which the element is removed. Default 1.
+    flow : {'associated', 'radial'}
+        Return mapping of the points (:func:`j2_uniaxial_shear`); ``'radial'`` is that of
+        OpenRadioss.
+    twist_axial : bool
+        Second-order axial strain of the twist, `\tfrac12 (y^2 + z^2)\kappa_x^2` (Wagner effect), as Abaqus.
+        Default False.
+
+    Attributes
+    ----------
+    F, M : (ne, 3) tensors
+        Normal and shear forces; torque and bending moments about the local ``y`` and ``z`` axes, for
+        the line of the nodes, at mid-length.
+    sigf : (ne, np, 3) tensor
+        `\sigma_{xx}, \tau_{xy}, \tau_{xz}` of the points.
+    svf : (ne, np, 2) tensor
+        Equivalent plastic strain and filtered strain rate of the points.
+    alive : (ne, np) bool tensor
+        Points that have not failed.
+    eint, edis, edamp : (ne,) tensors
+        Internal energy, plastic dissipation (part of it), work of the damping forces.
+    active : (ne,) bool tensor
+
+    Notes
+    -----
+    **Strains** at the point ``(y_i, z_i)`` from the increments of
+    :class:`~crashproof.explicit.beam.Beam` (Radioss Theory Manual, Integrated Beam Elements):
+
+    .. math::
+        \Delta\varepsilon_i = \Delta\varepsilon + z_i \Delta\kappa_y - y_i \Delta\kappa_z, \quad
+        \Delta\gamma_{xy,i} = a_y \Delta\gamma_y + t_{y,i} \Delta\kappa_x, \quad
+        \Delta\gamma_{xz,i} = a_z \Delta\gamma_z + t_{z,i} \Delta\kappa_x,
+
+    with the twist field ``ty, tz`` of the section (`-z, y` for a section that stays plane; no
+    warping stiffness). `a_y^2 = S_z/(G A)`, `S_z = (1/(k_y G A) + L^2/(12 E I_{zz}))^{-1}`, makes
+    the elastic shear stiffness that of the exact Timoshenko element, so that one element per member is
+    exact in the elastic range and slender elements do not lock (the manual does not say what
+    OpenRadioss does; measured in ``verif/crash/connectors/fibre``). With ``scf``: `S_z = k_y G A
+    / (1 + s\,A L^2/(12 I_{zz}))` (Abaqus Analysis User's Guide, 29.3.3).
+
+    **Stresses**: :func:`j2_uniaxial_shear`; the lateral stresses are zero.
+
+    **Section forces** (the work conjugates): `N = \sum A_i\sigma_i`, `M_y = \sum A_i z_i\sigma_i`,
+    `M_z = -\sum A_i y_i\sigma_i`, `V_y = a_y\sum A_i\tau_{xy,i}`, `V_z` alike, `M_x = \sum A_i
+    (t_{y,i}\tau_{xy,i} + t_{z,i}\tau_{xz,i}) + G J_{el}\kappa_x`. With ``shear='elastic'``, `V =
+    S\gamma` for the strain at the shear centre `(y_s, z_s)`, `\gamma_y^s = \gamma_y - z_s\kappa_x`,
+    `\gamma_z^s = \gamma_z + y_s\kappa_x`, whose forces add `y_s V_z - z_s V_y` to the torque.
+
+    **Finite twist** (``twist_axial``): the fibres off the axis lengthen by `\tfrac12 (y^2 + z^2)\kappa_x^2`, and
+    their stresses add `\kappa_x\sum A_i (y_i^2 + z_i^2)\sigma_i` to the torque.
+
+    **Strain rate**: ``hardening.vp`` 2 or 3, `\dot\varepsilon = \sqrt{\Delta\varepsilon^2 +
+    (\Delta\gamma_{xy}^2 + \Delta\gamma_{xz}^2)/3}/\Delta t`, filtered; 1, the filtered plastic
+    strain rate of the previous increment, or without a filter that of the increment itself
+    (:func:`implicit_rate`).
+
+    **Failure**: a point whose plastic strain reaches ``eps_max`` loses its stresses for good
+    (the elastic section forces scale with the area left); the element is removed when
+    ``fail_fraction`` of the area has failed.
+
+    **Masses**: `m = \rho A L_0/2` per node. Rotary inertia ``'section'``: `\rho L_0 \max(I_{yy}, I_{zz}, I_{yy}
+    + I_{zz})/2`; ``'scaled'``: at least the flexural value and large enough for bending,
+    torsion and shear not to limit the time step below `L/c`; ``'radioss'``: that of
+    OpenRadioss integrated beams (measured on the rotational kinetic energy of eight elements to 1e-4,
+    not in the manual), `I_a = 1.2\, m\, (1.2 L_0)^2 + \rho L_0 I_{max}/2` for `f = A L_0^2/(12 I_{max})
+    \ge 1`, else `\Phi\,[1.2\, m (1.2 L_0)^2/12 + \rho L_0 I_{max}/2]` with the factor `\Phi` of
+    :class:`~crashproof.explicit.beam.Beam`, and at least `\rho L_0 (I_{yy} + I_{zz})/2`; it is large and
+    lowers the bending frequencies of coarse meshes.
+
+    **Time step**: `2 f_d/\omega_{max}` of the unsupported element with its lumped masses (an upper
+    bound of the frequencies of the assembly): axial `\omega^2 = 2 E A/(L m)`, bending `2 E I/(L I_a)`,
+    torsion `2 G J/(L I_a)`, shear `S L (2/(m L^2) + 1/(2 I_a))` on the current length; the
+    coupling of sections with their centroid off the line of the nodes enters by the ratio of
+    the eigenvalues of the initial element with and without it. `f_d = \sqrt{1 + \delta^2} - \delta`,
+    `\delta = \sqrt 2\max(d_m, d_f)`.
+
+    Limits: no temperature, no rotation releases, no warping stiffness, damage or softening.
+
+    References
+    ----------
+    - Belytschko, T., Schwer, L. and Klein, M. J., Large displacement, transient analysis of space
+      frames, International Journal for Numerical Methods in Engineering, 11(1), 65-84, 1977.
+      https://doi.org/10.1002/nme.1620110108
+    - Altair Engineering, Radioss Theory Manual, Integrated Beam Elements (TYPE 18), and Reference
+      Guide, ``/PROP/TYPE18``, https://help.altair.com/hwsolvers/rad/.
+    - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.3.3, 29.3.5 to 29.3.9.
+    """
+
+    def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, shear='integrated', scf=None, dm=0., df=0.,
+                 rotary_inertia='scaled', section_poisson=0., fail_fraction=1., flow='associated', twist_axial=False):
+        self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
+        self.ne = ne = len(self.conn)
+        self.section = section
+        self.E, self.nu, self.rho = float(E), float(nu), float(rho)
+        self.G = self.E / (2. * (1. + self.nu))
+        self.yaxis = None if yaxis is None else np.asarray(yaxis, float).reshape(ne, 3)
+        if hardening is not None and getattr(hardening, 'm', 0.):
+            raise NotImplementedError('temperature term of the Johnson-Cook law on beams')
+        if shear not in ('integrated', 'elastic'):
+            raise ValueError(shear)
+        if rotary_inertia not in ('scaled', 'section', 'radioss'):
+            raise ValueError(rotary_inertia)
+        if not 0. < fail_fraction <= 1.:
+            raise ValueError('fail_fraction must be in (0, 1]')
+        self.hardening, self.shear, self.scf = hardening, shear, scf
+        self.dm, self.df = float(dm), float(df)
+        self.rotary_inertia, self.section_poisson = rotary_inertia, float(section_poisson)
+        self.fail_fraction = float(fail_fraction)
+        if flow not in ('associated', 'radial'):
+            raise ValueError(flow)
+        self.flow, self.twist_axial = flow, bool(twist_axial)
+
+    # -----------------------------------------------------------------------------------------
+    def setup(self, solver):
+        r"""State tensors on the device of ``solver``, initial triads, inertias and time step"""
+        dev, dt, ne, sec = solver.dev, solver.dtype, self.ne, self.section
+        self.dev, self.dtype, self.nn = dev, dt, solver.nn
+        self.c = torch.as_tensor(self.conn, device=dev)
+        self._initial_frame(solver)
+        tt = lambda a: torch.as_tensor(a, dtype=dt, device=dev)
+        z = lambda *k: torch.zeros(ne, *k, dtype=dt, device=dev)
+        full = lambda v: torch.full((ne,), float(v), dtype=dt, device=dev)
+        self.yf, self.zf, self.Af, self.tyf, self.tzf = (tt(a) for a in (sec.y, sec.z, sec.A, sec.ty, sec.tz))
+        self.A, self.Iyy, self.Izz, self.Ixx = full(sec.area), full(sec.Iyy), full(sec.Izz), full(sec.J)
+        # about the centroid: transverse shear stiffness and twist
+        self._Iyc, self._Izc = sec.Iyy - sec.area * sec.zc ** 2, sec.Izz - sec.area * sec.yc ** 2
+        self.F, self.M, self.Fd, self.Md = z(3), z(3), z(3), z(3)
+        self.Fel, self.Mel = z(2), z()                    # elastic section shear forces and torque
+        self.twist = z()                                  # accumulated twist per length
+        self.sigf, self.svf = z(sec.np, 3), z(sec.np, 2)
+        self.alive = torch.ones(ne, sec.np, dtype=torch.bool, device=dev)
+        self.eint, self.ehg, self.edis, self.edamp = z(), z(), z(), z()
+        self.off = torch.ones(ne, dtype=dt, device=dev)
+        self.active = torch.ones(ne, dtype=torch.bool, device=dev)
+        self._m = self.rho * self.A * self.L0 / 2.
+        self._mscale = torch.ones(ne, dtype=dt, device=dev)
+        self._Ia = self._rotary(self.L0)
+        self._dtc = self._coupling_factor()
+
+    def _shear_stiffness(self, L):
+        r"""``S_z, S_y``: stiffness of the shears along ``y`` and ``z``"""
+        sec, E, out = self.section, self.E, []
+        for k, I in ((sec.ky, self._Izc), (sec.kz, self._Iyc)):
+            kGA = k * self.G * sec.area
+            r = 0. if self.scf == 0. else kGA / (12. * E * I) if self.scf is None else self.scf * sec.area / (12. * I)
+            out.append(kGA / (1. + r * L * L))
+        return out
+
+    def _rotary(self, L):
+        sec, rho, A = self.section, self.rho, self.section.area
+        Imax, Ip = max(sec.Iyy, sec.Izz), sec.Iyy + sec.Izz
+        h = 0.5 * rho * L
+        if self.rotary_inertia == 'radioss':
+            f, cst = A * L * L / (12. * Imax), 1.2 * self.E / self.G
+            pmax = cst / f
+            pmin = pmax * min(sec.Iyy, sec.Izz) / Imax
+            phi = torch.clamp((4. + pmin) / (1. + pmin) / (1. + f), min=1.)
+            mL = 1.2 * self._m * (1.2 * L) ** 2
+            return torch.where(f < 1., phi * (mL / 12. + h * Imax), mL + h * Imax).maximum(h * Ip)
+        if self.rotary_inertia == 'section':
+            return h * Ip
+        Ia = torch.maximum(h * Imax, h * sec.J * self.G / self.E)
+        for S in self._shear_stiffness(L):
+            Ia = torch.maximum(Ia, S * rho * L ** 3 / (8. * (self.E - S / A).clamp_min(1e-3 * self.E)))
+        return Ia
+
+    def _omega2(self, L):
+        r"""Largest squared frequency of the uncoupled free element of length ``L``"""
+        sec, m, I = self.section, self._m, self._Ia
+        w = 2. * self.E * sec.area / (L * m)
+        w = torch.maximum(w, 2. * max(self.E * self._Iyc, self.E * self._Izc, self.G * sec.J) / (L * I))
+        for S in self._shear_stiffness(L):
+            w = torch.maximum(w, S * L * (2. / (m * L * L) + 0.5 / I))
+        return w
+
+    def _coupling_factor(self):
+        r"""Time-step factor (<= 1) of the axial-bending-torsion coupling of offset sections"""
+        sec, L = self.section, self.L0
+        off = max(abs(sec.yc), abs(sec.zc), abs(sec.Iyz) / sec.area ** 1.5)
+        ys, zs = self._shear_centre()
+        if max(off, abs(ys), abs(zs)) < 1e-9 * math.sqrt(sec.area):
+            return torch.ones_like(L)
+        E, G, A, ne = self.E, self.G, sec.area, self.ne
+        Sz, Sy = self._shear_stiffness(L)
+        # section stiffness for (eps, gy, gz, kx, ky, kz)
+        D = torch.zeros(ne, 6, 6, dtype=self.dtype, device=self.dev)
+        D[:, 0, 0], D[:, 4, 4], D[:, 5, 5] = E * A, E * sec.Iyy, E * sec.Izz
+        D[:, 0, 4] = D[:, 4, 0] = E * A * sec.zc
+        D[:, 0, 5] = D[:, 5, 0] = -E * A * sec.yc
+        D[:, 4, 5] = D[:, 5, 4] = -E * sec.Iyz
+        D[:, 1, 1], D[:, 2, 2] = Sz, Sy
+        D[:, 3, 3] = G * sec.J + Sz * zs * zs + Sy * ys * ys
+        D[:, 1, 3] = D[:, 3, 1] = -Sz * zs
+        D[:, 2, 3] = D[:, 3, 2] = Sy * ys
+        # B M^-1 B^T for the free element (diagonal: each strain has its own displacement pattern)
+        m, I = self._m, self._Ia
+        P = torch.stack((2. / (m * L * L), 2. / (m * L * L) + 0.5 / I, 2. / (m * L * L) + 0.5 / I, 2. / (I * L * L),
+                         2. / (I * L * L), 2. / (I * L * L)), 1).sqrt()
+        w2 = torch.linalg.eigvalsh(P[:, :, None] * D * P[:, None, :] * L[:, None, None])[:, -1]
+        return torch.clamp(torch.sqrt(self._omega2(L) / w2), max=1.)
+
+    def _shear_centre(self):
+        if self.shear == 'elastic':
+            return getattr(self.section, 'ys', 0.), getattr(self.section, 'zs', 0.)
+        return 0., 0.
+
+    def masses(self, scale):
+        r"""Lumped masses and rotary inertias of the nodes, ``(m, Ir)``; see the Notes of the class"""
+        self._mscale = scale
+        me, Ie = self._m * scale, self._Ia * scale
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        Ir = torch.zeros_like(m)
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 2).flatten())
+        index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 2).flatten())
+        return m, Ir
+
+    def _dt(self, L):
+        d = math.sqrt(2.) * max(self.dm, self.df)
+        return (math.sqrt(1. + d * d) - d) * self._dtc * 2. / torch.sqrt(self._omega2(L))
+
+    def stable_dt(self):
+        r"""Element time steps on the initial geometry (before the safety factor)"""
+        return self._dt(self.L0)
+
+    def stable_dt_current(self, s):
+        r"""Element time steps on the current length (removed elements: infinite)"""
+        x = s.X0 + s.u
+        L = (x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1)
+        return torch.where(self.active, self._dt(L), torch.full_like(L, math.inf))
+
+    # -- output -------------------------------------------------------------------------------
+    def axial_strain(self, s):
+        r"""Logarithmic strain of the line of the nodes, (ne,)"""
+        return torch.log(self.Lold / self.L0)
+
+    def peeq(self):
+        r"""Largest equivalent plastic strain over the points, (ne,)"""
+        return self.svf[:, :, 0].max(1).values
+
+    def failed_fraction(self):
+        r"""Failed fraction of the section area (1 for removed elements), (ne,)"""
+        f = ((~self.alive).to(self.dtype) @ self.Af) / self.section.area
+        return torch.where(self.active, f, torch.ones_like(f))
+
+    def agent_probes(self, index, Probe):
+        return beam_probes(self, index, Probe, 'beam')
+
+    # -----------------------------------------------------------------------------------------
+    def forces(self, s, dt):
+        r"""Internal forces and moments at the end of the increment (see the Notes of the class)"""
+        Q, L, de, dgy, dgz, dk = self._kinematics(s, dt)
+        act, E, G, A, sec = self.active, self.E, self.G, self.Af, self.section
+        y, z, ty, tz = self.yf[None], self.zf[None], self.tyf[None], self.tzf[None]
+        if self.section_poisson:
+            lam = ((L / self.L0) ** (-self.section_poisson))[:, None]
+            y, z, ty, tz, A = lam * y, lam * z, lam * ty, lam * tz, lam * lam * A
+        Sz, Sy = self._shear_stiffness(L)
+        kx = dk[:, 0]
+        dep = de[:, None] + z * dk[:, 1:2] - y * dk[:, 2:3]
+        g1, g2 = ty * kx[:, None], tz * kx[:, None]
+        if self.twist_axial:
+            rr = y * y + z * z
+            dep = dep + rr * ((self.twist + 0.5 * kx) * kx)[:, None]
+            self.twist = self.twist + kx
+        integ = self.shear == 'integrated'
+        if integ:
+            ay, az = torch.sqrt(Sz / (G * sec.area)), torch.sqrt(Sy / (G * sec.area))
+            g1, g2 = g1 + (ay * dgy)[:, None], g2 + (az * dgz)[:, None]
+        sg = self.sigf + torch.stack((E * dep, G * g1, G * g2), 2)
+        live = self.alive & act[:, None]
+        h = self.hardening
+        if h is not None:
+            ep, rate = self.svf[:, :, 0], self.svf[:, :, 1]
+            cyc0 = dt < 1e-200                            # cycle 0 of an initial state: no rate
+            al = h.alpha(dt)
+            if h.c != 0. and h.vp != 1 and not cyc0:
+                rate = al * torch.sqrt(dep ** 2 + (g1 ** 2 + g2 ** 2) / 3.) / dt + (1. - al) * rate
+            q = h.rate_factor(rate.reshape(-1))
+            impl = dt if implicit_rate(h) and not cyc0 else None
+            fs, ft, dp, sy = j2_uniaxial_shear(sg[:, :, 0].reshape(-1), (sg[:, :, 1] ** 2 + sg[:, :, 2] ** 2).reshape(-1),
+                                               ep.reshape(-1), 
+                                               q if impl is None else h.rate_factor(torch.zeros_like(rate.reshape(-1))), h, E, G,
+                                               self.flow == 'radial', impl)
+            fs, ft, dp, sy = (v.reshape(ep.shape) for v in (fs, ft, dp, sy))
+            sg = sg * torch.stack((fs, ft, ft), 2)
+            dp = dp * live
+            ep = ep + dp
+            if h.c != 0. and h.vp == 1 and not cyc0:
+                rate = al * dp / dt + (1. - al) * rate
+            self.svf = torch.stack((ep, rate), 2)
+            self.edis = self.edis + L * (sy * dp * A).sum(1)
+            if math.isfinite(h.eps_max):
+                self.alive = self.alive & (ep < h.eps_max)
+                live = self.alive & act[:, None]
+                dead = ((~self.alive).to(self.dtype) @ self.Af) / sec.area
+                self.active = act & (dead < self.fail_fraction * (1. - 1e-12))
+        sg = sg * live[:, :, None]
+        self.sigf = sg
+        w = sg * (A[..., None] if A.dim() == 2 else A[None, :, None])
+        N, My, Mz = w[:, :, 0].sum(1), (w[:, :, 0] * z).sum(1), -(w[:, :, 0] * y).sum(1)
+        Mx = (w[:, :, 1] * ty + w[:, :, 2] * tz).sum(1)
+        if self.twist_axial:
+            Mx = Mx + self.twist * (w[:, :, 0] * rr).sum(1)
+        left = (live.to(self.dtype) @ self.Af) / sec.area
+        if integ:
+            Vy, Vz = ay * w[:, :, 1].sum(1), az * w[:, :, 2].sum(1)
+        else:
+            ys, zs = self._shear_centre()
+            self.Fel = self.Fel + torch.stack((Sz * (dgy - zs * kx), Sy * (dgz + ys * kx)), 1)
+            Vy, Vz = self.Fel[:, 0] * left, self.Fel[:, 1] * left
+            Mx = Mx + ys * Vz - zs * Vy
+        if sec.J_elastic:
+            self.Mel = self.Mel + G * sec.J_elastic * kx
+            Mx = Mx + self.Mel * left
+        F0, M0 = self.F, self.M
+        F, M = torch.stack((N, Vy, Vz), 1), torch.stack((Mx, My, Mz), 1)
+        act = self.active
+        F, M = F * act[:, None], M * act[:, None]
+        self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1) + ((M0 + M) * dk).sum(1))
+        self.F, self.M = F, M
+        self.off = act.to(self.dtype)
+        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)

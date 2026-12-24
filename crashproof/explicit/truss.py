@@ -1,0 +1,185 @@
+r"""
+Two-node truss (:mod:`crashproof.explicit.truss`)
+=================================================
+
+:class:`Truss`: bars that carry an axial force only, the OpenRadioss ``/TRUSS`` with
+``/PROP/TRUSS`` (type 2) and the Abaqus ``T3D2``.
+"""
+import math
+
+import numpy as np
+import torch
+
+from .determinism import index_add
+from .fibre_beam import beam_probes, implicit_rate, j2_uniaxial_shear
+
+__all__ = ['Truss']
+
+
+class Truss:
+    r"""Block of two-node trusses
+
+    Parameters
+    ----------
+    conn : (ne, 2) int array
+        Connectivity; the nodes need no rotations.
+    A : float or (ne,) array
+        Initial cross-section area.
+    E, nu, rho : float
+        Young's modulus, Poisson's ratio (area change only), density.
+    hardening : JohnsonCookHardening or TabulatedHardening, optional
+        Flow stress with its strain-rate term and failure plastic strain ``eps_max``; ``None``
+        (default): elastic.
+    area : {'poisson', 'incompressible', 'constant'}
+        Current area `A`: `A \leftarrow A/(1 + \nu\Delta\varepsilon)^2` per increment
+        (OpenRadioss), `A_0 L_0/L` (Abaqus), or `A_0`.
+    gap : float or (ne,) array
+        Initial gap: the truss is slack until `L < L_0 -` ``gap`` and then works in compression
+        only (OpenRadioss). Default 0: tension and compression.
+    eps_t, eps_c : float
+        Logarithmic strains in tension and compression (both positive numbers) at which the
+        element is removed. Default infinite.
+
+    Attributes
+    ----------
+    F, sig, epsp, rate : (ne,) tensors
+        Axial force (tension positive), stress, equivalent plastic strain, filtered strain rate.
+    area_now : (ne,) tensor
+        Current area.
+    eint, edis : (ne,) tensors
+        Internal energy and plastic dissipation (part of it).
+    active : (ne,) bool tensor
+
+    Notes
+    -----
+    `\Delta\varepsilon = (L^{n+1} - L^n)/L^{n+1/2}` along the current line of the nodes (Radioss
+    Theory Manual, Truss Elements: velocity gradient; the mid-increment length makes the sum
+    the logarithmic strain to second order and rigid rotations give no strain),
+    `\sigma \mathrel{+}= E\Delta\varepsilon` (``area = 'poisson'``: `F \mathrel{+}= E A\Delta\varepsilon`, the
+    force rate of the Theory Manual, `\sigma = F/A`) with the uniaxial return of
+    :func:`~crashproof.explicit.fibre_beam.j2_uniaxial_shear`, `F = \sigma A`. Strain rate of
+    the hardening: `|\Delta\varepsilon|/\Delta t`, filtered, or (``vp = 1``) the filtered plastic strain
+    rate of the previous increment (without a filter: of the increment itself).
+
+    Mass `\rho A_0 L_0/2` per node. Time step: the smaller of `L/c`, `c = \sqrt{E/\rho}` (Theory
+    Manual), and the exact limit of the unsupported element with its constant mass,
+    `\sqrt{A_0 L_0 L/A}/c`.
+
+    References
+    ----------
+    - Altair Engineering, Radioss Theory Manual, Truss Elements (TYPE2), and Reference Guide,
+      ``/PROP/TYPE2 (TRUSS)``, https://help.altair.com/hwsolvers/rad/.
+    - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.2.1 "Truss elements".
+    """
+
+    def __init__(self, conn, A, E, nu, rho, hardening=None, area='poisson', gap=0., eps_t=math.inf, eps_c=math.inf):
+        self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
+        self.ne = ne = len(self.conn)
+        b = lambda x: np.broadcast_to(np.asarray(x, float), (ne,)).copy()
+        self.A0_, self.gap_ = b(A), np.maximum(b(gap), 0.)
+        self.E, self.nu, self.rho = float(E), float(nu), float(rho)
+        self.G = self.E / (2. * (1. + self.nu))
+        if hardening is not None and getattr(hardening, 'm', 0.):
+            raise NotImplementedError('temperature term of the Johnson-Cook law on trusses')
+        if area not in ('poisson', 'incompressible', 'constant'):
+            raise ValueError(area)
+        self.hardening, self.area_rule = hardening, area
+        self.eps_t, self.eps_c = float(eps_t), float(eps_c)
+
+    def setup(self, solver):
+        r"""State tensors on the device of ``solver``"""
+        dev, dt, ne = solver.dev, solver.dtype, self.ne
+        self.dev, self.dtype, self.nn = dev, dt, solver.nn
+        self.c = torch.as_tensor(self.conn, device=dev)
+        self.A = torch.as_tensor(self.A0_, dtype=dt, device=dev)
+        self.gap = torch.as_tensor(self.gap_, dtype=dt, device=dev)
+        X = solver.X0[self.c]
+        self.L0 = (X[:, 1] - X[:, 0]).norm(dim=1)
+        self.Lold = self.L0.clone()
+        self.area_now = self.A.clone()
+        z = lambda: torch.zeros(ne, dtype=dt, device=dev)
+        self.F, self.sig, self.epsp, self.rate = z(), z(), z(), z()
+        self.eint, self.ehg, self.edis = z(), z(), z()
+        self.active = torch.ones(ne, dtype=torch.bool, device=dev)
+
+    def masses(self, scale):
+        r"""Lumped masses `\rho A_0 L_0/2` of the nodes; no rotary inertia"""
+        me = self.rho * self.A * self.L0 / 2. * scale
+        m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        index_add(m, self.c.flatten(), me[:, None].expand(-1, 2).flatten())
+        return m, torch.zeros_like(m)
+
+    def _dt(self, L):
+        lim = torch.sqrt(self.A * self.L0 * L / self.area_now)
+        return torch.minimum(L, lim) / math.sqrt(self.E / self.rho)
+
+    def stable_dt(self):
+        r"""Element time steps on the initial geometry (before the safety factor)"""
+        return self._dt(self.L0)
+
+    def stable_dt_current(self, s):
+        r"""Element time steps on the current length (removed elements: infinite)"""
+        x = s.X0 + s.u
+        L = (x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1)
+        return torch.where(self.active, self._dt(L), torch.full_like(L, math.inf))
+
+    def axial_strain(self, s):
+        r"""Logarithmic strain, (ne,)"""
+        return torch.log(self.Lold / self.L0)
+
+    def peeq(self):
+        r"""Equivalent plastic strain, (ne,)"""
+        return self.epsp
+
+    def failed_fraction(self):
+        r"""1 for removed elements, else 0"""
+        return (~self.active).to(self.dtype)
+
+    def agent_probes(self, index, Probe):
+        return beam_probes(self, index, Probe, 'truss')
+
+    def forces(self, s, dt):
+        r"""Internal forces at the end of the increment (see the Notes of the class)"""
+        x = (s.X0 + s.u)[self.c]
+        d = x[:, 1] - x[:, 0]
+        L = d.norm(dim=1)
+        dL = L - self.Lold
+        de = 2. * dL / (L + self.Lold)
+        E, act = self.E, self.active
+        # gap: only the part of the increment beyond the closing length strains the truss
+        Lc = self.L0 - self.gap
+        has = self.gap > 0
+        slack = has & (L >= Lc)
+        deg = 2. * (L - torch.minimum(self.Lold, Lc)) / (L + self.Lold)
+        de = torch.where(has, torch.where(slack, torch.zeros_like(de), deg), de)
+        if self.area_rule == 'poisson':
+            self.area_now = self.area_now / (1. + self.nu * de) ** 2
+        elif self.area_rule == 'incompressible':
+            self.area_now = self.A * self.L0 / L
+        # Radioss: rate form of the force, dF = E A de; otherwise of the stress
+        sg = (self.F / self.area_now if self.area_rule == 'poisson' else self.sig) + E * de
+        h = self.hardening
+        if h is not None:
+            cyc0 = dt < 1e-200
+            al = h.alpha(dt)
+            impl = dt if implicit_rate(h) and not cyc0 else None
+            if h.c != 0. and h.vp != 1 and not cyc0:
+                self.rate = al * de.abs() / dt + (1. - al) * self.rate
+            fs, _, dp, sy = j2_uniaxial_shear(sg, torch.zeros_like(sg), self.epsp, h.rate_factor(self.rate if impl is None else 0. * self.rate), h, E,
+                                              self.G, dt=impl)
+            sg = sg * fs
+            dp = dp * act
+            self.epsp = self.epsp + dp
+            if h.c != 0. and h.vp == 1 and not cyc0:
+                self.rate = al * dp / dt + (1. - al) * self.rate
+            self.edis = self.edis + sy * dp * self.area_now * L
+            self.active = self.active & (self.epsp < h.eps_max)
+        sg = torch.where(slack, torch.zeros_like(sg), torch.where(has, torch.clamp(sg, max=0.), sg))
+        e = torch.log(L / self.L0)
+        self.active = self.active & (e < self.eps_t) & (-e < self.eps_c)
+        self.sig = sg * self.active
+        F = self.sig * self.area_now
+        self.eint = self.eint + 0.5 * (self.F + F) * dL
+        self.F, self.Lold = F, L
+        f = (F / L)[:, None] * d
+        index_add(s.fint, self.c.flatten(), torch.stack((-f, f), 1).reshape(-1, 3))
