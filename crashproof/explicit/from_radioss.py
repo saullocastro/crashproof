@@ -558,7 +558,7 @@ def _uniaxial_material(mid, mat_of, issue, what, rate=True):
     r"""``E, nu, rho, hardening`` of beams and trusses: ``LAW1``, ``PLAS_JOHNS``, ``PLAS_TAB``
 
     ``rate = False`` (trusses): without the strain-rate and temperature terms, which OpenRadioss
-    does not apply to them (Reference Guide, ``/MAT/LAW2``).
+    does not apply to them (Reference Guide, ``/MAT/LAW2``); each term left out is a note.
     """
     from crashproof.explicit.plane_stress import JohnsonCookHardening
     from crashproof.explicit.tabulated import TabulatedHardening
@@ -573,6 +573,8 @@ def _uniaxial_material(mid, mat_of, issue, what, rate=True):
         if f.pop('thermal', None) is not None or f.get('m'):
             if rate:
                 issue('/MAT/PLAS_JOHNS/%d: temperature term on %ss' % (mid, what))
+            else:
+                issue.note('/MAT/PLAS_JOHNS/%d: the temperature term has no effect on %s elements' % (mid, what))
             f['m'] = 0.
         if not rate and f['c']:
             issue.note('/MAT/PLAS_JOHNS/%d: the strain-rate term has no effect on %s elements' % (mid, what))
@@ -718,6 +720,8 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
         if mat['law'] == 'PLAS_JOHNS':
             if mat.get('Iflag'):
                 raise NotImplementedError('/MAT/PLAS_JOHNS/%d: Iflag 1 on beams' % mid)
+            if mat.get('m'):
+                issue('/MAT/PLAS_JOHNS/%d: temperature term on beams' % mid)
             if mat.get('c'):
                 kw.update(hard_c=mat['c'], eps_dot0=mat.get('eps_dot_0') or 1., icc=mat.get('ICC') or 1)
                 if mat.get('VP') == 1:

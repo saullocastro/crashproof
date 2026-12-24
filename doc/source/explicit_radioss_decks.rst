@@ -158,8 +158,9 @@ Beams and trusses
 node or the vector ``Vx, Vy, Vz`` of the element card. Read from ``TYPE18``: the
 predefined sections (``Isect`` 1 to 5 and 10 to 31 of the Reference Guide, with
 ``NITR``; not 21) and the integration points of the card (``Isect`` 0).
-Reported as errors: rotation releases, the temperature term, ``/FAIL`` on
-beams and trusses. Differences with OpenRadioss, found with runs of single
+Reported as errors: rotation releases, the temperature term on beams, ``/FAIL`` on
+beams and trusses. Reported as notes: the rate and temperature terms of
+``PLAS_JOHNS`` on trusses, which OpenRadioss does not apply to them. Differences with OpenRadioss, found with runs of single
 elements (``verif/crash/connectors/fibre``):
 
 * an element is removed at once, in OpenRadioss its force fades over some tens

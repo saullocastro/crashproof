@@ -120,7 +120,8 @@ Materials and failure
 
 None of them has a temperature term, damage or a failure criterion of
 :doc:`failure`. The readers report ``/FAIL`` on beams and trusses, and the
-temperature term on beams, as errors.
+temperature term on beams, as errors. On trusses OpenRadioss itself leaves out the
+rate and temperature terms; its reader does the same and notes each term.
 
 The plastic work of all three is in ``ALLPD`` (part of ``ALLIE``).
 

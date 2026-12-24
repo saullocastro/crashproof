@@ -62,6 +62,27 @@ def test_radioss_refusals(tmp_path):
         radioss(tmp_path, [('BEAM', sec(21, 2, (20., 2., 30., 1.5)), 1, 50., z)], [od.jc(1)])
 
 
+def test_temperature_term(tmp_path):
+    r"""The Johnson-Cook temperature term is an error on beams and a note on trusses
+
+    OpenRadioss leaves the rate and temperature terms out on trusses (Reference Guide, ``/MAT/LAW2``), so
+    a truss without them is the model of the deck; the reader names each term in the notes. A
+    material without the terms gives no note."""
+    z = (0.,) * 6
+    hot = lambda mid, **k: od.jc(mid, **k).replace('\n' + od.f20(0.) * 4, '\n' + od.f20(1.) + od.f20(1800.) + od.f20(3.6)
+                                                   + od.f20(298.))
+    truss = ('TRUSS', lambda pid: od.p2(pid, 60.), 1, 50., z)
+    m = radioss(tmp_path, [truss], [hot(1, c=0.05, e0=0.01)])
+    assert not m.radioss.parts[1].hardening.m and m.radioss.parts[1].hardening.c == 0.
+    notes = [n for n in m.radioss.notes if 'no effect on truss' in n]
+    assert len(notes) == 2 and any('temperature term' in n for n in notes) and any('strain-rate term' in n for n in notes)
+    m = radioss(tmp_path, [truss], [od.jc(1)])
+    assert not [n for n in m.radioss.notes if 'no effect on truss' in n]
+    for prop in (p3, sec(1, 2, (10., 6.))):
+        with pytest.raises(NotImplementedError, match='temperature term on beams'):
+            radioss(tmp_path, [('BEAM', prop, 1, 50., z)], [hot(1)])
+
+
 def test_beam_rate_term_openradioss(tmp_path):
     """/PROP/TYPE3 with LAW2 c = 0.1: section forces of OpenRadioss 2026 at 1 ms (deck RAT2)"""
     V = ((5., 0, 0, 0, 0, 0), (0, 0, -5., 0, .2, 0), (0, 0, 0, .2, 0, 0))
