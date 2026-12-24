@@ -59,6 +59,10 @@ class _ShapedWall(RigidWallPlane):
     def _in_contact(self, xr, xp, r, n, rn, dt, solver):
         raise NotImplementedError
 
+    def _return_velocity(self, xr, dt):
+        r"""Normal velocity relative to the wall that a node in contact gets, (n, 1), or ``None`` for zero"""
+        return None
+
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
         r"""Select the secondary nodes, add the wall mass and velocity (once per solver)"""
@@ -125,7 +129,9 @@ class _ShapedWall(RigidWallPlane):
         self._vnw_old = float(vw @ self.n)
         m = node_masses(solver, idx)         # body mass at rigid-body masters
         vnew = v - rn[:, None] * n
-        Pn = (m * rn)[:, None] * n
+        back = self._return_velocity(xr, dt)
+        # friction limit: the whole normal impulse, that of the return onto the plane included
+        Pn = (m * rn if back is None else m * (rn - back[:, 0]))[:, None] * n
         if self.slide == 1:
             vnew = vw.expand_as(v).clone()
         elif self.slide == 2:
@@ -134,6 +140,8 @@ class _ShapedWall(RigidWallPlane):
             c = torch.clamp(self.fric * Pn.norm(dim=1) / torch.clamp(pt, min=1e-300), max=1.)
             msafe = torch.where(m > 0, m, torch.ones_like(m))
             vnew = vnew - (c / msafe)[:, None] * Pt
+        if back is not None:
+            vnew = vnew + back * n
         vnew = torch.where(con[:, None], vnew, v)
         imp = m[:, None] * (v - vnew)
         pn = (imp * n).sum(-1, keepdim=True) * n
@@ -269,12 +277,12 @@ class RigidWallParallelogram(_ShapedWall):
     `d = d_0 + r_n \Delta t` predicted, a node is in contact when `d \le 0`, `d_0 > -\tau`, the
     projection on the plane of its predicted position lies in the parallelogram, and not
     (`r_n > 0` and `d_0 > 0`). The tolerance `\tau = 2 \Delta t \max(|r_n|, |\Delta v_{w,n}|)`
-    (`\Delta v_{w,n}` the change of the normal wall velocity over the increment) releases the
-    nodes that are already well behind the wall (passed beside its border). The window
-    `-\tau < d_0`, `d \le 0` is that measured on ``/RWALL/PARAL`` (case ``walls`` of
-    ``verif/crash/conventions``), with two differences for nodes behind the wall: OpenRadioss
-    moves a node that it catches there back onto the plane, where this class only stops it, and
-    has `\tau = 0` in the first increment. A moving wall translates with its node.
+    (`\Delta v_{w,n}` the change of the normal wall velocity over the increment; `\tau = 0` in the
+    first increment) releases the nodes that are already well behind the wall (passed beside its
+    border). A node caught in front of the plane, `d_0 \ge 0`, gets the normal velocity of the wall; one
+    caught behind it is moved back onto the plane within the increment, with the normal velocity
+    `-d_0 / \Delta t` relative to the wall. These rules are those measured on ``/RWALL/PARAL`` (cases ``walls``
+    and ``wallopt`` of ``verif/crash/conventions``). A moving wall translates with its node.
     """
 
     def __init__(self, M1, M2, M=(0., 0., 0.), **kw):
@@ -303,7 +311,7 @@ class RigidWallParallelogram(_ShapedWall):
             dvw = abs(float(solver.v[self.node] @ nw) - self._vnw_old)
         else:
             dvw = 0.
-        tol = 2. * dt * torch.clamp(rn.abs(), min=dvw)
+        tol = 2. * dt * torch.clamp(rn.abs(), min=dvw) if solver.inc else 0.
         # parallelogram coordinates of the projection of the predicted point
         q = xp - d[:, None] * nw
         l1, l2 = self._to(self._l1), self._to(self._l2)
@@ -314,6 +322,9 @@ class RigidWallParallelogram(_ShapedWall):
         inside = (a >= 0.) & (a <= 1.) & (b >= 0.) & (b <= 1.)
         geo = (d <= 0.) & (d0 > -tol) & inside
         return geo & ~((rn > 0.) & (d0 > 0.))
+
+    def _return_velocity(self, xr, dt):
+        return torch.clamp(-(xr @ self.n), min=0.)[:, None] / dt
 
 
 def rwalls_shapes_from_deck(deck):

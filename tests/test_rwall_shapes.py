@@ -20,6 +20,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -188,6 +189,36 @@ def test_parallelogram_inside_outside():
     s2 = solve([[0.5, 0.5, -0.2]], [[0., 0., 1.]], [1.], [w2], 0.5)
     assert np.allclose(s2.v.numpy()[0], 0., atol=1e-12)
     assert -2e-4 < float(s2.u[0, 2]) - 0.2 <= 0.
+
+
+# start velocity along the normal, start distance / (|v| dt), final (vx, vz) in OpenRadioss for a fixed wall that
+# slides freely, with friction 0.3 and tied; case walls and wallopt of verif/crash/conventions, start vx = 0.7
+BEHIND = [(-1., 0.5, (0.7, 0.), (0.4, 0.), (0., 0.)),
+          (-1., -0.5, (0.7, 1.5), (0., 1.5), (0., 1.5)),
+          (-1., -1.1, (0.7, -1.), (0.7, -1.), (0.7, -1.)),
+          (1., -1.1, (0.7, 1.), (0.7, 1.), (0.7, 1.)),
+          (1., -2.5, (0.7, 1.5), (0.55, 1.5), (0., 1.5)),
+          (3., -3.5, (0.7, 4.5), (0.25, 4.5), (0., 4.5))]
+
+
+@pytest.mark.parametrize('slide', [0, 2, 1])
+def test_parallelogram_returns_nodes_from_behind(slide):
+    r"""Nodes caught behind a parallelogram are moved back onto its plane: velocities of OpenRadioss (1e-5)
+
+    Six unit masses with a velocity 0.7 along the wall, before and behind it, after six increments. A node
+    0.5 increments behind that moves on is caught in the second increment, 1.5 increments behind, and gets 1.5
+    times its speed towards the plane; one that is 1.1 behind is not caught, as no node behind the wall is in
+    the first increment. The friction limit is 0.3 times the whole normal impulse, e.g. `0.7 - 0.3 (4.5 - 3) = 0.25`."""
+    dt = 1e-4
+    X0 = [[0.1 * (i + 1), 0.5, c[1] * abs(c[0]) * dt] for i, c in enumerate(BEHIND)]
+    v0 = [[0.7, 0., c[0]] for c in BEHIND]
+    w = RigidWallParallelogram(M1=(1., 0., 0.), M2=(0., 1., 0.), nodes=range(len(X0)), slide=slide, fric=0.3)
+    m = model(np.array(X0), np.array(v0), np.ones(len(X0)), [w], 6 * dt)
+    s = CrashSolver(m)
+    for _ in range(6):
+        s.step(dt)
+    ref = np.array([c[2 + {0: 0, 2: 1, 1: 2}[slide]] for c in BEHIND])
+    assert np.abs(s.v.numpy()[:, [0, 2]] - ref).max() < 1e-5
 
 
 def test_parallelogram_node_passing_the_border_is_released():
