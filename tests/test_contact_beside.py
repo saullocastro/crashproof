@@ -64,6 +64,12 @@ def _forces(X, segs, pts, fused, device):
 
 @pytest.mark.parametrize('fused,device', MODES)
 def test_border_of_a_flat_face(fused, device):
+    r"""Nodes below a flat face are in contact, also slightly beside its border.
+
+    Contacting nodes get the closed-form normal force `K p / 2`, `p` the depth below the plane and
+    not the distance to the border (1e-9 absolute, on 5); nodes farther outside or above the face
+    get exactly zero. On unit segments a node 0.005 outside the border is in contact, one 0.02
+    outside is not."""
     X, segs = _strip(0.)
     y, p = 1.3, 0.01
     pts = [[0.4, y, -p], [0., y, -p], [1.005, y, -p], [1.02, y, -p], [1.3, y, -p], [1.3, y, -0.3],
@@ -102,6 +108,11 @@ def test_convex_edge(angle, fused, device):
 
 @pytest.mark.parametrize('angle', [-90., -30., 0., 35., 90.])
 def test_compiled_equals_torch_random_nodes(angle):
+    r"""Compiled Type25 equals the torch Type25 for 400 random nodes around a flat, concave or
+    convex edge.
+
+    The strip has quadrilaterals and triangles, and more than 20 nodes are in contact. Forces agree
+    to 1e-10 times the segment stiffness `K` (round-off), on the CPU and, if present, on CUDA."""
     X, segs = _strip(angle, n=3)
     segs = np.vstack([segs[:-1], [segs[-1][[0, 1, 2, 2]], segs[-1][[0, 2, 3, 3]]]])      # with triangles
     rng = np.random.default_rng(0)

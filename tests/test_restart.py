@@ -68,6 +68,10 @@ def _strip_case():
 
 
 def test_restart_strip_with_controls(tmp_path):
+    r"""A shell strip restarted at increment 60 equals the uninterrupted run at increment 140.
+
+    Every entry of the state is compared with ``==``, with Rayleigh damping, a section, an arrest
+    sensor and stop criteria; the section history has the same length and the same last force."""
     n1, n2 = 60, 140
     s1, c1, e1 = _strip_case()
     for _ in range(n2):
@@ -91,6 +95,11 @@ def test_restart_strip_with_controls(tmp_path):
 
 
 def test_restart_writer_and_strictness(tmp_path):
+    r"""``RestartWriter`` with ``every=10, keep=2`` keeps the files of increments 20 and 30 out of
+    35.
+
+    A model with other blocks refuses the file with a ``ValueError``; with ``strict=False`` the load
+    reports the missing entries."""
     s, c, e = _strip_case()
     w = RestartWriter(str(tmp_path / 'w_%04d.rst'), every=10, keep=2)
     c.items.append(w)
@@ -126,6 +135,11 @@ def _deck_case(starter, engine, n1, n2):
 
 @pytest.mark.parametrize('case', ['box1_42', 'int25_slide', 'ams_plate'])
 def test_restart_decks(case, tmp_path):
+    r"""OpenRadioss decks restarted at increment 60 equal the uninterrupted run at increment 150.
+
+    Every entry of the state is compared with ``==`` for a crash box, a sliding contact with
+    friction and a plate with AMS. A short deck may end before increment 150. A case is skipped when
+    its deck is not on the machine."""
     runs = os.path.expanduser('~/2026_paper_Humberto_graph_NN/runs/fextorch_verif')
     qa = os.path.expanduser('~/repos/ext/openradioss_qa/runs')
     ams = os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'ams', 'runs', 'p_ish24_impact_elastic_f4')

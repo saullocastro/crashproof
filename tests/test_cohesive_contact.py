@@ -92,6 +92,10 @@ def run_path(X, cc, path, mass=None):
 
 # ---------------------------------------------------------------------------------------------
 def test_tributary_areas():
+    r"""Tributary areas of a 2 x 1 rectangle and a triangle against the hand calculation.
+
+    Each node gets a quarter of the rectangle and a third of the triangle; the sum is the area of
+    the surface, 2.5."""
     X = np.array([[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0], [3, 0, 0.]])
     nodes, A = tributary_areas([[0, 1, 2, 3], [1, 4, 2, 2]], X)
     assert list(nodes) == [0, 1, 2, 3, 4]
@@ -156,6 +160,10 @@ def test_gradient_offset_and_rigid_motion():
 
 
 def test_no_damage_in_compression():
+    r"""A pair pressed together to about 30 times the opening at initiation gets no damage.
+
+    The normal force stays `A E_N \delta_n` (1e-12 relative) and the dissipated energy is zero to
+    round-off of the internal energy."""
     m = law()
     X, cc = one_pair(m)
     path = []
@@ -369,11 +377,14 @@ def test_solver_mode_I_energy_balance():
 
 @pytest.mark.parametrize('frame_terms', [True, False])
 def test_dt_bound_strip(frame_terms):
-    """Two stacked strips, offset 1.5 on 3.125 mm segments (one across the width): the pair time
-    step bounds the exact critical step of the assembled interface stiffness. The lever of the
-    offset couples the normal displacements of the main corners to the tangential separations
-    (terms of order g0 / l); an estimate that scaled the stiffness by 1 + g0^2/l^2 only was 20 %
-    above the exact step here and the DCB of verif/crash/cohesive_contact was unstable."""
+    r"""The pair time step bounds the exact critical step of the assembled interface stiffness.
+
+    Two stacked strips, offset 1.5 on 3.125 mm segments (one across the width). The exact step comes
+    from the eigenvalues of the finite-difference stiffness; the bound may not exceed it (1e-9
+    relative) and is at least half of it. The lever of the offset couples the normal displacements
+    of the main corners to the tangential separations (terms of order g0 / l); an estimate that
+    scaled the stiffness by 1 + g0^2/l^2 only was 20 % above the exact step here and the DCB of
+    verif/crash/cohesive_contact was unstable."""
     m = elastic()
     nx, dx, t = 6, 3.125, 1.5
     xs = np.arange(nx + 1) * dx
@@ -422,10 +433,14 @@ def _step(X, cc, u, w, mass=None, Ir=None):
 
 
 def test_bending_without_slip_no_shear():
-    """Bonded two-layer bending (transverse-shear state, interface at mid-height): both layers
-    turn by theta about y, the mid-surfaces move by -+theta g0/2. The arms turned with the
-    nodal rotations give no separation; a rigid link with the (untilted) main segment gives
-    the spurious shear g0 theta"""
+    r"""Bonded two-layer bending gives no shear separation when the arms turn with the nodal
+    rotations.
+
+    Transverse-shear state, interface at mid-height: both layers turn by theta about y, the
+    mid-surfaces move by -+theta g0/2. The arms turned with the nodal rotations give no separation
+    beyond the terms of order theta^3 (tangential) and theta^2 (normal) of the linearised
+    displacements; a rigid link with the (untilted) main segment gives the spurious shear g0 theta.
+    """
     th, h = 1e-3, 0.3
     res = {}
     for off in ('rotations', 'main', 'normals'):
@@ -739,10 +754,13 @@ def test_filtered_gradient_and_rigid_rotation(off):
 
 
 def test_filtered_transverse_shear_no_slip():
-    """Bonded layers in a uniform transverse-shear state (Mindlin): slope s of both mid-surfaces,
-    nodal rotation theta about y (shear strain gamma = s + theta), mid-surfaces shifted by
-    -+t theta/2 so that the faces stay together. 'filtered' and 'rotations' give no
-    separation; 'normals' (geometric normals) gives the tangential error t gamma"""
+    r"""Bonded layers in a uniform transverse-shear state (Mindlin) do not separate with turned
+    arms.
+
+    Slope s of both mid-surfaces, nodal rotation theta about y (shear strain gamma = s + theta),
+    mid-surfaces shifted by -+t theta/2 so that the faces stay together. 'filtered' and 'rotations'
+    give no separation (below 1e-3 t gamma); 'normals' (geometric normals) gives the tangential
+    error t gamma (within 2 %)."""
     t, sl, th = 0.6, 2e-3, 3e-3
     res = {}
     for off in ('filtered', 'rotations', 'normals'):

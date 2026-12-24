@@ -40,6 +40,11 @@ def uniaxial(s=400., n=1):
 
 # --------------------------------------------------------------------------- initiation
 def test_ductile_table_interpolation_and_rates():
+    r"""Interpolation of the ductile initiation strain against hand-computed values.
+
+    Linear in the triaxiality and constant outside the table; between two rates linear in `\ln` of
+    the rate, or linear in the rate when the first rate is 0. Tolerance: the default 1e-7 relative
+    of ``assert_allclose``."""
     ini = dc.DuctileInitiation([(1.0, -0.4), (0.6, 0.0), (0.3, 1. / 3.), (0.2, 0.7)])
     x = T(-1., -0.4, -0.2, 1. / 3., 0.5, 2.)
     np.testing.assert_allclose(ini.limit(x, torch.zeros(6)).numpy(),
@@ -52,6 +57,10 @@ def test_ductile_table_interpolation_and_rates():
 
 
 def test_shear_stress_ratio():
+    r"""Shear stress ratio `\theta_s = (q + k_s p) / \tau_{max}` against closed forms.
+
+    `\sqrt 3` in pure shear and `2 - 2 k_s / 3` in uniaxial tension, for solid and plane-stress
+    input (1e-12 relative, round-off)."""
     s = torch.zeros(2, 6)
     s[0, 3] = 100.                       # pure shear: theta = sqrt(3)
     s[1, 2] = 300.                       # uniaxial: theta = 2 - 2 ks / 3
@@ -62,6 +71,10 @@ def test_shear_stress_ratio():
 
 
 def test_johnson_cook_initiation_value_and_temperature():
+    r"""Johnson-Cook initiation strain against its closed form in uniaxial tension.
+
+    `(d_1 + d_2 e^{-d_3 \eta})(1 + d_4 \ln \dot\varepsilon^*)(1 + d_5 T^*)` with the sign of `d_3`
+    of Abaqus, at two rates and at `T^* = 0.25` (1e-12 relative, round-off)."""
     jc = dc.JohnsonCookInitiation(0.05, 0.8, -1.5, 0.02, 2.0, t_melt=1800., t_ref=293.)
     c = ctx(uniaxial(), 0.)
     e0 = 0.05 + 0.8 * math.exp(0.5)       # Abaqus sign: exp(-d3 eta)
@@ -88,6 +101,10 @@ def _drive(dam, nstep, dpla, sig=None, lc=1., dt=1e-6):
 
 @pytest.mark.parametrize('lc', [1., 2.])
 def test_linear_displacement_softening_with_length(lc):
+    r"""Linear softening in the plastic displacement scales with the characteristic length `L`.
+
+    Initiation at a plastic strain of 0.1 and failure at `0.1 + 0.05 / L`, within one increment of
+    1e-3. Half-way the damage is 0.5 (tolerance 0.03, one or two increments of 0.02 or 0.04)."""
     ini = dc.DuctileInitiation([(0.1, 0.)])
     dam = dc.DuctileDamage([(ini, dc.DamageEvolution('displacement', 0.05))])
     h, v = _drive(dam, 1000, 1e-3, lc=lc)
@@ -100,6 +117,11 @@ def test_linear_displacement_softening_with_length(lc):
 
 
 def test_exponential_displacement_and_energy_laws():
+    r"""Damage of the evolution laws against closed forms.
+
+    Exponential in the displacement: `(1 - e^{-\alpha u / u_f}) / (1 - e^{-\alpha})`. Linear energy
+    law: `u_f = 2 G_f / \sigma_y`. Exponential energy law: `1 - e^{-w / G_f}`. Default tolerance
+    1e-7 relative. The exponential displacement law without ``alpha`` raises a ``ValueError``."""
     u = T(0., 0.02, 0.08)
     ev = dc.DamageEvolution('displacement', 0.08, 'exponential', alpha=5.)
     np.testing.assert_allclose(ev.damage(u, None, None).numpy(),
@@ -132,6 +154,11 @@ def test_energy_softening_dissipates_gf(soft):
 
 
 def test_maximum_and_multiplicative_combination_and_dmax():
+    r"""Combination of two mechanisms, each with damage 0.5, and the limit ``dmax``.
+
+    ``'maximum'`` gives 0.5 and ``'multiplicative'`` `1 - 0.5^2 = 0.75` (1e-9 absolute). With ``dmax
+    = 0.8`` the point fails at a damage of 0.8, or keeps 0.8 without failing when ``delete`` is off.
+    """
     a = dc.DuctileInitiation([(0.01, 0.)])
     b = dc.ShearInitiation([(0.01, 0.)], ks=0.)
     ev = dc.DamageEvolution('displacement', 0.1)
@@ -148,6 +175,10 @@ def test_maximum_and_multiplicative_combination_and_dmax():
 
 
 def test_viscous_regularisation_lags():
+    r"""The viscous damage is below the inviscid one and tends to it for a small viscosity.
+
+    A viscosity of 10 increments gives less damage; one of 1e-6 increments gives the inviscid damage
+    to 1e-5 relative."""
     a = dc.DuctileInitiation([(0.01, 0.)])
     ev = dc.DamageEvolution('displacement', 0.1)
     h0, _ = _drive(dc.DuctileDamage([(a, ev)]), 50, 1e-3)
@@ -159,6 +190,9 @@ def test_viscous_regularisation_lags():
 
 
 def test_initiation_without_evolution_does_not_damage():
+    r"""An initiation criterion without an evolution law is recorded but gives no damage.
+
+    After ten times the initiation strain the damage is exactly zero and the criterion exceeds 9."""
     dam = dc.DuctileDamage([(dc.DuctileInitiation([(0.01, 0.)]), None)])
     h, v = _drive(dam, 100, 1e-3)
     assert h[-1][0] == 0. and float(v[0, 0]) > 9.
@@ -193,6 +227,11 @@ def _uniaxial_solid(mat, nstep, de=1e-3, dt=1e-6, charlen=1.):
 
 
 def test_solid_ductile_material_failure_and_energy_split():
+    r"""J2 solid with ductile damage in uniaxial stress: failure strain and damage dissipation.
+
+    Failure comes at `0.05 + 0.02 / L = 0.09` for `L = 0.5`; the plastic strain at failure is
+    accepted from 0.088 to 0.0915 (increments of 1e-3). The damage dissipation per unit volume is
+    `\int Y dD = \sigma_y^2 / 2E` (2 %)."""
     dam = dc.DuctileDamage([(dc.DuctileInitiation([(0.05, 1. / 3.)]),
                              dc.DamageEvolution('displacement', 0.02))])
     mat = dc.ductile_material(_solid(), dam)
@@ -211,6 +250,10 @@ def test_solid_ductile_material_failure_and_energy_split():
 
 
 def test_shell_ductile_points_and_all_points_rule():
+    r"""A shell element with ductile damage fails only when all its thickness points have failed.
+
+    Checked on flags set by hand for two elements of three points: one failed point does not delete
+    the element, three do."""
     h = JohnsonCookHardening(300., b=0.)
     m = J2JohnsonCookPlaneStress(E, NU, RHO, h)
     dam = dc.DuctileDamage([(dc.DuctileInitiation([(0.02, 0.)]), dc.DamageEvolution('displacement', 0.01))])
@@ -224,6 +267,11 @@ def test_shell_ductile_points_and_all_points_rule():
 
 
 def test_adiabatic_heating_and_thermal_softening():
+    r"""Adiabatic heating and thermal softening in uniaxial compression against closed forms.
+
+    The temperature rise is `\eta W_p / (\rho c_p)` (1e-10 relative). The perfectly plastic flow
+    stress is `300 (1 - T^*)` with the temperature of the previous increment (2e-3); without the
+    temperature term it stays 300 MPa (1e-6)."""
     th = AdiabaticHeating(293., cp=4.5e8, eta=0.9)
     hot = _solid(thermal=th, m=1.)
     cold = _solid()
@@ -241,6 +289,11 @@ def test_adiabatic_heating_and_thermal_softening():
 
 
 def test_thermal_plane_stress_and_isothermal_temperature():
+    r"""Plane-stress J2 at a fixed temperature: the von Mises stress is `300 (1 - T^*)` with `T^* =
+    0.1`.
+
+    Tolerance 1e-9 relative. Without a specific heat the temperature stays constant; a negative one
+    raises a ``ValueError``."""
     h = JohnsonCookHardening(300., b=0., m=1., t_melt=1800., t_ref=293.)
     m = J2JohnsonCookPlaneStress(E, NU, RHO, h, thermal=AdiabaticHeating(293. + 150.7))
     sv = m.sv0(1)
@@ -254,6 +307,9 @@ def test_thermal_plane_stress_and_isothermal_temperature():
 
 
 def test_thermal_factor_bounds():
+    r"""Thermal factor `1 - (T^*)^m`: 1 below the reference temperature and 0 above the melting one.
+
+    For `m = 0.5` and `T^* = 0.25` it is 0.5. Without `m` it is 1 at any temperature."""
     h = JohnsonCookHardening(300., m=0.5, t_melt=1300., t_ref=300.)
     np.testing.assert_allclose(h.thermal_factor(T(200., 300., 550., 1300., 2000.)).numpy(),
                                [1., 1., 0.5, 0., 0.])
@@ -344,6 +400,13 @@ class _nowarn(object):
 
 
 def test_reader_maps_ductile_and_adiabatic(tmp_path):
+    r"""The Abaqus reader maps three damage criteria and the adiabatic data of a deck without
+    errors.
+
+    The values of the material are those of the cards: evolution laws, multiplicative degradation,
+    ``max degradation``, specific heat, inelastic heat fraction, initial temperature and the
+    Johnson-Cook temperature data. ``*Damage Stabilization`` is not used, as in
+    Abaqus/Explicit."""
     m = _read(tmp_path, DECK.format(damage=DAMAGE, adiabatic=', adiabatic'))
     assert not m.abaqus.errors()
     mat = m.blocks[0].material
@@ -359,6 +422,11 @@ def test_reader_maps_ductile_and_adiabatic(tmp_path):
 
 
 def test_reader_isothermal_and_errors(tmp_path):
+    r"""Without ``adiabatic`` on the step the temperature is the initial one and there is no
+    heating.
+
+    An unsupported criterion (``FLD``) is an error in the report, or a ``NotImplementedError`` with
+    ``strict``."""
     m = _read(tmp_path, DECK.format(damage='', adiabatic=''))
     mat = m.blocks[0].material
     assert mat.thermal.cp is None and mat.thermal.t0 == 400.

@@ -1,5 +1,7 @@
-r"""Time-step deletion of the four-node shells (``Shell4.dt_delete``, ``dt_delete_ratio``,
-:func:`~crashproof.explicit.shell4.set_dt_delete`): off by default; with a threshold between
+r"""Time-step deletion of the four-node shells, in the torch and the compiled blocks.
+
+``Shell4.dt_delete``, ``dt_delete_ratio`` and
+:func:`~crashproof.explicit.shell4.set_dt_delete`: off by default; with a threshold between
 the initial and the smallest element time step of a run, the elements whose time step falls
 below it are deleted, the increment never falls below the threshold times the safety factor,
 and the compiled blocks equal the torch blocks to round-off (states, deleted elements,
@@ -38,6 +40,8 @@ def _run(name, fused, dt_delete=0., ratio=0.):
 
 @pytest.mark.parametrize('name', ['qal_plate_impulse', 'al_plate_impulse'])
 def test_default_off(name):
+    r"""Without ``set_dt_delete`` both thresholds are zero, before and after the set-up of the
+    solver."""
     m, blk = check_cases.build(check_cases.CASES[name], False)
     assert blk.dt_delete == 0. and blk.dt_delete_ratio == 0.
     CrashSolver(m)
@@ -45,6 +49,10 @@ def test_default_off(name):
 
 
 def test_set_dt_delete_arguments():
+    r"""``set_dt_delete`` refuses a ratio of 1 and a negative time step.
+
+    A ratio of 0.5 gives a threshold of half the smallest initial element time step (1e-15
+    absolute)."""
     m, blk = check_cases.build(check_cases.CASES['qal_plate_impulse'], False)
     with pytest.raises(ValueError):
         set_dt_delete(m, ratio=1.)
@@ -57,6 +65,12 @@ def test_set_dt_delete_arguments():
 
 @pytest.mark.parametrize('name', ['qal_plate_impulse', 'al_plate_impulse'])
 def test_deletion_torch_and_compiled(name):
+    r"""Deletion with a threshold inside the range of element time steps, compiled against torch.
+
+    The threshold lies at 20 % of the range from the smallest to the initial step of a run without
+    deletion. Elements are deleted, their ``off`` is zero, and the increment stays above 0.9 (the
+    safety factor) times the threshold. Both blocks delete the same elements; displacements, time
+    steps and end states agree to 1e-12 relative (round-off)."""
     _, b0, _, H0 = _run(name, False)
     lo, hi = min(H0['dte']), H0['dte'][0]
     assert lo < hi
@@ -80,6 +94,9 @@ def test_deletion_torch_and_compiled(name):
 
 
 def test_ratio_equals_absolute():
+    r"""A ratio of 0.999 equals an absolute threshold of 0.999 times the smallest initial time step.
+
+    The deleted elements and the time increments of the two runs are identical."""
     m, blk = check_cases.build(check_cases.CASES['qal_plate_impulse'], False)
     CrashSolver(m)
     d0 = float(blk.stable_dt().min())

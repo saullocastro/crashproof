@@ -381,6 +381,11 @@ def run_pair(name, nmax=None, direct=False, device='cpu', kinds=(False, True)):
 
 @pytest.mark.parametrize('name', sorted(CASES))
 def test_fused_type25_equals_torch(name):
+    r"""The compiled Type25 equals the torch Type25 after every increment of each case of ``CASES``.
+
+    The number of pairs and the selected segments are equal; displacements, forces, energies, time
+    steps, stiffnesses and the history of the secondary entities agree to 1e-12 relative
+    (round-off). Every case has contact."""
     d, on, k = run_pair(name)
     assert on > 0, name
     bad = {key: val for key, val in d.items() if not val < TOL}
@@ -388,6 +393,11 @@ def test_fused_type25_equals_torch(name):
 
 
 def test_direct_class_and_candidates_tighter():
+    r"""A Type25 switched to ``FusedType25`` before the set-up equals the torch one, with fewer
+    candidates.
+
+    All compared quantities agree to 1e-12 relative over 80 increments. After 40 increments the
+    candidate pairs of each compiled pass are a proper subset of the torch ones."""
     # a FusedType25 switched before setup behaves the same; its candidate list is a subset of
     # the torch one (tighter distance filter)
     d, on, _ = run_pair('sheets', nmax=80, direct=True)
@@ -406,6 +416,9 @@ def test_direct_class_and_candidates_tighter():
 
 
 def test_fuse_contacts_skips_subclasses():
+    r"""``fuse_contacts`` compiles only plain Type25 interfaces: a ``Type24`` keeps its class.
+
+    With ``strict`` the interface that is not compiled raises a ``NotImplementedError``."""
     from crashproof.explicit.contact_extra import Type24
     model, ct, _ = case_drop()
     model.contacts.append(Type24(Surface(np.array([[0, 1, 2, 3]]), thick=0.1, kseg=1.)))
@@ -423,6 +436,11 @@ _T25_TESTS = [('test_drop_on_plate_rebound', 'type25'), ('test_type25_self_conta
 
 @pytest.mark.parametrize('name,kind', _T25_TESTS)
 def test_contact_tests_with_fused(name, kind, monkeypatch):
+    r"""The Type25 tests of ``tests/test_contact.py`` pass with ``FusedType25`` in place of
+    ``Type25``.
+
+    References and tolerances are those of the original tests (closed forms, invariances, energy).
+    """
     sys.path.insert(0, os.path.join(ROOT, 'tests'))
     import test_contact
     monkeypatch.setattr(test_contact, 'Type25', FusedType25)

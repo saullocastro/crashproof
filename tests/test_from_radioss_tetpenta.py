@@ -76,6 +76,11 @@ def _mass(m):
 @pytest.mark.parametrize('kind, it4, cls', [('TETRA4', 0, Tet4), ('TETRA4', 3, Tet4),
                                             ('TETRA10', 0, Tet10M), ('PENTA6', 0, Penta6)])
 def test_keywords_map_to_blocks(tmp_path, kind, it4, cls):
+    r"""``/TETRA4``, ``/TETRA10`` and ``/PENTA6`` give the expected block with all elements of the
+    deck.
+
+    The lumped mass and the sum of the element volumes are those of the box (1e-10 and 1e-9
+    relative). ``Itetra4 = 3`` gives the nodal pressure; ``/TETRA10`` and ``/PENTA6`` add a note."""
     st, X, conn = _deck(tmp_path, kind, it4=it4)
     m = _build(st, strict=False)
     blk = [b for b in m.blocks if isinstance(b, cls)]
@@ -90,6 +95,11 @@ def test_keywords_map_to_blocks(tmp_path, kind, it4, cls):
 
 
 def test_unsupported_flags(tmp_path):
+    r"""``Itetra4 = 1`` always raises; ``/PENTA6`` with ``/PROP/TSHELL`` raises only with
+    ``strict``.
+
+    Without ``strict`` the thick-shell property is reported as unsupported and a ``Penta6`` is
+    built."""
     st, _, _ = _deck(tmp_path, 'TETRA4', it4=1)          # quadratic tetra4 (6 dof per node)
     with pytest.raises(NotImplementedError):
         _build(st, strict=False)
@@ -112,6 +122,10 @@ def _degenerated_bricks():
 
 @pytest.mark.parametrize('which', ['tet', 'penta'])
 def test_degenerated_bricks(tmp_path, which):
+    r"""Degenerated bricks stay ``Hex8R`` with a note, or become ``Tet4`` / ``Penta6`` with
+    ``'split'``.
+
+    The mass of the split elements is that of the box (1e-10 relative)."""
     X, bt, bp = _degenerated_bricks()
     conn = bt if which == 'tet' else bp
     st, _, _ = _deck(tmp_path, 'BRICK', bricks=(X, conn))
@@ -126,6 +140,9 @@ def test_degenerated_bricks(tmp_path, which):
 
 
 def test_tetra10_run_energy(tmp_path):
+    r"""A short free run of a tet10 bar with an initial bending velocity conserves energy.
+
+    Kinetic plus internal energy stays within 1 % of the initial kinetic energy."""
     st, X, _ = _deck(tmp_path, 'TETRA10')
     m = _build(st, strict=False)
     v = np.zeros((len(X), 3))

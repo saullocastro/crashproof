@@ -84,6 +84,11 @@ def test_law_against_abaqus_connector(case):
 
 
 def test_law_criterion_and_brittle():
+    r"""Initiation criterion `(F_n / F_n^{max})^a + (F_s / F_s^{max})^b` against hand-computed
+    values.
+
+    With `a = 1.5` and `b = 3`, for mixed, compressive and shear forces (1e-12 relative);
+    compression does not count. Without an evolution law the damage is 1 at once."""
     law = FastenerLaw(kn=1., ks=1., fn_max=2., fs_max=1., a=1.5, b=3., evolution='none')
     fe = torch.tensor([[0.6, 0.8, 1.0], [0., 0., -50.], [0.3, 0.4, 0.]], dtype=torch.float64)
     c = law.criterion(fe)
@@ -96,6 +101,11 @@ def test_law_criterion_and_brittle():
 
 # ---------------------------------------------------------------------------------- couplings
 def test_coupling_weights_areas_and_participation():
+    r"""Weights of the distributing coupling on a grid of unit squares against tributary areas.
+
+    With radius 1 the centre, edge and corner nodes get 1/4, 1/8 and 1/16 (1e-12 relative), sum 1. A
+    radius of 1.2 reaches more nodes, linear weighting drops the farthest ones, and a radius below
+    the node spacing still gives at least 3 nodes; for these only the number of nodes is checked."""
     P, c = plate(4, 4, 4., 4.)                # unit squares
     # radius 1: the four facets around node (2, 2) with p = 1/sqrt(2), the others p = 0
     n, w, r = coupling_weights([2., 2., 0.], c, P, radius=1.)
@@ -117,6 +127,10 @@ def test_coupling_weights_areas_and_participation():
 
 
 def test_distribution_resultant():
+    r"""The nodal forces of a coupling have the force and moment applied at the fastening point.
+
+    Random force and moment on both sheets: resultant to 1e-12 and moment about the origin to 1e-10
+    absolute."""
     X, P1, P2, c1, c2, fa = lap()
     s = _State(X)
     fa.setup(s)
@@ -135,6 +149,10 @@ def test_distribution_resultant():
 
 @pytest.mark.parametrize('sort', [True, False])
 def test_fastening_points_and_frame(sort):
+    r"""Fastening points on two non-matching meshes are the projections of the given point.
+
+    Sorted surfaces give the lower sheet first and the normal +z, unsorted ones the order of the
+    list and the normal -z. The coupling weights sum to 1 (1e-13)."""
     X, P1, P2, c1, c2, fa = lap(nx1=7, ny1=5, nx2=4, ny2=3, sort=sort)
     if not sort:
         fa.surfaces = fa.surfaces[::-1]
@@ -159,6 +177,10 @@ def _rot(axis, ang):
 
 
 def test_rigid_motion_no_force():
+    r"""A rigid translation and a rotation of 1.3 rad in 200 steps give no connector force.
+
+    The relative displacement and rotation stay below 1e-10 and the nodal forces below 1e-5
+    (stiffness up to 2e5). The connector frame turns with the plates (1e-10)."""
     law = FastenerLaw(kn=5e4, ks=4e4, kr=1e5, kt=2e5)
     X, P1, P2, c1, c2, fa = lap(nx1=7, ny1=5, nx2=4, ny2=3, law=law)
     s = _State(X)
@@ -245,6 +267,12 @@ def _lap_model(nx1, ny1, nx2, ny2, law=None, T=2.5e-3, v=200., **kw):
 
 
 def test_lap_shear_run_energy_and_failure():
+    r"""Lap-shear run of one fastener with the energy law: failure, damage energy and energy
+    balance.
+
+    The damage energy is `G` plus the elastic energy at initiation (2 %), ``ALLDMD`` is the sum over
+    the fasteners (1e-12), and external work equals internal plus kinetic energy within 1 % of the
+    work. The peak force lies between 3000 (the shear limit) and 3600."""
     law = FastenerLaw(kn=5e4, ks=5e4, fn_max=4000., fs_max=3000., evolution='energy', G=600.)
     model, fa, right = _lap_model(6, 4, 6, 4, law=law)
     s = CrashSolver(model)
@@ -280,6 +308,10 @@ def test_mesh_independence_lap_shear():
 
 
 def test_three_layers_rigid_and_pull():
+    r"""A fastener through three sheets makes two connectors, sorted along the normal.
+
+    Lifting the top sheet by 0.03 opens only the upper connector by 0.03 (1e-12 absolute), and the
+    nodal forces sum to zero (1e-9)."""
     P1, c1 = plate(4, 4, 20., 20.)
     P2, c2 = plate(5, 3, 20., 20., z=1., off=len(P1))
     P3, c3 = plate(3, 5, 20., 20., z=2.5, off=len(P1) + len(P2))
@@ -299,6 +331,10 @@ def test_three_layers_rigid_and_pull():
 
 
 def test_agent_output_histories(tmp_path):
+    r"""The run folder has the force, failure count and damage histories of the fastener.
+
+    In a lap-shear run without an evolution law the fastener has failed at the end: count 1, damage
+    1."""
     pytest.importorskip('h5py')
     from crashproof.explicit.agent_output import AgentOutput
     law = FastenerLaw(kn=5e4, ks=5e4, fn_max=4000., fs_max=3000., evolution='none')

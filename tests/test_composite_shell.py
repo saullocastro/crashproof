@@ -214,10 +214,13 @@ def test_charlen_reaches_the_ply(kind):
 
 
 def test_qeph_run_ends_on_clt_resultants_and_energy():
-    r"""ShellQEPH through the solver: a uniform membrane strain and curvature (displacements and
-    rotations of every node, small) ramped by a smooth step. The final resultants are the CLT
-    ones (5e-4: the geometric terms of the corotational update) and the internal energy is
-    ``A_tot (eps, kappa) . ABD (eps, kappa) / 2`` (1e-3)."""
+    r"""A solver run of ``ShellQEPH`` ends on the resultants and the strain energy of lamination
+    theory.
+
+    A uniform membrane strain and curvature (displacements and rotations of every node, small) are
+    ramped by a smooth step. The final resultants are the CLT ones (5e-4: the geometric terms of the
+    corotational update) and the internal energy is ``A_tot (eps, kappa) . ABD (eps, kappa) / 2``
+    (1e-3)."""
     sec = section()
     X, conn, _ = _mesh(False)
     b = ShellQEPH(conn, T, sec, dm=0., dn=0.)
@@ -250,11 +253,13 @@ def test_qeph_run_ends_on_clt_resultants_and_energy():
 
 
 def test_layered_section_wave_speed_is_openradioss_global_material():
-    r"""Soft-core sandwich (skins 0/90 of 0.15, E1 = 40, E2 = 10, core 2 x 0.35 of E = 3):
-    ``E`` is the thickness-weighted plane-stress modulus `\sum h_k A_{11,k}` and the wave speed
-    `\sqrt{E/\rho}` that of OpenRadioss's layered shell, 0.9 L / dt of its run of this section
-    (``/PROP/SH_SANDW`` + ``/MAT/COMPSH``, one 10 x 10 element: dt = 2.552569e-3), not that of
-    the stiffest ply (1.67 times larger)."""
+    r"""The wave speed of a soft-core sandwich is that of the layered shell of OpenRadioss.
+
+    Skins 0/90 of 0.15 (E1 = 40, E2 = 10), core 2 x 0.35 of E = 3. ``E`` is the thickness-weighted
+    plane-stress modulus `\sum h_k A_{11,k}` and the wave speed `\sqrt{E/\rho}` equals 0.9 L / dt of
+    the OpenRadioss run of this section (``/PROP/SH_SANDW`` + ``/MAT/COMPSH``, one 10 x 10 element:
+    dt = 2.552569e-3) to 1e-6, the digits of dt. The speed of the stiffest ply is 1.67 times larger.
+    """
     skin = OrthotropicPlaneStress(40., 10., 0.3, 4., 1.6e-6)
     core = OrthotropicPlaneStress(3., 3., 0.35, 1.1, 1e-6)
     sec = LayeredSection([Ply(0.15, 0., skin), Ply(0.35, 0., core), Ply(0.35, 0., core),

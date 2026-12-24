@@ -36,6 +36,12 @@ def _f64():
 
 
 def test_simpson_weights():
+    r"""Simpson weights through the thickness against closed forms, for 3 to 15 points.
+
+    The weights sum to 1 and integrate `\zeta`, `\zeta^2` and `\zeta^3` exactly (1e-14); the elastic
+    bending moment equals that of the trapezoid. The fully plastic moment `t^2 \sigma_y / 4` is
+    exact with 5 points; the trapezoid gives 0.22917. An even number of points, more than 15 and an
+    unknown rule raise a ``ValueError``."""
     z, wN, wM = thickness_rule(5, 'simpson')
     assert np.allclose(z, [-0.5, -0.25, 0., 0.25, 0.5])
     assert np.allclose(wN, np.array([1, 4, 2, 4, 1]) / 12.)
@@ -91,6 +97,12 @@ CLASSES = [(Shell4, False), (ShellQEPH, False), (Shell3, True), (Shell4FI, False
 
 @pytest.mark.parametrize('cls,tri', CLASSES)
 def test_blocks_simpson_elastic_equal_plastic_differ(cls, tri):
+    r"""Cantilever strip in every shell block: Simpson equals the trapezoid if elastic, not if
+    plastic.
+
+    The elastic reactions agree to 1e-9 relative (both rules are exact for a linear stress) and the
+    default rule is still the trapezoid, bit for bit. In the plastic run the dissipated energies
+    differ by more than 1e-3. An even number of points raises; 15 points run."""
     el = ElasticPlaneStress(70000., 0.3, 2.7e-9)
     a = _strip(cls, el, 5, None, tri)
     b = _strip(cls, el, 5, 'trapezoid', tri)
@@ -113,6 +125,10 @@ def test_blocks_simpson_elastic_equal_plastic_differ(cls, tri):
 
 
 def test_fused_shell_simpson_equals_torch():
+    r"""Compiled shells with Simpson weights equal the torch blocks for 5 and 9 points.
+
+    Histories and end states of two plates under an impulse agree to 1e-12 relative (round-off) over
+    150 increments. With 15 points the block is not compiled and stays a torch block."""
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
     check_cases = pytest.importorskip('check_cases')
@@ -163,6 +179,11 @@ def _read(tmp_path, et, n, integ='', **kw):
 
 @pytest.mark.parametrize('et', ['S4R', 'S4', 'S3R'])
 def test_reader_uses_simpson(tmp_path, et):
+    r"""The Abaqus reader gives Simpson points to homogeneous S4R, S4 and S3R sections and reports
+    it.
+
+    The option ``thickness_rule='trapezoid'`` and ``section integration=GAUSS`` give the trapezoid.
+    15 points are accepted; 17 and an even number raise a ``NotImplementedError``."""
     m = _read(tmp_path, et, 5)
     blk = m.blocks[0]
     assert blk.thickness_rule == 'simpson'
