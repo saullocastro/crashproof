@@ -417,8 +417,8 @@ class Spring4(_Massless):
     .. math::
         \Delta t = \frac{m}{\sqrt{c^2 + m k} + c}
 
-    which is the formula of the OpenRadioss element time step of springs (confirmed by reading
-    the routine of the engine that computes it, ``r1len3.F``), with `k = A K_u` (see
+    which is the time step `(\sqrt{m k + c^2} - c)/k` of the Radioss Theory Manual (Beam Type
+    Spring Elements, Time Step) in a form without cancellation, with `k = A K_u` (see
     :class:`SpringLaw`) and, with ``Ileng``, `m L_0`, `k / L_0`, `c / L_0`. It uses the spring's
     own mass only, not the nodal masses. A massless spring (``mass = 0``) uses the masses of
     its nodes instead, on the current masses at every increment (:func:`massless_dt`).
@@ -580,7 +580,7 @@ class Spring13(_Massless):
     made orthogonal to `e_x` and turned about it by the mean torsion
     `\tfrac12(\omega_1 + \omega_2) \cdot e_x \Delta t`; `e_z = e_x \times e_y`. Its initial
     direction is node 3 - node 1, else the Y axis of the skew system, else (when parallel to the
-    spring) its X axis, as the OpenRadioss starter chooses it (``r4buf3.F`` read for the order).
+    spring) its X axis: the order of the Radioss Reference Guide (``/PROP/TYPE13``).
 
     **Deformations**: tension `\delta_x = L - L_0`; the shears and the rotations are summed
     increments in the mid-increment frame (`e^{1/2}` from `x^{n+1} - \tfrac12 \Delta t v`, y axis
@@ -597,12 +597,12 @@ class Spring13(_Massless):
     **Nodal forces** (end-of-increment frame): `f_{int,1} = -F`, `f_{int,2} = F` with
     `F = F_x e_x + F_y e_y + F_z e_z`; moments `m_{int,1} = -(M_x, M_y - \tfrac L2 F_z,
     M_z + \tfrac L2 F_y)`, `m_{int,2} = (M_x, M_y + \tfrac L2 F_z, M_z - \tfrac L2 F_y)` in the
-    local axes, which balance the moment of the shear forces (the sign convention of the
-    OpenRadioss ``TYPE13`` element, ``r4cum3.F`` read for it). Their power is
+    local axes, which balance the moment of the shear forces (the signs match the OpenRadioss cases
+    ``t13_*`` of ``verif/crash/connectors/spring``). Their power is
     `\sum_i F_i \dot\delta_i`, so the internal energy is the sum of the trapezoidal works of the
     six laws.
 
-    **Time step** (formula of the OpenRadioss engine routine ``r2len3.F``, read to confirm it):
+    **Time step** (Radioss Reference Guide, ``/PROP/TYPE13``, in a form without cancellation):
     `\min(\Delta t_t, \Delta t_r)` with `\Delta t_t = m / (\sqrt{c_t^2 + m k_t} + c_t)`,
     `k_t = \max_{x,y,z} A K_u`, `c_t = \max_{x,y,z} C`, and the same with the inertia `I`,
     `k_r = \max_{rx,ry,rz} A K_u + L^2 \max_{y,z} A K_u`, `c_r = \max_{rx,ry,rz} C +

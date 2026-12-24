@@ -50,10 +50,11 @@ class Sensor:
 
     Notes
     -----
-    The rule is that of the OpenRadioss sensors (``/SENSOR/VEL``, ``/SENSOR/ENERGY``, read in its
-    source to confirm it): the criterion time `t_{crit}` is reset when the criterion stops
-    holding before `t_{crit} + t_{min}`; the sensor becomes active, and stays active, at the
-    first evaluation with `t \ge t_{crit} + t_{min} + t_{delay}`.
+    The rule follows the Radioss Reference Guide (``/SENSOR/VEL``, ``/SENSOR/ENERGY``: ``Tmin``, the
+    shortest time that the criterion holds, and ``Tdelay``); it was not compared with runs. The
+    criterion time `t_{crit}` is reset when the criterion stops holding before `t_{crit} + t_{min}`;
+    the sensor becomes active, and stays active, at the first evaluation with `t \ge t_{crit} +
+    t_{min} + t_{delay}`.
     """
 
     def __init__(self, tdelay=0., tmin=0., name=''):

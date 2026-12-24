@@ -319,10 +319,10 @@ class Hex8R:
         q = -b_{lin} \rho c L \dot\varepsilon_v + \rho (b_{quad} L \dot\varepsilon_v)^2
             [\dot\varepsilon_v < 0] \quad \text{(abaqus)},
 
-    the forms of the OpenRadioss bulk viscosity of solids (both terms in compression only;
-    convention confirmed by reading its source) and of Abaqus/Explicit (linear term always,
-    quadratic in compression; Abaqus Analysis User's Guide, Bulk viscosity), after von Neumann
-    and Richtmyer (1950). Its work is added to ``eint`` and kept in ``evd``: with
+    the forms of the bulk viscosity of the Radioss Theory Manual (Shock Waves; both terms with
+    the volumetric compression rate, so in compression only) and of Abaqus/Explicit (linear term
+    always, quadratic in compression; Abaqus Analysis User's Guide, Bulk viscosity), after von
+    Neumann and Richtmyer (1950). Its work is added to ``eint`` and kept in ``evd``: with
     ``bv_energy = 'end'``, `\Delta e_{vd} = -q^{n+1}\dot\varepsilon_v \Delta t\, V^{n+1/2}`;
     with ``'trapezoid'``, `-\tfrac12(q^n + q^{n+1})\dot\varepsilon_v \Delta t\, V^{n+1/2}`.
     The pressure `q^{n+1}` acts through the nodal forces from `t^{n+1}` on, so the
@@ -351,8 +351,9 @@ class Hex8R:
     stress updates), `\boldsymbol v_i` the velocity components in that frame; the nodal forces
     are `f_{iI} = \sum_\alpha Q_{i\alpha} \gamma_{\alpha I}`.
 
-    ``'viscous'`` (Radioss Theory Manual, Hourglass Modes, Flanagan-Belytschko formulation, with
-    the quadratic term of OpenRadioss read from its source):
+    ``'viscous'`` (Radioss Theory Manual, Hourglass Modes, Flanagan-Belytschko formulation; the
+    quadratic term is not in the manual, with it the OpenRadioss run ``H101`` is reproduced,
+    ``verif/crash/hex8r/or_flexion_compare.py``):
 
     .. math::
         Q_{i\alpha} = \frac h4 \rho V^{2/3} \left(c + h_q \frac h4 |\dot q_{i\alpha}|\right)
@@ -382,11 +383,11 @@ class Hex8R:
     \nu)`, `\nu_2 = 2\nu/(1 - \nu)` (no parasitic shear: assumed strain), and the trilinear
     modes the uniaxial one, `\nu_3 = \tfrac23(1 + \nu)`. With ``icpre`` only the deviatoric
     stress acts, `\nu_1 = \tfrac43`, `\nu_2 = -\tfrac23`, `\nu_3 = \tfrac49`. These values,
-    derived here from the strain energy, are those of the manual and of OpenRadioss (read in
-    its source). `a_i` are the diagonal terms of the initial centre Jacobian in the element
-    frame; `G` the elastic shear modulus of the material (elastic stabilisation: the
-    elasto-plastic hourglass criterion of the manual is not reproduced). The damping
-    `c_d = d_n \rho c V^{1/3} / 200` is the OpenRadioss convention (read in its source). The
+    derived here from the strain energy, are those of the manual. `a_i` are the diagonal terms of
+    the initial centre Jacobian in the element frame; `G` the elastic shear modulus of the material
+    (elastic stabilisation: the elasto-plastic hourglass criterion of the manual is not reproduced).
+    The damping `c_d = d_n \rho c V^{1/3} / 200` is not in the manual; it reproduces the OpenRadioss
+    run ``HEPH`` of ``verif/crash/hex8r/or_flexion_compare.py``. The
     forces are `f_{iI} = \sum_\alpha Q_{i\alpha} \gamma_{\alpha I} / 8`.
 
     The hourglass energy grows by `\Delta t \sum Q_{i\alpha} \dot q_{i\alpha}` with the elastic

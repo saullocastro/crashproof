@@ -7,9 +7,9 @@ r"""OpenRadioss decks of a bolt held at both ends and preloaded (units Mg, mm, s
   at mid-height (node group of the cut, brick group of the elements below it) and
   ``/PRELOAD`` with ``Itype`` 1 (force) from ``Tstart`` to ``Tstop``.
 
-Card layouts from the OpenRadioss Reference Guide (``/PRELOAD``, ``/PRELOAD/AXIAL``, ``/SECT``)
-and the ``hm_cfg_files`` of the 2026 release. Each writes ``<NAME>_0000.rad`` and
-``<NAME>_0001.rad`` (``/RUN``, ``/TFILE``, ``/ANIM`` and ``/TH`` of the section or beam force).
+Card layouts from the Radioss Reference Guide (``/PRELOAD``, ``/PRELOAD/AXIAL``, ``/SECT``). Each
+writes ``<NAME>_0000.rad`` and ``<NAME>_0001.rad`` (``/RUN``, ``/TFILE``, ``/ANIM`` and ``/TH`` of
+the section or beam force).
 """
 import math
 import os

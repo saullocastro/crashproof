@@ -68,6 +68,11 @@ def jc_from_uts(E, sig_y, uts, euts):
     n : float
         Hardening exponent.
 
+    Raises
+    ------
+    ValueError
+        If the true stress at the ultimate strength is not above the yield stress.
+
     Notes
     -----
     The engineering values are converted to true values, `R_m = \mathrm{UTS}(1 +
@@ -81,20 +86,19 @@ def jc_from_uts(E, sig_y, uts, euts):
         n = \frac{R_m A_g}{R_m - a}, \qquad b = \frac{R_m}{n A_g^{n - 1}}.
 
     If this gives `n > 1`, the hardening is made linear (`n = 1`) with `b = (R_m - a) / (A_g -
-    R_m/E - a/E)`; if it gives `b < 0` and `n < 0`, there is no hardening (`b = n = 0`). These
-    two fallbacks follow the OpenRadioss starter of ``/MAT/PLAS_JOHNS`` (``Iflag = 1``),
-    checked in its source.
+    (R_m + a)/E)`. The formulas and this fallback give the `b` and `n` that the OpenRadioss
+    starter prints for ``/MAT/PLAS_JOHNS`` with ``Iflag = 1`` (10 digits,
+    ``verif/crash/conventions``). `R_m \le a` contradicts the condition of the Reference Guide
+    (``UTS`` above the yield stress) and is refused.
     """
-    rm = uts * (1. + euts)
-    ag = math.log(1. + euts)
+    rm, ag = uts * (1. + euts), math.log(1. + euts)             # true stress and strain at necking
+    if rm <= sig_y:
+        raise ValueError('Iflag = 1: the true stress at the ultimate strength (%g) is not above the '
+                         'yield stress (%g)' % (rm, sig_y))
     n = rm * ag / (rm - sig_y)
-    b = rm / max(n * ag ** (n - 1.), 1e-20)
     if n > 1.:
-        n = 1.
-        b = (rm - sig_y) / (ag - rm / E - sig_y / E)
-    if n < 0. and b < 0.:
-        n, b = 0., 0.
-    return b, n
+        return (rm - sig_y) / (ag - (rm + sig_y) / E), 1.
+    return rm / (n * ag ** (n - 1.)), n
 
 
 def shell_equivalent_strain_rate(de, dk, thk, dt):
@@ -129,8 +133,10 @@ def shell_equivalent_strain_rate(de, dk, thk, dt):
         \tfrac{t^2}{9}\left(\Delta\kappa_{11}^2 + \Delta\kappa_{22}^2 +
         \Delta\kappa_{11}\Delta\kappa_{22} + \tfrac{1}{4}\Delta\kappa_{12}^2\right)}.
 
-    This is the element strain rate of the OpenRadioss 4-node shells (definition and factors
-    checked in its source); without bending it equals the point value used by
+    This is the norm `\sqrt{\tfrac23\,\boldsymbol e:\boldsymbol e}` of an incompressible
+    plane-stress strain rate, with the curvature terms weighted by `t^2/9`. The definition matches
+    the plastic OpenRadioss shells with a strain-rate term (``verif/crash/shell4``,
+    ``verif/crash/materials``); without bending it equals the point value used by
     :meth:`J2JohnsonCookPlaneStress.update` when ``epsd`` is not given.
     """
     em = (4. / 3.) * (de[:, 0] ** 2 + de[:, 1] ** 2 + de[:, 0] * de[:, 1] + 0.25 * de[:, 2] ** 2)
@@ -197,8 +203,9 @@ class JohnsonCookHardening(object):
     `\varepsilon_{max} = \sigma_{max0} = \infty`, ``icc = 1``, ``vp = 2``); ``Iflag = 1``
     replaces `b`, `n` by :func:`jc_from_uts`; the strain-rate filter is active only when
     `c \neq 0` (the ``Fsmooth`` flag is then implied), with ``Fcut = 0`` meaning no filtering
-    and ``vp = 1`` forcing 10 kHz (in units of 1/s). These conventions and the strain-rate
-    definitions were checked against the OpenRadioss source (read only). Not implemented: the
+    and ``vp = 1`` forcing 10 kHz (in units of 1/s): Radioss Reference Guide, ``/MAT/LAW2``. The
+    strain-rate definitions match single-element OpenRadioss runs (cases ``*_rate_*`` of
+    ``verif/crash/materials/se_plas_johns.py``). Not implemented: the
     kinematic hardening ``Chard`` and the
     pressure cut-off ``Pmin``. ``/MAT/PLAS_JOHNS`` has no tension failure strains (they belong
     to other laws, e.g. ``/MAT/PLAS_TAB``); erosion is by `\varepsilon_{max}` only. With ``m > 0``
@@ -597,7 +604,9 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     `\Delta\bar\varepsilon_p = (\bar\sigma^{tr} - \sigma_y^n)/(3G + H)`. The result is
     independent of the starting point and exact for any increment size.
 
-    ``return_map = 'radioss'`` (OpenRadioss ``Iplas = 1``, conventions checked in its source):
+    ``return_map = 'radioss'`` (OpenRadioss ``Iplas = 1``, "iterative projection with three Newton
+    iterations" in the Radioss Reference Guide; read here as the start and two updates, which
+    match the runs of ``verif/crash/shell4`` and ``verif/crash/materials``):
     the same equation in the form `f(\Delta\bar\varepsilon_p) = \bar\sigma^2 -
     \sigma_y^2(\bar\varepsilon_p^n + \Delta\bar\varepsilon_p) = 0`, from the same start, with
     two Newton updates whose derivative keeps the hardening slope of the start,
@@ -610,7 +619,8 @@ class J2JohnsonCookPlaneStress(ElasticPlaneStress):
     changes the resultants by 10-20 % in that increment and the energies by about 1 %;
     ``'converged'`` gives the exact first plastic increment.
 
-    ``iplas = 0`` (OpenRadioss ``Iplas = 0``, conventions checked in its source): the trial
+    ``iplas = 0`` (OpenRadioss ``Iplas = 0``, "radial return" in the Reference Guide; stresses
+    and plastic strains within 2e-4 in ``verif/crash/materials``): the trial
     stress is scaled radially onto the yield surface of the start of the increment,
     `\boldsymbol\sigma = \boldsymbol\sigma^{tr}\sigma_y^n/\bar\sigma^{tr}`, and the plastic
     strain increment is the uniaxial estimate `\Delta\bar\varepsilon_p = (\bar\sigma^{tr} -

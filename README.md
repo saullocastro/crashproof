@@ -126,8 +126,8 @@ difference over the history relative to the largest OpenRadioss value) and Abaqu
 | Restart, torch and compiled | bit for bit |
 
 The shell drilling stiffness (`Idrill = 1`) is modelled on QEPH shells with the published formulation of
-Zhu and Zacharia (1996). Not reproduced: the HSEPH stabilisation factors, which exist only in the
-OpenRadioss (AGPL) source.
+Zhu and Zacharia (1996). Not reproduced: the HSEPH stabilisation factors, which the OpenRadioss
+manuals do not give.
 
 ## Installation
 

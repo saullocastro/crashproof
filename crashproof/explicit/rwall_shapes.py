@@ -39,8 +39,8 @@ class _ShapedWall(RigidWallPlane):
 
     def __init__(self, M=(0., 0., 0.), M1=None, M2=None, diameter=0., **kw):
         super().__init__(M1=np.zeros(3) if M1 is None else M1, M=M, **kw)
-        # friction filtering is read but not applied: OpenRadioss filters the friction of the
-        # planar wall only (its cylinder, sphere and parallelogram routines have no filter)
+        # friction filtering is read but not applied: the OpenRadioss parallelogram with ifq 1 slides
+        # as without a filter (verif/crash/extras/rwall, wall 6)
         self.ifq_input, self.ifq = self.ifq, 0
         self.M2 = None if M2 is None else np.asarray(M2, dtype=float)
         self.diameter = float(diameter)
@@ -174,9 +174,9 @@ class RigidWallCylinder(_ShapedWall):
     contact when its predicted relative position `x - x_w + (v - v_w)\Delta t` lies inside the
     cylinder, `|r_\perp^{pred}| \le R`; there is no test on the sign of the normal velocity:
     the normal relative velocity of a node in contact is removed whatever its sign. These are
-    the conventions of the Radioss Theory Manual (rigid walls) as implemented in OpenRadioss
-    (contact test on the predicted position, normal on the current position; confirmed by
-    reading its engine source, no code taken from it). A moving wall translates with its
+    the conditions of the Radioss Theory Manual (rigid walls); the contact test on the predicted
+    position and the normal at the current one match OpenRadioss runs
+    (``verif/crash/extras/rwall``). A moving wall translates with its
     node (the axis keeps its direction).
     """
 
@@ -270,9 +270,11 @@ class RigidWallParallelogram(_ShapedWall):
     projection on the plane of its predicted position lies in the parallelogram, and not
     (`r_n > 0` and `d_0 > 0`). The tolerance `\tau = 2 \Delta t \max(|r_n|, |\Delta v_{w,n}|)`
     (`\Delta v_{w,n}` the change of the normal wall velocity over the increment) releases the
-    nodes that are already well behind the wall (passed beside its border). These are the
-    conventions of OpenRadioss for ``/RWALL/PARAL`` (confirmed by reading its engine source,
-    no code taken from it). A moving wall translates with its node.
+    nodes that are already well behind the wall (passed beside its border). The window
+    `-\tau < d_0`, `d \le 0` is that measured on ``/RWALL/PARAL`` (case ``walls`` of
+    ``verif/crash/conventions``), with two differences for nodes behind the wall: OpenRadioss
+    moves a node that it catches there back onto the plane, where this class only stops it, and
+    has `\tau = 0` in the first increment. A moving wall translates with its node.
     """
 
     def __init__(self, M1, M2, M=(0., 0., 0.), **kw):

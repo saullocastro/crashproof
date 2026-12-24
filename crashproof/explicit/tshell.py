@@ -85,12 +85,12 @@ class TShell8:
         Gradients of the constant part: ``'fb'`` (default) the mean gradients of Flanagan and
         Belytschko (1981), exact volume, equal point volumes `V_k = w_k V/2` (passes the patch
         test on any mesh); ``'centre'`` the gradients at the centre with `V = 8\det
-        \boldsymbol J(0)` and point volumes linear through the thickness (the one-point rule
-        of OpenRadioss, read in its source; passes the patch test on meshes of
+        \boldsymbol J(0)` and point volumes linear through the thickness (the option of
+        :meth:`radioss`, ``verif/crash/tshell``; passes the patch test on meshes of
         parallelepipeds). Identical for parallelepipeds.
     erosion : {'any', 'all'}
-        Delete the element when any point (default; OpenRadioss thick shells, read in its
-        source) or all points through the thickness have failed.
+        Delete the element when any point (default) or all points through the thickness have
+        failed.
     hg_plastic : {'tangent', 'elastic'}
         Shear modulus of the increments of the elastic stabilisation forces: ``'tangent'``
         (default), the mean over the points through the thickness of the effective modulus
@@ -247,9 +247,9 @@ class TShell8:
     which a constant normal stress through the thickness is enforced by a penalty method; the
     Reference Guide (``/PROP/TYPE20``) gives one point in the plane, 1 to 9 points through the
     thickness, the ``s`` direction as the thickness and, for ``/MAT/LAW1``, two points. The
-    penalty acts only for materials with a pressure equation of state (read in its source) and
-    is not used here. The stabilisation of OpenRadioss contains factors that are documented
-    nowhere but in its source; the stabilisation here is the one derived above, so the two
+    penalty is not used here. The stabilisation of OpenRadioss is not that of the HEPH solid of
+    the manual (free hourglass modes, ``verif/crash/tshell``) and its factors are not documented;
+    the stabilisation here is the one derived above, so the two
     agree where the stabilised modes do not matter (membrane, bending, twist, uniform states)
     and differ where they do.
 

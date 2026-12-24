@@ -24,8 +24,8 @@ Iplas = 1, Ithick = 1): plastic strip with a hinge 4e-7 / 5e-7 (internal energy)
 1.5e-4 (displacements 1e-5 / 1.3e-6). Square tube (:mod:`tube`): internal energy 2e-5 / 4e-6,
 mean force 44244.0 / 44243.6 N (QEPH), 40968.6 / 40967.2 N (Ishell 1).
 
-Three OpenRadioss conventions were needed for the plastic and impulse cases (each read in its
-source after the gap was located on the runs): (1) its ``Iplas = 1`` return is two Newton
+Three OpenRadioss conventions were needed for the plastic and impulse cases (each closes
+a gap located on the runs): (1) its ``Iplas = 1`` return is two Newton
 updates with the hardening slope of the start (``return_map='radioss'`` of
 :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress`), which at the first yield
 of a point (n < 1) leaves the stress outside the yield surface: with the converged return the

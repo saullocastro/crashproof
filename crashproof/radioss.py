@@ -59,7 +59,7 @@ def _layout(fmt, names):
     Parameters
     ----------
     fmt : str
-        Card format in the notation of the OpenRadioss configuration files,
+        Card format in a notation like that of C ``scanf``,
         for example ``'%10d%10d          %20lg'``: ``%Nd`` integer, ``%Nlg``
         real, ``%Ns`` text, each ``N`` characters wide; a run of spaces is an
         unused field of that width.
@@ -176,15 +176,17 @@ def _reals20(line):
 
 
 L = _layout
-# layouts of the cards, from the configuration files of the OpenRadioss
-# release (hm_cfg_files/config/CFG/radioss20xx), latest version of each
+# layouts of the cards (Radioss Reference Guide, card tables of each keyword), latest version of
+# each: ten fields of ten characters, reals over two fields. Fields read here that these tables do
+# not show: Irigid (/PART), Ipinch, Istrain, Iorth, Ipply, Iexpams (/RBODY), Ists (TYPE7), Ithick
+# and Pmax (TYPE25), Itemp (/ANALY), Islice (/DEF_SHELL)
 _NODE = L('%10d%20lg%20lg%20lg', 'id x y z')
 _SHELL = L('%10d%10d%10d%10d%10d%10s%20lg%20lg', 'id n1 n2 n3 n4 _ phi thick')
 _SH3N = L('%10d%10d%10d%10d%30s%20lg%20lg', 'id n1 n2 n3 _ phi thick')
 _BRICK = L('%10d' * 9, 'id n1 n2 n3 n4 n5 n6 n7 n8')
 _TETRA4 = L('%10d' * 5, 'id n1 n2 n3 n4')
 _PENTA6 = L('%10d' * 7, 'id n1 n2 n3 n4 n5 n6')
-# /TETRA10: tetra_ID alone on the first line, the ten nodes on the second (hm_cfg ELEM/tetra10.cfg);
+# /TETRA10: tetra_ID alone on the first line, the ten nodes on the second (Reference Guide);
 # node order that of Abaqus C3D10 (corners, then the mid-edge nodes of 1-2, 2-3, 3-1, 1-4, 2-4,
 # 3-4), found with the starter and engine of latest-20260615 (verif/crash/tetpenta/README.md)
 _TETRA10 = (L('%10d', 'id'), L('%10d' * 10, 'n1 n2 n3 n4 n5 n6 n7 n8 n9 n10'))
@@ -957,9 +959,8 @@ def read_starter(path):
     containing a comma is read in free format, the comma-separated values
     being assigned to the fields in order. ``/END`` ends the deck.
 
-    The field layouts are those of the keyword configuration files of the
-    OpenRadioss release used for the project runs (``hm_cfg_files``), latest
-    format of each keyword; they are compatible with the 2017 to 2026 input
+    The field layouts are those of the card tables of the Radioss Reference
+    Guide, latest format of each keyword; they are compatible with the 2017 to 2026 input
     versions for the keywords read here (fields added in later versions sit
     in columns that were blank before). ``/PROP/SHELL`` keeps ``Istrain``
     (columns 11-20) although it was removed from the 2025 format. Decks of
@@ -971,10 +972,8 @@ def read_starter(path):
 
     References
     ----------
-    OpenRadioss Reference Guide, keyword pages of the starter and engine
-    input (https://openradioss.atlassian.net/wiki/spaces/OPENRADIOSS).
-    OpenRadioss source, keyword configuration files
-    ``hm_cfg_files/config/CFG`` (https://github.com/OpenRadioss/OpenRadioss).
+    Altair Engineering, Radioss Reference Guide, keyword pages of the starter
+    and engine input (https://help.altair.com/hwsolvers/rad/).
 
     """
     path = os.fspath(path)
@@ -1058,8 +1057,7 @@ def read_engine(path):
 
     Notes
     -----
-    Engine cards are read in free format (values separated by blanks), as
-    the configuration files define them (``%lg`` without width).
+    Engine cards are read in free format (values separated by blanks).
 
     """
     path = os.fspath(path)

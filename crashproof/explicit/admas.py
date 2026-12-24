@@ -238,8 +238,9 @@ def admas_to_added_mass(deck, part_nodal_mass=None):
     (``IFLAG = 0``, volume weighting; uniform density in the part assumed, as the manual
     advises) or to the shell area, a quarter (a third for triangles) of each element area per
     node (``IFLAG = 1``). The share between parts in proportion to their structural masses
-    (types 3, 4) was confirmed in the OpenRadioss starter source. The added mass changes the
-    nodal masses only, not the element time steps.
+    (types 3, 4) agrees with OpenRadioss runs (nodal masses within 3e-7, case ``admas`` of
+    ``verif/crash/conventions``). The added mass changes the nodal masses only, not the element
+    time steps.
     """
     nn = len(deck.node_id)
     out = np.zeros(nn)

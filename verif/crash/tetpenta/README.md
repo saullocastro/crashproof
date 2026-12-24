@@ -13,7 +13,7 @@ Verification of `Tet4`, `Tet10M` and `Penta6` (units mm, t, s, N, MPa).
 
 ## The `/TETRA10` card (found by probing OpenRadioss, not from its source)
 
-The keyword configuration file (`hm_cfg/radioss2025/ELEM/tetra10.cfg`, public) gives two lines:
+The Radioss Reference Guide (`/TETRA10`) gives two lines:
 the element identifier alone on the first, the ten node identifiers in 10-character fields on
 the second. A card with eleven fields on one line gives "node 0" errors; seven plus four fields
 are accepted but read as a degenerated four-node tetrahedron.

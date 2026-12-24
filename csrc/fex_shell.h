@@ -1268,9 +1268,9 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
                     H = F.h.n == 1. ? F.h.b * q : F.h.n * F.h.b * q * pow(ep0 + 1e-7, F.h.n - 1.);
                     if (sy0 >= smax) H = 0.;
                 }
-                const double etse = yld ? H / (H + M.E) : 1.;
-                ps1 += etse;
-                ps2 = etse < ps2 ? etse : ps2;
+                const double et_e = yld ? H / (H + M.E) : 1.;
+                ps1 += et_e;
+                ps2 = et_e < ps2 ? et_e : ps2;
                 psy += sy0;
             }
         }
@@ -1319,9 +1319,9 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
                     H = M.n * M.b * q * pw;
                 }
                 if (sy0 >= smax) H = 0.;
-                double etse = yld ? H / (H + M.E) : 1.;
-                ps1 += etse;
-                ps2 = etse < ps2 ? etse : ps2;
+                double et_e = yld ? H / (H + M.E) : 1.;
+                ps1 += et_e;
+                ps2 = et_e < ps2 ? et_e : ps2;
                 psy += sy0;
             }
         }

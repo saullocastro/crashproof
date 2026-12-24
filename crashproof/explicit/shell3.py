@@ -150,7 +150,8 @@ class Shell3:
     **Second-order terms of the membrane strain.** As the axes and the gradients are those of
     the end of the increment, a rigid rotation `\theta` in the increment gives a spurious
     strain `\theta^2/2`. With `H_{k\alpha} = \Delta t\, \partial v_k / \partial x_\alpha` the
-    increments are corrected as in OpenRadioss (read from its source): for ``ish3n = 1`` by
+    increments are corrected; the terms for each ``ish3n`` reproduce the OpenRadioss
+    runs of ``verif/crash/shell3``: for ``ish3n = 1`` by
     the out-of-plane terms of the incremental Almansi strain,
     `\Delta\varepsilon_{\alpha\beta} \mathrel{-}= \tfrac12 H_{z\alpha} H_{z\beta}`
     (engineering shear: twice); for ``ish3n = 2`` in addition by
@@ -170,8 +171,8 @@ class Shell3:
     resultants at the start and the end of the increment.
 
     **Masses** (:meth:`masses`): element mass `\rho t A_0`, given to the nodes in proportion
-    to the interior angles `\alpha_I / \pi` (``lumping = 'angle'``, OpenRadioss convention read
-    from its starter source) or equally; rotary inertia of the element
+    to the interior angles `\alpha_I / \pi` (``lumping = 'angle'``, which matches
+    the OpenRadioss runs of ``verif/crash/shell3``) or equally; rotary inertia of the element
     `\rho t A_0 (2 A_0 / 9 + t^2 / 12)`, distributed in the same proportions, isotropic
     (the value OpenRadioss takes for compatibility with its four-node shells).
 

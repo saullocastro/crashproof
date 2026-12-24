@@ -91,7 +91,8 @@ def hill_coefficients(r0, r45, r90, iyield0=0):
         \frac{1}{r_0} + \frac{1}{r_{90}}\right),
 
     and for ``iyield0 = 1`` all four divided by `A_{11}`. `r_0 = r_{45} = r_{90} = 1` gives von
-    Mises. This normalisation is that of the OpenRadioss starter (read for the convention).
+    Mises. These are the coefficients `A_1, A_2, A_3, A_{12}` of the Radioss Reference Guide for
+    ``/MAT/HILL`` and ``/MAT/HILL_TAB``; `r` is their mean value `R`.
 
     References
     ----------
@@ -408,8 +409,8 @@ class Barlat89Yield(YieldFunction):
 
     (Barlat and Lian, 1989); `a + c = 2` makes `\bar\sigma` the yield stress of the rolling
     direction. :meth:`from_lankford` gives `a`, `c`, `h` in closed form from `r_0`, `r_{90}`
-    and `p` from `r_{45}` (the procedure of the paper, also that of the OpenRadioss starter of
-    ``/MAT/BARLAT3``, read for the convention). The first two terms are evaluated as one even
+    and `p` from `r_{45}` (the procedure of the paper, also that of the Radioss Reference Guide
+    for ``/MAT/BARLAT3``). The first two terms are evaluated as one even
     function of `K_2` (:func:`_pair`), so that the derivatives exist where `K_2 = 0`.
 
     References
@@ -684,8 +685,9 @@ class SwiftHardening(object):
     itself, not a ratio: `q` depends on the time unit), `H = nAq(\varepsilon_0 +
     \bar\varepsilon_p)^{n-1}` (0 on the cap; with `\varepsilon_0 = 0` and `n < 1` evaluated at
     `10^{-12}`). The rate is evaluated once per increment (see
-    :class:`AnisotropicPlaneStress`, ``rate = 'max_component'``). Conventions of the
-    OpenRadioss ``/MAT/HILL`` (read for them): no strain-rate filter; :meth:`radioss_args`.
+    :class:`AnisotropicPlaneStress`, ``rate = 'max_component'``). This is
+    the yield stress of the Radioss Reference Guide for ``/MAT/HILL``, whose card has no
+    strain-rate filter; single-element runs in ``verif/crash/anisotropic``.
 
     References
     ----------
@@ -788,9 +790,9 @@ class SwiftVoceHardening(object):
     `\sigma_y = q[\alpha A(\varepsilon_0 + \bar\varepsilon_p)^n + (1 - \alpha)(K_0 + Q(1 -
     e^{-\beta\bar\varepsilon_p}))]` with the rate factor `q = 1 + (\dot\varepsilon/c)^{1/p}` of
     Cowper and Symonds, 1 for a zero rate. The first part is the law of Swift
-    (:class:`SwiftHardening`). Conventions of the OpenRadioss starter and engine of
-    ``/MAT/BARLAT2000`` (read for them): the keyword's ``c`` and ``P`` enter as `1/c` and `1/P`,
-    and `q` multiplies the flow stress and its slope.
+    (:class:`SwiftHardening`). This is the law of the Radioss Reference Guide for
+    ``/MAT/BARLAT2000`` with ``Iflag = 1`` (`c = 0` or `p = 0`: no rate effect); `q` multiplies
+    the flow stress and its slope.
 
     References
     ----------
@@ -888,8 +890,8 @@ class TableHardening(TabulatedHardening):
     -----
     As :class:`~crashproof.explicit.tabulated.TabulatedHardening`, linear in the plastic strain
     and the strain rate and extrapolated linearly in both, but without the curve repeated at
-    zero rate: below the first rate the first two curves are extrapolated (the table
-    interpolation of the OpenRadioss engine, read for the convention).
+    zero rate: below the first rate the first two curves are extrapolated, as in a material
+    table.
     """
     def __init__(self, curves, rates=None, scales=None, eps_max=math.inf, fcut=math.inf, vp=2):
         super().__init__(curves, rates=rates, scales=scales, eps_max=eps_max, fcut=fcut, vp=vp)
@@ -1030,14 +1032,17 @@ class AnisotropicPlaneStress(object):
     \dot\varepsilon_{22}| + \sqrt{(\dot\varepsilon_{11} - \dot\varepsilon_{22})^2 +
     \dot\gamma_{12}^2})`, unfiltered; ``'max_component'``, `\max(|\Delta\varepsilon_{11}|,
     |\Delta\varepsilon_{22}|, |\Delta\gamma_{12}|/2)/\Delta t` in the element frame (``/MAT/HILL``);
-    ``'plastic'``, the filtered plastic strain rate of the previous increment. The choices of
-    the OpenRadioss laws are set by the ``law*`` constructors (conventions read from its source).
+    ``'plastic'``, the filtered plastic strain rate of the previous increment. The ``law*``
+    constructors set the choice for each OpenRadioss law; the comparisons are in
+    ``verif/crash/anisotropic``.
 
-    OpenRadioss itself returns with a fixed number of Newton or cutting-plane iterations (2 to
-    3) whose hardening slope is that of the start; at large increments its stress is not on the
-    yield surface. The shell property's ``Iplas`` is not used here: the return is always the
-    converged one. Not implemented: kinematic hardening (``Chard``), the modulus given by a
-    function (``fct_IDE``), ``/MAT/BARLAT2000`` ``Iflag = 2, 3``, non-local regularisation.
+    The Reference Guide gives OpenRadioss a fixed number of return iterations (three with
+    ``Iplas = 1``), so that at large increments its stress is not on the yield surface; the gap
+    of 1-2 % for ``/MAT/BARLAT2000`` halves when its time step is divided by ten
+    (``verif/crash/anisotropic/se_aniso.py``). The shell property's ``Iplas`` is not used here: the
+    return is always the converged one. Not implemented: kinematic hardening (``Chard``), the
+    modulus given by a function (``fct_IDE``), ``/MAT/BARLAT2000`` ``Iflag = 2, 3``, non-local
+    regularisation.
 
     Failure: :meth:`delete_flag` is True once `\bar\varepsilon_p \ge \varepsilon_{max}`
     (``hardening.eps_max``); the shell removes the element progressively.
@@ -1127,9 +1132,9 @@ class AnisotropicPlaneStress(object):
 
         Notes
         -----
-        Zero fields take the defaults of the OpenRadioss starter (read for them): `r = 1`,
-        `n = 1`, `A = \infty` (elastic), `\varepsilon_{max} = \sigma_{max} = \infty`,
-        `\dot\varepsilon_0 = 1` when `m = 0`; `\nu = 0.5` becomes 0.499. Strain rate
+        Zero fields take the defaults of the Radioss Reference Guide: `r = 1`, `n = 1`,
+        `\varepsilon_{max} = \sigma_{max} = \infty`, `\dot\varepsilon_0 = 1` when `m = 0`; `A = 0`
+        means no plasticity; `\nu = 0.5` becomes 0.499. Strain rate
         ``'max_component'``, unfiltered (:class:`SwiftHardening`).
         """
         r00, r45, r90 = (x if x else 1. for x in (r00, r45, r90))
@@ -1179,12 +1184,14 @@ class AnisotropicPlaneStress(object):
 
         Notes
         -----
-        OpenRadioss conventions (starter and engine, read for them): the curves as
+        The options follow the Radioss Reference Guide for ``/MAT/HILL_TAB``: the curves as
         ``/MAT/PLAS_TAB`` (:class:`~crashproof.explicit.tabulated.TabulatedHardening`: the first
         curve repeated at rate 0 when the first rate is not 0, linear in the rate); strain rate
         ``'principal'`` (unfiltered) unless ``Fcut`` is given or ``Fsmooth`` set (10 kHz), then
         the filtered element rate; ``EPSP_max = 0``: the last abscissa of the first curve if its
-        last ordinate is 0, else none; ``EPS_t = 0``, ``EPS_m = 0``: none.
+        last ordinate is 0, else none; ``EPS_t = 0``, ``EPS_m = 0``: none. The guide does not
+        define the unfiltered strain rate: ``'principal'`` reproduces the OpenRadioss runs with two
+        rate curves (cases ``h43`` of ``verif/crash/anisotropic``).
         """
         if chard:
             raise NotImplementedError('/MAT/HILL_TAB: kinematic hardening C_hard')
@@ -1235,10 +1242,11 @@ class AnisotropicPlaneStress(object):
 
         Notes
         -----
-        OpenRadioss conventions (read from its starter and engine): yield curves as a material
-        table (:class:`TableHardening`); ``VP = 0``: strain rate ``'principal'`` unless ``Fcut``
-        or ``Fsmooth`` (10 kHz) is given, then the filtered element rate; ``VP = 1``: the
-        filtered plastic strain rate (10 kHz default).
+        The filter options follow the Radioss Reference Guide for ``/MAT/BARLAT3``. Yield curves as
+        a material table (:class:`TableHardening`); ``VP = 0``: strain rate ``'principal'`` unless
+        ``Fcut`` or ``Fsmooth`` (10 kHz) is given, then the filtered element rate; ``VP = 1``: the
+        filtered plastic strain rate (10 kHz default). The unfiltered strain rate and the table
+        are taken as for ``/MAT/HILL_TAB`` and are not compared with OpenRadioss for this law.
         """
         if chard:
             raise NotImplementedError('/MAT/BARLAT3: kinematic hardening C_hard')
@@ -1305,9 +1313,11 @@ class AnisotropicPlaneStress(object):
 
         Notes
         -----
-        OpenRadioss conventions (read from its starter and engine): ``Ifit = 1`` fits the
-        coefficients so that the four yield stresses correspond to the flow stress at
-        `\bar\varepsilon_p = 0.002` and zero rate (:func:`fit_yld2000` with that `\sigma_{ref}`);
+        ``Ifit = 1`` fits the coefficients so that the four yield stresses correspond to the flow
+        stress at the usual offset strain `\bar\varepsilon_p = 0.002` and zero rate
+        (:func:`fit_yld2000` with that `\sigma_{ref}`); the result equals the coefficients that the
+        OpenRadioss starter prints to 1e-7 (``verif/crash/anisotropic``). Filters and defaults
+        follow the Radioss Reference Guide for ``/MAT/BARLAT2000``:
         strain rate ``'principal'`` unless ``F_smooth`` is set (filtered element rate, 10 kHz
         default) or ``VP = 1`` (filtered plastic strain rate, 10 kHz default); yield curves as a
         material table (:class:`TableHardening`).

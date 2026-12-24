@@ -237,8 +237,9 @@ class RBE2(_NoAMS, _Ties):
         I_m = I_{r,m} + \sum_s \left([j_r \ne 0]\, I_{r,s} + 2\, m_s |r^0_s|^2\right),
 
     computed once from the initial offsets `r^0_s`. These are the conventions of OpenRadioss
-    (confirmed on runs of latest-20260615 with ``/IOFLAG`` ``Ipri`` 5, which prints the new
-    mass and inertia of the independent node, and on the engine source, read only): the whole
+    (Radioss Reference Guide, ``/RBE2``: a scalar inertia as ``/RBODY`` with ``Ispher = 1``; runs
+    of latest-20260615 with ``/IOFLAG`` ``Ipri`` 5, which prints the new mass and inertia of the
+    independent node, and ``verif/crash/kinematics/or_kin_compare.py``): the whole
     mass of the dependent nodes is added whatever the selected components, the inertia is a
     scalar ("spheric") inertia equal to the trace of the inertia tensor of the dependent
     masses about the independent node, `\sum_s m_s(3|r_s|^2 - |r_s|^2)`, and the moment
@@ -630,11 +631,10 @@ class RBE3(_NoAMS, _Ties):
     i.e. the distributed forces are statically equivalent to `P` (their resultant is `F_r` and
     their moment about the reference node `M_r`), and they are the minimum-norm forces in the
     metric `W^{-1}`: for translational weights only, `f_i = WT_i (a + b \times (x_i - c))`
-    with `c` the weighted centroid. This is the force distribution of the Nastran algorithm that
-    OpenRadioss uses (unit loads distributed per axis about weighted centres and recombined
-    through a 6 x 6 inversion; read in the engine source to confirm the weights, the scaling
-    `\bar L^2` and the update on the current geometry every cycle): both are the unique
-    statically equivalent distribution in the span of `W_i G_i`. The power of `P` on the
+    with `c` the weighted centroid. This is the weighted average of the Radioss Reference Guide
+    (``/RBE3``); the weights, the scaling `\bar L^2` and the update on the current geometry match
+    the OpenRadioss case ``rbe3_bend`` of ``verif/crash/kinematics/or_kin_compare.py``. It is the
+    unique statically equivalent distribution in the span of `W_i G_i`. The power of `P` on the
     reference velocity equals the power of the `p_i` on the independent velocities, so the
     element does no work, and it adds no stiffness: the reference node has no mass of its
     own in the dynamics and its motion is a weighted average.

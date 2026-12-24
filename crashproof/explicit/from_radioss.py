@@ -814,8 +814,8 @@ def _lines_from_deck(deck, lid, ctx):
     raise NotImplementedError('/LINE/%s/%d' % (typ, lid))
 
 
-# anisotropic plane-stress laws (crashproof.explicit.anisotropic): card layouts of the
-# hm_cfg_files (formats 2021-2025) and of the decks of verif/crash/anisotropic
+# anisotropic plane-stress laws (crashproof.explicit.anisotropic): card layouts of the Radioss
+# Reference Guide and of the decks of verif/crash/anisotropic
 _ANISO = {'HILL': 'law32', 'LAW32': 'law32', 'HILL_TAB': 'law43', 'LAW43': 'law43',
           'BARLAT3': 'law57', 'LAW57': 'law57', 'BARLAT2000': 'law87', 'LAW87': 'law87'}
 
@@ -1095,9 +1095,9 @@ class NodalContactMassScaling:
     so mass is added only where the contacts need it. The accelerations of the increment are
     divided accordingly (`a \leftarrow a\, m_{old}/m_{new}`); the added mass stays (it is
     part of the kinetic energy and the reactions from then on), as in OpenRadioss, which adds
-    the interface stiffness to the nodal stiffness of its nodal time step (read in its TYPE7 and
-    TYPE25 assembly routines). Without contact pairs nothing is added. ``added`` (nn,) is the
-    cumulative mass added by this hook.
+    the interface stiffness to the nodal stiffness of its nodal time step (Radioss Theory Manual,
+    General Purpose Contact (TYPE7), time step). Without contact pairs nothing is added. ``added``
+    (nn,) is the cumulative mass added by this hook.
     """
     work = 0.
 
@@ -1303,7 +1303,7 @@ def _radioss_thermal(m, mid, issue):
 def _failure_criterion(kind, lines, deck, functions, issue, mid):
     r"""Failure criterion of :mod:`crashproof.explicit.failure` from a ``/FAIL/<kind>/<mat_ID>``
 
-    Card layouts of the OpenRadioss ``hm_cfg_files`` (latest version of each keyword). The old
+    Card layouts of the Radioss Reference Guide (latest version of each keyword). The old
     ``/FAIL/TAB`` is converted to ``/FAIL/TAB1`` as the starter of release latest-20260615
     does (its listing for the QA test ``RUPTURE/FAIL_TAB/ELEM_SAMP``): the ``N_rate`` curves
     become a table of the failure strain against the triaxiality per strain rate, ``Ifail_sh``
@@ -2592,8 +2592,8 @@ def _sect_card(deck, sid):
 def _preloads_from_deck(deck, model, info, issue):
     r"""``/PRELOAD/AXIAL`` and ``/PRELOAD`` -> :class:`~crashproof.explicit.pretension.PretensionSection`
 
-    Card layouts from the OpenRadioss Reference Guide (``/PRELOAD``, ``/PRELOAD/AXIAL``, ``/SECT``;
-    help.altair.com) and the ``hm_cfg_files`` of the 2026 release.
+    Card layouts from the Radioss Reference Guide (``/PRELOAD``, ``/PRELOAD/AXIAL``, ``/SECT``;
+    help.altair.com).
 
     ``/PRELOAD/AXIAL`` (``Set_ID sens_ID - Fct_ID Preload Damp``): one section per element of
     the beam or spring group ``Set_ID`` (``/GRBEAM``, ``/GRSPRI``) at its second node, force
@@ -2757,7 +2757,7 @@ def _dt_ams(d):
     r"""Fields of an engine ``/DT/AMS/Iflag`` card (free format, values of all its lines)
 
     ``Tsca Tmin`` (``Iflag`` 0), then the tolerance (``Iflag`` 1, 2) and the maximum number of
-    iterations and the print frequency (``Iflag`` 2), as in the release's configuration file of
+    iterations and the print frequency (``Iflag`` 2), as in the Radioss Reference Guide for
     ``/DT/AMS``. Returns a dict ``tsca, tmin, tol, niter`` (``None`` where the field is absent
     or 0: the engine defaults apply)."""
     kp = [p.strip() for p in d['keyword'].strip()[1:].split('/')]

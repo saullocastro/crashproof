@@ -66,7 +66,7 @@ _T24 = [L('%10d%10d%10d%20s%10d%10s%10d%10s%10d',
 _T24_FRIC = [L('%20lg%20lg%20lg%20lg%20lg', 'C1 C2 C3 C4 C5'), L('%20lg', 'C6')]
 del L
 
-# field names of the hm_cfg attribute lists, mapped to the names of the card comment lines
+# other names of the card fields (keyword attribute names), mapped to those of the Reference Guide
 _ALIAS11 = {'secondaryentityids': 'line_IDs', 'mainentityids': 'line_IDm', 'IKREM': 'Irem_gap',
             'NodDel11': 'Idel', 'STMIN': 'Stmin', 'STMAX': 'Stmax',
             'PrMesh_Size': 'Percent_mesh_size', 'Tmin': 'dtmin', 'IFORM': 'Iform',
@@ -122,8 +122,8 @@ def read_type11_card(data, version=2018):
 
     Notes
     -----
-    Layout of ``hm_cfg_files/config/CFG/radioss2024/INTER/inter_type11.cfg`` (formats 2018 to
-    2024: the 2018 format has a blank field where ``Irem_gap`` was added).
+    Card layout of the Radioss Reference Guide, ``/INTER/TYPE11`` (input versions from 2018; the
+    2018 format has a blank field where ``Irem_gap`` was added).
     """
     c = {'type': 'TYPE11', 'title': (_line(data, 0) or '').strip()}
     if version < 110:
@@ -160,7 +160,7 @@ def read_type24_card(data):
 
     Notes
     -----
-    Layout of ``hm_cfg_files/config/CFG/radioss2023/INTER/inter_type24.cfg``.
+    Card layout of the Radioss Reference Guide, ``/INTER/TYPE24``.
     """
     c = {'type': 'TYPE24', 'title': (_line(data, 0) or '').strip()}
     for i, lay in enumerate(_T24):
@@ -547,11 +547,11 @@ class Type11(_Interface):
     ``g_1 = min(l_min / 2, mean(DX))`` (``igap`` 0/1000) or ``min(l_min / 2, min(DX))``
     (``igap`` 1/3) over the beam and truss lines of the side, and ``l_min / 10`` for a side
     without beams or trusses (``l_min`` the shortest line of the side, ``DX`` the section
-    sizes); Reference Guide /INTER/TYPE11 comment 5, and the averaging and the shell-edge rule as
-    found in the OpenRadioss starter.
+    sizes); Reference Guide /INTER/TYPE11 comment 5. The mean of the two sides and the rule for
+    shell edges match OpenRadioss (``verif/crash/extras/contact``).
 
     **Normal force** (Radioss Theory Manual, the non-linear penalty of TYPE7): with ``p = g - d``,
-    the reduced gap ``g' = 0.9 g`` (as found in the OpenRadioss engine) and
+    the reduced gap ``g' = 0.9 g`` (as measured on OpenRadioss, ``verif/crash/extras/contact``) and
     ``s = (g' - p) / g'``,
 
     .. math::
@@ -561,11 +561,11 @@ class Type11(_Interface):
     ``v_n`` the normal relative velocity of the closest points (negative when approaching),
     ``c = vis_s sqrt(2 k_s m / s_a) + 0.32 m max(0, -v_n) / (g' - p)`` with the secant stiffness
     ``k_s = K / (2 s)``, ``m = min(m_s, m_m)`` the smaller of the interpolated masses of the
-    two closest points and ``s_a = s`` when approaching, 1 otherwise (the OpenRadioss defaults,
-    confirmed by reading its source). The damping cannot make the force attractive. A pair
-    reaching ``p >= g'`` switches its secondary line off, as OpenRadioss does. The force acts
-    along ``n = (x_s - x_m) / d`` and is distributed to the four nodes with the weights
-    ``(1 - s, s)`` and ``(1 - t, t)``, so that forces and moments balance.
+    two closest points and ``s_a = s`` when approaching, 1 otherwise (as measured on OpenRadioss
+    with its default options, ``verif/crash/extras/contact``). The damping cannot make the force
+    attractive. A pair reaching ``p >= g'`` switches its secondary line off, as OpenRadioss does.
+    The force acts along ``n = (x_s - x_m) / d`` and is distributed to the four nodes with the
+    weights ``(1 - s, s)`` and ``(1 - t, t)``, so that forces and moments balance.
 
     **Friction** (Reference Guide /INTER/TYPE11, ``Iform``): viscous formulation
     ``|F_t| = min(mu F_n, C |v_t|)``, ``C = vis_f sqrt(2 k_s m / s_a)``, opposite to the sliding
@@ -640,7 +640,7 @@ class Type11(_Interface):
         ----------
         card : dict
             Fields under the names of :func:`read_type11_card` (``Istf``, ``Igap``, ``Stfac``,
-            ``Fric``, ``Gap_min``, ``VIS_S`` ...) or of the ``hm_cfg`` attribute list
+            ``Fric``, ``Gap_min``, ``VIS_S`` ...) or the keyword attribute names
             (``TYPE11_SCALE``, ``FRIC``, ``GAP``, ``STIFF_DC`` ...). Blank (0) fields take
             the OpenRadioss defaults.
         secondary, main : Lines
@@ -914,7 +914,7 @@ class Type24(Type25):
     fric, ifric, C, ifiltr, xfreq :
         Friction, as :class:`~crashproof.explicit.contact.Type25` (incremental formulation).
     inacti : int
-        0, 1000 or 5 (any positive value is read as 5, as the OpenRadioss starter does): an
+        0, 1000 or 5 (any positive value is read as 5): an
         initial penetration ``P0`` is subtracted from the penetration and reduced as the
         penetration decreases, so that no force acts at time zero.
     vis_s : float, optional
@@ -929,8 +929,8 @@ class Type24(Type25):
     Same search, normal force (linear penalty ``F_n = k p - c v_n`` with ``k = K / 2``, the
     stiffness blend of a penetration jump), damping (``c = vis_s sqrt(2 k m_s m_m / (m_s +
     m_m))``) and incremental friction as :class:`~crashproof.explicit.contact.Type25`, whose
-    principles OpenRadioss shares between both interfaces (confirmed by reading its source).
-    The TYPE24 rules (Reference Guide /INTER/TYPE24):
+    principles the Radioss Reference Guide gives for both interfaces
+    (``verif/crash/extras/contact``). The TYPE24 rules (Reference Guide /INTER/TYPE24):
 
     - **Stiffness** (comment 2): ``K = max(Stmin, min(Stmax, Kn)) / 2``; ``Km = Stfac E t``
       (shells), ``Stfac B S^2 / V`` (solids); ``Ks = Stfac E t`` at shell nodes. Solid nodes take
@@ -959,8 +959,8 @@ class Type24(Type25):
     free shell edges with ``Iedge`` 1, the OpenRadioss release used finds no contact, whereas
     this class applies the edge-to-edge rule of TYPE25: the edge-to-edge contact is not verified.
     ``efric`` is the dissipation of the Coulomb return (as TYPE25); ``wfric`` is the friction
-    work ``-sum F_t . v_t dt`` that OpenRadioss books as frictional contact energy (the
-    tangential force times the relative velocity, read in its TYPE24/TYPE25 force routines).
+    work ``-sum F_t . v_t dt`` (the tangential force times the relative velocity) that OpenRadioss
+    books as frictional contact energy in the runs of ``verif/crash/extras/contact``.
 
     **Not supported** (``NotImplementedError``): ``Inacti`` -1, -2 (press fit), ``Ipen0`` 1,
     ``Ipen_max``, ``Ipstif``, Nitsche ``Istf`` 12-14, heat transfer, ``IBC``, sensors,
@@ -1032,7 +1032,7 @@ class Type24(Type25):
         ----------
         card : dict
             Fields under the names of :func:`read_type24_card` (``Istf``, ``Stfac``, ``Fric``,
-            ``Gap_max_s``, ``Iedge``, ``VIS_S`` ...) or of the ``hm_cfg`` attribute list
+            ``Gap_max_s``, ``Iedge``, ``VIS_S`` ...) or the keyword attribute names
             (``STFAC``, ``GAP1``, ``TYPE24_Iedge`` ...). Blank fields take the defaults.
         surf1, surf2 : Surface, optional
             Surfaces of ``surf_ID1`` and ``surf_ID2``.

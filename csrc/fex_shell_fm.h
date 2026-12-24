@@ -131,28 +131,27 @@ FEX_HD inline void sm_update(const PSMat& M, const ShellMat& F, const double* ta
         double Y, p, ss;
         if (tb) {   // TabulatedJ2PlaneStress._return_radioss: linear hardening in the increment
             const double H = H0 < 0. ? 0. : H0;
-            double di = 0., dj = yld ? (sbt - sy0) / (3. * G + H) : 0.;
-            for (int it = 0; it < 3; it++) {
-                di = dj;
-                Y = sy0 + H * di;
-                const double r = 0.5 * E * di / Y;
+            double r;
+            const auto scaled = [&]() {   // flow stress and the factors of S1, S2 after dep
+                Y = sy0 + H * dep;
+                r = 0.5 * E * dep / Y;
                 p = 1. / (1. + c1 * r);
                 ss = 1. / (1. + c2 * r);
+            };
+            dep = yld ? (sbt - sy0) / (3. * G + H) : 0.;
+            for (int it = 0; it < 2; it++) {
+                scaled();
                 const double f = A * p * p + B * ss * ss - Y * Y;
-                double df = -(A * c1 * (p * p * p) + B * c2 * (ss * ss * ss)) * (E - 2. * r * H) / Y - 2. * H * Y;
-                df = df >= 0. ? (df < 1e-20 ? 1e-20 : df) : (df > -1e-20 ? -1e-20 : df);
-                if (di > 0.) {
-                    const double dn = di - f / df;
-                    dj = dn < 0. ? 0. : dn;
+                const double df = -(A * c1 * (p * p * p) + B * c2 * (ss * ss * ss)) * (E - 2. * r * H) / Y
+                                  - 2. * H * Y;   // negative: E - 2 r H = E sy0 / Y > 0
+                if (dep > 0.) {
+                    const double dn = dep - f / df;
+                    dep = dn < 0. ? 0. : dn;
                 } else {
-                    dj = 0.;
+                    dep = 0.;
                 }
             }
-            Y = sy0 + H * di;
-            const double r = 0.5 * E * di / Y;
-            p = 1. / (1. + c1 * r);
-            ss = 1. / (1. + c2 * r);
-            dep = yld ? di : 0.;
+            scaled();
             ezz = yld ? r * (S1t * p) / E : 0.;
         } else {    // J2JohnsonCookPlaneStress._return_radioss
             const double smax = Hd.icc == 1 ? Hd.sig_max * q : Hd.sig_max;

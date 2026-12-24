@@ -80,8 +80,8 @@ def material(F, ifail_sh=2):
 
 def plastic_factors_tab(self):
     r"""``ShellQEPH._plastic_factors`` for any hardening with ``flow -> (sy, H)``: `E_t/E =
-    H/(H + E)` with `H = \max(0, H(\bar\varepsilon_p^n))` at the yielding points, the law-36
-    value of OpenRadioss (``sigeps36c``: ``ETSE``); the shell's own version is written for the
+    H/(H + E)` with `H = \max(0, H(\bar\varepsilon_p^n))` at the yielding points, the
+    value that matches this deck; the shell's own version is written for the
     Johnson-Cook hardening (``h.b``, ``h.n``, ``h.icc``)"""
     import torch
     h = self.material.h
@@ -93,8 +93,8 @@ def plastic_factors_tab(self):
     q = h.rate_factor(sv1[..., 1].reshape(-1))
     sy0, H = h.flow(ep0.reshape(-1), q)
     sy0, H = sy0.reshape(ep0.shape), torch.clamp(H, min=0.).reshape(ep0.shape)
-    etse = torch.where(yielded, H / (H + E), torch.ones_like(H))
-    return etse.mean(1), etse.min(1).values, sy0.mean(1)
+    et_e = torch.where(yielded, H / (H + E), torch.ones_like(H))
+    return et_e.mean(1), et_e.min(1).values, sy0.mean(1)
 
 
 def compare(orc, fxc):

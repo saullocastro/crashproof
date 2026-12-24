@@ -264,6 +264,17 @@ def test_iflag1_parameters():
     assert kw['n'] == 1. and math.isinf(kw['eps_max']) and kw['vp'] == 2
 
 
+def test_jc_from_uts_limits():
+    r"""``Iflag = 1``: linear hardening where the fit gives `n > 1`, with the values that the
+    OpenRadioss starter prints (``verif/crash/conventions``, case ``listing``); a true strength below
+    the yield stress is refused"""
+    b, n = jc_from_uts(210000., 300., 290., 0.05)
+    rm, ag = 290. * 1.05, math.log(1.05)
+    assert n == 1. and b == pytest.approx((rm - 300.) / (ag - (rm + 300.) / 210000.), rel=1e-13)
+    with pytest.raises(ValueError, match='yield stress'):
+        jc_from_uts(210000., 300., 250., 0.05)
+
+
 @pytest.mark.parametrize('rm', ['newton', 'linearised'])
 def test_solid_uniaxial_and_radial_return(rm):
     r"""Radial return of the solid J2 material for both return mappings.

@@ -1,0 +1,52 @@
+#RADIOSS STARTER
+/BEGIN
+LISTING
+      2025         0
+                  Mg                  mm                   s
+                  Mg                  mm                   s
+/TITLE
+LISTING
+/NODE
+         1                   0                   0                   0
+         2                   1                   0                   0
+         3                   1                   1                   0
+         4                   0                   1                   0
+/MAT/PLAS_JOHNS/1
+steel
+            7.85e-09
+              210000                 0.3         1         0                   0
+                 300                 450                0.18
+                   0
+                 0.5
+/MAT/PLAS_JOHNS/2
+steel
+            7.85e-09
+              210000                 0.3         1         0                   0
+                 300                 301                0.05
+                   0
+                   0
+/MAT/PLAS_JOHNS/3
+steel
+            7.85e-09
+              210000                 0.3         1         0                   0
+                 300                 290                0.05
+                   0
+                   0
+/MAT/PLAS_JOHNS/4
+steel
+            7.85e-09
+              210000                 0.3         1         0                   0
+                 300                 250                0.05
+                   0
+                   0
+/PROP/SHELL/1
+shell
+        24
+                   0
+         5                             1
+/PART/1
+part
+         1         1
+/SHELL/1
+         1         1         2         3         4
+/END

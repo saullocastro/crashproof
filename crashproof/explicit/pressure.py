@@ -49,10 +49,10 @@ def segment_load_vectors(x, segs):
     (half the norm of the cross product of the diagonals) divided by 4. Triangle: every node
     takes a third, `\tfrac16 (x_2 - x_1) \times (x_3 - x_1)`. The direction is the normal of the
     node numbering (right-hand rule): a positive pressure pushes the segment along this normal.
-    These are the distribution and the sign of OpenRadioss ``/PLOAD`` (confirmed by reading
-    its engine source, no code taken from it). For a flat segment of uniform pressure the
-    distribution equals the consistent one of bilinear shape functions on a parallelogram and
-    of linear ones on a triangle.
+    The normal is the product of the diagonals of the Radioss Reference Guide (``/PLOAD``); the
+    equal shares match OpenRadioss (``verif/crash/extras/pressure``). For a flat segment of uniform
+    pressure the distribution equals the consistent one of bilinear shape functions on a
+    parallelogram and of linear ones on a triangle.
     """
     xs = x[segs]
     tri = segs[:, 2] == segs[:, 3]

@@ -239,11 +239,11 @@ class RigidBody:
 
     Notes
     -----
-    **Mass properties** (``/RBODY`` documentation of the Radioss Reference Guide, conventions
-    confirmed by reading the OpenRadioss starter): the master carries its nodal mass ``m_m``
-    plus ``mass``, and the inertia ``Q J Q^T + I_{r,m} 1`` (card inertia rotated from the skew, plus
-    the lumped isotropic rotary inertia of the master). The inertia tensor about the centre
-    ``x_G`` is
+    **Mass properties** (Radioss Reference Guide, ``/RBODY``; the motion of free bodies agrees with
+    OpenRadioss, ``verif/crash/rigid/or_rbody_compare.py``): the master carries its nodal mass
+    ``m_m`` plus ``mass``, and the inertia ``Q J Q^T + I_{r,m} 1`` (card inertia rotated from the
+    skew, plus the lumped isotropic rotary inertia of the master). The inertia tensor about the
+    centre ``x_G`` is
 
     .. math::
         I = I_m + m_m P(x_m - x_G) + \sum_s \left(I_{r,s} 1 + m_s P(x_s - x_G)\right), \qquad
@@ -682,8 +682,8 @@ class RigidPredictor:
     -----
     OpenRadioss collects the forces of a rigid body on its master (whose nodal mass is the body
     mass) before the rigid walls, which then correct the master's acceleration like that of any
-    node, and only afterwards sets the slave velocities from the master (Radioss Theory
-    Manual, kinematic conditions; order of the engine confirmed by reading its source). In
+    node, and only afterwards sets the slave velocities from the master. This order
+    reproduces the runs with a rigid impactor and walls (QA deck ``box1_42``). In
     :class:`~crashproof.explicit.solver.CrashSolver` the walls act on the half-step velocities
     before :meth:`RigidBody.update_velocity`, which reads the master velocity, so a wall
     correction of a master is kept, except in the first increment, where the master velocity

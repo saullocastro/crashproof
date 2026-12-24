@@ -218,9 +218,9 @@ def blended_projection(p, xs, tri, gap):
     pattern `(+, -, +, -)`: `h_0 = -(h_1 - h_2 + h_3 - h_4)/4`, clipped to `[\max(-h_1,
     -h_3), \min(h_2, h_4)]`, added to `h_1, h_3` and subtracted from `h_2, h_4` (the point of
     application is unchanged on a parallelogram). A triangular segment uses its closest point.
-    This is the convention of the OpenRadioss TYPE7 (its distance and force routines, read for
-    it, and probes of single nodes near the diagonals, edges and centre of a flat segment and on
-    four segments, whose interface forces it reproduces to 4-5 digits), a property of the
+    This is the behaviour of the OpenRadioss TYPE7 in probes of single nodes near the diagonals,
+    edges and centre of a flat segment and on four segments, whose interface forces it
+    reproduces to 4-5 digits, a property of the
     discretisation (a frictionless flat face pushes sideways near its diagonals), reproduced
     for parity.
     """
@@ -1187,8 +1187,8 @@ class _Interface:
         OpenRadioss books the friction work ``wfric`` (tangential force times the relative
         velocity) as frictional energy, not the dissipation ``efric``; for the edge-to-edge pairs
         of TYPE25/TYPE24 it books half of the elastic energy and, as frictional energy, half of
-        the friction work plus half of the normal damping work (read in its TYPE25 edge force
-        routine and checked on ``verif/crash/contact`` int25_edge). Node-to-surface damping is
+        the friction work plus half of the normal damping work (from the contact energies of its
+        runs, case ``int25_edge`` of ``verif/crash/contact``). Node-to-surface damping is
         not in either value.
         """
         el = self.eelastic - 0.5 * self.eelastic_ee
@@ -1217,9 +1217,11 @@ class _Interface:
         `k_n = k_t + c / \Delta t`: the tangent normal stiffness `k_t` and the damping
         coefficient `c` of the pair (:class:`Type7`: `k_t = k_0 g^2/(g - p)^2`; :class:`Type25`:
         the penalty stiffness), and for :class:`Type7` with ``Iform = 1`` at least the friction
-        viscosity `\mathrm{VIS\_F} \sqrt{2 k m_s} / \Delta t`. These definitions and the
-        distribution to the nodes were read from the OpenRadioss interface force and assembly
-        routines of TYPE7 and TYPE25. Zero before the first increment.
+        viscosity `\mathrm{VIS\_F} \sqrt{2 k m_s} / \Delta t`. The Radioss Theory Manual
+        (Interfaces, TYPE7) defines the nodal stiffness as the sum over the elements and the
+        interfaces and gives `k_t` as the derivative of the penalty force; `c / \Delta t` is the
+        stiffness whose central-difference limit covers the damping force. Zero before the first
+        increment.
         """
         st = getattr(self, 'stifn', None)
         if st is None:
@@ -1426,8 +1428,8 @@ class Type7(_Interface):
     tangent ``k_0 g^2 / (g - p)^2``), with ``v_n`` the normal relative velocity (negative when
     approaching). Damping: ``c = vis_s sqrt(2 k_s m_s / s_a) + 0.32 m_s max(0, -v_n) / (g - p)``
     with ``m_s`` the secondary nodal mass and ``s_a = s`` when approaching, 1 otherwise; the second
-    (quadratic) term and ``s_a`` are the OpenRadioss defaults (``IVIS2`` = 0), confirmed by
-    reading its source; ``vis_s = 0`` removes both terms.
+    (quadratic) term and ``s_a`` reproduce the damping of OpenRadioss with the default options
+    (case ``int7_friction`` of ``verif/crash/contact``); ``vis_s = 0`` removes both terms.
 
     **Friction** (Radioss Reference Guide, /INTER/TYPE7, ``Iform``): viscous formulation
     ``F_t = -min(mu |F_n|, C |v_t|) v_t / |v_t|`` with ``C = vis_f sqrt(2 k_s m_s / s_a)``;
@@ -1850,8 +1852,9 @@ class Type25(_Interface):
     point mass ``sum h_i m_i``). With ``penetration_jump``, when the penetration grows more than
     the normal closing displacement of the increment, ``p > p_old + max(0, -v_n dt)``, the
     stiffness becomes ``(k_old p_old + k max(0, -v_n dt)) / p``, and it keeps its previous value
-    otherwise, so that a sudden deep penetration does not create a force jump (the principle and
-    the blend as in OpenRadioss, confirmed by reading its source). The law limits the force, not
+    otherwise, so that a sudden deep penetration does not create a force jump: the force grows
+    only by the normal motion of the increment. It matches OpenRadioss (cases
+    ``int25_slide`` and ``int25_edge`` of ``verif/crash/contact``). The law limits the force, not
     the energy: at a jump the stored elastic energy grows by about `\tfrac12 F (p - p_{old})`
     without normal work, and it is given back when the node is pushed out; drops of the
     penetration that are not normal motion (another segment selected) lose stored energy. On the
