@@ -21,6 +21,7 @@ _spec.loader.exec_module(doc_audit)
 DONE = """
 crashproof/explicit/__init__.py
 crashproof/explicit/agent_output.py
+crashproof/explicit/determinism.py
 crashproof/explicit/from_abaqus.py
 crashproof/explicit/from_radioss.py
 crashproof/explicit/handover.py
