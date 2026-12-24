@@ -1466,8 +1466,8 @@ increments, all element states at the end, the time increments.
     * - sheets joined by springs with and without mass, beams and fasteners (129; 10 and 30)
       - bit for bit
       - at most 1e-12
-    * - Shell3, anisotropic shells and all their failure models (114 patches); foams and honeycombs on Hex8R, Hex8RAxes and Tet4 (9 boxes)
-      - bit for bit (shells with 2 processes only)
+    * - Shell3, anisotropic shells and all their failure models (116 patches); foams and honeycombs on Hex8R, Hex8RAxes and Tet4 (9 boxes)
+      - bit for bit (4 processes also on a processor with AVX-512)
       - at most 4e-14 (2 honeycomb boxes)
     * - base, tube and cap with two ties and an impactor in TYPE25 contact (14,700; 122 and 467)
       - bit for bit
@@ -1492,7 +1492,8 @@ included since its nodal masses are summed in a fixed order
 this order and the bodies and walls were run on the MIG slice only.
 
 The cases with ties, contacts, cohesive layers and connectors, ``mixed_model`` and the crash tube were run
-on CUDA with two processes on one MIG slice (``gloo``) against one process: bit for bit, compiled blocks.
+on CUDA with two processes on one MIG slice (``gloo``) against one process: bit for bit, compiled blocks. The TYPE25 case, the
+ties and ``mixed_model`` were also run on two MIG slices, one per process: bit for bit. They were not yet run on two full GPUs with ``nccl``.
 The compiled TYPE25 adds its pair forces with fused multiply-adds there; the exchanged terms are therefore
 added by the same kernel (with plain torch operations the difference was up to 4e-11).
 

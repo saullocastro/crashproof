@@ -143,9 +143,10 @@ avoids this and gives equality to round-off.
 Time per increment
 ------------------
 
-Mixed model of ``verif/crash/distributed/time_distributed.py`` (compiled blocks; ties
-and contact of the benchmark of :doc:`performance` removed, so the times are not
-those of its tables), A100 80 GB PCIe, both GPUs in one node, ``nccl``:
+**Without contacts and ties.** Mixed model of ``verif/crash/distributed/time_distributed.py``
+(``--model bodies``; compiled blocks; ties and contact of the benchmark of
+:doc:`performance` removed, so the times are not those of its tables), A100 80 GB PCIe,
+both GPUs in one node, ``nccl``:
 
 .. list-table::
     :header-rows: 1
@@ -182,6 +183,46 @@ takes about as long with half the elements (1.41 ms in device-time mode). Costs 
 not depend on the number of elements probably dominate; this was not profiled. At
 542,400 elements two GPUs are 1.3 times faster. A model that does not fit on one GPU
 was not tried; it needs ``exact_setup=False`` if one block alone does not fit.
+
+**With contacts and ties.** The mixed model with its Type25 contact and ties
+(``--model mixed``, ``fuse='all'``), time increment on the host, ms per increment. The GPU
+rows are two MIG slices of A100s, each with a process of its own on one CPU core; the slices
+cannot use ``nccl``, so the exchange passes through the host (``gloo``). They are not times of two full
+GPUs. CPU: one thread per process.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 16 32 17 17 18
+
+    * - Elements
+      - Device
+      - 1 process
+      - 2 processes
+      - 4 processes
+    * - 14,700
+      - CPU
+      - 42-48
+      - 38-40
+      - 30
+    * - 84,400
+      - CPU
+      - 250
+      - 186
+      - 130
+    * - 84,400
+      - MIG slices, ``gloo``
+      - 6.69
+      - 9.15
+      -
+    * - 542,400
+      - MIG slices, ``gloo``
+      - 36.3
+      - 30.9
+      -
+
+The exchange takes 2.0 ms and 5.3 ms of the two rows of the slices. The parts that are not divided
+(shared nodes, search of the whole main surface, loop on the host) make a second GPU
+useless for small models: at 84,400 elements it is slower.
 
 
 Not covered
