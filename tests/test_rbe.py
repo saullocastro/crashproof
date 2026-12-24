@@ -258,13 +258,13 @@ class _Masses:
         self.m, self.Ir = np.asarray(m, float), np.asarray(Ir, float)
 
     def setup(self, s):
-        self.eint = torch.zeros(1, dtype=s.dtype)
+        self.eint, self.dev = torch.zeros(1, dtype=s.dtype, device=s.dev), s.dev
 
     def masses(self, scale):
-        return torch.as_tensor(self.m).clone(), torch.as_tensor(self.Ir).clone()
+        return torch.tensor(self.m, device=self.dev), torch.tensor(self.Ir, device=self.dev)
 
     def stable_dt(self):
-        return torch.full((1,), 1e-3, dtype=torch.float64)
+        return torch.full((1,), 1e-3, dtype=torch.float64, device=self.dev)
 
     def forces(self, s, dt):
         pass
