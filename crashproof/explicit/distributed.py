@@ -1268,18 +1268,25 @@ class NodalDt:
         w = torch.where(torch.isfinite(d) & (d > 0), self.coef / (d * d), torch.zeros_like(d))
         t = torch.cat((w, w.new_zeros(1)))[self.term]          # -1: the zero at the end
         k = torch.cat((w, s._isum.exchange(t[:, None])[:, 0]))[self.tab].sum(1)
-        sh = s.shared
+        sh, kc = s.shared, None
         for x in (list(sh.model.contacts) + list(sh.model.blocks) if sh is not None else ()):
             if hasattr(x, 'nodal_stiffness'):
-                k = k + x.nodal_stiffness().to(dt_)[self.rows]
+                c = x.nodal_stiffness().to(dt_)[self.rows]
+                k, kc = k + c, c if kc is None else kc + c
         kin, out = self.kin, np.inf
         if len(kin.nodes):
             kk = torch.zeros(s.global_model.nn, dtype=dt_, device=s.dev)
             kk[kin.nodes] = sh.table([k], len(kin.nodes), self.kin_pos, self.kin_here)[:, 0]
-            kk = kin.move(kk, sh.model.rigid)
+            kk, dK = kin.move(kk, sh.model.rigid), None
+            kb = kk
+            if kc is not None:                         # moments of the interface forces at the offsets
+                kg = torch.zeros_like(kk)
+                kg[kin.nodes] = sh.table([kc], len(kin.nodes), self.kin_pos, self.kin_here)[:, 0]
+                dk, dK = kin.offsets(kg, sh.model.rigid, sh.mass, sh.Ir)
+                kk = kk + dk
             k[self.kin_here] = kk[self.kin_glo]
             if kin.tab is not None:
-                out = float(kin.bodies(kk).min())
+                out = float(kin.bodies(kb, dK).min())
         ok = self.check & (k > 0)
         dt = torch.where(ok, torch.sqrt(2. * s.mass[self.own] / torch.where(ok, k, torch.ones_like(k))),
                          torch.full_like(k, np.inf))

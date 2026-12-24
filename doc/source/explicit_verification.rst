@@ -1009,7 +1009,14 @@ Constraints, walls, loads and contact
       - nodal time step (``dt_nodal='interface'``) with a tie, an RBE2 and an RBE3 against sums over
         the nodes; free tied plates for 400 increments at that step (``tests/test_nodal_dt.py``).
         The rule follows from the mass distribution; it was not compared with OpenRadioss
-      - 1e-12; energy within 2 % of the initial kinetic energy
+      - 1e-10; energy within 0.4 % of the initial kinetic energy (0.24 %, second order)
+    * -
+      - largest stable increment by bisection over that rule (the smaller of the nodal and the element time
+        step): two shell plates decoupled and joined by a tie, an RBE2 or an RBE3, free or with a stiff contact
+        (100 times `E` per unit length) on the joined nodes, offsets up to 0.6 of the element size
+      - free: 1.08 decoupled, 2.00 tie, 2.07 RBE2, 1.09 RBE3. Stiff contact: 1.00 decoupled, 1.16 and 1.04 tie
+        (offset 0.2 and 0.6), 1.05 RBE2, 1.39 and 1.33 RBE3. All above the safety factor 0.9. Without the
+        moments of the offsets, as before: 0.94 and 0.65 tie, 0.75 RBE2, 0.65 and 0.24 RBE3
     * - point fasteners (:class:`~crashproof.explicit.fastener.Fasteners`)
       - single CONN3D2 connector with damage against Abaqus/Explicit 2023 (linear, exponential,
         energy and mixed-mode evolution; ``verif/crash/fastener/compare_law.py``); coupling

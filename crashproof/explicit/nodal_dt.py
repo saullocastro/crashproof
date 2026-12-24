@@ -49,21 +49,52 @@ class KinematicNodes:
     Notes
     -----
     The secondary nodes `s` of a tie and the reference node of an RBE3 have no mass of their own: it
-    went to other nodes `j` with the weights `w_{sj}` (`H^{(2)}_{sj}` of the tie, `\mathrm{tr}\,W_j / \sum_i
-    \mathrm{tr}\,W_i` of the RBE3). Their stiffness goes the same way,
+    went to other nodes `j`. Their stiffness goes there too, with the weights `w_{sj}` (`H^{(2)}_{sj}` of
+    the tie, those of the mass; for the RBE3 see below),
 
     .. math::
         k_j \leftarrow k_j + \sum_s w_{sj} k_s, \qquad k_s \leftarrow 0,
 
-    first over the ties, then over the RBE3, as the masses do. With
-    `m_j + \sum_s w_{sj} m_s` the squared time step of `j` is `2 \sum m / \sum k`, which is not below
-    the smallest `2 m / k` of the nodes joined: a constraint does not shorten the time step.
-    Secondary nodes released by a rupture are checked themselves again, as they have their mass back.
+    first over the ties, then over the RBE3, as the masses do. Secondary nodes released by a rupture
+    are checked themselves again, as they have their mass back. An RBE2 is checked like a rigid body,
+    `\sqrt{2 M / \sum k}` with its mass `M` and the stiffness of the independent and the dependent
+    nodes. If it leaves translations of the dependent nodes free, these nodes are checked with their own
+    mass too.
 
-    An RBE2 is checked like a rigid body, `\sqrt{2 M / \sum k}` with its mass `M` and the
-    stiffness of the independent and the dependent nodes. If it leaves translations of the dependent
-    nodes free, these nodes are checked with their own mass too. The stiffness of the offsets
-    (moments of the forces, against the rotary inertias) is left out, as for rigid bodies.
+    **Why it bounds the frequency.** The check `2 m / k` of a free node rests on `u^T K u \le 2 \sum_i
+    k_i |u_i|^2` (two nodes joined by a spring that move against each other). A tied node moves by `u_s
+    = \sum_j H_j (u_j + \theta_j \times d_s)`, with weights `H_j \ge 0` of sum 1, so that
+
+    .. math::
+        k_s |u_s|^2 \le \sum_j H_j k_s |u_j + \theta_j \times d_s|^2, \qquad
+        |u + \theta \times d|^2 \le \Big(\frac{1}{m} + \frac{|d|^2}{I}\Big)(m |u|^2 + I |\theta|^2)
+
+    (Jensen, Cauchy-Schwarz). The first factor is the transfer above, the second one adds the moment of
+    the offset: the time step of `j` is
+
+    .. math::
+        \Delta t_j = \sqrt{\frac{2}{k_j / m_j + \kappa_j / I_j}}, \qquad
+        \kappa_j = \sum_s w_{sj} k^c_s |d_s|^2,
+
+    and that of an RBE2 the same with `M`, its scalar inertia `I` and `\kappa = \sum_s k^c_s |r_s|^2`
+    (:meth:`offsets`). Without `\kappa` a stiff contact on tied nodes with an offset of more than about a
+    third of the element size was unstable at the safety factor 0.9 (``tests/test_nodal_dt.py``). Only the
+    stiffness `k^c` of the interfaces counts here: the elements of the tied nodes are covered by
+    their own time step. Rigid bodies keep the rule without `\kappa`, which is what the engine of OpenRadioss applies
+    (:class:`NodalTimeStep`).
+
+    **RBE3.** The reference node moves by `u_r = \sum_j (T_j u_j + R_j \theta_j)`, where `T_j`, `R_j` are the
+    translation rows of `A^{-1} (W_j G_j)^T` (:class:`~crashproof.explicit.rbe.RBE3`), of the initial geometry. With
+    `t_j = \|T_j\|_2`,
+
+    .. math::
+        |u_r|^2 \le c \sum_j \frac{t_j}{\sum_i t_i} |u_j|^2, \qquad
+        c = \lambda_{max}\Big(\sum_j \frac{T_j T_j^T}{t_j}\Big) \sum_i t_i ,
+
+    so its stiffness goes to `j` with the weights `w_{rj} = c\, t_j / \sum_i t_i`, and that of the rotations
+    alike with `R_j` into `\kappa_j`. A reference node at the weighted centre gives `c = 1` and the
+    normalised weights of the element; an eccentric one, which moves more than the nodes it follows,
+    gives `c > 1`. The moment that a tie puts on a reference node is not followed further.
 
     This is a derivation from the lumped masses used here, not a statement of the Radioss manuals; it was
     not compared with OpenRadioss.
@@ -81,6 +112,7 @@ class KinematicNodes:
         self.nn = nn
         self.check = torch.ones(nn, dtype=torch.bool, device=dev)
         groups, main, mass, used = {}, [], [], []
+        arm = []                                          # RBE2: (body, nodes, squared distances, inertia)
         for r in rigid:
             if isinstance(r, RigidBody):
                 s, m = [int(i) for i in torch.as_tensor(r.slaves).reshape(-1).tolist()], int(r.master)
@@ -91,6 +123,8 @@ class KinematicNodes:
                 self.check[ix(s if r.jt.all() else [m])] = False
             else:
                 continue
+            if isinstance(r, RBE2) and r.I > 0.:
+                arm.append((len(main), ix(r.dep), r.arm2.to(dtype), float(r.I) / float(r.M)))
             groups[len(main)] = s
             main.append(m)
             mass.append(float(r.M))
@@ -102,10 +136,11 @@ class KinematicNodes:
         self.ties = [i for i, r in enumerate(rigid) if isinstance(r, TiedType2)]
         rbe3 = [r for r in rigid if isinstance(r, RBE3)]
         ties = [rigid[i] for i in self.ties]
-        tr = [torch.diagonal(r.Wt, dim1=1, dim2=2).sum(1) for r in rbe3]
+        share = [self._rbe3_shares(r) for r in rbe3]
+        self.arm = arm
         self.moves = []
         for src, dst, w in (([t.sec for t in ties], [t.seg for t in ties], [t.H2 for t in ties]),
-                            ([ix([r.ref]) for r in rbe3], [r.nodes[None] for r in rbe3], [(x / x.sum())[None] for x in tr])):
+                            ([ix([r.ref]) for r in rbe3], [r.nodes[None] for r in rbe3], [x[0][None] for x in share])):
             if not src:
                 self.moves.append(None)
                 continue
@@ -122,7 +157,28 @@ class KinematicNodes:
             slot = torch.repeat_interleave(torch.arange(len(width)), torch.as_tensor(width)).to(dev)
             self.moves.append((torch.cat(src), s, slot, ix(to), _padded(inc, len(to), dev), w))
             used += s.tolist() + to
+        # moments of the offsets: ties (weights times squared offset), RBE3 (weights of the rotations)
+        cat = lambda a: torch.cat([x.reshape(-1) for x in a]) if a else None
+        self.lever = [None, None]
+        if any(t.rotc for t in ties):
+            d2 = [torch.as_tensor(t.dist, dtype=dtype, device=dev)[:, None] ** 2 for t in ties]
+            self.lever[0] = cat([t.H2 * d * (t.rmask if t.rotc else 0.) for t, d in zip(ties, d2)]).to(dtype)
+        if any(bool((x[1] > 0).any()) for x in share):
+            self.lever[1] = cat([x[1] for x in share]).to(dtype)
         self.nodes = ix(sorted(set(used)))
+
+    @staticmethod
+    def _rbe3_shares(r):
+        r"""Weights ``(translations, rotations)``, each (n,), that take the stiffness of the reference node of
+        the RBE3 ``r`` to its independent nodes (Notes of the class)"""
+        P = torch.linalg.solve(r.A, r.WG.transpose(1, 2))[:, :3]             # u_r = sum_j P_j (u_j, theta_j)
+        out = []
+        for T in (P[:, :, :3], P[:, :, 3:]):
+            t = torch.linalg.matrix_norm(T, ord=2)
+            t = torch.where(t > 1e-12 * t.max(), t, torch.zeros_like(t))
+            S = (T @ T.transpose(1, 2) / torch.where(t > 0, t, torch.ones_like(t))[:, None, None] * (t > 0)[:, None, None]).sum(0)
+            out.append(t * torch.linalg.eigvalsh(S)[-1])
+        return out
 
     def move(self, k, rigid):
         r"""Stiffness ``k`` after the transfer from tied nodes and RBE3 reference nodes
@@ -142,22 +198,67 @@ class KinematicNodes:
         for q, mv in enumerate(self.moves):
             if mv is None:
                 continue
-            src, s, slot, to, tab, w = mv
-            on = torch.cat([rigid[i].tied for i in self.ties]) if q == 0 else torch.ones_like(src, dtype=torch.bool)
-            c = w * torch.where(on[slot], k[s], torch.zeros_like(w))
-            c = torch.cat([c, c.new_zeros(1)])               # slot -1 -> 0
+            src, to = mv[0], mv[3]
+            on, c = self._sent(q, mv, mv[5], k, rigid)
             k = k.clone()
             k[src] = torch.where(on, torch.zeros_like(k[src]), k[src])
-            k[to] = k[to] + c[tab].sum(1)
+            k[to] = k[to] + c
         return k
 
-    def bodies(self, k):
+    def _sent(self, q, mv, w, k, rigid):
+        r"""``(on, c)``: the sources of the transfer ``q`` that are still tied, and the sums of ``w k`` at its targets"""
+        src, s, slot, to, tab, _ = mv
+        on = torch.cat([rigid[i].tied for i in self.ties]) if q == 0 else torch.ones_like(src, dtype=torch.bool)
+        c = w * torch.where(on[slot], k[s], torch.zeros_like(w))
+        return on, torch.cat([c, c.new_zeros(1)])[tab].sum(1)               # slot -1 -> 0
+
+    def offsets(self, kc, rigid, mass, Ir):
+        r"""Stiffness that the moments of the offsets add to nodes and bodies
+
+        Parameters
+        ----------
+        kc : (nn,) tensor
+            Stiffness of the interfaces alone at the nodes, force per length, before :meth:`move`; valid at
+            :attr:`nodes`.
+        rigid : list
+            The hooks given to the constructor.
+        mass, Ir : (nn,) tensors
+            Masses and rotary inertias of the nodes, valid at :attr:`nodes`.
+
+        Returns
+        -------
+        dk : (nn,) tensor
+            `m_j \kappa_j / I_j`, to add to the result of :meth:`move`, force per length.
+        dK : (nb,) tensor or None
+            `M \kappa / I` of the bodies (zero for rigid bodies), for :meth:`bodies`; ``None`` without RBE2.
+        """
+        rot = torch.zeros_like(kc)
+        for q, mv in enumerate(self.moves):
+            if mv is None:
+                continue
+            if self.lever[q] is not None:
+                rot[mv[3]] = rot[mv[3]] + self._sent(q, mv, self.lever[q], kc, rigid)[1]
+            on, c = self._sent(q, mv, mv[5], kc, rigid)
+            kc = kc.clone()
+            kc[mv[0]] = torch.where(on, torch.zeros_like(kc[mv[0]]), kc[mv[0]])
+            kc[mv[3]] = kc[mv[3]] + c
+        dK = None
+        if self.arm:
+            dK = torch.zeros_like(self.mass)
+            for b, dep, r2, g in self.arm:
+                dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + rot[self.main[b]]) / g
+        ok = Ir > 0
+        return torch.where(ok, rot * mass / torch.where(ok, Ir, torch.ones_like(Ir)), torch.zeros_like(rot)), dK
+
+    def bodies(self, k, dK=None):
         r"""Time steps of the rigid bodies and RBE2 (``k`` after :meth:`move`)
 
         Parameters
         ----------
         k : (nn,) tensor
             Nodal stiffness, force per length.
+        dK : (nb,) tensor, optional
+            Second result of :meth:`offsets`, added to `\sum k`. Default ``None``: nothing.
 
         Returns
         -------
@@ -165,6 +266,8 @@ class KinematicNodes:
             `\sqrt{2 M / \sum k}`, in the time unit of the model; infinite without stiffness.
         """
         K = torch.cat([k, k.new_zeros(1)])[self.tab].sum(1)
+        if dK is not None:
+            K = K + dK
         return torch.where(K > 0, torch.sqrt(2. * self.mass / torch.where(K > 0, K, torch.ones_like(K))),
                            torch.full_like(K, math.inf))
 
@@ -234,8 +337,9 @@ class NodalTimeStep:
       not applied by the engine (tube deck: 7.26e-5 estimated at two rigid-body main nodes, engine
       increment 0.9 x 2.1576e-4 at a shell node), and is left out.
     - **Ties, RBE2 and RBE3**: the stiffness of nodes without a mass of their own goes to the nodes that
-      carry their mass; an RBE2 is checked like a rigid body (:class:`KinematicNodes`). Derived, not
-      measured on OpenRadioss.
+      carry their mass, and the moment of the interface forces at an offset counts against the rotary
+      inertia; an RBE2 is checked like a rigid body, with that moment (:class:`KinematicNodes`). Derived and
+      checked by bisection of the largest stable increment, not measured on OpenRadioss.
     - Nodes without stiffness (no contributing element, no contact) are not checked.
     - Penalty interfaces that are element blocks (:class:`~crashproof.explicit.cohesive_contact.
       CohesiveContact`) add their ``nodal_stiffness()`` like a contact interface (the penalty
@@ -314,25 +418,33 @@ class NodalTimeStep:
             k = w[self.inc].sum(1)
         else:
             k = torch.zeros(self.nn, dtype=dt_, device=dev)
-        for c in solver.model.contacts:
-            if hasattr(c, 'nodal_stiffness'):
-                k = k + c.nodal_stiffness().to(dt_)
-        for b in solver.model.blocks:
-            # penalty interfaces in the blocks (cohesive contact): stiffness of their pairs
-            if hasattr(b, 'nodal_stiffness'):
-                k = k + b.nodal_stiffness().to(dt_)
+        for x in self._interfaces(solver):
+            k = k + x.nodal_stiffness().to(dt_)
         return k
+
+    @staticmethod
+    def _interfaces(solver):
+        r"""Contacts and penalty interfaces in the blocks (cohesive contact) that report a nodal stiffness"""
+        return [x for x in list(solver.model.contacts) + list(solver.model.blocks) if hasattr(x, 'nodal_stiffness')]
 
     def _candidates(self, solver, dte):
         kin = self.kin
         k = kin.move(self.stiffness(solver, dte), solver.model.rigid)
         m = solver.mass
+        dK, on = None, self._interfaces(solver)
+        kb = k
+        if on and len(kin.nodes):
+            kc = torch.zeros_like(k)
+            for x in on:
+                kc = kc + x.nodal_stiffness().to(k.dtype)
+            dk, dK = kin.offsets(kc, solver.model.rigid, m, solver.Ir)
+            k = k + dk
         ok = kin.check & (k > 0)
         dtn = torch.where(ok, torch.sqrt(2. * m / torch.where(ok, k, torch.ones_like(k))),
                           torch.full_like(k, math.inf))
         cand = [dtn]
         if kin.tab is not None:
-            cand.append(kin.bodies(k))
+            cand.append(kin.bodies(kb, dK))
         return torch.cat(cand)
 
     def min_t(self, solver, dte):
