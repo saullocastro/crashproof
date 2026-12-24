@@ -1,11 +1,57 @@
 Energies
 ========
 
-The solver accumulates the whole-model energies of Abaqus/Explicit, with the
-same names, so that the energy histories can be compared with the reference.
-They are returned by :meth:`crashproof.solver.Solver.history`; the fused
-solver keeps them per element and node on the device and sums them when the
-history is requested (:meth:`.FusedSolver.sync`).
+Both solvers accumulate whole-model energies with the names of
+Abaqus/Explicit, so that the histories can be compared. The energy balance is
+the first check of a run: its error shows an unstable increment, an inverted
+element or a wrong contact before the force history does.
+
+
+General solver
+--------------
+
+The energies are in ``solver.E`` of
+:class:`~crashproof.explicit.solver.CrashSolver`:
+
+* ``ALLWK``, the external work: the loads, the reactions of the prescribed
+  degrees of freedom (trapezoidal rule on force times displacement
+  increment), the work of the velocity overwrites, and the work of the
+  rigid walls and of the damping objects, which OpenRadioss also books as
+  external work;
+* ``ALLIE``, the internal energy of all blocks, including the hourglass
+  energy and the bulk-viscosity work;
+* ``ALLHG``, the hourglass energy alone;
+* ``ALLKE``, the kinetic energy of the nodes and the rigid bodies, with the
+  full-step velocity `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\, a^{n+1}`
+  evaluated at the same time as the internal energy, which makes the
+  balance second-order in the increment; with selective mass scaling it
+  includes the kinetic energy of the added mass;
+* ``ALLCT``, the contact energy: the work of the contact forces with the
+  sign reversed (penalty, damping and friction together); the interfaces
+  also keep the friction dissipation and the damping work separately;
+* ``ALLPD``, ``ALLDMD`` and ``ALLCD``, the energy dissipated by plasticity,
+  by damage and by viscoelasticity. All three are parts of ``ALLIE``. The
+  material of a block decides where its dissipated energy goes
+  (:func:`~crashproof.explicit.solver.dissipation_kind`); ductile damage splits
+  it between ``ALLPD`` and ``ALLDMD`` (:doc:`failure`).
+
+For a conservative model `ALLKE + ALLIE + ALLCT - ALLWK` stays at its
+initial value, which is the initial kinetic energy. Its drift is the error of
+the run.
+
+**Comparison with OpenRadioss.** Three conventions differ. OpenRadioss books
+the hourglass energy outside its internal energy, the damping of a TYPE7
+interface outside its contact energy, and the friction energy as the total
+friction work. The time-history writer of the verification
+(``verif/crash/run_rad.py``) converts accordingly.
+
+
+Coupon solver
+-------------
+
+The energies are returned by :meth:`crashproof.solver.Solver.history`; the
+fused solver keeps them per element and node on the device and sums them when
+the history is requested (:meth:`.FusedSolver.sync`).
 
 .. list-table::
     :header-rows: 1

@@ -1,17 +1,28 @@
-Explicit time integration
-=========================
+The explicit increment
+======================
 
-The equations of motion :eq:`ov-motion` are integrated with the central
-difference method in the form used by Abaqus/Explicit: displacements and
-accelerations at the increments `n`, velocities at the half increments
-`n + 1/2`. With a lumped mass matrix every increment is explicit: no system
-of equations is solved, and the cost is that of one evaluation of the
-internal forces. This chapter describes the update of the nodal values, the
-prescribed degrees of freedom and their reactions, the amplitude, and the
-choice of the increment with mass scaling. The increment is
-:meth:`crashproof.solver.Solver.step` in the torch reference and the
-predictor and force routines of ``csrc/fex_core.h`` in the fused one, see
-:doc:`implementation`.
+Both solvers integrate the semi-discrete equations of motion with central
+differences. For a model with prescribed motions and no loads they read
+
+.. math::
+    :label: ov-motion
+
+    \boldsymbol{M} \boldsymbol{a} = -\boldsymbol{f}_{int}(\boldsymbol{u})
+    \quad \text{(free degrees of freedom)}, \qquad
+    \boldsymbol{u} = \bar{\boldsymbol{u}}(t)
+    \quad \text{(prescribed degrees of freedom)},
+
+with a diagonal (lumped) mass matrix `\boldsymbol{M}` and the internal force
+`\boldsymbol{f}_{int}` of the current stresses. The general solver adds the
+external and the contact forces on the right-hand side, and the same equation
+for the rotations with the lumped rotary inertia. The analysis is always
+geometrically non-linear.
+
+With a lumped mass every increment is explicit: no system of equations is
+solved, and the cost is that of one evaluation of the forces. This chapter
+gives the update, which is common to both solvers, then the order of one
+increment and the choice of its size in the general solver, and last what is
+particular to the coupon solver.
 
 
 Central differences with half-step velocities
@@ -31,11 +42,11 @@ reads
     \boldsymbol{a}_{n+1} &= -\boldsymbol{M}^{-1}
         \boldsymbol{f}_{int}(\boldsymbol{u}_{n+1})
 
-The internal force `\boldsymbol{f}_{int}` is computed from the stresses
+In the coupon solver there are no other forces. The internal force `\boldsymbol{f}_{int}` is computed from the stresses
 updated with the displacement increment `\Delta \boldsymbol{u}` (``du``),
-see :doc:`c3d8_element` and :doc:`kinematics_frames`. The first increment
+see :doc:`c3d8_element` and :doc:`kinematics_frames`. Its first increment
 starts from rest, `\boldsymbol{v}_{-1/2} = \boldsymbol{a}_0 = \boldsymbol{0}`,
-with `\Delta t_0 = 0`. The solver keeps `\Delta t` fixed during the
+with `\Delta t_0 = 0`. It keeps `\Delta t` fixed during the
 analysis, except for the last increment, which is shortened to end at the
 step time ``T``.
 
@@ -52,9 +63,100 @@ where `\boldsymbol{\xi}_g` are the eight Gauss points of unit weight,
 configuration and `\rho_e^s` the density of the element after mass scaling.
 A node without mass raises an error when the solver is built.
 
+The general solver lumps the mass of each block with the rule of the element
+(``masses()``) and adds a lumped isotropic rotary inertia at the nodes with
+rotations.
 
-Prescribed degrees of freedom and reactions
--------------------------------------------
+
+One increment of the general solver
+-----------------------------------
+
+:meth:`~crashproof.explicit.solver.CrashSolver.step` advances the solution by
+one increment `\Delta t^n`. The objects of the model enter at fixed places,
+always in the same order, so that every feature is a hook and the loop
+itself does not change when a feature is added:
+
+1. **Velocities.** `v^{n+1/2} = v^{n-1/2} + \tfrac12(\Delta t^n +
+   \Delta t^{n-1}) a^n`, and the same for the angular velocities at the
+   nodes with rotations.
+2. **Prescribed motions** overwrite the half-step velocities of their
+   degrees of freedom; the work of the overwrite (the impulse of a jump in a
+   prescribed velocity) is added to the external work.
+3. **Walls** (``model.walls``: rigid walls and damping) act on the
+   half-step velocities of their secondary nodes, before the rigid bodies,
+   as in OpenRadioss.
+4. **Rigid bodies and constraints** (``model.rigid``) set the velocities of
+   their dependent nodes from their master.
+5. **Displacements** `u^{n+1} = u^n + \Delta t^n v^{n+1/2}`.
+6. **Forces at** `t^{n+1}`: external loads (concentrated loads with their
+   amplitude, follower loads on the current geometry), then the internal
+   forces and moments of every element block (``block.forces``), then the
+   contact forces (``contact.forces``).
+7. **Accelerations** from the net force `f_{ext} + f_{cont} - f_{int}`:
+   division by the lumped mass and rotary inertia, or the solution of the
+   scaled mass system of selective mass scaling (``model.ams``).
+8. **Walls and rigid bodies again**: the walls collect their reactions, the
+   rigid bodies and constraints sum the forces of their nodes and integrate
+   their master; the prescribed accelerations overwrite theirs.
+9. **Reactions** at the prescribed degrees of freedom,
+   `r = m a - f` (with selective mass scaling `\hat M a - f`).
+10. **Energies** (:doc:`energies`), then the **monitors** (``after_step``); a monitor
+    with ``stop`` set ends :meth:`~crashproof.explicit.solver.CrashSolver.run`.
+
+The start differs from a plain increment in one point: the initial
+accelerations come from the loads at `t = 0` and from the internal forces of
+a cycle with a zero increment, in which the strain increments vanish and
+only the viscous forces of the initial velocities remain (hourglass and
+membrane damping, bulk viscosity), as the cycle 0 of OpenRadioss. The first
+half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\, a^0`, with `a^0` from the
+equations of motion of the constrained model (Radioss Theory Manual, "Numerical
+Starting Procedure"): the forces of `t = 0` on the nodes of rigid bodies and RBE2, on
+tied nodes and on RBE3 reference nodes act on the nodes that carry them.
+
+The loads and the prescribed motions are functions of
+time through an :class:`~crashproof.explicit.model.Amplitude`: constant,
+piecewise linear or smooth step.
+
+
+Time increment of the general solver
+------------------------------------
+
+:meth:`~crashproof.explicit.solver.CrashSolver.next_dt` recomputes the
+increment before every step, as OpenRadioss does: ``dt_factor`` times the
+smallest of the element time steps and the contact time steps. The element
+time step of a shell is its characteristic length over the plane-stress
+wave speed, evaluated on the current geometry for the blocks that provide
+``stable_dt_current``; the contact time step limits the increment where the
+penalty stiffness of a node exceeds what its mass can carry. Four things
+change this:
+
+* the nodal time step (``dt_nodal='interface'``, below) may be smaller than
+  that of the elements;
+* conventional mass scaling to a target (``dt_min_target``) fixes the
+  increment and adds mass to the elements that would need a smaller one;
+* selective mass scaling sets the increment itself
+  (``model.ams.next_dt``), by default without the contact time steps, as
+  OpenRadioss under ``/DT/AMS``;
+* objects of ``model.walls`` with a ``limit_dt`` method may shorten it last
+  (Rayleigh damping shortens the increment as OpenRadioss does).
+
+The increment is also shortened to end exactly at ``model.T``.
+:doc:`explicit_mass_scaling` explains when to use which mass scaling.
+
+**Nodal time step.** With a stiffness-based contact interface and no other
+time-step option, OpenRadioss uses the smaller of the element time step and a
+nodal time step `\min_i \sqrt{2 m_i / k_i}`, where `k_i` sums the stiffness of
+the elements and of the contacts at the node. The model does the same with
+``dt_nodal='interface'``
+(:class:`~crashproof.explicit.nodal_dt.NodalTimeStep`), and the OpenRadioss
+reader sets it for such decks. A rigid body is checked at its main node with
+its whole mass. The rule and what was measured on OpenRadioss to complete it
+are in :mod:`crashproof.explicit.nodal_dt`. It is not used together with mass
+scaling.
+
+
+Prescribed motion in the coupon solver
+--------------------------------------
 
 A prescribed degree of freedom follows
 `\bar{u}(t) = A(t) \, \bar{u}_1`, with the value at amplitude one,
@@ -99,11 +201,12 @@ from `(0, 0)` to `(T_A, 1)`, :func:`.smooth_step`: with `s = t / T_A`,
 and `A = 0` before, `A = 1` after. The amplitude has zero velocity and
 zero acceleration at both ends, so the grip starts and stops without a jump
 of the inertial forces. The amplitude time ``T_amp`` is read from the deck;
-it defaults to the step time.
+it defaults to the step time. The general solver has the same amplitude
+(``Amplitude('smooth')``).
 
 
-Stable increment
-----------------
+Stable increment of the coupon solver
+-------------------------------------
 
 Central differences are conditionally stable. The increment is taken from
 the element bound of the stable increment on the reference geometry,
@@ -129,58 +232,12 @@ computed once, when the solver is built, and kept for the whole analysis.
 The increment need not equal that of Abaqus/Explicit: what has to agree is
 the model, i.e. the mass, the stiffness, the bulk viscosity and the loading
 rate. Abaqus estimates the wave speed of the user material with a modulus
-far below the fibre-direction modulus of the layers (see below), while the
+far below the fibre-direction modulus of the layers
+(:doc:`explicit_mass_scaling`), while the
 solver bounds it with the largest one; on an open-hole coupon deck, Abaqus
 ran with its global estimator at about 5.4e-8 s and the solver at 4.1e-8 s.
 The coupons of :doc:`verification` ran with `\Delta t` between 2.27e-8 s
 and 4.09e-8 s.
-
-
-Mass scaling
-------------
-
-The coupon decks use ``*Fixed Mass Scaling, type=BELOW MIN, dt=...``: the
-density of every element whose own stable increment is below the target
-`\Delta t^{ms}` (``mass_scaling_dt``) is multiplied once, before the
-analysis, by
-
-.. math::
-    :label: ei-ms
-
-    s_e = \left( \frac{\Delta t^{ms}}{\Delta t_e} \right)^2, \qquad
-    \Delta t_e = f_e \left( \sqrt{1 + b_1^2} - b_1 \right)
-    \frac{L_e}{\sqrt{M_e / \rho_e}},
-
-:meth:`.Model.abaqus_element_dt` and :meth:`.Model.mass_scale_factors`.
-The target sets the mass, not the increment: the increment of the analysis
-is still :eq:`ei-dt`. The ingredients of :eq:`ei-ms` were identified on an
-Abaqus data check of a coupon deck, by comparing the element stable
-increments and mass-scaling factors that Abaqus reports with the formula:
-
-* the factors times the row-sum lumped mass :eq:`ei-mass` give the mass
-  change reported by Abaqus (+319.40 % on the open-hole coupon), so the
-  lumped mass is the same;
-* the modulus `M_e` is `\lambda + 2 \mu` for the nylon; for the user
-  material, Abaqus derives a modulus of its own, 12,026.115 MPa for the
-  properties of the coupons, found from the box-shaped elements, and stored
-  as ``ms_modulus`` of :class:`crashproof.materials.ccf3d_mat.CCF3D`;
-* for the user-material elements Abaqus scales to 0.95 of the target, the
-  factor `f_e` (``ms_dt_factor``); `f_e = 1` for the other materials;
-* the length `L_e` equals the Flanagan-Belytschko length for thin box
-  elements, but not for thick or distorted ones, where the ratio of the two
-  lies between 0.82 and 1.0.
-
-Because of the last point, the formula reproduces Abaqus exactly only on
-box-shaped meshes. For a reference deck, the element factors are therefore
-read from an Abaqus data check run of that deck, converted to the element
-order of the model by ``verif/emsf_to_npz.py`` and passed as ``ms_factor``
-to :func:`.model_from_deck`, which stores them in ``ms_factor_override``.
-On the notched strip of :doc:`verification` the exported factors give a mass
-change of +419.408 % (Abaqus: 419.4 %), the formula +435 %. New meshes,
-without an Abaqus run, use the formula with the Flanagan-Belytschko length.
-
-The scaled density enters the mass and the wave speeds of :eq:`ei-dt` and
-of the bulk viscosity.
 
 
 References
