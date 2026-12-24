@@ -58,6 +58,13 @@ dataset                                 content
                                         local axes (Abaqus ``SF1 SF2 SF3``)
 ``elements/beam/moment_local`` (ne, 3)  bending moments about the local 2 and 3 axes and
                                         the torque, ``M2 M3 T`` (Abaqus ``SM1 SM2 SM3``)
+``elements/beam/epsp`` (ne,)            equivalent plastic strain of the section (optional; without
+                                        it a plastic beam starts with its first yield stress)
+``elements/beam/axes`` (ne, 3, 3)       local axes, rows ``x y z``, global components (optional;
+                                        without them the axes of the block on the deformed beam)
+``elements/beam/active`` (ne,)          0 for removed elements (optional)
+``elements/beam/removal`` (ne,)         factor of the resultants of an element that is being removed,
+                                        1 to 0 (optional, crashproof only)
 ``elements/fibre_beam/id`` (ne,)        beams integrated over their section
 ``elements/fibre_beam/npoints`` (ne,)   section points of each element (np below: the largest)
 ``elements/fibre_beam/stress``          (ne, np, 3) ``xx xy xz`` at the points, local axes
@@ -523,6 +530,10 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     a warning tells when they exceed the initial yield stress. Without ``elem_id`` in the blocks such a group needs a model without
     :class:`~crashproof.explicit.beam.Beam`, as both kinds are numbered from 0.
 
+    **Beams.** A :class:`~crashproof.explicit.beam.Beam` starts with the plastic strain of its section, so
+    it hardens on from there; its law has isotropic hardening only, without back stress. The forces of the file
+    refer to its local axes (``axes``), which turn with the twist of the beam.
+
     **Contact (format version 2).** Without ``contact/`` (a version 1 file) the contacts find
     their forces from their own penetrations of the imported geometry: right for a state of the
     same contact law (:func:`state_from_solver`), but a state of another contact law (e.g. the
@@ -816,6 +827,13 @@ class StateHook:
         e = 0.5 * L * (F[:, 0] ** 2 / (b.E * b.A[r]) + M[:, 2] ** 2 / (b.G * b.Ixx[r])
                        + M[:, 0] ** 2 / (b.E * b.Iyy[r]) + M[:, 1] ** 2 / (b.E * b.Izz[r]))
         b.eint[r] = e
+        if 'epsp' in d:
+            b.epsp[r] = torch.as_tensor(d['epsp'], dtype=dt, device=dev).reshape(-1)
+        if 'axes' in d:
+            b.triad[r] = torch.as_tensor(d['axes'], dtype=dt, device=dev).reshape(-1, 3, 3)
+        self._active(b, r, d)
+        if 'removal' in d:
+            b.off[r] = torch.as_tensor(d['removal'], dtype=dt, device=dev).reshape(-1)
 
     # -- fibre beams and trusses ---------------------------------------------------------------
     def _fibre_beam(self, s, b, rows, d):
@@ -868,6 +886,10 @@ class StateHook:
 
     def _fibre_from_resultants(self, b, rows, d):
         r"""Elastic stresses of the points of a fibre beam from its section forces"""
+        if 'epsp' in d and np.any(d['epsp']):
+            import warnings
+            warnings.warn('hand-over: the plastic strain of a section (elements/beam/epsp) gives no plastic strain of '
+                          'its points: the fibre beam starts without')
         r, sec = torch.as_tensor(rows, device=b.dev), b.section
         F, M = (torch.as_tensor(d[k], dtype=b.dtype, device=b.dev).reshape(-1, 3) for k in ('force_local', 'moment_local'))
         lam = ((b.Lold / b.L0) ** (-b.section_poisson))[r][:, None]
@@ -965,7 +987,8 @@ def state_from_solver(solver, source='crashproof', contact=True):
     r"""The current state of a solver as a :class:`PreloadState`
 
     Displacements include ``model.u_offset`` (a run started by :func:`apply_state`); shell
-    stresses in global axes at the section points; beam resultants in the beam local axes, fibre beams with the
+    stresses in global axes at the section points; beam resultants in the beam local axes, with the axes and the
+    plastic strain of the section, fibre beams with the
     stresses and state of their points, trusses with their force and area;
     the adjustment and force of the pretension sections in ``model.walls``. Ghost nodes of
     pretension sections are left out (they are created again by the sections).
@@ -1055,6 +1078,9 @@ def state_from_solver(solver, source='crashproof', contact=True):
                 new.update({key: getattr(b, a).detach().cpu().numpy() for key, a in _FIBRE if hasattr(b, a)})
                 new.update(npoints=np.full(b.ne, b.section.np), epsp=b.svf[..., 0].cpu().numpy(), rate=b.svf[..., 1].cpu().numpy(),
                            failed=(~b.alive).cpu().numpy().astype(float), active=b.active.cpu().numpy().astype(float))
+            else:
+                new.update(epsp=b.epsp.detach().cpu().numpy(), axes=b.triad.detach().cpu().numpy(),
+                           active=b.active.cpu().numpy().astype(float), removal=b.off.detach().cpu().numpy())
         _append(d, new)
     pre = {}
     for w in m.walls:
