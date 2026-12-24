@@ -299,12 +299,14 @@ class TabulatedFoam(object):
     The guide also gives the rules of the moduli: `E_0` is not below the largest initial slope of
     the loading curves, `E_{max}` is their largest slope when not given, and
     `\varepsilon_{max}` the strain where a curve first reaches `E_{max}`. An `E_0` above
-    `E_{max}` is lowered to it here, where OpenRadioss keeps it (case ``f70_e0_high``).
+    every slope of the curves stays: the modulus is then `E_0` throughout, as in OpenRadioss (cases
+    ``f70_e0_high`` and ``f70_e0_concave``).
 
     The rule of ``iflag = 0`` that switches to the unloading
     curve when `\|\boldsymbol C_E : \Delta\boldsymbol\varepsilon\|` exceeds it depends on the
     size of the increment, as in OpenRadioss. OpenRadioss adapts the time step to the current
-    modulus `E`; :attr:`wave_modulus` uses `E_{max}` (a smaller, safe step; the viscous
+    modulus `E`; :attr:`wave_modulus` uses the larger of
+    `E_0` and `E_{max}` (a smaller, safe step; the viscous
     hourglass forces of :class:`~crashproof.explicit.hex8r.Hex8R` then use the largest wave
     speed). Not
     implemented: tension scaling (``Itens = 1``), the Prony viscosity. The dissipated energy
@@ -349,7 +351,6 @@ class TabulatedFoam(object):
         steep = (slope >= Emax) & (start > 0.)                  # segments that reach Emax
         eps_off = 1. if raised else eps_ref
         if steep.any():
-            E0 = min(E0, Emax)
             eps_ref = eps_off = min(float(start[steep.any(0)].min()), 1.)
             first = steep & (start == eps_ref)
             if first.any():                                     # offset strain eps - y/Emax there
@@ -362,8 +363,9 @@ class TabulatedFoam(object):
         self.y_ref = float(CurveTable(load.x, load.y[0])(x0)[0])
         self._static = CurveTable(load.x, load.y[0])
         nu = self.nu
-        self.wave_modulus = Emax * (1. - nu) / ((1. + nu) * (1. - 2. * nu))
-        self.G = 0.5 * Emax / (1. + nu)
+        top = max(E0, Emax)
+        self.wave_modulus = top * (1. - nu) / ((1. + nu) * (1. - 2. * nu))
+        self.G = 0.5 * top / (1. + nu)
 
     @classmethod
     def from_radioss(cls, rho, E0, nu, Emax, eps_max, fcut, nratep_curves, nraten_curves=(),

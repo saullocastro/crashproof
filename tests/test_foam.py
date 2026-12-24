@@ -192,6 +192,22 @@ def test_law70_moduli():
     assert (a.E0, a.Emax, a.eps_ref) == pytest.approx((3., 5., 0.5))
     a = m(E0=3., Emax=100., eps_ref=0.9)                                 # not reached: as given
     assert (a.E0, a.Emax, a.eps_ref, a.a) == pytest.approx((3., 100., 0.9, 97. / 0.9))
+    a = m(E0=100.)                                                       # above every slope: stays (f70_e0_high)
+    assert (a.E0, a.Emax, a.wave_modulus, a.G) == pytest.approx((100., 30., 100., 50.))
+
+
+def test_law70_unloading_with_a_high_modulus():
+    r"""LAW70 with `E_0` above every slope unloads with `E_0` (Reference Guide; OpenRadioss case ``f70_e0_high``)
+
+    Uniaxial compression to 0.3 at `nu = 0`, then an unloading of 1e-4, which leaves the stress above the unloading
+    curve: the stress falls by `E_0 1e-4`, to 1e-10. With `E_0` lowered to the largest slope 10 it would fall by a tenth of that."""
+    m = TabulatedFoam.from_radioss(5e-11, 100., 0., 0., 0., 0., [((FX, FY), 0., 1.)],
+                                   [((FX, [0., 0.02, 0.05, 0.3, 1.5]), 0., 1.)], iflag=0)
+    m.strain = 'log'
+    e = np.r_[np.linspace(0.001, 0.3, 300), 0.3 - 1e-4]
+    S, sv = drive(m, uni(-e))
+    assert float(S[-1, 0] - S[-2, 0]) == pytest.approx(100. * 1e-4, abs=1e-10)
+    assert float(sv[6] if sv.ndim == 1 else sv[0, 6]) == 100.
 
 
 def test_small_increment_shear_free_stretch():
