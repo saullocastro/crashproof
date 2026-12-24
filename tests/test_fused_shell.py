@@ -143,9 +143,8 @@ def test_fld_reasons():
     jc = check_cases.material(c)
     flc = check_cases.FLC
     cases = [(FailureMaterial(jc, [FLDFailure(flc)], npts=5), ''),
-             (FailureMaterial(jc, [JohnsonCookFailure(0.1, 0.2, -1.5, 0.)], npts=5),
-              'FailureMaterial with criterion JohnsonCookFailure on a shell has no compiled version'),
-             (FailureMaterial(jc, [FLDFailure(flc)] * 5, npts=5), 'FailureMaterial with 5 FLD criteria'),
+             (FailureMaterial(jc, [JohnsonCookFailure(0.1, 0.2, -1.5, 0.)], npts=5), ''),
+             (FailureMaterial(jc, [FLDFailure(flc)] * 7, npts=5), 'FailureMaterial with 7 criteria'),
              (FailureMaterial(jc, [FLDFailure(flc)], npts=3), 'FailureMaterial with npts = 3 on a shell of 5')]
     for mat, why in cases:
         m, blk = check_cases.build(c, False, dict(mat=mat))

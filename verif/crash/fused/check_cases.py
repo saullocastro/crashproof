@@ -135,7 +135,7 @@ def run_pair(c, n, device='cpu', opts=None):
         fl['w'] = vmax / float(blk.A0.abs().sqrt().min())
         st = dict(sig=blk.sig, sv=blk.sv, thk=blk.thk, off=blk.off, tau=blk.tau,
                   hg=blk.hgs if isinstance(blk, ShellQEPH) else blk.hgf,
-                  act=blk.active.double(), drl=blk.mdr,
+                  act=blk.active.double(), drl=blk.mdr, dmd=blk.edmd,
                   hgd=blk.hgd if qe else torch.zeros(1, dtype=torch.float64))
         out.append((H, st, k, int((~blk.active).sum())))
     (H0, S0, k0, ne0), (H1, S1, k1, ne1) = out

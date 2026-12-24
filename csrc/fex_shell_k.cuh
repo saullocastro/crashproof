@@ -1,8 +1,8 @@
 // =======================================================================================
 // fex_shell_k.cuh: CUDA element kernel of the shell blocks for one LAY of shell_element,
-// included by fex_shell_k0.cu .. fex_shell_k3.cu with FEX_LAY and FEX_LAUNCH defined. LAY: 0 point
+// included by fex_shell_k0.cu .. fex_shell_k4.cu with FEX_LAY and FEX_LAUNCH defined. LAY: 0 point
 // materials, 1 layered section, 2 layered section with CCF3DPlaneStress plies, 3 point material
-// with FLD criteria (separate instantiations, so the register use of one does not change with
+// with FLD criteria, 4 tabulated or heated J2 material and general FailureMaterial (separate instantiations, so the register use of one does not change with
 // the others).
 // =======================================================================================
 #include "fex_shell_launch.h"

@@ -2,7 +2,7 @@
 // fex_shell_cuda.cpp: CUDA build of the shell block forces of fex_shell.h, torch binding.
 //
 // A torch C++/CUDA extension (module fex_shell_cuda) built by crashproof/ext_build.py from this file
-// (host C++, light torch headers) and the kernel units fex_shell_k0.cu .. fex_shell_k3.cu (no torch
+// (host C++, light torch headers) and the kernel units fex_shell_k0.cu .. fex_shell_k4.cu (no torch
 // headers, fex_shell_launch.h): nvcc -O3 -std=c++17 -arch=sm_80 -lineinfo (+ -fmad=false with
 // FEX_NOFMAD), TORCH_CUDA_ARCH_LIST 8.0 by default, cached in $FEX_BUILD_DIR/shell_cuda. Python
 // class ShellBlock as in fex_shell_cpu.cpp; launches go to the current torch stream (no
@@ -19,7 +19,8 @@ struct ShellBlock : fexs::ShellBlockBase {
     using fexs::ShellBlockBase::ShellBlockBase;
     void launch(const fexs::ShellArrays& S, double dt, double alpha, const double* dtv) {
         cudaStream_t st = c10::cuda::getCurrentCUDAStream().stream();
-        if (lay == 3) fexs::launch_shell3(P, S, dt, alpha, dtv, block_e, st);
+        if (lay == 4) fexs::launch_shell4(P, S, dt, alpha, dtv, block_e, st);
+        else if (lay == 3) fexs::launch_shell3(P, S, dt, alpha, dtv, block_e, st);
         else if (lay == 2) fexs::launch_shell2(P, S, dt, alpha, dtv, block_e, st);
         else if (lay == 1) fexs::launch_shell1(P, S, dt, alpha, dtv, block_e, st);
         else fexs::launch_shell0(P, S, dt, alpha, dtv, block_e, st);

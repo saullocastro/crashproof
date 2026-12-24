@@ -38,7 +38,11 @@ or `\sqrt{|A|}`); a :class:`~crashproof.explicit.failure.FailureMaterial` around
 :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress` with 1 to ``MAXFLD = 4``
 :class:`~crashproof.explicit.failure.FLDFailure` criteria (forming limit curves of any length,
 ``Ifail_sh`` 1, 2 and 3, engineering or true abscissae, ``P_thick_fail`` by weight and by count,
-``charlen_current``); thickness update, erosion, all options of the two blocks. Not supported:
+``charlen_current``); the same J2 material with adiabatic heating (``thermal``) and
+:class:`~crashproof.explicit.tabulated.TabulatedJ2PlaneStress` (all options, up to 16 rate curves); a
+FailureMaterial around any of these J2 materials with 1 to 6 criteria of
+:mod:`crashproof.explicit.failure` and at most one
+:class:`~crashproof.explicit.ductile.DuctileDamage`, in any order (see *General failure*); thickness update, erosion, all options of the two blocks. Not supported:
 other materials and ply materials (e.g. Puck with ``method='search'``, subclasses;
 :func:`fuse_model` leaves such blocks in torch and :func:`why_not` gives the reason). The
 attributes ``_sv_old`` of the torch blocks and ``material.last_yield`` are not maintained.
@@ -88,9 +92,18 @@ thickness weight of its failed points reaches the effective ``pthk`` (``P_thick_
 `\ge 0`) or their fraction reaches `|pthk|` (`< 0`), as
 :meth:`~crashproof.explicit.failure.FailureMaterial.element_failed`, and removed progressively.
 The curves are an element tensor of the block (abscissae then ordinates per criterion); the
-settings add 0.4 kB to the kernel parameters. Other criteria on shells (Johnson-Cook,
-tabulated, ...) and FailureMaterials around other shell materials stay in torch with the
-reason.
+settings add 0.4 kB to the kernel parameters. This instance holds for criteria that are all FLD,
+with progressive removal and the time-step length; anything else takes the next one.
+
+**General failure.** Tabulated or heated J2 materials and FailureMaterials with any criteria are the
+template instance ``LAY = 4`` (``csrc/fex_shell_fm.h``: ``sm_update`` the plane-stress returns with any
+hardening, ``fm_point`` :meth:`FailureMaterial.update
+<crashproof.explicit.failure.FailureMaterial.update>`). Hardening curves, heating and criteria are the
+functions of the compiled solids (:mod:`crashproof.explicit.fused_solid`), with the same settings
+(``ShellMat``, in the device buffer of the ply materials) and tables (an element tensor of the
+block); ductile damage books its part of ``edis`` in ``edmd`` (``ALLDMD``). The element is removed at once with
+``erosion = 'immediate'`` (:func:`~crashproof.explicit.ductile.ductile_material`), else progressively.
+FailureMaterials around other shell materials stay in torch with the reason.
 
 **Ply buffer.** The ply materials of a block (``MAXPLY`` ``PlyMat`` and ``MAXPLY``
 ``CCF3DProps``, 27 kB) are copied once, when the block is created, into a ``uint8`` tensor on
@@ -101,7 +114,8 @@ the plies inside), well under the 4 KB limit of kernel arguments (a ``static_ass
 ``csrc/fex_shell_k.cuh``), and further ply models only grow the buffer. The arithmetic does
 not change: the blocks that compiled before give bitwise the same results on the CPU
 (``verif/crash/fused/bitwise_shell.py``). The CUDA kernels are separate template instances
-(``LAY`` 0 point material, 1 layered section, 2 layered section with CCF3DPlaneStress plies),
+(``LAY`` 0 point material, 1 layered section, 2 layered section with CCF3DPlaneStress plies, 3 and 4
+as above),
 so the ccf3d code does not enter the register use of the other blocks.
 
 The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in
@@ -117,9 +131,11 @@ import torch
 
 from ..ext_build import load_ext
 from .composite import CCF3DPlaneStress, LayeredSection, OrthotropicPlaneStress, TsaiWuCompSh
+from . import fused_solid as _fs
 from .failure import FailureMaterial, FLDFailure
 from .ply_damage import HashinCriterion, PlyDamage, PuckCriterion
-from .plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress
+from .plane_stress import AdiabaticHeating, ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening
+from .tabulated import TabulatedHardening, TabulatedJ2PlaneStress
 from .shell4 import Shell4, ShellQEPH
 
 __all__ = ['FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported', 'why_not']
@@ -131,6 +147,15 @@ MAXSVL = 31        # state variables per point of a layered section
 NPLYPAR = 90       # settings per ply material (layout in csrc/fex_shell_bind.h)
 MAXFLD = 4         # FLD criteria of a FailureMaterial on a point material
 NFAILP = 6 + 5 * MAXFLD + MAXN   # its settings (layout in csrc/fex_shell_bind.h)
+NMATB = 24 + 2 * _fs.MAXRATE + 1   # hardening of the J2 materials of the general instance (fex_solid_ext.h)
+NSMAT = 7 + _fs.MAXCRIT + MAXN + NMATB + _fs.NMATX   # all its settings (csrc/fex_shell_bind.h)
+
+# attributes the compiled path reproduces (as fused_solid._KNOWN; ``last_yield`` is an output)
+_J2PS = {'E', 'nu', 'rho', 'G', 'A11', 'wave_modulus', 'thermal', 'nsv', 'temperature_index', '_heat', 'h', 'iplas',
+         'tol', 'maxit', 'return_map', 'last_yield', 'abaqus_name'}
+_KNOWN = {J2JohnsonCookPlaneStress: _J2PS,
+          TabulatedJ2PlaneStress: _J2PS | {'eps_t1', 'eps_t2', 'eps_f', 'tension'},
+          FLDFailure: {'x', 'y', 'ifail_sh', 'pthk'}}
 
 
 def _ext(device):
@@ -198,22 +223,66 @@ def _point_material(mat):
     return mat.material if type(mat) is FailureMaterial else mat
 
 
+def _unknown(obj):
+    r"""Attributes of ``obj`` that the compiled path does not know (empty set: all known)"""
+    return set(vars(obj)) - (_KNOWN.get(type(obj)) or _fs._KNOWN[type(obj)])
+
+
+def _j2_reason(m):
+    r"""Why the J2 plane-stress material ``m`` has no compiled version (``''``: it has one)"""
+    name = type(m).__name__
+    if _unknown(m):
+        return 'material %s with attributes unknown to the compiled path: %s' % (name, ', '.join(sorted(_unknown(m))))
+    th, h = m.thermal, m.h
+    if th is not None and (type(th) is not AdiabaticHeating or _unknown(th)):
+        return 'material %s with heating %s has no compiled version' % (name, type(th).__name__)
+    if type(h) is not (TabulatedHardening if type(m) is TabulatedJ2PlaneStress else JohnsonCookHardening):
+        return 'material %s with hardening %s has no compiled version' % (name, type(h).__name__)
+    if _unknown(h):
+        return 'hardening %s with attributes unknown to the compiled path: %s' % (
+            type(h).__name__, ', '.join(sorted(_unknown(h))))
+    if type(h) is TabulatedHardening and h.nrate > _fs.MAXRATE:
+        return 'more than %d yield curves' % _fs.MAXRATE
+    return ''
+
+
 def _fail_reason(block, mat):
     r"""Why a :class:`FailureMaterial` on a shell block stays in torch (``''``: compiled)"""
+    if type(mat.material) not in (J2JohnsonCookPlaneStress, TabulatedJ2PlaneStress):
+        return ('FailureMaterial around %s on a shell has no compiled version (the J2 materials with Johnson-Cook or '
+                'tabulated hardening are)' % type(mat.material).__name__)
+    if _unknown(mat):
+        return 'FailureMaterial with attributes unknown to the compiled path: %s' % ', '.join(sorted(_unknown(mat)))
+    if not 1 <= len(mat.criteria) <= _fs.MAXCRIT:
+        return 'FailureMaterial with %d criteria (the compiled path takes 1 to %d)' % (len(mat.criteria), _fs.MAXCRIT)
+    if len(mat._split) > 1:
+        return 'FailureMaterial with more than one DuctileDamage criterion (the compiled path has the settings of one)'
     for c in mat.criteria:
-        if type(c) is not FLDFailure:
-            return ('FailureMaterial with criterion %s on a shell has no compiled version (FLDFailure is compiled)'
-                    % type(c).__name__)
-    if len(mat.criteria) > MAXFLD:
-        return 'FailureMaterial with %d FLD criteria (at most %d compiled)' % (len(mat.criteria), MAXFLD)
-    if type(mat.material) is not J2JohnsonCookPlaneStress:
-        return ('FailureMaterial around %s on a shell has no compiled version (J2JohnsonCookPlaneStress is)'
-                % type(mat.material).__name__)
-    if not mat.plane or mat.softening or mat._split:
-        return 'FailureMaterial with softening or energy split on a shell has no compiled version'
+        if type(c) is FLDFailure:
+            r = ('FLDFailure with attributes unknown to the compiled path: %s' % ', '.join(sorted(_unknown(c)))
+                 if _unknown(c) else '')
+        else:
+            r = _fs._criterion_reason(mat, c)
+        if r:
+            return r
     if mat.npts != block.N:
         return 'FailureMaterial with npts = %d on a shell of %d points' % (mat.npts, block.N)
+    if mat.nsv > _fs.MAXSVS:
+        return 'FailureMaterial with more than %d state variables' % _fs.MAXSVS
     return ''
+
+
+def _general(mat):
+    r"""``True`` if the point material or FailureMaterial ``mat`` runs in the general instance of the
+    kernel (``LAY = 4``): tabulated hardening, adiabatic heating, or a FailureMaterial other than
+    1 to ``MAXFLD`` FLD criteria with progressive removal and the length of the time step (``LAY =
+    3``)"""
+    m = _point_material(mat)
+    if type(m) is TabulatedJ2PlaneStress or getattr(m, 'thermal', None) is not None:
+        return True
+    return type(mat) is FailureMaterial and not (
+        len(mat.criteria) <= MAXFLD and all(type(c) is FLDFailure for c in mat.criteria)
+        and getattr(mat, 'erosion', 'progressive') != 'immediate' and mat.charlen_source == 'timestep')
 
 
 def why_not(block):
@@ -249,12 +318,14 @@ def why_not(block):
         if r:
             return r
         mat = mat.material
-    if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress):
+    if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress, TabulatedJ2PlaneStress):
         return 'material %s has no compiled shell version' % type(mat).__name__
     if hasattr(mat, 'zeta'):
         return 'material %s with its own points through the thickness' % type(mat).__name__
-    if int(getattr(mat, 'nsv', 0)) > 3:
-        return 'material %s with %d state variables (at most 3 compiled)' % (type(mat).__name__, int(mat.nsv))
+    if type(mat) is not ElasticPlaneStress:
+        r = _j2_reason(mat)
+        if r:
+            return r
     if block.N > MAXN_RULE:
         return '%d points through the thickness (at most %d compiled for a point material)' % (block.N, MAXN_RULE)
     return ''
@@ -263,7 +334,8 @@ def why_not(block):
 def supported(block):
     r"""``True`` if ``block`` is a :class:`Shell4` or :class:`ShellQEPH` (exactly, not a subclass)
     with a material the compiled block supports: :class:`ElasticPlaneStress`,
-    :class:`J2JohnsonCookPlaneStress`, or a :class:`LayeredSection` (exactly) of at most
+    :class:`J2JohnsonCookPlaneStress`, :class:`TabulatedJ2PlaneStress`, a :class:`FailureMaterial`
+    around one of these J2 materials, or a :class:`LayeredSection` (exactly) of at most
     ``MAXN`` points and ``MAXPLY`` ply materials of the types :class:`OrthotropicPlaneStress`,
     :class:`TsaiWuCompSh` and :class:`PlyDamage` (exactly; see :func:`_ply_supported`)"""
     if type(block) not in (Shell4, ShellQEPH, FusedShell4, FusedShellQEPH):
@@ -271,11 +343,7 @@ def supported(block):
     mat = block.material
     if type(mat) is LayeredSection:
         return _layered_supported(mat)
-    if type(mat) is FailureMaterial:
-        return why_not(block) == ''
-    if type(mat) not in (ElasticPlaneStress, J2JohnsonCookPlaneStress):
-        return False
-    return not hasattr(mat, 'zeta') and int(getattr(mat, 'nsv', 0)) <= 3 and block.N <= MAXN_RULE
+    return why_not(block) == ''
 
 
 class _FusedShellMixin:
@@ -296,6 +364,10 @@ class _FusedShellMixin:
         if solver.dtype != torch.float64:
             raise NotImplementedError('the compiled shell block works in float64')
         super().setup(solver)
+        self._bind(solver)
+
+    def _bind(self, solver):
+        r"""Compiled block on the state tensors of the block"""
         dev, ne = solver.dev, self.ne
         f64 = dict(dtype=torch.float64, device=dev)
         self._qeph = isinstance(self, ShellQEPH)
@@ -309,7 +381,7 @@ class _FusedShellMixin:
         self.fe = torch.zeros(ne, 4, 6, **f64)
         self.dte = torch.full((ne,), math.inf, **f64)
         for name in ('thk', 'sig', 'sv', 'off', 'tau', 'Nres', 'Mres', 'Qres', 'eint', 'ehg', 'edis', 'mdr',
-                     'edrill'):
+                     'edrill', 'edmd'):
             setattr(self, name, getattr(self, name).contiguous())
         if self._qeph:
             self.hgd = self.hgd.contiguous()
@@ -328,15 +400,20 @@ class _FusedShellMixin:
         kdr = self.drilling_stiffness(self.A0).contiguous() \
             if self.drilling > 0. and self.drill_geometry == 'initial' else torch.zeros(0, **f64)
         self._T.append(kdr)
-        # FLD curves of a FailureMaterial: per criterion the abscissae, then the ordinates
         fm = self.material
-        crv = [torch.cat([c.x.double(), c.y.double()]) for c in fm.criteria] if type(fm) is FailureMaterial else []
-        self._T.append(torch.cat(crv).to(dev).contiguous() if crv else torch.zeros(0, **f64))
+        extra = None
+        if _general(fm):   # hardening curves and tables of the failure criteria
+            tab, extra = _fs._tab_buffer(fm, dev)
+            self._T.append(tab)
+        else:              # FLD curves of a FailureMaterial: per criterion the abscissae, then the ordinates
+            crv = [torch.cat([c.x.double(), c.y.double()]) for c in fm.criteria] if type(fm) is FailureMaterial else []
+            self._T.append(torch.cat(crv).to(dev).contiguous() if crv else torch.zeros(0, **f64))
         # viscous hourglass forces of the last increment (hg_visc_energy 'trapezoid')
         if self.hg_visc_energy == 'trapezoid':
             self.hgv = self.hgv.contiguous()
         self._T.append(self.hgv if self.hg_visc_energy == 'trapezoid' else torch.zeros(0, **f64))
-        self._blk = _ext(dev).ShellBlock(self._T, self._params())
+        self._T.append(self.edmd)
+        self._blk = _ext(dev).ShellBlock(self._T, self._params(extra))
         self._u_ref, self._u_ver = None, -1
 
     def restored(self, solver):
@@ -344,9 +421,10 @@ class _FusedShellMixin:
         :meth:`forces` call are evaluated again on the restored geometry"""
         self._u_ref, self._u_ver = None, -1
 
-    def _params(self):
-        r"""Settings vector of the compiled block (layout in ``csrc/fex_shell_bind.h``)"""
-        fm = self.material if type(self.material) is FailureMaterial else None
+    def _params(self, extra=None):
+        r"""Settings vector of the compiled block (layout in ``csrc/fex_shell_bind.h``); ``extra``
+        (general instance) the offsets of :func:`crashproof.explicit.fused_solid._tab_buffer`"""
+        fm = self.material if type(self.material) is FailureMaterial and extra is None else None
         m = _point_material(self.material)
         j2 = isinstance(m, J2JohnsonCookPlaneStress)
         lay = isinstance(m, LayeredSection)
@@ -363,7 +441,7 @@ class _FusedShellMixin:
              self.wave_speed, getattr(self, 'dt_damping', 0.),
              2 if lay else (1 if j2 else 0), m.E, m.nu, m.rho, G, A11]
         if j2:
-            p += [h.a, h.b, h.n, h.eps_max, h.sig_max, h.c, h.eps_dot0, h.icc, h.vp, m.iplas,
+            p += _hardening(h) + [m.iplas,
                   1 if m.return_map == 'radioss' else 0, m.maxit, m.tol]
         else:
             p += [0.] * 13
@@ -374,6 +452,7 @@ class _FusedShellMixin:
         p += [(2 if self.drill_coupling == 'radioss' else 1) if zhu else 0, getattr(self, 'kdrill', 0.) if zhu else 0.]
         p += _layered_params(m) if lay else [0.] * (8 + MAXN + MAXPLY * NPLYPAR)
         p += _fail_params(fm) if fm is not None else [0.] * NFAILP
+        p += _general_params(self.material, extra) if extra is not None else [0.] * NSMAT
         # time-step options (Shell4._setup_dt_options): deletion threshold, damaged moduli, floor,
         # per-element deletion ratio
         p += [self._dt_del, 1 if (self.dt_damaged and lay) else 0, self._dmg_floor(), self._dt_rel]
@@ -507,6 +586,36 @@ def _layered_params(sec):
     for m, _ in groups:
         p += _ply_params(m)
     p += [0.] * (NPLYPAR * (MAXPLY - len(groups)))
+    return p
+
+
+def _hardening(h):
+    r"""a, b, n, eps_max, sig_max, c, eps_dot0, icc, vp of the hardening (tabulated: eps_max and vp)"""
+    if type(h) is TabulatedHardening:
+        return [h.a, 0., 1., h.eps_max, math.inf, 0., 1., 1, h.vp]
+    return [h.a, h.b, h.n, h.eps_max, h.sig_max, h.c, h.eps_dot0, h.icc, h.vp]
+
+
+def _general_params(mat, extra):
+    r"""Settings of the general instance (``LAY = 4``, ``ShellMat``; layout in
+    ``csrc/fex_shell_bind.h``): element length and removal, tension failure strains, deletion
+    parameters and weights of the FailureMaterial, then the hardening and the extension (heating,
+    failure criteria) in the layout of the solid blocks"""
+    fm = mat if type(mat) is FailureMaterial else None
+    m = _point_material(mat)
+    h, tabh = m.h, type(m.h) is TabulatedHardening
+    p = [1, 1 if fm is not None and fm.charlen_source != 'timestep' else 0,
+         1 if getattr(mat, 'erosion', 'progressive') == 'immediate' else 0]
+    p += [1, m.eps_t1, m.eps_t2, m.eps_f] if getattr(m, 'tension', False) else [0, 0., 0., 0.]
+    crit = fm.criteria if fm is not None else []
+    p += [FailureMaterial._pthk_eff(c.pthk, fm.p_thick_fail) for c in crit] + [0.] * (_fs.MAXCRIT - len(crit))
+    w = [float(x) for x in fm.w] if fm is not None else []
+    p += w + [0.] * (MAXN - len(w))
+    nrate, rates, off = extra[:3]
+    p += [1, m.E, m.nu, m.rho, m.G, 0., 0., m.wave_modulus, 0, 0, m.maxit, m.tol, 1 if tabh else 0] + _hardening(h)
+    p += [nrate, 1 if tabh and h.log_interp else 0] + rates + off
+    p += _fs._ext_params(mat, extra, ('volume', 'timestep', 'area'))
+    assert len(p) == NSMAT
     return p
 
 

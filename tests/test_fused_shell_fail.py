@@ -1,0 +1,117 @@
+r"""Compiled plane-stress materials and failure criteria (general instance of the shell kernel) against torch.
+
+The cases are those of ``verif/crash/fused/check_shell_fail.py``: a patch of 4 x 4 distorted shells pulled
+until elements are deleted, ShellQEPH (``q_``) and Shell4 (``b_``), with the tabulated and the thermal J2
+materials and a FailureMaterial with every criterion, alone and several together. The CPU extension is built
+on first use; the CUDA tests are skipped without a GPU.
+"""
+import os
+import sys
+
+import pytest
+import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
+
+csf = pytest.importorskip('check_shell_fail')
+from crashproof.explicit import fused_shell, fused_solid  # noqa: E402
+from crashproof.explicit.ductile import ductile_material  # noqa: E402
+from crashproof.explicit.failure import FailureMaterial, FLDFailure, JohnsonCookFailure  # noqa: E402
+from crashproof.explicit.tabulated import TabulatedJ2PlaneStress  # noqa: E402
+
+cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
+TOL = 1e-10        # over the run: the round-off grows with the softening of the patch
+NODEL = ('tab1', 'tab1_ip0', 'tab3', 'tab3_log_or', 'tab3_vp1', 'tab3_ip0', 'th', 'th_ip0', 'duc_keep')
+
+
+def _check(name, n=300, device='cpu', tol=TOL):
+    d, k, _ = csf.run_pair(name, n, device)
+    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol}
+    assert not bad, (name, bad)
+    n0, n1 = (int(x) for x in d['deleted'].split('/'))
+    assert n0 == n1, (name, d['deleted'])
+    return n0
+
+
+@pytest.mark.parametrize('name', sorted(csf.CASES))
+def test_shell_fail(name):
+    # states (with the damage dissipation), forces, energies, time steps and deleted elements over the run
+    nd = _check(name)
+    if name[2:] not in NODEL:
+        assert nd > 0, (name, 'no element deleted')
+
+
+@pytest.mark.parametrize('name', ['q_tab3', 'b_tab_tens_or', 'q_th', 'q_fjc', 'b_ftab3', 'q_fbq', 'b_fcl_neg', 'q_duc_two',
+                                  'b_duc_mult', 'q_fmulti', 'b_fmulti_th'])
+def test_one_increment(name):
+    # one increment from the same state, every 50 increments of a torch run
+    (w, _), k = csf.one_increment(name, 300)
+    assert k >= 100 and w and max(w.values()) < 1e-12, (name, w)
+
+
+def _block(mat, n=5):
+    return csf.cc.build(csf.BASE['q'], False, dict(mat=mat, N=n))[1]
+
+
+def test_reasons():
+    why = fused_shell.why_not
+    jc, crit = csf.jc(), JohnsonCookFailure(0.1)
+    for m in csf.MATS.values():
+        assert why(_block(m())) == ''
+    assert 'npts = 3' in why(_block(FailureMaterial(jc, [crit], npts=3)))
+    assert '7 criteria' in why(_block(csf.fm(jc, [crit] * 7)))
+    assert 'more than one DuctileDamage' in why(_block(csf.fm(jc, [csf._duc(), csf._duc()])))
+    assert 'without a temperature' in why(_block(csf.fm(jc, [JohnsonCookFailure(0.05, d5=1., t_melt=900.)])))
+    odd = JohnsonCookFailure(0.05)
+    odd.new_option = 1
+    assert 'new_option' in why(_block(csf.fm(jc, [odd])))
+    mat = csf.tab()
+    mat.new_option = 1
+    b = _block(mat)
+    assert 'new_option' in why(b) and not fused_shell.supported(b)
+
+    class Sub(TabulatedJ2PlaneStress):
+        pass
+    sub = Sub(csf.E, csf.NU, csf.RHO, csf.tab().h)
+    assert 'Sub' in why(_block(sub)) and 'Sub' in why(_block(csf.fm(sub, [crit])))
+
+
+def test_instances():
+    # the FLD instance is kept for what it reproduces; immediate removal, another length, other
+    # criteria or materials take the general instance (settings vector: flags of the two instances)
+    f = len(csf.CASES) and fused_shell._general
+    fld = FLDFailure(csf.FLC)
+    assert not f(csf.jc()) and not f(csf.fm(csf.jc(), [fld]))
+    assert f(ductile_material(csf.jc(), [fld], npts=5)) and f(csf.fm(csf.jc(), [fld, JohnsonCookFailure(0.1)]))
+    assert f(csf.tab()) and f(csf.jcth()) and f(csf.fm(csf.jc(), [fld] * 5))
+    mat = csf.MATS['fmulti']()
+    tab, extra = fused_solid._tab_buffer(mat, torch.device('cpu'))
+    p = fused_shell._general_params(mat, extra)
+    k = len(p) - fused_solid.NFAILX
+    assert p[k:k + 3] == [6., 1., 1.] and [p[k + 3 + 4 * j] for j in range(6)] == [0., 1., 2., 3., 4., 5.]
+    o = int(p[k + 3 + 4 * 5 + 3])       # the FLD criterion: Ifail_sh, number of points, abscissae
+    assert tab[o:o + 7].tolist() == [2., 5.] + list(csf.FLC[0])
+
+
+def test_fld_immediate_removal():
+    # erosion = 'immediate' of ductile_material: the element is removed at once also with FLD criteria
+    # only (the FLD instance removed it progressively)
+    m, b = csf.cc.build(csf.BASE['q'], True, dict(mat=csf.MATS['fld_imm']()))
+    s = csf.CrashSolver(m)
+    while bool(b.active.all()) and s.t < m.T:
+        s.step()
+        assert set(b.off.tolist()) <= {0., 1.}
+    assert not bool(b.active.all())
+
+
+@cuda
+@pytest.mark.parametrize('name', ['q_tab3', 'b_tab_tens', 'q_th', 'q_fjc_th', 'q_ftab3', 'b_ftab3_band', 'q_fbq', 'b_fcl_neg',
+                                  'q_duc_two', 'b_duc_mult', 'q_fmulti', 'b_fmulti', 'q_fmulti_th', 'q_fld_imm'])
+def test_shell_fail_cuda(name):
+    from crashproof.explicit.determinism import set_deterministic
+    prev = set_deterministic(True)
+    try:
+        _check(name, 300, 'cuda', tol=1e-9)
+    finally:
+        set_deterministic(prev)
