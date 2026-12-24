@@ -42,6 +42,7 @@ crashproof/explicit/damping.py
 crashproof/explicit/determinism.py
 crashproof/explicit/distributed.py
 crashproof/explicit/distributed_contact.py
+crashproof/explicit/distributed_hooks.py
 crashproof/explicit/ductile.py
 crashproof/explicit/failure.py
 crashproof/explicit/fastener.py
