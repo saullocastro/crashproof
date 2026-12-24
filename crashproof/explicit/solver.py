@@ -55,6 +55,16 @@ def dissipation_kind(material):
     decide the kind. ``dissipation = 'creep'`` (viscoelastic materials,
     :class:`~crashproof.explicit.hyperelastic.Viscoelastic`) counts in ``ALLCD``, as the energy
     Abaqus dissipates by viscoelasticity.
+
+    Parameters
+    ----------
+    material : object
+        Material or layered section of an element block; ``None`` counts as ``'plastic'``.
+
+    Returns
+    -------
+    str
+        ``'damage'``, ``'creep'`` or ``'plastic'``.
     """
     plies = getattr(material, 'plies', None)
     if plies is not None:
@@ -634,7 +644,17 @@ class CrashSolver:
         return self.dt
 
     def run(self, T=None, every=None, callback=None):
-        r"""Step to ``T`` (default ``model.T``), calling ``callback(self)`` every ``every`` increments"""
+        r"""Step to ``T``, or until a monitor sets :attr:`stop`
+
+        Parameters
+        ----------
+        T : float, optional
+            End time, in the time unit of the model. Default ``model.T``.
+        every : int, optional
+            Number of increments between two calls of ``callback``. Default ``None``: no calls.
+        callback : callable, optional
+            Called as ``callback(solver)`` at the end of every ``every``-th increment.
+        """
         T = self.model.T if T is None else T
         if self.device_time:
             self._T_run = T

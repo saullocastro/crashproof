@@ -20,6 +20,7 @@ _spec.loader.exec_module(doc_audit)
 #: modules whose docstrings follow the levels 1 and 2, relative to the root of the repository
 DONE = """
 crashproof/explicit/__init__.py
+crashproof/explicit/solver.py
 """.split()
 
 
