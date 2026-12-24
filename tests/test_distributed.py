@@ -1,0 +1,193 @@
+r"""Domain decomposition (:mod:`crashproof.explicit.distributed`) on the CPU with ``gloo``.
+
+The cases of ``verif/crash/distributed/check_distributed.py`` in 2 and 4 processes
+(``torch.multiprocessing`` spawn) against one process: nodal fields, element states and time increments
+bit for bit, energies to round-off; the run folder of :class:`DistributedOutput` against
+:class:`AgentOutput`; the partition; the models that are refused. Tests that need processes are skipped with
+the reason if they cannot be started.
+"""
+import json
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'distributed'))
+import check_distributed as cd  # noqa: E402
+from crashproof.explicit import distributed as D  # noqa: E402
+from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
+from crashproof.explicit.model import Prescribed  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+
+NPROCS = (2, 4)
+OUT = dict(hist_every=20, fields_every=100, units=('t', 'mm', 's'))
+
+
+def _probe():
+    return [node_probe('tip', [300, 301, 302], 'U', 2), node_probe('rf', np.arange(77), 'RF')]
+
+
+def _ping(rank):
+    x = torch.ones(1)
+    torch.distributed.all_reduce(x)
+    assert x.item() == torch.distributed.get_world_size()
+
+
+def _jobs(rank, tmp):
+    cd.job(rank, cd.CASES, tmp)
+    n = torch.distributed.get_world_size()
+    s = D.DistributedSolver(cd.mixed())
+    s.model.T = s.global_model.T = 2.5e-4
+    out = D.DistributedOutput(s, os.path.join(tmp, 'out_%d' % n), probes=_probe(), **OUT)
+    summ = out.run()
+    assert (summ is None) == (rank > 0)
+
+
+@pytest.fixture(scope='module')
+def runs(tmp_path_factory):
+    try:
+        D.spawn(_ping, 2, timeout=600.)
+    except Exception as e:       # noqa: BLE001 - any failure to start processes here
+        pytest.skip('no process group on this machine: %s' % str(e).strip().splitlines()[-1])
+    tmp = str(tmp_path_factory.mktemp('distributed'))
+    for n in NPROCS:
+        D.spawn(_jobs, n, (tmp,), threads=1)
+    n0 = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        ref = {c: cd.one(c) for c in cd.CASES}
+        m = cd.mixed()
+        m.T = 2.5e-4
+        AgentOutput(CrashSolver(m), os.path.join(tmp, 'out_1'), probes=_probe(), **OUT).run()
+    finally:
+        torch.set_num_threads(n0)
+    return tmp, ref
+
+
+@pytest.mark.parametrize('nprocs', NPROCS)
+@pytest.mark.parametrize('case', cd.CASES)
+def test_equal_to_one_process(runs, case, nprocs):
+    tmp, ref = runs
+    r = dict(np.load(os.path.join(tmp, '%s_%d.npz' % (case.replace('/', '-'), nprocs))))
+    n, bad, rel = cd.compare(ref[case], r)
+    assert n > 20 and r['info'][0] > 0
+    assert rel.pop('E', 0.) < 1e-12
+    assert bad == 0, rel
+
+
+def test_cases_are_not_trivial(runs):
+    # plastic flow or damage in every case, element deletion in the mixed model and the ply plate
+    ref = runs[1]
+    for c, r in ref.items():
+        assert max(r[k].max() for k in r if k.endswith(':edis')) > 0., c
+    for c in ('mixed/fused', 'ply/fused'):
+        gone = [int((~r).sum()) for k, r in ref[c].items() if k.endswith(':active')]
+        assert sum(gone) > 0, c
+
+
+@pytest.mark.parametrize('nprocs', NPROCS)
+def test_run_folder(runs, nprocs):
+    h5py = pytest.importorskip('h5py')
+    from crashproof.results import validate
+    a, b = (os.path.join(runs[0], 'out_%d' % n) for n in (1, nprocs))
+    validate(b)
+
+    def arrays(d, f):
+        out = {}
+        with h5py.File(os.path.join(d, f), 'r') as h:
+            h.visititems(lambda k, x: out.__setitem__(k, x[()]) if isinstance(x, h5py.Dataset) else None)
+        return out
+    x, y = arrays(a, 'fields.h5'), arrays(b, 'fields.h5')
+    assert set(x) == set(y) and any('U' in k.split('/') for k in x)
+    for k in x:
+        assert np.array_equal(x[k], y[k], equal_nan=x[k].dtype.kind == 'f'), k
+    x, y = arrays(a, 'history.h5'), arrays(b, 'history.h5')
+    assert set(x) == set(y)
+    for k in set(x) - {'wall_s'}:
+        if x[k].dtype.kind != 'f':
+            assert np.array_equal(x[k], y[k]), k
+        elif k.startswith('ALL') or k == 'energy_error':
+            assert np.allclose(x[k], y[k], rtol=1e-11, atol=1e-11 * np.nanmax(np.abs(x[k])), equal_nan=True), k
+        else:
+            assert np.array_equal(x[k], y[k]), k
+    ma, mb = (json.load(open(os.path.join(d, 'manifest.json'))) for d in (a, b))
+    assert ma['model'] == mb['model']
+    dd = mb['solver']['distributed']
+    assert dd['processes'] == nprocs and sum(dd['elements']) == ma['model']['n_elements']
+    assert set(mb['solver']) == set(ma['solver']) | {'distributed'}
+    sa, sb = (json.load(open(os.path.join(d, 'summary.json'))) for d in (a, b))
+    assert set(sa) == set(sb) and sa['eroded'] == sb['eroded'] and sa['dt'] == sb['dt'] and sa['mass'] == sb['mass']
+
+
+def test_partition():
+    m = cd.mixed()
+    ne = sum(b.ne for b in m.blocks)
+    for n in (1, 2, 3, 5, 8):
+        parts = D.partition_elements(m, n)
+        d = D.Decomposition(m, parts, n)
+        assert d.sizes.sum() == ne and d.sizes.max() - d.sizes.min() <= 2
+        loc = [d.local(r) for r in range(n)]
+        # every node counted once, every element in one partition, coordinates of the corners kept
+        cnt = np.zeros(m.nn, int)
+        for q in loc:
+            np.add.at(cnt, q.nodes[q.own], 1)
+            for i, b in zip(q.blocks, q.model.blocks):
+                assert np.array_equal(q.nodes[b.conn], m.blocks[i].conn[q.elems[i]])
+        assert (cnt == 1).all()
+        for i, b in enumerate(m.blocks):
+            assert np.array_equal(np.sort(np.concatenate([q.elems[i] for q in loc])), np.arange(b.ne))
+    # weights: the elements of block 0 cost three times the others
+    w = D.partition_elements(m, 2, weights=(3., 1., 1.))
+    c = [sum(f * (p == r).sum() for f, p in zip((3., 1., 1.), w)) for r in (0, 1)]
+    assert abs(c[0] - c[1]) <= 6.
+    with pytest.raises(ValueError):
+        D.partition_elements(m, ne + 1)
+    with pytest.raises(ValueError):
+        D.Decomposition(m, [np.zeros(b.ne, int) for b in m.blocks], 2)
+
+
+def test_supports_and_loads_reach_every_copy():
+    m = cd.mixed()
+    d = D.Decomposition(m, D.partition_elements(m, 4), 4)
+    for r in range(4):
+        q = d.local(r)
+        for g, l in ((m.prescribed, q.model.prescribed), (m.loads, q.model.loads)):
+            seen = {}
+            for x in l:
+                seen.setdefault(id(x.amplitude), []).append(x)
+            for x in g:
+                want = np.nonzero(np.isin(q.nodes, x.nodes))[0]
+                got = [y for y in seen.get(id(x.amplitude), [])]
+                if not len(want):
+                    assert not got
+                    continue
+                assert len(got) == 1 and np.array_equal(np.sort(got[0].nodes), want)
+                if isinstance(x, Prescribed):
+                    v = np.broadcast_to(np.asarray(x.value, float), (len(x.nodes), len(x.dofs)))
+                else:
+                    v = np.broadcast_to(np.asarray(x.value, float), (len(x.nodes),))
+                row = {int(n): i for i, n in enumerate(x.nodes)}
+                assert np.array_equal(got[0].value, v[[row[int(n)] for n in q.nodes[got[0].nodes]]])
+
+
+def test_not_covered():
+    from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8
+    m = cd.mixed()
+    assert D.why_not(m) == []
+    m.contacts, m.rigid, m.walls = [object()], [object()], [object()]
+    m.ams, m.dt_nodal = object(), 'interface'
+    m.blocks.append(Cohesive8(np.arange(8)[None], BilinearTractionSeparation(1e5, 50., 50., 1., 1.)))
+    why = '; '.join(D.why_not(m))
+    for w in ('contacts', 'rigid bodies, ties or RBEs', 'rigid walls', 'selective mass', 'nodal time step', 'Cohesive8'):
+        assert w in why
+    m = cd.mixed()
+    CrashSolver(m)
+    assert 'already set up' in '; '.join(D.why_not(m))
+    m = cd.mixed()
+    m.blocks[1].extra = np.zeros(m.blocks[1].ne)
+    assert "unknown array 'extra'" in '; '.join(D.why_not(m))
+    with pytest.raises(RuntimeError, match='not initialised'):
+        D.DistributedSolver(cd.mixed())

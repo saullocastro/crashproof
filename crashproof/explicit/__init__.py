@@ -35,6 +35,7 @@ reference of the fused kernels in ``csrc/``. The coupon solver :mod:`crashproof.
     crashproof.explicit.vtk_out
     crashproof.explicit.restart
     crashproof.explicit.damping
+    crashproof.explicit.distributed
     crashproof.explicit.sensors
     crashproof.explicit.sections
     crashproof.explicit.imperfection
