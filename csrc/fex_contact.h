@@ -125,26 +125,69 @@ struct NodeArrays {
 // ------------------------------------------------------------------------------------------
 // small vector helpers (sums left to right, as torch's (a * b).sum(-1) over 3 entries)
 // ------------------------------------------------------------------------------------------
+// dot3: scalar product a . b of two 3-vectors.
+// Notes:
+//   a0 b0 + a1 b1 + a2 b2, summed left to right as torch does, so that the CPU build repeats
+//   the reference to round-off.
+// References: none (elementary algebra).
 FEX_HD inline double dot3(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+// norm3: Euclidean length |a| of a 3-vector.
+// Notes: sqrt(a . a), no scaling against overflow.
+// References: none (elementary algebra).
 FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+// sub3: difference c = a - b of two 3-vectors (c out).
+// Notes: c may alias a or b.
+// References: none (elementary algebra).
 FEX_HD inline void sub3(const double* a, const double* b, double* c) {
     c[0] = a[0] - b[0]; c[1] = a[1] - b[1]; c[2] = a[2] - b[2];
 }
+// cross3: vector product c = a x b of two 3-vectors (c out).
+// Notes: c must not alias a or b.
+// References: none (elementary algebra).
 FEX_HD inline void cross3(const double* a, const double* b, double* c) {
     c[0] = a[1] * b[2] - a[2] * b[1];
     c[1] = a[2] * b[0] - a[0] * b[2];
     c[2] = a[0] * b[1] - a[1] * b[0];
 }
+// dmin: smaller of two numbers.
+// Notes: torch.minimum propagates NaN, this need not; the inputs here are finite.
+// References: none.
 FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
+// dmax: larger of two numbers.
+// Notes: torch.maximum propagates NaN, this need not; the inputs here are finite.
+// References: none.
 FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
+// clampd: x limited to [lo, hi].
+// Notes: torch.clamp propagates NaN, and so does this one (both comparisons are false).
+// References: none.
 FEX_HD inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
-// torch.minimum / maximum / clamp propagate NaN; the inputs here are finite
+// xnode: current position of node n.
+// Parameters:
+//   N  solver arrays; reads X0, u
+//   n  node index
+//   x  out, (3,) position [length]
+// Notes: x = X0 + u.
+// References: none.
 FEX_HD inline void xnode(const NodeArrays& N, int n, double* x) {
     for (int c = 0; c < 3; c++) x[c] = N.X0[3 * n + c] + N.u[3 * n + c];
 }
 
 // closest_point_triangle: barycentric weights W of the closest point of triangle abc to p
 // (Voronoi regions selected in the reverse priority order of the torch.where chain).
+// Parameters:
+//   p        (3,) point [length]
+//   a, b, c  (3,) vertices [length]
+//   W        out, (3,) weights of a, b, c, sum 1 [-]
+// Notes:
+//   The plane is divided into the regions closest to a vertex, to an edge and to the interior,
+//   told apart by the signs of d1 = ab.ap, d2 = ac.ap, d3 = ab.bp, d4 = ac.bp, d5 = ab.cp,
+//   d6 = ac.cp and of the unscaled weights va = d3 d6 - d5 d4, vb = d5 d2 - d1 d6,
+//   vc = d1 d4 - d3 d2. In the interior W = (va, vb, vc) / (va + vb + vc); on an edge the weight
+//   is the projection on the edge. A vanishing denominator is replaced by 1 (degenerate
+//   triangle).
+// References:
+//   contact.py, closest_point_triangle (torch reference).
+//   C. Ericson, Real-Time Collision Detection, Morgan Kaufmann, 2005, section 5.1.5.
 FEX_HD inline void cp_triangle(const double* p, const double* a, const double* b, const double* c, double* W) {
     double ab[3], ac[3], ap[3], bp[3], cp[3];
     sub3(b, a, ab); sub3(c, a, ac); sub3(p, a, ap); sub3(p, b, bp); sub3(p, c, cp);
@@ -176,6 +219,21 @@ FEX_HD inline void cp_triangle(const double* p, const double* a, const double* b
 // closest_point_segment (sub=True): weights h (4) of the closest point xc of the 4-node
 // segment xs (4, 3) to p, sub-triangle k and its barycentric weights B.
 // Quadrilateral: triangles (node k, node k+1, centre); triangle (x4 = x3): itself, 4 times.
+// Parameters:
+//   p    (3,) point [length]
+//   xs   (4, 3) segment nodes [length]
+//   tri  the segment is a triangle
+//   h    out, (4,) weights of the nodes, sum 1 [-]
+//   xc   out, (3,) closest point [length]
+//   kk   out, sub-triangle of the closest point, 0..3
+//   Bk   out, (3,) barycentric weights in the sub-triangle [-]
+// Notes:
+//   The centre is the mean of the four nodes, so its weight goes to them in equal parts:
+//   h_n = B0 (n = kk) + B1 (n = kk + 1) + B2 / 4. Then sum h_n = 1 and sum h_n x_n = xc, and a
+//   force distributed with h balances the force at xc in force and moment. The first
+//   sub-triangle wins on ties.
+// References:
+//   contact.py, closest_point_segment (torch reference).
 FEX_HD inline void cp_segment(const double* p, const double (*xs)[3], bool tri, double* h, double* xc, int& kk,
                               double* Bk) {
     double ctr[3];
@@ -211,6 +269,14 @@ FEX_HD inline void cp_segment(const double* p, const double (*xs)[3], bool tri, 
 }
 
 // segment_normal: unit (x3 - x1) x (x4 - x2)
+// Parameters:
+//   xs  (4, 3) segment nodes [length]
+//   n   out, (3,) unit normal [-]
+// Notes:
+//   The product of the diagonals; for a triangle (x4 = x3) it is (x2 - x1) x (x3 - x1). The
+//   length is bounded below by TINY, so a degenerate segment gives a normal near zero.
+// References:
+//   contact.py, segment_normal (torch reference).
 FEX_HD inline void seg_normal(const double (*xs)[3], double* n) {
     double a[3], b[3];
     sub3(xs[2], xs[0], a); sub3(xs[3], xs[1], b);
@@ -220,6 +286,19 @@ FEX_HD inline void seg_normal(const double (*xs)[3], double* n) {
 }
 
 // closest_points_edges: parameters s, t of the closest points of edges ab and cd (Lumelsky)
+// Parameters:
+//   a, b  (3,) end points of the first edge [length]
+//   c, d  (3,) end points of the second edge [length]
+//   s, t  out, positions a + s (b - a) and c + t (d - c), in [0, 1] [-]
+// Notes:
+//   Minimum of |a + s d1 - c - t d2|^2 over the unit square, d1 = b - a, d2 = d - c, r = a - c:
+//   s = ((d1.d2)(d2.r) - (d1.r)(d2.d2)) / ((d1.d1)(d2.d2) - (d1.d2)^2) clamped, then
+//   t = ((d1.d2) s + d2.r) / (d2.d2); if t leaves [0, 1] it is clamped and s computed again.
+//   Parallel edges (determinant below 1e-12 of its first term) take s = 0.
+// References:
+//   contact.py, closest_points_edges (torch reference).
+//   V. J. Lumelsky, On fast computation of distance between line segments, Inf. Process. Lett.
+//   21 (1985) 55-61, doi:10.1016/0020-0190(85)90032-8.
 FEX_HD inline void cp_edges(const double* a, const double* b, const double* c, const double* d, double& s,
                             double& t) {
     double d1[3], d2[3], r[3];
@@ -236,14 +315,32 @@ FEX_HD inline void cp_edges(const double* a, const double* b, const double* c, c
     t = clampd(t, 0., 1.);
 }
 
-// segment nodes of main entity j at x = X0 + u (or at X0 when init is true)
+// seg_coords: positions of the four nodes of a segment.
+// Parameters:
+//   N     solver arrays; reads X0, u
+//   m     (4,) node indices of the segment
+//   xs    out, (4, 3) positions [length]
+//   init  true: initial positions X0; false: current positions
+// Notes: x = X0 + u.
+// References: none.
 FEX_HD inline void seg_coords(const NodeArrays& N, const int32_t* m, double (*xs)[3], bool init) {
     for (int q = 0; q < 4; q++)
         for (int c = 0; c < 3; c++)
             xs[q][c] = init ? N.X0[3 * m[q] + c] : N.X0[3 * m[q] + c] + N.u[3 * m[q] + c];
 }
 
-// distance of secondary entity i to main entity j, at x (init false) or X0 (init true)
+// pair_dist: distance of secondary entity i to main entity j.
+// Parameters:
+//   A, N  pass and solver arrays
+//   i, j  secondary and main entity
+//   init  true: at X0; false: at X0 + u
+// Returns:
+//   distance [length], >= 0
+// Notes:
+//   Node-to-segment pass (kind 0): |x_s - xc| with xc of cp_segment. Edge-to-edge pass
+//   (kind 1): distance of the two closest points of cp_edges.
+// References:
+//   contact.py, _Interface._narrow and _Interface._broad (torch reference).
 FEX_HD inline double pair_dist(const PassArrays& A, const NodeArrays& N, int i, int j, bool init) {
     if (A.kind == 0) {
         double xs[4][3], p[3], h[4], xc[3], B[3];
@@ -284,6 +381,14 @@ struct Grid {
     const int32_t* large;
 };
 
+// entity_box: axis-aligned bounding box of the k nodes nd in the current configuration.
+// Parameters:
+//   N       solver arrays; reads X0, u
+//   nd      (k,) node indices
+//   k       number of nodes
+//   lo, hi  out, (3,) lower and upper corner [length]
+// Notes: componentwise minimum and maximum of X0 + u.
+// References: none.
 FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, double* lo, double* hi) {
     for (int c = 0; c < 3; c++) {
         lo[c] = INFINITY; hi[c] = -INFINITY;
@@ -295,20 +400,34 @@ FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, dou
         }
 }
 
-// gap extension of secondary entity i with pen_jump 2 (Type25._shift_ext)
+// shift_ext: gap extension of secondary entity i with pen_jump 2 [length].
+// Notes:
+//   min(max(-s, 0), xcap), with s = pshift the shift of the penetration reference (see
+//   pair_forces). It is positive only after a drop of the penetration (s < 0), and keeps the
+//   pair in contact until the elastic penetration falls to zero by normal motion.
+// References:
+//   contact.py, Type25._shift_ext and Type25._jump_shift (torch reference).
 FEX_HD inline double shift_ext(const PassArrays& A, int i) {
     return dmin(dmax(-A.pshift[i], 0.), A.xcap);
 }
 
-// gap of a pair (Type25._pair_gap): gs + gm, extended by shift_ext with pen_jump 2
+// pair_gap: contact gap of the pair (i, j) [length].
+// Notes: g = gs + gm, plus shift_ext with pen_jump 2.
+// References:
+//   contact.py, Type25._pair_gap (torch reference).
 FEX_HD inline double pair_gap(const T25Params& P, const PassArrays& A, int i, int j) {
     double g = A.gs[i] + A.gm[j];
     if (P.pen_jump == 2) g = g + shift_ext(A, i);
     return g;
 }
 
-// reach of a pair: the largest distance at which it can be valid (shell: gap; solid face:
-// max(gap, depth), the one-sided contact range -depth < s < gap)
+// pair_reach: largest distance at which the pair (i, j) can be valid [length].
+// Notes:
+//   Shell segment or edge: the gap g = gs + gm. Solid face: max(g, depth), as its one-sided
+//   contact range is -depth < s < g with s the signed distance along the outward normal. The
+//   extension of pen_jump 2 is not included; the caller has it in the margin of the grid.
+// References:
+//   contact.py, _Interface._broad (torch reference).
 FEX_HD inline double pair_reach(const PassArrays& A, int i, int j) {
     double g = A.gs[i] + A.gm[j];
     if (A.kind == 0 && A.solid[j]) g = dmax(g, A.depth[j]);
@@ -319,6 +438,17 @@ FEX_HD inline double pair_reach(const PassArrays& A, int i, int j) {
 // The filters of Type25._broad (own segment / shared node, each unordered edge pair once,
 // initial-distance exclusion within a connected piece) and the distance at the rebuild below
 // the reach plus the margin (see fused_contact.FusedType25._rebuild for the safety argument).
+// Parameters:
+//   A, N, G   pass arrays, solver arrays, grid
+//   i, j      secondary and main entity
+//   slo, shi  (3,) bounding box of i [length]
+// Returns:
+//   whether j is a candidate of i
+// Notes:
+//   With R = reach + margin the boxes are compared first, then the filters, and last
+//   dist < R (1 + slack), the small slack covering the round-off of the distance.
+// References:
+//   contact.py, _Interface._broad (torch reference).
 FEX_HD inline bool t25_test(const PassArrays& A, const NodeArrays& N, const Grid& G, int i, int j, const double* slo,
                             const double* shi) {
     double R = pair_reach(A, i, j) + G.margin;
@@ -339,7 +469,9 @@ FEX_HD inline bool t25_test(const PassArrays& A, const NodeArrays& N, const Grid
     return pair_dist(A, N, i, j, false) < R * (1. + G.slack);
 }
 
-// lower bound of key in sorted keys[0, n)
+// lower_key: first position k with keys[k] >= key in the sorted array keys[0, n).
+// Notes: bisection; returns n when all keys are smaller.
+// References: none (elementary algorithm).
 FEX_HD inline int lower_key(const int64_t* keys, int n, int64_t key) {
     int lo = 0, hi = n;
     while (lo < hi) {
@@ -351,6 +483,19 @@ FEX_HD inline int lower_key(const int64_t* keys, int n, int64_t key) {
 
 // t25_broad: candidates of secondary entity i. mode 0: count into cnt[i]; mode 1: write them
 // into cj[cptr[i] ...] in increasing main index (insertion sort of the short list).
+// Parameters:
+//   A, N, G  pass arrays, solver arrays, grid
+//   i        secondary entity
+//   mode     0 count, 1 write
+//   cnt      out of mode 0, (nsec,) number of candidates
+//   cptr     mode 1: (nsec + 1,) CSR offsets, the running sum of cnt
+//   cj       out of mode 1, (ncand,) main entities
+// Notes:
+//   The cell of the centre of i and its 26 neighbours are searched (binary search of the sorted
+//   cell keys), then the list of large main entities. The cell size is chosen by the caller such
+//   that no pair within the reach is missed. The two calls give the same number of candidates.
+// References:
+//   contact.py, _Interface._broad (torch reference; same candidates, other search).
 FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Grid& G, int i, int mode,
                              int32_t* cnt, const int32_t* cptr, int32_t* cj) {
     double slo[3], shi[3], ctr[3];
@@ -407,7 +552,18 @@ FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Gri
 // ------------------------------------------------------------------------------------------
 // narrow phase and forces
 // ------------------------------------------------------------------------------------------
-// _combine (scale_ks True) and the istf 7 stiffness: full pair stiffness K
+// pair_K: full stiffness K of a pair [force/length].
+// Parameters:
+//   P       interface settings (istf, stfac, stmin, stmax, stfac_mdt)
+//   km, ks  main and secondary stiffness [force/length]
+//   ms, mm  masses of the secondary and main point of the pair [mass]
+//   dtK     time step of the stability-based stiffness [time]
+// Notes:
+//   With km, ks times stfac: istf 0, 1000: K = km; 1: K = stfac; 2: (km + ks) / 2;
+//   3: max(km, ks); 4: min(km, ks); 5: km ks / (km + ks); 2 to 5 limited to [stmin, stmax].
+//   istf 7: K = stfac_mdt ms mm / (ms + mm) / dtK^2.
+// References:
+//   contact.py, _Interface._combine and Type25._pass_forces (torch reference).
 FEX_HD inline double pair_K(const T25Params& P, double km, double ks, double ms, double mm, double dtK) {
     if (P.istf == 7) return P.stfac_mdt * ms * mm / dmax(ms + mm, TINY) / (dtK * dtK);
     km = P.stfac * km;
@@ -422,7 +578,17 @@ FEX_HD inline double pair_K(const T25Params& P, double km, double ks, double ms,
     return clampd(k, P.stmin, P.stmax);
 }
 
-// _mu
+// fric_mu: friction coefficient of a pair [-].
+// Parameters:
+//   P     interface settings (ifric, fric, C1..C5)
+//   fn    size of the normal force [force]
+//   vt    size of the tangential velocity [length/time]
+//   area  secondary area, for the pressure p = fn / area [length^2]
+// Notes:
+//   ifric 0: fric. ifric 1: fric + C1 p + C2 v + C3 p v + C4 p^2 + C5 v^2.
+//   ifric 4: C1 + (fric - C1) exp(-C2 v).
+// References:
+//   contact.py, _Interface._mu (torch reference).
 FEX_HD inline double fric_mu(const T25Params& P, double fn, double vt, double area) {
     double mu = P.fric;
     if (P.ifric == 1) {
@@ -442,6 +608,19 @@ struct PairGeo {
 };
 
 // square gap along a main free border (Type25._penetration, ishape 1)
+// Parameters:
+//   r    (3,) vector from the closest point to the secondary point [length]
+//   nA   (3,) unit normal of the main segment
+//   gap  gap gs + gm of the pair [length]
+//   gmj  main gap gm [length]
+//   g    in/out; writes n, pen and valid
+// Notes:
+//   The main gap is the thickness segment xc +- gm nA of the border, with the round secondary
+//   gap gs = gap - gm around it: with r_t the part of r in the segment plane,
+//   p = gs - sqrt(max(|r.nA| - gm, 0)^2 + |r_t|^2). The normal points from the closest point of
+//   the thickness segment to the secondary point.
+// References:
+//   contact.py, Type25._penetration and the Notes of Type25 (torch reference).
 FEX_HD inline void square_border(const double* r, const double* nA, double gap, double gmj, PairGeo& g) {
     double rn = dot3(r, nA);
     double rt[3] = {r[0] - rn * nA[0], r[1] - rn * nA[1], r[2] - rn * nA[2]};
@@ -459,7 +638,17 @@ FEX_HD inline void square_border(const double* r, const double* nA, double gap, 
     g.valid = g.valid && (dist < gsec);
 }
 
-// p0n, pe and the final validity (Type25._pass_forces)
+// finish_pen: initial penetration and validity of a pair.
+// Parameters:
+//   P   interface settings (inacti)
+//   p0  initial penetration kept by the secondary entity [length]
+//   g   in/out; writes p0n, pen and valid
+// Notes:
+//   The force acts on p - p0. With inacti 5 a valid pair relaxes p0 towards the present
+//   penetration when that is smaller: p0n = max(min(p0, 0.95 p0 + 0.05 p), 0). The pair stays
+//   valid if p - p0n > 0.
+// References:
+//   contact.py, Type25._pass_forces (torch reference).
 FEX_HD inline void finish_pen(const T25Params& P, double p0, PairGeo& g) {
     double p0n = p0;
     if (P.inacti == 5 && g.valid) p0n = dmax(dmin(p0, 0.95 * p0 + 0.05 * g.pen), 0.);
@@ -468,8 +657,18 @@ FEX_HD inline void finish_pen(const T25Params& P, double p0, PairGeo& g) {
     g.valid = g.valid && (g.pen > 0);
 }
 
-// _Interface._on_edges: closest point (weights B, sub-triangle kk) on a flagged edge of its segment (edge
-// k = nodes k, k+1); flag null: any edge
+// on_edges: is the closest point on a flagged edge of its segment?
+// Parameters:
+//   B     (3,) weights in the sub-triangle, from cp_segment
+//   kk    sub-triangle
+//   tri   the segment is a triangle
+//   flag  (4,) flagged edges (edge k = nodes k, k + 1); null: any edge
+// Notes:
+//   Triangle: the weight opposite to the edge vanishes (edges 0, 1, 3; edge 2 has no length).
+//   Quadrilateral: sub-triangle kk holds edge kk, met when the weight of the centre vanishes;
+//   at an end node the neighbouring edge counts too. Tolerance 1e-12.
+// References:
+//   contact.py, _Interface._on_edges (torch reference).
 FEX_HD inline bool on_edges(const double* B, int kk, bool tri, const bool* flag) {
     const double eps = 1e-12;
     if (tri)
@@ -481,13 +680,46 @@ FEX_HD inline bool on_edges(const double* B, int kk, bool tri, const bool* flag)
 
 // in_front: a node below the plane of a solid face (sd < 0) has the face in front of it
 constexpr double BESIDE_TOL = 0.02;
+// in_front: does a node below the plane of a solid face have the face in front of it?
+// Parameters:
+//   sd       distance to the plane along the outward normal, < 0 [length]
+//   d        distance to the closest point [length]
+//   lateral  the closest point is on an edge of the segment
+//   border   that edge is a border of the surface
+//   depth    one-sided depth of the face [length]
+// Notes:
+//   With the lateral distance r_t = sqrt(d^2 - sd^2): true when the closest point is inside the
+//   segment, when r_t <= BESIDE_TOL depth, or, away from a border, when r_t <= |sd|. A node
+//   beside the border of the surface is therefore not in contact.
+// References:
+//   contact.py, in_front (torch reference).
 FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, double depth) {
     if (!lateral) return true;
     double rt = sqrt(dmax(d * d - sd * sd, 0.));
     return rt <= BESIDE_TOL * depth || (!border && rt <= fabs(sd));
 }
 
-// node-to-segment pair (secondary node s at xp, main segment j)
+// ns_pair: geometry and penetration of a node-to-segment pair.
+// Parameters:
+//   P, A, N  interface settings, pass and solver arrays
+//   i, j     secondary entity and main segment
+//   xp       (3,) position of the secondary node [length]
+//   has      the node remembers a side (side_i, nh)
+//   side_i   remembered side, +-1
+//   nh       (3,) unit normal of the remembered segment
+//   g        out, distance, penetration, gap, normal, weights, side and validity
+// Notes:
+//   With d the distance to the closest point, s the signed distance and g the gap:
+//   shell: p = g - d for d < g. A node on the other side than the remembered one (carried to
+//   this segment by the sign of the product of the two normals) has crossed the mid-surface and
+//   gets p = g + d and the normal of the remembered side, so it is pushed back.
+//   solid: one sided, p = g - s for -depth < s < g, if in_front holds. s is +-d, or the distance
+//   to the plane for a node below it beside an edge. The normal is the one of the segment once
+//   s <= 0.
+//   ishape 1: square_border at the free borders of shells.
+// References:
+//   contact.py, _Interface._narrow, Type25._penetration and the Notes of Type25 (torch
+//   reference).
 FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
                            const double* xp, bool has, double side_i, const double* nh, PairGeo& g) {
     const int32_t* m = A.main + 4 * j;
@@ -561,7 +793,19 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
     for (int q = 0; q < 4; q++) g.w[2 + q] = h[q];
 }
 
-// edge-to-edge pair (secondary edge i with end points a, b; main edge j)
+// ee_pair: geometry and penetration of an edge-to-edge pair.
+// Parameters:
+//   P, A, N  interface settings, pass and solver arrays
+//   i, j     secondary and main edge
+//   a, b     (3,) end points of the secondary edge [length]
+//   g        out, distance, penetration, gap, normal, weights and validity
+// Notes:
+//   p = g - d for d < g, with d the distance of the closest points of cp_edges, both of which
+//   must be inside their edges (0 < s, t < 1). The normal is r / d, or the product of the edge
+//   directions when the edges meet. With ishape 1 a main edge on a free border uses
+//   square_border with the normal of its first segment.
+// References:
+//   contact.py, _Interface._narrow and Type25._penetration (torch reference).
 FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
                            const double* a, const double* b, PairGeo& g) {
     double c[3], dd[3];
@@ -603,7 +847,33 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
     g.w[0] = 1. - s; g.w[1] = s; g.w[2] = 1. - t; g.w[3] = t; g.w[4] = 0.; g.w[5] = 0.;
 }
 
-// forces of the selected pair of secondary entity i (Type25._pass_forces after the selection)
+// pair_forces: force of the selected pair of secondary entity i, and its history.
+// Parameters:
+//   P, A, N  interface settings, pass and solver arrays; writes the row i of out and the
+//            history pold, kold, pshift, ft, side, hseg (and sel when the pair has no force)
+//   i, j     secondary and main entity
+//   g        geometry of the pair after finish_pen
+//   dt       time increment [time]
+//   alpha    factor of the tangential stiffness alpha K [-]
+//   dtK      time step of the stability-based stiffness [time]
+// Notes:
+//   Normal force Fn = k p - c vn along n, with k = K / 2 (pair_K), vn = vrel . n,
+//   c = vis_s sqrt(2 k mh) and mh = ms mm / (ms + mm).
+//   pen_jump 1: k is kept from the previous increment (a new pair takes K / 2, at most kimp);
+//   if p grew by more than the closing motion dp = max(-vn dt, 0), k = (k_old p_old + k dp) / p,
+//   so a jump of p adds no force.
+//   pen_jump 2: a jump goes into the shift s of the penetration reference, and the force acts
+//   on e = p - s, which changes only by normal motion; k is kept as well. Without e > 0 the
+//   pair has no force.
+//   Friction: ft = ft_old - alpha K vrel dt, projected on the tangent plane and reduced to
+//   mu |Fn| when larger; the dissipation is (ft - Ft) . Ft / K.
+//   Contact time step 2 sqrt(mh / k); stiffness sent to the nodes k + c / dt.
+// References:
+//   contact.py, Type25._pass_forces, Type25._jump_shift and _Interface._friction_incremental
+//   (torch reference).
+//   D. J. Benson, J. O. Hallquist, A single surface contact algorithm for the post-buckling
+//   analysis of shell structures, Comput. Methods Appl. Mech. Eng. 78 (1990) 141-163,
+//   doi:10.1016/0045-7825(90)90098-7 (penalty contact).
 FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
                                const PairGeo& g, double dt, double alpha, double dtK) {
     const int32_t* sn = A.sec + A.nss * i;
@@ -724,6 +994,12 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     o[O_SEL] = 1.;
 }
 
+// no_contact: results and history of secondary entity i without a valid pair.
+// Notes:
+//   The output row is zero with an infinite contact time step, and the whole history is
+//   reset: p0, pold, kold, pshift, side and ft to 0, kimp to infinity, hseg and sel to -1.
+// References:
+//   contact.py, Type25._pass_forces (torch reference).
 FEX_HD inline void no_contact(const PassArrays& A, int i) {
     double* o = A.out + (int64_t)NOUT * i;
     for (int q = 0; q < NOUT; q++) o[q] = 0.;
@@ -741,6 +1017,16 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
 
 // t25_secondary: narrow phase over the candidates of secondary entity i, selection of the
 // closest valid pair, history update and pair force.
+// Parameters:
+//   P, A, N         interface settings, pass and solver arrays
+//   i               secondary entity
+//   dt, alpha, dtK  see pair_forces
+// Notes:
+//   Every candidate goes through ns_pair or ee_pair and finish_pen; the valid pair of smallest
+//   g.d is kept, the first one on ties. For shells the side and the segment of the previous
+//   contact are read first. Without a valid pair no_contact resets the history.
+// References:
+//   contact.py, Type25._pass_forces (torch reference).
 FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
                                  double alpha, double dtK) {
     int k0 = A.cptr[i], k1 = A.cptr[i + 1];
@@ -798,6 +1084,18 @@ struct GatherArrays {
     const int32_t *nptr, *ent_a, *ent_b;
 };
 
+// t25_gather: contact force and interface stiffness of model node nd.
+// Parameters:
+//   G       CSR list of the entries of each node
+//   passes  (npass,) pass arrays; reads sel, out, ci
+//   N       solver arrays; writes f and stifn of the node
+//   nd      model node
+// Notes:
+//   f = sum of w F, stifn = sum of |w| (k + c / dt) over the selected pairs, with the weight
+//   w = ws on the secondary side and w = -wm on the main side. The sum has a fixed order, so
+//   it does not depend on the thread schedule.
+// References:
+//   contact.py, _Interface._pair_contribs, _add_stiffness and _assemble (torch reference).
 FEX_HD inline void t25_gather(const GatherArrays& G, const PassArrays* passes, const NodeArrays& N, int nd) {
     double f[3] = {0., 0., 0.}, st = 0.;
     for (int e = G.nptr[nd]; e < G.nptr[nd + 1]; e++) {

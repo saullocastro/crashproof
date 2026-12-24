@@ -48,6 +48,7 @@ struct Type25Kernels : fexc::T25Base {
     }
 };
 
+// Python module: the class Type25Kernels, with the interface of the CPU build.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())
