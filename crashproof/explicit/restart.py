@@ -388,6 +388,8 @@ class RestartWriter:
         """
         import os
         fn = self.pattern % s.inc
+        if _partition(s) is not None:                          # decomposed run: one file per process
+            fn = rank_path(fn)
         save_restart(s, fn, self.extra)
         self.files.append(fn)
         while len(self.files) > self.keep:
