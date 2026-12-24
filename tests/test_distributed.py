@@ -35,7 +35,8 @@ OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
 NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused', 'shell3:b_hill_fjc/fused', 'shell3:m_duc_two/fused',
        'foam:box_f4/fused', 'foam:box_cfail/fused', 'foam:t_c12/fused']
 CASES = cd.CASES + cd.CASES2 + NEW
-RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused']
+RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
+           'bars/fused', 'tiesdt/all']
 
 
 def _probe():
@@ -224,6 +225,42 @@ def test_contacts_and_ties_are_not_trivial(runs):
     assert all(np.isin(d.local(p).nodes, nd).any() for p in range(2))
 
 
+def test_bars_are_not_trivial(runs):
+    r"""The trusses and integrated beams of the case ``bars`` yield and fail, and the partitions cut them.
+
+    Every block with a hardening has plastic strain above 1e-3, the trusses with ``eps_t`` and the
+    pipes lose elements, some but not all points of the pipes fail, and the shared sheets lie in both partitions."""
+    r, m = runs[1]['bars/fused'], cd.bars()
+    for i, b in enumerate(m.blocks[2:], 2):
+        assert np.abs(r['e:%d:F' % i]).max() > 0.
+        if b.hardening is not None:
+            ep = r['e:%d:svf' % i][..., 0] if 'e:%d:svf' % i in r else r['e:%d:edis' % i]
+            assert ep.max() > 1e-3, i
+    assert (~r['e:2:active']).any() and (~r['e:5:active']).any()
+    assert 0. < r['e:5:alive'].mean() < 1.
+    d = D.Decomposition(_plates(m), D.partition_elements(_plates(m), 2), 2)
+    for b in m.blocks[2:]:
+        assert all(np.isin(b.conn, d.local(p).nodes).any() for p in range(2))
+
+
+def _plates(m):
+    m = copy.copy(m)
+    m.blocks = m.blocks[:2]
+    return m
+
+
+def test_nodal_time_step_of_tied_nodes_is_not_trivial(runs):
+    r"""In the case ``tiesdt`` a node, not an element, limits the first increment, and the tied nodes
+    have element stiffness (without the transfer their time step would be zero)."""
+    m = cd.tiesdt()
+    s = CrashSolver(m)
+    k = s.nodal_dt.stiffness(s, [b.stable_dt() for i, b in enumerate(m.blocks) if i in s.nodal_dt.blocks])
+    for t in (m.rigid[1], m.rigid[2]):
+        assert float(k[t.sec].min()) > 0. and float(s.mass[t.sec].max()) == 0.
+    assert 0. < s.nodal_dt.dt_node < s.dt_elem
+    assert runs[1]['tiesdt/fused']['H'][0, 1] > 0.
+
+
 def test_ordered_sum():
     # terms of several partial lists, added in the order of their keys: the sum of the whole list, bit for bit
     from crashproof.explicit.distributed_contact import ordered_sum
@@ -320,12 +357,13 @@ def test_not_covered():
 
     Ties, RBEs, contacts of Type7, 11, 24 and 25, layered sections and links are supported; unknown
     contacts, hooks, monitors, selective mass scaling, follower loads, models without solid or shell
-    blocks and models already set up are reported. A ``DistributedSolver`` without an initialised
+    blocks, models already set up and models with a preloaded or initial state are reported. A ``DistributedSolver`` without an initialised
     process group raises a ``RuntimeError``."""
     from crashproof.explicit.beam import Beam
     m = cd.mixed()
     assert D.why_not(m) == []
-    for mk in (cd.ties, cd.contact7, cd.contact11, cd.contact24, cd.contact25, cd.layers, cd.links):
+    for mk in (cd.ties, cd.contact7, cd.contact11, cd.contact24, cd.contact25, cd.layers, cd.links, cd.bars,
+               cd.tiesdt):
         assert D.why_not(mk()) == [], mk.__name__
     m.contacts, m.rigid, m.walls, m.monitors = [object()], [object()], [object()], [object()]
     m.ams = object()
@@ -349,5 +387,16 @@ def test_not_covered():
     m = cd.mixed()
     m.blocks[1].extra = np.zeros(m.blocks[1].ne)
     assert "unknown array 'extra'" in '; '.join(D.why_not(m))
+    # preloaded states: the hook, and the contacts it prepares
+    from crashproof.explicit.handover import PreloadState, apply_state
+    m = cd.contact25()
+    m.radioss = None
+    apply_state(m, PreloadState(nodes=dict(id=np.arange(m.nn), u=np.zeros((m.nn, 3)))))
+    why = '; '.join(D.why_not(m))
+    assert 'a preloaded state (handover.apply_state)' in why and 'contacts with an imported state' in why
+    assert 'StateHook' not in why
+    m = cd.mixed()
+    m.radioss = type('Info', (), dict(initial_state=object()))()
+    assert 'an initial state of the deck' in '; '.join(D.why_not(m))
     with pytest.raises(RuntimeError, match='not initialised'):
         D.DistributedSolver(cd.mixed())

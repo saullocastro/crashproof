@@ -161,7 +161,7 @@ def main(argv=None):
                 dl = [s._dt_last[i] for i in nod.blocks]
                 cand = nod._candidates(s, dl)
                 j = int(cand.argmin())
-                dn, jn = float(cand[j]), (j if j < nn else -int(nod.rb_main[j - nn]) - 1)
+                dn, jn = float(cand[j]), (j if j < nn else -int(nod.kin.main[j - nn]) - 1)
             else:
                 dn, jn = float('inf'), -1
             dc = float(c.stable_dt())

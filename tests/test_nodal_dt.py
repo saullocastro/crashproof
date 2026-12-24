@@ -160,3 +160,110 @@ def test_fused_qeph_block_gives_the_same_time_step():
         s0.step()
         s1.step()
     assert abs(s1.dt / s0.dt - 1.) < 1e-12
+
+
+def _tied_plates():
+    r"""Two QEPH plates: the second one lies on the first (TYPE2 tie); an RBE2 and an RBE2 with free
+    translations on edges of the first, an RBE3 on its other nodes. Returns the model and the hooks."""
+    from test_tied import grid
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.rbe import RBE2, RBE3
+    from crashproof.explicit.shell4 import ShellQEPH
+    from crashproof.explicit.tied import TiedType2
+    mat = ElasticPlaneStress(210., 0.3, 7.85e-6)
+    X1, c1 = grid(0., 40., 8, 0., 40., 8, 0., 0)
+    X2, c2 = grid(11., 29., 5, 12., 27., 4, 1., len(X1))
+    n = len(X1) + len(X2)
+    X = np.vstack((X1, X2, [[-3., 20., 0.], [43., 20., 0.], [20., 4., 6.]]))
+    left, right = np.nonzero(X1[:, 0] < 1e-9)[0], np.nonzero(X1[:, 0] > 40. - 1e-9)[0]
+    foot = np.nonzero((X1[:, 1] < 6.) & (X1[:, 0] > 8.) & (X1[:, 0] < 32.))[0]
+    tie = TiedType2(np.arange(len(X1), n), c1, dsearch=3.)
+    b2, free = RBE2(n, left), RBE2(n + 1, right, trarot='110001')
+    b3 = RBE3(n + 2, [(1., foot[::2], '111000'), (0.4, foot[1::2], '111000')])
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[ShellQEPH(c1, 1., mat, N=3), ShellQEPH(c2, 0.8, mat, N=3)],
+                   rigid=[tie, b2, free, b3], T=1., dt_nodal='interface')
+    m.added_mass = np.zeros(len(X))
+    m.added_mass[n:] = 1e-5
+    return m, tie, b2, free, b3
+
+
+def test_ties_rbe2_and_rbe3_in_the_nodal_time_step():
+    r"""Nodal time step with a tie, RBE2 and RBE3 against sums over the nodes written out here
+
+    The stiffness of a tied node and of the RBE3 reference node goes to the nodes that carry their
+    mass, with the weights of the mass; an RBE2 counts with its whole mass and stiffness; dependent
+    nodes with a free translation are also checked alone. A random interface stiffness makes the tied
+    nodes and the reference node take part. Equal to 1e-12 (round-off). Before, the solver
+    stopped with an ``AttributeError``."""
+    kc = 200. * torch.rand(200, dtype=torch.float64, generator=torch.Generator().manual_seed(3))
+    for scale in (0., 1., 50.):
+        m, tie, b2, free, b3 = _tied_plates()
+        m.contacts = [_Stiff(scale * kc[:m.nn])]
+        s = CrashSolver(m)
+        k = s.nodal_dt.stiffness(s, [b.stable_dt() for b in m.blocks]).tolist()
+        total, mass = sum(k), s.mass.tolist()
+        for q, i in enumerate(tie.sec.tolist()):
+            for j, w in zip(tie.seg[q].tolist(), tie.H2[q].tolist()):
+                k[j] += w * k[i]
+            k[i] = 0.
+        w3 = {int(n): (1. if i % 2 == 0 else 0.4) for i, n in enumerate(sorted(b3.nodes_np))}
+        for n, w in w3.items():
+            k[n] += k[b3.ref] * w / sum(w3.values())
+        k[b3.ref] = 0.
+        assert sum(k) == pytest.approx(total, rel=1e-12)            # no stiffness is lost
+        assert torch.allclose(s.nodal_dt.kin.move(s.nodal_dt.stiffness(s, [b.stable_dt() for b in m.blocks]), m.rigid),
+                              torch.tensor(k, dtype=torch.float64), rtol=1e-12, atol=0.)
+        dt = {}
+        for r in (b2, free):
+            K = k[r.ind] + sum(k[i] for i in r.dep)
+            dt[r.ind] = math.sqrt(2. * r.M / K)
+        for i in range(m.nn):
+            if i not in dt and i not in b2.dep and k[i] > 0.:
+                dt[i] = math.sqrt(2. * mass[i] / k[i])
+        node = min(dt, key=dt.get)
+        assert s.nodal_dt.dt_node == pytest.approx(dt[node], rel=1e-12)
+        assert dt[s.nodal_dt.node] == pytest.approx(dt[node], rel=1e-12)
+        assert s.dt == pytest.approx(m.dt_factor * min(dt[node], s.dt_elem), rel=1e-12)
+        assert 0. < s.nodal_dt.dt_node
+        s.step()
+
+
+def test_a_tie_does_not_shorten_the_nodal_time_step():
+    r"""The nodal time step with the tie is not below that of the same nodes without it, and a node
+    released by a rupture is checked with its own mass and stiffness again"""
+    m, tie, *_ = _tied_plates()
+    m.rigid = [tie]
+    s = CrashSolver(m)
+    m0, *_ = _tied_plates()
+    m0.rigid = []
+    s0 = CrashSolver(m0)
+    assert s.nodal_dt.dt_node >= s0.nodal_dt.dt_node * (1. - 1e-12)
+    k = s.nodal_dt.stiffness(s, [b.stable_dt() for b in m.blocks])
+    i = int(tie.sec[3])
+    assert float(s.nodal_dt.kin.move(k, m.rigid)[i]) == 0.
+    tie.tied = tie.tied.clone()
+    tie.tied[3] = False
+    q = s.nodal_dt.kin.move(k, m.rigid)
+    assert float(q[i]) == float(k[i]) > 0.
+    assert float(q.sum()) == pytest.approx(float(k.sum()), rel=1e-12)
+
+
+@pytest.mark.parametrize('compiled', [False, True])
+def test_free_tied_plates_keep_their_energy(compiled):
+    r"""The tied plates move freely for 400 increments at the nodal time step: the energy stays
+    bounded (within 2 % of the initial kinetic energy) with torch and compiled blocks and tie"""
+    m, *_ = _tied_plates()
+    rng = np.random.default_rng(2)
+    X = m.X0
+    m.v0 = np.zeros_like(X)
+    m.v0[:, 2] = np.cos(np.pi * X[:, 0] / 40.) + 0.5 * np.cos(np.pi * X[:, 1] / 40.) + 0.01 * rng.uniform(-1, 1, len(X))
+    if compiled:
+        pytest.importorskip('crashproof.explicit.fused_shell').fuse_model(m)
+        pytest.importorskip('crashproof.explicit.fused_rigid').fuse_rigid(m)
+    s = CrashSolver(m)
+    e0 = s.E['ALLKE']
+    for _ in range(400):
+        s.step()
+    assert s.dt == pytest.approx(m.dt_factor * min(s.nodal_dt.dt_node, s.dt_elem), rel=1e-12)
+    assert abs(s.E['ALLKE'] + s.E['ALLIE'] + s.E['ALLHG'] - e0) < 0.02 * e0
