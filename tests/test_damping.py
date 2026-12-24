@@ -17,6 +17,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'distributed'))
 from crashproof.explicit.damping import (DynamicRelaxation, KineticRelaxation,  # noqa: E402
                                        RayleighDamping, add_damping)
 from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
@@ -136,6 +137,57 @@ def test_kinetic_relaxation_static_deflection():
     assert len(d.resets) >= 1
     assert abs(d.resets[0] - 0.5 * np.pi / OM) < 2 * DT
     assert abs(float(s.u[1, 0]) - F / K) < 5e-3 * F / K
+
+
+def test_kinetic_relaxation_restarts_from_rest():
+    r"""Two increments after a reset follow the closed form of a start from rest, `u^{n+k} = u^n cos(k theta)`
+
+    `sin(theta / 2) = omega dt / 2` with `omega dt = 1.8` (`dt_factor` 0.9 of the stability limit), to round-off.
+    With a zero half-step velocity instead, the first increment would give `(1 - 1.8^2) u^n = -2.24 u^n`."""
+    m = spring_model(T=100. / OM)
+    m.blocks[0].dt_elem = 2. / OM
+    d, = add_damping(m, KineticRelaxation())
+    s = CrashSolver(m)
+    while not d.resets:
+        s.step()
+    assert s.dt_prev * OM == pytest.approx(1.8, rel=1e-12)
+    u0, th = float(s.u[1, 0]), 2. * np.arcsin(0.9)
+    s.step()
+    assert float(s.u[1, 0]) == pytest.approx(u0 * np.cos(th), rel=1e-12)
+    n = len(d.resets)
+    s.step()
+    if len(d.resets) == n:
+        assert float(s.u[1, 0]) == pytest.approx(u0 * np.cos(2. * th), rel=1e-12)
+
+
+@pytest.mark.parametrize('case', ['mixed', 'ties', 'shells', 'solids'])
+def test_kinetic_relaxation_creates_no_energy(case):
+    r"""Unloaded models at `dt_factor` 0.9: the internal energy never exceeds its value at a reset
+
+    Shells and solids together (``mixed``), with ties, RBE2, RBE3 and a rigid body (``ties``), shells only, solids only
+    (models of ``verif/crash/distributed/check_distributed.py``). At a reset the model starts from rest, so without
+    loads the internal energy at that time bounds all later ones. The bound has 1 % of the initial energy for the
+    second-order error of the balance. That balance, `ALLKE + ALLIE - ALLWK`, stays within 1 % of the initial energy
+    (0.05 to 0.5 % measured, the same without relaxation). Before the restart at the full step it was off by a factor of 6
+    (``mixed``), and the internal energy grew to 2.5 times the initial energy."""
+    import check_distributed as cd
+    m = getattr(cd, case)(False) if case == 'mixed' else getattr(cd, case)()
+    m.loads = []
+    if case in ('mixed', 'ties'):
+        m.v0 *= 0.3
+    assert m.dt_factor == 0.9 and all(p.kind == 'fixed' for p in m.prescribed)
+    d, = add_damping(m, KineticRelaxation())
+    s = CrashSolver(m)
+    e0, bound = s.E['ALLKE'] + s.E['ALLIE'], np.inf
+    for _ in range(120):
+        n = len(d.resets)
+        s.step()
+        E = s.E
+        assert E['ALLIE'] <= bound + 0.01 * e0
+        assert abs(E['ALLKE'] + E['ALLIE'] + E['ALLCT'] - E['ALLWK'] - e0) < 0.01 * e0
+        if len(d.resets) > n:
+            bound = min(bound, E['ALLIE'])
+    assert len(d.resets) >= 5
 
 
 @pytest.mark.parametrize('mk', [lambda: RayleighDamping(alpha=100.), lambda: RayleighDamping(beta=1e-4),
