@@ -1864,15 +1864,21 @@ class _View(CrashSolver):
 
     def __init__(self, s):
         m = copy.copy(s.global_model)
-        mats = copy.deepcopy([b.material for b in m.blocks])
+        mats = copy.deepcopy([getattr(b, 'material', None) for b in m.blocks])
         m.blocks = [copy.copy(b) for b in m.blocks]
         for b, mat in zip(m.blocks, mats):
             b.__class__ = _torch_class(b)
-            b.material = mat
+            if mat is not None:                                # springs have none
+                b.material = mat
         monitors, ams = list(m.monitors), m.ams
         m.monitors, m.ams = [], None
         memo = {id(b): q for bs in (s.global_model._blocks0, s.global_model.blocks) for b, q in zip(bs, m.blocks)}
         memo.update({id(x): x for x in sensors_of(s.global_model)})
+        for b in m.blocks:                                     # laws and links of the connectors
+            if _torch_class(b) in REPLICATED:
+                for k, x in list(b.__dict__.items()):
+                    if k != 'material' and not isinstance(x, (np.ndarray, torch.Tensor)):
+                        b.__dict__[k] = copy.deepcopy(x, memo)
         m.rigid, m.walls = copy.deepcopy((m.rigid, m.walls), memo)   # one call: a RigidPredictor keeps its bodies
         m.loads = [ld for ld in m.loads if not hasattr(ld, 'add_fext')]
         m.contacts, m.dt_nodal = [], None                      # nothing of them is read here
@@ -1937,7 +1943,9 @@ class DistributedOutput:
                                rigid=sum(1 for r in s.shared.model.rigid if type(r).__name__.startswith('Fused')))
         so['distributed'] = dict(processes=s.size, backend=s.backend, elements=[int(n) for n in d.sizes],
                                  interface_nodes=int(d.iface.sum()), interface_corners=int(len(d.ent_node)))
-        return dict(model=model_summary(s.global_model), solver=so)
+        m = copy.copy(s.global_model)                          # beams and fasteners get their connectivity in the set-up
+        m.blocks = [v if type(b) in REPLICATED else b for b, v in zip(m.blocks, self.view.model.blocks)]
+        return dict(model=model_summary(m), solver=so)
 
     def _sync(self, full):
         r"""Fill the view of process 0 (collective)"""
