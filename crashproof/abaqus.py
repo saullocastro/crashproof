@@ -270,6 +270,8 @@ def read_keywords(path):
                 out.append(kw)
             continue
         if not s:
+            if cur is not None and cur.data and cur.name in ('BEAM SECTION', 'BEAM GENERAL SECTION'):
+                cur.data.append([''])          # blank line: default first section axis
             continue
         if s.startswith('*'):
             if pending is not None:

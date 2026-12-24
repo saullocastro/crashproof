@@ -498,7 +498,9 @@ def _node_shell_surface(nodes, ctx, name):
     r"""Surface of the shell segments that hold ``nodes`` (all of them), or ``None``
 
     Gives the nodes of a TYPE7 secondary group or of the ``grnd_IDs`` of a TYPE24 their gap (half
-    the shell thickness), stiffness and area.
+    the shell thickness), stiffness and area. Nodes of beams and trusses of cross-section `S`: gap
+    `\sqrt S/2` (Reference Guide, ``/INTER/TYPE7``, ``/INTER/TYPE24``), stiffness `E\sqrt S` as in
+    ``/INTER/TYPE11`` (the guide gives none here), no area; the largest value counts at shared nodes.
     """
     from crashproof.explicit.contact import Surface
     sset = set(np.asarray(nodes).tolist())
@@ -511,6 +513,17 @@ def _node_shell_surface(nodes, ctx, name):
             th.append(t[sel])
             ks.append(k[sel])
             el.append((blk, e[sel], n0 + np.arange(sel.sum())))
+            n0 += int(sel.sum())
+    # beams and trusses: gap sqrt(S)/2 and stiffness E sqrt(S), as degenerate segments
+    for pid, (cn, A, E, kind, blk, _) in ctx.get('line1d', {}).items():
+        if kind not in ('beam', 'truss'):
+            continue
+        sel = np.isin(cn, list(sset)).any(1)
+        if sel.any():
+            segs.append(cn[sel][:, [0, 1, 1, 1]])
+            th.append(np.sqrt(A[sel]))
+            ks.append(E[sel] * np.sqrt(A[sel]))
+            el.append((blk, np.nonzero(sel)[0], n0 + np.arange(sel.sum())))
             n0 += int(sel.sum())
     if not segs:
         return None
@@ -552,7 +565,7 @@ def _uniaxial_material(mid, mat_of, issue, what, rate=True):
                 issue('/MAT/PLAS_JOHNS/%d: temperature term on %ss' % (mid, what))
             f['m'] = 0.
         if not rate and f['c']:
-            issue.note('/MAT/PLAS_JOHNS/%d: the strain-rate term has no effect on %ss' % (mid, what))
+            issue.note('/MAT/PLAS_JOHNS/%d: the strain-rate term has no effect on %s elements' % (mid, what))
             f['c'] = 0.
         return E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(E=E, **f))
     for k in ('eps_t', 'eps_m', 'eps_f'):
@@ -2353,7 +2366,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             # secondary surface: the shell segments of the secondary nodes
             ssurf = _node_shell_surface(sec, ctx, 'secondary %d' % iid)
             if ssurf is None:
-                issue.note('/INTER/TYPE7/%d: secondary nodes not all on shells: no secondary gap '
+                issue.note('/INTER/TYPE7/%d: secondary nodes not all on shells, beams or trusses: no secondary gap '
                            'or stiffness' % iid)
             for k in ('Ithe', 'Ibag', 'Icurv', 'Iadm', 'Itied'):
                 if c.get(k):
@@ -2376,7 +2389,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 # gap, stiffness and area of the nodes from their shells (zero gap otherwise)
                 nsurf = _node_shell_surface(nodes, ctx, 'nodes %d' % iid)
                 if nsurf is None:
-                    issue.note('/INTER/TYPE24/%d: grnd_IDs nodes not all on shells: zero gap'
+                    issue.note('/INTER/TYPE24/%d: grnd_IDs nodes not all on shells, beams or trusses: zero gap'
                                % iid)
             ct = Type24.from_card(c, s1, s2, nodes=nodes, node_surface=nsurf)
         else:

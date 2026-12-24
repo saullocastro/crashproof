@@ -44,6 +44,16 @@ def unknown_blocks(deck, keyword):
     return out
 
 
+def _line_nodes(deck, pids):
+    r"""Node identifiers of the ``/BEAM``, ``/TRUSS`` and ``/SPRING`` elements of the parts ``pids``"""
+    out = []
+    for key in ('/BEAM', '/TRUSS', '/SPRING'):
+        for parts, lines in unknown_blocks(deck, key):
+            if parts[0].upper() == key[1:] and len(parts) > 1 and parts[1].isdigit() and int(parts[1]) in pids:
+                out += [int(ln[k:k + 10]) for ln in lines if ln.strip() for k in (10, 20)]
+    return np.array(out, dtype=np.int64)
+
+
 def grnod_indices(deck, gid, _depth=0):
     r"""Zero-based node indices of a ``/GRNOD`` node group
 
@@ -71,8 +81,8 @@ def grnod_indices(deck, gid, _depth=0):
     -----
     ``NODE``: node identifiers; a negative identifier removes that node. ``GENE``: ranges
     ``first last``; ``GEN_INCR``: ranges ``first last increment``; ranges keep only the
-    identifiers that exist in the deck. ``PART``: the nodes of the shells, 3-node shells and
-    bricks of the listed parts. ``GRNOD``: union of other node groups, minus the groups given
+    identifiers that exist in the deck. ``PART``: the nodes of the shells, 3-node shells,
+    bricks, beams, trusses and springs of the listed parts. ``GRNOD``: union of other node groups, minus the groups given
     with a negative identifier. ``GRSHEL``,
     ``GRSH3N``: the nodes of the elements of shell groups (:func:`shell_group_rows`).
     """
@@ -97,7 +107,7 @@ def grnod_indices(deck, gid, _depth=0):
     if typ == 'PART':
         pids = np.asarray(g['ids'], dtype=np.int64)
         nodes = [e['nodes'][np.isin(e['part'], pids)].ravel()
-                 for e in (deck.shell, deck.sh3n, deck.brick) if e]
+                 for e in (deck.shell, deck.sh3n, deck.brick) if e] + [_line_nodes(deck, pids)]
         ids = np.unique(np.concatenate(nodes)) if nodes else np.zeros(0, dtype=np.int64)
         return np.unique(deck.node_index(ids))
     if typ == 'GRNOD':

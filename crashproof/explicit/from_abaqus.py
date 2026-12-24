@@ -2746,6 +2746,8 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     if not pairs:
         rep.error(kw, 'general contact without *CONTACT INCLUSIONS')
         return
+    if any(inp.etype[e] in _LINE_TYPES for e in elem_block):
+        rep.approx(kw, 'beams and trusses take no part in the general contact (Abaqus includes their edges)')
     made = []
     for s1, s2 in pairs:
         surfs = []
