@@ -927,6 +927,21 @@ class SharedNodes(CrashSolver):
                     ALLCD=s(_dissipated(bs, 'creep', 0.)))
 
 
+def _tensors(x, path=(), seen=None):
+    r"""Tensors in the attributes of the object ``x`` and of the objects, lists and dicts in it: ``{path: tensor}``"""
+    seen = set() if seen is None else seen
+    if isinstance(x, torch.Tensor):
+        return {path: x}
+    if isinstance(x, (str, bytes, type, np.ndarray)) or callable(x) and not hasattr(x, '__dict__') or id(x) in seen or len(path) > 8:
+        return {}
+    seen.add(id(x))
+    items = enumerate(x) if isinstance(x, (list, tuple)) else x.items() if isinstance(x, dict) else getattr(x, '__dict__', {}).items()
+    out = {}
+    for k, y in items:
+        out.update(_tensors(y, path + (k,), seen))
+    return out
+
+
 def _nodes_of(x):
     r"""Node index arrays of a hook, a contact or a replicated block after its set-up"""
     out = []
@@ -1256,8 +1271,9 @@ class DistributedSolver(CrashSolver):
         the memory of their tensors"""
         rows = {k: x[sel] for k, x in tb.__dict__.items()
                 if isinstance(x, torch.Tensor) and x.ndim and len(x) == tb.ne and k != 'c'}
-        d0, axes = d0[sel], getattr(tb.material, 'A', None)    # material axes of each element (Hex8RAxes)
-        axes = axes[sel] if isinstance(axes, torch.Tensor) and axes.ndim and len(axes) == tb.ne else None
+        d0 = d0[sel]
+        # tensors of the materials with one row per element (axes of honeycombs, direction of anisotropic shells)
+        mats = {k: x[sel] for k, x in _tensors(tb.material).items() if x.ndim and len(x) == tb.ne}
         cls = type(lb)
 
         def setup(solver):
@@ -1267,8 +1283,11 @@ class DistributedSolver(CrashSolver):
                 if isinstance(y, torch.Tensor) and y.shape == x.shape and y.dtype == x.dtype:
                     y.copy_(x)
             rows.clear()
-            if axes is not None:
-                lb.material.A.copy_(axes)
+            for k, y in _tensors(lb.material).items():
+                x = mats.get(k)
+                if x is not None and y.shape == x.shape and y.dtype == x.dtype:
+                    y.copy_(x)
+            mats.clear()
         lb.setup = setup
         lb.stable_dt = lambda: d0
 
