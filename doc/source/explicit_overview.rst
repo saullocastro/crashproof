@@ -110,7 +110,10 @@ accelerations come from the loads at `t = 0` and from the internal forces of
 a cycle with a zero increment, in which the strain increments vanish and
 only the viscous forces of the initial velocities remain (hourglass and
 membrane damping, bulk viscosity), as the cycle 0 of OpenRadioss. The first
-half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\, a^0`.
+half step is `v^{1/2} = v^0 + \tfrac12 \Delta t\, a^0`, with `a^0` from the
+equations of motion of the constrained model (Radioss Theory Manual, "Numerical
+Starting Procedure"): the forces of `t = 0` on the nodes of rigid bodies and RBE2, on
+tied nodes and on RBE3 reference nodes act on the nodes that carry them.
 
 
 The time increment

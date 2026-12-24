@@ -316,6 +316,20 @@ def test_ties_with_common_main_nodes_reactions(fused):
     assert np.allclose(mom.sum(0), -(np.cross(X[8:], F) + M).sum(0), atol=1e-13)
 
 
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('ties', ['1', '2', '4'])
+def test_first_half_step_has_the_tied_forces(ties, fused):
+    """Loads on tied nodes from ``t = 0``: the momentum after the first half step is ``F dt/2``, and the
+    centre of mass follows ``F t^2 / 2M``"""
+    s, F, M = _strip(dict(SHARED, **{'1': ONE})[ties], fused)
+    m0 = s.mass.numpy()[:, None]
+    for _ in range(20):
+        s.step()
+        t0 = s.t - .5 * s.dt_prev                              # time of the half-step velocities
+        assert np.allclose((m0 * s.v.numpy()).sum(0), F.sum(0) * t0, rtol=1e-12, atol=1e-15)
+    assert np.allclose((m0 * s.u.numpy()).sum(0), .5 * F.sum(0) * s.t ** 2, rtol=1e-12, atol=1e-15)
+
+
 def test_tie_with_common_main_nodes_released():
     """A tie that breaks gives its share of the inertia back and leaves that of the other tie"""
     s, F, M = _strip(SHARED['2'], rupture=TieRupture(fn_max=1e9, fs_max=1e9))

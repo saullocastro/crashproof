@@ -359,6 +359,23 @@ def test_tie_on_rbe3_balance(where, tie_first, fused):
     np.testing.assert_allclose((np.cross(x, ma * a) + I * wd).sum(0), M, rtol=1e-11, atol=1e-11)
 
 
+@pytest.mark.parametrize('fused', [None, False, True])
+def test_rbe3_first_half_step_has_the_reference_force(fused):
+    r"""Force and moment on the reference node from ``t = 0`` (directly, or through a tied node): the momentum
+    after the first half step is ``F dt/2`` and the centre of mass follows ``F t^2 / 2M``"""
+    X = XE + [[3., 0, 0], [3, 3, 0], [0, 3, 1.], [-1, -1, 0]]
+    m = _on_element([RBE3(0, [(1., [6, 7]), (2., [8, 9])])], X, True, bool(fused))
+    if fused is None:                                          # no tie: the loads on the reference node
+        m.rigid = [r for r in m.rigid if isinstance(r, RBE3)]
+        m.loads = [Load(np.array([0]), k, x) for k, x in enumerate(np.r_[FT, MT])]
+    s = CrashSolver(m)
+    ma = s.mass.numpy()[:, None]
+    for _ in range(10):
+        s.step()
+        np.testing.assert_allclose((ma * s.v.numpy()).sum(0), FT * (s.t - 0.5 * s.dt_prev), rtol=1e-11)
+    np.testing.assert_allclose((ma * s.u.numpy()).sum(0), 0.5 * FT * s.t ** 2, rtol=1e-11)
+
+
 def test_tie_order_and_restrictions():
     r"""Same motion bitwise in both orders; the tied node may not be a node of the element; the list of a
     model without such ties stays as it is; rupture frees the node with its own acceleration"""

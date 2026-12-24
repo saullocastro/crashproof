@@ -812,6 +812,11 @@ Constraints, walls, loads and contact
         clamped strip (``tests/test_tied.py``)
       - motion equal to that of the single tie to 1e-11; force and moment balance to 1e-12 (before
         2026-12-24 the last tie overwrote the angular accelerations: 0.45 of a moment of 0.60 was left)
+    * - loads of ``t = 0`` on tied nodes and RBE3 reference nodes
+      - constant force on a free body, directly and through a tie
+        (``tests/test_tied.py``, ``tests/test_rbe.py``)
+      - momentum ``F t`` and ``u = F t^2 / 2M`` to 1e-11 (before 2026-12-24 the first half step
+        left these forces out)
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no

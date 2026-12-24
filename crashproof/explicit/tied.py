@@ -342,6 +342,10 @@ class TiedType2:
       (lumped isotropic rotary inertia, updated each increment with the current `d`); the
       secondary node keeps no mass or inertia of its own.
 
+    The accelerations of ``t = 0`` include the forces that the tie moves (loads and cycle-0 forces of the
+    secondary nodes), since `v^{1/2} = v^0 + \tfrac12 \Delta t\, a^0` with `a^0` from the equations of
+    motion (Radioss Theory Manual, "Numerical Starting Procedure").
+
     Several ties may have main nodes in common. The masses and the forces add up; the inertias and
     moments are added over the ties too, `I_j = I_j^{0} + \sum_{ties} \sum_s H^{(2)}_j (I_s + |d|^2
     m_s)` and `\dot\omega_j = (m_j + \sum_{ties} \sum_s H_j (m_s + d \times f_s)) / I_j`: each tie
@@ -463,7 +467,7 @@ class TiedType2:
         self._fn_ft = np.zeros(6)
         self._dt = 0.
         ns = len(sec)
-        self.tied = torch.ones(ns, dtype=torch.bool, device=dev)
+        self.tied = self._moved = torch.ones(ns, dtype=torch.bool, device=dev)
         self.crit = torch.zeros(ns, dtype=dt_, device=dev)
         self.t_release = torch.full((ns,), math.nan, dtype=dt_, device=dev)
         self._ffilt = torch.zeros(ns, 3, dtype=dt_, device=dev)
@@ -627,6 +631,15 @@ class TiedType2:
         self._fn_ft = torch.cat([fn.sum(0), (fs - fn).sum(0)]).cpu().numpy()
         if self.rupture is not None:
             self._check_rupture(solver, fs, nrm)
+
+    def initial_acceleration(self, solver, a, wd):
+        r"""Transfer the forces of ``t = 0`` (called by the solver for its initial accelerations); the rupture
+        criterion is checked from the end of the first increment on"""
+        rupture, self.rupture = self.rupture, None
+        try:
+            self.update_acceleration(solver, a, wd)
+        finally:
+            self.rupture = rupture
 
     def main_forces(self, solver):
         r"""Forces and moments (nn, 3) that the tie moves to the main nodes, from the nodal forces of the

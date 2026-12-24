@@ -338,6 +338,9 @@ class CrashSolver:
             Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
             a = fnet / msafe[:, None]
             wd = mnet / Isafe[:, None] * self.rot[:, None]
+            for r in model.rigid:                  # forces of t = 0 that ties and RBE3 move to other nodes
+                if hasattr(r, 'initial_acceleration'):
+                    r.initial_acceleration(self, a, wd)
         self.a = a * (~self.presc[:, :3])
         self.wdot = wd * self.rot[:, None] * (~self.presc[:, 3:])
         self._E_ke()

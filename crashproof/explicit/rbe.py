@@ -589,6 +589,10 @@ class RBE3(_NoAMS, _Ties):
     it with the force-distribution factors instead; the reference node usually has no mass).
     Unselected rotations of the reference node keep their own dynamics.
 
+    The accelerations of ``t = 0``, from which the first half step starts, include the distributed
+    force: the starting procedure takes `a^0` from the equations of motion (Radioss Theory Manual,
+    "Numerical Starting Procedure"), where the element is part of the system.
+
     Independent nodes may have prescribed dofs (the solver overwrites their accelerations; the
     transferred forces enter their reactions); the reference node may not. The element needs
     at least three non-collinear independent nodes, or rotational weights (``ValueError``
@@ -814,6 +818,10 @@ class RBE3(_NoAMS, _Ties):
             wd[r] = q[3:]
         for t in self._ties(solver):
             t.follow_acceleration(solver, a, wd)
+
+    def initial_acceleration(self, solver, a, wd):
+        r"""Distribute the force of ``t = 0`` (called by the solver for its initial accelerations)"""
+        self.update_acceleration(solver, a, wd)
 
     def reactions(self, solver):
         r"""Add the distributed forces to the reactions of prescribed independent nodes
