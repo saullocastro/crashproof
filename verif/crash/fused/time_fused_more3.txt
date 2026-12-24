@@ -1,0 +1,27 @@
+time_shell_fail.py on hpc12 (n12-43, Xeon Gold 5218, shared; job 1075711) and A100 MIG 1g.10gb (DelftBlue job 2219370)
+FusedShellQEPH hill: 3920 elements, cpu, 1 threads, increments 60 to 80: torch 58.526 ms, compiled 18.403 ms, ratio 3.2; ep max 0.060, points at failure 0, deleted 0; difference of u 1.2e-15
+FusedShellQEPH yld: 3920 elements, cpu, 1 threads, increments 60 to 80: torch 258.545 ms, compiled 59.830 ms, ratio 4.3; ep max 0.047, points at failure 0, deleted 0; difference of u 5.8e-06
+FusedShell3 jc: 7840 elements, cpu, 1 threads, increments 60 to 80: torch 53.614 ms, compiled 31.501 ms, ratio 1.7; ep max 0.049, points at failure 0, deleted 0; difference of u 7.2e-11
+FusedShell3 ftab3: 7840 elements, cpu, 1 threads, increments 60 to 80: torch 146.494 ms, compiled 17.031 ms, ratio 8.6; ep max 0.045, points at failure 0, deleted 0; difference of u 4.6e-16
+FusedHex8RAxes f4rate: 2000 elements, cpu, 1 threads, increments 60 to 100: torch 47.327 ms, compiled 19.401 ms, ratio 2.4; ep max 0.001, points at failure 0, deleted 0; difference of u 3.0e-16
+FusedHex8RAxes c00: 2000 elements, cpu, 1 threads, increments 60 to 100: torch 41.125 ms, compiled 14.459 ms, ratio 2.8; ep max 0.000, points at failure 0, deleted 0; difference of u 5.6e-16
+FusedTet4 f4rate: 12000 elements, cpu, 1 threads, increments 60 to 100: torch 65.383 ms, compiled 7.483 ms, ratio 8.7; ep max 0.001, points at failure 0, deleted 0; difference of u 3.2e-16
+FusedShellQEPH hill: 3920 elements, cpu, 4 threads, increments 60 to 80: torch 51.966 ms, compiled 7.819 ms, ratio 6.6; ep max 0.060, points at failure 0, deleted 0; difference of u 1.2e-15
+FusedShellQEPH yld: 3920 elements, cpu, 4 threads, increments 60 to 80: torch 247.850 ms, compiled 20.710 ms, ratio 12.0; ep max 0.047, points at failure 0, deleted 0; difference of u 5.8e-06
+FusedShell3 jc: 7840 elements, cpu, 4 threads, increments 60 to 80: torch 37.157 ms, compiled 9.574 ms, ratio 3.9; ep max 0.049, points at failure 0, deleted 0; difference of u 7.2e-11
+FusedShell3 ftab3: 7840 elements, cpu, 4 threads, increments 60 to 80: torch 78.100 ms, compiled 5.839 ms, ratio 13.4; ep max 0.045, points at failure 0, deleted 0; difference of u 4.6e-16
+FusedHex8RAxes f4rate: 2000 elements, cpu, 4 threads, increments 60 to 100: torch 34.587 ms, compiled 7.374 ms, ratio 4.7; ep max 0.001, points at failure 0, deleted 0; difference of u 3.0e-16
+FusedHex8RAxes c00: 2000 elements, cpu, 4 threads, increments 60 to 100: torch 36.405 ms, compiled 5.003 ms, ratio 7.3; ep max 0.000, points at failure 0, deleted 0; difference of u 5.6e-16
+FusedTet4 f4rate: 12000 elements, cpu, 4 threads, increments 60 to 100: torch 32.628 ms, compiled 3.364 ms, ratio 9.7; ep max 0.001, points at failure 0, deleted 0; difference of u 3.2e-16
+FusedShellQEPH hill: 8828 elements, cuda, 2 threads, increments 60 to 100: torch 13.350 ms, compiled 1.755 ms, ratio 7.6; ep max 0.052, points at failure 0, deleted 0; difference of u 8.9e-16
+FusedShellQEPH yld: 8828 elements, cuda, 2 threads, increments 60 to 100: torch 80.131 ms, compiled 2.406 ms, ratio 33.3; ep max 0.042, points at failure 0, deleted 0; difference of u 6.3e-12
+FusedShell3 jc: 17656 elements, cuda, 2 threads, increments 60 to 120: torch 12.853 ms, compiled 1.604 ms, ratio 8.0; ep max 0.060, points at failure 0, deleted 0; difference of u 4.4e-08
+FusedShell3 ftab3: 17656 elements, cuda, 2 threads, increments 60 to 120: torch 20.005 ms, compiled 1.880 ms, ratio 10.6; ep max 0.055, points at failure 0, deleted 0; difference of u 7.4e-16
+FusedShellQEPH hill: 35284 elements, cuda, 2 threads, increments 60 to 100: torch 26.868 ms, compiled 3.085 ms, ratio 8.7; ep max 0.019, points at failure 0, deleted 0; difference of u 1.1e-15
+FusedShellQEPH yld: 35284 elements, cuda, 2 threads, increments 60 to 100: torch 155.728 ms, compiled 5.580 ms, ratio 27.9; ep max 0.019, points at failure 0, deleted 0; difference of u 1.7e-12
+FusedShell3 jc: 70568 elements, cuda, 2 threads, increments 60 to 120: torch 47.375 ms, compiled 2.776 ms, ratio 17.1; ep max 0.020, points at failure 0, deleted 0; difference of u 1.2e-13
+FusedShell3 ftab3: 70568 elements, cuda, 2 threads, increments 60 to 120: torch 69.642 ms, compiled 3.873 ms, ratio 18.0; ep max 0.019, points at failure 0, deleted 0; difference of u 7.4e-16
+FusedHex8RAxes f4rate: 6750 elements, cuda, 2 threads, increments 60 to 120: torch 14.149 ms, compiled 1.361 ms, ratio 10.4; ep max 0.001, points at failure 0, deleted 0; difference of u 5.0e-16
+FusedHex8RAxes c00: 6750 elements, cuda, 2 threads, increments 60 to 120: torch 14.389 ms, compiled 1.358 ms, ratio 10.6; ep max 0.000, points at failure 0, deleted 0; difference of u 4.7e-16
+FusedHex8RAxes f4rate: 54000 elements, cuda, 2 threads, increments 60 to 120: torch 88.119 ms, compiled 3.760 ms, ratio 23.4; ep max 0.000, points at failure 0, deleted 0; difference of u 5.0e-16
+FusedHex8RAxes c00: 54000 elements, cuda, 2 threads, increments 60 to 120: torch 87.317 ms, compiled 3.703 ms, ratio 23.6; ep max 0.000, points at failure 0, deleted 0; difference of u 6.2e-16

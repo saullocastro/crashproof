@@ -50,7 +50,9 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
     M.x = parse_ext(p.data() + NHEXPAR + 2);
     TORCH_CHECK(P.nsv >= 0 && P.nsv <= MAXSVS, "fex_solid: state variables");
     const int hsv = M.x.hw == 1 ? 15 + 10 * M.x.np : (M.x.hw == 2 ? 4 : 2);
-    TORCH_CHECK(M.type == 0 || P.nsv == (M.type == 2 ? hsv : (M.type == 3 ? 7 + 7 * M.x.np :
+    TORCH_CHECK(M.type >= 0 && M.type <= 5, "fex_solid: material type");
+    TORCH_CHECK(M.type < 4 || P.nsv == (M.type == 4 ? 15 : 8), "fex_solid: state variables of the foam");
+    TORCH_CHECK(M.type == 0 || M.type >= 4 || P.nsv == (M.type == 2 ? hsv : (M.type == 3 ? 7 + 7 * M.x.np :
                                          (M.x.fm ? M.x.nsv : (M.x.therm ? 5 : 4)))),
                 "fex_solid: state variables of the material");
     TORCH_CHECK(M.type != 2 || (M.x.nt >= 1 && (M.x.hvol != 0 || M.x.nd >= 1)), "fex_solid: hyperelastic terms");

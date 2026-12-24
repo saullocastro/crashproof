@@ -41,6 +41,7 @@ sys.path.insert(0, ROOT)
 from crashproof.explicit.model import CrashModel, Prescribed, Amplitude  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.hex8r import Hex8R, ElasticSolid  # noqa: E402
+from crashproof.explicit.foam import Hex8RAxes  # noqa: E402
 from crashproof.explicit.cohesive import Cohesive8, BilinearTractionSeparation  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
 from crashproof.explicit.tetpenta import Tet4, Tet10M, Penta6, _PointSolid, box_mesh  # noqa: E402
@@ -571,7 +572,7 @@ def _states(model):
     st = {}
     for k, b in enumerate(model.blocks):
         if isinstance(b, (Hex8R, TShell8, _PointSolid)):
-            Em = b.material.E
+            Em = getattr(b.material, 'E', b.material.wave_modulus)      # foams have no E
             L = float(b.V0.max()) ** (1. / 3.)
             hgf = 1e-6 * Em * (L if getattr(b, 'hourglass', 'physical') == 'physical' else L * L)
             if isinstance(b, _PointSolid):
@@ -700,7 +701,8 @@ def one_increment(build, n, every=50, device='cpu'):
         if k % every:
             continue
         for b in m.blocks:
-            fc = {Hex8R: fused_solid.FusedHex8R, Cohesive8: fused_solid.FusedCohesive8,
+            fc = {Hex8R: fused_solid.FusedHex8R, Hex8RAxes: fused_solid.FusedHex8RAxes,
+                  Cohesive8: fused_solid.FusedCohesive8,
                   TShell8: fused_solid.FusedTShell8, Tet4: fused_solid.FusedTet4,
                   Tet10M: fused_solid.FusedTet10M, Penta6: fused_solid.FusedPenta6}[type(b)]
             fb = copy.copy(b)

@@ -164,18 +164,24 @@ def test_fuse_model_and_unsupported():
     mat = J2JohnsonCookSolid(check_solid.E, check_solid.NU, check_solid.RHO, check_solid.jc())
     m2 = check_solid.case_dcb()(False)
     m2.blocks[0].material = FailureMaterial(mat, [FLDFailure(([-0.1, 0., 0.1], [0.3, 0.2, 0.3]))])
-    m2.blocks.append(Hex8RAxes(m2.blocks[0].conn[:1], mat))
+
+    class Sub(Hex8R):
+        pass
+    m2.blocks.append(Sub(m2.blocks[0].conn[:1], mat))
     other = check_solid.jc()
     other.new_option = 1.
     m2.blocks.append(Hex8R(m2.blocks[0].conn[:1], J2JohnsonCookSolid(1., 0.3, 1., other)))
     rep = []
     assert fused_shell.fuse_model(m2, report=rep) == 1
-    assert [r[0] for r in rep] == [0, 2, 3] and 'FLDFailure' in rep[0][2] and 'new_option' in rep[2][2]
+    assert [r[0] for r in rep] == [0, 2, 3] and 'Sub' in rep[1][1]
+    assert 'FLDFailure' in rep[0][2] and 'new_option' in rep[2][2]
     assert type(m2.blocks[0]) is Hex8R and type(m2.blocks[1]) is fused_solid.FusedCohesive8
     with pytest.raises(NotImplementedError):
         fused_solid.fuse_solids(m2, strict=True)
     m3 = check_solid.case_dcb()(False)
     assert fused_shell.fuse_model(m3, solids=False) == 0 and type(m3.blocks[0]) is Hex8R
+    m3.blocks.append(Hex8RAxes(m3.blocks[0].conn[:1], mat))
+    assert fused_shell.fuse_model(m3) == 3 and type(m3.blocks[2]) is fused_solid.FusedHex8RAxes
     mt4 = check_solid.case_tcant()(False)
     mt4.blocks.append(check_solid.Tet4(mt4.blocks[0].conn[:2], mt4.blocks[0].material, pressure='nodal'))
     mt4.blocks.append(check_solid.Tet10M(np.arange(10)[None], mt4.blocks[0].material))

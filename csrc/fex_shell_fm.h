@@ -17,6 +17,7 @@
 // =======================================================================================
 #pragma once
 #include "fex_solid.h"
+#include "fex_shell_an.h"   // AnMat, an_update: Hill, Barlat 1989, Yld2000-2d (LAY 5)
 
 namespace fexs {
 
@@ -29,12 +30,15 @@ namespace fexs {
 //   area     1: element length sqrt(A) (charlen_source 'area'), else that of the time step
 //   imm      1: erosion = 'immediate' (the factor of a failed element goes to 0 at once)
 //   fp       effective pthk of each criterion (FailureMaterial._pthk_eff);  fw  thickness weights
+//   an       LAY 5: the AnisotropicPlaneStress in place of the J2 material (its Johnson-Cook or
+//            tabulated hardening in h)
 struct ShellMat {
     fexv::SolidMat h;
     int tens, area, imm;
     double et1, et2, ef;
     double fp[fexv::MAXCRIT];
     double fw[MAXN];
+    AnMat an;
 };
 
 // Flow stress and slope with the damage factor fac of the tension failure (1 without)
@@ -260,23 +264,46 @@ FEX_HD inline double sm_elastic_energy(const PSMat& M, const double* s) {
     return (s[0] * s[0] + s[1] * s[1] - 2. * M.nu * s[0] * s[1]) / (2. * M.E) + s[2] * s[2] / (2. * G);
 }
 
-// fm_point: FailureMaterial.update of one point (or, without criteria, the J2 material alone).
+// pt_update: the point material of LAY 4 (AN false) or LAY 5 (AN true; ca, sa the cosine and sine of
+// the angle of the rolling direction); pt_nsv its number of state variables; pt_delete its
+// delete_flag
+template <bool AN>
+FEX_HD inline void pt_update(const PSMat& M, const ShellMat& F, const double* tab, const double* d, const double* so,
+                             double ca, double sa, const double* sv, double dt, double epsd, double alpha, double* s,
+                             double* sv1, double& dener, double& de33, bool& yld) {
+    if constexpr (AN) an_update(M, F.an, F.h, tab, d, so, ca, sa, sv, dt, epsd, alpha, s, sv1, dener, de33, yld);
+    else sm_update(M, F, tab, d, so, sv, dt, epsd, alpha, s, sv1, dener, de33, yld);
+}
+template <bool AN>
+FEX_HD inline int pt_nsv(const ShellMat& F) {
+    if constexpr (AN) return 6;
+    else return F.tens ? 6 : (F.h.x.therm ? 4 : 3);
+}
+template <bool AN>
+FEX_HD inline bool pt_delete(const PSMat& M, const ShellMat& F, const double* sv) {
+    if constexpr (AN) return sv[0] >= F.an.eps_max;
+    else return sm_delete(M, F, sv);
+}
+
+// fm_point: FailureMaterial.update of one point (or, without criteria, the point material alone).
 //   so_in   stress of the start (returned by the last increment); sv (nsv,) state, updated in place
 //   lcf     element length; mid  mid-surface point; w its thickness weight
 //   sg      out stress after failure and softening; dener, dmd out dissipation density and its
 //           damage part (last_dmd); fwf, fcf  weight and number of the points failed by each
 //           criterion (added)
+template <bool AN>
 FEX_HD inline void fm_point(const PSMat& M, const ShellMat& F, const double* tab, const double* d,
-                            const double* so_in, double* sv, double dt, double epsd, double alpha, double lcf,
+                            const double* so_in, double ca, double sa, double* sv, double dt, double epsd,
+                            double alpha, double lcf,
                             bool mid, double w, double* sg, double& dener, double& dmd, double& de33, bool& yld,
                             double* fwf, double* fcf) {
     const fexv::MatExt& X = F.h.x;
     double svo[6], svm[6];
-    const int k0 = F.tens ? 6 : (X.therm ? 4 : 3);
+    const int k0 = pt_nsv<AN>(F);
     for (int j = 0; j < k0; j++) svo[j] = sv[j];
     dmd = 0.;
     if (!X.fm) {
-        sm_update(M, F, tab, d, so_in, svo, dt, epsd, alpha, sg, svm, dener, de33, yld);
+        pt_update<AN>(M, F, tab, d, so_in, ca, sa, svo, dt, epsd, alpha, sg, svm, dener, de33, yld);
         for (int j = 0; j < k0; j++) sv[j] = svm[j];
         return;
     }
@@ -284,7 +311,7 @@ FEX_HD inline void fm_point(const PSMat& M, const ShellMat& F, const double* tab
     for (int c = 0; c < X.ncrit; c++) fo = fo || sv[X.cic[c]] > 0.5;
     double so[3], s[3];
     for (int i = 0; i < 3; i++) so[i] = fo ? 0. : (X.fsoft ? sv[X.i_sig + i] : so_in[i]);
-    sm_update(M, F, tab, d, so, svo, dt, epsd, alpha, s, svm, dener, de33, yld);
+    pt_update<AN>(M, F, tab, d, so, ca, sa, svo, dt, epsd, alpha, s, svm, dener, de33, yld);
     double dpla = svm[0] - svo[0];
     dpla = dpla < 0. ? 0. : dpla;
     for (int j = 0; j < k0; j++) sv[j] = svm[j];

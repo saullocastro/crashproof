@@ -22,8 +22,8 @@ schedule and need no atomic operations.
 
 Supported (:func:`why_not` gives the reason when a block is not):
 
-* :class:`~crashproof.explicit.hex8r.Hex8R` (exactly, not a subclass such as
-  :class:`~crashproof.explicit.foam.Hex8RAxes`), all options of the block: hourglass control
+* :class:`~crashproof.explicit.hex8r.Hex8R` and :class:`~crashproof.explicit.foam.Hex8RAxes`
+  (exactly, not another subclass), all options of the block: hourglass control
   ``'viscous'``, ``'stiffness'``, ``'physical'`` (with ``icpre``) and ``'none'``; stress update
   ``'corotational'`` and ``'jaumann'``; gradients ``'fb'`` and ``'centre'``; both bulk-viscosity
   forms and both characteristic lengths; both ``bv_energy`` bookings (as in all the solid blocks
@@ -89,6 +89,13 @@ Supported (:func:`why_not` gives the reason when a block is not):
   own flag, at ``npts`` 1 or the points of the element. The shell parameters of the criteria
   (``ifail_sh``, ``pthk``, ``p_thick``) do not act on solids, as in torch. Parameters and
   tables of the criteria are in the ``tab`` array of the block.
+* On Hex8R, Hex8RAxes and Tet4 (``pressure = 'element'``):
+  :class:`~crashproof.explicit.foam.TabulatedFoam` (every ``iflag``, unloading curves, rate
+  curves and their filter, ``strain`` ``'small'`` and ``'log'``) and
+  :class:`~crashproof.explicit.foam.Honeycomb` (curves of any subset of the directions, every
+  abscissa ``iflag``, failure strains, ``small_strain``, the axes bound by Hex8RAxes): separate
+  template instances of the element kernels (``csrc/fex_solid_foam.h``), so the kernels of the
+  other materials do not change. Settings, curves and axes are in the ``tab`` array of the block.
 * :class:`~crashproof.explicit.cohesive.Cohesive8` (exactly) with
   :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation` (QUADS initiation, BK or
   power-law mixed mode): damage, ``ndel``, ``area`` ``'current'`` / ``'initial'``,
@@ -99,11 +106,10 @@ Not supported (the blocks stay in torch, :func:`fuse_model` reports them):
 :class:`~crashproof.explicit.failure.FLDFailure` (a shell criterion; its torch ``evaluate``
 raises on solids), more than one DuctileDamage or more than ``MAXCRIT`` criteria in a
 FailureMaterial, a FailureMaterial around a material other than the J2 solids (e.g. a
-hyperelastic or viscoelastic one), other solid materials (foams, honeycomb, orthotropic
-and ccf3d solids), hyperelastic materials with more terms than the limits above,
+hyperelastic or viscoelastic one, a foam), foams and honeycombs on the other solid blocks, other
+solid materials, hyperelastic materials with more terms than the limits above,
 any hyperelastic material on TShell8, materials or hardening laws with attributes
-the compiled path does not know (e.g. options added later),
-:class:`~crashproof.explicit.foam.Hex8RAxes`, other traction-separation laws.
+the compiled path does not know (e.g. options added later), other traction-separation laws.
 
 Notes
 -----
@@ -152,6 +158,7 @@ import torch
 
 from ..ext_build import load_ext
 from .cohesive import BilinearTractionSeparation, Cohesive8
+from .foam import CurveTable, Hex8RAxes, Honeycomb, TabulatedFoam
 from .hex8r import ElasticSolid, Hex8R
 from .tshell import TShell8
 from .tetpenta import Tet4, Tet10M, Penta6, _tet10_tables
@@ -165,8 +172,8 @@ from .hyperelastic import (PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyc
 from .ductile import (DuctileDamage, DuctileInitiation, ShearInitiation, JohnsonCookInitiation,
                       DamageEvolution)
 
-__all__ = ['FusedHex8R', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTet10M', 'FusedPenta6',
-           'fuse_solids', 'supported', 'why_not']
+__all__ = ['FusedHex8R', 'FusedHex8RAxes', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTet10M',
+           'FusedPenta6', 'fuse_solids', 'supported', 'why_not']
 
 MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
 MAXNT = 9          # points through the thickness of TShell8
@@ -191,6 +198,10 @@ _KNOWN = {
     ElasticSolid: {'E', 'nu', 'rho', 'G', 'K', 'lam', 'wave_modulus', 'abaqus_name'},
     J2JohnsonCookSolid: _J2,
     TabulatedJ2Solid: _J2,
+    TabulatedFoam: {'rho', 'nu', 'load', 'unload', 'iflag', 'shape', 'hys', 'fcut', 'strain', 'E0', 'Emax', 'eps_ref',
+                    'a', 'y_ref', '_static', 'wave_modulus', 'G', 'abaqus_name'},
+    Honeycomb: {'rho', 'strain', 'mod', 'curves', 'iflag', 'scale', 'eps_max', 'axes', 'small_strain',
+                'wave_modulus', 'G', 'nu', 'A', 'abaqus_name'},
     AdiabaticHeating: {'t0', 'eta', 'cp', 'rho_cp'},
     FailureMaterial: {'material', 'charlen_current', 'criteria', 'npts', 'k0', 'plane', 'charlen_source', 'ns',
                       'w', 'p_thick_fail', 'softening', '_split', 'i_eps', 'i_lc', 'i_sig', 'i_crit', 'nsv',
@@ -311,6 +322,7 @@ def _criterion_reason(fm, c):
 
 
 _HYPER = (PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyceHyperelastic)
+_FOAM = (TabulatedFoam, Honeycomb)
 
 
 def _hyper_base_reason(mat):
@@ -349,9 +361,12 @@ def _hyper_reason(mat):
     return _hyper_base_reason(base)
 
 
-def _material_reason(mat, ng=1):
+def _material_reason(mat, ng=1, foam=False):
     r"""Reason why the solid material ``mat`` (on a block with ``ng`` points per element) has no
-    compiled version, ``''`` if it has"""
+    compiled version, ``''`` if it has; ``foam``: the block compiles foams and honeycombs"""
+    if type(mat) in _FOAM:
+        return _foam_reason(mat) if foam else 'material %s is compiled on Hex8R and Tet4 (pressure=\'element\') only' \
+            % type(mat).__name__
     if type(mat) is FailureMaterial:
         if type(mat.material) in _HYPER + (Viscoelastic, Mullins):
             return 'FailureMaterial on %s has no compiled version' % type(mat.material).__name__
@@ -419,14 +434,15 @@ def why_not(block):
     str
     """
     t = type(block)
-    if t in (Hex8R, FusedHex8R):
-        return _bv_reason(block) or _material_reason(block.material)
+    if t in (Hex8R, FusedHex8R, Hex8RAxes, FusedHex8RAxes):
+        return _bv_reason(block) or _material_reason(block.material, foam=True)
     if t in (TShell8, FusedTShell8):
         if getattr(block.material, 'uses_F', False):
             return 'TShell8 takes no hyperelastic material'
         return _bv_reason(block) or _material_reason(block.material, block.N)
     if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, Penta6, FusedPenta6):
-        return _bv_reason(block) or _material_reason(block.material, block.ng)
+        return _bv_reason(block) or _material_reason(block.material, block.ng,
+                                                     t in (Tet4, FusedTet4) and block.pressure == 'element')
     if t in (Cohesive8, FusedCohesive8):
         m = block.material
         if type(m) is not BilinearTractionSeparation:
@@ -474,6 +490,22 @@ def _hardening_alpha(h, dt):
     if off:
         return torch.ones_like(dt)
     return torch.clamp(2. * math.pi * h.fcut * dt, max=1.)
+
+
+def _alpha_of(mat, dt):
+    r"""Strain-rate filter coefficient of the material ``mat`` for the increment ``dt`` (float)"""
+    if type(mat) is TabulatedFoam:
+        return min(1., 2. * math.pi * mat.fcut * dt) if mat.fcut > 0. else 1.
+    h = getattr(mat, 'h', None)
+    return 1. if h is None else h.alpha(dt)
+
+
+def _alpha_dev(mat, dt):
+    r""":func:`_alpha_of` for a device increment ``dt``, on the device"""
+    if type(mat) is TabulatedFoam and mat.fcut > 0.:
+        return torch.clamp(2. * math.pi * mat.fcut * dt, max=1.)
+    h = getattr(mat, 'h', None)
+    return torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
 
 
 def _base(mat):
@@ -571,7 +603,9 @@ def _hardening_buffer(mat, dev):
     r"""Curves of a tabulated hardening of ``mat`` (see :func:`_tab_buffer`)"""
     h = getattr(mat, 'h', None)
     rates, off = [0.] * MAXRATE, [0] * (MAXRATE + 1)
-    if type(h) is not TabulatedHardening:
+    if type(mat) in _FOAM:
+        return torch.tensor(_foam_buffer(mat), dtype=torch.float64, device=dev), (0, rates, off)
+    if not isinstance(h, TabulatedHardening):
         return torch.zeros(0, dtype=torch.float64, device=dev), (0, rates, off)
     h._setup(dev)
     parts, o = [], 0
@@ -583,6 +617,42 @@ def _hardening_buffer(mat, dev):
         off[k] = o
     rates[:h.nrate] = [float(r) for r in h.rates]
     return torch.cat(parts).contiguous(), (h.nrate, rates, off)
+
+
+def _foam_buffer(m):
+    r"""Settings and curves of a :class:`TabulatedFoam` or :class:`Honeycomb` (after ``bind``) as one list,
+    the ``tab`` array of the block (layout in ``csrc/fex_solid_foam.h``)"""
+    def add(p, c):   # offset of a CurveTable appended to p, -1 without one
+        if c is None:
+            return -1
+        o, y = len(p), c.y
+        p += [y.shape[0], y.shape[1]] + c.x.tolist() + (c.r.tolist() if c.r is not None else [0.] * y.shape[0]) \
+            + y.reshape(-1).tolist()
+        return o
+    if type(m) is TabulatedFoam:
+        p = [m.iflag, m.shape, m.hys, m.fcut, 1 if m.strain == 'small' else 0, m.E0, m.Emax, m.eps_ref, m.a, m.y_ref,
+             m.nu, 0, 0, 0]
+        p[11], p[12], p[13] = add(p, m.load), add(p, m.unload), add(p, m._static)
+        return [float(v) for v in p]
+    p = m.mod + m.scale + m.eps_max + list(m.iflag) + [1 if m.small_strain else 0, 1 if m.strain == 'small' else 0] \
+        + [0] * 7
+    for i, c in enumerate(m.curves):
+        p[22 + i] = add(p, c)
+    p[28] = -1 if m.A is None else len(p)
+    if m.A is not None:
+        p += m.A.reshape(-1).tolist()
+    return [float(v) for v in p]
+
+
+def _foam_reason(m):
+    r"""Reason why a foam or honeycomb has no compiled version, ``''`` if it has"""
+    if _unknown(m):
+        return 'material %s with attributes unknown to the compiled path: %s' % (
+            type(m).__name__, ', '.join(sorted(_unknown(m))))
+    for c in ([m.load, m.unload] if type(m) is TabulatedFoam else m.curves):
+        if c is not None and type(c) is not CurveTable:
+            return 'curve %s has no compiled version' % type(c).__name__
+    return ''
 
 
 def _ext_params(m, extra, csrc_ok=('volume',)):
@@ -689,6 +759,9 @@ def _material_params(m, extra):
     from :func:`_tab_buffer`"""
     nrate, rates, off = extra[:3]
     m = _base(m)
+    if type(m) in _FOAM:   # settings in tab (_foam_buffer); here those the element reads
+        return [4 if type(m) is TabulatedFoam else 5, 0., m.nu, m.rho, m.G, 0., 0., m.wave_modulus] + [0.] * 16 \
+            + rates + off
     hyper = getattr(m, 'uses_F', False)
     lvisc = type(m) is Viscoelastic and not hyper
     j2 = type(m) not in (ElasticSolid,) + _HYPER + (Viscoelastic, Mullins)
@@ -765,8 +838,7 @@ class FusedHex8R(Hex8R):
         return [float(x) for x in p] + _ext_params(self.material, extra)
 
     def _alpha(self, dt):
-        h = getattr(self.material, 'h', None)
-        return 1. if h is None else h.alpha(dt)
+        return _alpha_of(self.material, dt)
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -778,10 +850,13 @@ class FusedHex8R(Hex8R):
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
         solver; no synchronisation)"""
-        h = getattr(self.material, 'h', None)
-        al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
-        dtv = torch.stack([dt, al])
+        dtv = torch.stack([dt, _alpha_dev(self.material, dt)])
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, dtv)
+
+
+class FusedHex8RAxes(FusedHex8R, Hex8RAxes):
+    r""":class:`~crashproof.explicit.foam.Hex8RAxes` with compiled ``forces`` (same parameters): the
+    material axes are bound in the torch ``setup``, before the compiled block is made"""
 
 
 class FusedCohesive8(Cohesive8):
@@ -970,14 +1045,12 @@ class FusedTet4(Tet4):
         r"""Internal forces at the end of the increment, compiled (see
         :meth:`Tet4.forces <crashproof.explicit.tetpenta.Tet4.forces>`): updates the block
         state in place and adds to ``s.fint``"""
-        h = getattr(self.material, 'h', None)
-        al = 1. if h is None else h.alpha(dt)
+        al = _alpha_of(self.material, dt)
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
-        h = getattr(self.material, 'h', None)
-        al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
+        al = _alpha_dev(self.material, dt)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
 
     def stable_dt_current(self, solver):
@@ -1111,11 +1184,11 @@ def fuse_solids(model, strict=False):
         t = type(b)
         if t.__name__.startswith('Fused'):
             continue
-        if t in (Hex8R, Cohesive8, TShell8, Tet4, Tet10M, Penta6):
+        if t in (Hex8R, Hex8RAxes, Cohesive8, TShell8, Tet4, Tet10M, Penta6):
             r = why_not(b)
             if not r:
-                b.__class__ = {Hex8R: FusedHex8R, Cohesive8: FusedCohesive8, TShell8: FusedTShell8,
-                               Tet4: FusedTet4, Tet10M: FusedTet10M, Penta6: FusedPenta6}[t]
+                b.__class__ = {Hex8R: FusedHex8R, Hex8RAxes: FusedHex8RAxes, Cohesive8: FusedCohesive8,
+                               TShell8: FusedTShell8, Tet4: FusedTet4, Tet10M: FusedTet10M, Penta6: FusedPenta6}[t]
                 n += 1
                 continue
             if strict:

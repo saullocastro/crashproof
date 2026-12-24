@@ -19,6 +19,11 @@ namespace fexv {
 // element loop (forces; dtv null: dt, alpha) and node gather of each block kind
 void launch_hex(const HexParams& P, const HexArrays& S, double dt, double alpha, const double* dtv, int be,
                 int bn, cudaStream_t st);
+// Hex8R and Tet4 with a foam or honeycomb material (P.m.type 4, 5; fex_solid_kfoam.cu)
+void launch_hex_foam(const HexParams& P, const HexArrays& S, double dt, double alpha, const double* dtv, int be,
+                     int bn, cudaStream_t st);
+void launch_tet_foam(const TetParams& P, const TetArrays& S, double dt, double alpha, const double* dtv, int be,
+                     int bn, cudaStream_t st);
 void launch_hex_dt(const HexParams& P, const HexArrays& S, int be, cudaStream_t st);
 void launch_coh(const CohParams& P, const CohArrays& S, int be, int bn, cudaStream_t st);
 void launch_coh_dt(const CohParams& P, const CohArrays& S, int be, int bn, cudaStream_t st);

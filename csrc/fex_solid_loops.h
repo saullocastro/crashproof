@@ -9,6 +9,9 @@
 
 namespace fexv {
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha);
+// Hex8R and Tet4 with a foam or honeycomb material (P.m.type 4, 5)
+void loop_hex_foam(const HexParams& P, const HexArrays& S, double dt, double alpha);
+void loop_tet_foam(const TetParams& P, const TetArrays& S, double dt, double alpha);
 void loop_hex_dt(const HexParams& P, const HexArrays& S);
 void loop_tsh(const TshParams& P, const TshArrays& S, double dt, double alpha);
 void loop_tsh_dt(const TshParams& P, const TshArrays& S);

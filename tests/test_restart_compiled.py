@@ -25,6 +25,8 @@ for d in (os.path.join('verif', 'crash', 'fused'), os.path.join('verif', 'crash'
 check_solid = pytest.importorskip('check_solid')
 check_composite = pytest.importorskip('check_composite')
 check_shell_fail = pytest.importorskip('check_shell_fail')
+check_shell3 = pytest.importorskip('check_shell3_aniso')
+check_foam = pytest.importorskip('check_foam')
 import test_fused_contact as tfc  # noqa: E402
 import test_fused_rigid as tfr  # noqa: E402
 import test_fused_tied as tft  # noqa: E402
@@ -64,6 +66,15 @@ def _shell_fail(name):
     return lambda fused: check_shell_fail.cc.build(c, fused, dict(mat=mk()))[0]
 
 
+def _new(name):
+    def mk(fused):
+        m = check_shell3.build(name)
+        if fused:
+            assert fuse_model(m, strict=True) == len(m.blocks)
+        return m
+    return mk
+
+
 def _pressed(shell):
     def mk(fused):
         m, *_ = th.pressed(shell=shell, T=1e-3, v0=-2e3, kseg=th.K0, fric=0.2)
@@ -96,6 +107,10 @@ CASES.update({
     'type25_sheets_shift': _sheets(penetration_jump='shift', seed=8),
     'tied_impact': lambda fused: (tft._fuse_all if fused else (lambda m: m))(tft.tied_model('type25')[0]),
     'rigid_tube': lambda fused: tfr._tube(),
+    'shell3_fail': _new('t_fmulti'), 'shell3_dtdel': _new('t_jc+dtdel'), 'shell3_layers': _new('t_tsai_wu'),
+    'shell_mixed': _new('m_ftab3'), 'shell_qeph_b89': _new('q_b89_multi'), 'shell_bt_hill': _new('b_hill_rate'),
+    'foam_h8': check_foam.CASES['h_f0rate'], 'foam_h8_hys': check_foam.CASES['box_f4'],
+    'honeycomb_axes': check_foam.CASES['box_cglob'], 'honeycomb_t4': check_foam.CASES['t_cfail'],
 })
 
 

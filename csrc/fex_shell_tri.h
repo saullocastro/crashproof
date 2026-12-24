@@ -1,0 +1,231 @@
+// =======================================================================================
+// fex_shell_tri.h: one increment and the time step of the three-node C0 shell (P.kind 2), one
+// element per thread, host and device; included by its own units (fex_shell_tloops*.cpp,
+// fex_shell_t*.cu), so that the kernels of the four-node blocks do not change with it.
+//
+// Port of the torch reference (theory and references in its docstrings):
+//   crashproof/explicit/shell3.py   Shell3.geometry, shear_operator, _node_fractions, char_length,
+//                                   frequency_ratio, stable_dt_of, forces
+// The points through the thickness, the resultants and the erosion are resultants<LAY> of
+// fex_shell.h, as for the four-node shells (Shell3.forces has the same stage). LAY: 0 point
+// material, 2 layered section (any ply), 4 tabulated or heated J2 material and any
+// FailureMaterial, 5 AnisotropicPlaneStress.
+// Arrays used otherwise than by the four-node blocks: conn (ne, 3), fe (ne, 3, 6); kdr the
+// initial thickness (Shell3.t0); estab the time step on the initial geometry (per-element
+// time-step deletion). dte is evaluated only with the time-step deletion on (P.dtdel, P.dtrel):
+// otherwise the block keeps the time step of the initial geometry, as Shell3.
+// =======================================================================================
+#pragma once
+#include "fex_shell.h"
+
+namespace fexs {
+
+// tri_geometry: Shell3.geometry (rows of R: e1, e2, n); returns the area
+FEX_HD inline double tri_geometry(const double xe[3][3], double R[3][3], double* bx, double* by, double* xl, double* yl) {
+    double a[3], b[3], n3[3];
+    for (int i = 0; i < 3; i++) { a[i] = xe[1][i] - xe[0][i]; b[i] = xe[2][i] - xe[0][i]; }
+    double la = norm3(a);
+    la = la < 1e-300 ? 1e-300 : la;
+    cross3(a, b, n3);
+    const double nn = norm3(n3), nc = nn < 1e-300 ? 1e-300 : nn;
+    for (int i = 0; i < 3; i++) { R[0][i] = a[i] / la; R[2][i] = n3[i] / nc; }
+    cross3(R[2], R[0], R[1]);
+    for (int k = 0; k < 3; k++) {
+        const double d[3] = {xe[k][0] - xe[0][0], xe[k][1] - xe[0][1], xe[k][2] - xe[0][2]};
+        xl[k] = R[0][0] * d[0] + R[0][1] * d[1] + R[0][2] * d[2];
+        yl[k] = R[1][0] * d[0] + R[1][1] * d[1] + R[1][2] * d[2];
+    }
+    const double A = 0.5 * nn, i2A = 0.5 / A;
+    bx[0] = (yl[1] - yl[2]) * i2A; bx[1] = (yl[2] - yl[0]) * i2A; bx[2] = (yl[0] - yl[1]) * i2A;
+    by[0] = (xl[2] - xl[1]) * i2A; by[1] = (xl[0] - xl[2]) * i2A; by[2] = (xl[1] - xl[0]) * i2A;
+    return A;
+}
+
+// tri_shear: Shell3.shear_operator, the rotation part of the transverse shear strain rates
+struct TriShear { double cxx[3], cxy[3], cyx[3], cyy[3]; };
+FEX_HD inline void tri_shear(const double* bx, const double* by, const double* xl, const double* yl, TriShear& c) {
+    for (int a = 0; a < 3; a++) { c.cxx[a] = 0.; c.cxy[a] = 1. / 3.; c.cyx[a] = -(1. / 3.); c.cyy[a] = 0.; }
+    for (int i = 0; i < 3; i++) {   // side (i, j), opposite node k
+        const int j = (i + 1) % 3, k = (i + 2) % 3;
+        const double dx = (xl[j] - xl[i]) / 6., dy = (yl[j] - yl[i]) / 6.;
+        c.cxy[j] -= bx[k] * dx; c.cxy[i] += bx[k] * dx; c.cxx[j] += bx[k] * dy; c.cxx[i] -= bx[k] * dy;
+        c.cyy[j] -= by[k] * dx; c.cyy[i] += by[k] * dx; c.cyx[j] += by[k] * dy; c.cyx[i] -= by[k] * dy;
+    }
+}
+
+// tri_charlen: smallest height 2 A / l_max (Shell3.char_length)
+FEX_HD inline double tri_charlen(const double xe[3][3], double A) {
+    double lm = 0.;
+    for (int i = 0; i < 3; i++) {
+        const int j = (i + 1) % 3;
+        const double d[3] = {xe[j][0] - xe[i][0], xe[j][1] - xe[i][1], xe[j][2] - xe[i][2]};
+        lm = dmax(lm, norm3(d));
+    }
+    return 2. * fabs(A) / lm;
+}
+
+// sym_eig_max: largest eigenvalue of a symmetric matrix (cyclic Jacobi rotations; S overwritten)
+template <int N>
+FEX_HD inline double sym_eig_max(double S[N][N]) {
+    for (int sweep = 0; sweep < 30; sweep++) {
+        double off = 0., dg = 0.;
+        for (int i = 0; i < N; i++) {
+            dg += S[i][i] * S[i][i];
+            for (int j = i + 1; j < N; j++) off += S[i][j] * S[i][j];
+        }
+        if (!(off > 1e-34 * dg)) break;
+        for (int p = 0; p < N; p++)
+            for (int q = p + 1; q < N; q++) {
+                if (S[p][q] == 0.) continue;
+                const double th = (S[q][q] - S[p][p]) / (2. * S[p][q]);
+                const double t = (th >= 0. ? 1. : -1.) / (fabs(th) + sqrt(th * th + 1.));
+                const double c = 1. / sqrt(t * t + 1.), s = t * c;
+                for (int k = 0; k < N; k++) {
+                    const double a = S[k][p], b = S[k][q];
+                    S[k][p] = c * a - s * b;
+                    S[k][q] = s * a + c * b;
+                }
+                for (int k = 0; k < N; k++) {
+                    const double a = S[p][k], b = S[q][k];
+                    S[p][k] = c * a - s * b;
+                    S[q][k] = s * a + c * b;
+                }
+            }
+    }
+    double m = S[0][0];
+    for (int i = 1; i < N; i++) m = dmax(m, S[i][i]);
+    return m;
+}
+
+// tri_freq_ratio: Shell3.frequency_ratio with E = rho = 1. The nonzero eigenvalues of M^-1/2 K M^-1/2,
+// K = B^T S B, are those of S^1/2 B M^-1 B^T S^1/2: 3 x 3 for the membrane (three strains), 5 x 5 for
+// the bending with the transverse shear (three curvatures, two shear strains); S^1/2 is the Cholesky
+// factor of the section stiffness (rows scaled below).
+FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3], double t, double A, const double* bx,
+                                    const double* by, const double* xl, const double* yl) {
+    const double nu = P.m.nu, D = 1. / (1. - nu * nu), G = 1. / (2. * (1. + nu));
+    TriShear c;
+    tri_shear(bx, by, xl, yl, c);
+    double p[3];                     // Shell3._node_fractions
+    for (int i = 0; i < 3; i++) {
+        if (P.frame == 1) { p[i] = 1. / 3.; continue; }
+        const int j = (i + 1) % 3, k = (i + 2) % 3;
+        const double a[3] = {xe[j][0] - xe[i][0], xe[j][1] - xe[i][1], xe[j][2] - xe[i][2]};
+        const double b[3] = {xe[k][0] - xe[i][0], xe[k][1] - xe[i][1], xe[k][2] - xe[i][2]};
+        double cs = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (norm3(a) * norm3(b));
+        cs = cs > 1. ? 1. : (cs < -1. ? -1. : cs);
+        p[i] = acos(cs) / 3.14159265358979323846;
+    }
+    const double me = t * A, ie = me * (2. * A / 9. + t * t / 12.);
+    // D^1/2: e -> sqrt(D) (e1 + nu e2, sqrt(1 - nu^2) e2, sqrt((1 - nu) / 2) e3)
+    const double d0 = sqrt(D), d1 = sqrt(D * (1. - nu * nu)), d2 = sqrt(D * 0.5 * (1. - nu));
+    double Bm[3][6], Bb[5][9];
+    const double fm = sqrt(A * t), fb = sqrt(A * (t * t * t) / 12.), fs = sqrt(A * P.kshear * G * t);
+    for (int a = 0; a < 3; a++) {
+        const double im = 1. / sqrt(me * p[a]), ir = 1. / sqrt(ie * p[a]);
+        Bm[0][a] = fm * d0 * bx[a] * im; Bm[0][3 + a] = fm * d0 * nu * by[a] * im;
+        Bm[1][a] = 0.;                   Bm[1][3 + a] = fm * d1 * by[a] * im;
+        Bm[2][a] = fm * d2 * by[a] * im; Bm[2][3 + a] = fm * d2 * bx[a] * im;
+        // dofs w, wx, wy: k11 = bx.wy, k22 = -by.wx, k12 = by.wy - bx.wx
+        for (int r = 0; r < 3; r++) Bb[r][a] = 0.;
+        Bb[0][3 + a] = -fb * d0 * nu * by[a] * ir; Bb[0][6 + a] = fb * d0 * bx[a] * ir;
+        Bb[1][3 + a] = -fb * d1 * by[a] * ir;      Bb[1][6 + a] = 0.;
+        Bb[2][3 + a] = -fb * d2 * bx[a] * ir;      Bb[2][6 + a] = fb * d2 * by[a] * ir;
+        Bb[3][a] = fs * bx[a] * im; Bb[3][3 + a] = fs * c.cxx[a] * ir; Bb[3][6 + a] = fs * c.cxy[a] * ir;
+        Bb[4][a] = fs * by[a] * im; Bb[4][3 + a] = fs * c.cyx[a] * ir; Bb[4][6 + a] = fs * c.cyy[a] * ir;
+    }
+    double Sm[3][3], Sb[5][5];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            Sm[i][j] = 0.;
+            for (int k = 0; k < 6; k++) Sm[i][j] += Bm[i][k] * Bm[j][k];
+        }
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 5; j++) {
+            Sb[i][j] = 0.;
+            for (int k = 0; k < 9; k++) Sb[i][j] += Bb[i][k] * Bb[j][k];
+        }
+    const double w2 = dmax(sym_eig_max<3>(Sm), sym_eig_max<5>(Sb));
+    return sqrt(w2 < 0. ? 0. : w2) * tri_charlen(xe, A) / 2.;
+}
+
+// tri_dt_of: Shell3.stable_dt_of on the positions xe
+FEX_HD inline double tri_dt_of(const ShellParams& P, const ShellArrays& S, int e, const double xe[3][3], double A,
+                               const double* bx, const double* by, const double* xl, const double* yl) {
+    const double f = P.dn / tri_freq_ratio(P, xe, S.kdr[e], A, bx, by, xl, yl);
+    return tri_charlen(xe, A) / P.wave * (f > 1. ? 1. : f);
+}
+
+// tri_element: one increment of element e (Shell3.forces)
+template <int LAY>
+FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
+    double xe[3][3], vl[3][3], wl[3][3], R[3][3], bx[3], by[3], xl[3], yl[3];
+    for (int a = 0; a < 3; a++) {
+        const int nd = S.conn[3 * e + a];
+        for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
+    }
+    const double A = tri_geometry(xe, R, bx, by, xl, yl);
+    TriShear c;
+    tri_shear(bx, by, xl, yl, c);
+    for (int a = 0; a < 3; a++) {
+        const double *v = S.v + 3 * S.conn[3 * e + a], *w = S.w + 3 * S.conn[3 * e + a];
+        for (int i = 0; i < 3; i++) {
+            vl[a][i] = R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2];
+            wl[a][i] = R[i][0] * w[0] + R[i][1] * w[1] + R[i][2] * w[2];
+        }
+    }
+    double hxx = 0., hxy = 0., hyx = 0., hyy = 0., hzx = 0., hzy = 0.;
+    double kxx = 0., kyy = 0., kxy = 0., sx = 0., sy = 0.;
+    for (int a = 0; a < 3; a++) {
+        const double wx = wl[a][0], wy = wl[a][1];
+        hxx += bx[a] * vl[a][0]; hxy += by[a] * vl[a][0];
+        hyx += bx[a] * vl[a][1]; hyy += by[a] * vl[a][1];
+        hzx += bx[a] * vl[a][2]; hzy += by[a] * vl[a][2];
+        kxx += bx[a] * wy; kyy += by[a] * wx; kxy += by[a] * wy - bx[a] * wx;
+        sx += c.cxx[a] * wx + c.cxy[a] * wy;
+        sy += c.cyx[a] * wx + c.cyy[a] * wy;
+    }
+    hxx *= dt; hxy *= dt; hyx *= dt; hyy *= dt; hzx *= dt; hzy *= dt;
+    double de[3] = {hxx - 0.5 * hzx * hzx, hyy - 0.5 * hzy * hzy, hxy + hyx - hzx * hzy};
+    if (P.ishell == 2) {   // ish3n
+        de[0] = de[0] - 0.5 * (hyx * hyx);
+        de[1] = de[1] - 0.5 * (hxy * hxy);
+        de[2] = de[2] - 0.5 * (hxx * hxy + hyy * hyx);
+    }
+    double dk[3] = {kxx * dt, -kyy * dt, kxy * dt};
+    double dg[2] = {hzx + sx * dt, hzy + sy * dt};
+    double Nn[3], Mn[3], Qn[2];
+    PlasticFactors pf;
+    const bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, tri_charlen(xe, A));
+    const double fa = act ? 1. : 0.;
+    double* f = S.fe + 18 * e;
+    for (int a = 0; a < 3; a++) {   // A B^T (N, M, Q), to global axes
+        const double fx = A * (Nn[0] * bx[a] + Nn[2] * by[a]) * fa;
+        const double fy = A * (Nn[2] * bx[a] + Nn[1] * by[a]) * fa;
+        const double fz = A * (Qn[0] * bx[a] + Qn[1] * by[a]) * fa;
+        const double mx = A * (-Mn[1] * by[a] - Mn[2] * bx[a] + Qn[0] * c.cxx[a] + Qn[1] * c.cyx[a]) * fa;
+        const double my = A * (Mn[0] * bx[a] + Mn[2] * by[a] + Qn[0] * c.cxy[a] + Qn[1] * c.cyy[a]) * fa;
+        for (int i = 0; i < 3; i++) {
+            f[6 * a + i] = R[0][i] * fx + R[1][i] * fy + R[2][i] * fz;
+            f[6 * a + 3 + i] = R[0][i] * mx + R[1][i] * my;
+        }
+    }
+    if (P.dtdel > 0. || P.dtrel > 0.) {   // time-step deletion (Shell4._delete_small_dt)
+        double dte = act ? tri_dt_of(P, S, e, xe, A, bx, by, xl, yl) : INFINITY;
+        del_small_dt(S, e, act, P.dtrel > 0. ? dmax(P.dtdel, P.dtrel * S.estab[e]) : P.dtdel, dte);
+        S.dte[e] = dte;
+    }
+}
+
+// tri_dt: element time step on the current geometry (Shell3._stable_dt_current_opt)
+FEX_HD inline void tri_dt(const ShellParams& P, const ShellArrays& S, int e) {
+    double xe[3][3], R[3][3], bx[3], by[3], xl[3], yl[3];
+    for (int a = 0; a < 3; a++) {
+        const int nd = S.conn[3 * e + a];
+        for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
+    }
+    const double A = tri_geometry(xe, R, bx, by, xl, yl);
+    S.dte[e] = S.active[e] ? tri_dt_of(P, S, e, xe, A, bx, by, xl, yl) : INFINITY;
+}
+
+}  // namespace fexs

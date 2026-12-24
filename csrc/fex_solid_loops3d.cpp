@@ -6,6 +6,10 @@ void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
     for (int e = 0; e < P.ne; e++) hex_element(P, S, e, dt, alpha);
 }
+void loop_hex_foam(const HexParams& P, const HexArrays& S, double dt, double alpha) {
+#pragma omp parallel for schedule(static)
+    for (int e = 0; e < P.ne; e++) hex_element<true>(P, S, e, dt, alpha);
+}
 void loop_hex_dt(const HexParams& P, const HexArrays& S) {
 #pragma omp parallel for schedule(static)
     for (int e = 0; e < P.ne; e++) hex_dt(P, S, e);
@@ -21,6 +25,10 @@ void loop_tsh_dt(const TshParams& P, const TshArrays& S) {
 void loop_tet(const TetParams& P, const TetArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
     for (int e = 0; e < P.ne; e++) tet_element(P, S, e, dt, alpha);
+}
+void loop_tet_foam(const TetParams& P, const TetArrays& S, double dt, double alpha) {
+#pragma omp parallel for schedule(static)
+    for (int e = 0; e < P.ne; e++) tet_element<true>(P, S, e, dt, alpha);
 }
 void loop_tet_dt(const TetParams& P, const TetArrays& S) {
 #pragma omp parallel for schedule(static)
