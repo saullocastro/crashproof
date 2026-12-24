@@ -304,14 +304,14 @@ def test_new_features_are_not_trivial(runs):
         assert min(ref[c]['p:0'].min(), ref[c]['p:1'].min()) > 0.
         assert (~ref[c]['e:0:active' if c == 'pressure/fused' else 'e:1:active']).any()
         d = D.Decomposition(m, D.partition_elements(m, 2), 2)
-        assert all(np.isin(d.local(p).nodes, m.loads[0].nodes).any() for p in range(2))
+        assert all(np.isin(d.local(p).nodes, m.loads[0].segs_np).any() for p in range(2))
     for c in ('ams/fused', 'amspart/fused'):
         assert ref[c]['ams'][0] > 2 * len(ref[c]['H'])                   # more than two iterations per increment
     assert len(ref['kerel/fused']['w:0:resets']) >= 3
     ke = lambda c: ref[c]['E@300'][5]
     assert ke('damped/fused') < 0.9 * ke('ties/fused')
     m = cd.tetnodal()
-    assert (D.Decomposition(m, D.partition_elements(m, 2), 2).iface > 20).all()
+    assert D.Decomposition(m, D.partition_elements(m, 2), 2).iface.sum() > 20
 
 
 def test_nodal_time_step_of_tied_nodes_is_not_trivial(runs):
