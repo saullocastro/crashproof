@@ -1289,7 +1289,7 @@ def _radioss_thermal(m, mid, issue):
     r"""Temperature of ``/MAT/PLAS_JOHNS`` with ``m != 0`` (adiabatic heating from ``rhoC_p``)"""
     from crashproof.explicit.plane_stress import AdiabaticHeating
     rcp = m.get('rhoC_p') or 0.
-    tr = m.get('T_r') or 298.
+    tr = m.get('T_r') or 300.
     if m.get('T_max'):
         issue.note('/MAT/PLAS_JOHNS/%d: T_max = %g not used' % (mid, m['T_max']))
     if rcp > 0:
@@ -1328,7 +1328,7 @@ def _failure_criterion(kind, lines, deck, functions, issue, mid):
         mm = deck.mats.get(mid, {})
         if c['D5'] and mm.get('law') == 'PLAS_JOHNS' and mm.get('m'):
             # the temperature of the material's adiabatic heating, its T_melt and T_r
-            tm = dict(t_melt=mm.get('T_melt') or math.inf, t_ref=mm.get('T_r') or 298.)
+            tm = dict(t_melt=mm.get('T_melt') or math.inf, t_ref=mm.get('T_r') or 300.)
         return fl.JohnsonCookFailure(c['D1'], c['D2'], c['D3'], c['D4'], eps_dot0=c['eps_dot0'],
                                      ifail_sh=c['Ifail_sh'], ifail_so=c['Ifail_so'],
                                      epsf_min=c['epsf_min'], d5=c['D5'], **tm)

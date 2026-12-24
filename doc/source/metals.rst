@@ -33,7 +33,7 @@ at its initial value (an isothermal analysis at that temperature). Abaqus:
 temperatures), ``*SPECIFIC HEAT``, ``*INELASTIC HEAT FRACTION``,
 ``*DYNAMIC, EXPLICIT, ADIABATIC``, ``*INITIAL CONDITIONS,
 TYPE=TEMPERATURE``. OpenRadioss ``/MAT/PLAS_JOHNS``: ``m``, ``T_melt``,
-``T_r`` (default 298 K) and ``rhoC_p``; the temperature starts at ``T_r`` and
+``T_r`` (default 300 K) and ``rhoC_p``; the temperature starts at ``T_r`` and
 grows with the plastic work with `\eta = 1` (the reference guide derives it
 from the internal energy, whose elastic part this neglects; not compared with
 OpenRadioss), ``T_max`` is not used. Without ``m`` the materials and their

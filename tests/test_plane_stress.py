@@ -264,6 +264,27 @@ def test_iflag1_parameters():
     assert kw['n'] == 1. and math.isinf(kw['eps_max']) and kw['vp'] == 2
 
 
+def test_blank_reference_temperature():
+    r"""A blank ``T_r`` means 300 K, in the hardening law, the start of the adiabatic heating and `D_5`
+
+    Value of the Reference Guide (``/MAT/PLAS_JOHNS``) and of the OpenRadioss starter listing (case ``listing`` of
+    ``verif/crash/conventions``). A given value stays."""
+    from crashproof.explicit.failure import JohnsonCookFailure
+    from crashproof.explicit.from_radioss import _radioss_thermal
+
+    class Notes:
+        def note(self, text):
+            pass
+    args = JohnsonCookHardening.radioss_args
+    for given, T in ((0., 300.), (293., 293.)):
+        assert args(a=300., b=200., n=0.5, m=1., t_melt=1800., t_r=given)['t_ref'] == T
+        for rcp in (0., 3.6):
+            h = _radioss_thermal(dict(T_r=given, rhoC_p=rcp, T_max=0.), 1, Notes())
+            assert T in [v for v in vars(h).values() if isinstance(v, float)]
+    assert JohnsonCookFailure(0.1, d5=1., t_melt=1800.).t_ref == 300.
+    assert JohnsonCookFailure(0.1, d5=1., t_melt=1800., t_ref=293.).t_ref == 293.
+
+
 def test_jc_from_uts_limits():
     r"""``Iflag = 1``: linear hardening where the fit gives `n > 1`, with the values that the
     OpenRadioss starter prints (``verif/crash/conventions``, case ``listing``); a true strength below

@@ -279,7 +279,7 @@ class JohnsonCookHardening(object):
             Time unit of the deck in s (for the 10 kHz default of ``vp = 1``). Default 1.
         m, t_melt, t_r : float, optional
             Temperature exponent, melting and room temperature (``m``, ``T_melt``, ``T_r``);
-            ``T_melt = 0`` means no melting temperature, ``T_r = 0`` 298 K.
+            ``T_melt = 0`` means no melting temperature, ``T_r = 0`` 300 K.
 
         Returns
         -------
@@ -295,7 +295,7 @@ class JohnsonCookHardening(object):
                   eps_dot0=eps_dot0 if (eps_dot0 > 0 and c != 0) else 1.,
                   icc=icc if icc else 1, vp=vp if vp else 2)
         if m:
-            kw.update(m=m, t_melt=t_melt if t_melt > 0 else math.inf, t_ref=t_r if t_r > 0 else 298.)
+            kw.update(m=m, t_melt=t_melt if t_melt > 0 else math.inf, t_ref=t_r if t_r > 0 else 300.)
         if kw['vp'] == 1:
             kw['fcut'] = 1e4 * time_unit        # 10 kHz in the deck's frequency unit (time_unit = s per deck time unit)
         else:
