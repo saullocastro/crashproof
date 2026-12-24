@@ -858,7 +858,7 @@ def _thickness_points(n, rule):
 
 
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
-                      thickness_rule='simpson'):
+                      thickness_rule='simpson', hg_visc_energy='end'):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -888,6 +888,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         INTEGRATION=SIMPSON`` (the Abaqus default): ``'simpson'`` (default, as Abaqus; see
         :func:`~crashproof.explicit.shell4.thickness_rule`) or ``'trapezoid'`` (the crashproof
         default of the blocks, the rule of this reader before 2026-12-22; approximated).
+    hg_visc_energy : {'end', 'trapezoid'}
+        Booking of the viscous hourglass work of the 4-node shells
+        (:class:`~crashproof.explicit.shell4.Shell4`): with the viscous forces at the end of the
+        increment (default) or with their mean over it, the work they do in the discrete energy
+        balance. The motion is the same.
 
     Returns
     -------
@@ -987,6 +992,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     """
     if thickness_rule not in ('simpson', 'trapezoid'):
         raise ValueError("thickness_rule must be 'simpson' or 'trapezoid'")
+    if hg_visc_energy not in ('end', 'trapezoid'):
+        raise ValueError("hg_visc_energy must be 'end' or 'trapezoid'")
     if c3d10 not in ('error', 'tet10m'):
         raise ValueError("c3d10 must be 'error' or 'tet10m'")
     info = AbaqusInfo()
@@ -1123,6 +1130,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 if not any(a[0] == 'error' for a in kw.actions):
                     rep.error(kw, 'no block: material %s not mapped' % sec['material'])
                 continue
+            if hasattr(blk, 'hg_visc_energy'):
+                blk.hg_visc_energy = hg_visc_energy
             blk.abaqus_label = label
             blk.elem_id = np.array([inp.elem_ids[e][1] for e in sel])
             blk.abaqus_elements = sel

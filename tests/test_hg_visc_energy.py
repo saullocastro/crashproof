@@ -109,3 +109,37 @@ def test_cuda(name):
 def test_unknown_value():
     with pytest.raises(ValueError, match='hg_visc_energy'):
         _block(Shell4, 'other', False)
+
+
+def test_readers_and_run_metadata(tmp_path):
+    r"""``hg_visc_energy`` of both readers reaches the 4-node shells (default ``'end'``) and the value is in
+    ``manifest.json``; the motion of the deck does not depend on it"""
+    import json
+    import warnings
+    from crashproof.explicit.agent_output import AgentOutput, solver_summary
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss
+    sys.path.insert(0, os.path.join(ROOT, 'tests'))
+    import test_from_radioss as tr
+    import test_tied as tt
+    rad = tr.write_deck(str(tmp_path))
+    inp = str(tmp_path / 'a.inp')
+    with open(inp, 'w') as f:
+        f.write(tt.ABQ_CHAIN.strip('\n') + '\n')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        for kw, val in (({}, 'end'), (dict(hg_visc_energy='trapezoid'), 'trapezoid')):
+            for m in (model_from_radioss(rad, **kw), model_from_abaqus(inp, **kw)):
+                got = [b.hg_visc_energy for b in m.blocks if hasattr(b, 'hg_visc_energy')]
+                assert got and set(got) == {val}
+            s = solver_from_radioss(model_from_radioss(rad, **kw))
+            AgentOutput(s, str(tmp_path / val), hist_every=1, arrays=False, inputs=[]).start()
+            with open(tmp_path / val / 'manifest.json') as f:
+                assert json.load(f)['solver']['hg_visc_energy'] == val
+        for reader, path in ((model_from_radioss, rad), (model_from_abaqus, inp)):
+            with pytest.raises(ValueError, match='hg_visc_energy'):
+                reader(path, hg_visc_energy='other')
+        s.model.blocks[0].hg_visc_energy = 'end'
+        assert solver_summary(s)['hg_visc_energy'] == 'mixed'
+        s.model.blocks = []
+        assert solver_summary(s)['hg_visc_energy'] is None

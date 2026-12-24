@@ -50,6 +50,7 @@ Usage::
     ~/bin/pyfex verif/crash/run_rad.py NAME_0000.rad [NAME_0001.rad] [-o OUT.csv]
         [--device cpu|cuda] [--velocity half|full] [--compare NAMET01.csv] [--no-strict]
         [--fused none|shells|full] [--dt radioss|element] [--converged] [--drilling zhu|off|S]
+        [--hg-visc-energy end|trapezoid]
         [--run-dir DIR [--fields-dt DT] [--float32-fields]]
 
 ``--run-dir`` also writes the run folder of :mod:`crashproof.results` (manifest, status, events,
@@ -748,17 +749,21 @@ def main(argv=None):
     ap.add_argument('--drilling', default=None,
                     help="drilling of model_from_radioss for Idrill 1 on QEPH ('zhu', 'off' or a factor)")
     ap.add_argument('--run-dir', default=None, help='also write the run folder of crashproof.results here')
+    ap.add_argument('--hg-visc-energy', default='end', choices=('end', 'trapezoid'),
+                    help='booking of the viscous hourglass work of the shells')
     ap.add_argument('--fields-dt', type=float, default=None, help='run folder: field frame interval (deck time)')
     ap.add_argument('--float32-fields', action='store_true', help='run folder: field frames in float32')
     ap.add_argument('--overwrite', action='store_true', help='run folder: replace an existing run folder')
     a = ap.parse_args(argv)
     model = None
-    if a.fused != 'none' or a.dt != 'radioss' or a.converged or a.drilling is not None:
+    if a.fused != 'none' or a.dt != 'radioss' or a.converged or a.drilling is not None \
+            or a.hg_visc_energy != 'end':
         drill = a.drilling
         if drill not in (None, 'zhu', 'off'):
             drill = float(drill)
         model = model_from_radioss(a.starter, a.engine, strict=not a.no_strict,
-                                   radioss_conventions=not a.converged, drilling=drill)
+                                   radioss_conventions=not a.converged, drilling=drill,
+                                   hg_visc_energy=a.hg_visc_energy)
         if a.dt == 'element':
             model.dt_nodal = None
         if a.fused != 'none':

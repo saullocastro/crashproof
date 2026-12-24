@@ -48,7 +48,9 @@ SCHEMA = {
                                                           'part_id, part_title, material, material_id}], parts, '
                                                           'materials, n_rigid_bodies, contacts, ... (solver-specific)'},
                 'solver': {'type': 'dict', 'description': 'solver class and settings: device, device_name, precision, '
-                                                           'dtype, dt_factor, dt_initial, mass_scaling {kind, ...}, ...'},
+                                                           'dtype, dt_factor, dt_initial, mass_scaling {kind, ...}, '
+                                                           'hg_visc_energy (end, trapezoid, mixed; null without '
+                                                           '4-node shells), ...'},
                 'run': {'type': 'dict', 'description': 'run settings: t_end, output intervals, options'},
                 'output': {'type': 'dict', 'description': 'status_every_s, arrays, float32_fields'},
             }},

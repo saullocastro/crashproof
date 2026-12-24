@@ -1308,7 +1308,7 @@ def _layered_section(prop, pname, part_mat, mat_of, plane, issue):
 
 def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='radioss',
                        n0_points=None, radioss_conventions=True, drilling=None,
-                       degenerated_bricks='hex'):
+                       degenerated_bricks='hex', hg_visc_energy='end'):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an OpenRadioss deck
 
     Parameters
@@ -1325,6 +1325,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     hg_energy : str
         Hourglass energy integration of the 4-node shells (``'radioss'``, the default, books it
         as OpenRadioss; ``'trapezoid'``), see :class:`crashproof.explicit.shell4.Shell4`.
+    hg_visc_energy : {'end', 'trapezoid'}
+        Booking of the viscous hourglass work of the 4-node shells: with the viscous forces at the
+        end of the increment (default) or with their mean over it, the work they do in the
+        discrete energy balance. The motion is the same.
     n0_points : int, optional
         Number of points through the thickness used for ``N = 0`` (global integration).
         Default: 3 for ``/MAT/PLAS_JOHNS`` (what the OpenRadioss starter switches to, warning
@@ -1890,7 +1894,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     blk = _sh4.Shell4(conn, t, mat, N=N, ishell=ish, hm=prop['Hm'] or 0.01,
                                       hf=prop['Hf'] or 0.01, hr=prop['Hr'] or 0.01,
                                       shear_factor=ashear, ithick=ithick,
-                                      frame='v4' if shfra_v4 else 'bisector', hg_energy=hg_energy,
+                                      frame='v4' if shfra_v4 else 'bisector', hg_energy=hg_energy, hg_visc_energy=hg_visc_energy,
                                       rotation_correction='radioss' if radioss_conventions
                                       else 'full', **drill_of(False))
                 elif ish == 24:
@@ -1898,7 +1902,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                     if Q is None:
                         raise NotImplementedError('Ishell = 24 (QEPH): block not available yet')
                     blk = Q(conn, t, mat, N=N, dn=prop['Dn'] or 0.015, shear_factor=ashear,
-                            ithick=ithick, **drill_of(True))
+                            ithick=ithick, hg_visc_energy=hg_visc_energy, **drill_of(True))
                 else:
                     raise NotImplementedError('%s: Ishell = %d' % (pname, ish))
                 segs = conn

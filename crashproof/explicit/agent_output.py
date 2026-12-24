@@ -203,6 +203,7 @@ def _unscaled_mass(s):
 def solver_summary(s):
     r"""Solver settings of the manifest"""
     m = s.model
+    hgv = sorted({b.hg_visc_energy for b in m.blocks if hasattr(b, 'hg_visc_energy')})
     fused = dict(blocks=sum(1 for b in m.blocks if hasattr(b, 'forces_dev')),
                  contacts=sum(1 for c in m.contacts if hasattr(c, 'forces_dev')),
                  rigid=sum(1 for r in m.rigid if type(r).__name__.startswith('Fused')))
@@ -220,6 +221,7 @@ def solver_summary(s):
             'dtype': str(s.dtype).replace('torch.', ''), 'precision': 'fp64' if s.dtype == torch.float64 else 'fp32',
             'device_time': bool(s.device_time), 'cuda_graph': bool(getattr(s, 'cuda_graph', False)),
             'dt_factor': m.dt_factor, 'dt_initial': float(s.dt), 'dt_element': float(s.dt_elem), 'dt_nodal': m.dt_nodal, 'mass_scaling': ms,
+            'hg_visc_energy': None if not hgv else hgv[0] if len(hgv) == 1 else 'mixed',
             'fused': fused, 'torch_threads': torch.get_num_threads()}
 
 
