@@ -33,36 +33,53 @@ def _check(name, n=300, device='cpu', tol=TOL):
 
 @pytest.mark.parametrize('name', sorted(set(c3.CASES) - set(c3.ZERO)))
 def test_against_torch(name):
+    r"""Compiled triangles and anisotropic sheets against the torch blocks over a whole run on the CPU.
+
+    All compared quantities agree to ``TOL`` (relative) and the same number of elements is deleted."""
     _check(name)
 
 
 @pytest.mark.parametrize('name', ['t_elastic', 't_jc', 't_jc+ish1', 't_tab3', 't_fmulti', 't_duc_two', 't_plydamage',
                                   't_ccf3d', 't_yld', 'q_hill', 'b_b89_multi', 'q_yld_duc', 'm_ftab3'])
 def test_one_increment(name):
+    r"""One compiled increment from the same state as the torch block, at states along a run.
+
+    The difference has no history here: it stays below 1e-10 (relative), above round-off because the
+    general anisotropic return is solved to a relative tolerance and not to the last bits."""
     (w, _), k = c3.one_increment(name, 200)
     assert k >= 100 and w and max(w.values()) < 1e-10, (name, w)
 
 
 @pytest.mark.parametrize('name', ['t_fjc', 't_duc_two', 't_hill_fjc', 'm_ftab3'])
 def test_elements_are_deleted(name):
+    r"""The comparison covers deletion: elements fail in these runs, the same number in both versions."""
     # the comparison covers deletion: elements fail in these runs, the same ones in both
     assert _check(name) > 0
 
 
 @pytest.mark.parametrize('name', sorted(c3.ZERO))
 def test_ply_mode_from_zero_stress(name):
+    r"""Plies whose failure mode starts from zero stress: compiled against torch, as the other cases.
+
+    `\delta_f = 2 G_c / 10^{-300}` is finite, so the mode gets damage in torch and in the kernel."""
     # deltaf = 2 Gc / 1e-300 is finite: the mode gets damage in torch and in the kernel
     _check(name)
 
 
 @pytest.mark.parametrize('name', sorted(c3.DMAX1))
 def test_same_points_fail_at_dmax_1(name):
+    r"""With ``dmax = 1`` the same points fail at the same recorded increments in torch and in the kernel.
+
+    With viscosity the damage saturates at 1 or one unit in the last place below it, by the rounding;
+    both versions therefore test `d_v \ge (1 - 10^{-12}) d_{max}`. The flags are equal exactly and some
+    points fail."""
     # with viscosity the damage saturates at 1 or one ulp below, by the rounding: dv >= (1 - 1e-12) dmax
     a, b = c3.failed_points(name, 300, 10, fused=False), c3.failed_points(name, 300, 10)
     assert int(a[-1].sum()) > 0 and torch.equal(a, b), (name, int((a != b).sum()))
 
 
 def test_mixed_mesh_compiles_both():
+    r"""Both blocks of a mesh of quadrilaterals and triangles are switched to their compiled classes."""
     m = c3.build('m_jc')
     assert fused_shell.fuse_model(m, strict=True) == 2
     assert [type(b).__name__ for b in m.blocks] == ['FusedShellQEPH', 'FusedShell3']
@@ -70,6 +87,10 @@ def test_mixed_mesh_compiles_both():
 
 
 def test_reasons():
+    r"""``why_not`` accepts the supported cases and gives a reason for the others.
+
+    Refused: Shell3 with the damage-reduced time step, a material attribute that the compiled path does
+    not know, and subclasses of the material and of the yield function (named in the reason)."""
     why = fused_shell.why_not
     b = c3.build('t_jc').blocks[0]
     assert why(b) == '' and fused_shell.supported(b)
@@ -99,6 +120,10 @@ def test_reasons():
                                   't_tab_eps_f', 'q_tab_eps_t1', 'b_tab_eps_t2', 'q_yld_soft0', 't_b89_soft0']
                          + sorted(c3.ZERO) + sorted(c3.DMAX1))
 def test_against_torch_cuda(name):
+    r"""Compiled triangles and anisotropic sheets on CUDA against torch, deterministic sums.
+
+    As :func:`test_against_torch`; the tolerance is 1e-8 because the device evaluates the elementary
+    functions with other roundings, which the softening cases amplify."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:
@@ -110,6 +135,7 @@ def test_against_torch_cuda(name):
 @cuda
 @pytest.mark.parametrize('name', sorted(c3.DMAX1))
 def test_same_points_fail_at_dmax_1_cuda(name):
+    r"""As :func:`test_same_points_fail_at_dmax_1`, for torch on CUDA and the kernel on both devices."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:

@@ -342,6 +342,7 @@ def why_not(block):
     Returns
     -------
     str
+        The reason.
     """
     if type(block) not in _BLOCKS + (FusedShell4, FusedShellQEPH, FusedShell3):
         return 'block %s is not a Shell4, ShellQEPH or Shell3' % type(block).__name__
@@ -381,12 +382,33 @@ def why_not(block):
 
 
 def supported(block):
-    r"""``True`` if ``block`` is a :class:`Shell4`, :class:`ShellQEPH` or :class:`Shell3` (exactly, not a
-    subclass) with a material the compiled block supports: :class:`ElasticPlaneStress`,
-    :class:`J2JohnsonCookPlaneStress`, :class:`TabulatedJ2PlaneStress`, :class:`AnisotropicPlaneStress`, a
-    :class:`FailureMaterial` around one of these plastic materials, or a :class:`LayeredSection` (exactly) of at most
-    ``MAXN`` points and ``MAXPLY`` ply materials of the types :class:`OrthotropicPlaneStress`,
-    :class:`TsaiWuCompSh` and :class:`PlyDamage` (exactly; see :func:`_ply_supported`)"""
+    r"""Whether a shell block has a compiled version
+
+    The block is a :class:`~crashproof.explicit.shell4.Shell4`,
+    :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell3.Shell3`, or the
+    compiled class of one of them (exact types, no other subclass), and its material is one of:
+
+    * :class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`;
+    * :class:`~crashproof.explicit.plane_stress.J2JohnsonCookPlaneStress`,
+      :class:`~crashproof.explicit.tabulated.TabulatedJ2PlaneStress` or
+      :class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`, alone or in a
+      :class:`~crashproof.explicit.failure.FailureMaterial`;
+    * a :class:`~crashproof.explicit.composite.LayeredSection` of at most ``MAXN`` points and ``MAXPLY`` ply
+      materials of the types :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`,
+      :class:`~crashproof.explicit.composite.TsaiWuCompSh`,
+      :class:`~crashproof.explicit.ply_damage.PlyDamage` and
+      :class:`~crashproof.explicit.composite.CCF3DPlaneStress`.
+
+    Parameters
+    ----------
+    block : object
+        Element block of a :class:`~crashproof.explicit.model.CrashModel`.
+
+    Returns
+    -------
+    bool
+        ``True`` if the block has a compiled version.
+    """
     return why_not(block) == ''
 
 
@@ -774,12 +796,12 @@ def fuse_model(model, strict=False, solids=True, report=None):
     model : CrashModel
         Model, before the solver is created.
     strict : bool, optional
-        Raise for a :class:`Shell4` / :class:`ShellQEPH` / :class:`Shell3` (and, with ``solids``, a
-        :class:`~crashproof.explicit.hex8r.Hex8R` / :class:`~crashproof.explicit.cohesive.Cohesive8`)
-        block with an unsupported material. Default ``False``: such blocks stay in torch.
+        Raise for a :class:`Shell4`, :class:`ShellQEPH` or :class:`Shell3` block (and, with
+        ``solids``, a block of the types of :func:`~crashproof.explicit.fused_solid.fuse_solids`)
+        without a compiled version. Default ``False``: such blocks stay in torch.
     solids : bool, optional
-        Also switch the :class:`~crashproof.explicit.hex8r.Hex8R` and
-        :class:`~crashproof.explicit.cohesive.Cohesive8` blocks. Default ``True``.
+        Also switch the solid and cohesive blocks
+        (:func:`~crashproof.explicit.fused_solid.fuse_solids`). Default ``True``.
     report : list, optional
         When given, receives one ``(index, class name, reason)`` per block that stays in torch.
 

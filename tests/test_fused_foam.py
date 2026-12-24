@@ -39,18 +39,30 @@ def _check(name, n, device='cpu', tol=TOL):
 
 @pytest.mark.parametrize('name', sorted(cf.CASES))
 def test_foam(name):
+    r"""Compiled foams and honeycombs against the torch blocks over a whole run on the CPU.
+
+    All compared quantities agree to ``TOL`` (relative, round-off accumulated over the run), and the
+    same number of elements is deleted. Elements are deleted in the cases of ``FAIL`` and in no other,
+    so the failure strains are exercised where they are given and nowhere else."""
     nd = _check(name, 1500)
     assert (nd > 0) == (name in FAIL), (name, nd)
 
 
 @pytest.mark.parametrize('name', ['h_f0rate', 'h_f2u', 'h_f4log', 'x_cproj', 'x_cfail', 'box_f0', 't_f4', 't_c12'])
 def test_one_increment(name):
+    r"""One compiled increment from the same state as the torch block, at every 20th state of a run.
+
+    The difference has no history here: it is the round-off of one increment, below 1e-12 (relative)."""
     w, k = cf.cs.one_increment(cf.CASES[name], 1500, every=20)
     assert k > 50
     assert max(v for kk, v in w.items() if not kk.startswith('sens_')) < 1e-12, (name, w)
 
 
 def test_fuse_and_reasons():
+    r"""The honeycomb block with bound axes is switched, and unknown variants are refused with a reason.
+
+    ``fuse_model`` makes a FusedHex8RAxes that is still a Hex8RAxes. ``why_not`` names an attribute that
+    the compiled path does not know, a subclass of the curve table and a subclass of the material."""
     m = cf.CASES['x_c00'](False)
     assert fused_shell.fuse_model(m, strict=True) == 1
     assert type(m.blocks[0]) is fused_solid.FusedHex8RAxes and isinstance(m.blocks[0], cf.Hex8RAxes)
@@ -76,6 +88,10 @@ def test_fuse_and_reasons():
 @pytest.mark.parametrize('name', ['h_f0rate', 'h_f1u', 'h_f2u', 'h_f4log', 'x_cproj', 'x_cfail', 'box_f0', 'box_cglob',
                                   't_f4', 't_cfail'])
 def test_foam_cuda(name):
+    r"""Compiled foams and honeycombs on CUDA against the torch blocks, deterministic sums.
+
+    As :func:`test_foam`; the tolerance is 1e-9 because the device evaluates the elementary functions
+    with other roundings."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:

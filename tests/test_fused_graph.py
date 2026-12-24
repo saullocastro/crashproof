@@ -63,6 +63,11 @@ def _deleted(o):
 
 @pytest.mark.parametrize('name', SHELLS + FOAMS)
 def test_device_time(name):
+    r"""The device-time increment equals the default increment for the compiled blocks, on the CPU.
+
+    After ``N`` increments the displacements and the energies agree to 1e-9 of their largest value (the
+    time step is summed on the device in one run and in Python in the other), and the same number of
+    elements is deleted, more than zero exactly in the cases of ``DELETED``."""
     (a, x), (b, y) = run(name, 'cpu', device_time=False), run(name, 'cpu', device_time=True)
     assert b.device_time and float(a.u.abs().max()) > 0.
     assert (_deleted(x) > 0) == (name in DELETED) and _deleted(x) == _deleted(y), (_deleted(x), _deleted(y))
@@ -73,6 +78,10 @@ def test_device_time(name):
 @cuda
 @pytest.mark.parametrize('name', SHELLS + FOAMS)
 def test_graph_replay_equals_eager_cuda(name):
+    r"""Increments replayed from a CUDA graph are bitwise the eager ones, in every state compared.
+
+    One graph is captured and at least ``N - 10`` increments are replayed. Elements are deleted in the
+    cases of ``DELETED`` only, so the replay covers deletion."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:

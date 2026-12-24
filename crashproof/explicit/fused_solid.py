@@ -432,6 +432,7 @@ def why_not(block):
     Returns
     -------
     str
+        The reason.
     """
     t = type(block)
     if t in (Hex8R, FusedHex8R, Hex8RAxes, FusedHex8RAxes):
@@ -454,8 +455,31 @@ def why_not(block):
 
 
 def supported(block):
-    r"""``True`` if ``block`` is a :class:`Hex8R` or :class:`Cohesive8` (exactly) with a material
-    the compiled block supports (see :func:`why_not`)"""
+    r"""Whether a solid block has a compiled version
+
+    The block is one of the following, or the compiled class of one of them (exact types, no other
+    subclass), with a material of the list in the module documentation:
+
+    * :class:`~crashproof.explicit.hex8r.Hex8R` and :class:`~crashproof.explicit.foam.Hex8RAxes`;
+    * :class:`~crashproof.explicit.tshell.TShell8` (no hyperelastic material);
+    * :class:`~crashproof.explicit.tetpenta.Tet4`, :class:`~crashproof.explicit.tetpenta.Tet10M` and
+      :class:`~crashproof.explicit.tetpenta.Penta6`;
+    * :class:`~crashproof.explicit.cohesive.Cohesive8` with a
+      :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`.
+
+    Foams and honeycombs are compiled on Hex8R, Hex8RAxes and Tet4 with ``pressure = 'element'`` only.
+    :func:`why_not` gives the reason of a ``False``.
+
+    Parameters
+    ----------
+    block : object
+        Element block of a :class:`~crashproof.explicit.model.CrashModel`.
+
+    Returns
+    -------
+    bool
+        ``True`` if the block has a compiled version.
+    """
     return why_not(block) == ''
 
 
@@ -787,6 +811,11 @@ class FusedHex8R(Hex8R):
         r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
         of ``solver``
 
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
         Raises
         ------
         NotImplementedError
@@ -843,13 +872,29 @@ class FusedHex8R(Hex8R):
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
         :meth:`Hex8R.forces <crashproof.explicit.hex8r.Hex8R.forces>`): updates the block state in
-        place and adds to ``s.fint``"""
+        place and adds to ``s.fint``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt),
                          float(self._alpha(dt)))
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
-        solver; no synchronisation)"""
+        solver; no synchronisation)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : 0-d tensor
+            Time increment on the device, in the time unit of the model.
+        """
         dtv = torch.stack([dt, _alpha_dev(self.material, dt)])
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, dtv)
 
@@ -866,6 +911,11 @@ class FusedCohesive8(Cohesive8):
     def setup(self, solver):
         r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
         of ``solver``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
 
         Raises
         ------
@@ -904,18 +954,45 @@ class FusedCohesive8(Cohesive8):
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
         :meth:`Cohesive8.forces <crashproof.explicit.cohesive.Cohesive8.forces>`): updates the
-        block state in place and adds to ``s.fint``"""
+        block state in place and adds to ``s.fint``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         X0 = s.X0.contiguous()
         self._blk.forces(X0, s.u.contiguous(), s.fint, X0)
 
     def forces_dev(self, s, dt):
-        r""":meth:`forces` in the device-time mode of the solver (the law does not use ``dt``)"""
+        r""":meth:`forces` in the device-time mode of the solver (the law does not use ``dt``)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : 0-d tensor
+            Time increment on the device, in the time unit of the model.
+        """
         self.forces(s, dt)
 
     def stable_dt_current(self, solver):
         r"""Element time steps `\min_I 2\sqrt{m_I / S_I}` with the nodal masses of the model,
         compiled (see :meth:`Cohesive8.stable_dt_current
-        <crashproof.explicit.cohesive.Cohesive8.stable_dt_current>`); updates ``S``"""
+        <crashproof.explicit.cohesive.Cohesive8.stable_dt_current>`); updates ``S``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.mass.contiguous())
         return self.dte
 
@@ -927,6 +1004,11 @@ class FusedTShell8(TShell8):
     def setup(self, solver):
         r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
         of ``solver``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
 
         Raises
         ------
@@ -972,33 +1054,66 @@ class FusedTShell8(TShell8):
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
         :meth:`TShell8.forces <crashproof.explicit.tshell.TShell8.forces>`): updates the block
-        state in place and adds to ``s.fint``"""
+        state in place and adds to ``s.fint``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         h = getattr(self.material, 'h', None)
         al = 1. if h is None else h.alpha(dt)
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
 
     def forces_dev(self, s, dt):
-        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : 0-d tensor
+            Time increment on the device, in the time unit of the model.
+        """
         h = getattr(self.material, 'h', None)
         al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see
-        :meth:`TShell8.stable_dt_current <crashproof.explicit.tshell.TShell8.stable_dt_current>`)"""
+        :meth:`TShell8.stable_dt_current <crashproof.explicit.tshell.TShell8.stable_dt_current>`)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
         return self.dte
 
 
 class FusedTet4(Tet4):
-    r""":class:`~crashproof.explicit.tetpenta.Tet4` with compiled ``forces`` and
-    ``stable_dt_current`` (same parameters); ``pressure = 'element'`` runs the Tet4 kernel,
-    ``pressure = 'nodal'`` the point-solid kernel of :class:`FusedTet10M` with the nodal
-    average between two element passes"""
+    r""":class:`~crashproof.explicit.tetpenta.Tet4` with compiled ``forces`` and ``stable_dt_current``
+
+    The parameters are those of the torch block. ``pressure = 'element'`` runs the Tet4 kernel,
+    ``pressure = 'nodal'`` the point-solid kernel of :class:`FusedTet10M` with the nodal average
+    between two element passes."""
 
     def setup(self, solver):
         r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
         of ``solver``
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
 
         Raises
         ------
@@ -1044,18 +1159,45 @@ class FusedTet4(Tet4):
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
         :meth:`Tet4.forces <crashproof.explicit.tetpenta.Tet4.forces>`): updates the block
-        state in place and adds to ``s.fint``"""
+        state in place and adds to ``s.fint``
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         al = _alpha_of(self.material, dt)
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
 
     def forces_dev(self, s, dt):
-        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
+        r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dt : 0-d tensor
+            Time increment on the device, in the time unit of the model.
+        """
         al = _alpha_dev(self.material, dt)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see
-        :meth:`Tet4.stable_dt_current <crashproof.explicit.tetpenta.Tet4.stable_dt_current>`)"""
+        :meth:`Tet4.stable_dt_current <crashproof.explicit.tetpenta.Tet4.stable_dt_current>`)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model.
+        """
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
         return self.dte
 
@@ -1159,16 +1301,18 @@ class FusedPenta6(_FusedPoint, Penta6):
 
 
 def fuse_solids(model, strict=False):
-    r"""Switch the :class:`Hex8R`, :class:`TShell8`, :class:`Tet4` and :class:`Cohesive8` blocks
-    of a model to their compiled versions, in place
+    r"""Switch the solid and cohesive blocks of a model to their compiled versions, in place
+
+    The blocks are those of the types :class:`Hex8R`, :class:`~crashproof.explicit.foam.Hex8RAxes`,
+    :class:`TShell8`, :class:`Tet4`, :class:`Tet10M`, :class:`Penta6` and :class:`Cohesive8` for which
+    :func:`supported` is ``True``.
 
     Parameters
     ----------
     model : CrashModel
         Model, before the solver is created.
     strict : bool, optional
-        Raise for a :class:`Hex8R` / :class:`TShell8` / :class:`Tet4` / :class:`Cohesive8` block
-        that has no compiled version.
+        Raise ``NotImplementedError`` for a block of these types that has no compiled version.
         Default ``False``: such blocks stay in torch.
 
     Returns
