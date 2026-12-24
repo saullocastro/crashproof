@@ -66,29 +66,27 @@ _T24 = [L('%10d%10d%10d%20s%10d%10s%10d%10s%10d',
 _T24_FRIC = [L('%20lg%20lg%20lg%20lg%20lg', 'C1 C2 C3 C4 C5'), L('%20lg', 'C6')]
 del L
 
-# other names of the card fields (keyword attribute names), mapped to those of the Reference Guide
-_ALIAS11 = {'secondaryentityids': 'line_IDs', 'mainentityids': 'line_IDm', 'IKREM': 'Irem_gap',
-            'NodDel11': 'Idel', 'STMIN': 'Stmin', 'STMAX': 'Stmax',
-            'PrMesh_Size': 'Percent_mesh_size', 'Tmin': 'dtmin', 'IFORM': 'Iform',
-            'ISENSOR': 'sens_ID', 'TYPE11_SCALE': 'Stfac', 'FRIC': 'Fric', 'GAP': 'Gap_min',
-            'GAPmin': 'Gap_min', 'TSTART': 'Tstart', 'TSTOP': 'Tstop', 'INACTIV': 'Inacti',
-            'STIFF_DC': 'VIS_S', 'FRIC_DC': 'VIS_F', 'SORT_FACT': 'Bumult', 'Fric_ID': 'fric_ID',
-            'Deactivate_X_BC': 'IBC_x', 'Deactivate_Y_BC': 'IBC_y', 'Deactivate_Z_BC': 'IBC_z'}
-_ALIAS24 = {'secondaryentityids': 'surf_ID1', 'mainentityids': 'surf_ID2',
-            'TYPE24_Idel': 'Idel', 'GRNOD_ID': 'grnd_IDs', 'TYPE24_Iedge': 'Iedge',
-            'TYPE24_Edge_Angle': 'Edge_angle', 'GAP1': 'Gap_max_s', 'GAP2': 'Gap_max_m',
-            'STMIN': 'Stmin', 'STMAX': 'Stmax', 'Igap': 'Igap0', 'Ipen': 'Ipen0',
-            'STFAC': 'Stfac', 'FRIC': 'Fric', 'TSTART': 'Tstart', 'TSTOP': 'Tstop',
-            'INACTIV': 'Inacti', 'STIFF_DC': 'VIS_S', 'ISENSOR': 'sens_ID', 'Fric_ID': 'fric_ID',
-            'STFAC_MDT': 'Stfac_mdt', 'IPSTIF': 'Ipstif', 'Deactivate_X_BC': 'IBC_x',
-            'Deactivate_Y_BC': 'IBC_y', 'Deactivate_Z_BC': 'IBC_z'}
+
+def _names(cards):
+    r"""Lower-case field name -> field name of the Radioss Reference Guide, for card layouts"""
+    return {n.lower(): n for n in ['type', 'title', 'Ithe'] + [field[0] for card in cards for field in card]}
 
 
-def _canon(card, alias):
-    out = dict(card)
+_NAMES11 = _names(_T11 + _T11_51 + _T11_THE)
+_NAMES24 = _names(_T24 + _T24_FRIC)
+
+
+def _canon(card, names):
+    r"""Copy of ``card`` with the field names in the spelling of the Reference Guide
+
+    The names may differ in case; an unknown name raises :class:`ValueError`, so that a misspelt field is
+    not ignored."""
+    out = {}
     for k, v in card.items():
-        if k in alias and alias[k] not in card:
-            out[alias[k]] = v
+        g = names.get(k.lower())
+        if g is None:
+            raise ValueError('unknown card field %r (names of the Radioss Reference Guide, e.g. Stfac, Fric)' % k)
+        out[g] = v
     return out
 
 
@@ -640,15 +638,19 @@ class Type11(_Interface):
         ----------
         card : dict
             Fields under the names of :func:`read_type11_card` (``Istf``, ``Igap``, ``Stfac``,
-            ``Fric``, ``Gap_min``, ``VIS_S`` ...) or the keyword attribute names
-            (``TYPE11_SCALE``, ``FRIC``, ``GAP``, ``STIFF_DC`` ...). Blank (0) fields take
+            ``Fric``, ``Gap_min``, ``VIS_S`` ...), in any case. Blank (0) and missing fields take
             the OpenRadioss defaults.
         secondary, main : Lines
             Line sets of ``line_IDs`` and ``line_IDm`` (the same object for self-contact).
         **kw
             Further constructor arguments (override the card).
+
+        Raises
+        ------
+        ValueError
+            If ``card`` has a field name that the card does not have.
         """
-        c = _canon(card, _ALIAS11)
+        c = _canon(card, _NAMES11)
         g = lambda k, d=0.: c.get(k, d) or d
         for k in ('Ithe', 'IBC_x', 'IBC_y', 'IBC_z', 'sens_ID', 'fric_ID'):
             if g(k, 0):
@@ -1032,16 +1034,21 @@ class Type24(Type25):
         ----------
         card : dict
             Fields under the names of :func:`read_type24_card` (``Istf``, ``Stfac``, ``Fric``,
-            ``Gap_max_s``, ``Iedge``, ``VIS_S`` ...) or the keyword attribute names
-            (``STFAC``, ``GAP1``, ``TYPE24_Iedge`` ...). Blank fields take the defaults.
+            ``Gap_max_s``, ``Iedge``, ``VIS_S`` ...), in any case. Blank (0) and missing fields take
+            the defaults.
         surf1, surf2 : Surface, optional
             Surfaces of ``surf_ID1`` and ``surf_ID2``.
         nodes : (n,) int array_like, optional
             Nodes of ``grnd_IDs`` (0-based).
         **kw
             Further constructor arguments (``node_surface``, ``ks_nodes``, ...).
+
+        Raises
+        ------
+        ValueError
+            If ``card`` has a field name that the card does not have.
         """
-        c = _canon(card, _ALIAS24)
+        c = _canon(card, _NAMES24)
         g = lambda k, d=0.: c.get(k, d) or d
         for k in ('IBC_x', 'IBC_y', 'IBC_z', 'sens_ID', 'fric_ID', 'Ithe'):
             if g(k, 0):
