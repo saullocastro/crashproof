@@ -126,6 +126,10 @@ def euler_ode(I0, w0, T, t_eval, xc0=None, V=None, f_ext=None, rho=None, M=None)
 
 # ---------------------------------------------------------------------------------------------
 def test_mass_properties_icog_ispher():
+    r"""Mass, centre and inertia of a rigid body for ICoG 1 to 4 and Ispher 1 to 3, against hand values
+
+    Principal moments to 1e-12 relative and the tensor to 1e-13. For collinear slaves Ispher 1 gives
+    the mean moment, 2 raises the small one by a tenth of the largest, and 3 raises ``ValueError``."""
     X = np.array([[0.1, 0.2, 0.0], [1., 0., 0.], [-1., 0., 0.], [0., 2., 0.], [0., 0., 0.5]])
     m = np.array([0.5, 1.0, 1.0, 2.0, 1.5])
     J = (0.1, 0.2, 0.3, 0.01, 0.02, 0.03)
@@ -171,6 +175,7 @@ def test_mass_properties_icog_ispher():
 
 
 def test_shared_nodes_error():
+    r"""Two rigid bodies that share a slave node raise ``ValueError``"""
     X = np.zeros((4, 3)); X[:, 0] = np.arange(4)
     model = CrashModel(X0=X, blocks=[PointMasses(np.arange(4), np.ones(4), 1e-3)],
                        rigid=[RigidBody(0, [1, 2]), RigidBody(3, [2])])
@@ -194,6 +199,11 @@ def _run_torque_free(w0, dt, T, nrec):
 
 
 def test_torque_free_conservation_and_ode():
+    r"""Torque-free asymmetric body: conservation, rigidity, and the ODE solution
+
+    Kinetic energy, angular momentum (both to 1e-12 relative) and slave distances (1e-12) are kept
+    to round-off over 2000 increments. The slave positions are within 2e-4 of the ODE, and half the
+    time step divides the error by 3.5 to 4.5 (second order)."""
     w0 = np.array([1.0, -2.0, 3.0])
     dt, T = 2e-3, 4.0
     s, rb, rec, xs0, xg0, I0 = _run_torque_free(w0, dt, T, 20)
@@ -227,6 +237,10 @@ def test_torque_free_conservation_and_ode():
 
 
 def test_intermediate_axis_instability():
+    r"""Spin close to the intermediate axis flips, as in the ODE solution
+
+    The spin component along that axis reaches both signs, and the time of the first flip agrees
+    with the ODE to 5 %."""
     model, rb = body_model(1e-3, 0., np.zeros(3))
     CrashSolver(model)
     R0, J = rb.R.numpy(), rb.Jp.numpy()
@@ -258,6 +272,10 @@ def test_intermediate_axis_instability():
 
 
 def test_free_fall():
+    r"""Spinning body under gravity: the centre follows `v_0 t + g t^2/2` to 1e-12
+
+    Central differences are exact for a constant force. The angular momentum is unchanged (1e-12)
+    and kinetic energy minus external work varies by less than 1 %, an `O(dt)` error."""
     g = np.array([0., 0., -9.81])
     dt, T = 1e-3, 0.5
     w0 = np.array([0., 0., 4.])
@@ -279,6 +297,10 @@ def test_free_fall():
 
 
 def test_spring_attached_body():
+    r"""Body on a spring at an off-centre slave: coupled translation and rotation against the ODE
+
+    The slave positions agree to 2e-3 (absolute), and the energy balance holds to 2e-3 of the
+    initial kinetic energy at every increment."""
     # spring from slave 1 to an extra fixed node 6
     dt, T, k = 5e-4, 2.0, 200.
     w0 = np.array([0.5, 0.2, -0.4])
@@ -317,6 +339,10 @@ def test_spring_attached_body():
 
 
 def test_pendulum_fixed_master():
+    r"""Physical pendulum about a fixed master (ICoG 3) against the ODE of its angle
+
+    The final angle agrees to 5e-3 rad and the distance to the pivot to 1e-12. The reaction force is
+    the weight only (1e-10), because the centre is taken at the master."""
     # physical pendulum: master fixed at the pivot (ICoG 3, centre at the master), gravity
     g = 9.81
     X = np.array([[0., 0., 0.], [0.5, 0., 0.], [1.0, 0., 0.]])
@@ -342,6 +368,11 @@ def test_pendulum_fixed_master():
 
 
 def test_prescribed_spin_reactions():
+    r"""Unbalanced body with a prescribed spin: reaction moment and work against the closed form
+
+    The moment is `I \dot w + w \times (I w)` in the spin-up and `w \times (I w)` at constant spin,
+    to 1e-3. The work of the reaction equals the kinetic energy `I_{zz} \Omega^2/2` to 1e-3, and the
+    slaves move on circles (1e-12)."""
     # unbalanced body spun about global z through the master (translations fixed)
     X = np.array([[0., 0., 0.], [0.3, 0., 0.4], [-0.3, 0., -0.4], [0., 0.2, 0.]])
     m = np.array([0., 1., 1., 0.5])
@@ -388,6 +419,9 @@ def test_prescribed_spin_reactions():
 
 
 def test_expso3():
+    r"""Rotation matrix of a rotation vector against scipy, for a finite and a small angle
+
+    Absolute tolerance 1e-15, and 1e-17 for the small angle."""
     th = torch.tensor([0.3, -1.2, 0.5], dtype=torch.float64)
     assert np.allclose(expso3(th).numpy(), Rotation.from_rotvec(th.numpy()).as_matrix(), atol=1e-15)
     th = torch.tensor([1e-6, 2e-6, -1e-6], dtype=torch.float64)

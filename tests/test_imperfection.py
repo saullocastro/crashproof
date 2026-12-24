@@ -39,6 +39,9 @@ def cylinder(R=10., L=20., nt=24, nz=8):
 
 
 def test_nodal_normals():
+    r"""Nodal normals of a flat plate, a cylinder (radial at every node) and a triangle
+
+    Exact by symmetry, checked to 1e-12 on the cylinder and 1e-15 on the flat meshes."""
     m, _ = plate(3, 2, 30., 20.)
     n = imp.nodal_normals(m.X0, m.blocks[0].conn)
     np.testing.assert_allclose(n, np.tile([0., 0., 1.], (len(n), 1)), atol=1e-15)
@@ -56,6 +59,11 @@ def test_nodal_normals():
 
 
 def test_dimple_and_sine():
+    r"""Dimple and sine fields against their definitions
+
+    The dimple has its amplitude at the centre, along the normal, and is exactly zero from the
+    radius on. The sine fields equal `\sin(k \cdot x)` times the amplitude, to 1e-15, along the
+    normals or a given direction (normalised)."""
     X, conn = cylinder()
     n = imp.nodal_normals(X, conn)
     c = X[100]
@@ -72,6 +80,10 @@ def test_dimple_and_sine():
 
 
 def test_measured_field():
+    r"""Interpolation of measured deviations from points to nodes
+
+    The data are recovered at the points (1e-14), the weighted mean reproduces a constant field
+    (1e-13), scalar deviations act along the normals, and nodes beyond ``max_distance`` get zero."""
     rng = np.random.default_rng(0)
     X = rng.uniform(size=(50, 3))
     P = X[:20] + 0.
@@ -91,6 +103,10 @@ def test_measured_field():
 
 
 def test_scale_combine_apply():
+    r"""Combination of modes, scaling to an amplitude, and the change of the coordinates
+
+    The largest norm (or normal component) equals the amplitude, also with one value per node; the
+    coordinates of all or of chosen nodes move by the field."""
     m, _ = plate(3, 2, 30., 20.)
     nn = m.nn
     modes = np.zeros((2, nn, 6))
@@ -115,6 +131,9 @@ def test_scale_combine_apply():
 
 
 def test_shell_mesh_triangles():
+    r"""``shell_mesh`` joins quadrilateral and triangle blocks
+
+    A triangle repeats its last node; thickness and modulus are those of each block."""
     m, _ = plate(2, 1, 20., 10.)
     from crashproof.explicit.shell3 import Shell3
     tri = Shell3(np.array([[0, 1, 3]]), 2., ElasticPlaneStress(70., 0.33, 2.7e-6), N=3)
@@ -126,6 +145,11 @@ def test_shell_mesh_triangles():
 
 
 def test_linear_buckling_simply_supported_plate():
+    r"""Buckling of a simply supported plate, edge ratio 2, against `4 \pi^2 D / b^2`
+
+    The load factor agrees to 2 % (the 20 x 10 mesh gives +1.5 %, 40 x 20 +0.2 %) and the mode has
+    two half-waves (squared correlation above 0.9999). The imperfection made from the mode has the
+    given amplitude. Needs structfea."""
     pytest.importorskip('structfea')
     a, b, t = 200., 100., 1.
     m, nid = plate(20, 10, a, b, t)

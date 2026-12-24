@@ -37,6 +37,7 @@ def build(path, **kw):
 
 
 def test_rwall_shapes_mapped():
+    r"""``/RWALL/CYL``, ``SPHER`` and ``PARAL`` give the three wall classes, with the deck identifiers"""
     from crashproof.explicit.rwall_shapes import (RigidWallCylinder, RigidWallParallelogram,
                                                 RigidWallSphere)
     st = os.path.join(ROOT, 'verif', 'crash', 'extras', 'rwall', 'deck', 'RWSHAPES_0000.rad')
@@ -47,6 +48,10 @@ def test_rwall_shapes_mapped():
 
 
 def test_pload_grnod_surf_submodel(tmp_path):
+    r"""``/GRNOD/SURF``, ``/GRNOD/GRNOD`` with a removed group and ``/PLOAD`` inside ``//SUBMODEL``
+
+    The node groups equal the lists read off the deck, the pressure acts on the two segments of the
+    plate, and no keyword is reported as unsupported."""
     from crashproof.explicit.admas import grnod_indices
     from crashproof.explicit.pressure import Pressure
     extra = ['/SURF/PART/50', 'plate', i10(1),
@@ -81,6 +86,10 @@ def _contact_deck(tmp_path, case):
 
 
 def test_type11_edge_lines(tmp_path):
+    r"""``/INTER/TYPE11`` on ``/LINE/EDGE``: self contact of the eight free edges of two shells
+
+    Friction and gap option equal the values of the deck. The model then runs five increments,
+    without a check of their result."""
     from crashproof.explicit.contact_extra import Type11
     m = build(_contact_deck(tmp_path, 'int11_edge'))
     ct = m.radioss.interfaces[1]
@@ -93,6 +102,7 @@ def test_type11_edge_lines(tmp_path):
 
 
 def test_type24_nodes(tmp_path):
+    r"""``/INTER/TYPE24`` with a node group: mode ``'nodes'``, the nodes and the friction of the deck"""
     from crashproof.explicit.contact_extra import Type24
     m = build(_contact_deck(tmp_path, 'int24_block'))
     ct = m.radioss.interfaces[1]
@@ -102,6 +112,9 @@ def test_type24_nodes(tmp_path):
 
 
 def test_truss_lines_reported(tmp_path):
+    r"""Trusses raise ``NotImplementedError``; with ``strict=False`` the contact lines on them are kept
+
+    The size of the secondary lines is the square root of the truss area."""
     st = _contact_deck(tmp_path, 'int11_cross')
     with pytest.raises(NotImplementedError, match='truss'):
         build(st)
@@ -112,6 +125,10 @@ def test_truss_lines_reported(tmp_path):
 
 
 def test_beam_block_and_line_part(tmp_path):
+    r"""``/BEAM`` parts give two beam blocks, and ``/LINE/PART`` the lines of a TYPE11 contact on them
+
+    The nodes get rotational dofs and the stiffness of a main line is `E \sqrt A`. One increment is
+    run without a check of its result."""
     from crashproof.explicit.beam import Beam
     from crashproof.explicit.contact_extra import Type11
     X = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (1, -1, 0.05), (1, 1, 0.05)]
@@ -163,6 +180,11 @@ class _Masses:
 
 @pytest.mark.parametrize('predictor', [True, False])
 def test_wall_on_rigid_master(predictor):
+    r"""Moving rigid wall on the master of a rigid body: the body takes the wall velocity
+
+    With the predictor the velocity after the first increment is that of the wall to 1e-4 (the wall
+    has 1e6 kg, the body 2 kg) and the impulse on the wall is the momentum of the body to 1e-12; the
+    body stays pushed over 20 increments. Without it the first correction is lost (zero velocity)."""
     from crashproof.explicit.rigid import RigidBody, RigidPredictor
     from crashproof.explicit.rwall import RigidWallPlane
     # body: master 0 (no nodal mass) at the centre of slaves 1, 2 (1 kg each); wall node 3
@@ -190,6 +212,11 @@ def test_wall_on_rigid_master(predictor):
 
 
 def test_type25_friction_work():
+    r"""Friction work of TYPE25 for a node pressed on a plate and dragged
+
+    Checks the signs (``wfric`` positive, ``efric`` not negative) and that ``radioss_energies``
+    returns ``wfric`` and the elastic energy when there are no edge pairs. The value of the friction
+    work is not compared with a closed form."""
     from crashproof.explicit.contact import Surface, Type25
     # a node pressed on a plate and dragged: friction work = mu F_n * sliding distance
     X = np.array([[-1., -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [0., 0., 0.004]])
@@ -209,6 +236,10 @@ def test_type25_friction_work():
 
 
 def test_sh_orth_hill(tmp_path):
+    r"""``/PROP/SH_ORTH`` with ``/MAT/HILL`` against the material built directly by ``se_aniso.py``
+
+    Same reference parameters and the material angle of 45 degrees. Three increments are run without
+    a check of their result."""
     from crashproof.explicit.anisotropic import AnisotropicPlaneStress
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'anisotropic'))
     import se_aniso
@@ -226,6 +257,9 @@ def test_sh_orth_hill(tmp_path):
 
 @pytest.mark.parametrize('case', ['h28_phi30', 'f70_i1'])
 def test_foam_honeycomb(tmp_path, case):
+    r"""``/PROP/TYPE6`` with LAW28 or LAW70 gives a ``Hex8RAxes`` block with the right material
+
+    Three increments are run without a check of their result."""
     from crashproof.explicit.foam import Hex8RAxes, Honeycomb, TabulatedFoam
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'foam'))
     import se_foam

@@ -130,6 +130,10 @@ def build(path, **kw):
 
 
 def test_deck_objects(tmp_path):
+    r"""Objects built from a deck with most supported keywords, against the values written in it
+
+    Blocks and defaults, boundary conditions (those of the rigid-body slaves dropped), loads,
+    functions, initial velocities, added mass, rigid body, wall, interfaces and engine options."""
     from crashproof.explicit.shell4 import Shell4
     from crashproof.explicit.contact import Type7, Type25
     st = write_deck(str(tmp_path))
@@ -178,6 +182,10 @@ def test_deck_objects(tmp_path):
 
 
 def test_skew_bc(tmp_path):
+    r"""A ``/BCS`` in a skew acts on the global dof of the skew axis (local `y` is global `x`)
+
+    The rigid body is removed from the deck, because the conditions of its slaves are dropped; the
+    ``/IMPVEL`` of the other slave is then kept too."""
     st = write_deck(str(tmp_path))
     m = build(st)
     # /BCS/2 fixes the local y of skew 5 at node 3; but node 3 is a rigid-body slave: dropped.
@@ -194,6 +202,11 @@ def test_skew_bc(tmp_path):
 
 
 def test_th_layout_and_run(tmp_path):
+    r"""Column layout of the time history, and a run with a closed energy balance
+
+    The headers and the number of columns follow the ``/TH`` groups of the deck and the CSV file
+    reads back equal. The energy balance stays within 3 % of the initial energy (1.8 % at most on
+    this run). The pad bounces, and the part masses exclude the mass added by the mass scaling."""
     st = write_deck(str(tmp_path))
     m = build(st)
     # without the mass added per node for the contacts (/DT/NODA/CST), which raises the kinetic
@@ -230,6 +243,7 @@ def test_th_layout_and_run(tmp_path):
 
 
 def test_th_node_order(tmp_path):
+    r"""The nodes of a ``/TH/NODE`` group are written sorted by identifier, as OpenRadioss does"""
     # OpenRadioss writes the nodes of a /TH/NODE group sorted by identifier
     st = write_deck(str(tmp_path), extra_starter=['/TH/NODE/7', 'unsorted', 'D         ',
                                                   i10(9) + i10(0), i10(2) + i10(0)])
@@ -245,6 +259,10 @@ INISHE_B = os.path.join(ROOT, 'verif', 'crash', 'initial', 'runs', 'inishe_plate
 @pytest.mark.skipif(not os.path.exists(os.path.join(INISHE_B, 'BT01.csv')),
                     reason='OpenRadioss run of the /INISHE plate not available')
 def test_inishe_through_builder():
+    r"""Plate with ``/INISHE/STRS_F`` initial stresses against its OpenRadioss run up to `t` of 0.2
+
+    The initial internal energy and its history agree to 1e-5, the kinetic energy to 1e-4 (largest
+    difference over the largest value). Skipped without the stored run."""
     # deck B of verif/crash/initial/inishe_plate.py: /INISHE/STRS_F cards of a bent plate
     st = os.path.join(INISHE_B, 'B_0000.rad')
     m = build(st)
@@ -261,6 +279,11 @@ def test_inishe_through_builder():
 @pytest.mark.skipif(not os.path.exists(os.path.join(PLATE, 'PLATET01.csv')),
                     reason='OpenRadioss time history of the plate not available')
 def test_plate_against_openradioss():
+    r"""Clamped plate against its OpenRadioss time history (latest-20260615)
+
+    Internal, kinetic, rotational and hourglass energies, external work and the displacement `z` of
+    the centre agree to 2e-5 (largest difference over the largest value). Skipped without the stored
+    run."""
     st = os.path.join(PLATE, 'PLATE_0000.rad')
     hdr, rows, s = run_rad.run(st, verbose=False)
     ho, do = run_rad.read_csv(os.path.join(PLATE, 'PLATET01.csv'))
@@ -271,6 +294,9 @@ def test_plate_against_openradioss():
 
 
 def test_unsupported(tmp_path):
+    r"""An unsupported keyword and a degenerate 4-node shell raise ``NotImplementedError``
+
+    With ``strict=False`` the keyword (``/QUAD``) is listed in ``unsupported`` instead."""
     st = write_deck(str(tmp_path), extra_starter=['/QUAD/3', i10(1) + i10(1) + i10(2) + i10(5)
                                                   + i10(4)])
     with pytest.raises(NotImplementedError, match='/QUAD'):
@@ -309,6 +335,10 @@ class _Stub:
 
 @pytest.mark.parametrize('idel', [0, 1])
 def test_idel(idel):
+    r"""``Idel`` of TYPE25: the contact with a segment ends when its element is eroded
+
+    With ``Idel`` 1 the contact force is exactly zero after the element under the pad is eroded;
+    with 0 it stays above half its first value, and is not zero after the pad itself is eroded."""
     from crashproof.explicit.contact import Surface, Type25
     # plate A (2 segments, nodes 0-5) and a pad B (1 segment, nodes 6-9) moving onto segment 0
     X = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0], [1, 1, 0], [2, 1, 0],
@@ -353,6 +383,11 @@ def _against(st, csv_path, **kw):
 
 
 def test_sh_sandw_thickness_and_tshell(tmp_path):
+    r"""Sandwich shell (``/PROP/SH_SANDW``) and thick shell (``/PROP/TSHELL``) against OpenRadioss
+
+    Mapping of the layers (scaled to the total thickness) and of the section. Internal energy and
+    external work agree with the stored histories to 1e-5 (sandwich) and 2e-4 (thick shell,
+    aluminium membrane). ``Isolid`` 14 and ``/PENTA6`` raise ``NotImplementedError``."""
     from crashproof.explicit.composite import LayeredSection, TsaiWuCompSh
     from crashproof.explicit.tshell import TShell8
     # /PROP/SH_SANDW, four /MAT/COMPSH layers of 0.25 with Thick 2: OpenRadioss scales the layers
@@ -387,6 +422,10 @@ def test_sh_sandw_thickness_and_tshell(tmp_path):
 @pytest.mark.skipif(not os.path.exists(os.path.join(COMP_RUNS, 'shear_lam', 'SHEAR_LAMT01.csv')),
                     reason='LAW25 runs not available')
 def test_sh_comp_law25():
+    r"""Composite shell with ``/MAT/LAW25`` in shear against its OpenRadioss run
+
+    Internal energy and external work agree to 1e-5 (largest difference over the largest value).
+    Skipped without the stored run."""
     st = os.path.join(COMP_RUNS, 'shear_lam', 'SHEAR_LAM_0000.rad')
     res, s = _against(st, os.path.join(COMP_RUNS, 'shear_lam', 'SHEAR_LAMT01.csv'))
     assert res['INTERNAL ENERGY'] < 1e-5 and res['EXTERNAL WORK'] < 1e-5
@@ -395,6 +434,11 @@ def test_sh_comp_law25():
 @pytest.mark.skipif(not os.path.exists(os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFTT01.csv')),
                     reason='failure runs not available')
 def test_fail_and_plas_tab():
+    r"""Cockcroft-Latham failure against OpenRadioss; mapping of ``/MAT/PLAS_TAB`` with ``/FAIL/TAB``
+
+    The internal energy agrees to 1e-3 (largest difference over the largest value) and an element is
+    deleted. For the tabulated case only the converted parameters are checked. Skipped without the
+    stored runs."""
     from crashproof.explicit.failure import FailureMaterial, CockcroftLathamFailure, TabulatedFailure
     from crashproof.explicit.tabulated import TabulatedJ2PlaneStress
     st = os.path.join(FAIL_RUNS, 'cockcroft', 'COCKCROFT_0000.rad')
@@ -432,10 +476,12 @@ def test_plas_tab_wave_speed_and_failure_cycle():
 
 
 def test_noda_cst_contact_mass(tmp_path):
-    r"""/DT/NODA/CST with contacts: the hook adds mass only at nodes of the interfaces, while the
-    pad is in contact. On this deck OpenRadioss (``runs/fextorch_verif/from_radioss/feat3``)
-    reports an added mass of 0.0402 at the start (elements) and 0.0617 after the impact, i.e.
-    0.0215 for the interfaces; crashproof 0.0426 (per element) and 0.0160."""
+    r"""/DT/NODA/CST with contacts: the hook adds mass only at nodes of the interfaces
+
+    The mass is added while the pad is in contact. On this deck OpenRadioss
+    (``runs/fextorch_verif/from_radioss/feat3``) reports an added mass of 0.0402 at the start
+    (elements) and 0.0617 after the impact, i.e. 0.0215 for the interfaces; crashproof 0.0426 (per
+    element) and 0.0160."""
     st = write_deck(str(tmp_path))
     m = build(st)
     hook = m.radioss.noda_mass
@@ -455,7 +501,8 @@ def test_noda_cst_contact_mass(tmp_path):
 
 @pytest.mark.parametrize('ishell', [24, 1])
 def test_idrill_mapping(tmp_path, ishell):
-    """Idrill = 1: the drilling rotations of Zhu and Zacharia for QEPH by default (a note);
+    """Idrill = 1: the drilling rotations of Zhu and Zacharia for QEPH by default (a note)
+
     drilling=1. maps it to the Abaqus/Explicit drilling penalty (a note), drilling='off' leaves
     it out (an error with strict); ignored for Ishell 1 and 4 with a note, as OpenRadioss does
     (its starter warning 854)."""

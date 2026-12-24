@@ -57,6 +57,10 @@ def stiffness(X, conn=((0, 1, 2, 3),), dofs=range(6), t=1., h=1e-7, **kw):
 
 
 def test_stiffness_against_openradioss():
+    r"""In-plane stiffness added by ``Idrill`` 1 against columns measured with OpenRadioss
+
+    Square, rectangle and distorted element (latest-20260615), to 1e-4 of the largest entry of the
+    column. The diagonal entries are left out: the damping of the probe lowers them by 1.5 %."""
     # K(Idrill 1) - K(Idrill 0) of OpenRadioss latest-20260615 / (G t), in-plane dofs (x, y, rz
     # per node), measured column by column with prescribed motions
     # (verif/crash/shell4/drill_zhu_probe.py; diagonal entries left out: the mass-proportional
@@ -85,6 +89,11 @@ def test_stiffness_against_openradioss():
 
 @pytest.mark.parametrize('X, nzero', [(SQ, 7), (RE, 7), (DI, 6), (WA, 7)])
 def test_rank_and_symmetry(X, nzero):
+    r"""Symmetry and number of zero-energy modes of the element stiffness with drilling
+
+    Symmetric to 1e-9 and no negative eigenvalue. Six rigid modes, plus the alternating drilling
+    mode for the square, the rectangle and the warped element; without drilling there are ten. Equal
+    rotations of all nodes have stiffness."""
     # free element: six rigid modes, plus for a parallelogram the alternating drilling mode
     # (rotations +1, -1, +1, -1 about the normal, no translation), which no part of the
     # formulation sees; without drilling four more (all rotations about the normal free)
@@ -104,6 +113,10 @@ def test_rank_and_symmetry(X, nzero):
 
 
 def test_zero_mode_without_constant_coupling():
+    r"""The alternating drilling mode of a rectangle has no in-plane forces, to 1e-9 of the stiffness
+
+    With the constant-strain coupling the mode could combine with a uniform stretch into a
+    mechanism; this is why that coupling is left out."""
     # the alternating drilling mode of a rectangle, alone and with the uniform strains the
     # constant-strain coupling of Eq. (68a) would give it, is free: the reason that coupling is
     # left out (with it the mode would combine with a uniform stretch into a mechanism)
@@ -115,6 +128,10 @@ def test_zero_mode_without_constant_coupling():
 
 @pytest.mark.parametrize('X, t', [(SQ, 1.), (RE, 1.), (DI, 1.), (WA, 1.), (SQ, 0.1)])
 def test_stable_time_step_unchanged(X, t):
+    r"""The drilling terms leave the highest frequency of the element unchanged within 2e-3
+
+    The largest change is 1.1e-3 (round-off for flat parallelograms). The element time step stays
+    below 1.1 times the critical one, so it is stable with the factor 0.9."""
     # the drilling terms leave the highest frequency of the element (and the QEPH time step,
     # unchanged as in OpenRadioss) alone
     b, _ = _block(X, ((0, 1, 2, 3),), t)
@@ -130,6 +147,11 @@ def test_stable_time_step_unchanged(X, t):
 
 
 def test_membrane_patch_free_rotations():
+    r"""Membrane patch test on an irregular mesh with free rotations about the normal
+
+    Interior translations and all rotations equal those of the linear field to 1e-9; hourglass and
+    drilling stresses are round-off (1e-12), and the constant drilling stress is second order in the
+    strain increment (1e-3). The OpenRadioss coupling leaves moments at the interior nodes."""
     # irregular patch of MacNeal and Harder (1985): boundary translations of a linear field,
     # all rotations about the normal free; the interior translations are exact and every
     # rotation equals the rotation of the field; no drilling or hourglass stress
@@ -191,6 +213,10 @@ def _turn(X, axis, nsteps, **kw):
 
 
 def test_rigid_rotation():
+    r"""Warped element turned rigidly by 90 degrees: drilling stresses vanish with the increment
+
+    Ten times more increments reduce them to less than 0.12, and the internal energy changes by less
+    than 1e-3. For a turn about the normal the drilling stresses stay below 1e-7 `G`."""
     # a warped, distorted element turned rigidly by 90 degrees about an oblique axis with the
     # nodal rotations of the motion: the drilling stresses are of the order of the rotation
     # increment (as the strains of the element without drilling) and vanish with it, and they
@@ -213,6 +239,10 @@ def test_rigid_rotation():
 
 
 def test_energy_balance():
+    r"""Free vibration of a warped two-element strip without damping: the total energy is constant
+
+    The variation stays below 3e-4 and below 1.5 times that without drilling, the `O(dt^2)` error of
+    central differences. The drilling terms carry more than 10 % of the energy at some time."""
     # free vibration of a distorted, warped two-element strip with random initial velocities
     # and angular velocities (also about the normal), no damping: internal + kinetic energy is
     # constant to the O(dt^2) error of central differences (the same as without drilling)
@@ -239,6 +269,9 @@ def test_energy_balance():
 
 
 def test_idrill_switch():
+    r"""``idrill=1`` selects the Zhu and Zacharia drilling with ``kdrill`` 1e-3
+
+    Together with the drilling penalty it raises ``ValueError``."""
     b = ShellQEPH(np.array([[0, 1, 2, 3]]), 1., ElasticPlaneStress(E, NU, RHO), idrill=1)
     assert b.zhu and b.kdrill == 1e-3
     with pytest.raises(ValueError):

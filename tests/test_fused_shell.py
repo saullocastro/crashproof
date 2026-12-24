@@ -29,6 +29,11 @@ cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device'
 @pytest.mark.parametrize('name', ['q_plate_impulse', 'q_bend_warp1', 'q_free_hourglass_warp', 'qal_strip',
                                   'plate_impulse', 'bend_warp4', 'al_plate_impulse_dist'])
 def test_cases(name):
+    r"""Compiled Shell4 and QEPH blocks against the torch blocks, to 1e-12 relative
+
+    At most 150 increments of elastic and plastic plates, bending with warped elements and free
+    hourglass motion: displacements, rotations, reactions, resultants, energies, time step and end
+    states."""
     d, k, _ = check_cases.run_pair(check_cases.CASES[name], 150)
     for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act'):
         assert d[key] < TOL, (name, key, d[key])
@@ -38,6 +43,10 @@ def test_cases(name):
                                   'al_plate_impulse+vp3', 'qal_plate_impulse+erosion', 'al_plate_impulse+erosion',
                                   'qal_plate_impulse+N1', 'al_plate_impulse+v4normal', 'al_plate_impulse+full'])
 def test_variants(name):
+    r"""Compiled against torch to 1e-12 for the options of material and shell
+
+    Return maps, rate forms, one integration point, frame and rotation corrections, and erosion
+    (some elements are deleted, the same number in both runs)."""
     base, opts = check_cases._variants()[name]
     d, k, _ = check_cases.run_pair(check_cases.CASES[base], 150, opts=opts)
     for key in ('u', 'w', 'rf', 'res', 'E', 'dt', 'sig', 'sv', 'thk', 'hg', 'off', 'act'):
@@ -47,6 +56,10 @@ def test_variants(name):
 
 
 def test_stable_dt_current_cache():
+    r"""The time steps stored by the force evaluation equal a fresh evaluation on the same geometry
+
+    To 1e-14 relative, and to 1e-13 against the torch formula, after 30 increments of the QEPH and
+    of the Shell4 block."""
     # the time steps stored by forces equal a fresh evaluation on the same geometry
     c = check_cases.CASES['qal_plate_impulse_dist']
     for fused_cls in (fused_shell.FusedShellQEPH, fused_shell.FusedShell4):
@@ -63,6 +76,9 @@ def test_stable_dt_current_cache():
 
 
 def test_fuse_model_and_unsupported():
+    r"""``fuse_model`` replaces a supported block and leaves a material subclass in torch
+
+    With ``strict=True`` the unsupported block raises ``NotImplementedError``."""
     c = check_cases.CASES['q_plate']
     m, blk = check_cases.build(c, False)
     assert fused_shell.fuse_model(m) == 1 and type(m.blocks[0]) is fused_shell.FusedShellQEPH
@@ -82,6 +98,10 @@ def test_fuse_model_and_unsupported():
                                   'qal_plate_impulse+drill_init', 'al_plate_impulse+drill_init',
                                   'al_plate_impulse+drill_cur'])
 def test_drilling(name):
+    r"""Drilling penalty in the compiled blocks against torch, to 1e-12
+
+    Shell4 and QEPH, distorted and warped elements, rotation rates about the normal, erosion, and
+    the initial or current geometry; the drilling moments are compared too."""
     # the drilling penalty (Shell4.drilling) in the compiled blocks: QEPH (warped, projection)
     # and Shell4 with rotation rates about the normal, Ishell 4, erosion
     base, opts = check_cases._variants()[name]
@@ -95,6 +115,10 @@ def test_drilling(name):
                                   'qal_plate_impulse+erosion+zhu', 'q_bend_warp1+zhu',
                                   'qal_plate_impulse+zhu_radioss', 'q_free_hourglass_dist_wz+zhu_radioss'])
 def test_drilling_zhu(name):
+    r"""Drilling rotations of Zhu and Zacharia in the compiled QEPH block against torch, to 1e-13
+
+    Distorted and warped elements, plasticity, erosion and both coupling forms; the drilling
+    stresses are compared too."""
     # the drilling rotations of Zhu and Zacharia (ShellQEPH drilling_model='zhu') in the
     # compiled block: distorted and warped elements (projection), plasticity, erosion
     base, opts = check_cases._variants()[name]
@@ -122,6 +146,10 @@ def _fld(name, device='cpu', tol=TOL):
 
 @pytest.mark.parametrize('name', FLD)
 def test_fld(name):
+    r"""Forming limit failure (``FLDFailure``) in the compiled shells against torch, to 1e-12
+
+    ``Ifail_sh`` 1, 2 and 3, the count rule, two criteria, a rate term and drilling. Both runs
+    delete the same number of elements, and at least one in the ``+fld`` cases."""
     # FailureMaterial with FLDFailure criteria (shell criterion) on J2 points in the compiled
     # blocks: Ifail_sh 1/2/3, the count rule, two criteria, charlen_current, rate term, drilling;
     # the elements are deleted at the same increments (state, erosion factors and flags)
@@ -134,10 +162,15 @@ def test_fld(name):
 @cuda
 @pytest.mark.parametrize('name', ['qal_plate_impulse+fld', 'al_plate_impulse+fld_mid2', 'al_plate_impulse+fld_count'])
 def test_fld_cuda(name):
+    r"""As ``test_fld`` for three cases on the GPU, to 1e-11"""
     _fld(name, 'cuda', 1e-11)
 
 
 def test_fld_reasons():
+    r"""Reasons given by ``why_not`` for shells with a failure material
+
+    One criterion is supported; seven criteria, or a number of points that differs from the shell,
+    are refused with the reason. For solids a forming limit is refused as a shell criterion."""
     from crashproof.explicit.failure import FailureMaterial, FLDFailure, JohnsonCookFailure
     c = check_cases.CASES['qal_plate_impulse']
     jc = check_cases.material(c)

@@ -53,6 +53,11 @@ def _run(perturb, t_end, frozen_mu=False, monkeypatch=None):
 
 
 def test_tcant_mr_dt_sensitivity_from_tracked_shear_modulus(monkeypatch):
+    r"""A 1e-15 change of the coordinates changes the time step, but hardly the displacements
+
+    About 150 increments: the time steps differ by more than 1e-8 and the displacements by less than
+    1e-9 (relative). Without the tracked shear modulus the time steps agree to 1e-10, so the
+    sensitivity comes from it. The bounds are wider than the values in the module docstring."""
     t_end = 1e-4                            # about 150 increments
     d0, u0 = _run(False, t_end)
     d1, u1 = _run(True, t_end)
