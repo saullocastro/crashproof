@@ -105,6 +105,36 @@ def test_fld_immediate_removal():
     assert not bool(b.active.all())
 
 
+def _elem_samp(fused):
+    from crashproof.explicit.from_radioss import model_from_radioss
+    d = os.path.join(ROOT, 'verif', 'crash', 'failure', 'runs', 'elem_samp')
+    m = model_from_radioss(*(os.path.join(d, '1ELEM_SAMP_000%d.rad' % k) for k in (0, 1)), strict=False)
+    if fused:
+        assert fused_shell.fuse_model(m, strict=True) == len(m.blocks)
+    return m
+
+
+def test_openradioss_deck():
+    # OpenRadioss QA test RUPTURE/FAIL_TAB/ELEM_SAMP as read from its deck (/MAT/PLAS_TAB with four rate
+    # curves, /FAIL/TAB): every block compiles, both elements fail at the increments of the torch run
+    out = []
+    for fused in (False, True):
+        m = _elem_samp(fused)
+        s = csf.CrashSolver(m)
+        fail, U = {}, []
+        while s.t < m.T * (1 - 1e-12):
+            s.step()
+            U.append(s.u.clone())
+            off = torch.cat([b.off for b in m.blocks])
+            for e in torch.nonzero(off < 1.).reshape(-1).tolist():
+                fail.setdefault(e, s.inc)
+        out.append((fail, torch.stack(U), [float(s.E[k]) for k in ('ALLIE', 'ALLWK', 'ALLKE')]))
+    (f0, u0, e0), (f1, u1, e1) = out
+    assert len(f0) == 2 and f0 == f1
+    assert float((u1 - u0).abs().max()) < 1e-10 * float(u0.abs().max())
+    assert e1 == pytest.approx(e0, rel=1e-10)
+
+
 @cuda
 @pytest.mark.parametrize('name', ['q_tab3', 'b_tab_tens', 'q_th', 'q_fjc_th', 'q_ftab3', 'b_ftab3_band', 'q_fbq', 'b_fcl_neg',
                                   'q_duc_two', 'b_duc_mult', 'q_fmulti', 'b_fmulti', 'q_fmulti_th', 'q_fld_imm'])
