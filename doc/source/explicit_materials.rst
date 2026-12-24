@@ -72,6 +72,26 @@ The default strain-rate filter of OpenRadioss is a cut-off frequency of
 10 kHz; in deck units it is `10^4` times the time unit (a cut-off of 10 per
 ms in a deck in ms).
 
+**Rate hardening and round-off.** The rate factor is evaluated explicitly from
+the strain rate of the increment, so the logarithmic term acts as a viscosity
+`\eta = \mathrm{d}\sigma_y / \mathrm{d}\dot\varepsilon = C \sigma_0 /
+\dot\varepsilon` (`\sigma_0` the flow stress without the rate factor), without
+bound as the rate falls towards `\dot\varepsilon_0`. A viscous stress taken at the half step
+is stable in central differences only for `s^2 + 2 s\, \alpha\eta / (E \Delta
+t_c) < 1`, with `s = \Delta t / \Delta t_c` and `\alpha` the factor of the
+strain-rate filter (a linear estimate with the elastic stiffness; 1 without filter). At low
+rates this is violated and the smallest perturbation grows until the rates it
+causes are high enough: a rate noise of small amplitude, not a bifurcation of the structure. In a
+pulled strip with a hole (`C = 0.01`, about 370/s) a perturbation of 1e-15
+grows to 8e-6 of the displacements in 120 increments, and to 9e-8 and 2e-12 in the same
+time with a half and a quarter of the increment; without the rate term, with
+`\dot\varepsilon_0` above the rates, for `C \le 0.003` or with a filter
+(``fcut`` of 200 kHz or lower) it stays at 1e-15. The energies change by less than
+2e-4 and the mean force by 5e-4 against a quarter of the increment. Set ``fcut`` (the 10 kHz of
+OpenRadioss is far enough below) where runs are to be compared to round-off
+(``verif/crash/rate_stability/perturbed_strip.py``). Tabulated curves interpolated linearly in
+the rate have a bounded viscosity and did not show the growth.
+
 
 Tabulated plasticity
 --------------------
