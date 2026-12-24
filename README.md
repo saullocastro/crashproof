@@ -183,6 +183,8 @@ Abaqus mass-scaling factors, batches).
 - `tests/`: pytest tests (CPU).
 - `verif/`: verification and benchmark scripts against Abaqus, and in `verif/crash/` against
   OpenRadioss (results are kept outside the repository).
+- `notebooks/`: worked examples with stored outputs (inputs and references in `notebooks/data`).
+- `tools/doc_audit.py`: audit of the docstrings and comments, applied by `tests/test_doc_levels.py`.
 - `doc/`: Sphinx documentation.
 
 ## Documentation
@@ -194,8 +196,8 @@ The documentation has four levels:
    `References:` comment blocks), with the equations in the notation of the code and the sources;
 3. theory in a larger context: the Sphinx pages in `doc/source/` (user guide, theory, analyses and
    solvers, verification), built with `make -C doc html` (requirements in `requirements_doc.txt`);
-4. worked examples: Jupyter notebooks in `notebooks/` with stored outputs, rendered under "Worked
-   examples" and "Tutorials" in the Sphinx site.
+4. worked examples: Jupyter notebooks in `notebooks/` with stored outputs, short examples (`ex_*`) and
+   tutorials (`tut_*`), rendered under "Worked examples" in the Sphinx site.
 
 ## Development environment
 
