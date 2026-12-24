@@ -103,8 +103,42 @@ class _BeamKinematics:
     the damping forces and the nodal forces and moments (Notes of :class:`Beam`)
 
     Needs ``c`` (ne, 2), ``triad``, ``Lold``, ``A``, ``Iyy``, ``Izz``, ``Ixx``, ``E``, ``G``,
-    ``rho``, ``dm``, ``df``, ``F``, ``M``, ``off``, ``edamp``.
+    ``rho``, ``dm``, ``df``, ``F``, ``M``, ``off``, ``edamp``; for released ends also ``_section_forces``
+    (forces of given deformation increments) and ``_tangent`` (elastic section stiffness).
     """
+    release = None
+
+    def set_release(self, release):
+        r"""Release rotations at the ends of the elements (hinges); call it before the set-up
+
+        Parameters
+        ----------
+        release : (2, 3) or (ne, 2, 3) bool array, optional
+            Released rotations about the local ``x, y, z`` axes at the first and the second node. ``None``, or no
+            True entry: none.
+
+        Notes
+        -----
+        A released rotation is an unknown of the element. In each increment the rotation increments
+        `r` of the ends (Notes of :class:`Beam`) are replaced by `r - \Delta\rho`, `\Delta\rho` zero at the
+        other components, such that the end moments `m = L\,B^T (F + F_d, M + M_d)` vanish at the released
+        components. `B` gives the deformation increments of the rotations and `F_d, M_d` are the
+        damping forces. The iteration `\Delta\rho \leftarrow \Delta\rho + K^+ m` uses the stiffness `K = L\,B^T D B` of
+        the released components with the elastic section stiffness and the damping, `D`: linear beams
+        take one step, plastic ones converge linearly because their tangent is below `K`. The
+        pseudo-inverse leaves out rotations without stiffness (the twist of an element released in torsion
+        at both ends, which is shared equally between them).
+
+        The axes are those of the element, which follow the ends without their released rotations. The
+        released rotation does no work. The unknown has no mass: the condensed stiffness is
+        not larger than that of the element, so its time step still holds. The nodes keep the full rotary inertia
+        of the element.
+        """
+        if release is not None:
+            release = np.broadcast_to(np.asarray(release, bool), (self.ne, 2, 3)).copy()
+            if not release.any():
+                release = None
+        self.release = release
 
     @staticmethod
     def _orthonormal(e1, y):
@@ -148,6 +182,8 @@ class _BeamKinematics:
         th = s.w[c] * dt                                         # (ne, 2, 3)
         r = torch.stack([_rotvec(_qmul(_qconj(qs), _quat(th[:, i]))) for i in (0, 1)], 1)
         rl = torch.einsum('eij,eaj->eai', Q, r)                  # components in the old axes
+        if self.release is not None:
+            rl = self._release_ends(rl, L, dt)
         # new axes: swing, then the mean twist about e1
         rot = lambda v: _qrot(qs, v)
         e2 = rot(Q[:, 1])
@@ -164,11 +200,50 @@ class _BeamKinematics:
         self.Lold = L
         return Q, L, de, dgy, dgz, dk
 
-    def _damp_and_assemble(self, s, dt, Q, L, de, dgy, dgz, dk, act):
-        r"""Damping forces of ``dm``, ``df`` and nodal forces and moments of ``F + Fd``, ``M + Md``"""
-        c, F, M = self.c, self.F, self.M
+    #: attributes that ``_section_forces`` changes (all are replaced, none is written in place)
+    _state = ()
+
+    def _release_ends(self, rl, L, dt, tol=1e-11, maxit=100):
+        r"""Rotation increments ``rl`` (ne, 2, 3) of the ends without the released rotations (Notes of
+        :meth:`set_release`)"""
+        on = torch.as_tensor(self.release.reshape(-1, 6), dtype=self.dtype, device=self.dev)
+        de, r0 = (L - self.Lold) / L, rl.reshape(-1, 6)
+        B = torch.zeros(self.ne, 6, 6, dtype=self.dtype, device=self.dev)
+        B[:, 1, 2] = B[:, 1, 5] = -0.5
+        B[:, 2, 1] = B[:, 2, 4] = 0.5
+        for i in range(3):
+            B[:, 3 + i, i], B[:, 3 + i, 3 + i] = -1. / L, 1. / L
+        D = self._tangent(L)
+        if dt > 1e-200:
+            D = D + torch.diag_embed(torch.cat(self._damping_coefficients(L), 1) / dt)
+        K = torch.einsum('eji,ejk,ekl->eil', B, D, B) * L[:, None, None] * on[:, :, None] * on[:, None, :]
+        Ki = torch.linalg.pinv(K, rcond=1e-12, hermitian=True)
+        state = {k: getattr(self, k) for k in self._state if hasattr(self, k)}
+        rho = torch.zeros_like(r0)
+        for _ in range(maxit):
+            g = torch.einsum('eij,ej->ei', B, r0 - rho)
+            act = self._section_forces(L, de, g[:, 1], g[:, 2], g[:, 3:], dt)
+            Fd, Md = self._damping(L, de, g[:, 1], g[:, 2], g[:, 3:], act, dt)
+            T = torch.cat((self.F + Fd, self.M + Md), 1) * act[:, None]
+            m = torch.einsum('eji,ej->ei', B, T) * L[:, None]
+            for k, v in state.items():
+                setattr(self, k, v)
+            size = (B.abs() * T.abs()[:, :, None]).sum(1).max(1).values * L + T[:, 0].abs() * L
+            if bool(((m * on).abs().max(1).values <= tol * size).all()):
+                break
+            rho = rho + torch.einsum('eij,ej->ei', Ki, m * on)
+        return (r0 - rho).reshape(-1, 2, 3)
+
+    def _damping_coefficients(self, L):
+        r"""Forces and moments per unit rate of the deformations, two (ne, 3) tensors"""
+        f = self.A * L * math.sqrt(2. * self.E * self.rho)
+        rE, rG = math.sqrt(2. * self.E * self.rho), math.sqrt(2. * self.G * self.rho)
+        return (torch.stack((self.dm * f, self.df * f, self.df * f), 1),
+                torch.stack((self.Ixx * rG, self.Iyy * rE, self.Izz * rE), 1) * (self.df * L)[:, None])
+
+    def _damping(self, L, de, dgy, dgz, dk, act, dt):
+        r"""Damping forces and moments of ``dm``, ``df``"""
         E, G, A = self.E, self.G, self.A
-        # damping
         rhoE = math.sqrt(2. * E * self.rho)
         rhoG = math.sqrt(2. * G * self.rho)
         # cycle 0 of an initial state (dt = 1e-300, initial_accelerations): no rate, no damping
@@ -178,6 +253,12 @@ class _BeamKinematics:
         Fd = torch.stack((self.dm * de, self.df * dgy, self.df * dgz), 1) * (A * L * rhoE / dtd * on)[:, None]
         Md = self.df / dtd * torch.stack((dk[:, 0] * self.Ixx * rhoG, dk[:, 1] * self.Iyy * rhoE,
                                          dk[:, 2] * self.Izz * rhoE), 1) * (L * on)[:, None]
+        return Fd, Md
+
+    def _damp_and_assemble(self, s, dt, Q, L, de, dgy, dgz, dk, act):
+        r"""Damping forces of ``dm``, ``df`` and nodal forces and moments of ``F + Fd``, ``M + Md``"""
+        c, F, M = self.c, self.F, self.M
+        Fd, Md = self._damping(L, de, dgy, dgz, dk, act, dt)
         self.edamp = self.edamp + L * ((Fd * torch.stack((de, dgy, dgz), 1)).sum(1) + (Md * dk).sum(1))
         self.Fd, self.Md = Fd, Md
         Ft, Mt = F + Fd, M + Md
@@ -237,6 +318,9 @@ class Beam(_BeamKinematics):
     scf : float, optional
         With ``shear_factors``: slenderness compensation factor of Abaqus, `S_z = k_y G A/(1 + s A
         L^2/(12 I_{zz}))`, instead of the series combination.
+    release : (2, 3) or (ne, 2, 3) bool array, optional
+        Released rotations about the local ``x, y, z`` axes at the two nodes (``Wdof`` of ``/PROP/BEAM``),
+        :meth:`set_release`. Default ``None``: none.
 
     Attributes
     ----------
@@ -366,7 +450,7 @@ class Beam(_BeamKinematics):
     **Plastic work** (``edis``): `L A \sigma_y \Delta\bar\varepsilon_p` per increment, with `\sigma_y` the hardening
     curve without `q`, times the factor ``off`` of the elements that are being removed.
 
-    Limits: no rotation releases (``Wdof``), ``Ismstr = 4`` only, no temperature.
+    Limits: ``Ismstr = 4`` only, no temperature.
 
     References
     ----------
@@ -383,7 +467,7 @@ class Beam(_BeamKinematics):
     def __init__(self, conn, A, Iyy, Izz, Ixx, E, nu, rho, yaxis=None, yield_a=None, hard_b=0.,
                  hard_n=1., eps_max=math.inf, sig_max=math.inf, ishear=0, dm=0., df=0.,
                  rotary_inertia='radioss', hard_c=0., eps_dot0=1., icc=1,
-                 shear_factors=None, scf=None):
+                 shear_factors=None, scf=None, release=None):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
         self.ne = ne = len(self.conn)
         b = lambda x: np.broadcast_to(np.asarray(x, float), (ne,)).copy()
@@ -408,6 +492,7 @@ class Beam(_BeamKinematics):
         if rotary_inertia not in ('radioss', 'section'):
             raise ValueError(rotary_inertia)
         self.rotary_inertia = rotary_inertia
+        self.set_release(release)
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
@@ -576,8 +661,13 @@ class Beam(_BeamKinematics):
         of :class:`Beam`.
         """
         Q, L, de, dgy, dgz, dk = self._kinematics(s, dt)
-        act = self.active
-        # elastic predictor
+        act = self._section_forces(L, de, dgy, dgz, dk, dt)
+        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
+
+    _state = ('F', 'M', 'epsp', 'off', 'active', 'edis', 'eint')
+
+    def _shear_stiffness(self, L):
+        r"""``S_y, S_z``: stiffness of the shears along ``z`` and ``y``"""
         E, G, A = self.E, self.G, self.A
         S12 = 12. * E / (L * L)
         Sy, Sz = S12 * self.Iyy, S12 * self.Izz
@@ -591,6 +681,20 @@ class Beam(_BeamKinematics):
         elif self.ishear == 0:
             kGA = 5. / 6. * G * A
             Sy, Sz = kGA * Sy / (kGA + Sy), kGA * Sz / (kGA + Sz)
+        return Sy, Sz
+
+    def _tangent(self, L):
+        r"""Elastic stiffness (ne, 6, 6) of the section for the strains, shears, twist and curvatures"""
+        E, Sy, Sz = self.E, *self._shear_stiffness(L)
+        return torch.diag_embed(torch.stack((E * self.A, Sz, Sy, self.G * self.Ixx, E * self.Iyy, E * self.Izz), 1))
+
+    def _section_forces(self, L, de, dgy, dgz, dk, dt):
+        r"""Forces and moments, plastic strain, removal and energies of the deformation increments; returns the
+        elements active before the increment"""
+        act = self.active
+        # elastic predictor
+        E, G, A = self.E, self.G, self.A
+        Sy, Sz = self._shear_stiffness(L)
         dF = torch.stack((E * A * de, Sz * dgy, Sy * dgz), 1)
         dM = torch.stack((G * self.Ixx * dk[:, 0], E * self.Iyy * dk[:, 1], E * self.Izz * dk[:, 2]), 1)
         F0, M0 = self.F, self.M
@@ -627,4 +731,4 @@ class Beam(_BeamKinematics):
         self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1)
                                            + ((M0 + M) * dk).sum(1)) * act
         self.F, self.M = F, M
-        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
+        return act

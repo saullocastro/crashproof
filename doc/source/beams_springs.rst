@@ -3,8 +3,8 @@ Beams, trusses, springs and joints
 
 Beams, trusses, springs and joints are element blocks like shells and solids, so
 the rigid bodies that own their nodes collect their forces like any other element
-force. They run in torch, on one device: there is no compiled version, and the
-domain decomposition refuses them (:doc:`explicit_distributed`).
+force. They run in torch: there is no compiled version. The domain decomposition
+runs them whole on every process (:doc:`explicit_distributed`).
 
 
 Beams and trusses
@@ -57,10 +57,43 @@ element is removed when the failed fraction of the area exceeds
 :func:`~crashproof.explicit.beam_sections.points_section`; centroid and shear centre may
 lie off the line of the nodes. ``shear='elastic'`` keeps the transverse shear
 forces elastic and out of the yield condition, as Abaqus does, and
-``twist_axial`` adds the axial strain `(y^2+z^2)\kappa_x^2/2` of large twist.
+``twist_axial`` adds the axial strain of large twist, `(y^2+z^2)\kappa_x^2/2` at each
+point or its mean over the section (`Large twist of open sections`_).
 Warping of open sections is free (no warping degree of freedom, so no ``B31OS``).
 A plastic hinge spreads over one element: its length sets the curvature, as in any
 beam with one integration station.
+
+
+Released ends (hinges)
+~~~~~~~~~~~~~~~~~~~~~~
+
+``Beam`` and ``FibreBeam`` take ``release``, a flag for each rotation about the local
+axes `x, y, z` at each end: a hinge between the element and its node. The nodal
+moment at a released rotation, `-M_y + \tfrac L2 V_z` for the rotation about `y` at
+the first node, is then zero in every increment, also when the section yields and with damping. The
+element finds the rotation of the hinge itself and adds no unknown to the
+model; the time step stays that of the element (Notes of
+:meth:`~crashproof.explicit.beam.Beam.set_release`). The hinge axes turn with the element.
+
+* OpenRadioss: the rotation code ``wX1 wY1 wZ1 wX2 wY2 wZ2`` of ``/PROP/BEAM`` and
+  ``/PROP/TYPE18``.
+* Abaqus: ``*RELEASE`` with ``M1`` (local `y`), ``M2`` (`z`), ``T`` (`x`) and their
+  combinations. This is a keyword of Abaqus/Standard; Abaqus/Explicit stops at it. The reader
+  accepts it, so that a frame can be moved from one program to the other.
+
+Neither program releases translations at the end of a beam, and neither does
+crashproof: a sliding connection is a :class:`~crashproof.explicit.joints.KJoint2` or a
+:class:`~crashproof.explicit.spring.Spring13`.
+
+A short beam with a released bending rotation differs from OpenRadioss. There the
+measured shear force of an element released at one end is exactly a quarter of that of
+the unreleased element, the factor of a beam without shear deformation, and it
+stays elastic when the section yields, so that the end moment is not zero.
+crashproof condenses the element with its shear
+stiffness, which gives the deflections of Timoshenko beam theory and zero moment at the hinge. The largest differences
+in the runs were 5 % of the moments for an elastic ``TYPE3`` element of
+slenderness 5 to 8, and 36 % of the forces for an elastic ``TYPE18`` box of
+slenderness 2. Elements released in torsion, or in bending at both ends, agree.
 
 
 Sections
@@ -109,7 +142,7 @@ Materials and failure
     * - ``FibreBeam``
       - elastic; :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening` or
         :class:`~crashproof.explicit.tabulated.TabulatedHardening`, both with their
-        rate terms
+        rate terms; the Johnson-Cook temperature term with adiabatic heating
       - points at the ``eps_max`` of the hardening, the element at ``fail_fraction``
         of the area; in a model read from an OpenRadioss deck with its first failed
         point
@@ -118,10 +151,19 @@ Materials and failure
         the Reference Guide does not apply to trusses
       - at ``eps_max``, or at the strains ``eps_t`` and ``eps_c``
 
-None of them has a temperature term, damage or a failure criterion of
-:doc:`failure`. The readers report ``/FAIL`` on beams and trusses, and the
-temperature term on beams, as errors. On trusses OpenRadioss itself leaves out the
-rate and temperature terms; its reader does the same and notes each term.
+``FibreBeam`` and ``Truss`` take ``thermal``
+(:class:`~crashproof.explicit.plane_stress.AdiabaticHeating`), as the shells and solids do: the
+plastic work heats each point, points do not exchange heat, and the
+temperature lowers the flow stress. The reader of Abaqus decks uses it in an ``ADIABATIC`` step, or at the constant
+initial temperature otherwise.
+
+OpenRadioss applies the temperature term of ``PLAS_JOHNS`` to beams only together
+with ``/HEAT/MAT`` (Reference Guide, ``/MAT/LAW2``). Its runs confirm it: elements with ``m`` and ``rhoC_p`` have
+the forces of elements without. On trusses it leaves out the rate
+and temperature terms. The reader does the same and notes each term.
+
+None of the blocks has damage or a failure criterion of :doc:`failure`. The readers
+report ``/FAIL`` on beams and trusses as an error.
 
 The plastic work of all three is in ``ALLPD`` (part of ``ALLIE``).
 
@@ -177,9 +219,19 @@ are in :doc:`explicit_verification` and ``verif/crash/connectors/fibre``.
     * - ``FibreBeam``, combined motions
       - Abaqus
       - 3 % to 5 %
-    * - ``FibreBeam``, large twist of open sections (I, L)
+    * - ``FibreBeam``, twist of open sections (I, L) by 0.3 rad in 50 mm: axial force;
+        torque; end bending moments
       - Abaqus
-      - 23 % to 60 %
+      - 0.05 %; 6 % and 22 %; 21 % and 34 %
+    * - ``FibreBeam``, twist of a solid rectangle by 0.3 rad in 50 mm: axial force; torque
+      - Abaqus
+      - 13 %; 3 %
+    * - Frame with released ends, large deflection: displacements; forces; moments
+      - Abaqus/Standard
+      - 0.5 %; 0.1 %; 0.3 %
+    * - ``FibreBeam`` and ``Truss``, adiabatic: temperature rise; end loads
+      - Abaqus
+      - 0.2 %; 0.5 % (transverse force 1.3 %)
     * - ``Truss``, plastic, at yield; at the end
       - OpenRadioss
       - 1.4 % to 2.2 %; 0.2 %
@@ -189,18 +241,100 @@ are in :doc:`explicit_verification` and ``verif/crash/connectors/fibre``.
 
 With shear and torsion together ``TYPE18`` beams differ from OpenRadioss, by 40 % to
 70 % in the moments, because the sign of the twist shear strain differs;
-:doc:`explicit_radioss_decks` lists this and the other known differences. The cause
-of the difference in the large twist of open sections is not known; small twist
-agrees.
+:doc:`explicit_radioss_decks` lists this and the other known differences.
+
+
+Large twist of open sections
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A bar twisted by `\kappa_x` per length lengthens its fibres by `\tfrac12 r^2 \kappa_x^2`,
+`r^2 = y^2 + z^2`. In an I or an L section the fibres far from the axis stretch
+most, and this strain soon exceeds the yield strain. Abaqus does not use it point by point: "we consider only the
+average axial strain due to the second-order twist term" (Theory Guide, 3.5.2),
+
+.. math::
+
+    \bar\varepsilon = \tfrac12 \bar r^2 \kappa_x^2, \qquad \bar r^2 = \frac1A \int_A (y^2 + z^2)\,\mathrm dA .
+
+Its runs show this strain to five digits in 22 elements, with the same stress at every point of an
+open section. ``twist_axial='average'``, the choice for Abaqus decks, does the
+same; earlier versions used the strain of each point, which gave axial forces up
+to 39 % off. ``twist_axial=True`` keeps the strain of each point. It is the better description of a real open
+section, because the tension of the outer fibres is what stiffens it.
+
+The torque and the end bending moments still differ from Abaqus, and the difference grows with
+the twist:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 13 13 13 13 13 13
+
+    * - Twist in 50 mm (rad)
+      - I: axial force
+      - I: torque
+      - I: end bending
+      - L: axial force
+      - L: torque
+      - L: end bending
+    * - 0.057
+      - 0.5 %
+      - 0.5 %
+      - 4 %
+      - 0.5 %
+      - 1.5 %
+      - 17 %
+    * - 0.117
+      - 0.2 %
+      - 1.2 %
+      - 8 %
+      - 0.2 %
+      - 5 %
+      - 16 %
+    * - 0.177
+      - 0.2 %
+      - 2.5 %
+      - 11 %
+      - 0.1 %
+      - 9 %
+      - 16 %
+    * - 0.237
+      - 0.05 %
+      - 4 %
+      - 15 %
+      - 0.05 %
+      - 16 %
+      - 25 %
+    * - 0.297
+      - 0.03 %
+      - 6 %
+      - 21 %
+      - 0.04 %
+      - 22 %
+      - 34 %
+
+The sections are an I of 30 mm by 20/16 mm and an L of 20 mm by 30 mm, walls of 1.5 mm to 3 mm, yield stress 300 MPa
+(``verif/crash/connectors/fibre/twist_error.py``). ``test_large_twist_of_open_sections`` fails when a difference grows.
+
+The rest comes from a term that Abaqus adds to the nodal moments but does not show in its section
+forces or describe in its guides. For sections with two axes of symmetry the runs give the
+torque `G \kappa_x^3 (\int r^4\,\mathrm dA - A \bar r^4)`, to about 1 % or better. For unsymmetric sections it also has bending parts, for
+which no rule was found. The term stays elastic when the section yields, so it
+overtakes the plastic torque at large twist. crashproof leaves it out. Warping is not
+the cause: ``B31`` has no warping degree of freedom, and ``B31OS``, which has one, exists only in
+Abaqus/Standard. Where the twist of an open profile matters, model it with shells.
 
 
 What is not done
 ~~~~~~~~~~~~~~~~
 
-* Warping of open sections (``B31OS``), quadratic beams (``B32``), tapered and
+* Restrained warping of open sections (``B31OS``), quadratic beams (``B32``), tapered and
   nonlinear general sections, added beam inertia.
-* Rotation releases.
-* Temperature, damage and the failure criteria of the shells.
+* The elastic moments of Abaqus at large twist (`Large twist of open sections`_).
+* The axial strain of twist in ``Beam``. Abaqus applies it to linear general sections too; ``Beam``
+  leaves it out, which contributes to the 3 % to 4 % found in combined motions.
+* A temperature in ``Beam``, and in the others temperatures given by ``/HEAT/MAT`` or a
+  temperature field, heat conduction and thermal expansion.
+* Damage and the failure criteria of the shells.
 * A compiled version. On several processes or GPUs, beams, fibre beams and trusses
   run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
   not make them faster.
@@ -242,3 +376,8 @@ References
   transient analysis of space frames. International Journal for Numerical
   Methods in Engineering, 11(1), 65-84.
   https://doi.org/10.1002/nme.1620110108
+- Dassault Systemes (2016). Abaqus Theory Guide, 3.5.2 "Beam element formulation";
+  Abaqus Analysis User's Guide, 35.5.1 "Element end release".
+- Altair Engineering. Radioss Reference Guide, ``/PROP/TYPE3 (BEAM)``,
+  ``/PROP/TYPE18 (INT_BEAM)``, ``/MAT/LAW2 (PLAS_JOHNS)``.
+  https://help.altair.com/hwsolvers/rad/

@@ -59,21 +59,54 @@ def test_radioss_blocks(tmp_path):
 
 
 def test_radioss_refusals(tmp_path):
-    r"""End releases and the section type ``Isect = 21`` raise an error that names them."""
+    r"""The section type ``Isect = 21`` raises an error that names it."""
     z = (0.,) * 6
-    rel = lambda pid: sec(1, 2, (10., 6.))(pid).replace('000 000', '010 000')
-    with pytest.raises(Exception, match='release'):
-        radioss(tmp_path, [('BEAM', rel, 1, 50., z)], [od.jc(1)])
     with pytest.raises(NotImplementedError, match='Isect = 21'):
         radioss(tmp_path, [('BEAM', sec(21, 2, (20., 2., 30., 1.5)), 1, 50., z)], [od.jc(1)])
 
 
-def test_temperature_term(tmp_path):
-    r"""The Johnson-Cook temperature term is an error on beams and a note on trusses
+def test_radioss_releases(tmp_path):
+    r"""Rotation codes of ``/PROP/BEAM`` and ``/PROP/TYPE18`` (``wX1 wY1 wZ1 wX2 wY2 wZ2``) reach the blocks
 
-    OpenRadioss leaves the rate and temperature terms out on trusses (Reference Guide, ``/MAT/LAW2``), so
-    a truss without them is the model of the deck; the reader names each term in the notes. A
-    material without the terms gives no note."""
+    ``010 001``: rotation about ``y`` released at node 1, about ``z`` at node 2; ``000 000`` is no release; blanks count
+    as zeros."""
+    z = (0.,) * 6
+    want = np.array([[[0, 1, 0], [0, 0, 1]]], bool)
+    m = radioss(tmp_path, [('BEAM', sec(1, 2, (10., 6.), dof='010 001'), 1, 50., z),
+                           ('BEAM', lambda pid: od.p3(pid, 60., 180., 500., 480., dof='010 001'), 1, 50., z),
+                           ('BEAM', p3, 1, 50., z), ('BEAM', sec(1, 2, (10., 6.)), 1, 50., z),
+                           ('BEAM', lambda pid: od.p3(pid, 60., 180., 500., 480., dof=' 1    1'), 1, 50., z)], [od.jc(1)])
+    r = [m.radioss.parts[k].release for k in (1, 2, 3, 4, 5)]
+    assert (r[0] == want).all() and (r[1] == want).all() and r[2] is None and r[3] is None and (r[4] == want).all()
+
+
+def test_openradioss_released_elements(tmp_path):
+    r"""Single elements with released ends against OpenRadioss 2026 at the last output (deck ``RELE``, elastic)
+
+    Extension and twist with both bending rotations released (code ``011 011``) and twist with released torsion: these do
+    not depend on how the transverse shear is condensed, where OpenRadioss uses the factors of slender beams."""
+    el = od.jc(1, a=1e10, b=0., n=1.)
+    tw = (0., 0., 0., .2, 0., 0.)
+    m = radioss(tmp_path, [('BEAM', lambda pid: od.p3(pid, 60., 180., 500., 480., dof='011 011'), 1, 50., od.mixed),
+                           ('BEAM', sec(14, 2, (20., 2., 30., 1.5), dof='011 011'), 1, 50., od.mixed),
+                           ('BEAM', sec(14, 2, (20., 2., 30., 1.5), dof='100 000'), 1, 50., tw)], [el], T=0.9906937)
+    s = solver_from_radioss(m)
+    s.run()
+    a, b, c = (m.radioss.parts[k] for k in (1, 2, 3))
+    assert (float(a.F[0, 0]), float(a.M[0, 0])) == pytest.approx((256.4, 37.34), rel=3e-4)      # printed digits
+    assert (float(b.F[0, 0]), float(b.M[0, 0])) == pytest.approx((675.1, 2242.), rel=3e-4)
+    for x in (a, b):
+        assert float(x.M[0, 1:].abs().max()) < 1e-9 * abs(float(x.M[0, 0]))
+    assert float(c.M[0, 0].abs()) < 1e-9 * 2242.
+
+
+def test_temperature_term(tmp_path):
+    r"""The Johnson-Cook temperature term is a note on beams and trusses, and the block leaves it out
+
+    OpenRadioss leaves the rate and temperature terms out on trusses (Reference Guide, ``/MAT/LAW2``) and applies the
+    temperature term to beams only with ``/HEAT/MAT`` (same page; its beams with and without the term have
+    equal forces, deck ``THM``), so a block without them is the model of the deck; the reader names each term in
+    the notes. A material without the terms gives no note."""
     z = (0.,) * 6
     hot = lambda mid, **k: od.jc(mid, **k).replace('\n' + od.f20(0.) * 4, '\n' + od.f20(1.) + od.f20(1800.) + od.f20(3.6)
                                                    + od.f20(298.))
@@ -85,8 +118,10 @@ def test_temperature_term(tmp_path):
     m = radioss(tmp_path, [truss], [od.jc(1)])
     assert not [n for n in m.radioss.notes if 'no effect on truss' in n]
     for prop in (p3, sec(1, 2, (10., 6.))):
-        with pytest.raises(NotImplementedError, match='temperature term on beams'):
-            radioss(tmp_path, [('BEAM', prop, 1, 50., z)], [hot(1)])
+        m = radioss(tmp_path, [('BEAM', prop, 1, 50., z)], [hot(1)])
+        b = m.radioss.parts[1]
+        assert len([n for n in m.radioss.notes if 'temperature term has no effect on beam' in n]) == 1
+        assert not getattr(getattr(b, 'hardening', None), 'm', 0.) and getattr(b, 'thermal', None) is None
 
 
 def test_beam_rate_term_openradioss(tmp_path):
@@ -204,6 +239,42 @@ def test_abaqus_refusals(tmp_path, et, sec_, msg):
     r"""Unsupported element types, sections and incomplete data are listed as errors of the reader."""
     m = abaqus(tmp_path, INP % (et, '', sec_))
     assert any(msg in str(e) for e in m.abaqus.errors())
+
+
+def test_abaqus_release(tmp_path):
+    r"""``*RELEASE``: codes and ends reach the block, sets included; wrong data are errors
+
+    ``M1`` and ``M2`` are the rotations about the first and second section axis, local ``y`` and ``z``; ``T`` about the
+    beam axis. On a general section with ``I12`` the block uses the principal axes, so ``M1`` alone is refused there."""
+    deck = lambda rel, s: INP % ('B31', '', s + '\n*ELSET, ELSET=S\n1\n*RELEASE\n' + rel)
+    bad = lambda m: [e for e in m.abaqus.errors() if e['keyword'] == '*RELEASE']
+    rect = '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT\n10., 20.\n0., 0., -1.'
+    gen = '*BEAM GENERAL SECTION, ELSET=E, SECTION=GENERAL, DENSITY=7.85E-9\n200., 5000., 300., 1600., 3000.\n0., 0., -1.\n2.1E5, 8.E4'
+    m = abaqus(tmp_path, deck('1, S1, M1\nS, S2, M2-T', rect))
+    assert not bad(m)
+    assert (m.blocks[0].release == np.array([[[0, 1, 0], [1, 0, 1]]], bool)).all()
+    m = abaqus(tmp_path, deck('S, S2, ALLM', gen))
+    assert not bad(m) and (m.blocks[0].release == np.array([[[0, 0, 0], [1, 1, 1]]], bool)).all()
+    for rel, s, msg in (('1, S3, M1', rect, 'data line'), ('1, S1, M3', rect, 'data line'), ('7, S1, M1', rect, 'no element'),
+                        ('1, S1, M1', gen, 'principal axes')):
+        assert any(msg in str(e) for e in abaqus(tmp_path, deck(rel, s)).abaqus.errors())
+
+
+def test_abaqus_adiabatic(tmp_path):
+    r"""``*DYNAMIC, EXPLICIT, ADIABATIC``: temperature and end loads of Abaqus/Explicit 2023 at 2 ms (deck ``heat``)
+
+    A pipe in tension and in torsion and a truss, steel with a tenth of its specific heat. The increments use the
+    temperature of their start; Abaqus prints the forces of the last output point. Temperature rise within
+    0.3 %, loads within 0.6 %."""
+    import abqrel
+    m = abaqus(tmp_path, abqrel.heat())
+    assert not m.abaqus.errors()
+    s = solver_from_abaqus(m)
+    s.run()
+    b, t = m.blocks
+    rise = [float(b.temp[0, 0]) - 293., float(b.temp[2, 0]) - 293., float(t.temp[0]) - 293.]
+    assert rise == pytest.approx([91.5042, 57.6100, 91.5042], rel=3e-3)
+    assert (float(b.F[0, 0]), float(b.M[2, 0]), float(t.F[0])) == pytest.approx((48234.3, 243100., 23287.3), rel=6e-3)
 
 
 def test_outputs(tmp_path):

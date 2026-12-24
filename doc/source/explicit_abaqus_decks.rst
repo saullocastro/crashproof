@@ -268,6 +268,9 @@ friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
 initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
 ``c3d10='tet10m'``), and every keyword not listed above.
 
+``*RELEASE``, an Abaqus/Standard keyword that Abaqus/Explicit refuses, is read as released ends of
+``B31`` and ``PIPE31`` elements (:doc:`beams_springs`).
+
 Beams and trusses take no part in the general contact (Abaqus includes their
 edges): reported as an approximation.
 

@@ -219,6 +219,26 @@ def test_abaqus_plastic_elements():
     assert (r[0], r[5]) == pytest.approx((1.253e4, 4.202e5), rel=5e-3)
 
 
+@pytest.mark.parametrize('kind', ['I', 'L'])
+def test_large_twist_of_open_sections(kind):
+    r"""I and L twisted by 0.3 rad in 50 mm against Abaqus/Explicit 2023: the documented differences do not grow
+
+    ``twist_axial='average'`` is the assumption of the Abaqus Theory Guide (3.5.2). The axial force, which it alone sets,
+    agrees to 0.6 % at every angle. The torque and the end bending moments do not: Abaqus adds an elastic term, not in
+    its guide, that grows with the cube of the twist (``doc/source/beams_springs.rst``). The limits are the
+    measured differences of that table, rounded up in their second digit: this is a guard, not an accuracy claim. With the
+    strain at each point the axial force is off by more than 10 % at the end."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'connectors', 'fibre'))
+    import twist_error
+    e = twist_error.errors(kind, 'average')
+    top = {'I': ([.0050, .013, .025, .040, .060], [.045, .084, .11, .16, .22]),
+           'L': ([.015, .051, .095, .16, .23], [.17, .17, .17, .25, .34])}[kind]
+    assert e[:, 0] == pytest.approx([.057, .117, .177, .237, .297])
+    assert e[:, 1].max() < 6e-3
+    assert (e[:, 2] < top[0]).all() and (e[:, 3] < top[1]).all()
+    assert twist_error.errors(kind, True)[-1, 1] > 0.1
+
+
 def test_failure_of_points():
     """Points fail from the outside; the element goes with the last one, or with the first (Radioss)"""
     h = lambda: JohnsonCookHardening(0.3, 0.5, 0.5, eps_max=0.02)

@@ -627,7 +627,7 @@ class _Materials:
         return m
 
     def _beam(self, kw, controls):
-        r"""``(E, nu, rho, hardening)`` of beams and trusses"""
+        r"""``(E, nu, rho, hardening, thermal)`` of beams and trusses"""
         rho = self._density(kw)
         self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
         e, typ, v = self._elastic(kw)
@@ -636,11 +636,10 @@ class _Materials:
         E, nu = (v + [0., 0.])[:2]
         self.rep.mapped(e, 'isotropic')
         kind, h = self._hardening(kw, None)
-        if kind == 'jc' and h.m:
-            raise _MatError('temperature term of *PLASTIC, HARDENING=JOHNSON COOK on beams and trusses',
-                            kw.option('PLASTIC'))
-        self._check_options(kw, {'DENSITY', 'ELASTIC', 'PLASTIC', 'RATE DEPENDENT'})
-        return E, nu, rho, h
+        th = self._thermal(kw, kind, h)
+        self._check_options(kw, {'DENSITY', 'ELASTIC', 'PLASTIC', 'RATE DEPENDENT', 'SPECIFIC HEAT',
+                                 'INELASTIC HEAT FRACTION'})
+        return E, nu, rho, h, th
 
     _HYPER_FORMS = ('NEO HOOKE', 'MOONEY-RIVLIN', 'POLYNOMIAL', 'REDUCED POLYNOMIAL', 'OGDEN',
                     'ARRUDA-BOYCE', 'YEOH', 'VAN DER WAALS', 'MARLOW', 'USER')
@@ -1030,7 +1029,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     rigid body a share of its mass, :func:`~crashproof.explicit.rigid.contact_masses`);
     ``*COUPLING`` + ``*KINEMATIC`` -> :class:`~crashproof.explicit.rbe.RBE2`, + ``*DISTRIBUTING``
     -> :class:`~crashproof.explicit.rbe.RBE3` (equal weights); ``*TIE`` ->
-    :class:`~crashproof.explicit.tied.TiedType2`; ``*MPC`` ``BEAM``, ``TIE`` ->
+    :class:`~crashproof.explicit.tied.TiedType2`; ``*RELEASE`` -> released ends of the beams
+    (:func:`crashproof.explicit.abaqus_beams.end_releases`); ``*MPC`` ``BEAM``, ``TIE`` ->
     :class:`~crashproof.explicit.rbe.RBE2`; ``*FASTENER`` with its connector section and
     behavior -> :class:`~crashproof.explicit.fastener.Fasteners` (``model.abaqus.fasteners``).
 
@@ -1326,8 +1326,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                     have_w0 = True
                 rep.mapped(kw, 'rotating velocity (no translational part on the line)')
             elif typ == 'TEMPERATURE':
-                thermal = [b for b in blocks if getattr(b.material, 'temperature_index', None)
-                           is not None]
+                thermal = [b for b in blocks if getattr(getattr(b, 'material', None), 'temperature_index', None)
+                           is not None or getattr(b, 'thermal', None) is not None]
                 fin = T0n[np.isfinite(T0n)]
                 if thermal and fin.size and np.ptp(fin) > 0.:
                     rep.approx(kw, 'non-uniform initial temperature: the mean %g K at all points'
@@ -1394,6 +1394,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                                'nodes)')
             if not any(a[0] in ('error', 'approximated') for a in kw.actions):
                 rep.mapped(kw, 'rigid links (RBE2)')
+        elif nm == 'RELEASE':
+            from crashproof.explicit.abaqus_beams import end_releases
+            end_releases(inp, kw, scope, rep, elem_block)
         elif nm in ('CONTACT PAIR', 'CONTACT'):
             continue        # after the loop (needs all surfaces and blocks)
         elif nm == 'OUTPUT':

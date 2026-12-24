@@ -3,7 +3,7 @@ Beams and trusses of Abaqus decks (:mod:`crashproof.explicit.abaqus_beams`)
 ===========================================================================
 
 :func:`line_block` builds the blocks of ``B31``, ``PIPE31`` and ``T3D2`` elements for
-:func:`~crashproof.explicit.from_abaqus.model_from_abaqus`.
+:func:`~crashproof.explicit.from_abaqus.model_from_abaqus`; :func:`end_releases` reads ``*RELEASE``.
 """
 import math
 
@@ -11,7 +11,7 @@ import numpy as np
 
 from crashproof.abaqus import _float, _trim
 
-__all__ = ['line_block']
+__all__ = ['line_block', 'end_releases']
 
 _FACTORS = {'RECT': 0.85, 'CIRC': 0.89, 'PIPE': 0.53, 'BOX': 0.44, 'I': 0.44, 'L': 1., 'TRAPEZOID': 0.822, 'HEX': 0.53,
             'ARBITRARY': 1., 'GENERAL': 1.}
@@ -105,8 +105,7 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
       :class:`~crashproof.explicit.fibre_beam.FibreBeam` with the points of
       :func:`~crashproof.explicit.beam_sections.abaqus_section`, elastic transverse shear with the
       slenderness compensation factor (0.25 or ``*TRANSVERSE SHEAR STIFFNESS``), ``POISSON``, and the
-      second-order axial strain of twist (found in the Abaqus runs of
-      ``verif/crash/connectors/fibre``).
+      second-order axial strain of twist averaged over the section (Theory Guide, 3.5.2).
     - ``*BEAM GENERAL SECTION`` (linear): ``SECTION=GENERAL`` and the library shapes symmetric
       about the line of the nodes -> :class:`~crashproof.explicit.beam.Beam` on the principal axes; the
       others -> an elastic ``FibreBeam``.
@@ -115,12 +114,12 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
     The local ``y`` axis is the Abaqus 1-direction, ``z`` the 2-direction. Section forces of the
     blocks refer to the line of the nodes, those of Abaqus (``SM``) to the centroid. Not supported: open
     sections with warping (``B31OS``), quadratic beams (``B32``), ``THICK PIPE``, nonlinear and tapered
-    general sections, temperature, damage and failure of the material.
+    general sections, damage and failure of the material.
 
     References
     ----------
     - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.2.1, 29.3.3 to 29.3.9, and
-      Keywords Reference Guide, ``*BEAM SECTION``, ``*BEAM GENERAL SECTION``.
+      Keywords Reference Guide, ``*BEAM SECTION``, ``*BEAM GENERAL SECTION``; Abaqus Theory Guide 2016, 3.5.2.
     """
     rows = _rows(kw)
     if kw.name == 'SOLID SECTION':
@@ -129,9 +128,9 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
         m = mats.get(sec['material'], 'beam', None, kw)
         if m is None:
             return None
-        E, nu, rho, h = m
+        E, nu, rho, h, th = m
         rep.mapped(kw, 'T3D2 -> Truss, area A0 L0/L')
-        return Truss(conn, rows[0][0] if rows and rows[0] else 1., E, nu, rho, h, area='incompressible')
+        return Truss(conn, rows[0][0] if rows and rows[0] else 1., E, nu, rho, h, area='incompressible', thermal=th)
     if et not in ('B31', 'PIPE31'):
         rep.error(kw, 'beam section on %s (only B31 and PIPE31)' % et)
         return None
@@ -148,14 +147,14 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
         m = mats.get(sec['material'], 'beam', None, kw)
         if m is None:
             return None
-        E, nu, rho, h = m
+        E, nu, rho, h, th = m
         s, rest = _library(kw, section, rows, rep)
         y = _n1(inp, sec, kw, rest, conn, sel, X, rep)
         if y is None:
             return None
         s.ky, s.kz, scf = _shear(kw, section, rep, E / (2. * (1. + nu)), s.area)
-        blk = FibreBeam(conn, s, E, nu, rho, h, yaxis=y, shear='elastic', scf=scf, twist_axial=True,
-                        section_poisson=float(kw.p('POISSON', 0.)))
+        blk = FibreBeam(conn, s, E, nu, rho, h, yaxis=y, shear='elastic', scf=scf, twist_axial='average',
+                        section_poisson=float(kw.p('POISSON', 0.)), thermal=th)
         rep.mapped(kw, '%s, SECTION=%s -> FibreBeam, %d points' % (et, section, s.np))
         return blk
     # linear general section
@@ -201,7 +200,7 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
         s.ky, s.kz = ky, kz
         rep.mapped(kw, '%s, SECTION=%s with its centroid or shear centre off the line of the nodes -> elastic FibreBeam' % (
             et, section))
-        return FibreBeam(conn, s, E, nu, rho, None, yaxis=y, shear='elastic', scf=scf, twist_axial=True)
+        return FibreBeam(conn, s, E, nu, rho, None, yaxis=y, shear='elastic', scf=scf, twist_axial='average')
     from crashproof.explicit.beam import Beam
     if I12:                                      # principal axes, turned by t from the 1-direction
         t = 0.5 * math.atan2(2. * I12, I22 - I11)
@@ -216,6 +215,67 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
         if ky != kz:
             rep.approx(kw, 'different shear stiffnesses kept on the principal axes')
         I11, I22 = I1p, I2p
+    turned = bool(I12)
     blk = Beam(conn, A, I11, I22, J, E, nu, rho, yaxis=y, df=1e-30, shear_factors=(ky, kz), scf=scf)
+    blk.axes_turned = turned
     rep.mapped(kw, '%s, SECTION=%s -> Beam (elastic resultants)' % (et, section))
     return blk
+
+
+def end_releases(inp, kw, scope, rep, elem_block):
+    r"""Released rotations of ``*RELEASE`` on the blocks of the beams
+
+    Parameters
+    ----------
+    inp : AbaqusInput
+    kw : Keyword
+        The ``*RELEASE`` keyword; rows of element label or set, ``S1`` or ``S2``, combination code.
+    scope : str
+        Instance from which its names are seen.
+    rep
+        Report of the reader.
+    elem_block : dict
+        ``{element index: (block, row)}``.
+
+    Notes
+    -----
+    ``S1`` is the first and ``S2`` the second node of the element; ``M1``, ``M2`` and ``T`` are the rotations about the
+    first and second section axis and the beam axis, local ``y``, ``z`` and ``x`` of the blocks
+    (:meth:`crashproof.explicit.beam._BeamKinematics.set_release`). ``*RELEASE`` is an Abaqus/Standard keyword
+    (Analysis User's Guide, 35.5.1); the reader takes it as an extension of Abaqus/Explicit decks.
+
+    References
+    ----------
+    - Dassault Systemes, Abaqus Analysis User's Guide 2016, 35.5.1 "Element end release".
+    """
+    rep.params(kw, ())
+    n = 0
+    for row in kw.data:
+        r = [str(x).strip().upper() for x in _trim(row)]
+        if not r:
+            continue
+        end, code = (r + ['', ''])[1:3]
+        parts = {'ALLM': ['M1', 'M2', 'T']}.get(code, code.split('-') if code else [])
+        if end not in ('S1', 'S2') or any(p not in ('M1', 'M2', 'T') for p in parts):
+            rep.error(kw, 'data line %s' % ', '.join(r))
+            continue
+        try:
+            els = inp.elem_ref(_trim(row)[0], scope)
+        except KeyError as e:
+            rep.error(kw, str(e))
+            continue
+        for e in els:
+            blk, k = elem_block.get(int(e), (None, 0))
+            if not hasattr(blk, 'set_release'):
+                rep.error(kw, 'element %d is not a B31 or PIPE31 beam' % inp.elem_ids[int(e)][1])
+                break
+            if getattr(blk, 'axes_turned', False) and ('M1' in parts) != ('M2' in parts):
+                rep.error(kw, 'M1 or M2 alone on a general section with I12: the block uses its principal axes')
+                break
+            rel = np.zeros((blk.ne, 2, 3), bool) if blk.release is None else blk.release.copy()
+            for p in parts:
+                rel[k, int(end[1]) - 1, {'T': 0, 'M1': 1, 'M2': 2}[p]] = True
+            blk.set_release(rel)
+            n += 1
+    if not any(a[0] == 'error' for a in kw.actions):
+        rep.mapped(kw, 'released rotations at %d element ends (Abaqus/Standard keyword)' % n)

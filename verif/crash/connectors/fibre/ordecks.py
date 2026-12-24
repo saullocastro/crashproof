@@ -17,10 +17,12 @@ RHO, E, NU = 7.85e-6, 210., 0.3
 MATS = {'el': '/MAT/LAW1/1\nelastic\n%s\n%s%s\n' % (f20(RHO), f20(E), f20(NU))}
 
 
-def jc(mid, a=0.3, b=0.5, n=0.5, epsmax=0., smax=0., c=0., e0=0., icc=0, vp=0, fsm=0, fcut=0., nu=NU):
+def jc(mid, a=0.3, b=0.5, n=0.5, epsmax=0., smax=0., c=0., e0=0., icc=0, vp=0, fsm=0, fcut=0., nu=NU, therm=(0.,) * 4):
+    r"""``/MAT/PLAS_JOHNS``; ``therm``: ``m, T_melt, rhoC_p, T_r``"""
     return ('/MAT/PLAS_JOHNS/%d\njc\n%s\n%s%s%10d%10d\n' % (mid, f20(RHO), f20(E), f20(nu), 0, vp)
             + ''.join(f20(x) for x in (a, b, n, epsmax, smax)) + '\n'
-            + f20(c) + f20(e0) + i10(icc) + i10(fsm) + f20(fcut) + f20(0.) + '\n' + f20(0.) * 4 + '\n')
+            + f20(c) + f20(e0) + i10(icc) + i10(fsm) + f20(fcut) + f20(0.) + '\n'
+            + ''.join(f20(x) for x in therm) + '\n')
 
 
 def tab(mid, fid):
@@ -30,7 +32,7 @@ def tab(mid, fid):
             + i10(fid) + '\n' + f20(1.) + '\n' + f20(0.) + '\n')
 
 
-def p18(pid, isect=1, nitr=0, L=(), pts=None, dm=0., df=0., iref=0, yz0=(0., 0.), ismstr=0):
+def p18(pid, isect=1, nitr=0, L=(), pts=None, dm=0., df=0., iref=0, yz0=(0., 0.), ismstr=0, dof='000 000'):
     L = list(L) + [0.] * (6 - len(L))
     s = '/PROP/TYPE18/%d\nib\n%s%s\n%s%s\n' % (pid, i10(isect), i10(ismstr), f20(dm), f20(df))
     s += i10(len(pts) if pts else 0) + i10(iref) + f20(yz0[0]) + f20(yz0[1]) + '\n'
@@ -38,16 +40,16 @@ def p18(pid, isect=1, nitr=0, L=(), pts=None, dm=0., df=0., iref=0, yz0=(0., 0.)
         s += ''.join(f20(x) for x in p) + '\n'
     if isect:
         s += i10(nitr) + ' ' * 10 + ''.join(f20(x) for x in L[:4]) + '\n' + f20(L[4]) + f20(L[5]) + '\n'
-    return s + '   000 000\n'
+    return s + '   %s\n' % dof
 
 
 def p2(pid, A, gap=0.):
     return '/PROP/TRUSS/%d\ntruss\n%s%s\n' % (pid, f20(A), f20(gap))
 
 
-def p3(pid, A, Iy, Iz, Ix, df=0.):
+def p3(pid, A, Iy, Iz, Ix, df=0., dof='000 000'):
     return '/PROP/BEAM/%d\nb\n%10s%10d\n%s%s\n' % (pid, '', 4, f20(0.), f20(df)) + \
-        ''.join(f20(x) for x in (A, Iy, Iz, Ix)) + '\n   000 000%10d\n' % 0
+        ''.join(f20(x) for x in (A, Iy, Iz, Ix)) + '\n   %s%10d\n' % (dof, 0)
 
 
 def deck(path, name, cases, mats, T, dth, ramp=None, extra=''):
@@ -135,6 +137,15 @@ def all_decks(root):
                  for v in (MO['x'], cy, mixed)] + [('BEAM', sec(1, 4, (10., 4.)), 1, Lb, mixed, (0., 1., 2.)),
                                                    ('BEAM', sec(12, 2, (20., 2., 30., 1.5)), 1, Lb, mixed, (0., 1., -1.))],
                 [jc(1)], 1., 0.01, None)
+    # released rotations, elastic and plastic; temperature term with strong heating, and at constant temperature
+    pr = lambda t, q: (lambda pid: p3(pid, 60., 180., 500., 480., dof=q) if t == 3 else p18(pid, *S[4], dof=q))
+    W = [('000 010', (0, 0, -5., 0, 0, 0)), ('010 000', (0, 0, -5., 0, .1, 0)), ('001 000', (0, 5., 0, 0, 0, 0)),
+         ('011 011', mixed), ('100 000', (0, 0, 0, .2, 0, 0)), ('000 111', mixed), ('000 000', (0, 0, -5., 0, 0, 0))]
+    for n, m in (('RELE', jc(1, a=1e10, b=0., n=1.)), ('RELP', jc(1))):
+        d[n] = ([('BEAM', pr(t, q), 1, Lb, v) for t in (3, 18) for q, v in W], [m], 1., 0.01, None)
+    H = [jc(1, therm=(1., 1800., 3.6e-4, 298.)), jc(2, therm=(1., 1800., 0., 298.)), jc(3)]
+    d['THM'] = ([('BEAM', pr(t, '000 000'), m, Lb, v) for t in (3, 18) for m in (1, 2, 3)
+                 for v in ((5., 0, 0, 0, 0, 0), tuple(.4 * x for x in cy))], H, 1., 0.01, None)
     return d
 
 

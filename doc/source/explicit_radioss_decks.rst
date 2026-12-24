@@ -158,9 +158,10 @@ Beams and trusses
 node or the vector ``Vx, Vy, Vz`` of the element card. Read from ``TYPE18``: the
 predefined sections (``Isect`` 1 to 5 and 10 to 31 of the Reference Guide, with
 ``NITR``; not 21) and the integration points of the card (``Isect`` 0).
-Reported as errors: rotation releases, the temperature term on beams, ``/FAIL`` on
-beams and trusses. Reported as notes: the rate and temperature terms of
-``PLAS_JOHNS`` on trusses, which OpenRadioss does not apply to them. Differences with OpenRadioss, found with runs of single
+The rotation codes ``wX1`` to ``wZ2`` of both beam properties release the ends of the elements
+(:doc:`beams_springs`). Reported as errors: ``/FAIL`` on
+beams and trusses. Reported as notes: the temperature term of ``PLAS_JOHNS`` on beams and trusses and
+its rate term on trusses, which OpenRadioss does not apply to them (to beams only with ``/HEAT/MAT``). Differences with OpenRadioss, found with runs of single
 elements (``verif/crash/connectors/fibre``):
 
 * an element is removed at once, in OpenRadioss its force fades over some tens
@@ -170,6 +171,8 @@ elements (``verif/crash/connectors/fibre``):
   kinematics. The two agree unless shear and torsion act together;
 * the rate term of ``TYPE18`` beams gives forces in OpenRadioss that do not
   follow the material law; crashproof applies the law of the manual;
+* the shear force of a short element with a released bending rotation: OpenRadioss takes a quarter of that of
+  the unreleased element, crashproof condenses the element with its shear stiffness;
 * the plastic torque of rectangles is about 18 % lower than in OpenRadioss.
 
 
@@ -252,7 +255,7 @@ and other solids, ``Itetra4 = 1``, the thick-shell ``/PENTA6``), the
 temperature terms of the material laws other than ``/MAT/PLAS_JOHNS`` (whose
 ``m``, ``T_melt``, ``rhoC_p``, ``T_r`` are read, with the ``D5`` of
 ``/FAIL/JOHNSON``; :doc:`metals`), laws and failure models not listed in
-:doc:`features`, rotation releases of beams, the universal joint, the penalty and
+:doc:`features`, the universal joint, the penalty and
 spot-weld formulations of TYPE2 (``Spotflag`` 1, 25, 27, 28, 30), the OpenRadioss hierarchy of
 kinematic constraints, and everything outside
 structural crash: ALE, SPH, airbags and fluids.
