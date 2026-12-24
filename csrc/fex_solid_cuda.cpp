@@ -3,7 +3,7 @@
 //
 // A torch C++/CUDA extension (module fex_solid_cuda) built by crashproof/explicit/fused_solid.py
 // from this file (host C++, g++) and the kernel translation units fex_solid_k3d.cu,
-// fex_solid_kpt4.cu, fex_solid_kpt10.cu, fex_solid_kpt6.cu (nvcc -O3 -std=c++17 -arch=sm_80
+// fex_solid_kpt4.cu, fex_solid_kpt10.cu, fex_solid_kpt6.cu, fex_solid_kfoam.cu (nvcc -O3 -std=c++17 -arch=sm_80
 // -lineinfo, + -fmad=false with FEX_NOFMAD; TORCH_CUDA_ARCH_LIST 8.0 by default), which include
 // no torch headers and are compiled in parallel (fex_solid_launch.h); cached in
 // $FEX_BUILD_DIR/solid_cuda. Python classes HexBlock, CohBlock, TshBlock, TetBlock and PtBlock as
@@ -16,6 +16,9 @@
 #include <c10/cuda/CUDAException.h>
 
 namespace {
+// stream: current CUDA stream of torch, on which all the kernels are launched.
+// Notes: no synchronisation.
+// References: none (binding).
 cudaStream_t stream() { return c10::cuda::getCurrentCUDAStream().stream(); }
 }  // namespace
 
@@ -113,6 +116,9 @@ struct PtBlock : fexv::PtBlockBase {
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
 };
+// PYBIND11_MODULE: Python classes HexBlock, CohBlock, TshBlock, TetBlock and PtBlock of the module.
+// Notes: block_e and block_n, the threads per block of the element and node kernels, can be set.
+// References: none (binding).
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())

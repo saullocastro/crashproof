@@ -123,7 +123,7 @@ constexpr int MAXPRONY = 10;    // Prony terms of a Viscoelastic material
 //            JohnsonCookFailure, 2 TabulatedFailure, 3 BiquadFailure, 4 CockcroftLathamFailure),
 //            cic  offset of its flag (variables after it), cdel  1: a failed point deletes the
 //            element (ifail_so = 1), cpoff  offset of its parameters and tables in tab
-//            (layout at crit_eval)
+//            (layout above tpow)
 struct MatExt {
     int therm;
     double tm, t_ref, t_melt, heat;
@@ -220,11 +220,23 @@ struct CohArrays {
     bool *failed, *active;
 };
 
+// sq: square of x.
+// Notes: x * x.
+// References: none (elementary algebra).
 FEX_HD inline double sq(double x) { return x * x; }
 
-// Work of the bulk viscosity of element e in the increment (added to eint and evd):
-// -q^{n+1} ev dt V (bv_energy 'end'), or -(q^n + q^{n+1}) / 2 ev dt V ('trapezoid', trap):
-// evd then has 2 ne entries, q^n of element e in evd[ne + e], replaced here by q^{n+1}
+// bv_work: work of the bulk viscosity of element e in the increment (added to eint and evd).
+// Parameters:
+//   trap  false: bv_energy 'end'; true: 'trapezoid'
+//   evd   (ne,) energies, or (2 ne,) with trap: q^n of element e in evd[ne + e], replaced here by
+//         q^{n+1}
+//   q     bulk viscosity pressure q^{n+1};  ev  volumetric strain rate;  dt  increment
+//   V     volume at mid-increment;  actf  1 for active elements, else 0
+// Notes:
+//   -q^{n+1} ev dt V ('end') or -(q^n + q^{n+1}) / 2 ev dt V ('trapezoid'), the latter being the
+//   trapezoidal work of the nodal forces of q. Energies only, the motion does not change.
+// References:
+//   hex8r.py, Hex8R.forces and Notes of Hex8R, Bulk viscosity (torch reference).
 FEX_HD inline double bv_work(bool trap, double* evd, int ne, int e, double q, double ev, double dt, double V,
                              double actf) {
     if (!trap) return -q * ev * dt * V * actf;
@@ -233,17 +245,33 @@ FEX_HD inline double bv_work(bool trap, double* evd, int ne, int e, double q, do
     *qo = q;
     return w;
 }
+// dmax: larger of a and b.
+// Notes: returns b when a is nan.
+// References: none (elementary algebra).
 FEX_HD inline double dmax(double a, double b) { return a > b ? a : b; }
+// dmin: smaller of a and b.
+// Notes: returns b when a is nan.
+// References: none (elementary algebra).
 FEX_HD inline double dmin(double a, double b) { return a < b ? a : b; }
 
-// natural coordinates of the nodes (crashproof.hex8 NXI, NETA, NZETA)
+// nat: natural coordinate j (0 xi, 1 eta, 2 zeta) of node a of the hexahedron, +1 or -1.
+// Notes: the columns NXI, NETA, NZETA of crashproof.hex8.
+// References:
+//   hex8.py, NXI, NETA, NZETA (torch reference).
 FEX_HD inline double nat(int a, int j) {
     if (j == 0) return (a == 1 || a == 2 || a == 5 || a == 6) ? 1. : -1.;
     if (j == 1) return (a == 2 || a == 3 || a == 6 || a == 7) ? 1. : -1.;
     return a >= 4 ? 1. : -1.;
 }
 
-// dN[g][a][j] of shape_tables (2 x 2 x 2 Gauss points, xi fastest), the same expression
+// shape_d: derivative dN_a/dxi_j of the trilinear shape functions at Gauss point g.
+// Parameters:
+//   g  point 0-7 of the 2 x 2 x 2 rule, xi fastest;  a  node 0-7;  j  0 xi, 1 eta, 2 zeta
+// Notes:
+//   N_a = (1 + X xi)(1 + Y eta)(1 + Z zeta) / 8 with the nodal coordinates X, Y, Z (nat) and
+//   the points at +-1/sqrt(3); the same expression as the table dN of the reference.
+// References:
+//   hex8.py, shape_tables (torch reference).
 FEX_HD inline double shape_d(int g, int a, int j) {
     const double gp = 1.0 / sqrt(3.0);
     double xi = (g % 2 == 1) ? gp : -gp, eta = ((g / 2) % 2 == 1) ? gp : -gp, zeta = g >= 4 ? gp : -gp;
@@ -253,13 +281,19 @@ FEX_HD inline double shape_d(int g, int a, int j) {
     return Z * (1 + X * xi) * (1 + Y * eta) / 8.;
 }
 
-// det3 of crashproof.hex8 (cofactor expansion along the first row)
+// det3: determinant of a 3 x 3 matrix A (row-major, (9,)).
+// Notes: cofactor expansion along the first row.
+// References:
+//   hex8.py, det3 (torch reference).
 FEX_HD inline double det3(const double* A) {
     return A[0] * (A[4] * A[8] - A[5] * A[7]) - A[1] * (A[3] * A[8] - A[5] * A[6])
            + A[2] * (A[3] * A[7] - A[4] * A[6]);
 }
 
-// _adjugate of hex8r.py (row-major 3x3)
+// adjugate: adjugate C of a 3 x 3 matrix A (row-major, (9,)), C A = det(A) 1.
+// Notes: C may alias A.
+// References:
+//   hex8r.py, _adjugate (torch reference).
 FEX_HD inline void adjugate(const double* A, double* C) {
     double a = A[0], b = A[1], c = A[2], d = A[3], e = A[4], f = A[5], g = A[6], h = A[7], i = A[8];
     C[0] = e * i - f * h; C[1] = c * h - b * i; C[2] = b * f - c * e;
@@ -267,7 +301,10 @@ FEX_HD inline void adjugate(const double* A, double* C) {
     C[6] = d * h - e * g; C[7] = b * g - a * h; C[8] = a * e - b * d;
 }
 
-// inv3 of crashproof.hex8: inverse (adjugate / det) and det = a c00 + b c10 + c c20
+// inv3: inverse Ai of a 3 x 3 matrix A (row-major, (9,)); returns the determinant.
+// Notes: Ai = adj(A) / det, det = a c00 + b c10 + c c20, without a check of det = 0.
+// References:
+//   hex8.py, inv3 (torch reference).
 FEX_HD inline double inv3(const double* A, double* Ai) {
     double C[9];
     adjugate(A, C);
@@ -276,6 +313,9 @@ FEX_HD inline double inv3(const double* A, double* Ai) {
     return det;
 }
 
+// matmul3: matrix product C = A B (row-major, (9,)).
+// Notes: C must not alias A or B.
+// References: none (elementary algebra).
 FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
@@ -286,13 +326,21 @@ FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
 inline bool same9(const double* a, const double* b) { return memcmp(a, b, 9 * sizeof(double)) == 0; }
 #endif
 
-// polar_rotation of crashproof.hex8: 8 scaled Newton iterations R <- (g R + R^-T / g) / 2
-// Host build: the iteration is a fixed map R_{k+1} = f(R_k), so once R_{k+1} equals R_k bitwise
-// the remaining iterations reproduce it, and once R_{k+1} equals R_{k-1} they alternate; the
-// loop then returns R_8 directly (bitwise the result of the 8 iterations). This skips the calls
-// of pow(|det|, -1/3) with det next to 1 of the converged iterations, which take the slow
-// multi-precision path of glibc 2.17 (verif/crash/fused/profile_hex.py). The device build runs
-// the 8 iterations.
+// polar_rotation: rotation R of the polar decomposition F = R U (row-major, (9,)).
+// Notes:
+//   8 scaled Newton iterations from R = F, without a convergence test:
+//     R <- (g R + R^-T / g) / 2,  g = |det R|^(-1/3).
+//   With det F > 0 the limit is the proper rotation.
+//   Host build: the iteration is a fixed map R_{k+1} = f(R_k), so once R_{k+1} equals R_k bitwise
+//   the remaining iterations reproduce it, and once R_{k+1} equals R_{k-1} they alternate; the
+//   loop then returns R_8 directly (bitwise the result of the 8 iterations). This skips the calls
+//   of pow(|det|, -1/3) with det next to 1 of the converged iterations, which take the slow
+//   multi-precision path of glibc 2.17 (verif/crash/fused/profile_hex.py). The device build runs
+//   the 8 iterations.
+// References:
+//   hex8.py, polar_rotation (torch reference).
+//   Higham, N. J., Computing the polar decomposition, with applications, SIAM Journal on
+//   Scientific and Statistical Computing, 7(4), 1160-1174, 1986.
 FEX_HD inline void polar_rotation(const double* F, double* R) {
     for (int k = 0; k < 9; k++) R[k] = F[k];
 #ifndef __CUDA_ARCH__
@@ -322,7 +370,18 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
 // Solid materials
 // =======================================================================================
 
-// JohnsonCookHardening.flow: flow stress s and slope H at plastic strain ep, rate factor q
+// jc_flow: Johnson-Cook flow stress s and hardening slope H (JohnsonCookHardening.flow).
+// Parameters:
+//   ep  equivalent plastic strain;  q  rate (and temperature) factor
+//   s   out, flow stress;  H  out, ds / dep
+// Notes:
+//   s = (a + b ep^n) q, H = n b q ep^(n-1) with ep >= 1e-12 in the slope (infinite at 0 for
+//   n < 1); H = b q for n = 1. Capped at sig_max, or sig_max q with icc = 1, where H = 0.
+// References:
+//   plane_stress.py, JohnsonCookHardening.flow (torch reference).
+//   G. R. Johnson and W. H. Cook, Fracture characteristics of three metals subjected to various
+//   strains, strain rates, temperatures and pressures, Engineering Fracture Mechanics 21 (1985)
+//   31-48.
 FEX_HD inline void jc_flow(const SolidMat& M, double ep, double q, double& s, double& H) {
     double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
     double epc = ep < 1e-12 ? 1e-12 : ep;
@@ -336,7 +395,12 @@ FEX_HD inline void jc_flow(const SolidMat& M, double ep, double q, double& s, do
     if (s >= smax) { s = smax; H = 0.; }
 }
 
-// interp_linear of tabulated.py on curve k: value y and slope at x
+// interp_curve: value y and slope d at x of the hardening curve k of the table array tab.
+// Notes:
+//   Piecewise linear, extrapolated linearly from the end segments. Points and ordinates of the
+//   curve at off[k] (layout at SolidMat).
+// References:
+//   tabulated.py, interp_linear (torch reference).
 FEX_HD inline void interp_curve(const SolidMat& M, const double* tab, int k, double x, double& y, double& d) {
     int m = (M.off[k + 1] - M.off[k]) / 2;
     const double* xs = tab + M.off[k];
@@ -352,7 +416,17 @@ FEX_HD inline void interp_curve(const SolidMat& M, const double* tab, int k, dou
     d = s;
 }
 
-// TabulatedHardening.flow (q: the strain rate); no damage factor (solids)
+// tab_flow: tabulated flow stress sy and hardening slope H (TabulatedHardening.flow).
+// Parameters:
+//   tab  curves of the block;  ep  equivalent plastic strain;  q  strain rate
+//   sy   out, flow stress;  H  out, slope
+// Notes:
+//   One curve: its value and slope at ep. Several: values and slopes of the two curves around q
+//   interpolated in the rate, linearly or (logi) in its logarithm, with rates not below 1e-20,
+//   and extrapolated outside the rates. sy is bounded below by 1e-20. No damage factor (solids).
+// References:
+//   tabulated.py, TabulatedHardening.flow (torch reference).
+//   Altair Engineering, Radioss Reference Guide, /MAT/LAW36 (/MAT/PLAS_TAB).
 FEX_HD inline void tab_flow(const SolidMat& M, const double* tab, double ep, double q, double& sy, double& H) {
     if (M.nrate == 1) {
         interp_curve(M, tab, 0, ep, sy, H);
@@ -379,12 +453,23 @@ FEX_HD inline void tab_flow(const SolidMat& M, const double* tab, double ep, dou
     if (sy < 1e-20) sy = 1e-20;
 }
 
+// flow: flow stress s and slope H of the hardening of the material (tab_flow or jc_flow).
+// Notes: q is the strain rate for the tabulated hardening, else the rate factor (rate_factor).
+// References:
+//   tabulated.py, TabulatedHardening.flow; plane_stress.py, JohnsonCookHardening.flow (torch
+//   reference).
 FEX_HD inline void flow(const SolidMat& M, const double* tab, double ep, double q, double& s, double& H) {
     if (M.htype == 1) tab_flow(M, tab, ep, q, s, H);
     else jc_flow(M, ep, q, s, H);
 }
 
-// rate factor (JohnsonCookHardening.rate_factor; the rate itself for TabulatedHardening)
+// rate_factor: argument q of flow for the strain rate.
+// Notes:
+//   Johnson-Cook: q = 1 + c ln(max(rate, eps_dot0) / eps_dot0), 1 for c = 0. Tabulated hardening:
+//   the rate itself.
+// References:
+//   plane_stress.py, JohnsonCookHardening.rate_factor; tabulated.py,
+//   TabulatedHardening.rate_factor (torch reference).
 FEX_HD inline double rate_factor(const SolidMat& M, double rate) {
     if (M.htype == 1) return rate;
     if (M.c == 0.) return 1.;
@@ -392,7 +477,11 @@ FEX_HD inline double rate_factor(const SolidMat& M, double rate) {
     return 1. + M.c * log(r / M.eps_dot0);
 }
 
-// JohnsonCookHardening.thermal_factor: 1 - That^m (1 for m = 0)
+// thermal_factor: temperature factor of the Johnson-Cook flow stress at the temperature T.
+// Notes:
+//   1 - That^m, That = (T - t_ref) / (t_melt - t_ref) bounded to [0, 1]; 1 for m = 0.
+// References:
+//   plane_stress.py, JohnsonCookHardening.thermal_factor (torch reference).
 FEX_HD inline double thermal_factor(const SolidMat& M, double T) {
     if (M.x.tm == 0.) return 1.;
     double th = (T - M.x.t_ref) / (M.x.t_melt - M.x.t_ref);
@@ -400,10 +489,36 @@ FEX_HD inline double thermal_factor(const SolidMat& M, double T) {
     return 1. - pow(th, M.x.tm);
 }
 
-// solid_update: stress update of one point (the update method of the material).
-//   d (6,) strain increment (engineering shear); so (6,) stress at the start; sv (nsv,)
-//   dt increment; alpha strain-rate filter coefficient (hardening.alpha(dt))
-//   s out (6,) stress; sv1 out (nsv,) state (may not alias sv); dener out dissipation density
+// solid_update: stress update of one point (ElasticSolid, J2JohnsonCookSolid, TabulatedJ2Solid).
+// Parameters:
+//   tab    hardening curves
+//   d      (6,) strain increment 11 22 33 12 23 13 (engineering shear)
+//   so0    (6,) stress at the start
+//   sv     (nsv,) state: 0 equivalent plastic strain ep, 1 strain rate, 2 flow stress,
+//          3 ln(V / V0), 4 temperature (thermal materials)
+//   dt     increment;  alpha  strain-rate filter coefficient (hardening.alpha(dt))
+//   sig    out, (6,) stress;  sv1  out, (nsv,) state (may not alias sv)
+//   dener  out, dissipated energy density
+// Notes:
+//   Elastic (type 0): sig = so0 + lam tr(d) 1 + 2 G eps; no state is read or written.
+//   J2: trial deviator st = s + 2 G dev(d), sbt = sqrt(3/2 st : st), radial return for sbt > sy:
+//     sbt - 3 G dep - sy(ep + dep) = 0,  s = st (sbt - 3 G dep) / sbt.
+//   rm 0: Newton iterations on [0, (sbt - sy) / 3G] with bisection as safeguard, until the
+//   residual is below tol sy (at most maxit). rm 1: one step dep = (sbt - sy) / (3 G + H) with
+//   the slope of the start of the increment.
+//   Rate of the rate term: vp 2, norm of the total strain rate; vp 3, sqrt(2/3 de : de) / dt of
+//   the deviator, both filtered by alpha; vp 1, the filtered plastic strain rate of the previous
+//   increment. The thermal factor uses the temperature of the start.
+//   Pressure (compression positive): K expm1(-ln(V / V0)) (pres 0) or p - K tr(d) (pres 1).
+//   For ep > eps_max the flow stress, and so the deviator, is zero.
+//   dener = (s^n + s^{n+1}) / 2 : dep_ij, dep_ij = dev(d) - (s^{n+1} - s^n) / 2G; the temperature
+//   grows by heat dener.
+// References:
+//   hex8r.py, ElasticSolid.update; solid_materials.py, J2JohnsonCookSolid.update (torch
+//   reference).
+//   R. D. Krieg and D. B. Krieg, Accuracies of numerical solution methods for the elastic-
+//   perfectly plastic model, Journal of Pressure Vessel Technology 99 (1977) 510-515.
+//   J. C. Simo and T. J. R. Hughes, Computational Inelasticity, Springer, New York, 1998.
 FEX_HD inline void solid_update(const SolidMat& M, const double* tab, const double* d, const double* so0,
                                 const double* sv, double dt, double alpha, double* sig, double* sv1,
                                 double& dener) {
@@ -489,6 +604,10 @@ FEX_HD inline void solid_update(const SolidMat& M, const double* tab, const doub
     if (M.x.therm) sv1[4] = sv[4] + M.x.heat * dener;
 }
 
+// solid_delete: deletion flag of a J2 point, plastic strain above eps_max.
+// Notes: false for the other material types.
+// References:
+//   solid_materials.py, J2JohnsonCookSolid.delete_flag (torch reference).
 FEX_HD inline bool solid_delete(const SolidMat& M, const double* sv1) {
     return M.type == 1 && sv1[0] > M.eps_max;
 }
@@ -498,21 +617,32 @@ FEX_HD inline bool solid_delete(const SolidMat& M, const double* sv1) {
 // ductile.py DuctileDamage.evaluate / energy_split, the initiation criteria)
 // ---------------------------------------------------------------------------------------
 
-// von Mises stress of a 3D stress (failure.py _vm_solid, ductile.py _mises)
+// mises6: von Mises stress of a 3D stress 11 22 33 12 23 13.
+// Notes: sqrt(3/2 s : s) with s the deviator.
+// References:
+//   failure.py, _vm_solid; ductile.py, _mises (torch reference).
 FEX_HD inline double mises6(const double* s) {
     double p = (s[0] + s[1] + s[2]) / 3.;
     double d0 = s[0] - p, d1 = s[1] - p, d2 = s[2] - p;
     return sqrt(1.5 * ((d0 * d0 + d1 * d1 + d2 * d2) + 2. * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])));
 }
 
-// failure.py triaxiality (3D)
+// triax6: stress triaxiality, mean stress over von Mises stress, of a 3D stress.
+// Notes: positive in tension; the von Mises stress is bounded below by 1e-20.
+// References:
+//   failure.py, triaxiality (torch reference).
 FEX_HD inline double triax6(const double* s) {
     double vm = mises6(s);
     return ((s[0] + s[1] + s[2]) / 3.) / (vm < 1e-20 ? 1e-20 : vm);
 }
 
-// eigenvalues (unordered) of a symmetric 3x3 (Voigt 11 22 33 12 23 13), cyclic Jacobi
-// rotations to convergence (torch.linalg.eigvalsh in the torch reference)
+// eig3: eigenvalues l0, l1, l2 (unordered) of a symmetric 3 x 3 tensor s (11 22 33 12 23 13).
+// Notes:
+//   Cyclic Jacobi rotations until the sum of squares of the off-diagonal terms is at most 1e-36
+//   of that of the diagonal, at most 30 sweeps. The torch reference calls torch.linalg.eigvalsh,
+//   so the results agree to round-off.
+// References:
+//   ductile.py, _principal_3d (torch reference).
 FEX_HD inline void eig3(const double* s, double& l0, double& l1, double& l2) {
     double A[3][3] = {{s[0], s[3], s[5]}, {s[3], s[1], s[4]}, {s[5], s[4], s[2]}};
     for (int sweep = 0; sweep < 30; sweep++) {
@@ -542,21 +672,30 @@ FEX_HD inline void eig3(const double* s, double& l0, double& l1, double& l2) {
     l0 = A[0][0]; l1 = A[1][1]; l2 = A[2][2];
 }
 
-// largest minus smallest eigenvalue of a symmetric 3x3 (shear criterion of the ductile damage)
+// eig_spread: largest minus smallest eigenvalue of a symmetric 3 x 3 tensor.
+// Notes: twice the largest shear stress; used by the shear criterion of the ductile damage.
+// References:
+//   ductile.py, shear_stress_ratio (torch reference).
 FEX_HD inline double eig_spread(const double* s) {
     double l0, l1, l2;
     eig3(s, l0, l1, l2);
     return dmax(dmax(l0, l1), l2) - dmin(dmin(l0, l1), l2);
 }
 
-// largest eigenvalue of a symmetric 3x3 (eigvalsh(...)[:, -1]: CockcroftLathamFailure)
+// eig_max: largest eigenvalue of a symmetric 3 x 3 tensor.
+// Notes: the largest principal stress of the Cockcroft-Latham criterion.
+// References:
+//   failure.py, CockcroftLathamFailure.evaluate (torch reference).
 FEX_HD inline double eig_max(const double* s) {
     double l0, l1, l2;
     eig3(s, l0, l1, l2);
     return dmax(dmax(l0, l1), l2);
 }
 
-// ductile.py _interp_clamped on the curve (m points xs, ys)
+// interp_clamped: value at x of a curve of m points xs, ys, constant beyond its ends.
+// Notes: piecewise linear; one point gives its ordinate.
+// References:
+//   ductile.py, _interp_clamped (torch reference).
 FEX_HD inline double interp_clamped(const double* xs, const double* ys, int m, double x) {
     if (m == 1) return ys[0];
     double xc = x < xs[0] ? xs[0] : (x > xs[m - 1] ? xs[m - 1] : x);
@@ -568,7 +707,14 @@ FEX_HD inline double interp_clamped(const double* xs, const double* ys, int m, d
     return ys[i] + (ys[i + 1] - ys[i]) * (xc - xs[i]) / (xs[i + 1] - xs[i]);
 }
 
-// ductile.py _TabulatedLimit.limit: tab + off = nrate, rates, then per rate m, xs, ys
+// tab_limit: limit strain tabulated against a stress measure x and the strain rate r.
+// Parameters:
+//   t  table nrate, rates, then per rate m, xs (m), ys (m) (MatExt ftoff)
+// Notes:
+//   interp_clamped in x on the two curves around r, then linear in ln(rate) between positive
+//   rates (linear in the rate from a rate 0), constant beyond the first and last rates.
+// References:
+//   ductile.py, _TabulatedLimit.limit, _interp_rows (torch reference).
 FEX_HD inline double tab_limit(const double* t, double x, double r) {
     int nr = (int)t[0];
     const double* rs = t + 1;
@@ -596,8 +742,24 @@ FEX_HD inline double tab_limit(const double* t, double x, double r) {
     return v[0] + w * (v[1] - v[0]);
 }
 
-// plastic strain at damage initiation of mechanism k (DuctileInitiation, ShearInitiation,
-// JohnsonCookInitiation .strain); rate the plastic strain rate, T the temperature (hasT)
+// init_strain: plastic strain at damage initiation of mechanism k.
+// Parameters:
+//   sg    (6,) stress at the end of the increment;  rate  plastic strain rate
+//   hasT  the material has a temperature;  T  its value
+// Notes:
+//   ini 0 (ductile): table in the triaxiality eta and the rate.
+//   ini 1 (shear): table in theta_s = (q + ks p) / tau_max and the rate, q the von Mises stress,
+//   p the pressure (compression positive), tau_max >= 1e-20 the largest shear stress.
+//   ini 2 (Johnson-Cook): [d1 + d2 exp(-d3 eta)] [1 + d4 ln(max(1, rate / eps_dot0))]
+//   (1 + d5 That), That bounded to [0, 1], no d5 factor without a temperature; d3 has the sign
+//   convention of Abaqus.
+// References:
+//   ductile.py, DuctileInitiation.strain, ShearInitiation.strain, JohnsonCookInitiation.strain
+//   (torch reference).
+//   H. Hooputra, H. Gese, H. Dell and H. Werner, A comprehensive failure model for
+//   crashworthiness simulation of aluminium extrusions, International Journal of
+//   Crashworthiness 9 (2004) 449-464.
+//   G. R. Johnson and W. H. Cook, Engineering Fracture Mechanics 21 (1985) 31-48.
 FEX_HD inline double init_strain(const MatExt& X, const double* tab, int k, const double* sg, double rate,
                                  bool hasT, double T) {
     if (X.ini[k] == 0) return tab_limit(tab + X.ftoff[k], triax6(sg), rate);
@@ -622,7 +784,19 @@ FEX_HD inline double init_strain(const MatExt& X, const double* tab, int k, cons
     return ef;
 }
 
-// DamageEvolution.damage of mechanism k
+// evo_damage: damage of mechanism k after initiation, in [0, 1] (DamageEvolution.damage).
+// Parameters:
+//   u    equivalent plastic displacement since initiation
+//   sy0  yield stress at initiation (linear energy law)
+//   g    integral of the yield stress over u (exponential energy law)
+// Notes:
+//   displacement, linear: u / uf;  exponential: (1 - exp(-alpha u / uf)) / (1 - exp(-alpha));
+//   energy, linear: u sy0 / (2 Gf);  exponential: 1 - exp(-g / Gf). val is uf or Gf.
+// References:
+//   ductile.py, DamageEvolution.damage (torch reference).
+//   A. Hillerborg, M. Modeer and P.-E. Petersson, Analysis of crack formation and crack growth in
+//   concrete by means of fracture mechanics and finite elements, Cement and Concrete Research 6
+//   (1976) 773-781.
 FEX_HD inline double evo_damage(const MatExt& X, int k, double u, double sy0, double g) {
     double v = X.val[k], r;
     if (X.kind[k] == 0) {
@@ -637,7 +811,22 @@ FEX_HD inline double evo_damage(const MatExt& X, int k, double u, double sy0, do
     return r < 0. ? 0. : (r > 1. ? 1. : r);
 }
 
-// DuctileDamage.evaluate of one point: v (in), out (new variables), failed, scale 1 - D
+// ductile_eval: ductile damage of one point in the increment (DuctileDamage.evaluate).
+// Parameters:
+//   sg      (6,) effective (undamaged) stress at the end;  dpla  plastic strain increment
+//   L       characteristic length;  hasT, T  temperature of the material
+//   live    the point has not failed before
+//   v, out  variables at the start and the end: per mechanism omega, u, d and the yield stress
+//           at initiation or its integral over u; then D (i_D). The energy (i_W) is not set here
+//   failed  out, D reaches dmax in this increment (with del);  scale  out, 1 - D
+// Notes:
+//   omega_k += dpla / eps_D,k. The part of dpla beyond omega_k = 1, times L, adds to u_k, and
+//   evo_damage gives d_k, which never decreases; a mechanism without evolution has d_k = 0.
+//   Dc = max d_k (comb 0) or 1 - prod(1 - d_k) (comb 1), at most dmax. With viscosity
+//   D = (dt Dc + visc D^n) / (dt + visc), else D = Dc; D never decreases. The deletion test uses
+//   max(D, Dc) >= dmax (1 - 1e-9), as the regularised D tends to Dc without reaching it.
+// References:
+//   ductile.py, DuctileDamage.evaluate (torch reference).
 FEX_HD inline void ductile_eval(const MatExt& X, const double* tab, const double* sg, double dpla, double L,
                                 double dt, bool hasT, double T, bool live, const double* v, double* out,
                                 bool& failed, double& scale) {
@@ -690,7 +879,10 @@ FEX_HD inline void ductile_eval(const MatExt& X, const double* tab, const double
     scale = 1. - Dn;
 }
 
-// ductile.py _elastic_energy (3D)
+// elastic_energy: elastic energy density of the stress s (11 22 33 12 23 13).
+// Notes: p^2 / (2 K) + dev(s) : dev(s) / (4 G), with K and G from E and nu.
+// References:
+//   ductile.py, _elastic_energy (torch reference).
 FEX_HD inline double elastic_energy(const SolidMat& M, const double* s) {
     double G = M.E / (2. * (1. + M.nu));
     double K = M.E / (3. * (1. - 2. * M.nu));
@@ -712,8 +904,11 @@ FEX_HD inline double elastic_energy(const SolidMat& M, const double* s) {
 //   CockcroftLathamFailure  c0 alpha
 // ---------------------------------------------------------------------------------------
 
-// torch.pow(x, e) of a tensor and a scalar exponent: the special cases of ATen (0, 1, 2, 3,
-// 0.5, -0.5, -1, -2), std::pow otherwise
+// tpow: x^e as torch.pow of a tensor and a scalar exponent.
+// Notes:
+//   The special cases of ATen (exponents 0, 1, 2, 3, 0.5, -0.5, -1, -2) are evaluated without pow,
+//   so that the round-off follows torch; std::pow otherwise.
+// References: none (elementary algebra).
 FEX_HD inline double tpow(double x, double e) {
     if (e == 0.) return 1.;
     if (e == 1.) return x;
@@ -726,7 +921,10 @@ FEX_HD inline double tpow(double x, double e) {
     return pow(x, e);
 }
 
-// tabulated.py interp_linear on the curve at c (m, xs, ys), extrapolated linearly
+// interp_tab: value at x of the curve at c (m, xs (m), ys (m)), extrapolated linearly.
+// Notes: piecewise linear; beyond the ends the end segments are extended. Needs m >= 2.
+// References:
+//   tabulated.py, interp_linear (torch reference).
 FEX_HD inline double interp_tab(const double* c, double x) {
     int m = (int)c[0];
     const double* xs = c + 1;
@@ -740,7 +938,20 @@ FEX_HD inline double interp_tab(const double* c, double x) {
     return ys[i] + s * (x - xs[i]);
 }
 
-// JohnsonCookFailure.evaluate
+// jc_fail: Johnson-Cook damage of one point (JohnsonCookFailure.evaluate).
+// Parameters:
+//   p     parameters d1 d2 d3 d4 eps_dot0 epsf_min d5 t_melt t_ref
+//   tx    triaxiality;  rate  strain rate;  dpla  plastic strain increment;  T  temperature
+//   live  the point has not failed before
+//   v, out  damage D at the start and the end;  failed  out, D >= 1 in this increment
+// Notes:
+//   ef = [d1 + d2 exp(d3 tx)] [1 + d4 ln(max(1, rate / eps_dot0))] (1 + d5 That), at least
+//   epsf_min; D += dpla / ef when dpla > 0 and ef > 0. The stored D is at most 1.
+// References:
+//   failure.py, JohnsonCookFailure.evaluate (torch reference).
+//   G. R. Johnson and W. H. Cook, Fracture characteristics of three metals subjected to various
+//   strains, strain rates, temperatures and pressures, Engineering Fracture Mechanics 21 (1985)
+//   31-48.
 FEX_HD inline void jc_fail(const double* p, double tx, double rate, double dpla, double T, bool live,
                            const double* v, double* out, bool& failed) {
     double ef = p[0] + p[1] * exp(p[2] * tx);
@@ -762,7 +973,24 @@ FEX_HD inline void jc_fail(const double* p, double tx, double rate, double dpla,
     out[0] = D > 1. ? 1. : D;
 }
 
-// TabulatedFailure.evaluate (scale and hs = true with fading)
+// tab_fail: tabulated failure strain with damage and fading (TabulatedFailure.evaluate).
+// Parameters:
+//   p       parameters and curves (layout above);  tx  triaxiality;  rate  strain rate
+//   dpla    plastic strain increment;  lc  element length;  live  not failed before
+//   v, out  variables at the start and the end: D, and F, G with fading
+//   failed  out, D >= dcrit
+//   scale, hs  out, stress factor and hs = true, set with fading only
+// Notes:
+//   ef(tx, rate) from the curves, linear in tx and in the rate, both extrapolated linearly, times
+//   yscale and, with a size curve g, size_scale g(lc / el_ref) (only for shear_limit < tx <
+//   biax_limit unless these are -1, 1). With m = n D^(1 - 1/n) (1 at D = 0):
+//     D += m dpla / ef while D < dcrit.
+//   Fading (fade_exp != 0): F += m dpla / ecrit for tx >= 0; once F >= 1,
+//   G += m dpla / (ef - ecrit); for G > dd the scale is 1 - ((G - dd) / (1 - dd))^fade_exp, not
+//   below 0.
+// References:
+//   failure.py, TabulatedFailure.evaluate, failure_strain (torch reference).
+//   Radioss Reference Guide, /FAIL/TAB1.
 FEX_HD inline void tab_fail(const double* p, double tx, double rate, double dpla, double lc, bool live,
                             const double* v, double* out, bool& failed, double& scale, bool& hs) {
     int nr = (int)p[0];
@@ -816,7 +1044,20 @@ FEX_HD inline void tab_fail(const double* p, double tx, double rate, double dpla
     failed = live && Dn >= dcrit;
 }
 
-// BiquadFailure.evaluate (scale and hs = true with icoup = 1)
+// biquad_fail: failure strain of two parabolas in the triaxiality (BiquadFailure.evaluate).
+// Parameters:
+//   p       parameters and regularisation curve (layout above);  tx  triaxiality
+//   dpla    plastic strain increment;  lc  element length;  live  not failed before
+//   v, out  damage D at the start and the end;  failed  out, D >= 1
+//   scale, hs  out, stress factor and hs = true, set with icoup = 1 only
+// Notes:
+//   ef = a0 + a1 tx + a2 tx^2 for tx <= 1/3; beyond, b0 + b1 tx + b2 tx^2 (sflag 1) or
+//   s1y + k (tx - s1x)^2 with k = ka for tx <= s1x, else kb. With reg = 1 times the curve at
+//   lc / el_ref. D += dpla / max(ef, 1e-6), at most 1. With icoup = 1 and D >= dcrit the scale is
+//   1 - ((D - dcrit) / (1 - dcrit))^exp (0 for dcrit >= 1).
+// References:
+//   failure.py, BiquadFailure.evaluate, failure_strain (torch reference).
+//   Radioss Reference Guide, /FAIL/BIQUAD.
 FEX_HD inline void biquad_fail(const double* p, double tx, double dpla, double lc, bool live, const double* v,
                                double* out, bool& failed, double& scale, bool& hs) {
     double t = tx;
@@ -852,7 +1093,21 @@ FEX_HD inline void biquad_fail(const double* p, double tx, double dpla, double l
     }
 }
 
-// CockcroftLathamFailure.evaluate; eps the total strain at the end of the increment
+// cl_fail: Cockcroft-Latham plastic work criterion (CockcroftLathamFailure.evaluate).
+// Parameters:
+//   p       c0, alpha;  sg  (6,) stress;  eps  (6,) total strain at the end of the increment
+//   dpla    plastic strain increment;  live  not failed before
+//   v, out  variables at the start and the end: strain measure, W, filtered principal stress
+//   failed  out, W / |c0| >= 1
+// Notes:
+//   W += max(s1, 0) de, s1 = alpha sigma_1 + (1 - alpha) s1_old with sigma_1 the largest
+//   principal stress. c0 > 0: de = dpla; c0 < 0: the increase of sqrt(2/3 e : e), e the deviator
+//   of the total strain.
+// References:
+//   failure.py, CockcroftLathamFailure.evaluate (torch reference).
+//   M. G. Cockcroft, D. J. Latham, Ductility and the workability of metals, Journal of the
+//   Institute of Metals 96 (1968) 33-39.
+//   Radioss Reference Guide, /FAIL/COCKCROFT.
 FEX_HD inline void cl_fail(const double* p, const double* sg, const double* eps, double dpla, bool live,
                            const double* v, double* out, bool& failed) {
     double c0 = p[0], al = p[1];
@@ -880,19 +1135,38 @@ FEX_HD inline void cl_fail(const double* p, const double* sg, const double* eps,
     failed = live && out[1] / (ac > 1e-20 ? ac : 1e-20) >= 1.;
 }
 
-// FailureMaterial._failed_stress (3D): zero (mode 1), the pressure only (2) or a compressive
-// pressure only (3); out may alias s
+// failed_stress: stress of a failed point (FailureMaterial._failed_stress, 3D).
+// Notes:
+//   mode 1 zero, 2 the pressure only, 3 a compressive pressure only; out may alias s.
+// References:
+//   failure.py, FailureMaterial._failed_stress (torch reference).
 FEX_HD inline void failed_stress(int mode, const double* s, double* out) {
     double p = (s[0] + s[1] + s[2]) / 3.;
     if (mode == 3) p = p > 0. ? 0. : p;
     for (int i = 0; i < 6; i++) out[i] = (mode == 1 || i >= 3) ? 0. : p;
 }
 
-// FailureMaterial.update of one point (solids): the wrapped J2 material, then the criteria in
-// their order (DuctileDamage: ductile_eval, with the energy split; the OpenRadioss criteria
-// above); so the stress of the start passed by the block (used without a softening
-// criterion); charlen < 0: no length passed.  dmd out: damage dissipation density (last_dmd,
-// 0 without DuctileDamage)
+// fail_update: J2 material with failure criteria, one point (FailureMaterial.update, solids).
+// Parameters:
+//   d        (6,) strain increment, engineering shear
+//   so_in    (6,) stress of the start passed by the block (used without a softening criterion)
+//   sv, sv1  state at the start and out: material (k0), total strain, length, stress before
+//            softening, then per criterion its flag and its variables
+//   charlen  element length; < 0: no length passed
+//   sig      out, (6,) stress after failure and softening
+//   dener    out, dissipated energy density
+//   dmd      out, damage dissipation density (last_dmd, 0 without DuctileDamage)
+// Notes:
+//   The wrapped material is updated with the stress before softening (solid_update), then the
+//   criteria are evaluated in their order on the new stress (ductile_eval, jc_fail, tab_fail,
+//   biquad_fail, cl_fail) for the points not failed before. A failed point gets failed_stress.
+//   The product of the softening scales multiplies the returned stress only.
+//   The length is that of the first increment, or the current one with ccur.
+//   DuctileDamage splits the dissipation: plastic (1 - Dm) dener, Dm the mean damage, and damage
+//   Ym (D^{n+1} - D^n), Ym the mean elastic_energy of the start and end stresses; with hsplit
+//   only the plastic part heats the point. Points failed before dissipate nothing.
+// References:
+//   failure.py, FailureMaterial.update; ductile.py, DuctileDamage.energy_split (torch reference).
 FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const double* d, const double* so_in,
                                const double* sv, double dt, double alpha, double charlen, double* sig,
                                double* sv1, double& dener, double& dmd) {
@@ -984,8 +1258,15 @@ FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const doubl
 
 // (tpow: torch.pow of a tensor and a scalar, defined with the failure criteria above)
 
-// eigenvalues w and eigenvectors (columns of Q, row-major) of the symmetric b (row-major 3x3),
-// cyclic Jacobi rotations to convergence (torch.linalg.eigh in OgdenHyperelastic._principal)
+// jacobi_eig3: eigenvalues and eigenvectors of a symmetric 3 x 3 matrix.
+// Parameters:
+//   S  (9,) row-major, its symmetric part is used
+//   w  out, (3,) eigenvalues, unordered;  Q  out, (9,) row-major, eigenvectors as columns
+// Notes:
+//   Cyclic Jacobi rotations until the sum of squares of the off-diagonal terms is at most 1e-40
+//   of that of the diagonal, at most 50 sweeps. The torch reference calls torch.linalg.eigh.
+// References:
+//   hyperelastic.py, OgdenHyperelastic._principal (torch reference).
 FEX_HD inline void jacobi_eig3(const double* S, double* w, double* Q) {
     double A[3][3], V[3][3] = {{1., 0., 0.}, {0., 1., 0.}, {0., 0., 1.}};
     for (int i = 0; i < 3; i++)
@@ -1022,8 +1303,28 @@ FEX_HD inline void jacobi_eig3(const double* S, double* w, double* Q) {
         for (int k = 0; k < 3; k++) Q[3 * i + k] = V[i][k];
 }
 
-// deviatoric part of the base: Kirchhoff stress tau (9, _tau_iso; nullptr: not formed) and
-// energy W (_w_iso; nullptr: not formed) of b = F F^T and J
+// hyper_iso: deviatoric part of the hyperelastic base: Kirchhoff stress and energy.
+// Parameters:
+//   b    (9,) b = F F^T;  J  det F
+//   tau  out, (9,) deviatoric Kirchhoff stress (_tau_iso); nullptr: not formed
+//   W    out, energy per reference volume (_w_iso); nullptr: not formed
+// Notes:
+//   hb 1, Ogden, on the stretches lb_a = J^(-1/3) sqrt(w_a), w_a the eigenvalues of b (not below
+//   1e-300):
+//     W = sum_k t2_k (sum_a lb_a^alpha_k - 3),  tau_a = sum_k tc_k (lb_a^alpha_k - mean),
+//   with t2 = 2 mu / alpha^2 and tc = 2 mu / alpha, along the eigenvectors of b.
+//   Else, with bb = J^(-2/3) b and its invariants I1 = tr bb, I2 = (I1^2 - tr bb^2) / 2:
+//     tau = 2 dev[(U1 + I1 U2) bb - U2 bb^2],  U_i = dW/dI_i.
+//   hb 0, polynomial: W = sum C_ij (I1 - 3)^i (I2 - 3)^j.
+//   hb 2, Arruda-Boyce: W = sum_k tc_k (I1^(k+1) - 3^(k+1)), U2 = 0.
+// References:
+//   hyperelastic.py, _tau_iso and _w_iso of OgdenHyperelastic, PolynomialHyperelastic and
+//   ArrudaBoyceHyperelastic (torch reference).
+//   G. A. Holzapfel, Nonlinear Solid Mechanics, Wiley, Chichester, 2000.
+//   R. W. Ogden, Large deformation isotropic elasticity - on the correlation of theory and
+//   experiment for incompressible rubberlike solids, Proc. R. Soc. Lond. A 326 (1972) 565-584.
+//   E. M. Arruda and M. C. Boyce, A three-dimensional constitutive model for the large stretch
+//   behavior of rubber elastic materials, J. Mech. Phys. Solids 41 (1993) 389-412.
 FEX_HD inline void hyper_iso(const MatExt& X, const double* b, double J, double* tau, double* W) {
     if (X.hb == 1) {                                   // Ogden: principal stretches
         double w[3], Q[9], lb[3];
@@ -1087,8 +1388,12 @@ FEX_HD inline void hyper_iso(const MatExt& X, const double* b, double J, double*
     if (W) *W = Wv;
 }
 
-// volumetric part: J dU/dJ (_vol), the bulk tangent J dp/dJ (bulk_tangent) and the energy U(J)
-// (_vol_energy); hvol 0: sum_i (J - 1)^(2i) / D_i, 1: K (J - 1 - ln J), 2: Arruda-Boyce
+// hyper_vol: volumetric Kirchhoff pressure J dU/dJ (_vol), tension positive.
+// Notes:
+//   hvol 0: U = sum_i (J - 1)^(2i) / D_i;  1: U = K (J - 1 - ln J), J dU/dJ = K (J - 1);
+//   2 (Arruda-Boyce): U = ((J^2 - 1) / 2 - ln J) / D, J dU/dJ = (J^2 - 1) / D.
+// References:
+//   hyperelastic.py, _vol of the hyperelastic materials (torch reference).
 FEX_HD inline double hyper_vol(const MatExt& X, double J) {
     if (X.hvol == 1) return X.hK * (J - 1.);
     if (X.hvol == 2) return (J * J - 1.) / X.hDab;
@@ -1096,6 +1401,11 @@ FEX_HD inline double hyper_vol(const MatExt& X, double J) {
     for (int k = 0; k < X.nd; k++) out = out + X.dc1[k] * tpow(J - 1., 2 * X.dex[k] - 1);
     return J * out;
 }
+// hyper_bulk: bulk tangent J dp/dJ of the volumetric term, p = dU/dJ (bulk_tangent).
+// Notes:
+//   hvol 0: J sum_i 2i (2i - 1) / D_i (J - 1)^(2i-2);  1: K / J;  2: (J + 1 / J) / D.
+// References:
+//   hyperelastic.py, bulk_tangent of the hyperelastic materials (torch reference).
 FEX_HD inline double hyper_bulk(const MatExt& X, double J) {
     if (X.hvol == 1) return X.hK / J;
     if (X.hvol == 2) return (J + 1. / J) / X.hDab;
@@ -1103,6 +1413,10 @@ FEX_HD inline double hyper_bulk(const MatExt& X, double J) {
     for (int k = 0; k < X.nd; k++) out = out + X.dc2[k] * tpow(J - 1., 2 * X.dex[k] - 2);
     return J * out;
 }
+// hyper_vol_energy: volumetric energy U(J) per reference volume (_vol_energy).
+// Notes: the forms of U are given at hyper_vol.
+// References:
+//   hyperelastic.py, _vol_energy of the hyperelastic materials (torch reference).
 FEX_HD inline double hyper_vol_energy(const MatExt& X, double J) {
     if (X.hvol == 1) return X.hK * ((J - 1.) - log(J));
     if (X.hvol == 2) return (0.5 * (J * J - 1.) - log(J)) / X.hDab;
@@ -1111,19 +1425,35 @@ FEX_HD inline double hyper_vol_energy(const MatExt& X, double J) {
     return out;
 }
 
-// b = F F^T (row-major)
+// left_cg: left Cauchy-Green tensor b = F F^T (row-major, (9,)).
+// Notes: b must not alias F.
+// References:
+//   hyperelastic.py, _Hyperelastic.kirchhoff (torch reference).
 FEX_HD inline void left_cg(const double* F, double* b) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) b[3 * i + j] = F[3 * i] * F[3 * j] + F[3 * i + 1] * F[3 * j + 1] + F[3 * i + 2] * F[3 * j + 2];
 }
 
+// voigt_div: Cauchy stress tau / J as 11 22 33 12 23 13 of a Kirchhoff stress tau (9,).
+// Notes: reads the upper triangle of tau.
+// References:
+//   hyperelastic.py, _stress_voigt (torch reference).
 FEX_HD inline void voigt_div(const double* tau, double J, double* sig) {
     sig[0] = tau[0] / J; sig[1] = tau[4] / J; sig[2] = tau[8] / J;
     sig[3] = tau[1] / J; sig[4] = tau[5] / J; sig[5] = tau[2] / J;
 }
 
-// _Hyperelastic._track: effective moduli of the increment (sv1[0] the bulk tangent Kt,
-// sv1[1] the shear modulus 0.5 ds:de / de:de, or the previous one)
+// hyper_track: effective moduli of the increment for the time step (_Hyperelastic._track).
+// Parameters:
+//   d        (6,) strain increment, engineering shear
+//   so, sig  (6,) stress at the start and the end
+//   sv, sv1  state at the start and out: 0 bulk modulus, 1 shear modulus
+//   Kt       bulk tangent of the volumetric term (hyper_bulk)
+// Notes:
+//   sv1[0] = Kt; sv1[1] = ds : de / (2 de : de), at least 0, with ds and de the deviators of the
+//   stress change and of the strain increment, or the previous value for |de| <= 1e-14.
+// References:
+//   hyperelastic.py, _Hyperelastic._track (torch reference).
 FEX_HD inline void hyper_track(const double* d, const double* so, const double* sig, const double* sv, double Kt,
                                double* sv1) {
     double ev = (d[0] + d[1]) + d[2];
@@ -1145,7 +1475,17 @@ FEX_HD inline void hyper_track(const double* d, const double* so, const double* 
     sv1[1] = okG ? (Gh < 0. ? 0. : Gh) : sv[1];
 }
 
-// hyperelastic.py _prony_coefs: exp(-x), a, b of the exact integral over the increment
+// prony_coefs: coefficients of the update of a Prony integral over the increment.
+// Parameters:
+//   dt, tau  increment and relaxation time
+//   E, a, b  out, z^{n+1} = E z^n + a B^n + b B^{n+1}
+// Notes:
+//   Exact for a history B linear in the increment: with x = dt / tau and f = (1 - e^-x) / x,
+//   E = e^-x, a = f - E, b = 1 - f; f = 1 - x / 2 for x <= 1e-12.
+// References:
+//   hyperelastic.py, _prony_coefs (torch reference).
+//   R. L. Taylor, K. S. Pister and G. L. Goudreau, Thermomechanical analysis of viscoelastic
+//   solids, Int. J. Numer. Methods Eng. 2 (1970) 45-59.
 FEX_HD inline void prony_coefs(double dt, double tau, double& E, double& a, double& b) {
     double x = dt / tau;
     E = exp(-x);
@@ -1154,7 +1494,10 @@ FEX_HD inline void prony_coefs(double dt, double tau, double& E, double& a, doub
     b = 1. - f;
 }
 
-// dev(Fb Z Fb^T) (row-major)
+// push_dev: deviator of the push-forward, out = dev(Fb Z Fb^T) (row-major, (9,)).
+// Notes: out must not alias Fb.
+// References:
+//   hyperelastic.py, Viscoelastic._update_finite (torch reference).
 FEX_HD inline void push_dev(const double* Fb, const double* Z, double* out) {
     double T[9];
     matmul3(Fb, Z, T);
@@ -1164,14 +1507,35 @@ FEX_HD inline void push_dev(const double* Fb, const double* Z, double* out) {
     out[0] -= tr; out[4] -= tr; out[8] -= tr;
 }
 
+// sum9sq: sum of the squares of the nine entries of A, the squared norm A : A.
+// Notes: summed in storage order.
+// References: none (elementary algebra).
 FEX_HD inline double sum9sq(const double* A) {
     double s = 0.;
     for (int k = 0; k < 9; k++) s += A[k] * A[k];
     return s;
 }
 
-// Viscoelastic._update_finite (hyperelastic base): state 0, 1 moduli, 2..10 B^n, 11 tau0^H,n,
-// 12 + 9 i zeta_i, 12 + 9 np + i zeta^H_i, then the dissipation rate, Psi and J
+// visco_finite: finite-strain Prony viscoelasticity, one point (Viscoelastic._update_finite).
+// Parameters:
+//   d        (6,) strain increment;  so  (6,) stress at the start;  F  (9,) deformation gradient
+//   sv, sv1  state at the start and out: 0, 1 moduli, 2..10 B^n, 11 tau0^H,n, 12 + 9 i zeta_i,
+//            12 + 9 np + i zeta^H_i, then the dissipation rate, Psi and J
+//   sig      out, (6,) Cauchy stress;  dener  out, dissipated energy density
+// Notes:
+//   Instantaneous Kirchhoff stress tau0 = tau0^D + tau0^H 1 of the base, Fb = J^(-1/3) F and
+//   B = Fb^-1 tau0^D Fb^-T. zeta_i and zeta^H_i integrate B and tau0^H (prony_coefs), and
+//     tau = tau0 - sum_i g_i dev(Fb zeta_i Fb^T) - sum_i k_i zeta^H_i 1,  sig = tau / J.
+//   With dd_i = tau0^D - dev(Fb zeta_i Fb^T) and dh_i = tau0^H - zeta^H_i:
+//     rate = sum_i [g_i / (2 G tau_i) dd_i : dd_i + k_i / (K tau_i) dh_i^2] / J
+//     Psi  = (1 - sum g) W + (1 - sum k) U + sum_i [g_i / (4 G) dd_i : dd_i + k_i / (2 K) dh_i^2]
+//   dener is the trapezoid of the rate (pdf 1), or the stress work minus the change of Psi over
+//   the mean J of the increment (pdf 0).
+// References:
+//   hyperelastic.py, Viscoelastic._update_finite (torch reference).
+//   J. C. Simo, On a fully three-dimensional finite-strain viscoelastic damage model: formulation
+//   and computational aspects, Comput. Methods Appl. Mech. Eng. 60 (1987) 153-173.
+//   J. C. Simo and T. J. R. Hughes, Computational Inelasticity, Springer, New York, 1998.
 FEX_HD inline void visco_finite(const SolidMat& M, const double* d, const double* so, const double* sv, double dt,
                                 const double* F, double* sig, double* sv1, double& dener) {
     const MatExt& X = M.x;
@@ -1238,7 +1602,20 @@ FEX_HD inline void visco_finite(const SolidMat& M, const double* d, const double
     hyper_track(d, so, sig, sv, hyper_bulk(X, J), sv1);
 }
 
-// Mullins.update: state 0, 1 moduli, 2 U_m, 3 phi; dener the increment of phi per current volume
+// mullins_update: hyperelastic base with the Mullins effect, one point (Mullins.update).
+// Parameters:
+//   d        (6,) strain increment;  so  (6,) stress at the start;  F  (9,) deformation gradient
+//   sv, sv1  state at the start and out: 0, 1 moduli, 2 U_m, 3 phi
+//   sig      out, (6,) Cauchy stress;  dener  out, increment of phi per current volume
+// Notes:
+//   U_m = max over the history of the deviatoric energy Ut of the base (nan is kept),
+//   y = (U_m - Ut) / (m + beta U_m), taken as 0 for a zero denominator, eta = 1 - erf(y) / r:
+//     tau = eta tau_iso + tau_vol
+//     phi = (1 - eta) U_m - (m + beta U_m) / (r sqrt(pi)) (1 - exp(-y^2)).
+// References:
+//   hyperelastic.py, Mullins.update (torch reference).
+//   R. W. Ogden and D. G. Roxburgh, A pseudo-elastic model for the Mullins effect in filled
+//   rubber, Proc. R. Soc. Lond. A 455 (1999) 2861-2877.
 FEX_HD inline void mullins_update(const SolidMat& M, const double* d, const double* so, const double* sv,
                                   const double* F, double* sig, double* sv1, double& dener) {
     const MatExt& X = M.x;
@@ -1260,8 +1637,17 @@ FEX_HD inline void mullins_update(const SolidMat& M, const double* d, const doub
     dener = (phi - sv[3]) / J;
 }
 
-// update of a type-2 material of the deformation gradient F (row-major, frame of the stress
-// update): _Hyperelastic.update (dener = 0), Viscoelastic (finite) or Mullins
+// hyper_update: update of a type-2 material from the deformation gradient F.
+// Parameters:
+//   d    (6,) strain increment, used for the effective moduli and the energies
+//   so   (6,) stress at the start (same use);  sv, sv1  state at the start and out
+//   F    (9,) row-major, end of the increment, in the frame of the stress update
+//   sig  out, (6,) Cauchy stress;  dener  out, dissipated energy density
+// Notes:
+//   hw 1: visco_finite; hw 2: mullins_update; else the base alone, tau = tau_iso + J dU/dJ 1,
+//   sig = tau / J, a function of F only, with dener = 0.
+// References:
+//   hyperelastic.py, _Hyperelastic.update, kirchhoff (torch reference).
 FEX_HD inline void hyper_update(const SolidMat& M, const double* d, const double* so, const double* sv, double dt,
                                 const double* F, double* sig, double* sv1, double& dener) {
     const MatExt& X = M.x;
@@ -1277,9 +1663,23 @@ FEX_HD inline void hyper_update(const SolidMat& M, const double* d, const double
     dener = 0.;
 }
 
-// Viscoelastic._update_linear (type 3, ElasticSolid base): state 0..5 sigma_0, 6 + 6 i zeta_i,
-// 6 + 6 np + i zeta^H_i, then the dissipation rate; the tensors are rotated by the element
-// (Jaumann update) before the call
+// visco_linear: Prony viscoelasticity on linear elasticity (Viscoelastic._update_linear).
+// Parameters:
+//   d        (6,) strain increment, engineering shear
+//   sv, sv1  state at the start and out: 0..5 sigma_0, 6 + 6 i zeta_i, 6 + 6 np + i zeta^H_i,
+//            then the dissipation rate
+//   sig      out, (6,) stress;  dener  out, dissipated energy density
+// Notes:
+//   Type 3, ElasticSolid base. sigma_0 += C : d is the instantaneous stress; zeta_i and zeta^H_i
+//   integrate its deviator and its mean (prony_coefs), and
+//     sig = sigma_0 - sum_i (g_i zeta_i + k_i zeta^H_i 1).
+//   dener is the trapezoid of the rate of the Maxwell branches,
+//     sum_i [g_i / (2 G tau_i) |dev sigma_0 - zeta_i|^2 + k_i / (K tau_i) (mean - zeta^H_i)^2].
+//   In the Jaumann update the element rotates the state tensors before the call (rotate_sv).
+// References:
+//   hyperelastic.py, Viscoelastic._update_linear (torch reference).
+//   R. L. Taylor, K. S. Pister and G. L. Goudreau, Thermomechanical analysis of viscoelastic
+//   solids, Int. J. Numer. Methods Eng. 2 (1970) 45-59.
 FEX_HD inline void visco_linear(const SolidMat& M, const double* d, const double* sv, double dt, double* sig,
                                 double* sv1, double& dener) {
     const MatExt& X = M.x;
@@ -1315,15 +1715,30 @@ FEX_HD inline void visco_linear(const SolidMat& M, const double* d, const double
     sv1[nsv - 1] = rate;
 }
 
-// wave_modulus_points of the hyperelastic material: max(K + 4 mu / 3, wave)
+// hyper_wave: modulus of the dilatational wave speed of a hyperelastic point (state sv).
+// Notes:
+//   max(K + 4 mu / 3, wave) with the effective moduli sv[0], sv[1] of the last increment and the
+//   initial modulus wave.
+// References:
+//   hyperelastic.py, _Hyperelastic.wave_modulus_points (torch reference).
 FEX_HD inline double hyper_wave(const SolidMat& M, const double* sv) {
     double m = sv[0] + 4. * sv[1] / 3.;
     return m < M.wave ? M.wave : m;
 }
 
-// update of one point by the material of the block (solid_update, fail_update, hyper_update
-// with the deformation gradient F, visco_linear); dmd = 0 for materials without a damage
-// dissipation
+// mat_update: update of one point by the material of the block.
+// Parameters:
+//   d, so    (6,) strain increment (engineering shear) and stress at the start
+//   sv, sv1  state at the start and out;  alpha  strain-rate filter coefficient
+//   charlen  element length, < 0: none;  F  (9,) deformation gradient, read by type 2 only
+//   sig      out, (6,) stress
+//   dener    out, dissipated energy density
+//   dmd      out, damage dissipation density, 0 for materials without one
+// Notes:
+//   Dispatch: fail_update (failure criteria), hyper_update (type 2), visco_linear (type 3),
+//   solid_update (types 0, 1). Foams and honeycombs go through foam_point.
+// References:
+//   The update methods named at these routines (torch reference).
 FEX_HD inline void mat_update(const SolidMat& M, const double* tab, const double* d, const double* so,
                               const double* sv, double dt, double alpha, double charlen, double* sig,
                               double* sv1, double& dener, double& dmd, const double* F = nullptr) {
@@ -1343,9 +1758,13 @@ FEX_HD inline void mat_update(const SolidMat& M, const double* tab, const double
     solid_update(M, tab, d, so, sv, dt, alpha, sig, sv1, dener);
 }
 
-// deletion flag of one point (delete_flag; FailureMaterial with npts = 1: the flag of the
-// point, with npts = points of the element the blocks take the any over the element): the
-// material's own flag or a point failed by a criterion with ifail_so = 1
+// mat_delete: deletion flag of one point (delete_flag of the material).
+// Notes:
+//   The material's own flag (solid_delete) or a point failed by a criterion with ifail_so = 1.
+//   FailureMaterial with npts = 1: the flag of the point; with npts = points of the element the
+//   blocks take the any over the element.
+// References:
+//   failure.py, FailureMaterial.element_failed, delete_flag (torch reference).
 FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
     bool f = solid_delete(M, sv1);
     if (M.x.fm)
@@ -1372,14 +1791,29 @@ struct HexShapeTable {
                 for (int j = 0; j < 3; j++) v[g][a][j] = shape_d(g, a, j);
     }
 };
+// hex_shape_table: the table of shape_d values (host build), built at the first call.
+// Notes: a function-local static object; the table is read-only after its construction.
+// References:
+//   hex8.py, shape_tables (torch reference).
 inline const HexShapeTable& hex_shape_table() {
     static const HexShapeTable t;
     return t;
 }
 #endif
 
-// Hex8R.gradients: b (8, 3) and the volume of the positions x (8, 3)
-// (host build: the shape derivatives from hex_shape_table, the same numbers in the same order)
+// hex_gradients: gradient vectors b and volume of the hexahedron x (Hex8R.gradients).
+// Parameters:
+//   grad  0 'fb', 1 'centre';  x  (8, 3) nodal positions
+//   b     out, (8, 3) [length^2];  returns the volume [length^3]
+// Notes:
+//   'fb': b_a = int grad N_a dV = sum_g adj(J_g)^T dN_a(g), V = sum_g det J_g over the 2 x 2 x 2
+//   Gauss points (exact mean gradients and volume).
+//   'centre': b_a = 8 adj(J(0))^T dN_a(0), V = 8 det J(0).
+//   Host build: the shape derivatives from hex_shape_table, the same numbers in the same order.
+// References:
+//   hex8r.py, Hex8R.gradients (torch reference).
+//   Flanagan, D. P. and Belytschko, T., A uniform strain hexahedron and quadrilateral with
+//   orthogonal hourglass control, Int. J. Numer. Methods Eng. 17(5), 679-706, 1981.
 FEX_HD inline double hex_gradients(int grad, const double x[8][3], double b[8][3]) {
     if (grad == 0) {
         double V = 0.;
@@ -1420,7 +1854,14 @@ FEX_HD inline double hex_gradients(int grad, const double x[8][3], double b[8][3
     return 8. * det3(J);
 }
 
-// Hex8R.char_length on (x, b, V)
+// hex_char_length: characteristic length of the hexahedron (Hex8R.char_length).
+// Parameters:
+//   len  0 'fb', 1 'radioss';  x  (8, 3) positions;  b  (8, 3) gradient vectors;  V  volume
+// Notes:
+//   'fb': V / sqrt(2 sum_a |b_a|^2). 'radioss': V / Amax, Amax the largest face area, each half
+//   the norm of the vector product of the face diagonals.
+// References:
+//   hex8r.py, Hex8R.char_length (torch reference).
 FEX_HD inline double hex_char_length(int len, const double x[8][3], const double b[8][3], double V) {
     if (len == 0) {
         double s = 0.;
@@ -1444,7 +1885,14 @@ FEX_HD inline double hex_char_length(int len, const double x[8][3], const double
     return V / Am;
 }
 
-// Hex8R._frame: R(J(0) J0c^-1) E0
+// hex_frame: element frame of the positions x (Hex8R._frame).
+// Parameters:
+//   x   (8, 3) positions;  Ef  out, (9,) row-major, frame axes as columns
+// Notes:
+//   Ef = R(F) E0, F = J(0) J0(0)^-1 the deformation gradient at the centre, R(F) its rotation
+//   (polar_rotation) and E0 the initial frame.
+// References:
+//   hex8r.py, Hex8R._frame (torch reference).
 FEX_HD inline void hex_frame(const HexArrays& S, int e, const double x[8][3], double Ef[9]) {
     double J[9], F[9], R[9];
     for (int i = 0; i < 3; i++)
@@ -1458,7 +1906,19 @@ FEX_HD inline void hex_frame(const HexArrays& S, int e, const double x[8][3], do
     matmul3(R, S.E0 + 9 * e, Ef);
 }
 
-// Hex8R._phys_M applied to y (3, 4) with the half-edges a (3,)
+// phys_M: matrix of the physical hourglass stabilisation applied to y (Hex8R._phys_M).
+// Parameters:
+//   a    (3,) half-edges of the element;  y  (3, 4) component i, hourglass mode
+//   out  (3, 4) M y
+// Notes:
+//   With h_i = p / a_i^2, h_ij = p / (a_i a_j), p = 8/3 a_1 a_2 a_3 and i, j, k distinct:
+//     (M y)_ii = (h_j + h_k) y_ii + h_ij y_jj + h_ik y_kk
+//     (M y)_ij = n1 h_i y_ij + n2 h_ij y_ji,  (M y)_i3 = n3 h_i y_i3
+//   n1 = 2 / (1 - nu), n2 = 2 nu / (1 - nu), n3 = 2 (1 + nu) / 3, or 4/3, -2/3, 4/9 with icpre.
+// References:
+//   hex8r.py, Hex8R._phys_M (torch reference).
+//   Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the eight node
+//   hexahedral element, Comput. Methods Appl. Mech. Eng. 105(2), 225-260, 1993.
 FEX_HD inline void phys_M(const HexParams& P, const double* a, const double y[3][4], double out[3][4]) {
     double p = a[0] * a[1] * a[2] * (8. / 3.);
     double hi[3];
@@ -1484,7 +1944,10 @@ FEX_HD inline void phys_M(const HexParams& P, const double* a, const double y[3]
     }
 }
 
-// voigt of a 3x3 (engineering shear) of the symmetric part 0.5 (A + A^T)
+// voigt_sym: strain d = 11 22 33 12 23 13 (engineering shear) of the symmetric part of A.
+// Notes: S = (A + A^T) / 2; the shear terms are S_ij + S_ji.
+// References:
+//   hex8r.py, _voigt (torch reference).
 FEX_HD inline void voigt_sym(const double* A, double* d) {
     double S[9];
     for (int i = 0; i < 3; i++)
@@ -1493,13 +1956,19 @@ FEX_HD inline void voigt_sym(const double* A, double* d) {
     d[3] = S[1] + S[3]; d[4] = S[5] + S[7]; d[5] = S[2] + S[6];
 }
 
+// tensor_of: symmetric tensor T (row-major, (9,)) of a stress s = 11 22 33 12 23 13.
+// Notes: tensor shear components (no factor).
+// References:
+//   hex8r.py, _tensor (torch reference).
 FEX_HD inline void tensor_of(const double* s, double* T) {
     T[0] = s[0]; T[1] = s[3]; T[2] = s[5];
     T[3] = s[3]; T[4] = s[1]; T[5] = s[4];
     T[6] = s[5]; T[7] = s[4]; T[8] = s[2];
 }
 
-// Q T Q^T (row-major 3x3)
+// rotate_t: rotated tensor out = Q T Q^T (row-major, (9,)).
+// Notes: out must not alias Q; it may alias T.
+// References: none (elementary algebra).
 FEX_HD inline void rotate_t(const double* Q, const double* T, double* out) {
     double A[9];
     matmul3(Q, T, A);
@@ -1507,9 +1976,15 @@ FEX_HD inline void rotate_t(const double* Q, const double* T, double* out) {
         for (int j = 0; j < 3; j++) out[3 * i + j] = A[3 * i] * Q[3 * j] + A[3 * i + 1] * Q[3 * j + 1] + A[3 * i + 2] * Q[3 * j + 2];
 }
 
-// hex8r.py _rotate_sv: the six-component tensor state variables of a type-3 material
-// (Viscoelastic on ElasticSolid, at 0 and 6 + 6 i) rotated in place by dR (Jaumann update);
-// the elements call it before the material update (dR = 1 exactly for inactive elements)
+// rotate_sv: rotation in place of the tensor state variables of a type-3 material.
+// Parameters:
+//   dR  (9,) rotation of the increment;  sv  state of the point
+// Notes:
+//   The six-component tensors at 0 (sigma_0) and 6 + 6 i (zeta_i) of Viscoelastic on ElasticSolid
+//   become dR T dR^T. The elements call it before the material update in the Jaumann update
+//   (dR = 1 exactly for inactive elements).
+// References:
+//   hex8r.py, _rotate_sv (torch reference).
 FEX_HD inline void rotate_sv(const SolidMat& M, const double* dR, double* sv) {
     for (int k = 0; k <= M.x.np; k++) {
         double* s = sv + 6 * k;
@@ -1520,9 +1995,18 @@ FEX_HD inline void rotate_sv(const SolidMat& M, const double* dR, double* sv) {
     }
 }
 
-// hex_element: Hex8R.forces for element e (state in place, forces into fe rows)
-// hg_modulus: Hex8R._hg_modulus of one point (tangent form): the effective shear modulus
-// G* = ds:de / (2 de:de) of the increment within [hgmin G, G] when it is inelastic, else G
+// hg_modulus: shear modulus of the hourglass stiffness increment of one point (tangent form).
+// Parameters:
+//   G, hgmin    elastic shear modulus and lower bound of G* / G
+//   deps        (6,) strain increment, engineering shear
+//   sold, snew  (6,) stress at the start and the end
+//   dener       dissipated energy density of the increment;  act  active element
+// Notes:
+//   G* = ds : de / (2 de : de) of the deviators of the stress change and of the strain
+//   increment, within [hgmin G, G], when the increment is inelastic: dener above 1e-8 of the
+//   stress work density. Otherwise G exactly.
+// References:
+//   hex8r.py, Hex8R._hg_modulus (torch reference).
 FEX_HD inline double hg_modulus(double G, double hgmin, const double* deps, const double* sold, const double* snew,
                                 double dener, bool act) {
     double tr = (deps[0] + deps[1] + deps[2]) / 3.;
@@ -1543,8 +2027,14 @@ FEX_HD inline double hg_modulus(double G, double hgmin, const double* deps, cons
     return fmin(Ge, G);
 }
 
-// Hex8R.deformation_gradient: F = sum_I x_I (x) b0_I / V0 ('fb') or J(0) J0(0)^-1 ('centre'),
-// E1^T F in the corotational update
+// hex_defgrad: deformation gradient of element e (Hex8R.deformation_gradient).
+// Parameters:
+//   x   (8, 3) current positions;  E1  (9,) element frame;  F  out, (9,) row-major
+// Notes:
+//   F = sum_I x_I (x) b0_I / V0 ('fb', the volume mean) or J(0) J0(0)^-1 ('centre'); E1^T F in
+//   the corotational update.
+// References:
+//   hex8r.py, Hex8R.deformation_gradient (torch reference).
 FEX_HD inline void hex_defgrad(const HexParams& P, const HexArrays& S, int e, const double x[8][3],
                                const double* E1, double* F) {
     double G[9];
@@ -1574,7 +2064,42 @@ FEX_HD inline void hex_defgrad(const HexParams& P, const HexArrays& S, int e, co
     }
 }
 
-// FO: foam or honeycomb (SolidMat type 4, 5; fex_solid_foam.h), a separate instance
+// hex_element: Hex8R.forces for element e (state in place, forces into the rows of fe).
+// Parameters:
+//   FO         true: foam or honeycomb (SolidMat type 4, 5; fex_solid_foam.h), a separate
+//              instance
+//   dt, alpha  increment and strain-rate filter coefficient
+// Notes:
+//   1. Geometry at the middle and the end of the increment, xm = x1 - dt v / 2; an element with
+//      a non-positive volume is inactive.
+//   2. H = sum_I du_I (x) b_I / V at mid-increment. Corotational: strain increment
+//      sym(Em^T H Em), local stress. Jaumann: sym(H), stress rotated by
+//      dR = (1 - w/2)^-1 (1 + w/2), w = skew(H).
+//   3. Material update (mat_update or foam_point). An inactive element keeps stress and state.
+//   4. Bulk viscosity pressure, ev = tr H / dt, current density and length L:
+//      q = rho ad L (b_quad^2 ad L + b_lin c), ad = max(0, -ev) (radioss), or
+//      q = -b_lin rho c L ev + rho (b_quad L ev)^2 [ev < 0] (abaqus).
+//   5. Forces f_I = (sig - q 1) b_I on the end geometry.
+//   6. Hourglass: gam_k = Gam_k - sum_j (Gam_k . x_j) b_j / V, rates qd_ik = gam_k . v_i in the
+//      element frame, forces f_iI = sum_k Q_ik gam_kI:
+//      viscous    Q = h/4 rho V^(2/3) (c + hq h/4 |qd|) qd
+//      stiffness  adds an elastic part growing by hs/4 wave V^(1/3) qd dt (times G* / G)
+//      physical   Q = M(s + cd r) / 8, r = qd / 8, ds = G* r dt, cd = dn rho c V^(1/3) / 200
+//                 (phys_M); G* from hg_modulus with hgpl = 1, else G.
+//   7. Energies: trapezoidal stress work on the mid-increment volume, bulk viscosity work
+//      (bv_work) and hourglass work with the elastic part at its mean over the increment.
+//   8. The element is deleted when its point is flagged; it then gives no force.
+// References:
+//   hex8r.py, Hex8R.forces, _hourglass (torch reference).
+//   Flanagan, D. P. and Belytschko, T., A uniform strain hexahedron and quadrilateral with
+//   orthogonal hourglass control, Int. J. Numer. Methods Eng. 17(5), 679-706, 1981.
+//   Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the eight node
+//   hexahedral element, Comput. Methods Appl. Mech. Eng. 105(2), 225-260, 1993.
+//   Hughes, T. J. R. and Winget, J., Finite rotation effects in numerical integration of rate
+//   constitutive equations arising in large-deformation analysis, Int. J. Numer. Methods Eng.
+//   15(12), 1862-1867, 1980.
+//   von Neumann, J. and Richtmyer, R. D., A method for the numerical calculation of hydrodynamic
+//   shocks, Journal of Applied Physics, 21(3), 232-237, 1950.
 template <bool FO = false>
 FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 8 * e;
@@ -1769,9 +2294,14 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     S.active[e] = act && !failed;
 }
 
-// hex_dt: Hex8R._stable_dt_current for element e: L / c (sqrt(1 + xi^2) - xi) on the current
-// geometry, c with the current density, xi = b_lin + b_quad^2 (L / c) max(0, -ev), ev the trace of
-// the mean velocity gradient; eroded or inverted elements give +inf
+// hex_dt: time step of element e on the current geometry (Hex8R._stable_dt_current).
+// Notes:
+//   dt_e = L / c (sqrt(1 + xi^2) - xi), before the safety factor, with
+//   xi = b_lin + b_quad^2 (L / c) max(0, -ev), ev = sum_I v_I . b_I / V the trace of the mean
+//   velocity gradient, and c = sqrt(Mw V / (rho0 V0)) of the current density. Mw is the wave
+//   modulus, or hyper_wave of the point (type 2). Eroded or inverted elements give +inf.
+// References:
+//   hex8r.py, Hex8R._stable_dt_current (torch reference).
 FEX_HD inline void hex_dt(const HexParams& P, const HexArrays& S, int e) {
     const int32_t* cn = S.conn + 8 * e;
     double x[8][3], v[8][3], b[8][3];
@@ -1795,8 +2325,14 @@ FEX_HD inline void hex_dt(const HexParams& P, const HexArrays& S, int e) {
     S.dte[e] = ok ? d : INFINITY;
 }
 
-// gather3: add the rows of fe acting on block node j to fint[n] (n = nlist[j]) in the fixed
-// order of nadj (that of index_add_ over the flattened connectivity), no atomics.
+// gather3: add the rows of fe acting on block node j to fint[n], n = nlist[j].
+// Parameters:
+//   nlist, nptr, nadj  block nodes and CSR lists of their rows (file header)
+//   fe    element nodal forces, rows of 3;  fint  in/out, (nn, 3)
+// Notes:
+//   Fixed order of nadj, that of index_add_ over the flattened connectivity; no atomics.
+// References:
+//   hex8r.py, Hex8R.forces (torch reference, its index_add of the element forces).
 FEX_HD inline void gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* fe,
                            double* fint, int j) {
     int n = nlist[j];
@@ -1807,7 +2343,13 @@ FEX_HD inline void gather3(const int32_t* nlist, const int32_t* nptr, const int3
     }
 }
 
-// gather1: S[n] = sum of the rows of r acting on block node j (from zero, same order)
+// gather1: S[n] = sum of the rows of r acting on block node j, n = nlist[j].
+// Parameters:
+//   nlist, nptr, nadj  block nodes and CSR lists of their rows (file header)
+//   r  element rows, one value each;  S  out, (nn,)
+// Notes: summed from zero in the order of nadj, as gather3; no atomics.
+// References:
+//   cohesive.py, Cohesive8._row_sums (torch reference).
 FEX_HD inline void gather1(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* r,
                            double* S, int j) {
     double f = 0.;
@@ -1819,7 +2361,12 @@ FEX_HD inline void gather1(const int32_t* nlist, const int32_t* nptr, const int3
 // Cohesive8
 // =======================================================================================
 
-// GAUSS of cohesive.py (ordered like the nodes) and the node signs _XI
+// coh_shape: bilinear shape function N of node a at point g and its derivatives Nx, Ne.
+// Notes:
+//   2 x 2 Gauss points at +-1/sqrt(3), ordered like the nodes (GAUSS and _XI of cohesive.py);
+//   N = (1 + A xi)(1 + B eta) / 4, Nx = dN/dxi, Ne = dN/deta.
+// References:
+//   cohesive.py, _shape (torch reference).
 FEX_HD inline void coh_shape(int g, int a, double& N, double& Nx, double& Ne) {
     const double G = 1. / sqrt(3.);
     const double sx[4] = {-1., 1., 1., -1.}, sy[4] = {-1., -1., 1., 1.};
@@ -1830,15 +2377,34 @@ FEX_HD inline void coh_shape(int g, int a, double& N, double& Nx, double& Ne) {
     Ne = 0.25 * B * (1 + A * xi);
 }
 
+// cross: vector product c = a x b.
+// Notes: c must not alias a or b.
+// References: none (elementary algebra).
 FEX_HD inline void cross(const double* a, const double* b, double* c) {
     c[0] = a[1] * b[2] - a[2] * b[1];
     c[1] = a[2] * b[0] - a[0] * b[2];
     c[2] = a[0] * b[1] - a[1] * b[0];
 }
+// dot3: scalar product a . b of two vectors (3,).
+// Notes: summed in index order.
+// References: none (elementary algebra).
 FEX_HD inline double dot3(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+// norm3: Euclidean norm of a vector (3,).
+// Notes: no scaling against overflow.
+// References: none (elementary algebra).
 FEX_HD inline double norm3(const double* a) { return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
 
-// Cohesive8.geometry: axes R (rows e1, e2, e3), gaps (4, 3), area weights (4,), mid-surface
+// coh_geometry: axes, gaps and area weights of a cohesive element (Cohesive8.geometry).
+// Parameters:
+//   xe   (8, 3) positions, bottom face first
+//   R    out, (9,) rows e1, e2, e3;  gap  out, (4, 3) top minus bottom at the points, global axes
+//   A    out, (4,) area weights;  mid  out, (4, 3) corners of the mid-surface
+// Notes:
+//   A_g = |dx/dxi x dx/deta| of the mid-surface at point g. e3 is along the vector product of the
+//   mid-surface diagonals, e1 along the projection of mid1 + mid2 - mid0 - mid3 (the xi
+//   direction), e2 = e3 x e1.
+// References:
+//   cohesive.py, Cohesive8.geometry (torch reference).
 FEX_HD inline void coh_geometry(const double xe[8][3], double R[9], double gap[4][3], double A[4], double mid[4][3]) {
     for (int a = 0; a < 4; a++)
         for (int i = 0; i < 3; i++) mid[a][i] = 0.5 * (xe[a][i] + xe[a + 4][i]);
@@ -1874,7 +2440,28 @@ FEX_HD inline void coh_geometry(const double xe[8][3], double R[9], double gap[4
     for (int i = 0; i < 3; i++) { R[i] = e1[i]; R[3 + i] = e2[i]; R[6 + i] = e3[i]; }
 }
 
-// BilinearTractionSeparation.update at one point
+// coh_law: bilinear mixed-mode traction-separation law (BilinearTractionSeparation.update).
+// Parameters:
+//   d      (3,) separations d1, d2 (shear), dn (normal)
+//   kappa  in/out, largest effective separation reached;  D  in/out, damage
+//   t      out, (3,) tractions;  failed  out, complete decohesion
+// Notes:
+//   dm = sqrt(<dn>^2 + ds^2), direction cosines c = <dn> / dm, s = ds / dm (1, 0 for dm = 0).
+//   Km = EN c^2 + ES s^2, shear share of the energy B = ES s^2 / Km,
+//   onset d0 = [(c / d0n)^2 + (s / d0s)^2]^(-1/2) (quadratic stress criterion),
+//   Gc = GIC + (GIIC - GIC) B^eta (mixed 0) or
+//   Gc = [((1 - B) / GIC)^alpha + (B / GIIC)^alpha]^(-1/alpha) (mixed 1),
+//   final separation df = 2 Gc / (Km d0), kept above d0.
+//   D = df (kappa - d0) / (kappa (df - d0)) in [0, 1], never decreasing; failed for kappa >= df.
+//   t = (1 - D) E d; in compression (dn < 0) the normal traction is undamaged.
+// References:
+//   cohesive.py, BilinearTractionSeparation.update (torch reference).
+//   M. L. Benzeggagh and M. Kenane (1996). Measurement of mixed-mode delamination fracture
+//   toughness of unidirectional glass/epoxy composites with mixed-mode bending apparatus.
+//   Composites Science and Technology 56(4), 439-449.
+//   P. P. Camanho, C. G. Davila and M. F. de Moura (2003). Numerical simulation of mixed-mode
+//   progressive delamination in composite materials. Journal of Composite Materials 37(16),
+//   1415-1438.
 FEX_HD inline void coh_law(const CohParams& P, const double* d, double& kappa, double& D, double* t, bool& failed) {
     double d1 = d[0], d2 = d[1], dn = d[2];
     double dnp = dn > 0. ? dn : 0.;
@@ -1910,7 +2497,19 @@ FEX_HD inline void coh_law(const CohParams& P, const double* d, double& kappa, d
     failed = f || (D >= 1.);
 }
 
-// frame_forces of cohesive.py for one quadrilateral P (4, 3), axes R, moment m: out (4, 3)
+// coh_frame_forces: corner forces from the rotation of the axes of a quadrilateral.
+// Parameters:
+//   P    (4, 3) corner positions;  R  (9,) axes built on P (rows, coh_geometry)
+//   m    (3,) moment conjugate to a rotation of the axes, dW = dphi . m
+//   out  (4, 3) dW/dP_a, internal-force sign
+// Notes:
+//   Variation of e3 through the diagonals d13, d24, and of the drilling angle through
+//   a = P1 + P2 - P0 - P3. With m3 = m . n and pa = |a - (a . n) n|:
+//     u = [m x n - m3 (a . n) / pa e2] without its n part, / |d13 x d24|
+//     forces +-(d24 x u) on corners 2, 0, +-(u x d13) on corners 3, 1, and
+//     m3 / pa e2 on corners 1, 2, minus it on 0, 3.
+// References:
+//   cohesive.py, frame_forces, Notes of Cohesive8 (torch reference).
 FEX_HD inline void coh_frame_forces(const double P[4][3], const double* R, const double* m, double out[4][3]) {
     double d13[3], d24[3], cv[3], av[3];
     for (int i = 0; i < 3; i++) {
@@ -1943,8 +2542,17 @@ FEX_HD inline void coh_frame_forces(const double P[4][3], const double* R, const
     }
 }
 
-// coh_element: Cohesive8.forces for element e (state in place, forces into fe rows); the
-// deletion of the element is applied at the end, as in the torch block.
+// coh_element: Cohesive8.forces for element e (state in place, forces into the rows of fe).
+// Notes:
+//   Separations d_g = R gap_g - dref_g at the 2 x 2 points and tractions t_g of coh_law. Forces
+//   f_{a+4} = -f_a = sum_g A_g N_a R^T t_g; with frame half of coh_frame_forces of the moment
+//   m = sum_g A_g (R^T t_g) x gap_g is added to both faces (the exact gradient of the work with
+//   fixed area weights). The weights A_g are current, or initial with areai.
+//   Energies: trapezoidal work of the tractions (eint) and t . d / 2 (ese).
+//   The element is deleted when ndel or more of its points have failed; the deletion is applied
+//   at the end, as in the torch block, so the forces of this increment remain.
+// References:
+//   cohesive.py, Cohesive8.forces, _frame_forces (torch reference).
 FEX_HD inline void coh_element(const CohParams& P, const CohArrays& S, int e) {
     const int32_t* cn = S.conn + 8 * e;
     double xe[8][3];
@@ -2022,7 +2630,13 @@ FEX_HD inline void coh_element(const CohParams& P, const CohArrays& S, int e) {
     }
 }
 
-// coh_rows: the row-sum contributions 2 kmax int N_a dA * fac of element e (Cohesive8._row_sums)
+// coh_rows: row-sum contributions of element e to the nodal stiffness (Cohesive8._row_sums).
+// Notes:
+//   rows_a = 2 kmax int N_a dA fac (the first factors stored in wa). With frame the factor is
+//   fac = 1 + h2 / side2, h2 the largest squared gap of the points and side2 the smallest squared
+//   side of the mid-surface; else 1. Deleted elements give 0.
+// References:
+//   cohesive.py, Cohesive8._row_sums, Notes of Cohesive8, Mass and time step (torch reference).
 FEX_HD inline void coh_rows(const CohParams& P, const CohArrays& S, int e) {
     const int32_t* cn = S.conn + 8 * e;
     double xe[8][3], mid[4][3];
@@ -2053,7 +2667,12 @@ FEX_HD inline void coh_rows(const CohParams& P, const CohArrays& S, int e) {
     for (int a = 0; a < 8; a++) S.rows[8 * e + a] = S.wa[8 * e + a] * fac;
 }
 
-// coh_dt: Cohesive8._dt_of_mass with the model masses, inf for deleted elements
+// coh_dt: time step of element e, from the masses of the model (Cohesive8._dt_of_mass).
+// Notes:
+//   min over its nodes of 2 sqrt(m_I / S_I), S_I the nodal stiffness row sums (Gershgorin bound
+//   of the largest frequency); inf for nodes with S_I = 0 and for deleted elements.
+// References:
+//   cohesive.py, Cohesive8._dt_of_mass, stable_dt_current (torch reference).
 FEX_HD inline void coh_dt(const CohArrays& S, int e) {
     const int32_t* cn = S.conn + 8 * e;
     double d = INFINITY;
@@ -2106,6 +2725,19 @@ struct TshGeom {
     double J[9], b[8][3], V, Vk[MAXNT], gam[4][8], Ji[9];
 };
 
+// tsh_geom: geometry of the solid-shell at the positions x (TShell8._geom).
+// Parameters:
+//   x  (8, 3) nodal positions, global axes;  g  out, the fields of TshGeom
+// Notes:
+//   J_ij = dx_i/dxi_j at the centre, Ji its inverse. Gradients and volume of hex_gradients.
+//   Point volumes V_k = w_k V / 2 ('fb') or w_k (V + 8 zeta_k d(det J)/dzeta) / 2 ('centre'), the
+//   derivative at the centre being tr(adj(J) dJ/dzeta).
+//   Hourglass vectors gam_k = Gam_k - sum_j (Gam_k . x_j) b_j / V, k = eta zeta, xi zeta, xi eta,
+//   xi eta zeta. A non-positive volume or determinant is replaced by 1 in the divisions.
+// References:
+//   tshell.py, TShell8._geom (torch reference).
+//   Flanagan, D. P. and Belytschko, T., A uniform strain hexahedron and quadrilateral with
+//   orthogonal hourglass control, Int. J. Numer. Methods Eng. 17(5), 679-706, 1981.
 FEX_HD inline void tsh_geom(const TshParams& P, const double x[8][3], TshGeom& g) {
     double adj[9];
     for (int i = 0; i < 3; i++)
@@ -2158,7 +2790,12 @@ FEX_HD inline void tsh_geom(const TshParams& P, const double x[8][3], TshGeom& g
     for (int k = 0; k < 9; k++) g.Ji[k] = adj[k] / dd;
 }
 
-// TShell8._frame: R(J J0c^-1) E0
+// tsh_frame: element frame of the centre Jacobian J (TShell8._frame).
+// Parameters:
+//   J  (9,) centre Jacobian;  Ef  out, (9,) row-major, frame axes as columns
+// Notes: Ef = R(J J0^-1) E0, R the rotation of the polar decomposition; as hex_frame.
+// References:
+//   tshell.py, TShell8._frame (torch reference).
 FEX_HD inline void tsh_frame(const TshArrays& S, int e, const double* J, double* Ef) {
     double F[9], R[9];
     matmul3(J, S.J0ci + 9 * e, F);
@@ -2166,8 +2803,17 @@ FEX_HD inline void tsh_frame(const TshArrays& S, int e, const double* J, double*
     matmul3(R, S.E0 + 9 * e, Ef);
 }
 
-// TShell8._bending: in-plane block Lh (2, 2) of the local nodal vectors vl and the local
-// in-plane gradients of eta (ge) and xi (gxi)
+// tsh_bending: in-plane velocity gradient of the bending modes (TShell8._bending).
+// Parameters:
+//   g        geometry;  E  (9,) element frame
+//   vl       (8, 3) nodal vectors (velocities or displacement increments) in the frame
+//   Lh       out, (2, 2) in-plane block, per unit zeta
+//   ge, gxi  out, (2,) local in-plane gradients of eta and xi
+// Notes:
+//   Lh_ij = r_i0 d_j eta + r_i1 d_j xi, r_ik = gam_k . v_i / 8, gradients at the centre. The
+//   velocity gradient at the point zeta is the constant part plus zeta Lh.
+// References:
+//   tshell.py, TShell8._bending (torch reference).
 FEX_HD inline void tsh_bending(const TshGeom& g, const double* E, const double vl[8][3], double Lh[2][2],
                                double ge[2], double gxi[2]) {
     double gl[9];
@@ -2185,7 +2831,18 @@ FEX_HD inline void tsh_bending(const TshGeom& g, const double* E, const double v
         for (int j = 0; j < 2; j++) Lh[i][j] = r[i][0] * ge[j] + r[i][1] * gxi[j];
 }
 
-// TShell8._M applied to y (3, 4)
+// tsh_M: matrix of the stabilisation of the solid-shell applied to y (TShell8._M).
+// Parameters:
+//   a    (3,) half-edges, axis 3 the thickness;  y  (3, 4) component, hourglass mode
+//   out  (3, 4) M y
+// Notes:
+//   The matrix of phys_M (without icpre) minus cap times the terms that the points through the
+//   thickness integrate: the in-plane shear of twist in the entries (0,0) and (1,1) and the
+//   bending block (0,1), (1,0). cap = 3/2 sum_k w_k zeta_k^2 is 1 for N >= 2 and 0 for N = 1.
+// References:
+//   tshell.py, TShell8._M (torch reference).
+//   Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the eight node
+//   hexahedral element, Comput. Methods Appl. Mech. Eng. 105(2), 225-260, 1993.
 FEX_HD inline void tsh_M(const TshParams& P, const double* a, const double y[3][4], double out[3][4]) {
     double p = a[0] * a[1] * a[2] * (8. / 3.);
     double h[3];
@@ -2206,12 +2863,43 @@ FEX_HD inline void tsh_M(const TshParams& P, const double* a, const double y[3][
     }
 }
 
-// characteristic length of TShell8 (Hex8R.char_length / _radioss_length on x, b, V)
+// tsh_char_length: characteristic length of TShell8 on (x, b, V).
+// Notes: hex_char_length with the option P.len.
+// References:
+//   tshell.py, TShell8.char_length, _radioss_length (torch reference).
 FEX_HD inline double tsh_char_length(const TshParams& P, const double x[8][3], const double b[8][3], double V) {
     return hex_char_length(P.len, x, b, V);
 }
 
-// tsh_element: TShell8.forces for element e
+// tsh_element: TShell8.forces for element e (state in place, forces into the rows of fe).
+// Parameters:
+//   dt, alpha  increment and strain-rate filter coefficient
+// Notes:
+//   1. Geometry and frames at the middle and the end of the increment. The element is inactive
+//      when its volume or that of a point is not positive.
+//   2. Strain increment of point k in the frame: dc + zeta_k dh, dc of the constant part H (mean
+//      gradients), dh of tsh_bending, without transverse shears and with the thickness strain
+//      -nub (Lh_11 + Lh_22), nub = nu / (1 - nu) (no shear or thickness locking).
+//   3. Material update of the N points (mat_update). Length of the failure criteria: V^(1/3),
+//      that of the time step or the square root of the mid-surface area (csrc 1, 2, 3).
+//   4. Bulk viscosity q = rho ad L (b_quad^2 ad L + b_lin c), ad = max(0, -ev).
+//   5. Forces (sbar - q 1) b_I, sbar the volume mean of the point stresses, plus the bending part
+//      Q_ik gam_kI / 8 with Q from sum_k V_k zeta_k (sig_ij - nub sig_33 delta_ij), i, j = 1, 2.
+//   6. Physical stabilisation M(s + cd r) / 8, r = qd / 8, ds = Ghg r dt,
+//      cd = dn rho c V^(1/3) / 200 (tsh_M). With hgpl = 1 Ghg is the thickness mean of hg_modulus
+//      when a point is inelastic, else G.
+//   7. Energies: trapezoidal stress work at the points on the mid-increment volumes, bulk
+//      viscosity work (bv_work) and stabilisation work.
+//   8. Deletion when any (ero 0) or all (ero 1) of the points are flagged.
+// References:
+//   tshell.py, TShell8.forces, _charlen, _hg_modulus, _stabilise (torch reference).
+//   Flanagan, D. P. and Belytschko, T., A uniform strain hexahedron and quadrilateral with
+//   orthogonal hourglass control, Int. J. Numer. Methods Eng. 17(5), 679-706, 1981.
+//   Belytschko, T. and Bindeman, L. P., Assumed strain stabilization of the eight node
+//   hexahedral element, Comput. Methods Appl. Mech. Eng. 105(2), 225-260, 1993.
+//   Hauptmann, R. and Schweizerhof, K., A systematic development of 'solid-shell' element
+//   formulations for linear and non-linear analyses employing only displacement degrees of
+//   freedom, Int. J. Numer. Methods Eng. 42(1), 49-69, 1998.
 FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 8 * e;
     const int N = P.N, ns = P.nsv;
@@ -2401,7 +3089,12 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     S.active[e] = act && !dead;
 }
 
-// tsh_dt: TShell8.stable_dt_current for element e (L / c * dtf on the current geometry)
+// tsh_dt: time step of element e on the current geometry (TShell8.stable_dt_current).
+// Notes:
+//   L / c (sqrt(1 + b_lin^2) - b_lin), before the safety factor; the last factor is P.dtf and c
+//   the initial wave speed. Eroded elements give +inf.
+// References:
+//   tshell.py, TShell8.stable_dt_current (torch reference).
 FEX_HD inline void tsh_dt(const TshParams& P, const TshArrays& S, int e) {
     const int32_t* cn = S.conn + 8 * e;
     double x[8][3];
@@ -2442,8 +3135,13 @@ struct TetArrays {
     const double* gradX;  // (ne, 1, 4, 3) reference gradients of the point (hyperelastic)
 };
 
-// _PointSolid.deformation_gradient of one point (volumetric = 'point'): F = sum_a x_a (x)
-// gradX_a, E1^T F in the corotational update (E1 not null)
+// pt_defgrad: deformation gradient of one point (volumetric = 'point').
+// Parameters:
+//   gX  (NEN, 3) reference gradients of the point;  x  (NEN, 3) current positions
+//   E1  (9,) element frame, or null: global components;  F  out, (9,) row-major
+// Notes: F = sum_a x_a (x) gradX_a; E1^T F in the corotational update.
+// References:
+//   tetpenta.py, _PointSolid.deformation_gradient (torch reference).
 template <int NEN>
 FEX_HD inline void pt_defgrad(const double* gX, const double x[NEN][3], const double* E1, double* F) {
     double G[9];
@@ -2461,7 +3159,14 @@ FEX_HD inline void pt_defgrad(const double* gX, const double x[NEN][3], const do
     }
 }
 
-// Tet4._geom: gradient vectors b (4, 3) (V grad N) and volume of the positions x (4, 3)
+// tet_geom: gradient vectors b and volume of a linear tetrahedron (Tet4._geom).
+// Parameters:
+//   x  (4, 3) positions;  b  out, (4, 3) b_I = V grad N_I [length^2];  returns the volume
+// Notes:
+//   V = det(x_k - x_0) / 6 (signed), b_1..3 from the adjugate of the edge matrix,
+//   b_0 = -(b_1 + b_2 + b_3).
+// References:
+//   tetpenta.py, Tet4._geom (torch reference).
 FEX_HD inline double tet_geom(const double x[4][3], double b[4][3]) {
     double Ed[9], adj[9];
     for (int k = 0; k < 3; k++)
@@ -2474,7 +3179,14 @@ FEX_HD inline double tet_geom(const double x[4][3], double b[4][3]) {
     return V;
 }
 
-// _PointSolid.char_length of one point: 2 / sqrt(sum_I |b_I|^2 / (W m_I))
+// tet_char_length: characteristic length of Tet4 (_PointSolid.char_length, one point).
+// Parameters:
+//   b   (4, 3) gradient vectors;  W  volume;  mf  (4,) lumped masses per unit density
+// Notes:
+//   L = 2 / sqrt(sum_I |b_I|^2 / (W m_I)), from a bound of the largest frequency of the element;
+//   +inf for W <= 0.
+// References:
+//   tetpenta.py, _PointSolid.char_length, Notes of Tet4 (torch reference).
 FEX_HD inline double tet_char_length(const double b[4][3], double W, const double* mf) {
     double Wc = W > 0 ? W : INFINITY;
     double s = 0.;
@@ -2482,7 +3194,12 @@ FEX_HD inline double tet_char_length(const double b[4][3], double W, const doubl
     return 2. / sqrt(s);
 }
 
-// _PointSolid._frame of Tet4: R(C J0^-1), C the corner Jacobian (columns x_k - x_0)
+// tet_frame: rotation R of the corotational frame of Tet4 (_PointSolid._frame).
+// Parameters:
+//   x  (4, 3) positions;  R  out, (9,) row-major, frame axes as columns
+// Notes: rotation of the polar decomposition of C J0^-1, C with the columns x_k - x_0.
+// References:
+//   tetpenta.py, _PointSolid._frame (torch reference).
 FEX_HD inline void tet_frame(const TetArrays& S, int e, const double x[4][3], double R[9]) {
     double C[9], F[9];
     for (int i = 0; i < 3; i++)
@@ -2491,8 +3208,26 @@ FEX_HD inline void tet_frame(const TetArrays& S, int e, const double x[4][3], do
     polar_rotation(F, R);
 }
 
-// tet_element: _PointSolid.forces of Tet4 (pressure = 'element') for element e
-// (FO as hex_element)
+// tet_element: _PointSolid.forces of Tet4 (pressure = 'element') for element e.
+// Parameters:
+//   FO         true: foam or honeycomb, as hex_element
+//   dt, alpha  increment and strain-rate filter coefficient
+// Notes:
+//   1. H = sum_I du_I (x) b_I / V at mid-increment; strain increment and stress in the
+//      corotational frame, or global with the Jaumann rotation (as hex_element).
+//   2. Material update (mat_update or foam_point). The length of the failure criteria is
+//      V0^(1/3). An inactive element (eroded, or V <= 0) keeps stress and state.
+//   3. Bulk viscosity pressure q of the volumetric rate, in the two forms of hex_element, with
+//      the length tet_char_length.
+//   4. Forces f_I = (sig - q 1) b_I on the end geometry. The pressure shift dp of the stress used
+//      in the forces is p - p, zero here; it is kept to follow the torch expressions.
+//   5. Energies: trapezoidal stress work on the mid-increment volume and bv_work.
+//   Constant strain, so no hourglass control.
+// References:
+//   tetpenta.py, _PointSolid.forces, Tet4 (torch reference).
+//   Hughes, T. J. R. and Winget, J., Finite rotation effects in numerical integration of rate
+//   constitutive equations arising in large-deformation analysis, Int. J. Numer. Methods Eng.
+//   15(12), 1862-1867, 1980.
 template <bool FO = false>
 FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, double dt, double alpha) {
     const int32_t* cn = S.conn + 4 * e;
@@ -2619,7 +3354,13 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
     S.active[e] = act && !fl;
 }
 
-// tet_dt: _PointSolid.stable_dt_current of Tet4 for element e
+// tet_dt: time step of element e on the current geometry (_PointSolid.stable_dt_current, Tet4).
+// Notes:
+//   L / c (sqrt(1 + b_lin^2) - b_lin), before the safety factor, with L of tet_char_length and c
+//   the initial wave speed. A hyperelastic material scales it by sqrt(wave / hyper_wave). Eroded
+//   or inverted elements give +inf.
+// References:
+//   tetpenta.py, _PointSolid.stable_dt_current (torch reference).
 FEX_HD inline void tet_dt(const TetParams& P, const TetArrays& S, int e) {
     const int32_t* cn = S.conn + 4 * e;
     double x[4][3], b[4][3];

@@ -7,7 +7,7 @@
 //   crashproof/explicit/foam.py  CurveTable, TabulatedFoam.update, Honeycomb.update, _small_increment
 // All settings are in the table array tab of the block (host order of fused_solid._foam_buffer):
 //   curve table at o: nr, nx, x (nx), r (nr), y (nr nx, one row per rate)
-//   type 4: 0 iflag 1 shape 2 hys 3 fcut (not read, the filter coefficient is alpha) 4 strain 'small'
+//   type 4: 0 iflag 1 shape 2 hys 3 fcut (> 0: rate filter, coefficient alpha) 4 strain 'small'
 //           5 E0 6 Emax 7 eps_ref 8 a 9 y_ref 10 nu, offsets 11 load 12 unload (-1: none) 13 static
 //   type 5: 0-5 moduli 6-11 scale 12-17 eps_max 18-19 iflag 20 small_strain 21 strain 'small'
 //           22-27 offsets of the curves (-1: none) 28 offset of the axes A (ne, 3, 3) (-1: element axes)
@@ -19,7 +19,17 @@ namespace fexv {
 FEX_HD inline void tensor_of(const double* s, double* T);
 FEX_HD inline void rotate_t(const double* Q, const double* T, double* out);
 
-// CurveTable._lin: segment (index of its upper end) and weight of x, extended linearly at the ends
+// seg_lin: segment of x on the grid xg and its weight; returns the index of the upper end.
+// Parameters:
+//   xg  (n,) increasing abscissae, n >= 2
+//   x   abscissa
+//   w   out, weight of the upper end
+// Notes:
+//   i = the first point with xg[i] >= x, bounded to [1, n - 1];
+//   w = (x - xg[i-1]) / (xg[i] - xg[i-1]). Outside the grid w < 0 or w > 1, so the end segments
+//   are extended linearly.
+// References:
+//   foam.py, CurveTable._lin (torch reference).
 FEX_HD inline int seg_lin(const double* xg, int n, double x, double& w) {
     int i = 0;
     while (i < n && xg[i] < x) i++;
@@ -27,7 +37,15 @@ FEX_HD inline int seg_lin(const double* xg, int n, double x, double& w) {
     w = (x - xg[i - 1]) / (xg[i] - xg[i - 1]);
     return i;
 }
-// CurveTable.__call__
+// curve_table: value of the curve table t at the abscissa x and the second argument r.
+// Parameters:
+//   t  table nr, nx, x (nx), r (nr), y (nr nx, one row per rate)
+//   x  abscissa (strain)
+//   r  second argument (strain rate, 1/s); not used with one row
+// Notes:
+//   Linear interpolation in x, then in r, with the end segments extended linearly in both.
+// References:
+//   foam.py, CurveTable.__call__ (torch reference).
 FEX_HD inline double curve_table(const double* t, double x, double r) {
     const int nr = (int)t[0], nx = (int)t[1];
     const double *xg = t + 2, *rg = xg + nx, *y = rg + nr;
@@ -39,16 +57,34 @@ FEX_HD inline double curve_table(const double* t, double x, double r) {
     return (y0[i - 1] * (1. - w) + y0[i] * w) * (1. - u) + (y1[i - 1] * (1. - w) + y1[i] * w) * u;
 }
 
+// norm_strain6: norm sqrt(eps : eps) of a strain 11 22 33 12 23 13 with engineering shear.
+// Notes: gamma = 2 eps_ij, so each shear term is gamma^2 / 2.
+// References:
+//   foam.py, _norm_strain (torch reference).
 FEX_HD inline double norm_strain6(const double* e) {
     double s = 0.;
     for (int i = 0; i < 6; i++) s += e[i] * e[i] * (i < 3 ? 1. : 0.5);
     return sqrt(s);
 }
+// norm_stress6: norm sqrt(sig : sig) of a stress 11 22 33 12 23 13.
+// Notes: each shear component counts twice.
+// References:
+//   foam.py, _norm_stress (torch reference).
 FEX_HD inline double norm_stress6(const double* s) {
     return sqrt((s[0] * s[0] + s[1] * s[1] + s[2] * s[2]) + 2. * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]));
 }
 
-// _small_increment: sym(H U) with U = 1 + eps + d / 2, 8 fixed-point iterations; d replaced
+// small_increment: increment of the small strain on the initial configuration.
+// Parameters:
+//   d    in/out, (6,) strain increment on the mid-increment configuration (engineering shear),
+//        replaced by the increment of the small strain
+//   eps  (6,) small strain at the start of the increment (engineering shear)
+// Notes:
+//   D = sym(H U), U = 1 + eps + D / 2, with H the tensor of the given increment: 8 fixed-point
+//   iterations from D = H, without a convergence test. For a stretch along fixed axes the sum of
+//   the increments is the engineering strain.
+// References:
+//   foam.py, _small_increment (torch reference).
 FEX_HD inline void small_increment(double* d, const double* eps) {
     const double h[6] = {d[0], d[1], d[2], 0.5 * d[3], 0.5 * d[4], 0.5 * d[5]};
     const double e[6] = {eps[0], eps[1], eps[2], 0.5 * eps[3], 0.5 * eps[4], 0.5 * eps[5]};
@@ -68,7 +104,16 @@ FEX_HD inline void small_increment(double* d, const double* eps) {
     d[3] = D[1] + D[3]; d[4] = D[5] + D[7]; d[5] = D[2] + D[6];
 }
 
-// TabulatedFoam._dir: isotropic stiffness of unit modulus times the strain
+// foam_dir: isotropic stiffness of unit Young's modulus times the strain e.
+// Parameters:
+//   nu  Poisson's ratio
+//   e   (6,) strain, engineering shear
+//   s   out, (6,) stress for E = 1
+// Notes:
+//   s_ii = (a1 - a2) e_ii + a2 tr e, s_ij = g gamma_ij, with
+//   a1 = (1 - nu) / ((1 + nu)(1 - 2 nu)), a2 = a1 nu / (1 - nu), g = 1 / (2 (1 + nu)).
+// References:
+//   foam.py, TabulatedFoam._dir (torch reference).
 FEX_HD inline void foam_dir(double nu, const double* e, double* s) {
     const double a1 = (1. - nu) / ((1. + nu) * (1. - 2. * nu)), a2 = a1 * nu / (1. - nu), g = 0.5 / (1. + nu);
     const double tr = e[0] + e[1] + e[2];
@@ -76,7 +121,41 @@ FEX_HD inline void foam_dir(double nu, const double* e, double* s) {
     for (int i = 3; i < 6; i++) s[i] = g * e[i];
 }
 
-// TabulatedFoam.update (15 state variables)
+// foam_update: stress update of one point of the tabulated foam (TabulatedFoam.update).
+// Parameters:
+//   t      settings and curves of type 4 (layout in the file header)
+//   d0     (6,) strain increment, engineering shear
+//   so     (6,) stress at the start of the increment
+//   sv     (15,) state: 0-5 total strain, 6 modulus E, 7 equivalent strain et, 8 energy W,
+//          9 its maximum Wm, 10 quasi-static stress ys, 11 strain rate, 12 loading state
+//          (1 loading, -1 unloading), 13 stress magnitude y, 14 strain offset epss
+//   dt     increment;  alpha  coefficient of the strain-rate filter (used with fcut > 0)
+//   sig    out, (6,) stress;  sv1  out, (15,) state
+// Notes:
+//   The stress has the direction of the isotropic elastic stress of the total strain and the
+//   magnitude y: sig = y (C_nu : eps) / |C_nu : eps|, the norm not below 1e-20. With
+//   et = |eps| and <x> = max(x, 0):
+//     loading curve    ymax = L(min(et, eps_ref), rate) + Emax <et - eps_ref>
+//     unloading curve  ymin likewise (a single unloading curve is read at et itself); equal to
+//                      ymax without an unloading curve
+//   Loading is et >= et of the last increment.
+//   Modulus: epss = <et - y / E>, dE = a (change of epss), only increasing on loading and only
+//   decreasing on unloading, bounded to [E0, Emax]; not changed when the stored loading state is
+//   the opposite one.
+//   iflag 0: loading y = min(ymax, |so + E C_nu : d|); unloading
+//   y = min(max(ymin, |so + E C_nu : d|), y of the last increment), or y = ymin when
+//   |E C_nu : d| exceeds both ymin and the trial norm. An unloading increment of the first form
+//   after loading keeps the stored loading state and epss.
+//   iflag 1, 2: y = ymax, on unloading times R = ymin / ys.
+//   iflag 3, 4: y = ymax, on unloading times R = 1 - (1 - hys)(1 - (W / Wm)^shape), with
+//   W += (ys + ys_old) / 2 (et - et_old), kept >= 0. R acts on the deviator for iflag 1, 3 and on
+//   the whole tensor for 2, 4.
+//   No dissipation density is computed (foam_point returns 0).
+// References:
+//   foam.py, TabulatedFoam.update (torch reference).
+//   L. J. Gibson and M. F. Ashby, Cellular Solids: Structure and Properties, 2nd edition,
+//   Cambridge University Press, 1997.
+//   Altair Engineering, Radioss Reference Guide, /MAT/LAW70.
 FEX_HD inline void foam_update(const double* t, const double* d0, const double* so, const double* sv, double dt,
                                double alpha, double* sig, double* sv1) {
     const int iflag = (int)t[0];
@@ -151,7 +230,30 @@ FEX_HD inline void foam_update(const double* t, const double* d0, const double* 
     sv1[13] = y; sv1[14] = epsn;
 }
 
-// Honeycomb.update (8 state variables); A row-major axes of the element (null: element axes)
+// honeycomb_update: stress update of one point of the honeycomb (Honeycomb.update).
+// Parameters:
+//   t      settings and curves of type 5 (layout in the file header)
+//   A      (9,) row-major, material axes of the element as columns, in the element frame;
+//          null: the element axes
+//   d0     (6,) strain increment, engineering shear, element frame
+//   so0    (6,) stress at the start of the increment, element frame
+//   sv     (8,) state: 0-5 total strain in the material axes, 6 sum of the volumetric strain
+//          increments ln(V / V0), 7 flag, 1 once failed
+//   sig    out, (6,) stress, element frame;  sv1  out, (8,) state
+//   dener  out, dissipated energy density of the increment
+// Notes:
+//   In the material axes every component is elastic with its own modulus and limited by its
+//   curve, with no coupling between components:
+//     st_i = so_i + E_i de_i,  s_i = sign(st_i) min(|st_i|, f_i Y_i(x_i)).
+//   The abscissa x_i is mu (iflag 0), eps_i (1) or -eps_i (-1), with mu = rho / rho0 - 1 =
+//   expm1(-ln(V / V0)), or mu = -tr eps with small_strain. A component without a curve is
+//   elastic. The point is flagged when eps_ii > eps_max,ii or |gamma_ij| / 2 > eps_max,ij.
+//   dener = sum_i (so_i + s_i) / 2 (de_i - (s_i - so_i) / E_i).
+// References:
+//   foam.py, Honeycomb.update (torch reference).
+//   L. J. Gibson and M. F. Ashby, Cellular Solids: Structure and Properties, 2nd edition,
+//   Cambridge University Press, 1997.
+//   Altair Engineering, Radioss Reference Guide, /MAT/LAW28.
 FEX_HD inline void honeycomb_update(const double* t, const double* A, const double* d0, const double* so0,
                                     const double* sv, double* sig, double* sv1, double& dener) {
     double de[6], so[6], T[9], R[9], At[9];
@@ -199,7 +301,15 @@ FEX_HD inline void honeycomb_update(const double* t, const double* A, const doub
     for (int i = 0; i < 6; i++) sig[i] = s[i];
 }
 
-// update and deletion flag of the point of element e by the foam or honeycomb of the block
+// foam_point: update of the point of element e by the foam or honeycomb of the block.
+// Parameters:
+//   t      table array tab of the block;  e  element (its axes A are at t + t[28] + 9 e)
+//   d, so  (6,) strain increment (engineering shear) and stress at the start
+//   sv     state at the start (15 foam, 8 honeycomb);  sig, sv1  out, stress and state
+//   dener  out, dissipated energy density (0 for the foam)
+// Notes: type 4 calls foam_update, any other type honeycomb_update.
+// References:
+//   foam.py, TabulatedFoam.update, Honeycomb.update (torch reference).
 FEX_HD inline void foam_point(const SolidMat& M, const double* t, int e, const double* d, const double* so,
                               const double* sv, double dt, double alpha, double* sig, double* sv1, double& dener) {
     dener = 0.;
@@ -210,6 +320,10 @@ FEX_HD inline void foam_point(const SolidMat& M, const double* t, int e, const d
         honeycomb_update(t, o >= 0 ? t + o + 9 * e : nullptr, d, so, sv, sig, sv1, dener);
     }
 }
+// foam_delete: deletion flag of a foam or honeycomb point (state sv1).
+// Notes: true for a honeycomb whose failure flag (state 7) is set; a foam is never deleted.
+// References:
+//   foam.py, Honeycomb.delete_flag, TabulatedFoam.delete_flag (torch reference).
 FEX_HD inline bool foam_delete(const SolidMat& M, const double* sv1) { return M.type == 5 && sv1[7] > 0.5; }
 
 }  // namespace fexv

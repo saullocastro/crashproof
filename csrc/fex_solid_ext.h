@@ -78,6 +78,10 @@ inline MatExt parse_ext(const double* x, int cmax = 4) {
 //   8 pres 9 rm 10 maxit 11 tol 12 htype 13 a 14 b 15 n 16 eps_max 17 sig_max 18 c 19 eps_dot0
 //   20 icc 21 vp 22 nrate 23 logi 24.. rates (MAXRATE) then off (MAXRATE + 1)
 constexpr int NMATB = 24 + 2 * MAXRATE + 1;
+// parse_mat: SolidMat M of the NMATB material entries q (layout above).
+// Notes: does not write the extension M.x, which parse_ext reads; no checks.
+// References:
+//   fused_solid.py, _material_params (writes the entries).
 inline void parse_mat(const double* q, SolidMat& M) {
     M.type = (int)q[0]; M.E = q[1]; M.nu = q[2]; M.rho = q[3]; M.G = q[4]; M.K = q[5]; M.lam = q[6];
     M.wave = q[7]; M.pres = (int)q[8]; M.rm = (int)q[9]; M.maxit = (int)q[10]; M.tol = q[11];

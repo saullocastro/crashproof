@@ -114,6 +114,9 @@ struct PtBlock : fexv::PtBlockBase {
     }
 };
 
+// PYBIND11_MODULE: Python classes HexBlock, CohBlock, TshBlock, TetBlock and PtBlock of the module.
+// Notes: module_local, so the CPU and CUDA modules can both be loaded in one process.
+// References: none (binding).
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<HexBlock>(m, "HexBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())

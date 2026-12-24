@@ -56,8 +56,19 @@ struct PtArrays {
     const double* gradX;    // (ne, ng, nen, 3) reference gradients of the points (hyperelastic)
 };
 
-// _PointSolid.deformation_gradient of point g: F = sum_a x_a (x) gradX_a, with the mean
-// dilatation (vol = 1) F (V1 / V0 / det F)^(1/3); then E1^T F in the corotational update
+// pt_F: deformation gradient of point g of element e (_PointSolid.deformation_gradient).
+// Parameters:
+//   x   (NEN, 3) current nodal positions, global axes
+//   V1  current volume of the element (read with vol = 1)
+//   E1  (9,) axes of the corotational frame, read in the corotational update only
+//   F   out, (9,) row-major
+// Notes:
+//   F = sum_a x_a (x) gradX_a with the reference gradients of the point. With the mean dilatation
+//   (vol = 1) F is multiplied by (Jb / det F)^(1/3), Jb = V1 / V0 (factor 1 for det F <= 0): the
+//   finite-strain form of the mean dilatation. In the corotational update the result is E1^T F.
+// References:
+//   tetpenta.py, _PointSolid.deformation_gradient (torch reference).
+//   de Souza Neto, Peric, Dutko and Owen 1996 (cited there).
 template <int NEN, int NG>
 FEX_HD inline void pt_F(const PtParams& P, const PtArrays& S, int e, int g, const double x[NEN][3], double V1,
                         const double* E1, double* F) {
@@ -86,8 +97,13 @@ FEX_HD inline void pt_F(const PtParams& P, const PtArrays& S, int e, int g, cons
 
 constexpr int PTWK = 27;        // work entries per point of the nodal pressure
 
-// Gauss-Jordan elimination with partial pivoting: solves A X = B for nb right-hand sides
-// (A 4 x 4 row-major, B 4 x nb row-major, overwritten by X; A destroyed)
+// solve4: solution of A X = B by Gauss-Jordan elimination with partial pivoting.
+// Parameters:
+//   A   in, (4, 4) row-major; destroyed
+//   B   in/out, (4, nb) row-major right-hand sides, overwritten by X
+//   nb  number of right-hand sides
+// Notes: no check of a zero pivot (a singular matrix gives inf or nan).
+// References: none (elementary algebra).
 FEX_HD inline void solve4(double* A, double* B, int nb) {
     for (int c = 0; c < 4; c++) {
         int p = c;
@@ -111,8 +127,26 @@ FEX_HD inline void solve4(double* A, double* B, int nb) {
         for (int k = 0; k < nb; k++) B[nb * r + k] /= A[4 * r + r];
 }
 
-// Tet10M._geom: point gradient vectors B (4, 10, 3) and weights W (4,); false when a
-// sub-tetrahedron or a weight is not positive
+// tet10_geom: point gradient vectors and weights of the composite tetrahedron (Tet10M._geom).
+// Parameters:
+//   gt  tables msab (12, 4, 4), rs (12, 4), lam (4, 4)
+//   x   (10, 3) nodal positions, corners first, then the mid-edge nodes
+//   B   out, (4, 10, 3) gradient vectors B_gI = W_g grad N_I [length^2]
+//   W   out, (4,) point weights [length^3]
+//   returns false when a sub-tetrahedron volume or a weight is not positive
+// Notes:
+//   An eleventh node at the mean of the six mid-edge nodes splits the element into the twelve
+//   linear sub-tetrahedra ST, with volumes V_s and gradient vectors b^s. Their constant
+//   gradients are projected in L2 on the fields linear in the barycentric coordinates lambda_a:
+//     M_ab = sum_s V_s msab[s][a][b],  msab the means of lambda_a lambda_b, rs those of lambda_a
+//     C = lam M^-1,  A_gs = sum_a C_ga rs_sa,  B_gI = W_g sum_s A_gs b^s_I
+//   with lam[g][a] = lambda_a at point g. The weights solve sum_g W_g lam[g][a] = sum_b M_ab.
+//   The share of the eleventh node goes to the mid-edge nodes, one sixth each. M is replaced by
+//   the identity when a sub-tetrahedron is not positive.
+// References:
+//   tetpenta.py, Tet10M._geom (torch reference).
+//   Thoutireddy, P., Molinari, J. F., Repetto, E. A. and Ortiz, M., Tetrahedral composite finite
+//   elements, Int. J. Numer. Methods Eng. 53(6), 1337-1351, 2002.
 FEX_HD inline bool tet10_geom(const double* gt, const double x[10][3], double B[4][10][3], double W[4]) {
     const int ST[12][4] = {{0, 4, 6, 7}, {1, 5, 4, 8}, {2, 6, 5, 9}, {3, 8, 7, 9},
                            {4, 6, 7, 10}, {4, 8, 5, 10}, {6, 5, 9, 10}, {7, 9, 8, 10},
@@ -170,7 +204,16 @@ FEX_HD inline bool tet10_geom(const double* gt, const double x[10][3], double B[
     return ok;
 }
 
-// Penta6._geom: B (6, 6, 3), W (6,)
+// penta_geom: point gradient vectors and weights of the wedge (Penta6._geom).
+// Parameters:
+//   gt  table dNg (6, 6, 3), shape derivatives at the six points
+//   x   (6, 3) nodal positions
+//   B   out, (6, 6, 3) gradient vectors B_gI = W_g grad N_I [length^2]
+//   W   out, (6,) point weights [length^3]
+//   returns false when a Jacobian determinant is not positive
+// Notes: W_g = det J_g / 6 and B_gI = adj(J_g)^T dN_I / 6 at the 3 x 2 points of the wedge.
+// References:
+//   tetpenta.py, Penta6._geom (torch reference).
 FEX_HD inline bool penta_geom(const double* gt, const double x[6][3], double B[6][6][3], double W[6]) {
     bool ok = true;
     for (int g = 0; g < 6; g++) {
@@ -196,24 +239,44 @@ FEX_HD inline bool penta_geom(const double* gt, const double x[6][3], double B[6
 template <int NEN, int NG>
 FEX_HD inline bool pt_geom(int kind, const double* gt, const double x[NEN][3], double B[NG][NEN][3], double W[NG]);
 
+// pt_geom<4, 1>: gradient vectors and volume of Tet4 (tet_geom); false for W <= 0.
+// Notes: kind and gt are not used.
+// References:
+//   tetpenta.py, Tet4._geom (torch reference).
 template <>
 FEX_HD inline bool pt_geom<4, 1>(int kind, const double* gt, const double x[4][3], double B[1][4][3], double W[1]) {
     W[0] = tet_geom(x, B[0]);
     return W[0] > 0;
 }
 
+// pt_geom<10, 4>: gradient vectors and weights of Tet10M (tet10_geom).
+// Notes: kind is not used.
+// References:
+//   tetpenta.py, Tet10M._geom (torch reference).
 template <>
 FEX_HD inline bool pt_geom<10, 4>(int kind, const double* gt, const double x[10][3], double B[4][10][3],
                                   double W[4]) {
     return tet10_geom(gt, x, B, W);
 }
 
+// pt_geom<6, 6>: gradient vectors and weights of Penta6 (penta_geom).
+// Notes: kind is not used.
+// References:
+//   tetpenta.py, Penta6._geom (torch reference).
 template <>
 FEX_HD inline bool pt_geom<6, 6>(int kind, const double* gt, const double x[6][3], double B[6][6][3], double W[6]) {
     return penta_geom(gt, x, B, W);
 }
 
-// _PointSolid._frame: R(C J0^-1), C the corner Jacobian of the element kind
+// pt_frame: rotation R of the corotational frame of element e (_PointSolid._frame).
+// Parameters:
+//   x  (NEN, 3) nodal positions
+//   R  out, (9,) row-major, frame axes as columns
+// Notes:
+//   R = rotation of the polar decomposition of C J0^-1. C is the corner Jacobian: the columns
+//   x_k - x_0 (Tet4, Tet10M) or the Jacobian of the table dN0 at the centre (Penta6).
+// References:
+//   tetpenta.py, _PointSolid._frame, _corner_jacobian (torch reference).
 template <int NEN>
 FEX_HD inline void pt_frame(const PtParams& P, const PtArrays& S, int e, const double x[NEN][3], double R[9]) {
     double C[9], F[9];
@@ -233,7 +296,15 @@ FEX_HD inline void pt_frame(const PtParams& P, const PtArrays& S, int e, const d
     polar_rotation(F, R);
 }
 
-// _PointSolid.char_length: 2 / sqrt(sum_g sum_I |B_gI|^2 / (W_g m_I))
+// pt_char_length: characteristic length of an element with NG points (_PointSolid.char_length).
+// Parameters:
+//   B   (NG, NEN, 3) point gradient vectors [length^2];  W  (NG,) point volumes [length^3]
+//   mf  (NEN,) lumped masses per unit density [length^3]
+// Notes:
+//   L = 2 / sqrt(sum_g sum_I |B_gI|^2 / (W_g m_I)), from a bound of the largest frequency of the
+//   element: omega_max <= 2 c / L. A point with W_g <= 0 adds nothing to the sum.
+// References:
+//   tetpenta.py, _PointSolid.char_length, Notes of Tet4 (torch reference).
 template <int NEN, int NG>
 FEX_HD inline double pt_char_length(const double B[NG][NEN][3], const double* W, const double* mf) {
     double s = 0.;
@@ -245,8 +316,39 @@ FEX_HD inline double pt_char_length(const double B[NG][NEN][3], const double* W,
     return 2. / sqrt(s);
 }
 
-// pt_element: _PointSolid.forces for element e. phase 0: the whole element; Tet4 nodal
-// pressure: phase 1 up to the material pressure (state, work, p V and V), phase 2 the rest
+// pt_element: forces, stresses, state and energies of element e (_PointSolid.forces).
+// Parameters:
+//   dt, alpha  increment and coefficient of the strain-rate filter
+//   phase      0: the whole element; Tet4 nodal pressure: 1 up to the material pressure (state,
+//              work, p V and V), 2 the rest with the averaged pressure S.pa
+// Notes:
+//   1. Geometry at the middle and the end of the increment, xm = x1 - dt v / 2. The element is
+//      active if it was and all the point volumes are positive.
+//   2. H_g = sum_I du_I (x) B_gI / W_g at mid-increment. Mean dilatation (vol = 1): tr H_g is
+//      replaced by sum_I du_I . sum_g B_gI / V.
+//   3. Strain increment sym(Em^T H Em) and local stress (corotational), or sym(H) and the
+//      stress rotated by dR = (1 - w/2)^-1 (1 + w/2), w = skew(H) (Jaumann).
+//   4. Material update of every point (mat_update). An inactive element keeps stress and state.
+//   5. Pressure of the forces: that of the point, the mean of the nodal pressures (nodal) and
+//      its volume mean (vol = 1), applied as an isotropic shift dp of the material stress.
+//   6. Bulk viscosity pressure q from the mean volumetric rate ev, the current density and L:
+//      q = rho ad L (b_quad^2 ad L + b_lin c), ad = max(0, -ev) (radioss), or
+//      q = -b_lin rho c L ev + rho (b_quad L ev)^2 [ev < 0] (abaqus).
+//   7. Forces f_I = sum_g (sig_g + dp_g 1) B_gI - q sum_g B_gI on the end geometry.
+//   8. Internal energy: trapezoidal work of the stresses of the forces on the mid-increment
+//      volumes, plus the bulk viscosity work (bv_work).
+//   9. Deletion when any (ero 0) or all (ero 1) of the points are flagged.
+//   The element length of the failure criteria is V0^(1/3).
+// References:
+//   tetpenta.py, _PointSolid.forces, Tet4, Tet10M, Penta6 (torch reference).
+//   Bonet, J. and Burton, A. J., A simple average nodal pressure tetrahedral element for
+//   incompressible and nearly incompressible dynamic explicit applications, Commun. Numer.
+//   Methods Eng. 14(5), 437-449, 1998 (nodal pressure).
+//   Hughes, T. J. R., Generalization of selective integration procedures to anisotropic and
+//   nonlinear media, Int. J. Numer. Methods Eng. 15(9), 1413-1418, 1980 (mean dilatation).
+//   Hughes, T. J. R. and Winget, J., Finite rotation effects in numerical integration of rate
+//   constitutive equations arising in large-deformation analysis, Int. J. Numer. Methods Eng.
+//   15(12), 1862-1867, 1980 (Jaumann update).
 template <int NEN, int NG>
 FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, double dt, double alpha, int phase) {
     const int32_t* cn = S.conn + NEN * e;
@@ -468,7 +570,18 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
     S.active[e] = act && !dead;
 }
 
-// pt_nodal_pressure: p_a = sum_e V_e p_e / sum_e V_e at block node j (Tet4._pressure_for_forces)
+// pt_nodal_pressure: average pressure at the block node j (Tet4._pressure_for_forces).
+// Parameters:
+//   nen  nodes per element, to get the element of a row of nadj
+//   j    index in nlist;  S.pv, S.vv in, p V and V of the elements;  S.pa out
+// Notes:
+//   p_a = sum_e V_e p_e / sum_e V_e over the elements of the node, in the fixed order of nadj;
+//   inactive elements have V = 0. A node without active elements gets 0.
+// References:
+//   tetpenta.py, Tet4._pressure_for_forces (torch reference).
+//   Bonet, J. and Burton, A. J., A simple average nodal pressure tetrahedral element for
+//   incompressible and nearly incompressible dynamic explicit applications, Commun. Numer.
+//   Methods Eng. 14(5), 437-449, 1998.
 FEX_HD inline void pt_nodal_pressure(const PtArrays& S, int nen, int j) {
     double num = 0., den = 0.;
     for (int k = S.nptr[j]; k < S.nptr[j + 1]; k++) {
@@ -479,7 +592,13 @@ FEX_HD inline void pt_nodal_pressure(const PtArrays& S, int nen, int j) {
     S.pa[S.nlist[j]] = num / (den > 0 ? den : 1.);
 }
 
-// pt_dt: _PointSolid.stable_dt_current for element e
+// pt_dt: time step of element e on the current geometry (_PointSolid.stable_dt_current).
+// Notes:
+//   dt_e = L / c (sqrt(1 + b_lin^2) - b_lin), before the safety factor, with L of pt_char_length
+//   and c = sqrt(wave_modulus / rho). A hyperelastic material scales it by sqrt(wave / Mx), Mx the
+//   largest modulus of the points (hyper_wave). Eroded or inverted elements give +inf.
+// References:
+//   tetpenta.py, _PointSolid.stable_dt_current (torch reference).
 template <int NEN, int NG>
 FEX_HD inline void pt_dt(const PtParams& P, const PtArrays& S, int e) {
     const int32_t* cn = S.conn + NEN * e;
@@ -499,13 +618,20 @@ FEX_HD inline void pt_dt(const PtParams& P, const PtArrays& S, int e) {
     S.dte[e] = (S.active[e] && ok) ? d : INFINITY;
 }
 
-// dispatch on the element kind
+// pt_element_any: pt_element of the element kind P.kind (0 Tet4, 1 Tet10M, 2 Penta6).
+// Notes: dispatch only; arguments as pt_element.
+// References:
+//   tetpenta.py, _PointSolid.forces (torch reference).
 FEX_HD inline void pt_element_any(const PtParams& P, const PtArrays& S, int e, double dt, double alpha, int phase) {
     if (P.kind == 0) pt_element<4, 1>(P, S, e, dt, alpha, phase);
     else if (P.kind == 1) pt_element<10, 4>(P, S, e, dt, alpha, phase);
     else pt_element<6, 6>(P, S, e, dt, alpha, phase);
 }
 
+// pt_dt_any: pt_dt of the element kind P.kind (0 Tet4, 1 Tet10M, 2 Penta6).
+// Notes: dispatch only.
+// References:
+//   tetpenta.py, _PointSolid.stable_dt_current (torch reference).
 FEX_HD inline void pt_dt_any(const PtParams& P, const PtArrays& S, int e) {
     if (P.kind == 0) pt_dt<4, 1>(P, S, e);
     else if (P.kind == 1) pt_dt<10, 4>(P, S, e);

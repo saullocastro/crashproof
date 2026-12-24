@@ -570,7 +570,7 @@ def _curve(c):
 
 def _crit_tables(fm, start):
     r"""Parameters and tables of the OpenRadioss criteria of the FailureMaterial ``fm`` as a
-    list (layout per criterion at ``crit_eval`` in ``csrc/fex_solid.h``) and the offset of each
+    list (layout per criterion above ``tpow`` in ``csrc/fex_solid.h``) and the offset of each
     criterion from ``start`` (0 for a DuctileDamage)"""
     vals, offs = [], []
     for c in fm.criteria:

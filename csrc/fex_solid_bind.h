@@ -35,6 +35,13 @@ constexpr int NHEX_T = 23;
 constexpr int NCOHPAR = 13;
 constexpr int NCOH_T = 20;
 
+// make_hex_params: HexParams of the settings vector p (layout above), with checks.
+// Notes:
+//   Checks the length of p, the number of state variables against the material type, the
+//   hyperelastic terms and the number of hardening curves; an error raises through TORCH_CHECK.
+//   Also used by the other blocks to read the material part of their settings.
+// References:
+//   fused_solid.py, FusedHex8R._params (writes the vector).
 inline HexParams make_hex_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NHEXPAR + 2 + NMATX, "fex_solid: expected ", NHEXPAR + 2 + NMATX,
                 " Hex8R settings");
@@ -61,7 +68,7 @@ inline HexParams make_hex_params(const std::vector<double>& p) {
 }
 
 // HexBlockBase: element tensors (kept alive) and settings of a Hex8R block.
-//   elem  19 contiguous tensors on the device of the module (shapes in fex_solid.h):
+//   elem  23 contiguous tensors on the device of the module (shapes in fex_solid.h):
 //          0 conn  1 nlist  2 nptr  3 nadj                         int32
 //          4 sig  5 sig_loc  6 sv  7 hgs  8 eint  9 ehg 10 evd 11 edis 12 V   float64
 //         13 active                                                bool
@@ -158,10 +165,16 @@ struct CohBlockBase {
 // Settings vector of the TShell8 block (FusedTShell8._params):
 //   0 ne 1 N 2 nsv 3 grad 4 len 5 ero 6 dn 7 b_lin 8 b_quad 9 cs 10 nub 11 cap 12 dtf
 //   13.. zeta (MAXNT), w (MAXNT), then the material as entries 15.. of the Hex8R vector,
-//   then (optional, 2 entries) hgpl, hgmin (absent: 'elastic')
+//   then (2 entries) hgpl, hgmin
 constexpr int NTSHPAR = 13 + 2 * MAXNT + (NHEXPAR - 15);
 constexpr int NTSH_T = 22;
 
+// make_tsh_params: TshParams of the settings vector p (layout above), with checks.
+// Notes:
+//   The material entries are copied to the layout of the Hex8R vector and read by
+//   make_hex_params, which makes its checks. Also checks 1 <= N <= MAXNT.
+// References:
+//   fused_solid.py, FusedTShell8._params (writes the vector).
 inline TshParams make_tsh_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NTSHPAR + 2 + NMATX, "fex_solid: expected ", NTSHPAR + 2 + NMATX,
                 " TShell8 settings");
@@ -231,6 +244,12 @@ struct TshBlockBase {
 constexpr int NTETPAR = 9 + (NHEXPAR - 15);
 constexpr int NTET_T = 22;
 
+// make_tet_params: TetParams of the settings vector p (layout above), with checks.
+// Notes:
+//   The material entries are copied to the layout of the Hex8R vector and read by
+//   make_hex_params, which makes its checks.
+// References:
+//   fused_solid.py, FusedTet4._params (writes the vector).
 inline TetParams make_tet_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NTETPAR + NMATX, "fex_solid: expected ", NTETPAR + NMATX, " Tet4 settings");
     TetParams P;
@@ -245,7 +264,7 @@ inline TetParams make_tet_params(const std::vector<double>& p) {
 }
 
 // TetBlockBase: element tensors and settings of a Tet4 block (pressure = 'element').
-//   elem  20 contiguous tensors:
+//   elem  22 contiguous tensors:
 //          0 conn (ne, 4)  1 nlist  2 nptr  3 nadj                 int32
 //          4 sig  5 sig_loc (ne, 1, 6)  6 sv (ne, 1, nsv)  7 _dp (ne, 1)  8 eint  9 evd
 //         10 edis 11 V                                             float64
@@ -294,6 +313,12 @@ struct TetBlockBase {
 //   then the material as entries 15.. of the Hex8R vector, then the NMATX extension
 constexpr int NPTPAR = 14 + (NHEXPAR - 15);
 constexpr int NPT_T = 27;
+// make_pt_params: PtParams of the settings vector p (layout above), with checks.
+// Notes:
+//   The material is read as in make_tet_params. Also checks that the nodes and points are those
+//   of the kind (4 and 1, 10 and 4, 6 and 6) and that only Tet4 has the nodal pressure.
+// References:
+//   fused_solid.py, _FusedPoint._params (writes the vector).
 inline PtParams make_pt_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NPTPAR + NMATX, "fex_solid: expected ", NPTPAR + NMATX, " point-solid settings");
     PtParams P;
