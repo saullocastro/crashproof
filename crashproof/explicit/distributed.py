@@ -600,7 +600,9 @@ class SharedNodes:
         for r in self.rigid:
             r.setup(self)
         self._put(solver, ('X0', 'v', 'w', 'rot'))
-        solver.ke_mask[self._lhere] &= self.ke_mask[self._lpos]
+        ke = solver.ke_mask.clone()                            # the solver's is the mask of the counted nodes
+        ke[self._lhere] &= self.ke_mask[self._lpos]
+        solver.ke_mask = ke
         b = torch.zeros(self.nn, dtype=torch.bool, device=self.dev)
         for r in self.rigid:
             b[r.nodes] = True

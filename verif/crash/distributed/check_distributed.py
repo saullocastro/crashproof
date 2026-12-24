@@ -130,7 +130,7 @@ def hooks():
                               slide=2, fric=0.2),
                RigidWallPlane(m.X0[n + 2] - [0., 1., 0.], nodes=np.append(flange, n), node=n + 2, slide=2, fric=0.3,
                               mass=2e-4, v0=(0., -4e4, 0.)),
-               RigidWallSphere(16., (25., 20., top - 14.), nodes=flange)]
+               RigidWallSphere(22., (25., 20., top - 14.), nodes=flange)]
     return m
 
 
@@ -287,6 +287,8 @@ def compare(a, b):
         q = k.split('@')[0]
         # parts of the internal energy are compared with it (zero but for round-off in an elastic block)
         z = a[q.rsplit(':', 1)[0] + ':eint'] if q.endswith((':edis', ':edmd', ':ehg')) else x
+        # tangential wall forces with the normal ones (round-off on a wall without friction)
+        z = a[q[:-1] + 'n'] if q.startswith('w:') and q.endswith(('ft', 'imp_t')) else z
         d = np.abs(x - y).max() / max(np.abs(z).max(), 1e-300)
         rel[q] = max(rel.get(q, 0.), float(d))
     return n, bad, rel

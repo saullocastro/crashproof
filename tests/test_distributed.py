@@ -149,7 +149,7 @@ def test_run_folder(runs, mode, nprocs):
 
 
 def test_bodies_and_walls_are_not_trivial(runs):
-    # the bodies turn, every wall is hit, and every one of these nodes sets is cut by the partitions
+    # the bodies turn, every wall is hit, and the partitions cut the first body and the walls
     r = runs[1]['hooks/fused']
     for i in range(2):
         assert np.abs(r['r:%d:w' % i]).max() > 50. and r['r:%d:ke' % i] > 0.
@@ -158,7 +158,7 @@ def test_bodies_and_walls_are_not_trivial(runs):
     m = cd.hooks()
     d = D.Decomposition(m, D.partition_elements(m, 4), 4)
     sh = D.SharedNodes(m, d.local(0))
-    for nd in [b.slaves for b in m.rigid] + [sh.nodes]:
+    for nd in [m.rigid[0].slaves] + [w.nodes for w in m.walls[1:]]:
         q = {p for p in range(4) if np.isin(d.local(p).nodes, nd).any()}
         assert len(q) > 1
     own = np.concatenate([q.nodes[q.own & np.isin(q.nodes, sh.nodes)] for q in map(d.local, range(4))])

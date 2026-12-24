@@ -1345,7 +1345,7 @@ increments, all element states at the end, the time increments.
       - not run
     * - the same with two rigid bodies (centre of mass; moving master), a fixed and a moving plane wall with friction and a sphere (300; 111 and 145); also the state of the bodies and the wall impulses
       - bit for bit
-      - @HOOKT@
+      - at most 2e-11
     * - the same with conventional mass scaling (300; 111 and 145)
       - bit for bit
       - not run
