@@ -20,6 +20,7 @@ from crashproof.explicit.beam_sections import points_section  # noqa: E402
 from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import AdiabaticHeating, JohnsonCookHardening  # noqa: E402
+from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.truss import Truss  # noqa: E402
 
@@ -272,3 +273,32 @@ def test_implicit_rate_with_temperature():
     ep = float(b.epsp[0])
     rate = (ep - old) / (s.t - t0)
     assert float(b.stress[0]) == pytest.approx(0.75 * (SY + SB * ep ** SN) * (1 + 0.05 * math.log(rate / 1e-3)), rel=1e-6)
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_restart_with_releases_and_temperature(kind, tmp_path):
+    """A run stopped half way in plastic flow, saved and loaded, equals the run without the stop bit for bit"""
+    def mk():
+        th = AdiabaticHeating(298., rho_cp=RCP, eta=0.9)
+        kw = dict(thermal=th) if kind == 'fibre' else {}
+        b = block(kind, [[0, 1]], [[False, True, False], [False, False, True]], plastic=True, df=0.02, **kw)
+        t = Truss([[0, 1]], A, E, NU, RHO, HOT, area='constant', thermal=th)
+        v = (0.4, 1.5, -2., 0.02, 0.12, 0.05)
+        return CrashSolver(CrashModel(X0=np.array([[0., 0, 0], [40., 0, 0]]), rot=np.ones(2, bool), blocks=[b, t], T=2., prescribed=[
+            Prescribed([0], ALL)] + [Prescribed([1], (d,), 'velocity', x, Amplitude('table', [0., .1, 9.], [0., 1., 1.])) for d, x in enumerate(v)]))
+    a, b, c = mk(), mk(), mk()
+    for _ in range(120):
+        a.step()
+    for _ in range(60):
+        b.step()
+    assert float(b.model.blocks[0].peeq()[0]) > 0. and float(b.model.blocks[1].temp.max()) > 298.
+    save_restart(b, str(tmp_path / 'r.rst'))
+    load_restart(c, str(tmp_path / 'r.rst'))
+    for _ in range(60):
+        c.step()
+    assert c.t == a.t and torch.equal(c.u, a.u) and torch.equal(c.w, a.w)
+    for x, y in zip(a.model.blocks, c.model.blocks):
+        for k in ('F', 'M', 'Q', 'temp', 'edamp'):
+            if hasattr(x, k):
+                assert torch.equal(getattr(x, k), getattr(y, k)), k
+        assert torch.equal(x.peeq(), y.peeq())

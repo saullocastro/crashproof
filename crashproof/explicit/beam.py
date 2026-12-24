@@ -125,8 +125,10 @@ class _BeamKinematics:
         components. `B` gives the deformation increments of the rotations and `F_d, M_d` are the
         damping forces. The iteration `\Delta\rho \leftarrow \Delta\rho + K^+ m` uses the stiffness `K = L\,B^T D B` of
         the released components with the elastic section stiffness and the damping, `D`: linear beams
-        take one step, plastic ones converge linearly because their tangent is below `K`. The
-        pseudo-inverse leaves out rotations without stiffness (the twist of an element released in torsion
+        take one step, plastic ones converge linearly because their tangent is below `K`. The section
+        forces of a block with releases are therefore evaluated 3 times per increment when it is elastic and
+        about 10 times in plastic flow (single beam, limit 100), so give the released elements a block of
+        their own. The pseudo-inverse leaves out rotations without stiffness (the twist of an element released in torsion
         at both ends, which is shared equally between them).
 
         The axes are those of the element, which follow the ends without their released rotations. The
