@@ -118,6 +118,7 @@ import torch
 import torch.distributed as dist
 
 from .model import CrashModel, Load, Prescribed
+from .anisotropic import AnisotropicPlaneStress
 from .beam import Beam
 from .cohesive import Cohesive8
 from .cohesive_contact import CohesiveContact
@@ -1274,6 +1275,11 @@ class DistributedSolver(CrashSolver):
         d0 = d0[sel]
         # tensors of the materials with one row per element (axes of honeycombs, direction of anisotropic shells)
         mats = {k: x[sel] for k, x in _tensors(tb.material).items() if x.ndim and len(x) == tb.ne}
+        # cos and sin of the rolling direction at the points, which the compiled shells keep: vectorised functions
+        # may round differently with the position in the array (AVX-512), so they are cut from the whole block too
+        pm = getattr(tb.material, 'material', tb.material)
+        ang = [x.reshape(tb.ne, -1)[sel].reshape(-1) for x in pm._angles(tb.ne * tb.N, d0)] \
+            if type(pm) is AnisotropicPlaneStress else []
         cls = type(lb)
 
         def setup(solver):
@@ -1288,6 +1294,9 @@ class DistributedSolver(CrashSolver):
                 if x is not None and y.shape == x.shape and y.dtype == x.dtype:
                     y.copy_(x)
             mats.clear()
+            for y, x in zip(getattr(lb, '_T', [])[23:25], ang):    # compiled block (fused_shell._bind)
+                y.copy_(x)
+            ang.clear()
         lb.setup = setup
         lb.stable_dt = lambda: d0
 
