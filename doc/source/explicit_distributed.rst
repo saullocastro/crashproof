@@ -164,13 +164,16 @@ position in its block. The model energies are added in another order and
 agree to round-off; they do not act on the motion. See
 :ref:`explicit-distributed-verification`.
 
-Three cases are equal to round-off only:
+Four cases are equal to round-off only:
 
 * interface nodes at the doubled corner of a triangle written as a quadrilateral;
 * torch blocks, whose matrix products over the whole block round by the position
   of the element;
 * a spring, beam, cohesive or penalty-tie block that comes before a solid or shell block
   with common nodes in ``model.blocks`` (its forces are added last): put such blocks at the end.
+* compiled Type7 and Type24 contacts on full GPUs with ``nccl`` (at most 5e-13 in the
+  accelerations on two A100s; bit for bit on the CPU with ``gloo`` and on MIG slices). The cause
+  is not yet found.
 
 The initial element constants come from such torch expressions for compiled blocks too.
 They are therefore evaluated on the whole block and cut (``exact_setup=True``), which
@@ -258,8 +261,43 @@ GPUs. CPU: one thread per process.
       - 30.9
       -
 
-Times on two full A100 GPUs with ``nccl``, contacts and ties included, will be added here (DelftBlue job
-2221580, queued when this page was written).
+On two full A100 80 GB PCIe GPUs of one node (linked through the system, no NVLink),
+``nccl``, same model and fusion, ms per increment:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 18 15 15 15 15
+
+    * - Model
+      - Elements
+      - 1 GPU, host
+      - 1 GPU, device-time
+      - 1 GPU, CUDA graphs
+      - 2 GPUs, host (exchange)
+    * - mixed
+      - 84,400
+      - 3.01
+      - 2.39
+      - 1.82
+      - 6.12 (0.27)
+    * - mixed
+      - 542,400
+      - 6.80
+      - 6.21
+      - 5.93
+      - 8.90 (0.54)
+    * - tube (``tube/all``)
+      - 34,976
+      - 3.22
+      - 2.58
+      - 1.53
+      - 6.89 (0.19)
+
+With contacts and ties two GPUs are slower than one in every case, also at 542,400
+elements. The exchange itself takes 0.2-0.5 ms; the rest is the fixed cost of two
+processes that run the increment from the host. **Use one GPU per run**, and divide a
+model only when it does not fit in the memory of one GPU. The device-time mode and CUDA
+graphs are not yet available with a decomposition (see :doc:`features`).
 
 The exchange takes 2.0 ms and 5.3 ms of the two rows of the slices. The parts that are not divided
 (shared nodes, search of the whole main surface, loop on the host) make a second GPU

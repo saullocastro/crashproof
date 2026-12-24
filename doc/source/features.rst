@@ -519,9 +519,9 @@ Loads, mass scaling, state and output
       - ``/SECT`` (helper function)
       - --
       - :class:`~crashproof.explicit.sections.Section`
-      - yes
+      - torch blocks only
       - no (refused)
-      - Decks; ``test_sections``
+      - Decks; ``test_sections``; fails on compiled blocks
     * - Sensors, stop criteria
       - ``/SENSOR``, ``/STOP`` (by hand)
       - --
