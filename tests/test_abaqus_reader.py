@@ -72,6 +72,13 @@ STEP = """
 
 # ------------------------------------------------------------------------------------- parser
 def test_parser_syntax_include_parts_instances(tmp_path):
+    r"""Keywords, parts, instances, sets, surfaces and orientations of a small deck against values
+    worked out by hand.
+
+    The deck has an include file, continuation lines, mixed case and quoted names. Checked are the
+    node coordinates of a translated and rotated instance, the sets of each instance, an
+    ``*ORIENTATION`` turned by 30 degrees about axis 3 and the reversed ``SNEG`` face of a shell.
+    Coordinates and directions agree to the ``np.allclose`` default, the lists exactly."""
     write(tmp_path, """
 ** included mesh
 1, 0., 0., 0.
@@ -151,6 +158,8 @@ ALLE, SNEG
 
 
 def test_hex_faces_point_outwards():
+    r"""The normal of each face in ``HEX_FACES`` points out of a unit cube: positive product with
+    the vector from the cube centre to the face centre."""
     X = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1],
                   [0, 1, 1.]])
     c = X.mean(0)
@@ -162,6 +171,12 @@ def test_hex_faces_point_outwards():
 
 # ------------------------------------------------------------------------------------ mapping
 def test_elements_sections_materials(tmp_path):
+    r"""Element types, sections and materials of a deck become the expected blocks and parameters.
+
+    The deck has S4R, S3R, C3D8R, COH3D8 and SC8R elements, homogeneous and composite shell
+    sections, tabular and Johnson-Cook plasticity, Hashin ply damage and a cohesive law. The
+    parameters are compared with the numbers of the deck, exactly for most; the cohesive
+    stiffnesses are the elastic values divided by the specified thickness 0.5."""
     from crashproof.explicit.cohesive import Cohesive8
     from crashproof.explicit.composite import LayeredSection
     from crashproof.explicit.hex8r import Hex8R
@@ -294,6 +309,12 @@ def test_elements_sections_materials(tmp_path):
 
 
 def test_boundaries_loads_amplitudes_velocity(tmp_path):
+    r"""Boundary conditions, initial velocity, load and amplitudes of a one-element deck equal the
+    deck values.
+
+    A displacement without amplitude is held at zero, with a message in the report. The smooth-step
+    amplitude gives the mean of its two end values at the middle of each step and stays constant
+    outside its table."""
     m = build(tmp_path, """
 *Node, nset=ALL
 1, 0, 0, 0
@@ -432,6 +453,12 @@ ALLIE, ALLKE
 
 
 def test_rigid_body_coupling_general_contact_output(tmp_path):
+    r"""Rigid body, coupling, general contact, mass scaling and output requests of ``RIGID_DECK``
+    against the deck values.
+
+    The point mass stays on the reference node and the rotary inertia is kept (1e-12). A run to
+    2e-6 s, before contact, keeps the initial velocity of the rigid body: 1e-9 relative on the
+    reference node, the ``np.allclose`` default on the other nodes."""
     from crashproof.explicit.contact import Type25
     from crashproof.explicit.rbe import RBE2
     from crashproof.explicit.rigid import RigidBody
@@ -465,6 +492,11 @@ def test_rigid_body_coupling_general_contact_output(tmp_path):
 
 
 def test_tie_contact_pair_cohesive_behavior(tmp_path):
+    r"""One pair of shell surfaces read as a tie, a frictional contact pair and a cohesive contact
+    pair gives ``TiedType2``, ``Type7`` and ``CohesiveContact``.
+
+    The position tolerance, the friction coefficient, the parameters of the cohesive law and the
+    order of the secondary segments equal those of the deck, exactly."""
     from crashproof.explicit.cohesive_contact import CohesiveContact
     from crashproof.explicit.contact import Type7
     from crashproof.explicit.tied import TiedType2
@@ -522,6 +554,11 @@ UP, SNEG
 
 # --------------------------------------------------------------------------------- report
 def test_unsupported_report_strict_and_check(tmp_path):
+    r"""Unsupported keywords, parameters and elements raise in strict mode and are listed as errors
+    in the report otherwise.
+
+    The JSON report has the expected fields. ``--check`` returns 1 for this deck and 0 for the deck
+    without the unsupported entries."""
     text = """
 *Heading
 t
@@ -619,6 +656,10 @@ def test_deck_equals_hand_built_model(tmp_path):
 
 
 def test_coupon_decks_same_model_both_readers():
+    r"""The two shear coupon decks of ``tests/data`` give the same model with the default reader and
+    with ``reader='input'``: equal arrays, and bitwise equal displacements after 10 increments.
+
+    The general model builder reports the user material of ``se_ccf_shear`` as an error."""
     from crashproof.build import model_from_deck
     from crashproof.materials.ccf3d_mat import CCF3D
     from crashproof.solver import Solver
@@ -644,6 +685,11 @@ def test_coupon_decks_same_model_both_readers():
 
 
 def test_general_contact_thickness_scaled_back():
+    r"""The contact thickness of quadrilateral facets is capped at 0.3 times the shorter diagonal.
+
+    The factor for 1 mm facets of thickness 1 mm is `0.3 \sqrt{2}`, the 0.42426 of an Abaqus status
+    file. Thin facets, triangles and zero thickness stay unchanged. Tolerance 1e-12 (closed
+    form)."""
     # Abaqus/Explicit general contact reports a factor 0.42426 = 0.3 sqrt(2) for 1 mm square
     # facets of 1 mm thick shells (impact_steel.sta): 0.3 x the shorter diagonal
     from crashproof.explicit.from_abaqus import _general_contact_thickness

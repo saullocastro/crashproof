@@ -57,6 +57,8 @@ def run(model, right):
 
 
 def test_no_rupture_below_criterion_is_identical():
+    r"""With strengths far above the tie forces the run is bitwise equal to that of the tie without
+    rupture; the criterion is evaluated and no tie breaks."""
     m1, t1, r1 = lap_model(None, T=3e-4)
     m2, t2, r2 = lap_model(TieRupture(fn_max=1e12, fs_max=1e12), T=3e-4)
     s1, _, F1 = run(m1, r1)

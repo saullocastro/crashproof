@@ -122,6 +122,11 @@ def _restarted(mk, n1, n2, path, **kw):
 @pytest.mark.parametrize('device', DEVICES)
 @pytest.mark.parametrize('name', sorted(CASES))
 def test_restart_compiled(name, device, tmp_path):
+    r"""A compiled run continued from a restart file against the uninterrupted compiled run, for all
+    compiled blocks, contacts and constraints of ``CASES``.
+
+    CPU: every entry of the state is equal bit for bit. CUDA, with deterministic sums: displacements
+    to 1e-10 of the largest one, ``ALLIE`` to 1e-9 relative."""
     mk = lambda: CASES[name](True)
     n1, n2 = (40, 100) if name in ('tied_impact', 'rigid_tube') else (75, 200)
     kinds = [type(b).__name__ for b in mk().blocks + mk().contacts]
@@ -138,6 +143,11 @@ def test_restart_compiled(name, device, tmp_path):
 @pytest.mark.parametrize('graph', [False, pytest.param(True, marks=cuda)])
 @pytest.mark.parametrize('name', ['tied_impact', 'rigid_tube'])
 def test_restart_device_time(name, graph, tmp_path):
+    r"""Restart of the tie and rigid-body cases with the time kept on the device: equal
+    displacements on the CPU, 1e-10 of the largest one with the CUDA graph.
+
+    The time agrees to 1e-13 and ``ALLIE`` to 1e-9 relative; the CUDA graph is replayed after the
+    restart."""
     kw = dict(device='cuda' if graph else 'cpu', device_time=True, cuda_graph=graph)
     a, b, c = _restarted(lambda: CASES[name](True), 40, 100, str(tmp_path / 'r.rst'), **kw)
     assert float((a.u - c.u).abs().max()) <= (1e-10 if graph else 0.) * float(a.u.abs().max())
@@ -148,6 +158,10 @@ def test_restart_device_time(name, graph, tmp_path):
 
 @pytest.mark.parametrize('name', ['cant_jc_phys_tan', 't1_jc_bvt', 'shell_bt_j2', 'type25_shell'])
 def test_torch_file_into_compiled(name, tmp_path):
+    r"""A restart file of a torch run continued with compiled blocks and contacts equals the
+    uninterrupted compiled run after 120 increments.
+
+    Time to 1e-12, displacements to 1e-9 of the largest one, energies to 1e-9 relative."""
     mk = CASES.get(name) or check_solid.CASES[name]
     ref = _run(CrashSolver(mk(True)), 120)
     a = _run(CrashSolver(mk(False)), 60)
@@ -175,6 +189,7 @@ def test_initial_thickness_is_not_overwritten():
 
 
 def test_compiled_contact_file_into_torch_is_refused(tmp_path):
+    r"""Loading a restart file with a compiled contact into a torch model raises ``ValueError``."""
     a = _run(CrashSolver(CASES['type25_shell'](True)), 5)
     save_restart(a, str(tmp_path / 'c.rst'))
     with pytest.raises(ValueError, match='compiled in the file'):
@@ -184,6 +199,10 @@ def test_compiled_contact_file_into_torch_is_refused(tmp_path):
 @pytest.mark.parametrize('device', DEVICES)
 @pytest.mark.parametrize('shell', [False, True], ids=['solid', 'shell'])
 def test_handover_energy_of_compiled_blocks(shell, device):
+    r"""After a hand-over the energies of the compiled run equal those of the torch run at the start
+    and after 30 increments (1e-9 relative).
+
+    The element energies stay on the memory of the kernels, so ``ALLIE`` follows the motion."""
     s0 = CrashSolver(th.pressed(shell=shell, T=6e-6)[0])
     s0.run()
     st = state_from_solver(s0)

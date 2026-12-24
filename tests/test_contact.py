@@ -98,6 +98,11 @@ class Truss:
 # kernels
 # ------------------------------------------------------------------------------------------------
 def test_closest_point_triangle_brute_force():
+    r"""Closest points on 300 random triangles against a search on a barycentric grid (120
+    divisions).
+
+    The weights sum to 1 and are not negative (-1e-12). The distance never exceeds that of the grid
+    (1e-12), and the grid distance is at most 0.05 larger."""
     g = torch.Generator().manual_seed(1)
     m = 300
     a, b, c = (torch.randn(m, 3, generator=g, dtype=DT) for _ in range(3))
@@ -119,6 +124,10 @@ def test_closest_point_triangle_brute_force():
 
 
 def test_closest_point_segment_quad_and_triangle():
+    r"""Closest points on a flat square and on a triangle against their known positions: the
+    projection inside, the nearest edge point outside.
+
+    The shape functions sum to 1 and interpolate the closest point (``torch.allclose`` default)."""
     xs = torch.tensor([[[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]],
                        [[0., 0, 0], [2, 0, 0], [0, 2, 0], [0, 2, 0]]], dtype=DT)
     tri = torch.tensor([False, True])
@@ -133,6 +142,8 @@ def test_closest_point_segment_quad_and_triangle():
 
 
 def test_closest_points_edges_brute_force():
+    r"""The distance between 200 random pairs of line segments never exceeds the smallest distance
+    on a grid of 201 x 201 points of the pair (1e-12)."""
     g = torch.Generator().manual_seed(2)
     m = 200
     a, b, c, d = (torch.randn(m, 3, generator=g, dtype=DT) for _ in range(4))
@@ -146,6 +157,8 @@ def test_closest_points_edges_brute_force():
 
 
 def test_box_candidates_match_all_pairs():
+    r"""The spatial hash finds the pairs of the all-pairs test, for 400 points and 150 boxes of
+    which one is large: the same pairs in lexicographic order, exactly."""
     g = torch.Generator().manual_seed(3)
     pts = 10 * torch.rand(400, 3, generator=g, dtype=DT)
     c = 10 * torch.rand(150, 3, generator=g, dtype=DT)
@@ -159,6 +172,8 @@ def test_box_candidates_match_all_pairs():
 
 
 def test_segmented_sum_matches_index_add():
+    r"""``segmented_sum`` equals ``index_add_`` for 500 random vectors on 40 targets, some of them
+    empty, to 1e-13 (round-off of the order of summation)."""
     g = torch.Generator().manual_seed(4)
     idx = torch.randint(0, 30, (500,), generator=g)
     val = torch.randn(500, 3, generator=g, dtype=DT)
@@ -187,6 +202,12 @@ def _first_contact_window(hist):
 
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
 def test_drop_on_plate_rebound(kind):
+    r"""Masses dropped on a fixed plate without damping rebound with the impact speed (0.2 %) and
+    conserve `ALLKE + ALLCT` (0.5 %).
+
+    TYPE25: the contact lasts `\pi \sqrt{m/k}` (two time steps) and the largest penetration is
+    `v_0 \sqrt{m/k}` (0.5 %). TYPE7: the largest penetration follows from
+    `m v_0^2 / 2 = k g^2 (s - 1 - \ln s)`, `s = (g - p)/g` (0.5 %)."""
     m, v0, E, t1, t2 = 0.5, 2.0, 1e5, 0.2, 0.1
     Xp, segp = _plate(0)
     gap = 0.5 * (t1 + t2) if kind == 'type25' else t1
@@ -235,10 +256,12 @@ def test_drop_on_plate_rebound(kind):
 
 
 def test_type25_self_contact_separate_bodies_start_close():
-    """Self-contact of one surface made of two separate bodies (a plate and a falling square) that
-    start closer than two gaps: the initial-distance exclusion of self-contact acts only within a
-    connected piece, so the square lands on the plate and rebounds (OpenRadioss tube impactor 2 mm
-    from the tube top, gaps 0.5 + 0.57 mm)"""
+    r"""Self-contact of one surface made of two separate bodies that start closer than two gaps: the
+    falling square lands on the plate and rebounds.
+
+    The initial-distance exclusion of self-contact acts only within a connected piece (OpenRadioss
+    tube impactor 2 mm from the tube top, gaps 0.5 + 0.57 mm). The square does not pass through, the
+    energy balance holds to 1 % and the rebound speed is above 90 % of the impact speed."""
     m, v0, E, t1, t2 = 0.5, 2.0, 1e5, 0.2, 0.1
     Xp, segp = _plate(0)
     gap = 0.5 * (t1 + t2)
@@ -266,6 +289,11 @@ def test_type25_self_contact_separate_bodies_start_close():
 
 @pytest.mark.parametrize('kind', ['type25', 'type7_viscous', 'type7_incremental'])
 def test_block_sliding_with_friction(kind):
+    r"""A block sliding on a plate under gravity decelerates at `\mu g` and stops after `v_0^2 / (2
+    \mu g)`, with TYPE25 and with both friction forms of TYPE7.
+
+    Velocity at half time within 2 % of `v_0` (the tangential penalty oscillates), distance within 1
+    %, final velocity below 3 % of `v_0`, friction work within 2 % of the initial kinetic energy."""
     m, mu, g, v0, E, t1 = 1.0, 0.3, 50., 1.0, 1e7, 0.1
     Xp, segp = _plate(0)
     k0 = 0.5 * E * t1
@@ -308,6 +336,10 @@ def test_block_sliding_with_friction(kind):
 
 
 def test_frictionless_oblique_impact_energy():
+    r"""The oblique impact of an elastic square (masses and springs) on a plate conserves
+    `ALLKE + ALLIE + ALLCT` to 0.2 % of the initial kinetic energy.
+
+    The square rebounds, the contact opens again and keeps no energy (0.2 %)."""
     m, E, t1, k_spr = 0.3, 2e5, 0.1, 5e4
     Xp, segp = _plate(0)
     th = math.radians(20.)
@@ -374,6 +406,12 @@ def _pair_forces(kind, X, v, fric=0.3, projection='closest'):
 
 @pytest.mark.parametrize('kind', ['type7', 'type25'])
 def test_rigid_motion_invariance_and_balance(kind):
+    r"""The contact forces of a penetrating pair are in balance and turn with a rigid motion of the
+    pair (1e-10 of the largest force, round-off).
+
+    Without friction forces and moments balance; with friction only the forces are checked, because
+    the tangential force and its reaction are offset by the gap. The OpenRadioss projection of
+    TYPE7 is checked for force balance and invariance."""
     g = np.random.default_rng(5)
     seg = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0.1], [0, 1, 0]])
     tri = np.array([[0.3, 0.4, 0.12], [0.7, 0.3, 0.05], [0.5, 0.7, 0.09]])
@@ -408,6 +446,11 @@ def test_rigid_motion_invariance_and_balance(kind):
 
 @pytest.mark.parametrize('kind', ['type25', 'type7'])
 def test_folding_strip_self_contact(kind):
+    r"""A flap folding onto its own strip lands on it without passing through and conserves energy
+    to 2 %.
+
+    There is no contact before 80 % of the time of a half turn. The flap stays above half the gap
+    with the linear TYPE25 penalty and above 0.2 of the gap with the stiffening TYPE7 penalty."""
     # strip of nx x 1 quads along x, fixed for x <= 0, flap 0 < x <= L hinged at x = 0
     nx, L, w, t, m = 6, 1.2, 0.4, 0.04, 0.05
     xs = np.linspace(-L, L, 2 * nx + 1)
@@ -459,6 +502,11 @@ def test_folding_strip_self_contact(kind):
 
 
 def test_edge_to_edge_crossing_plates():
+    r"""Two crossing plates that meet only at their edges: the falling rigid plate rebounds with
+    ``iedge=1`` and passes through with ``iedge=1000``.
+
+    The contact starts at the distance `t/2` and lasts `\pi \sqrt{M/k}` (both to two time steps);
+    the rebound speed equals the impact speed (0.3 %)."""
     from crashproof.explicit.rigid import RigidBody
     E, t, h, v0, Mn = 1e5, 0.1, 0.3, 1.0, 0.25
     A = np.array([[-1., 0, -1], [1, 0, -1], [1, 0, 0], [-1, 0, 0]])            # fixed, top edge z = 0
@@ -520,10 +568,12 @@ def _node_on_segment(z, kind='type7', vis_s=0., projection='closest', xy=(0.3, 0
 
 
 def test_type7_nodal_stiffness_tangent_and_distribution():
-    r"""``nodal_stiffness``: the secondary node gets the tangent normal stiffness of the pair
-    (the slope of its normal force against the penetration, without damping), the main nodes
-    the same times the absolute closest-point weights (those of the force distribution); with
-    damping ``VIS_S`` the damping coefficient over the increment is added."""
+    r"""``nodal_stiffness`` of a TYPE7 pair against the finite-difference slope of its normal force
+    (1e-5).
+
+    The secondary node gets this tangent stiffness (without damping), the main nodes the same times
+    the absolute closest-point weights, those of the force distribution (1e-12). With ``VIS_S`` the
+    damping coefficient over the increment is added (1e-9)."""
     z, dz = 0.12, 1e-7
     ct, F = _node_on_segment(z)
     _, F2 = _node_on_segment(z - dz)
@@ -539,12 +589,14 @@ def test_type7_nodal_stiffness_tangent_and_distribution():
 
 
 def test_type7_radioss_projection_lateral_force_near_diagonal():
-    r"""OpenRadioss projection on a flat segment: at the distance `\delta` from the diagonal
-    y = x, `d` above the plane, within `\sqrt{g^2 - d^2}` of it, the force gets the lateral
-    component F_x = -F_y of the blend; on the diagonal and away from the diagonals and the
-    centre it is normal. OpenRadioss probe (gap 1, d = 0.91, 100 x 100 segment, node at
-    (19.25, 19.05), i.e. 0.2/sqrt(2) from the diagonal, far from the centre and the edges):
-    F_x/F_z = 483.5/9467.7; the same with the lengths of the probe scaled by the gap 0.2 here."""
+    r"""Lateral force of the OpenRadioss projection on a flat segment near its diagonal, against the
+    ratio `F_x/F_z = 483.5/9467.7` of an OpenRadioss probe (0.1 %).
+
+    At the distance `\delta` from the diagonal `y = x`, `d` above the plane, within `\sqrt{g^2 -
+    d^2}` of it, the force gets the lateral component `F_x = -F_y` of the blend; on the diagonal and
+    away from the diagonals and the centre it is normal (1e-12). Probe: gap 1, `d` = 0.91, 100 x 100
+    segment, node at (19.25, 19.05), i.e. `0.2/\sqrt{2}` from the diagonal, far from the centre and
+    the edges. Here the lengths of the probe are scaled by the gap 0.2."""
     d, dl, x0 = 0.91 * 0.2, 0.2 / math.sqrt(2.) * 0.2, 0.3
     _, F = _node_on_segment(d, projection='radioss',
                             xy=(x0 + dl / math.sqrt(2.), x0 - dl / math.sqrt(2.)))

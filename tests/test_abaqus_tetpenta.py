@@ -75,6 +75,11 @@ def _part(name, et, X, conn, extra=''):
 
 # ------------------------------------------------------------------------------------- faces
 def test_faces_point_outwards_and_ten_node_split():
+    r"""The faces of ``C3D4`` and ``C3D6`` point out of the element, and a ten-node face splits into
+    four triangles.
+
+    The four triangles have the orientation of the corner triangle and their areas sum to its area
+    (1e-12 relative). A face that does not exist raises ``NotImplementedError``."""
     Xt = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1.]])
     Xw = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1.]])
     for X, faces, et in ((Xt, TET_FACES, 'C3D4'), (Xw, WEDGE_FACES, 'C3D6')):
@@ -124,6 +129,12 @@ def _deck(dsload=True):
 
 
 def test_tet_wedge_blocks_report_masses_surfaces(tmp_path):
+    r"""A deck with ``C3D4``, ``C3D10M`` and ``C3D6`` boxes gives the three blocks, their report
+    entries, masses, pressure segments and contact surfaces.
+
+    Volumes and total mass equal `V` = 2 mm^3 and `3 \rho V` (1e-12). The contact segments are the
+    exterior faces of the blocks, with the stiffness of ``tetpenta.face_stiffness`` for
+    `K = E / (3 (1 - 2 \nu))` (1e-10). A run to 2e-6 s gives a finite, positive internal energy."""
     from crashproof.explicit.contact import Type25
     from crashproof.explicit.pressure import Pressure
     m = build(tmp_path, _deck())
@@ -172,6 +183,8 @@ def test_tet_wedge_blocks_report_masses_surfaces(tmp_path):
 
 
 def test_c3d10_refused_or_mapped(tmp_path):
+    r"""``C3D10`` raises ``NotImplementedError`` by default; with ``c3d10='tet10m'`` it gives a
+    ``Tet10M`` block, reported as approximated."""
     X, conn = box_mesh(1, 1, 1, kind='tet10')
     text = _part('P', 'C3D10', X, conn) + '*Assembly, name=A\n*Instance, name=I, part=P\n' \
         '*End Instance\n*End Assembly\n' + STEEL + STEP + '*End Step\n'
@@ -185,6 +198,8 @@ def test_c3d10_refused_or_mapped(tmp_path):
 
 @pytest.mark.parametrize('et,kind,cls', KINDS)
 def test_deck_equals_hand_built_model(tmp_path, et, kind, cls):
+    r"""A cantilever with a tip load read from a deck and the same model built by hand give bitwise
+    equal displacements and time after 40 increments, for each of the three element types."""
     from crashproof.explicit.from_abaqus import SmoothStepAmplitude
     from crashproof.explicit.hex8r import ElasticSolid
     from crashproof.explicit.model import CrashModel, Load, Prescribed

@@ -82,6 +82,8 @@ def _toy_state(version=2):
 
 @pytest.mark.parametrize('ext', ['.h5', '.npz'])
 def test_v2_round_trip_format(tmp_path, ext):
+    r"""A version 2 state written to HDF5 or npz and read back has the same contact arrays,
+    attributes and version, exactly."""
     st = _toy_state()
     write_state(tmp_path / ('a' + ext), st)
     r = read_state(tmp_path / ('a' + ext))
@@ -143,6 +145,11 @@ def test_npz_attribute_spellings_and_checks(tmp_path):
 
 # ---------------------------------------------------------------------------------- export
 def test_state_from_solver_writes_contact(preloaded, tmp_path):
+    r"""The contact group exported from the preloaded bolts has the names, nodes and forces of the
+    solver (1e-12 relative).
+
+    The gaps are negative and smaller than the contact gap in size, the normals point along `-z`
+    (1e-12), and the forces are unchanged after writing and reading the file."""
     s, blk, ct = preloaded
     st = state_from_solver(s)
     d = st.contact['BOLTS-PLATE']
@@ -220,6 +227,11 @@ def test_offset_dropped_when_contact_opens(preloaded):
 
 
 def test_gap_only_warns_and_uses_own_penalty(preloaded):
+    r"""A contact group without forces gives a warning, and the penalty of the model acts on the
+    overclosure of the state.
+
+    The penalty is that of the exporting model, so the force of bolt 2 (one contact pair) equals the
+    force of the state (1e-10 relative)."""
     s, blk, ct = preloaded
     st = state_from_solver(s)
     del st.contact['BOLTS-PLATE']['force']
@@ -234,6 +246,10 @@ def test_gap_only_warns_and_uses_own_penalty(preloaded):
 
 
 def test_matching_and_fallback(preloaded):
+    r"""A contact group is matched by its attributes, by its name or by its nodes, and not matched
+    when none agrees.
+
+    A contact of an unsupported type gives a warning and its group is reported as not applied."""
     s, blk, ct = preloaded
     st = state_from_solver(s)
     # renamed group: matched by its attributes; then by the nodes when the attributes are absent

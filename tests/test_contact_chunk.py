@@ -27,6 +27,8 @@ def _inputs(m=1000, seed=3):
 
 
 def test_kernels_chunked_bitwise(monkeypatch):
+    r"""``closest_point_segment`` and ``blended_projection`` on 1000 random pairs give bitwise the
+    same results in chunks of 37 pairs as in one block."""
     p, xs, tri, gap = _inputs()
     full_s = contact.closest_point_segment(p, xs, tri, sub=True)
     full_b = contact.blended_projection(p, xs, tri, gap)
@@ -49,6 +51,8 @@ def _run():
 
 
 def test_type25_run_chunked_bitwise(monkeypatch):
+    r"""A TYPE25 run (square sliding over a thickness step while it bounces) gives the same
+    displacements and contact energy, bitwise, with ``CHUNK = 1`` as with the default."""
     u0, e0 = _run()
     monkeypatch.setattr(contact, 'CHUNK', 1)
     u1, e1 = _run()

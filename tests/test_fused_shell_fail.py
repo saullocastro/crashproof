@@ -36,6 +36,11 @@ def _check(name, n=300, device='cpu', tol=TOL):
 
 @pytest.mark.parametrize('name', sorted(csf.CASES))
 def test_shell_fail(name):
+    r"""Compiled shells against torch over 300 increments, for every material and failure criterion.
+
+    States, forces, energies and time steps agree to 1e-10 relative (the round-off grows with the
+    softening of the patch) and the same number of elements is deleted. Every case outside
+    ``NODEL`` must delete at least one element."""
     # states (with the damage dissipation), forces, energies, time steps and deleted elements over the run
     nd = _check(name)
     if name[2:] not in NODEL:
@@ -45,6 +50,8 @@ def test_shell_fail(name):
 @pytest.mark.parametrize('name', ['q_tab3', 'b_tab_tens_or', 'q_th', 'q_fjc', 'b_ftab3', 'q_fbq', 'b_fcl_neg', 'q_duc_two',
                                   'b_duc_mult', 'q_fmulti', 'b_fmulti_th'])
 def test_one_increment(name):
+    r"""One increment of the compiled block against the torch block from the same state, every 50
+    increments of a torch run: forces and states to 1e-12 relative (round-off)."""
     # one increment from the same state, every 50 increments of a torch run
     (w, _), k = csf.one_increment(name, 300)
     assert k >= 100 and w and max(w.values()) < 1e-12, (name, w)
@@ -55,6 +62,11 @@ def _block(mat, n=5):
 
 
 def test_reasons():
+    r"""``why_not`` is empty for every material of the cases and names the reason for models that
+    cannot be compiled.
+
+    The reasons are a wrong number of points, too many criteria, two ductile criteria, a missing
+    temperature, an unknown attribute and a subclass of a material."""
     why = fused_shell.why_not
     jc, crit = csf.jc(), JohnsonCookFailure(0.1)
     for m in csf.MATS.values():
@@ -78,6 +90,8 @@ def test_reasons():
 
 
 def test_instances():
+    r"""Choice between the FLD instance and the general instance of the shell kernel, and the layout
+    of the settings vector and table of a case with six criteria (exact)."""
     # the FLD instance is kept for what it reproduces; immediate removal, another length, other
     # criteria or materials take the general instance (settings vector: flags of the two instances)
     f = len(csf.CASES) and fused_shell._general
@@ -95,6 +109,8 @@ def test_instances():
 
 
 def test_fld_immediate_removal():
+    r"""With immediate erosion and FLD criteria only, the compiled shell is removed at once: its
+    factor ``off`` is 0 or 1 in every increment, never between."""
     # erosion = 'immediate' of ductile_material: the element is removed at once also with FLD criteria
     # only (the FLD instance removed it progressively)
     m, b = csf.cc.build(csf.BASE['q'], True, dict(mat=csf.MATS['fld_imm']()))
@@ -115,6 +131,11 @@ def _elem_samp(fused):
 
 
 def test_openradioss_deck():
+    r"""The OpenRadioss QA model ELEM_SAMP (/FAIL/TAB) read from its deck: compiled run against
+    torch.
+
+    Both elements fail in the same increments as in torch. Displacements agree to 1e-10 of the
+    largest one, energies to 1e-10 relative."""
     # OpenRadioss QA test RUPTURE/FAIL_TAB/ELEM_SAMP as read from its deck (/MAT/PLAS_TAB with four rate
     # curves, /FAIL/TAB): every block compiles, both elements fail at the increments of the torch run
     out = []
@@ -139,6 +160,8 @@ def test_openradioss_deck():
 @pytest.mark.parametrize('name', ['q_tab3', 'b_tab_tens', 'q_th', 'q_fjc_th', 'q_ftab3', 'b_ftab3_band', 'q_fbq', 'b_fcl_neg',
                                   'q_duc_two', 'b_duc_mult', 'q_fmulti', 'b_fmulti', 'q_fmulti_th', 'q_fld_imm'])
 def test_shell_fail_cuda(name):
+    r"""Compiled shells on the GPU against torch over 300 increments, with deterministic sums: 1e-9
+    relative and the same number of deleted elements."""
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:
