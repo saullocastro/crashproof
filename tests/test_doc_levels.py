@@ -49,6 +49,7 @@ crashproof/explicit/imperfection.py
 crashproof/explicit/initial_state.py
 crashproof/explicit/joints.py
 crashproof/explicit/model.py
+crashproof/explicit/nodal_dt.py
 crashproof/explicit/plane_stress.py
 crashproof/explicit/pretension.py
 crashproof/explicit/restart.py
