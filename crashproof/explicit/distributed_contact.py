@@ -348,6 +348,9 @@ class DividedContacts:
         sh.u[self._lpos], sh.v[self._lpos] = solver.u[self._lhere], solver.v[self._lhere]
         flags = []
         for c in self.divided:
+            if not sh.acts(c):                                 # switched off by a sensor
+                flags.append(0.)
+                continue
             due = c.inc + 1 - c.inc_build >= c.rebuild_every
             if not due and len(c._near):
                 due = bool(2. * (sh.u[c._near] - c.u_build[c._near]).norm(dim=-1).max() > c.margin)
@@ -378,7 +381,8 @@ class DividedContacts:
         """
         new = self._state(solver) if self.divided else False
         for c in self.sh.model.contacts:
-            c.forces(self.sh, dt)
+            if self.sh.acts(c):
+                c.forces(self.sh, dt)
         if new:
             self.searches += 1
             self._ghost_lists()

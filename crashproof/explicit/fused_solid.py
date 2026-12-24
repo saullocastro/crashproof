@@ -1169,6 +1169,8 @@ class FusedTet4(Tet4):
             Time increment, in the time unit of the model.
         """
         al = _alpha_of(self.material, dt)
+        if self.nodal_sum is not None:
+            return self._forces_parts(s, torch.tensor([float(dt), float(al)], dtype=torch.float64, device=s.dev))
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
 
     def forces_dev(self, s, dt):
@@ -1182,7 +1184,19 @@ class FusedTet4(Tet4):
             Time increment on the device, in the time unit of the model.
         """
         al = _alpha_dev(self.material, dt)
+        if self.nodal_sum is not None:
+            return self._forces_parts(s, torch.stack([dt, al]))
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
+
+    def _forces_parts(self, s, dtv):
+        r"""Forces with nodal pressure in a decomposed run: up to the averages at the nodes, their completion at
+        the nodes of several partitions (:attr:`nodal_sum`), then the forces. ``dtv`` holds the increment and the
+        coefficient of the rate filter"""
+        x = (s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, dtv)
+        self._blk.forces_part(*x, 1)
+        pv, vv, pa = self._T[23:26]
+        self.nodal_sum.compiled(pv, vv, pa)
+        self._blk.forces_part(*x, 2)
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see

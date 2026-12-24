@@ -111,6 +111,16 @@ struct PtBlock : fexv::PtBlockBase {
         TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_solid: dtv");
         launch(with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>());
     }
+    // forces_part: part 1 or 2 of the forces with nodal pressure (launch_pt); dtv [dt, alpha], on the device.
+    // Notes: the caller completes the nodal pressures (tensor 25) of a decomposed run in between.
+    // References: none (binding).
+    void forces_part(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv,
+                     int part) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_solid: dtv");
+        TORCH_CHECK(P.nodal && (part == 1 || part == 2), "fex_solid: parts of the nodal pressure");
+        fexv::launch_pt(P, with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>(), block_e, block_n, stream(), part);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
     void dt(torch::Tensor X0, torch::Tensor u) {
         fexv::launch_pt_dt(P, with_nodes(X0, u, u, X0), block_e, stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
@@ -151,6 +161,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &PtBlock::forces)
         .def("forces_dev", &PtBlock::forces_dev)
+        .def("forces_part", &PtBlock::forces_part)
         .def("dt", &PtBlock::dt)
         .def_readwrite("block_e", &PtBlock::block_e)
         .def_readwrite("block_n", &PtBlock::block_n);

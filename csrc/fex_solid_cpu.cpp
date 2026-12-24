@@ -102,6 +102,19 @@ struct PtBlock : fexv::PtBlockBase {
         fexv::loop_pt(P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
+    // forces_part: part 1 or 2 of the forces with nodal pressure (loop_pt); dtv [dt, alpha].
+    // Notes: the caller completes the nodal pressures (tensor 25) of a decomposed run in between.
+    // References: none (binding).
+    void forces_part(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv,
+                     int part) {
+        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        TORCH_CHECK(this->P.nodal && (part == 1 || part == 2), "fex_solid: parts of the nodal pressure");
+        fexv::PtArrays S = with_nodes(X0, u, v, fint);
+        const fexv::PtParams& P = this->P;
+        const double* d = dtv.data_ptr<double>();
+        fexv::loop_pt(P, S, d[0], d[1], part);
+        if (part == 2) fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
+    }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
         TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
         const double* d = dtv.data_ptr<double>();
@@ -141,5 +154,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &PtBlock::forces)
         .def("forces_dev", &PtBlock::forces_dev)
+        .def("forces_part", &PtBlock::forces_part)
         .def("dt", &PtBlock::dt);
 }

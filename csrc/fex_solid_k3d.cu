@@ -231,6 +231,8 @@ void launch_tet_dt(const TetParams& P, const TetArrays& S, int be, cudaStream_t 
 // Parameters:
 //   dtv     device memory [dt, alpha], or null: the values dt, alpha
 //   be, bn  threads per block of the element and node kernels
+//   part    0 all; nodal pressure: 1 up to the average at the nodes, 2 from there (a decomposed run
+//           completes S.pa in between)
 // Notes:
 //   P.kind 0 Tet4, 1 Tet10M, 2 Penta6. With nodal pressure (Tet4) three passes: elements to the
 //   material pressure (phase 1), the pressure averaged at the nodes, elements with it (phase 2);
@@ -238,7 +240,7 @@ void launch_tet_dt(const TetParams& P, const TetArrays& S, int be, cudaStream_t 
 // References:
 //   tetpenta.py, _PointSolid.forces, Tet4._pressure_for_forces (torch reference).
 void launch_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, const double* dtv, int be, int bn,
-               cudaStream_t st) {
+               cudaStream_t st, int part) {
     auto el = [&](int phase) {
         if (P.kind == 0) launch_pt4(P, S, dt, alpha, dtv, phase, be, st);
         else if (P.kind == 1) launch_pt10(P, S, dt, alpha, dtv, phase, be, st);
@@ -246,14 +248,16 @@ void launch_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, co
     };
     if (P.ne > 0) {
         if (P.nodal) {
-            el(1);
-            if (S.nb > 0) k_pt_nodal<<<grid(S.nb, bn), bn, 0, st>>>(P, S);
-            el(2);
+            if (part != 2) {
+                el(1);
+                if (S.nb > 0) k_pt_nodal<<<grid(S.nb, bn), bn, 0, st>>>(P, S);
+            }
+            if (part != 1) el(2);
         } else {
             el(0);
         }
     }
-    launch_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb, bn, st);
+    if (part != 1) launch_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb, bn, st);
 }
 // launch_pt_dt: element time steps of a point-solid block, by the kernel of its kind.
 // Notes: No launch for P.ne = 0.

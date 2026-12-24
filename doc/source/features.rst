@@ -85,7 +85,7 @@ Elements
       - ``C3D4``
       - :class:`~crashproof.explicit.tetpenta.Tet4`
       - yes
-      - element pressure only
+      - yes
       - Solids; ``test_tetpenta``
     * - 10-node composite tetrahedron
       - ``/TETRA10``
@@ -371,7 +371,7 @@ Constraints, walls and contact
       - refused, with the routes
       - :class:`~crashproof.explicit.pretension.PretensionSection`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_pretension``
     * - Rigid walls: plane, cylinder, sphere, parallelogram
       - ``/RWALL``
@@ -450,7 +450,7 @@ Loads, mass scaling, state and output
       - ``*DSLOAD``, ``*DLOAD``
       - :class:`~crashproof.explicit.pressure.Pressure`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_pressure``
     * - Added nodal mass
       - ``/ADMAS``
@@ -471,7 +471,7 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.ams.AMS`
       - no
-      - no
+      - yes; the system is solved in every process
       - Constraints; ``test_ams``
     * - Nodal time step
       - default with penalty contact
@@ -485,14 +485,14 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.damping.RayleighDamping`
       - no
-      - no
+      - yes
       - Constraints (at ties, RBE2, RBE3); ``test_damping``
     * - Dynamic and kinetic relaxation
       - --
       - --
       - :class:`~crashproof.explicit.damping.DynamicRelaxation`, :class:`~crashproof.explicit.damping.KineticRelaxation`
       - no
-      - no
+      - yes; kinetic: repeated
       - ``test_damping``
     * - Initial stress, strain, thickness
       - ``/INISHE``, ``/INISH3``, ``/INIBRI``, ``/INISTA``
@@ -520,14 +520,14 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.sections.Section`
       - yes
-      - no
+      - no (refused)
       - Decks; ``test_sections``
     * - Sensors, stop criteria
       - ``/SENSOR``, ``/STOP`` (by hand)
       - --
       - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
       - yes
-      - no
+      - yes, repeated
       - ``test_sensors``
     * - Restart
       - --
@@ -548,7 +548,7 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.vtk_out.VTKWriter`
       - yes
-      - no
+      - no (refused); ``DistributedOutput``
       - ``test_vtk_out``
 
 

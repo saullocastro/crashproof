@@ -34,8 +34,9 @@ void launch_tet(const TetParams& P, const TetArrays& S, double dt, double alpha,
                 int bn, cudaStream_t st);
 void launch_tet_dt(const TetParams& P, const TetArrays& S, int be, cudaStream_t st);
 // point solids: P.kind 0 Tet4 (nodal pressure), 1 Tet10M, 2 Penta6
+// (part 0; 1 up to the nodal pressure, 2 from there: decomposed runs)
 void launch_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, const double* dtv, int be, int bn,
-               cudaStream_t st);
+               cudaStream_t st, int part = 0);
 void launch_pt_dt(const PtParams& P, const PtArrays& S, int be, cudaStream_t st);
 // the node gather of the element rows fe (all block kinds)
 void launch_gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* fe,

@@ -21,27 +21,32 @@ import check_distributed as cd  # noqa: E402
 from crashproof.explicit import distributed as D  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
 from crashproof.explicit.model import Prescribed  # noqa: E402
+from crashproof.explicit.sensors import Controls, TimeSensor  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.tied import TiedType2  # noqa: E402
 
 NPROCS = (2, 4)
 UNITS = ('t', 'mm', 's')
-#: run folders: time increment on the host with rows by increment, the same with rigid bodies and walls; device-time mode with rows by time
+#: run folders: time increment on the host with rows by increment, the same with rigid bodies and walls; device-time mode with rows by time;
+#: sensors, one of which stops the run; pretension
 OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
        'hooks': dict(hist_every=20, fields_every=100, units=UNITS),
-       'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
+       'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS),
+       'sensors': dict(hist_every=20, fields_every=100, units=UNITS), 'pretension': dict(hist_every=20, fields_every=100, units=UNITS)}
 
 
 #: compiled Shell3, anisotropic shells and foams (cases of verif/crash/fused)
 NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused', 'shell3:b_hill_fjc/fused', 'shell3:m_duc_two/fused',
        'foam:box_f4/fused', 'foam:box_cfail/fused', 'foam:t_c12/fused']
-CASES = cd.CASES + cd.CASES2 + NEW
+CASES = cd.CASES + cd.CASES2 + cd.CASES3 + NEW
 RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
-           'bars/fused', 'tiesdt/all']
+           'bars/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
+           'pretension/fused', 'tetnodal/fused']
 
 
-def _probe():
-    return [node_probe('tip', [300, 301, 302], 'U', 2), node_probe('rf', np.arange(77), 'RF')]
+def _probe(nn):
+    k = min(300, nn - 6)
+    return [node_probe('tip', [k, k + 1, k + 2], 'U', 2), node_probe('rf', np.arange(77), 'RF')]
 
 
 def _ping(rank):
@@ -51,23 +56,28 @@ def _ping(rank):
 
 
 def _model_out(mode):
-    m = cd.hooks() if mode == 'hooks' else cd.mixed(loads=mode == 'host')
+    m = getattr(cd, mode)() if mode in ('hooks', 'sensors', 'pretension') else cd.mixed(loads=mode == 'host')
     m.T = 1e-4
+    if mode == 'sensors':                  # the stop criterion ends the run before m.T
+        late = TimeSensor(6e-5)
+        m.monitors.insert(0, late)
+        m.monitors[-1].sensors.append(late)
     return m
 
 
 def _out(rank, tmp):
     n = torch.distributed.get_world_size()
     for mode, kw in OUT.items():
-        s = D.DistributedSolver(_model_out(mode), fuse=True, device_time=mode == 'dev')
-        summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%s_%d' % (mode, n)), probes=_probe(), **kw).run()
+        m = _model_out(mode)
+        s = D.DistributedSolver(m, fuse=True, device_time=mode == 'dev')
+        summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%s_%d' % (mode, n)), probes=_probe(m.nn), **kw).run()
         assert (summ is None) == (rank > 0)
 
 
 def _ref_out(tmp):
     for mode, kw in OUT.items():
         s = CrashSolver(cd._fuse(_model_out(mode)), device_time=mode == 'dev')
-        AgentOutput(s, os.path.join(tmp, 'out_%s_1' % mode), probes=_probe(), **kw).run()
+        AgentOutput(s, os.path.join(tmp, 'out_%s_1' % mode), probes=_probe(s.model.nn), **kw).run()
 
 
 def _jobs(rank, tmp):
@@ -77,6 +87,7 @@ def _jobs(rank, tmp):
         os.makedirs(os.path.join(tmp, 'restart'), exist_ok=True)
         cd.job(rank, RESTART, os.path.join(tmp, 'restart'), restart=True)
         _other_partition(rank, os.path.join(tmp, 'restart', 'other.rst'))
+        _writer(rank, os.path.join(tmp, 'restart', 'w%03d.rst'))
 
 
 def _other_partition(rank, path):
@@ -92,6 +103,28 @@ def _other_partition(rank, path):
         with pytest.raises(ValueError, match='partition'):
             load_restart(CrashSolver(cd._fuse(cd.mixed(False))), path)
     torch.distributed.barrier()
+
+
+def _writer(rank, pattern):
+    from crashproof.explicit.restart import RestartWriter, load_restart
+
+    def new():
+        m = cd.mixed(False)
+        m.monitors.append(RestartWriter(pattern, every=4, keep=1))
+        return D.DistributedSolver(m, fuse=True)
+    s = new()
+    with pytest.raises(NotImplementedError, match='model.monitors'):
+        Controls(s)
+    for _ in range(10):
+        s.step()
+    torch.distributed.barrier()
+    names = sorted(f for f in os.listdir(os.path.dirname(pattern)) if f.startswith('w0'))
+    assert names == ['w008_r0of2.rst', 'w008_r1of2.rst']          # keep=1: the files of increment 4 are deleted
+    q = new()
+    load_restart(q, os.path.join(os.path.dirname(pattern), names[rank]))
+    q.step()
+    q.step()
+    assert q.inc == s.inc and torch.equal(q.u, s.u) and torch.equal(q.v, s.v)
 
 
 @pytest.fixture(scope='module')
@@ -196,12 +229,14 @@ def test_run_folder(runs, mode, nprocs):
             assert np.array_equal(x[k], y[k]), k
         elif k.startswith('ALL') or k == 'energy_error':
             assert np.allclose(x[k], y[k], rtol=1e-11, atol=1e-11 * np.nanmax(np.abs(x[k])), equal_nan=True), k
-        else:
-            assert np.array_equal(x[k], y[k]), k
+        else:                                                  # nan: the target of a locked pretension section
+            assert np.array_equal(x[k], y[k], equal_nan=True), k
     ma, mb = (json.load(open(os.path.join(d, 'manifest.json'))) for d in (a, b))
     assert ma['model'] == mb['model']
     dd = mb['solver']['distributed']
-    assert dd['processes'] == nprocs and sum(dd['elements']) == ma['model']['n_elements']
+    whole = {k.__name__ for k in D.REPLICATED}                      # evaluated by every process
+    assert dd['processes'] == nprocs
+    assert sum(dd['elements']) == sum(q['n_elements'] for q in ma['model']['blocks'] if q['type'] not in whole)
     assert set(mb['solver']) == set(ma['solver']) | {'distributed'}
     sa, sb = (json.load(open(os.path.join(d, 'summary.json'))) for d in (a, b))
     assert set(sa) == set(sb) and sa['eroded'] == sb['eroded'] and sa['dt'] == sb['dt'] and sa['mass'] == sb['mass']
@@ -248,6 +283,35 @@ def _plates(m):
     m = copy.copy(m)
     m.blocks = m.blocks[:2]
     return m
+
+
+def test_new_features_are_not_trivial(runs):
+    r"""The objects of ``check_distributed.CASES3`` act in the compared runs, and the partitions cut them.
+
+    Every sensor but the arrest one (and the inverted one at the end) switches after the first increment; pressures lose
+    faces; the three pretension sections lock; the mass scaling iterates; the relaxation resets the velocities several
+    times; the damped run has less energy than the undamped one; the nodes of the tetrahedra at the interface carry a
+    nodal pressure."""
+    ref = runs[1]
+    r = ref['sensors/fused']
+    on = [r['s:%d' % i][0] for i in range(10)]
+    assert on == [1., 1., 1., 1., 1., 0., 0., 0., 1., 1.]
+    assert all(2e-6 < r['s:%d' % i][2] < 5e-5 for i in (0, 1, 2, 3, 4, 6, 8, 9))
+    assert all(np.abs(r[k]).max() > 0. for k in r if k.startswith('E:c'))
+    r = ref['pretension/fused']
+    assert all(3e-5 < r['w:%d:t_locked' % i] < 9.5e-5 and np.abs(r['w:%d:delta' % i]).max() > 1e-3 for i in range(3))
+    for c, m in (('pressure/fused', cd.pressure()), ('pressfree/fused', cd.pressfree())):
+        assert min(ref[c]['p:0'].min(), ref[c]['p:1'].min()) > 0.
+        assert (~ref[c]['e:0:active' if c == 'pressure/fused' else 'e:1:active']).any()
+        d = D.Decomposition(m, D.partition_elements(m, 2), 2)
+        assert all(np.isin(d.local(p).nodes, m.loads[0].segs_np).any() for p in range(2))
+    for c in ('ams/fused', 'amspart/fused'):
+        assert ref[c]['ams'][0] > 2 * len(ref[c]['H'])                   # more than two iterations per increment
+    assert len(ref['kerel/fused']['w:0:resets']) >= 3
+    ke = lambda c: ref[c]['E@300'][5]
+    assert ke('damped/fused') < 0.9 * ke('ties/fused')
+    m = cd.tetnodal()
+    assert D.Decomposition(m, D.partition_elements(m, 2), 2).iface.sum() > 20
 
 
 def test_nodal_time_step_of_tied_nodes_is_not_trivial(runs):
@@ -366,21 +430,44 @@ def test_supports_and_loads_reach_every_copy():
 def test_not_covered():
     r"""``why_not`` names every feature that the distributed solver does not support.
 
-    Ties, RBEs, contacts of Type7, 11, 24 and 25, layered sections and links are supported; unknown
-    contacts, hooks, monitors, selective mass scaling, follower loads, models without solid or shell
+    Ties, RBEs, contacts of Type7, 11, 24 and 25, layered sections, links, sensors, damping, pressure, pretension, selective
+    mass scaling and Tet4 with nodal pressure are supported; unknown
+    contacts, hooks, monitors, mass scaling and follower loads, section forces, ``VTKWriter``, models without solid or shell
     blocks, models already set up and models with a preloaded or initial state are reported. A ``DistributedSolver`` without an initialised
     process group raises a ``RuntimeError``."""
+    from crashproof.explicit.ams import AMS
     from crashproof.explicit.beam import Beam
+    from crashproof.explicit.sections import Section
+    from crashproof.explicit.sensors import EnergySensor
+    from crashproof.explicit.vtk_out import VTKWriter
     m = cd.mixed()
     assert D.why_not(m) == []
     for mk in (cd.ties, cd.contact7, cd.contact11, cd.contact24, cd.contact25, cd.layers, cd.links, cd.bars,
                cd.tiesdt):
         assert D.why_not(mk()) == [], mk.__name__
+    for mk in (cd.sensors, cd.damped, cd.dampfree, cd.kerel, cd.pressure, cd.pressfree, cd.ams, cd.amspart, cd.pretension,
+               cd.tetnodal):
+        assert D.why_not(mk()) == [], mk.__name__
+        m1 = mk()
+        CrashSolver(m1)
+        assert 'already set up' in '; '.join(D.why_not(m1)), mk.__name__
+    # reasons for what stays refused
+    m1 = cd.mixed()
+    m1.monitors = [VTKWriter.__new__(VTKWriter), Section.__new__(Section), EnergySensor([cd.mixed().blocks[0]], iemax=1.)]
+    m1.contacts, m1.ams = [cd.pressure().loads[0]], AMS(1e-6)
+    m1.blocks.append(cd.tetnodal().blocks[0])
+    why = '; '.join(D.why_not(m1))
+    for w in ('use DistributedOutput', 'forces of single elements', 'EnergySensor of blocks that are not in the model',
+              'Pressure in model.contacts', 'Tet4 has none'):
+        assert w in why, w
+    m1 = cd.links()
+    m1.ams = AMS(1e-6, blocks=[0])
+    assert 'massless springs' in '; '.join(D.why_not(m1))
     m.contacts, m.rigid, m.walls, m.monitors = [object()], [object()], [object()], [object()]
     m.ams = object()
     m.loads.append(type('Pressure', (), dict(add_fext=None))())
     why = '; '.join(D.why_not(m))
-    for w in ('contacts (object)', 'hooks in model.rigid (object)', 'hooks in model.walls (object)', 'monitors (object)', 'selective mass',
+    for w in ('contacts (object)', 'hooks in model.rigid (object)', 'hooks in model.walls (object)', 'monitors (object)', 'mass scaling (object)',
               'follower loads (Pressure)'):
         assert w in why
     m = cd.links()

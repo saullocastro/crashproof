@@ -277,8 +277,8 @@ class DistanceSensor(Sensor):
         self.n1, self.n2, self.dmin, self.dmax = int(n1), int(n2), float(dmin), float(dmax)
 
     def criterion(self, s):
-        x = s.X0 + s.u
-        self.value = float(torch.linalg.norm(x[self.n2] - x[self.n1]))
+        x1, x2 = (s.X0[n] + s.u[n] for n in (self.n1, self.n2))
+        self.value = float(torch.linalg.norm(x2 - x1))
         return self.value < self.dmin or self.value > self.dmax
 
 
@@ -615,6 +615,9 @@ class Controls:
     """
 
     def __init__(self, solver, items=()):
+        if hasattr(solver, 'dec'):
+            raise NotImplementedError('Controls: the items would read one partition of a decomposed run only; put them in '
+                                      'model.monitors before the DistributedSolver is created')
         self.s = solver
         self.items = list(items)
         self.stop, self.reason = False, ''
