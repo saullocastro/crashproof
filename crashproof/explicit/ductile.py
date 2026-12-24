@@ -132,11 +132,28 @@ def _mises(sig, plane):
 
 
 def shear_stress_ratio(sig, plane, ks):
-    r"""Shear stress ratio `\theta_s = (q + k_s p)/\tau_{max}` (n,) of the Abaqus shear criterion
+    r"""Shear stress ratio of the Abaqus shear criterion
 
-    `q` von Mises stress, `p = -\operatorname{tr}\boldsymbol\sigma/3` the pressure (positive in
-    compression), `\tau_{max} = (\sigma_1 - \sigma_3)/2` the largest shear stress (plane stress:
-    with `\sigma_{33} = 0` among the principal stresses), bounded below by `10^{-20}`.
+    Parameters
+    ----------
+    sig : (n, 3) or (n, 6) tensor
+        Plane stress 11, 22, 12 or 3D stress 11, 22, 33, 12, 23, 13.
+    plane : bool
+        The stresses are plane.
+    ks : float
+        Parameter `k_s` (dimensionless).
+
+    Returns
+    -------
+    (n,) tensor
+        The ratio (dimensionless).
+
+    Notes
+    -----
+    `\theta_s = (q + k_s p)/\tau_{max}`, with `q` the von Mises stress,
+    `p = -\operatorname{tr}\boldsymbol\sigma/3` the pressure (positive in compression) and
+    `\tau_{max} = (\sigma_1 - \sigma_3)/2` the largest shear stress (plane stress: with
+    `\sigma_{33} = 0` among the principal stresses), bounded below by `10^{-20}`.
     """
     q = _mises(sig, plane)
     p = -(sig[:, 0] + sig[:, 1] + (0. if plane else sig[:, 2])) / 3.
@@ -182,6 +199,20 @@ class DuctileInitiation(_TabulatedLimit):
     name = 'ductile'
 
     def strain(self, ctx, rate):
+        r"""Plastic strain at damage initiation
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        rate : (n,) tensor
+            Equivalent plastic strain rate, 1/s.
+
+        Returns
+        -------
+        (n,) tensor
+            The strain, at the triaxiality of the points.
+        """
         from .failure import triaxiality
         return self.limit(triaxiality(ctx.sig), rate)
 
@@ -211,6 +242,20 @@ class ShearInitiation(_TabulatedLimit):
         self.ks = float(ks)
 
     def strain(self, ctx, rate):
+        r"""Plastic strain at damage initiation
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        rate : (n,) tensor
+            Equivalent plastic strain rate, 1/s.
+
+        Returns
+        -------
+        (n,) tensor
+            The strain, at the shear stress ratio of the points.
+        """
         return self.limit(shear_stress_ratio(ctx.sig, ctx.plane, self.ks), rate)
 
 
@@ -265,6 +310,20 @@ class JohnsonCookInitiation(object):
             raise ValueError('d5 needs t_melt > t_ref')
 
     def strain(self, ctx, rate):
+        r"""Plastic strain at damage initiation
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment, with the temperature when ``d5`` is used.
+        rate : (n,) tensor
+            Equivalent plastic strain rate, 1/s.
+
+        Returns
+        -------
+        (n,) tensor
+            The strain, at the triaxiality of the points.
+        """
         from .failure import triaxiality
         d1, d2, d3, d4, d5 = self.d
         ef = d1 + d2 * torch.exp(-d3 * triaxiality(ctx.sig))
@@ -327,8 +386,22 @@ class DamageEvolution(object):
         self.kind, self.value, self.softening, self.alpha = kind, float(value), softening, float(alpha)
 
     def damage(self, u, sy0, g):
-        r"""Damage (n,) of the plastic displacement ``u``, the yield stress at initiation ``sy0``
-        and the integral ``g`` of the yield stress over the plastic displacement"""
+        r"""Damage of the points after initiation
+
+        Parameters
+        ----------
+        u : (n,) tensor
+            Equivalent plastic displacement since initiation, mm.
+        sy0 : (n,) tensor
+            Yield stress at initiation, MPa.
+        g : (n,) tensor
+            Integral of the yield stress over the plastic displacement, N/mm.
+
+        Returns
+        -------
+        (n,) tensor
+            Damage, between 0 and 1.
+        """
         if self.kind == 'displacement':
             x = u / self.value
             if self.softening == 'linear':
@@ -418,9 +491,36 @@ class DuctileDamage(object):
         self.pthk = 1. - 1e-6
 
     def sv0(self):
+        r"""Initial state variables: zero
+
+        Returns
+        -------
+        list of float
+            Values of the ``nsv`` state variables.
+        """
         return [0.] * self.nsv
 
     def evaluate(self, ctx, v, live):
+        r"""Update the initiation and the damage of the mechanisms and mark the points that fail
+
+        Parameters
+        ----------
+        ctx : PointState
+            State of the points in the increment.
+        v : (n, nsv) tensor
+            State variables of the criterion at the start of the increment.
+        live : (n,) bool tensor
+            Points not yet failed by this criterion.
+
+        Returns
+        -------
+        v_new : (n, nsv) tensor
+            State variables at the end of the increment.
+        failed : (n,) bool tensor
+            Points that fail in this increment.
+        scale : (n,) tensor or None
+            Stress scale factor; ``None`` without softening.
+        """
         dt = float(ctx.dt)
         rate = ctx.dpla / dt if dt > 0 else torch.zeros_like(ctx.dpla)
         out = v.clone()
@@ -473,7 +573,18 @@ class DuctileDamage(object):
         return out, failed, 1. - Dn
 
     def damage_of(self, v):
-        r"""Overall damage `D` (n,) of the criterion's state variables"""
+        r"""Overall damage `D` (n,) of the criterion's state variables
+
+        Parameters
+        ----------
+        v : (n, nsv) tensor
+            State variables of the criterion.
+
+        Returns
+        -------
+        (n,) tensor
+            The damage.
+        """
         return v[:, self.i_D]
 
     def energy_split(self, mat, plane, sig_old, sig_new, D_old, D_new, dener):
@@ -483,8 +594,10 @@ class DuctileDamage(object):
         ----------
         mat : object
             The point material (``E``, ``nu``).
+        plane : bool
+            The stresses are plane.
         sig_old, sig_new : tensors
-            Effective stress at the start and end of the increment.
+            Effective stress at the start and end of the increment, MPa.
         D_old, D_new : (n,) tensors
             Damage at the start and end of the increment.
         dener : (n,) tensor
@@ -553,7 +666,23 @@ def ductile_material(material, damage, npts=1, weights=None, charlen=None, erosi
 
 
 def with_points(fm, npts, weights=None):
-    r"""Copy of a material of :func:`ductile_material` for ``npts`` points per element"""
+    r"""Copy of a material of :func:`ductile_material` for ``npts`` points per element
+
+    Parameters
+    ----------
+    fm : FailureMaterial
+        The material.
+    npts : int
+        Number of points per element.
+    weights : (npts,) sequence, optional
+        Fraction of the thickness of each point. Default ``None``: that of
+        :class:`~crashproof.explicit.failure.FailureMaterial`.
+
+    Returns
+    -------
+    FailureMaterial
+        The copy, which shares the point material and the criteria.
+    """
     out = FailureMaterial(fm.material, fm.criteria, npts=npts, weights=weights,
                           p_thick_fail=fm.p_thick_fail)
     for k in ('charlen_source', 'charlen_current', 'erosion', '_abaqus_ductile', 'abaqus_name'):
