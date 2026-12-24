@@ -113,8 +113,8 @@ imported stresses is the initial ``ALLIE``, so the energy balance holds from
 ``main`` attributes (the reader names a ``*CONTACT PAIR`` contact
 ``'SECONDARY/MAIN'``), else by name, else by their nodes. A file with gaps
 only uses the overclosure with crashproof's own penalty (a warning: it does
-not give back the clamping force of another code). :class:`~crashproof.explicit.
-contact_extra.Type24` starts like TYPE25 (below). Type11 and cohesive contacts
+not give back the clamping force of another code). :class:`~crashproof.explicit.contact_extra.Type24`
+starts like TYPE25 (below). Type11 and cohesive contacts
 start as with a version 1 file, with a warning, because the format cannot
 describe their state:
 
@@ -164,8 +164,8 @@ symmetric: the nodes of each surface are secondary in one pass, each group is
 given to the pass that has its nodes, and nodes that no group lists (the main
 surface in a file of a one-sided contact) start without force, otherwise the
 clamping would count twice. ``istf = 7`` with contact data is refused
-(``tests/test_handover_type25.py``). :class:`~crashproof.explicit.contact_extra.
-Type24` has the same law and takes the contact data in the same way
+(``tests/test_handover_type25.py``). :class:`~crashproof.explicit.contact_extra.Type24`
+has the same law and takes the contact data in the same way
 (``tests/test_handover_type24.py``); without contact data it subtracts its
 initial penetrations as always and starts unclamped, with a warning.
 

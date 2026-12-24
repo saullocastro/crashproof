@@ -9,7 +9,7 @@ that yield and break, laminates that delaminate, and the contact between them.
 It has two solvers:
 
 * the **general explicit solver**, :class:`~crashproof.explicit.solver.CrashSolver`
-  in :mod:`crashproof.explicit`: shells, solid-shells, solids, cohesive
+  in ``crashproof.explicit``: shells, solid-shells, solids, cohesive
   elements, beams and springs; metals, elastomers, foams and composites with
   failure; rigid bodies, constraints, rigid walls and penalty contact. It
   reads OpenRadioss and Abaqus/Explicit decks;
@@ -98,8 +98,8 @@ Worked examples
     notebooks/getting_started.nblink
     notebooks/single_element_abaqus.nblink
 
-..  Notebooks of the general solver: add notebooks/ex_*.nblink here, and
-    notebooks/tut-*.nblink under a section "Tutorials" after this one.
+..  When worked_examples.rst (table and toctree of the notebooks ex_* and
+    tut_* of the general solver) is merged, add it above as the first entry.
 
 
 crashproof API

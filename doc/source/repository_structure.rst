@@ -90,6 +90,7 @@ Key components
   see :doc:`materials`. The Fortran user material that ``ccf3d`` reproduces
   belongs to the project that uses this solver; it is not part of this
   repository.
+
 **Shared**
 
 * **Compiled code** - the sources in ``csrc/`` are written once for the host

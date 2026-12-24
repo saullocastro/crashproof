@@ -42,8 +42,8 @@ reads
     \boldsymbol{a}_{n+1} &= -\boldsymbol{M}^{-1}
         \boldsymbol{f}_{int}(\boldsymbol{u}_{n+1})
 
-In the coupon solver there are no other forces. The internal force `\boldsymbol{f}_{int}` is computed from the stresses
-updated with the displacement increment `\Delta \boldsymbol{u}` (``du``),
+In the coupon solver there are no other forces. The internal force
+`\boldsymbol{f}_{int}` is computed from the stresses updated with the displacement increment `\Delta \boldsymbol{u}` (``du``),
 see :doc:`c3d8_element` and :doc:`kinematics_frames`. Its first increment
 starts from rest, `\boldsymbol{v}_{-1/2} = \boldsymbol{a}_0 = \boldsymbol{0}`,
 with `\Delta t_0 = 0`. It keeps `\Delta t` fixed during the

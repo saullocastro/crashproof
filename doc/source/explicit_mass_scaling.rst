@@ -6,8 +6,8 @@ the mesh, i.e. by its smallest or stiffest element. A crush test lasts
 milliseconds to tens of milliseconds, a quasi-static test far longer, and a
 few small elements can make either very expensive. Mass scaling adds mass to
 raise the stable increment; the question is where the mass goes and what it
-does to the response. The general solver offers the two forms of OpenRadioss, and the
-coupon solver the fixed mass scaling of Abaqus/Explicit.
+does to the response. The general solver offers the two forms of
+OpenRadioss, and the coupon solver the fixed mass scaling of Abaqus/Explicit.
 
 
 Conventional mass scaling
@@ -15,8 +15,8 @@ Conventional mass scaling
 
 With a target increment ``dt_min_target`` the mass of every element whose
 time step is below the target is increased until its step reaches it; the
-increment is then fixed at the target. This is the mass scaling of the Abaqus ``*FIXED MASS SCALING``
-with ``TYPE=BELOW MIN`` and of the OpenRadioss options
+increment is then fixed at the target. This is the mass scaling of the
+Abaqus ``*FIXED MASS SCALING`` with ``TYPE=BELOW MIN`` and of the OpenRadioss options
 ``/DT/NODA/CST``, ``/DT/SHELL/CST`` and ``/DT/BRICK/CST``. OpenRadioss adds
 the mass per node from a nodal time step, the solver per element from the
 element time step: the same increment, a slightly different distribution of

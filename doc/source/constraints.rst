@@ -130,7 +130,7 @@ secondary node for the velocities and the net forces, one per main node for
 the transferred force, moment and inertia, summed over the entries of the
 node in the order of ``index_add_``) without host synchronisation and with the
 increment in device memory, so tied models (``*TIE`` of
-:func:`~crashproof.explicit.from_abaqus.from_abaqus`, ``/INTER/TYPE2`` of the
+:func:`~crashproof.explicit.from_abaqus.model_from_abaqus`, ``/INTER/TYPE2`` of the
 OpenRadioss reader) run in the device-time mode of the solver and its CUDA
 graphs when everything else is compiled. Only the interface output sums
 (``force`` and the ``/TH/INTER`` impulses) are summed in a different, fixed

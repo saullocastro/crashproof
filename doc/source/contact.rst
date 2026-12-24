@@ -86,8 +86,8 @@ gap of the node is extended by the drop (at most by the largest gap of the
 interface, which the candidate search adds to its reach) so that the pair
 is kept until ``e`` returns to zero by normal motion; a pair without force
 keeps no side memory
-(:meth:`~crashproof.explicit.contact.Type25._jump_shift`,
-``tests/test_contact_jump_shift.py``). This rule was derived for this
+(``penetration_jump='shift'`` of
+:class:`~crashproof.explicit.contact.Type25`, ``tests/test_contact_jump_shift.py``). This rule was derived for this
 solver; OpenRadioss has no such option.
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
