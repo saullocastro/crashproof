@@ -28,6 +28,7 @@ crashproof/deck.py
 crashproof/explicit/__init__.py
 crashproof/explicit/admas.py
 crashproof/explicit/agent_output.py
+crashproof/explicit/ams.py
 crashproof/explicit/determinism.py
 crashproof/explicit/fastener.py
 crashproof/explicit/from_abaqus.py

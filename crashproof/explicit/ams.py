@@ -392,23 +392,72 @@ class AMS:
         return self._scatter(vals)
 
     def matvec(self, solver, x):
-        r"""Product `\hat{\mathbf M}\mathbf x = \mathbf M \mathbf x + \Delta\mathbf M \mathbf x`
-        (lumped mass ``solver.mass``)"""
+        r"""Product of the scaled mass matrix and nodal vectors
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        x : (nn, 3) tensor
+            Nodal vectors.
+
+        Returns
+        -------
+        (nn, 3) tensor
+            The product, mass times the unit of ``x``.
+
+        Notes
+        -----
+        `\hat{\mathbf M}\mathbf x = \mathbf M \mathbf x + \Delta\mathbf M \mathbf x`, with `\mathbf M` the
+        lumped mass ``solver.mass``.
+        """
         return solver.mass[:, None] * x + self.dm_matvec(x)
 
     def kinetic_energy_added(self, v):
-        r"""`\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v` (float) of nodal velocities
-        ``v`` (nn, 3): the kinetic energy of the added mass, zero for rigid translations"""
+        r"""Kinetic energy of the added mass, zero for rigid translations
+
+        Parameters
+        ----------
+        v : (nn, 3) tensor
+            Nodal velocities, units of the model.
+
+        Returns
+        -------
+        float
+            `\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v`, in the energy unit of the model.
+        """
         return 0.5 * float((v * self.dm_matvec(v)).sum())
 
     def total_mass(self, solver):
         r"""`\mathbf 1^T \hat{\mathbf M} \mathbf 1` per direction (equal to the lumped total
-        mass ``solver.mass.sum()``)"""
+        mass ``solver.mass.sum()``)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (3,) tensor
+            Total scaled mass seen by a unit acceleration along each axis.
+        """
         one = torch.ones(self.nn, 3, dtype=self.dtype, device=self.dev)
         return self.matvec(solver, one).sum(0)
 
     def dense(self, solver):
-        r"""Assembled `\hat{\mathbf M}` of one direction (nn, nn), for tests on small models"""
+        r"""Assembled `\hat{\mathbf M}` of one direction (nn, nn), for tests on small models
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (nn, nn) tensor
+            The matrix, in the mass unit of the model.
+        """
         e = torch.eye(self.nn, dtype=self.dtype, device=self.dev)
         cols = [self.matvec(solver, e[:, j:j + 1].expand(-1, 3).contiguous())[:, 0]
                 for j in range(self.nn)]
@@ -496,9 +545,9 @@ class AMS:
     def accelerations(self, solver, fnet, mnet, dt, acc=None):
         r"""Accelerations of the scaled mass for the net forces at the end of the increment
 
-        Updates the added masses (current element time steps), solves
-        `\hat{\mathbf M}\mathbf a = \mathbf f` (see Notes of :class:`AMS`) and keeps
-        `\Delta\mathbf M \mathbf a` for :meth:`coupling_force` and :meth:`reactions`.
+        Updates the added masses (current element time steps), solves for the accelerations (see
+        Notes of :class:`AMS`) and keeps `\Delta\mathbf M \mathbf a` for :meth:`coupling_force`
+        and :meth:`reactions`.
 
         Parameters
         ----------
