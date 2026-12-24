@@ -201,7 +201,9 @@ What is not done
   nonlinear general sections, added beam inertia.
 * Rotation releases.
 * Temperature, damage and the failure criteria of the shells.
-* A compiled version, and runs on several GPUs.
+* A compiled version. On several processes or GPUs, beams, fibre beams and trusses
+  run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
+  not make them faster.
 * The state hand-over of :mod:`~crashproof.explicit.handover` carries ``Beam`` but not
   ``FibreBeam`` and ``Truss``. Restart files carry all three.
 
