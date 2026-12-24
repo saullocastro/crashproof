@@ -80,6 +80,7 @@ crashproof/results/cli.py
 crashproof/results/metrics.py
 crashproof/results/schema.py
 crashproof/results/units.py
+crashproof/results/writer.py
 """.split()
 
 

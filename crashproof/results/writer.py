@@ -51,7 +51,20 @@ def require_h5py():
 
 
 def h5_file(path, mode):
-    r"""``h5py.File`` without HDF5 file locking (unsupported on many network file systems)"""
+    r"""``h5py.File`` without HDF5 file locking (unsupported on many network file systems)
+
+    Parameters
+    ----------
+    path : str
+        Name of the file.
+    mode : str
+        Mode of ``h5py.File``: ``'r'``, ``'a'``, ``'w'``.
+
+    Returns
+    -------
+    h5py.File
+        The open file.
+    """
     h5py = require_h5py()
     try:
         return h5py.File(path, mode, locking=False)
@@ -76,6 +89,13 @@ def json_safe(obj, notes=None, path=''):
         Nested dicts, lists, tuples, numbers, strings, numpy arrays and scalars, 0-d torch tensors.
     notes : list, optional
         Receives ``'<path>: nan -> null'`` for each replaced non-finite float.
+    path : str
+        Path of ``obj`` in the outermost object, used in ``notes``. Default empty.
+
+    Returns
+    -------
+    object
+        The converted object.
     """
     if obj is None or isinstance(obj, (bool, str)):
         return obj
@@ -104,12 +124,42 @@ def json_safe(obj, notes=None, path=''):
 
 
 def dumps(obj, indent=None):
-    r"""JSON text of :func:`json_safe` of ``obj`` (strict JSON: no NaN or Infinity)"""
+    r"""JSON text of :func:`json_safe` of ``obj`` (strict JSON: no NaN or Infinity)
+
+    Parameters
+    ----------
+    obj : object
+        Object to convert.
+    indent : int, optional
+        Indentation. Default ``None``: one line.
+
+    Returns
+    -------
+    str
+        The text.
+    """
     return json.dumps(json_safe(obj), indent=indent, allow_nan=False, sort_keys=False)
 
 
 def write_json_atomic(path, obj, indent=1, fsync=False):
-    r"""Write ``obj`` (made safe, non-finite floats noted in ``obj['notes']``) atomically"""
+    r"""Write ``obj`` (made safe, non-finite floats noted in ``obj['notes']``) atomically
+
+    Parameters
+    ----------
+    path : str
+        File to write; it is replaced in one step, so a reader never sees a part of it.
+    obj : object
+        Object to write.
+    indent : int, optional
+        Indentation. Default 1.
+    fsync : bool
+        Force the file to the disk before it is renamed. Default False.
+
+    Returns
+    -------
+    object
+        The object as written.
+    """
     notes = []
     safe = json_safe(obj, notes)
     if notes and isinstance(safe, dict):
@@ -128,7 +178,20 @@ def write_json_atomic(path, obj, indent=1, fsync=False):
 
 
 def file_sha256(path, block=1 << 20):
-    r"""SHA-256 of a file (hex)"""
+    r"""SHA-256 of a file (hex)
+
+    Parameters
+    ----------
+    path : str
+        Name of the file.
+    block : int
+        Number of bytes read at a time. Default 1 MiB.
+
+    Returns
+    -------
+    str
+        The digest.
+    """
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         while True:
@@ -140,7 +203,18 @@ def file_sha256(path, block=1 << 20):
 
 
 def input_files(paths):
-    r"""``[{path, sha256, bytes}]`` of the input files (``None`` entries skipped)"""
+    r"""``[{path, sha256, bytes}]`` of the input files (``None`` entries skipped)
+
+    Parameters
+    ----------
+    paths : iterable of str or None
+        Names of the files.
+
+    Returns
+    -------
+    list of dict
+        One entry per file.
+    """
     out = []
     for p in paths:
         if p is None:
@@ -206,6 +280,8 @@ class HistoryWriter:
         ``{dimension: unit}`` of the run (:func:`crashproof.results.units.unit_system`).
     compression : str or None
         ``'gzip'`` (default, level ``compression_opts``) with the shuffle filter.
+    compression_opts : int
+        Level of the gzip compression. Default 4.
     flush_s : float
         Wall-clock seconds between flushes to the file.
 
@@ -239,8 +315,31 @@ class HistoryWriter:
                allow_nan=False):
         r"""Declare a quantity (before or after rows exist; earlier rows get ``nan``)
 
-        ``allow_nan``: ``nan`` is a regular value of this quantity (undefined or not computed),
-        not counted by the ``finite`` check.
+        Parameters
+        ----------
+        name : str
+            Name of the dataset.
+        dimension : str
+            Physical dimension, a key of the units (:data:`crashproof.results.units.DIMENSIONS`).
+            Default ``'none'``.
+        description : str
+            Description stored with the dataset. Default empty.
+        key : bool
+            The quantity has metrics in the summary. Default False.
+        shape : tuple of int
+            Shape of one row. Default ``()``, a scalar.
+        dtype : str
+            Type in the file. Default ``'f8'``.
+        title : str, optional
+            Original title. Default ``None``: ``name``.
+        allow_nan : bool
+            ``nan`` is a regular value of this quantity (undefined or not computed), not counted
+            by the ``finite`` check. Default False.
+
+        Raises
+        ------
+        ValueError
+            The dimension is unknown.
         """
         if name in self.cols:
             return
@@ -254,7 +353,13 @@ class HistoryWriter:
 
     def append(self, values):
         r"""Add a row: ``{name: value}``; undeclared names are declared (dimension ``'none'``),
-        missing ones get ``nan``"""
+        missing ones get ``nan``
+
+        Parameters
+        ----------
+        values : dict
+            Values by name.
+        """
         for k in values:
             if k not in self.cols:
                 v = np.asarray(values[k])
@@ -273,7 +378,18 @@ class HistoryWriter:
             self.flush()
 
     def update_last(self, values):
-        r"""Change values of the last row (not yet written to the file)"""
+        r"""Change values of the last row (not yet written to the file)
+
+        Parameters
+        ----------
+        values : dict
+            New values by name.
+
+        Raises
+        ------
+        RuntimeError
+            The last row is already in the file, or there is none.
+        """
         if self.n == 0 or self.n_written >= self.n:
             raise RuntimeError('no unwritten last row to update')
         for k, v in values.items():
@@ -281,14 +397,38 @@ class HistoryWriter:
             self.data[k][-1] = np.asarray(v, dtype=float).reshape(spec['shape']) if spec['shape'] else float(v)
 
     def array(self, name):
-        r"""All rows of a quantity (numpy)"""
+        r"""All rows of a quantity (numpy)
+
+        Parameters
+        ----------
+        name : str
+            Name of the quantity.
+
+        Returns
+        -------
+        (n,) or (n, k) ndarray
+            The rows.
+        """
         return np.array(self.data[name], dtype=float)
 
     def arrays(self):
+        r"""All rows of all quantities
+
+        Returns
+        -------
+        dict
+            The arrays by name.
+        """
         return {k: self.array(k) for k in self.cols}
 
     def flush(self, final=False):
-        r"""Append the rows not yet in the file (all but the last one unless ``final``)"""
+        r"""Append the rows not yet in the file (all but the last one unless ``final``)
+
+        Parameters
+        ----------
+        final : bool
+            Write the last row too. Default False.
+        """
         self._last_flush = _mono()
         if self.path is None:
             return
@@ -325,6 +465,7 @@ class HistoryWriter:
         self.n_written = max(n1, n0)
 
     def close(self):
+        r"""Write the remaining rows; further calls do nothing"""
         if not self.closed:
             self.flush(final=True)
             self.closed = True
@@ -351,6 +492,12 @@ class FieldsWriter:
         values, is kept per dataset in the attribute ``float32_max_rel_error`` (at most
         `2^{-24} \approx 6\cdot10^{-8}` unless values leave the float32 range, counted in
         ``float32_overflow``).
+    compression : str or None
+        Filter of the datasets. Default ``'gzip'``.
+    compression_opts : int
+        Level of the gzip compression. Default 4.
+    group : str
+        Group of the file that holds the layout (a coupon of a batch). Default ``''``, the root.
 
     Notes
     -----
@@ -387,7 +534,29 @@ class FieldsWriter:
     def write_mesh(self, X0, conn, nen, element_type, block=None, part=None, material=None, element_id=None,
                    node_id=None, attrs=None, mode='w'):
         r"""Write the mesh (once): see the class Notes. With a ``group`` (one mesh per coupon of a
-        batch) the layout is below ``/<group>/`` and ``mode='a'`` adds it to an existing file."""
+        batch) the layout is below ``/<group>/`` and ``mode='a'`` adds it to an existing file.
+
+        Parameters
+        ----------
+        X0 : (nn, 3) array_like
+            Initial nodal coordinates, in the length unit of the run.
+        conn : (ne, k) int array_like
+            Node indices (0-based) of the elements, padded with -1.
+        nen : (ne,) int array_like
+            Number of nodes of each element.
+        element_type : (ne,) int array_like
+            Index of the type in the file attribute ``element_types``.
+        block, part, material : (ne,) int array_like, optional
+            Block, part and material identifiers. Default ``None``: unknown.
+        element_id : (ne,) int array_like, optional
+            Element identifiers of the deck. Default ``None``: unknown.
+        node_id : (nn,) int array_like, optional
+            Node identifiers of the deck. Default ``None``: unknown.
+        attrs : dict, optional
+            Further attributes. Default ``None``.
+        mode : {'w', 'a'}
+            Create the file (default) or add to it.
+        """
         X0 = np.asarray(X0, float)
         conn = np.asarray(conn, np.int64)
         self.nn, self.ne = len(X0), len(conn)
@@ -433,11 +602,42 @@ class FieldsWriter:
             r.create_group('element')
 
     def define(self, location, name, dimension='none', description='', dtype=None):
-        r"""Declare a field (``location`` ``'node'`` or ``'element'``) before the first frame"""
+        r"""Declare a field (``location`` ``'node'`` or ``'element'``) before the first frame
+
+        Parameters
+        ----------
+        location : {'node', 'element'}
+            Where the field lives.
+        name : str
+            Name of the field.
+        dimension : str
+            Physical dimension, a key of the units. Default ``'none'``.
+        description : str
+            Description stored with the dataset. Default empty.
+        dtype : str, optional
+            Type in the file. Default ``None``: that of the data.
+        """
         self.specs[(location, name)] = dict(dimension=dimension, description=description, dtype=dtype)
 
     def write_frame(self, t, inc, node=None, element=None):
-        r"""Append one frame: ``node`` and ``element`` are ``{name: array (n[, k])}``"""
+        r"""Append one frame: ``node`` and ``element`` are ``{name: array (n[, k])}``
+
+        Parameters
+        ----------
+        t : float
+            Time, in the time unit of the run.
+        inc : int
+            Increment.
+        node : dict, optional
+            Nodal fields by name. Default ``None``.
+        element : dict, optional
+            Element fields by name. Default ``None``.
+
+        Raises
+        ------
+        RuntimeError
+            The mesh was not written.
+        """
         if self.ne is None:
             raise RuntimeError('write_mesh first')
         with h5_file(self.path, 'a') as f:
@@ -518,6 +718,8 @@ class RunWriter:
         Store the field frames as float32 (:class:`FieldsWriter`).
     history_flush : float
         Seconds between flushes of ``history.h5`` (default 30).
+    overwrite : bool
+        Replace the run that the folder holds. Default False.
     thresholds : dict, optional
         Thresholds of the quality checks replacing :data:`crashproof.results.metrics.DEFAULT_CHECKS`.
 
@@ -565,6 +767,18 @@ class RunWriter:
         write_schema(self.p('schema.json'))
 
     def p(self, name):
+        r"""Path of a file of the run folder
+
+        Parameters
+        ----------
+        name : str
+            Name of the file.
+
+        Returns
+        -------
+        str
+            The path.
+        """
         return os.path.join(self.dir, name)
 
     # -- manifest ------------------------------------------------------------------------------
@@ -573,10 +787,14 @@ class RunWriter:
 
         Parameters
         ----------
-        model, solver, run : dict
-            Model summary, solver settings, run settings (see the schema).
+        model, solver : dict, optional
+            Model summary and solver settings (see the schema).
         inputs : sequence of str
             Input deck files (path, sha256 and size are recorded).
+        run : dict, optional
+            Run settings (see the schema).
+        \*\*extra : object
+            Further entries of the manifest.
         """
         man = dict(schema_version=SCHEMA_VERSION, kind='crashproof-run', created_at=self.started_at,
                    run_dir=self.dir, code=code_info(), environment=environment_info(),
@@ -590,7 +808,23 @@ class RunWriter:
     # -- events --------------------------------------------------------------------------------
     def event(self, type, message='', level='info', time=None, increment=None, **data):
         r"""Append one line to ``events.jsonl``: ``{wall_s, at, type, level, message, time,
-        increment, data}``"""
+        increment, data}``
+
+        Parameters
+        ----------
+        type : str
+            Type of the event.
+        message : str
+            Text. Default empty.
+        level : {'info', 'warning', 'error'}
+            Level. Default ``'info'``.
+        time : float, optional
+            Time of the run, in its time unit. Default ``None``.
+        increment : int, optional
+            Increment of the run. Default ``None``.
+        \*\*data : object
+            Further values, stored under ``data``.
+        """
         rec = dict(wall_s=round(self.wall(), 3), at=now_iso(), type=type, level=level, message=str(message),
                    time=time, increment=increment)
         if data:
@@ -610,6 +844,13 @@ class RunWriter:
 
     # -- status --------------------------------------------------------------------------------
     def wall(self):
+        r"""Wall-clock seconds since the start of the run
+
+        Returns
+        -------
+        float
+            The time, s.
+        """
         return _mono() - self.t_start
 
     def status_due(self):
@@ -618,7 +859,30 @@ class RunWriter:
 
     def status(self, state=None, time=None, t_end=None, increment=None, dt=None, energies=None, force=False,
                **extra):
-        r"""Rewrite ``status.json`` (if due or ``force``); returns True when written"""
+        r"""Rewrite ``status.json`` (if due or ``force``); returns True when written
+
+        Parameters
+        ----------
+        state : str, optional
+            New state of the run. Default ``None``: unchanged.
+        time, t_end : float, optional
+            Current and end time, in the time unit of the run.
+        increment : int, optional
+            Increment.
+        dt : float, optional
+            Time increment, in the time unit of the run.
+        energies : dict, optional
+            Energies by name, in the energy unit of the run.
+        force : bool
+            Write also when it is not due. Default False.
+        \*\*extra : object
+            Further entries.
+
+        Returns
+        -------
+        bool
+            The file was written.
+        """
         if not force and not self.status_due():
             return False
         if state is not None:
@@ -690,11 +954,32 @@ class RunWriter:
 
         Parameters
         ----------
+        state : str
+            Final state of the run.
+        stop_reason : str, optional
+            Reason of the end.
+        time, t_end : float, optional
+            Last and end time, in the time unit of the run.
+        increment : int, optional
+            Last increment.
+        dt : dict, optional
+            Time-increment data (initial, smallest, largest), in the time unit of the run.
+        mass : dict, optional
+            Masses, in the mass unit of the run.
+        eroded : dict, optional
+            Numbers of deleted elements.
         energy_groups : dict, optional
             ``{label: prefix}``: energy histories ``prefix + 'ALLKE'`` etc. Default ``{'model':
             ''}``; groups without ``ALLKE``, ``ALLIE``, ``ALLWK`` are skipped.
         key : list of str, optional
             Quantities with metrics in the summary (default: those declared ``key``).
+        extra : dict, optional
+            Further entries.
+
+        Returns
+        -------
+        dict
+            The summary.
         """
         from crashproof.results import metrics as M
         H = self.history
@@ -751,8 +1036,21 @@ class RunWriter:
     def finish(self, state='finished', stop_reason=None, status=None, **kw):
         r"""End of the run: flush the arrays, write ``summary.json`` and the final ``status.json``
 
-        ``status`` is the dict of the last :meth:`status` call arguments (time, increment, ...);
-        the other keywords go to :meth:`build_summary`. Returns the summary.
+        Parameters
+        ----------
+        state : str
+            Final state. Default ``'finished'``.
+        stop_reason : str, optional
+            Reason of the end.
+        status : dict, optional
+            Arguments of the last :meth:`status` call (time, increment, ...).
+        \*\*kw : object
+            Further arguments of :meth:`build_summary`.
+
+        Returns
+        -------
+        dict
+            The summary.
         """
         self.history.close()
         self.state = state
@@ -771,7 +1069,26 @@ class RunWriter:
 
     def fail(self, exc, state='failed', status=None, context=None, **kw):
         r"""Failure: ``error.json`` (exception, traceback, context), then :meth:`finish` with
-        ``state`` (``'failed'`` or ``'killed'``)"""
+        ``state`` (``'failed'`` or ``'killed'``)
+
+        Parameters
+        ----------
+        exc : BaseException
+            The exception that ended the run.
+        state : {'failed', 'killed'}
+            Final state. Default ``'failed'``.
+        status : dict, optional
+            Arguments of the last :meth:`status` call.
+        context : dict, optional
+            Further entries of the context in ``error.json``.
+        \*\*kw : object
+            Further arguments of :meth:`finish`.
+
+        Returns
+        -------
+        dict
+            The summary; ``None`` when it could not be written.
+        """
         st = dict(status or {})
         tb = traceback.format_exception(type(exc), exc, exc.__traceback__)
         err = dict(schema_version=SCHEMA_VERSION, state=state, at=now_iso(), type=type(exc).__name__,
