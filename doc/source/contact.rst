@@ -1,0 +1,143 @@
+Penalty contact
+===============
+
+The contact interfaces follow the OpenRadioss interfaces of the same type
+numbers. All are penalty methods with shell thickness offsets (the gap of a
+shell segment is half its thickness on both sides of the mid-surface),
+Coulomb friction and a contact time step that enters the increment.
+
+* :class:`~crashproof.explicit.contact.Type7` (``/INTER/TYPE7``): secondary
+  nodes against a main surface, with the non-linear penalty of the Radioss
+  Theory Manual, `F_n = k_0\, g p / (g - p)`, which stiffens as the gap `g`
+  closes (`p` the penetration), viscous contact damping and the viscous or
+  incremental friction forms. By default the penetration, normal and
+  weights of a quadrilateral segment are blended over its four centre
+  sub-triangles as OpenRadioss does, which matters for which way a wall
+  folds when a node sits near a diagonal of a flat impactor
+  (:ref:`explicit-conventions`). A secondary node listed more than once is used
+  once, with a warning (each copy would add its own penalty force); the same
+  holds for the node group of TYPE24.
+* :class:`~crashproof.explicit.contact.Type25` (``/INTER/TYPE25``): symmetric
+  node-to-surface contact between two surfaces or self-contact of one, with
+  a linear penalty, optional edge-to-edge contact, a side memory per node
+  (a node that crossed a shell mid-surface in one increment is pushed back,
+  not through) and a stiffness blend after a sudden deep penetration, so
+  that such an event creates no force jump (it does create or lose stored
+  energy, see below). The automatic self-contact of a crush analysis.
+* :class:`~crashproof.explicit.contact_extra.Type11` (``/INTER/TYPE11``):
+  edge-to-edge contact between line sets (beams, springs, shell edges).
+* :class:`~crashproof.explicit.contact_extra.Type24` (``/INTER/TYPE24``):
+  general penalty contact with the gap, stiffness and penetration rules of
+  that interface.
+
+Segments of eroded elements are switched off (``Idel``). The search is a
+sort-based spatial hash rebuilt with a margin; the closest segment of each
+node is a scatter minimum and the nodal forces are summed by sorting the
+contributions and a segmented sum, so the result does not depend on the
+order of the operations (:func:`~crashproof.explicit.contact.box_candidates`,
+:func:`~crashproof.explicit.contact.segmented_sum`).
+The node-to-segment projections of the candidate pairs (about 1.6 kB of
+temporaries per pair) are evaluated in chunks of ``contact.CHUNK`` pairs
+(262,144), which bounds the memory of large models without changing a bit of
+the results: on the 30,744-shell crash tube (728,000 TYPE25 candidates) the
+peak memory of a CPU run falls from 2.8 to 1.2 GB.
+
+**Solid faces in TYPE25 and TYPE24.** The contact with a solid face is one sided: a node
+below its plane, down to half the face size `l`, is pushed out along the
+normal. The face must be in front of the node
+(:func:`~crashproof.explicit.contact.in_front`): the node projects on it, or
+lies beside its border by at most `0.01\,l` (nodes flush with the border stay
+in contact while the parts strain), and its penetration is the depth below the
+plane. At an edge shared with a neighbour of the same surface the node may lie
+in the wedge below a concave edge (a facetted hole), where it projects on
+neither face; at a free border or a sharp convex edge it may not. Until
+2026-12 a node up to `l/2` beside the face counted as penetrating by its lateral
+distance; with ``penetration_jump=False`` that destroyed the energy balance of
+two pressed blocks (error of 19 % to more than 100 % of the work, now below
+0.4 %; ``tests/test_contact_beside.py``, ``tests/test_handover_type25.py``).
+TYPE24 follows the same rule. It also keeps the face that a node is in contact
+with at any depth; that face is released when the node is beside the border of
+the surface, and kept, with the depth below its plane as the penetration, when a
+node deeper than `l/2` slides past an edge shared with a neighbour.
+
+**One or two passes in TYPE25.** By default the nodes of each surface are
+checked against the segments of the other one. ``one_sided=True`` (torch and
+compiled; not an OpenRadioss option) keeps the first pass only, the nodes of
+``surf1`` against ``surf2``, as TYPE7 does. Use it to continue a state of a
+one-sided contact whose clamping force matters
+(:doc:`explicit_initial_state`), with the finer mesh as ``surf1``: nodes of
+``surf2`` are then free to pass through ``surf1``.
+
+**Penetration jumps of TYPE25.** When the selected segment of a node changes
+(another segment of a fold, a thicker or thinner shell, a deleted segment),
+its penetration can grow or fall by more than the normal motion of the
+increment. The default law (``penetration_jump=True``, as OpenRadioss)
+blends the stiffness so that the force does not jump; the stored energy
+`\tfrac12 k p^2` still grows at a jump without normal work and is lost at a
+drop. On the composite crash tube with time-step deletion the two did not
+cancel (contact residual ALLCT minus stored, damping and friction energy
+about -1.7e4 mJ at 1 ms). ``penetration_jump='shift'`` (off by default,
+torch and compiled) moves the part of a jump or drop that is not normal
+motion into a shift ``s`` of the penetration reference: the force acts on
+``e = p - s``, which changes only with the normal motion, and the stiffness
+keeps its value, so a jump neither stores nor loses energy (to an error of
+order `F v_n \Delta t` at the increment of the switch). After a drop the
+gap of the node is extended by the drop (at most by the largest gap of the
+interface, which the candidate search adds to its reach) so that the pair
+is kept until ``e`` returns to zero by normal motion; a pair without force
+keeps no side memory
+(:meth:`~crashproof.explicit.contact.Type25._jump_shift`,
+``tests/test_contact_jump_shift.py``). This rule was derived for this
+solver; OpenRadioss has no such option.
+
+Which interface: TYPE25 for self-contact of folding thin walls (it handles
+edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
+secondary node set against a surface, and to reproduce decks written with
+it; TYPE24 for decks that use it; TYPE11 when beams or free shell edges hit
+each other. A rigid wall replaces any of them where the obstacle is a plane,
+cylinder or sphere. The penalty stiffness of a node may shorten the
+increment through the contact time step; the stiffness scale factor of the
+card is the first thing to check when it does.
+
+The contact time step of a pair, `2/\omega` with `\omega^2 = k (1/m_s +
+1/m_m)`, and the contact damping take the masses of the two sides from
+:func:`~crashproof.explicit.rigid.contact_masses`: the nodal masses, except
+at the massless nodes of a rigid body (all its mass on the master: the Abaqus
+``*RIGID BODY`` with a ``*MASS`` on the reference node, an OpenRadioss
+``/RBODY`` with massless secondary nodes or the mass on the card), which
+would give a zero step. Such a node gets a share of the body,
+`\min(M/n, (1/M + d^2/J_{min})^{-1})` (`n` nodes of the body, `d` the
+distance of the node from its centre; the rotational term only while the
+rotations are free), after the rule of the OpenRadioss nodal time step for
+rigid bodies (the stiffness reported to the main node, checked with the mass
+of the body). Rigid-body nodes that carry mass keep it, so those models are
+unchanged; the compiled TYPE25 takes the same masses. The secondary nodes of
+a :class:`~crashproof.explicit.tied.TiedType2` give their mass to the main
+nodes and keep none; when they enter a contact (a skin tied to a solid, then
+hit) they get the effective mass of the tie, `(\sum_j H_j^2/m_j)^{-1}` over
+the nodes of their main segment (shape functions `H_j`), which is exact for
+the lumped masses: the contact force at the node goes to the main nodes as
+`H_j F`, and the node moves with `\sum_j H_j a_j`. A tied skin whose nodes
+coincide with the block nodes then moves as the same skin merged onto the
+block (``tests/test_contact_masses_tied.py``); before, the time step fell to
+zero. The contact masses are formed on the device without synchronisation
+(the rigid-body shares once, in the first, eager increment), so they also run
+on CUDA and inside the CUDA graphs of the device-time mode
+(``tests/test_contact_masses_cuda.py``).
+
+
+References
+----------
+
+- Hallquist, J. O., Goudreau, G. L. and Benson, D. J. (1985). Sliding
+  interfaces with contact-impact in large-scale Lagrangian computations.
+  Computer Methods in Applied Mechanics and Engineering, 51(1-3), 107-137.
+  https://doi.org/10.1016/0045-7825(85)90030-1
+- Benson, D. J. and Hallquist, J. O. (1990). A single surface contact
+  algorithm for the post-buckling analysis of shell structures. Computer
+  Methods in Applied Mechanics and Engineering, 78(2), 141-163.
+  https://doi.org/10.1016/0045-7825(90)90098-7
+- Belytschko, T. and Neal, M. O. (1991). Contact-impact by the pinball
+  algorithm with penalty and Lagrangian methods. International Journal for
+  Numerical Methods in Engineering, 31(3), 547-572.
+  https://doi.org/10.1002/nme.1620310309
