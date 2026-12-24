@@ -85,8 +85,8 @@ of Abaqus/Standard (Analysis User's Guide 34.5.1, ``*PRE-TENSION SECTION``).
 The section cuts the fastener into two parts and gives the cut one degree of
 freedom, the tightening adjustment :math:`\delta` (shortening positive):
 
-* :class:`~crashproof.explicit.pretension.ElementCut`: beams and springs, the
-  section at the last node of the element, normal from the first to the last
+* :class:`~crashproof.explicit.pretension.ElementCut`: beams, trusses and
+  springs, the section at the last node of the element, normal from the first to the last
   node (the Abaqus convention for truss and beam elements);
 * :class:`~crashproof.explicit.pretension.SurfaceCut`: a solid bolt cut by a
   surface given by its nodes; the *underlying* elements are those given or
