@@ -1579,6 +1579,8 @@ this order and the bodies and walls were run on the MIG slice only.
 The cases with ties, contacts, cohesive layers and connectors, ``mixed_model`` and the crash tube were run
 on CUDA with two processes on one MIG slice (``gloo``) against one process: bit for bit, compiled blocks. The TYPE25 case, the
 ties and ``mixed_model`` were also run on two MIG slices, one per process: bit for bit. They were not yet run on two full GPUs with ``nccl``.
+The cases with sensors, damping, relaxation, follower pressure, selective mass scaling, pretension and Tet4 nodal pressure
+(compiled blocks) were run on two MIG slices of one A100, one per process: bit for bit against one slice.
 The compiled TYPE25 adds its pair forces with fused multiply-adds there; the exchanged terms are therefore
 added by the same kernel (with plain torch operations the difference was up to 4e-11).
 
