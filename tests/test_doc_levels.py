@@ -55,6 +55,7 @@ crashproof/explicit/ply_damage.py
 crashproof/explicit/pressure.py
 crashproof/explicit/pretension.py
 crashproof/explicit/restart.py
+crashproof/explicit/rwall.py
 crashproof/explicit/sections.py
 crashproof/explicit/sensors.py
 crashproof/explicit/shell4.py

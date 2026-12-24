@@ -139,6 +139,10 @@ class RigidWallPlane:
     Nodal thickness is ignored, as in OpenRadioss.
 
     The penalty formulation of recent OpenRadioss versions (``Iform = 1``) is not implemented.
+
+    References
+    ----------
+    Radioss Reference Guide, ``/RWALL``.
     """
 
     def __init__(self, M1, M=(0., 0., 0.), nodes=None, exclude=None, d_search=0., slide=0,
@@ -163,7 +167,13 @@ class RigidWallPlane:
 
     # ---------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""Select the secondary nodes, add the wall mass and velocity (once per solver)"""
+        r"""Select the secondary nodes, add the wall mass and velocity (once per solver)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
         if self._solver is solver:
             return
         self._solver = solver
@@ -205,7 +215,15 @@ class RigidWallPlane:
         return -self.work
 
     def forces(self, solver, dt):
-        r"""Contact interface: the wall gives no penalty force (kinematic condition)"""
+        r"""Contact interface: the wall gives no penalty force (kinematic condition)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
         return None
 
     def kinetic_energy(self):
@@ -223,7 +241,8 @@ class RigidWallPlane:
             the displacements at ``n``; the velocities of the impacted nodes are changed in
             place.
         dtavg : float
-            Averaged increment ``(dt^{n} + dt^{n-1}) / 2`` that multiplied the accelerations.
+            Averaged increment ``(dt^{n} + dt^{n-1}) / 2`` (time unit of the model) that
+            multiplied the accelerations.
         dt : float, optional
             Increment ``dt^{n}`` of this step. Default: ``solver.dt`` shortened to end at
             ``model.T``, as :meth:`CrashSolver.step` does.
@@ -295,6 +314,15 @@ class RigidWallPlane:
         ``F`` the force of the last :meth:`update_velocity`; a wall node of zero total mass
         keeps its velocity. Modifies ``a`` in place (time ``n + 1``) and adds the work of the
         reaction to :attr:`work` (trapezoidal rule over the increment).
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a : (nn, 3) tensor
+            Accelerations of the nodes, changed in place.
+        wd : (nn, 3) tensor
+            Angular accelerations of the nodes, 1/time^2; not changed.
         """
         if self.node is None:
             return
@@ -334,6 +362,9 @@ def rwalls_from_deck(deck, shapes=True):
     deck : crashproof.radioss.RadiossDeck
         Deck read by :func:`crashproof.radioss.read_starter` (the ``/RWALL`` blocks are kept in
         ``deck.unknown``).
+    shapes : bool
+        Read ``/RWALL/CYL``, ``SPHER`` and ``PARAL`` too
+        (:mod:`crashproof.explicit.rwall_shapes`). Default True.
 
     Returns
     -------
@@ -343,8 +374,9 @@ def rwalls_from_deck(deck, shapes=True):
     Raises
     ------
     NotImplementedError
-        For other wall types (``CYL``, ``SPHER``, ``PARAL``, ``LAGMUL``, ``THERM``), the
-        penalty formulation (``Iform = 1``) and walls in a non-default unit system.
+        For other wall types (``LAGMUL``, ``THERM``; without ``shapes`` also ``CYL``, ``SPHER``,
+        ``PARAL``), the penalty formulation (``Iform = 1``) and walls in a non-default unit
+        system.
 
     Notes
     -----
