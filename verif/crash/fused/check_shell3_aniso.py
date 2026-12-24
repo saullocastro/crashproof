@@ -45,11 +45,11 @@ from crashproof.explicit.composite import LayeredSection, Ply  # noqa: E402
 from crashproof.explicit.failure import CockcroftLathamFailure, FLDFailure  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import ElasticPlaneStress, JohnsonCookHardening  # noqa: E402
-from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
+from crashproof.explicit.ply_damage import SV, HashinCriterion, PlyDamage  # noqa: E402
 from crashproof.explicit.shell3 import Shell3  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
-from crashproof.explicit.tabulated import TabulatedHardening  # noqa: E402
+from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2PlaneStress  # noqa: E402
 
 E, NU, RHO, N = csf.E, csf.NU, csf.RHO, csf.N
 HILL = lambda i=0: HillYield.from_lankford(0.7, 0.45, 0.85, i)  # noqa: E731
@@ -95,12 +95,17 @@ ANISO = {
     'yld': lambda: an(y2000(), sv()),
     'yld_rate': lambda: an(y2000(), sv(c=40., p=5., fcut=50.)),
     'yld_soft': lambda: an(y2000(), swift(), eps_t=0.05, eps_m=1.5),
+    'yld_soft0': lambda: an(y2000(), swift(), eps_t=0.05, eps_m=0.3),    # no flow stress left beyond eps_m
+    'b89_soft0': lambda: an(b89(), table(fcut=50.), eps_t=0.05, eps_m=0.2),
     'hill_fjc': lambda: csf.fm(an(HILL(), swift()), [csf._jcf()]),
     'hill_fld': lambda: csf.fm(an(HILL(), swift()), [FLDFailure(csf.FLC)]),
     'b89_multi': lambda: csf.fm(an(b89(), table(fcut=50.)), [csf._tab3(), csf._jcf(ifail_sh=2), FLDFailure(csf.FLC),
                                                           CockcroftLathamFailure(60.)]),
     'yld_duc': lambda: csf._imm(csf._duc(), mat=an(y2000(), sv())),
 }
+#: TabulatedJ2PlaneStress with one of Eps_f, Eps_t, Eps_m alone (no reduction of the flow stress)
+TENSION = {'tab_' + k: (lambda k=k: TabulatedJ2PlaneStress(E, NU, RHO, TabulatedHardening([CV]), **{k: 0.12}))
+           for k in ('eps_f', 'eps_t1', 'eps_t2')}
 
 
 def ccf3d_section():
@@ -110,9 +115,9 @@ def ccf3d_section():
 
 def ply_damage(Gc=(40., 40., 10., 20.), dmax=0.999):
     r"""Hashin plies; with ``Gc = (40, 40, 1, 2)`` a mode starts at zero nominal stress (the shear damage is 1):
-    ``deltaf = 2 Gc / 1e-300`` is finite in torch (damage `1 - delta0/delta`) and taken as infinite by the compiled
-    ply (no damage), also on Shell4 and ShellQEPH (case ``t_plydamage_zero``). ``dmax < 1``: with viscosity the damage saturates at 1
-    or at 1 - 1 ulp, by the rounding of the machine, and the point fails at ``dv >= dmax``"""
+    ``deltaf = 2 Gc / 1e-300`` is finite and the mode gets the damage `1 - delta0/delta` (cases ``ZERO``).
+    ``dmax = 1`` (cases ``*_plydamage_dmax1``): with viscosity the damage saturates at 1 or at 1 - 1 ulp, by the
+    rounding of the machine; the point fails at ``dv >= (1 - 1e-12) dmax``"""
     crit = HashinCriterion(900., 700., 45., 120., 60., ST=50.)
     m = PlyDamage(40000., 10000., 0.3, 4000., RHO, crit, Gc=Gc, G13=4000., G23=3000., eta=1e-4,
                   erosion='immediate', dmax=dmax)
@@ -146,8 +151,9 @@ OPTIONS = {
     'jc+dtdel_eq': ('jc', dict(lumping='equal', attr=dict(dt_delete=1e-12, dt_delete_ratio=0.72))),
 }
 
-#: known difference of the ply kernel, not in CASES (see ply_damage)
-KNOWN = {k + '_plydamage_zero': (k, lambda: ply_damage((40., 40., 1., 2.), 1.), {}) for k in 'tqb'}
+#: a ply mode that starts at zero stress (see ply_damage)
+ZERO = {k + '_plydamage_zero': (k, lambda: ply_damage((40., 40., 1., 2.), 1.), {}) for k in 'tqb'}
+DMAX1 = {k + '_plydamage_dmax1': (k, lambda: ply_damage(dmax=1.), {}) for k in 'tqb'}
 QUAD = csf.BASE['q']
 CLS = {'q': ShellQEPH, 'b': Shell4, 't': Shell3}
 CASES = {}
@@ -158,6 +164,11 @@ for _m, (_b, _o) in OPTIONS.items():
 for _m, _f in ANISO.items():
     CASES['q_' + _m] = ('q', _f, {})
     CASES['b_' + _m] = ('b', _f, {})
+for _m, _f in TENSION.items():
+    for _k in 'tqb':
+        CASES[_k + '_' + _m] = (_k, _f, {})
+CASES.update(ZERO)
+CASES.update(DMAX1)
 for _m in ('jc', 'fld'):
     CASES['m_' + _m] = ('m', BASIC[_m], {})
 for _m in ('ftab3', 'duc_two'):
@@ -174,7 +185,7 @@ def triangles(conn):
 
 def build(name):
     r"""Model (torch blocks) of a case; the compiled one by :func:`~crashproof.explicit.fused_shell.fuse_model`"""
-    kind, mk, opt = CASES[name] if name in CASES else KNOWN[name]
+    kind, mk, opt = CASES[name]
     c, opt = QUAD, dict(opt)
     attr = opt.pop('attr', {})
     conn = np.asarray(c['conn'])
@@ -247,6 +258,21 @@ def run_pair(name, n=300, device='cpu', tol=None):
         d['act'] = max(d.get('act', 0.), float((b0.active != b1.active).sum()))
     dele = tuple(sum(int((~b.active).sum()) for b in B) for B in (B0, B1))
     return d, k0, tm, dele
+
+
+def failed_points(name, n, every, device='cpu', fused=True):
+    r"""Failed points of the PlyDamage plies (ne, N) every ``every`` increments, on the CPU"""
+    m = build(name)
+    if fused:
+        assert fsh.fuse_model(m, strict=True) == len(m.blocks)
+    s, out = CrashSolver(m, device=device), []
+    for k in range(n):
+        if s.t >= m.T * (1 - 1e-12):
+            break
+        s.step()
+        if (k + 1) % every == 0:
+            out.append(torch.cat([b.sv[..., SV['failed']].cpu() > 0.5 for b in m.blocks]))
+    return torch.stack(out)
 
 
 def one_increment(name, n=300, every=50, device='cpu'):

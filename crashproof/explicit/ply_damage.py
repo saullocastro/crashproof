@@ -546,6 +546,9 @@ class PlyDamage(OrthotropicPlaneStress):
     'immediate'``. Points with full matrix damage only do not fail (default ``failure =
     'fibre'``).
 
+    The comparison is `d^v \ge (1 - 10^{-12}) d_{max}`: with viscosity `d^v` approaches `d_{max}`
+    from below and ends at it or one unit in the last place under it, by the rounding of the machine.
+
     *Matrix failure option* (``failure = 'fibre+matrix'``, off by default). With ``dmax = 1`` a
     point whose matrix damage is complete has `d_m = d_s = 1` and keeps only the stiffness
     `E_1` along the fibres (`\boldsymbol{C}_d` above); a laminate whose plies are all in
@@ -726,9 +729,10 @@ class PlyDamage(OrthotropicPlaneStress):
         # stress with the damage of the end
         t1, t2, _ = self.signs(e, dv)
         sig = self.stress(e, *self._select(dv, t1, t2))
-        failed = (sv[:, SV['failed']] > 0.5) | (torch.maximum(dv[:, 0], dv[:, 1]) >= self.dmax)
+        dlim = self.dmax * (1. - 1e-12)            # the regularised damage can end an ulp below dmax
+        failed = (sv[:, SV['failed']] > 0.5) | (torch.maximum(dv[:, 0], dv[:, 1]) >= dlim)
         if self.failure == 'fibre+matrix':
-            failed = failed | (torch.maximum(dv[:, 2], dv[:, 3]) >= self.dmax)
+            failed = failed | (torch.maximum(dv[:, 2], dv[:, 3]) >= dlim)
         dener = (0.5 * (sig_old + sig) * deps).sum(1) - 0.5 * ((sig * e).sum(1) - (sig_old * e_old).sum(1))
         theta, mode = sv[:, SV['theta']], sv[:, SV['iff_mode']]
         if extra is not None:

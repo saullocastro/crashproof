@@ -54,6 +54,7 @@
 //                         rows 4 e + a of fe that act on each, in increasing order
 // =======================================================================================
 #pragma once
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
 
@@ -604,7 +605,7 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
         dfin[i] = newm[i] ? tmax(2. * M.Gc[i] / s0, d0[i]) : sv[8 + i];
         // damage evolution (linear softening on the equivalent displacement)
         // a mode with Gc = inf has no softening: it stays undamaged (dfin = inf)
-        bool on = act[i] && (started || newm[i]) && (dq[i] > d0[i]) && (dfin[i] < 1e300);
+        bool on = act[i] && (started || newm[i]) && (dq[i] > d0[i]) && (dfin[i] <= DBL_MAX);
         double span = dfin[i] - d0[i];
         double dn = span > 0. ? dfin[i] * (dq[i] - d0[i]) / ((dq[i] > 0. ? dq[i] : 1.) * (span > 0. ? span : 1.))
                               : 1.;
@@ -619,8 +620,9 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
     pd_signs(M, e, dv, t1, t2, sx);
     pd_select(M, dv, t1, t2, df, dm, ds);
     pd_stress(M, e, df, dm, ds, s);
-    bool failed = (sv[23] > 0.5) || (tmax(dv[0], dv[1]) >= M.dmax);
-    if (M.failm) failed = failed || (tmax(dv[2], dv[3]) >= M.dmax);   // failure = 'fibre+matrix'
+    const double dlim = M.dmax * (1. - 1e-12);   // the regularised damage can end an ulp below dmax
+    bool failed = (sv[23] > 0.5) || (tmax(dv[0], dv[1]) >= dlim);
+    if (M.failm) failed = failed || (tmax(dv[2], dv[3]) >= dlim);   // failure = 'fibre+matrix'
     dener = (0.5 * (so[0] + s[0]) * d[0] + 0.5 * (so[1] + s[1]) * d[1] + 0.5 * (so[2] + s[2]) * d[2])
             - 0.5 * ((s[0] * e[0] + s[1] * e[1] + s[2] * e[2]) - (so[0] * e_old[0] + so[1] * e_old[1] + so[2] * e_old[2]));
     if (M.crit == 1 && (newm[2] || newm[3])) { th = thn; md = mdn; }

@@ -208,6 +208,40 @@ def test_consistency_normality_large_increments(name, return_map):
     assert torch.allclose(d33, d33_ref, rtol=1e-10, atol=1e-14)
 
 
+@pytest.mark.parametrize('name', ['yld2000', 'barlat89'])
+def test_no_flow_stress_left(name):
+    r"""Tension softening past ``eps_m``: zero stress, all of the strain plastic (the iterations ended in a singular
+    matrix); the plastic strain against the associated one"""
+    m = AnisotropicPlaneStress(E, NU, RHO, yields()[name], JC, ref='e1', phi=30., eps_t=0.01, eps_m=0.02)
+    torch.manual_seed(1)
+    n = 60
+    d = torch.randn(n, 3) * torch.logspace(-4, -1.5, n)[:, None]
+    s0 = torch.randn(n, 3) * 30.
+    sv = m.sv0(n)
+    sv[:, 3:5] = 0.2                                         # beyond eps_m
+    mixed = torch.arange(n) % 3 == 0
+    sv[mixed, 3:5] = -0.2                                    # full flow stress
+    sig, sv1, w, d33 = m.update(d, s0, sv, 1e-6)
+    yielded = m.last_yield
+    ref = m.update(d[mixed], s0[mixed], sv[mixed], 1e-6)     # the other points are as without them
+    assert torch.allclose(sig[mixed], ref[0], rtol=1e-11, atol=1e-9)
+    z = ~mixed
+    assert yielded[z].all() and (sig[z] == 0.).all() and (sv1[z, 0] > 0).all()
+    one = torch.ones(n)
+    c, s = m._angles(n, d)
+    el = m._Cinv(rotate_stress(s0, c, s), one)               # elastic strain given back
+    p = rotate_strain(d, c, s) + el
+    assert torch.allclose(d33[z], ((-NU * rotate_strain(d, c, s)[:, :2].sum(1) - (1 - 2 * NU) * p[:, :2].sum(1))
+                                   / (1 - NU))[z], rtol=1e-12)
+    assert torch.allclose(w[z], 0.5 * (rotate_stress(s0, c, s) * p).sum(1)[z], rtol=1e-12)
+    # the associated plastic strain max_s (s . e_p) / phi(s), here over a grid of stress directions: an upper bound
+    a, b = torch.meshgrid(torch.linspace(0., math.pi, 181), torch.linspace(0., 2. * math.pi, 361), indexing='ij')
+    g = torch.stack((torch.sin(a) * torch.cos(b), torch.sin(a) * torch.sin(b), torch.cos(a)), 2).reshape(-1, 3)
+    r = sv1[z, 0] / ((p[z] @ g.T) / m.yld.phi(g)).amax(1)
+    print(name, 'plastic strain / associated one: %.3f to %.3f' % (float(r.min()), float(r.max())))
+    assert (r < 1.001).all() and (r > 0.9).all()
+
+
 def test_hill_returns_agree():
     yl = yields()['hill']
     torch.manual_seed(3)
