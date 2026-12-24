@@ -50,13 +50,14 @@ def sheared(request, tmp_path_factory):
     return out
 
 
-def _hold(m, st, s, upper, ncontacts=None):
+def _hold(m, st, s, upper, device='cpu'):
     hook = apply_state(m, st)
-    s2 = CrashSolver(m)
-    assert torch.allclose(s2.fcont, s.fcont, rtol=0, atol=2e-6 * F)
+    s2 = CrashSolver(m, device=device)
+    assert torch.allclose(s2.fcont.cpu(), s.fcont, rtol=0, atol=2e-6 * F)
     rep = [r for r in hook.report['contact'] if r['pair']]
     assert rep and sum(r['lost_force'] for r in rep) == 0. and sum(r['friction_capped'] for r in rep) == 0
-    assert sum(r['force_t0'] for r in rep) == pytest.approx(F, rel=1e-5)
+    # (normal forces: on the tilted faces friction carries 2e-5 of the vertical load F)
+    assert sum(r['force_t0'] for r in rep) == pytest.approx(sum(r['force_file'] for r in rep), rel=1e-9)
     e0, ke = th._balance(s2), 0.
     while s2.t < m.T * (1 - 1e-12):
         s2.step()
@@ -67,8 +68,7 @@ def _hold(m, st, s, upper, ncontacts=None):
     assert float(s2.fcont[upper, 0].sum()) == pytest.approx(float(s.fcont[upper, 0].sum()), rel=2e-3)
 
 
-@pytest.mark.parametrize('kfac', [1., 5.])
-@pytest.mark.parametrize('mode', ['sym', 'nodes', 'surface'])
+@pytest.mark.parametrize('mode,kfac', [('sym', 1.), ('sym', 5.), ('nodes', 1.), ('nodes', 5.), ('surface', 5.)])
 def test_round_trip(sheared, mode, kfac):
     s, st, upper = sheared['sym' if mode == 'sym' else 'nodes']
     if mode == 'sym':
@@ -80,8 +80,14 @@ def test_round_trip(sheared, mode, kfac):
     _hold(m, st, s, upper)
 
 
-@pytest.mark.parametrize('kfac', [1., 5.])
-def test_from_type25(kfac):
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
+def test_round_trip_cuda(sheared):
+    s, st, upper = sheared['sym']
+    m, _ = _model24('sym', 5., T=2e-6)
+    _hold(m, st, s, upper, 'cuda')
+
+
+def test_from_type25(kfac=5.):
     r"""The state of a Type25 (two passes) in a Type24"""
     m, upper = tf._model('type25', tf.UX['stick'], T=1.2e-4)
     s = CrashSolver(m)

@@ -389,3 +389,18 @@ def test_tie_order_and_restrictions():
     x.step()
     np.testing.assert_allclose(x.a[5].cpu(), FT / 0.1, rtol=1e-12)
     assert float(x.a[4].abs().max()) == 0. and float(v.abs().max()) > 0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('elem', ['RBE2', 'RBE3'])
+def test_tie_on_elements_cuda(elem, fused):
+    X = XE + [[3., 0, 0], [3, 3, 0], [0, 3, 1.], [-1, -1, 0]]
+    u = []
+    for dev in ('cpu', 'cuda'):
+        e = [RBE2(4, [0, 1, 2, 3])] if elem == 'RBE2' else [RBE3(0, [(1., [1, 2, 7]), (2., [8, 9], '111111')])]
+        s = CrashSolver(_on_element(e, X, False, fused), device=dev)
+        s.run()
+        u.append(torch.cat((s.u, s.th)).cpu())
+    assert float(u[0].abs().max()) > 0
+    assert torch.allclose(u[0], u[1], rtol=0, atol=1e-11 * float(u[0].abs().max()))
