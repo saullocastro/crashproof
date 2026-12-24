@@ -144,6 +144,8 @@ class TiedType2Rupture:
         if rupt not in (1, 2):
             raise ValueError('rupt must be 1 or 2')
         self.secondary = np.asarray(secondary, np.int64).ravel()
+        if len(np.unique(self.secondary)) < len(self.secondary):
+            raise ValueError('%s: repeated secondary nodes (each copy would add its own tie force)' % name)
         self.main = np.asarray(main, np.int64).reshape(-1, 4)
         self.sn = (np.asarray(sn[0], float), np.asarray(sn[1], float))
         self.st = (np.asarray(st[0], float), np.asarray(st[1], float))

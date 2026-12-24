@@ -436,8 +436,9 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     reach (two gaps) lose their force (``lost_force``). Gap-only groups: the overclosure
     ``-gap`` becomes the penetration of the closest pair with this contact's own penalty
     (approximate; warning). The deactivation of initial penetrations (``Inacti`` 1, 5, 6) is
-    not applied to the nodes of the file. Other contact types (Type24, Type11, cohesive) start as
-    with a version 1 file, with a warning.
+    not applied to the nodes of the file. Type11 and cohesive contacts start as with a version 1
+    file, with a warning: the format has no data for the state of an edge pair or of an
+    interface (``doc/source/explicit_initial_state.rst``).
 
     **Friction.** With ``force_t`` the friction of a contact with a coefficient of friction and
     the incremental formulation (Type25; Type7 with ``iform`` 2) starts in the stick or slip
@@ -477,8 +478,8 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
       secondary surface of the file, else ``ValueError``), and gives the forces of Type7;
     - on solid faces a gap is only enlarged. Where the contact's own penalty gives more than the
       force of the file, the pair starts at its true depth `p` with the stiffness `F_{file} / p`
-      (0 without force), which the penetration-jump laws keep until the pair opens; afterwards
-      the contact's own stiffness holds. With ``penetration_jump=False`` this raises
+      (0 without force) and keeps it, closing and opening, until it opens; afterwards the contact's
+      own stiffness holds. With ``penetration_jump=False`` this raises
       ``NotImplementedError``;
     - the pairs that touch at ``t = 0`` start with a history (penetration and full stiffness).
       Otherwise the default penetration-jump law takes them for pairs that appear at a depth and
@@ -494,6 +495,12 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
       a warning when that removes a penetration;
     - ``istf = 7`` with contact data raises ``NotImplementedError`` (its stiffness follows the
       time step, so the force of the file cannot be set beforehand).
+
+    **Type24** has the force law and the history of Type25, so with contact data all of the above holds
+    for it, friction included, with its own gaps, stiffnesses and passes (symmetric, self-contact, or
+    a node group against a surface, which is one-sided). Without contact data it differs: a Type24
+    always subtracts its initial penetrations (``inacti`` 5), so a version 1 file starts without
+    clamping, with a warning.
     """
     ids = model_node_ids(model)
     pos = {int(i): k for k, i in enumerate(ids)}
@@ -758,7 +765,7 @@ def state_from_solver(solver, source='crashproof', contact=True):
                     con[nm], cat[nm] = d, a
                 continue
             if not _is_type7(c):
-                warnings.warn('state_from_solver: contact %s (%s) not written (Type7 and Type25 only)'
+                warnings.warn('state_from_solver: contact %s (%s) not written (Type7, Type24 and Type25 only)'
                               % (getattr(c, 'name', '?'), type(c).__name__))
                 continue
             nm = _group_name(c.name)
@@ -786,15 +793,30 @@ def _is_type7(c):
 
 
 def _is_type25(c):
-    r"""Type25 or its compiled version (not Type24, whose gaps and passes differ)"""
+    r"""Type25, its compiled version, or Type24 (the same force law and history)"""
     from .contact import Type25
-    return type(c) is Type25 or type(c).__name__ == 'FusedType25'
+    from .contact_extra import Type24
+    return type(c) in (Type25, Type24) or type(c).__name__ == 'FusedType25'
+
+
+def _pass_surfaces(c):
+    r"""``(secondary, main)`` surfaces of the node-to-surface passes of a Type25 or Type24, in the order of
+    the passes; the secondary one is ``None`` for the node group of a Type24 without ``node_surface``"""
+    s1, s2 = c.surf1, c.surf2 if c.surf2 is not None else c.surf1
+    mode = getattr(c, 'mode', None)                 # Type24
+    out = [(s1, s2), (s2, s1)] if mode in (None, 'sym') else [(s1, s1)] if mode == 'self' else []
+    if getattr(c, 'nodes_np', None) is not None:
+        out.append((c.node_surface, s2))
+    return out
 
 
 def _secondary_nodes(c):
     r"""Nodes that can be secondary in the contact ``c`` before its setup, ``None`` if unknown"""
     if _is_type25(c):
-        return np.unique(np.concatenate([s.segs_np.reshape(-1) for s in (c.surf1, c.surf2) if s is not None]))
+        nd = [] if getattr(c, 'nodes_np', None) is None else [c.nodes_np]
+        if getattr(c, 'mode', None) != 'nodes':
+            nd += [s.segs_np.reshape(-1) for s in (c.surf1, c.surf2) if s is not None]
+        return np.unique(np.concatenate(nd))
     return getattr(c, 'secondary_np', None)
 
 
@@ -1021,7 +1043,7 @@ class _Type25Init:
             _type25_history(c, solver)
             self.r['own_penetrations'] = True
         elif n:
-            warnings.warn('hand-over: contact %s (Type25) starts without the force of %d initial penetrations '
+            warnings.warn('hand-over: contact %s starts without the force of %d initial penetrations '
                           '(largest %.3g): %s' % (c.name, n, pmax, 'inacti = 5' if self.mode == 'own' else
                                                   'the contact data of the file have no group for it'))
 
@@ -1082,6 +1104,7 @@ def _type25_history(c, solver):
     for p in c.passes:
         p.pold.zero_()
         p.kold.zero_()
+        p.kimp.fill_(float('inf'))
         if len(p.sec) == 0 or len(p.main) == 0:
             continue
         g, pen = _type25_reach(c, solver, p, 0.)
@@ -1105,7 +1128,7 @@ def _type25_pass(c, attrs, idx):
     r"""Node-to-surface pass of a Type25 whose secondary nodes a group of the file lists: by the
     surface names, else the pass that holds most of the nodes ``idx``"""
     ns = [p for p in c.passes if p.kind == 'ns']
-    if len(ns) == 2 and c.surf1.name.upper() != c.surf2.name.upper():
+    if len(ns) == 2 and c.surf2 is not None and c.surf1.name.upper() != c.surf2.name.upper():
         sec = str(attrs.get('secondary', '') or '').upper()
         for p, s in zip(ns, (c.surf1, c.surf2)):
             if sec and s.name.upper() == sec:
@@ -1256,6 +1279,8 @@ def _init_type25(c, solver, items, rep):
     _type25_history(c, solver)
     for p, i, pen, k in sides:
         p.pold[i], p.kold[i] = pen, k
+        if not c.jump_shift:
+            p.kimp[i] = k              # both slopes of the law, until the pair opens
     # a contact switched by fuse_contacts still has its torch value as a plain attribute, which
     # its setup reads after this call
     e = c.__dict__.pop('energy', None)
@@ -1269,9 +1294,8 @@ def _contact_state25(solver, c, ids):
     import warnings
     from .contact import _scatter_first_min
     ns = [p for p in c.passes if p.kind == 'ns']
-    surfs = [c.surf1, c.surf2 if c.surf2 is not None else c.surf1]
     out = []
-    for k, (p, sf, mf) in enumerate(zip(ns, surfs, surfs[::-1])):
+    for k, (p, (sf, mf)) in enumerate(zip(ns, _pass_surfaces(c))):
         nsec = len(p.sec)
         if nsec == 0:
             continue
@@ -1302,11 +1326,12 @@ def _contact_state25(solver, c, ids):
                 be = getattr(blk, 'elem_id', None)
                 eid[np.asarray(sg)] = np.asarray(be)[np.asarray(el)] if be is not None else np.asarray(el)
             d['main_element'] = eid[num(jm[sel])]
-        named = sf.name and mf.name
+        named = sf is not None and sf.name and mf.name
         sec, main = (sf.name, mf.name) if named else (c.name, '')
-        nm = _group_name('%s-%s' % (sec, main) if named else c.name + ('-2' if k else ''))
+        nm = _group_name('%s-%s' % (sec, main) if named else c.name + ('-%d' % (k + 1) if k else ''))
         out.append((nm, d, dict(secondary=sec, main=main,
-                                formulation='crashproof Type25 symmetric node-to-surface penalty, F = k p')))
+                                formulation='crashproof %s node-to-surface penalty, F = k p'
+                                % ('Type24' if hasattr(c, 'nodes_np') else 'Type25 symmetric'))))
     if any(p.kind == 'ee' and bool((p.pold > 0).any()) for p in c.passes):
         warnings.warn('state_from_solver: the edge-to-edge forces of contact %s are not written (the contact '
                       'format has node forces only)' % c.name)
@@ -1334,7 +1359,7 @@ def _apply_contact(model, state, pos, missing, report):
         t25 = _is_type25(c)
         if not t25 and not _is_type7(c):
             warnings.warn('hand-over: contact/%s -> %s (%s): initial contact forces are set for '
-                          'Type7 and Type25 contacts only; this contact starts as with a version 1 file (its '
+                          'Type7, Type24 and Type25 contacts only; this contact starts as with a version 1 file (its '
                           'forces from its own penetrations of the imported geometry)'
                           % (pair, getattr(c, 'name', '?'), type(c).__name__))
             report.append(dict(pair=pair, contact=getattr(c, 'name', None), applied=False))

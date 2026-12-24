@@ -21,6 +21,7 @@ candidate pairs, the broad phase is a sort-based spatial hash (cell keys, a stab
 segmented sum, so that the result does not depend on the order of floating-point atomics.
 """
 import math
+import warnings
 
 import numpy as np
 import torch
@@ -672,6 +673,8 @@ class _Pass:
         self.pold = torch.zeros(nsec, dtype=dt, device=dev)
         self.kold = torch.zeros(nsec, dtype=dt, device=dev)
         self.pshift = torch.zeros(nsec, dtype=dt, device=dev)   # Type25 penetration_jump='shift'
+        # Type25: largest stiffness of the pairs of a hand-over (inf: no limit)
+        self.kimp = torch.full((nsec,), float('inf'), dtype=dt, device=dev)
         self.xcap = 0.
         self.cand = (torch.zeros(0, dtype=torch.long, device=dev),) * 2
 
@@ -1174,6 +1177,7 @@ class _Interface:
                 p.hseg.fill_(-1)
                 p.pold.zero_()
                 p.pshift.zero_()
+                p.kimp.fill_(float('inf'))
             self._assemble(solver, [], dt)
             return
         if self.idel:
@@ -1196,13 +1200,27 @@ class _Interface:
 # ------------------------------------------------------------------------------------------------
 # TYPE7
 # ------------------------------------------------------------------------------------------------
+def _unique_nodes(nodes, name):
+    r"""Indices of the first entry of each node of ``nodes``, in their order, with a warning if some are
+    repeated; ``None`` if none is"""
+    u, first, cnt = np.unique(nodes, return_index=True, return_counts=True)
+    if len(u) == len(nodes):
+        return None
+    rep = u[cnt > 1]
+    warnings.warn('%s: %d repeated entries of the secondary nodes removed, nodes (0-based) %s%s; each copy would '
+                  'have added its own penalty force' % (name, len(nodes) - len(u), rep[:10].tolist(),
+                                                        ' ...' if len(rep) > 10 else ''), stacklevel=3)
+    return np.sort(first)
+
+
 class Type7(_Interface):
     r"""Node-to-surface penalty contact with a non-linear stiffness (OpenRadioss ``/INTER/TYPE7``)
 
     Parameters
     ----------
     secondary : (nsn,) int array_like
-        Secondary nodes (0-based).
+        Secondary nodes (0-based). Repeated entries are removed with a warning: each copy would add
+        its own penalty force (n copies, n times the stiffness).
     main : Surface
         Main surface. Self-contact: give the nodes of ``main`` as ``secondary``.
     secondary_surface : Surface, optional
@@ -1372,6 +1390,11 @@ class Type7(_Interface):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.secondary_np = np.asarray(secondary, dtype=np.int64).reshape(-1)
+        keep = _unique_nodes(self.secondary_np, name)
+        if keep is not None:
+            if np.ndim(ks) and len(ks) == len(self.secondary_np):
+                ks = ks[torch.as_tensor(keep, device=ks.device)] if torch.is_tensor(ks) else np.asarray(ks)[keep]
+            self.secondary_np = self.secondary_np[keep]
         self.main_surf = main
         self.sec_surf = secondary_surface
         self.ks_user = ks
@@ -1731,6 +1754,14 @@ class Type25(_Interface):
     composite crash tube with time-step deletion the two do not cancel: to 1 ms the jumps store
     1.8e5 mJ, the drops lose 1.5e5 mJ, net 3e4 mJ created (``diag_energy``,
     ``verif/crash/plydt/diag_contact.py --torch-contact``).
+
+    After a jump the stiffness of a pair is below ``k``, and then the law has two slopes: a normal
+    closing that passes the test ``p > p_old + max(0, -v_n dt)`` by round-off (or by the rotation of
+    the normal) loads with ``k``, the opening unloads with the reduced value. A pair that vibrates in
+    this state is a ratchet: its force creeps up and it feeds the vibration. The pairs of a
+    hand-over that start with a reduced stiffness (:func:`~crashproof.explicit.handover.apply_state`,
+    solid faces) are at rest in this state, so they keep the reduced value as their ``k`` until they
+    open (``_Pass.kimp``).
 
     **Energy-conserving jumps** (``penetration_jump='shift'``, :meth:`_jump_shift`). Every
     secondary entity in contact keeps a shift ``s`` of its penetration reference and the force
@@ -2140,6 +2171,7 @@ class Type25(_Interface):
             p.pold.zero_()
             p.kold.zero_()
             p.pshift.zero_()
+            p.kimp.fill_(float('inf'))
             return None
         g = {k: (v[sel] if torch.is_tensor(v) and v.dim() > 0 and len(v) == len(ip) else v)
              for k, v in g.items()}
@@ -2165,6 +2197,11 @@ class Type25(_Interface):
             kold = p.kold[isec]
             fresh = pold <= 0
             jump = pen > pold + dpen + 1e-10 * g['gap'].clamp_min(_TINY)
+            # pairs of a hand-over that started with a reduced stiffness keep it until they open
+            kimp = torch.full_like(p.kimp, float('inf'))
+            kimp[isec] = p.kimp[isec]
+            p.kimp = kimp
+            k = torch.minimum(k, kimp[isec])
             kj = (kold * pold + k * dpen) / pen.clamp_min(_TINY)
             k = torch.where(jump, kj, torch.where(fresh, k, kold))
         # history

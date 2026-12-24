@@ -45,7 +45,7 @@
 //   off, dsec (nsec,), moff, dmain (nm,)       switched-off entities (bool)
 //   excl (nsec,), piece (nn,)          self-contact exclusion radius and connected piece
 //   skey, mkey (nsec,), (nm,), s_in_m, m_in_s  ee self-contact: each unordered pair once
-//   p0, pold, kold, side, pshift (nsec,) ft (nsec, 3) hseg (nsec,) int64   history, in/out
+//   p0, pold, kold, side, pshift, kimp (nsec,) ft (nsec, 3) hseg (nsec,) int64   history, in/out
 //   cptr (nsec + 1,), cj, ci (ncand,)  candidates: main index and secondary index of each
 //   sel (nsec,) int32                  selected candidate of each secondary (-1: none), out
 //   out (nsec, NOUT)                   per-secondary results of the increment, out (layout
@@ -109,7 +109,7 @@ struct PassArrays {
     const int32_t* piece;
     const int32_t *skey, *mkey;
     const bool *s_in_m, *m_in_s;
-    double *p0, *pold, *kold, *ft, *side, *pshift;
+    double *p0, *pold, *kold, *ft, *side, *pshift, *kimp;
     double xcap;                       // largest gap extension of pen_jump 2
     int64_t* hseg;
     const int32_t *cptr, *cj, *ci;
@@ -673,6 +673,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         double pold = A.pold[i], kold = A.kold[i];
         bool fresh = pold <= 0;
         bool jump = pen > pold + dpen + 1e-10 * dmax(g.gap, TINY);
+        k = dmin(k, A.kimp[i]);        // hand-over with a reduced stiffness: kept until the pair opens
         double kj = (kold * pold + k * dpen) / dmax(pen, TINY);
         k = jump ? kj : (fresh ? k : kold);
     }
@@ -732,6 +733,7 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
     A.pold[i] = 0.;
     A.kold[i] = 0.;
     A.pshift[i] = 0.;
+    A.kimp[i] = INFINITY;
     A.side[i] = 0.;
     A.hseg[i] = -1;
     for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;

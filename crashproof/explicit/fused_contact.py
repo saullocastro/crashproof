@@ -184,7 +184,7 @@ class FusedType25(Type25):
         for p in self.passes:
             ns = p.kind == 'ns'
             nsec = len(p.sec)
-            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain', 'pshift'):
+            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain', 'pshift', 'kimp'):
                 setattr(p, name, getattr(p, name).contiguous().clone())
             p.sel = torch.full((nsec,), -1, dtype=torch.int32, device=dev)
             p.out = torch.zeros(nsec, NOUT, **f64)
@@ -199,7 +199,7 @@ class FusedType25(Type25):
                  i32(p.piece) if p.piece is not None else ei,
                  i32(p.sec_key) if dedupe else ei, i32(p.main_key) if dedupe else ei,
                  p.sec_in_main.contiguous() if dedupe else eb, p.main_in_sec.contiguous() if dedupe else eb,
-                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift]
+                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp]
             p._ftensors = T
             p._kidx = self._kz.add_pass(T, [0 if ns else 1, 1 if p.excl_dist is not None else 0,
                                             1 if p.piece is not None else 0, 1 if dedupe else 0])
@@ -529,6 +529,7 @@ class FusedType25(Type25):
                 p.hseg.fill_(-1)
                 p.pold.zero_()
                 p.pshift.zero_()
+                p.kimp.fill_(float('inf'))
             self.stifn.zero_()
             self._assemble_fused(solver, torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev))
             return

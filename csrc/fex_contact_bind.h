@@ -14,7 +14,7 @@
 namespace fexc {
 
 constexpr int NPARAM = 17;
-constexpr int NPASS_T = 31;
+constexpr int NPASS_T = 32;
 
 // make_params: T25Params from the flat settings vector of FusedType25._params:
 //   0 istf 1 stfac 2 stmin 3 stmax 4 stfac_mdt 5 ifric 6 has_fric 7 fric 8-12 C1..C5
@@ -39,7 +39,7 @@ inline T* ptr_or_null(const torch::Tensor& t) {
 //   9 sef (bool) 10 mfree (bool) 11 mseg (int32) 12 off 13 dsec 14 moff 15 dmain (bool)
 //   16 excl (float64) 17 piece 18 skey 19 mkey (int32) 20 s_in_m 21 m_in_s (bool)
 //   22 p0 23 pold 24 kold 25 ft 26 side (float64) 27 hseg (int64) 28 sel (int32) 29 out (float64)
-//   30 pshift (float64)
+//   30 pshift 31 kimp (float64)
 // flags: kind, has_excl, has_piece, has_dedupe
 struct T25Base {
     T25Params P;
@@ -78,7 +78,7 @@ struct T25Base {
         A.p0 = ptr_or_null<double>(t[22]); A.pold = ptr_or_null<double>(t[23]); A.kold = ptr_or_null<double>(t[24]);
         A.ft = ptr_or_null<double>(t[25]); A.side = ptr_or_null<double>(t[26]);
         A.hseg = ptr_or_null<int64_t>(t[27]); A.sel = ptr_or_null<int32_t>(t[28]); A.out = ptr_or_null<double>(t[29]);
-        A.pshift = ptr_or_null<double>(t[30]);
+        A.pshift = ptr_or_null<double>(t[30]); A.kimp = ptr_or_null<double>(t[31]);
         TORCH_CHECK(t[29].numel() == (int64_t)NOUT * A.nsec, "fex_contact: out must be (nsec, ", NOUT, ")");
         TORCH_CHECK(A.kind == 1 || A.nsec == 0 || A.nm == 0 || (A.solid && A.depth && A.sef),
                     "fex_contact: node-to-segment pass needs solid, depth, sef");

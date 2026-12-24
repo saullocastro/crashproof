@@ -68,9 +68,7 @@ def test_friction_state_holds(sheared, fused, kfac):
     for with_ft in (True, False):
         for d in st.contact.values():
             assert 'force_t' in d
-        # 5 times the penalty: vibrations of the stuck interface grow slowly from the noise of the state (also
-        # without a force in the file, independent of the time step), so a shorter time
-        m, _ = _model(kind, kfac=kfac, T=1e-5 if kfac < 2 else 4e-6)
+        m, _ = _model(kind, kfac=kfac, T=1e-5)
         keep = {k: d.pop('force_t') for k, d in st.contact.items()} if not with_ft else {}
         hook = apply_state(m, st)
         for k, v in keep.items():
@@ -132,3 +130,45 @@ def test_shares_limit_and_warnings(preloaded):
 
 
 preloaded = tv.preloaded
+
+
+@pytest.mark.parametrize('fused', th.FUSED)
+def test_stiffer_penalty_stays_at_rest(sheared, fused):
+    r"""5 times the penalty over 3e-5 s, the case whose vibration grew from 2e-7 to 5e-3 mJ (cp_followups7): the
+    Type25 pairs start with a fifth of the stiffness, and loaded with the full and unloaded with the reduced
+    stiffness of the penetration-jump law. Now they keep the reduced one: no growth, clamping force kept"""
+    kind, u, s, st, upper = sheared
+    if u == 'slip' or (kind == 'type7' and fused):
+        pytest.skip('one state; Type7 has no compiled version')
+    m, _ = _model(kind, kfac=5., T=3e-5)
+    apply_state(m, st)
+    s2 = th._compile(m, fused)
+    if kind == 'type25':
+        kold = [p.kold[p.pold > 0].cpu().clone() for p in m.contacts[0].passes]
+        assert all(bool((torch.isfinite(p.kimp) == (p.pold > 0)).all()) for p in m.contacts[0].passes)
+    ke = []
+    while s2.t < m.T * (1 - 1e-12):
+        s2.step()
+        ke.append(s2.E['ALLKE'])
+    n = len(ke) // 4
+    assert max(ke[-n:]) <= 1.5 * max(ke[:n]) and max(ke) < 1e-6 * s2.E['ALLIE'], (max(ke[:n]), max(ke[-n:]))
+    assert float(s2.fcont[upper, 2].sum()) == pytest.approx(F, rel=1e-3)
+    if kind == 'type25':
+        for k0, p in zip(kold, m.contacts[0].passes):
+            np.testing.assert_allclose(p.kold[p.pold > 0].cpu(), k0, rtol=1e-6)
+
+
+def test_reduced_stiffness_ends_when_the_pair_opens(sheared):
+    r"""Lifted off and pressed again, the pairs have the stiffness of the model"""
+    kind, u, s, st, upper = sheared
+    if kind == 'type7' or u == 'slip':
+        pytest.skip('Type25, one state')
+    m, _ = _model(kind, kfac=5.)
+    apply_state(m, st)
+    s2 = CrashSolver(m)
+    c = m.contacts[0]
+    s2.step()
+    assert any(bool(torch.isfinite(p.kimp).any()) for p in c.passes)
+    s2.u[upper, 2] += 0.05
+    c.forces(s2, 1e-9)
+    assert not any(bool(torch.isfinite(p.kimp).any()) for p in c.passes)

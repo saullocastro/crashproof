@@ -23,6 +23,7 @@ Closed forms (no damping unless stated):
   main plate), half period ``pi sqrt(M / k)``, rebound with the impact speed.
 """
 import math
+import warnings
 import os
 import sys
 
@@ -581,3 +582,34 @@ def test_type7_radioss_projection_sums_segments():
     f_closest, n_closest = force((1.0, 0.5), 'closest')
     assert n_in == 1 and n_edge == 2 and n_closest == 1
     assert abs(f_edge[2] / f_in[2] - 2.) < 1e-12 and abs(f_closest[2] / f_in[2] - 1.) < 1e-12
+
+
+def test_type7_repeated_secondary_nodes():
+    r"""Repeated secondary nodes are removed with a warning: forces bitwise those of the list without them
+    (before: n copies, n times the force); a per-node ``ks`` follows; the order of the first entries stays"""
+    seg = lambda: Surface(np.array([[0, 1, 2, 3]]), thick=0.2, kseg=1e3)
+    X = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.3, 0.4, 0.12], [0.7, 0.3, 0.15]])
+
+    def force(sec, ks):
+        ct = Type7(sec, seg(), ks=ks, istf=2, gap_min=0.2, vis_s=0., projection='closest')
+        s = _State(X, np.zeros((6, 3)), np.ones(6))
+        ct.setup(s)
+        ct.forces(s, 1e-3)
+        return ct, s.fcont
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        ct, f = force([5, 4], np.array([3e3, 1e3]))
+    assert ct.secondary_np.tolist() == [5, 4]
+    for sec, ks in (([5, 5, 4, 5, 4], np.array([3e3, 9., 1e3, 9., 9.])), ([5, 4, 4], torch.tensor([3e3, 1e3, 9.], dtype=DT))):
+        with pytest.warns(UserWarning, match=r'repeated entries of the secondary nodes removed, nodes \(0-based\) \[.*4'):
+            ct2, f2 = force(sec, ks)
+        assert ct2.secondary_np.tolist() == [5, 4] and torch.equal(f, f2)
+    assert float(f[4].abs().max()) > 0 and float(f[5].abs().max()) > 0
+    from crashproof.explicit.contact_extra import Type24
+    with pytest.warns(UserWarning, match='2 repeated entries'):
+        ct = Type24(None, seg(), nodes=[5, 4, 5, 4], ks_nodes=[3e3, 1e3, 1., 1.])
+    assert ct.nodes_np.tolist() == [5, 4] and list(ct.ks_nodes) == [3e3, 1e3]
+    from crashproof.explicit.tied_rupture import TiedType2Rupture
+    lim = ([0., 1e3], [1e9, 1e9])
+    with pytest.raises(ValueError, match='repeated secondary nodes'):
+        TiedType2Rupture([4, 4], np.array([[0, 1, 2, 3]]), lim, lim, 1e6, area=1.)

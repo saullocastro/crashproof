@@ -29,7 +29,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.contact import (_TINY, Surface, Type25, _Interface, _Pass,  # noqa: F401
-                                       _scatter_first_min, box_candidates,
+                                       _scatter_first_min, _unique_nodes, box_candidates,
                                        closest_points_edges, in_front)
 from crashproof.radioss import _card, _layout
 
@@ -923,6 +923,11 @@ class Type24(Type25):
         self.iedge = 0 if int(iedge) in (0, 1000) or self.mode == 'nodes' else 24
         self.nodes_np = None if nodes is None else np.asarray(nodes, dtype=np.int64).reshape(-1)
         self.node_surface = node_surface
+        keep = None if nodes is None else _unique_nodes(self.nodes_np, name)
+        if keep is not None:                # repeated nodes: each copy would add its own force
+            if np.ndim(ks_nodes) and len(ks_nodes) == len(self.nodes_np):
+                ks_nodes = np.asarray(ks_nodes)[keep]
+            self.nodes_np = self.nodes_np[keep]
         self.ks_nodes = ks_nodes
 
     @classmethod
@@ -1068,6 +1073,9 @@ class Type24(Type25):
                 continue
             sel = _scatter_first_min(g['isec'], g['d'], len(p.sec), valid)
             p.p0[g['isec'][sel]] = pen[sel] * (pen[sel] > 1e-6 * g['gap'][sel].clamp_min(_TINY))
+        imp = self.__dict__.pop('_import_state', None)       # hand-over (crashproof.explicit.handover)
+        if imp is not None:
+            imp(self, solver)
 
     def _broad(self, p, x, solver):
         r"""Candidates of :meth:`Type25._broad` and the (node, face) pairs of the current solid
