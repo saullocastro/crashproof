@@ -3,7 +3,7 @@ Features at a glance
 
 What the general solver has, the keyword that brings it from a deck, the class
 that implements it and where it was checked. **The tables were checked by hand
-against the code at commit** ``65f05b5`` **(December 2026).** When a feature is
+against the code at commit** ``e5352c6`` **(December 2026).** When a feature is
 added, add its row and update the commit.
 
 How to read the columns:
@@ -61,9 +61,9 @@ Elements
       - ``/SH3N``, ``Ish3n`` 1, 2
       - ``S3``, ``S3R`` (approximated)
       - :class:`~crashproof.explicit.shell3.Shell3`
-      - no
+      - yes, not with the time step on damaged moduli
       - yes
-      - Shells; ``test_shell3``
+      - Shells; ``test_shell3``, ``test_fused_shell3``
     * - 8-node solid-shell
       - ``/PROP/TSHELL``, ``Isolid`` 15
       - ``SC8R``
@@ -108,11 +108,25 @@ Elements
       - Solids; ``test_cohesive``
     * - Resultant beam
       - ``/BEAM``, ``/PROP/BEAM``
-      - --
+      - ``B31`` with ``*BEAM GENERAL SECTION``
       - :class:`~crashproof.explicit.beam.Beam`
       - no
       - no
-      - Solids (line elements); ``test_beam``
+      - Solids (line elements); ``test_beam``, ``test_line_readers``
+    * - Integrated (fibre) beam
+      - ``/BEAM``, ``/PROP/TYPE18``
+      - ``B31``, ``PIPE31`` with ``*BEAM SECTION``
+      - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
+      - no
+      - no
+      - Solids (line elements); ``test_fibre_beam``, ``test_line_readers``
+    * - Truss
+      - ``/TRUSS``, ``/PROP/TRUSS``
+      - ``T3D2``
+      - :class:`~crashproof.explicit.truss.Truss`
+      - no
+      - no
+      - Solids (line elements); ``test_truss``, ``test_line_readers``
     * - Axial spring, dashpot
       - ``/SPRING``, ``/PROP/SPRING``
       - ``SPRINGA``, ``DASHPOTA``
@@ -139,7 +153,10 @@ Elements
 Materials
 ---------
 
-A material runs on several GPUs if its element does.
+A material runs on several GPUs if its element does; the honeycomb block with
+material axes, ``Hex8RAxes``, does not. Beams and trusses have the
+laws of :doc:`beams_springs`: elastic, Johnson-Cook and, except for the resultant
+beam, tabulated hardening.
 
 .. list-table::
     :header-rows: 1
@@ -173,8 +190,8 @@ A material runs on several GPUs if its element does.
       - ``HILL``, ``HILL_TAB``, ``BARLAT3``, ``BARLAT2000``
       - --
       - :class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`
-      - no
-      - Materials; ``test_anisotropic``
+      - yes
+      - Materials; ``test_anisotropic``, ``test_fused_shell3``
     * - Hyperelastic: polynomial, Ogden, Arruda-Boyce
       - ``LAW42`` (Ogden)
       - ``*HYPERELASTIC``
@@ -191,8 +208,8 @@ A material runs on several GPUs if its element does.
       - ``LAW70``, ``LAW28``
       - --
       - :class:`~crashproof.explicit.foam.TabulatedFoam`, :class:`~crashproof.explicit.foam.Honeycomb`
-      - no
-      - Materials; ``test_foam``
+      - on ``Hex8R``, ``Hex8RAxes``, ``Tet4`` (element pressure)
+      - Materials; ``test_foam``, ``test_fused_foam``
     * - Layered shell section
       - ``/PROP/TYPE11``
       - ``*SHELL SECTION, COMPOSITE``
@@ -251,7 +268,7 @@ The criteria act through :class:`~crashproof.explicit.failure.FailureMaterial`
       - --
       - ``*DAMAGE INITIATION``, ``*DAMAGE EVOLUTION``
       - :class:`~crashproof.explicit.ductile.DuctileDamage`
-      - one per material, J2 only
+      - one per material, J2 and anisotropic sheet
       - Materials; ``test_ductile``
     * - Johnson-Cook failure strain
       - ``/FAIL/JOHNSON``
@@ -467,7 +484,7 @@ Loads, mass scaling, state and output
       - :class:`~crashproof.explicit.damping.RayleighDamping`
       - no
       - no
-      - ``test_damping``
+      - Constraints (at ties, RBE2, RBE3); ``test_damping``
     * - Dynamic and kinetic relaxation
       - --
       - --
