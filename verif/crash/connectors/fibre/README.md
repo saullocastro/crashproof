@@ -1,0 +1,20 @@
+# Trusses, integrated beams and the rate term of resultant beams
+
+Black-box comparisons with OpenRadioss (latest-20260615) and Abaqus/Explicit 2023.
+
+- `ordecks.py`: decks of single `/BEAM` (`TYPE3`, `TYPE18`) and `/TRUSS` elements, tip velocities imposed;
+  `python ordecks.py <dir>` writes and runs them; `orread.py` reads the time histories.
+- `compare.py <dir> PLA TRU RATE RAT2 USR CUR`: section forces against OpenRadioss, `results/openradioss_*.txt`.
+- `points.py`: integration points against those printed by the starter.
+- `abqdecks.py <file.inp>`, `compare_abq.py <inp> <hist.csv>`: `B31`, `PIPE31`, `T3D2` and a pipe cantilever,
+  `results/abaqus_plas.txt` (each line: largest difference of the forces and of the moments).
+- `besh.py`: QA deck of shells, beams and trusses, internal energy 1.729e5 against 1.738e5.
+
+Reading `results/openradioss_*.txt` (largest difference over the history / largest value):
+
+- PLA 1-20: five sections, each in tension, bending, torsion and combined motion. The combined motion differs
+  (0.4 to 0.7 in the moments): OpenRadioss adds the shear strain of twist and of transverse shear with opposite signs. With the
+  sign flipped here, all combined cases agree to 1 % to 2.5 %. Torsion of rectangles (3, 7): 17 %, plastic torque.
+- RATE, RAT2: `TYPE18` elements (1-9; 1-16) with a rate term do not follow the material law in OpenRadioss; the
+  `TYPE3` elements agree to 1e-7 to 1e-3, with `VP = 1` to 2 % to 8 % (13-15; 21-24), combined failure and saturation cases apart.
+- TRU 4, 5 and CUR 11-16: failure. OpenRadioss fades the force over some tens of cycles, crashproof removes it at once.

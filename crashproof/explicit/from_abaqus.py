@@ -175,6 +175,7 @@ _HARMLESS = {'HEADING': 'title', 'PREPRINT': 'printout control', 'RESTART': 'res
 _SHELL_TYPES = {'S4R', 'S4RS', 'S4', 'S3R', 'S3', 'S3RS'}
 _RIGID_TYPES = {'R3D4', 'R3D3'}
 _SPRING_TYPES = {'SPRINGA', 'DASHPOTA'}
+_LINE_TYPES = {'B31', 'PIPE31', 'T3D2'}
 _TETPENTA_TYPES = {'C3D4', 'C3D10M', 'C3D10', 'C3D6'}
 _SOLID_TYPES = {'C3D8R', 'C3D8', 'SC8R'} | _TETPENTA_TYPES
 _SYM = {'ENCASTRE': (1, 2, 3, 4, 5, 6), 'PINNED': (1, 2, 3), 'XSYMM': (1, 5, 6),
@@ -600,6 +601,22 @@ class _Materials:
         m.abaqus_name = kw.pname('NAME')
         return m
 
+    def _beam(self, kw, controls):
+        r"""``(E, nu, rho, hardening)`` of beams and trusses"""
+        rho = self._density(kw)
+        self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
+        e, typ, v = self._elastic(kw)
+        if typ != 'ISOTROPIC':
+            raise _MatError('*ELASTIC, TYPE=%s on beams and trusses' % typ, e)
+        E, nu = (v + [0., 0.])[:2]
+        self.rep.mapped(e, 'isotropic')
+        kind, h = self._hardening(kw, None)
+        if kind == 'jc' and h.m:
+            raise _MatError('temperature term of *PLASTIC, HARDENING=JOHNSON COOK on beams and trusses',
+                            kw.option('PLASTIC'))
+        self._check_options(kw, {'DENSITY', 'ELASTIC', 'PLASTIC', 'RATE DEPENDENT'})
+        return E, nu, rho, h
+
     _HYPER_FORMS = ('NEO HOOKE', 'MOONEY-RIVLIN', 'POLYNOMIAL', 'REDUCED POLYNOMIAL', 'OGDEN',
                     'ARRUDA-BOYCE', 'YEOH', 'VAN DER WAALS', 'MARLOW', 'USER')
 
@@ -939,6 +956,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
       :class:`~crashproof.explicit.cohesive.Cohesive8` (constitutive thickness `T_0`, first
       data field, default 1; penalty stiffness `E/T_0`; mass density times `T_0` times the
       area).
+    - ``B31``, ``PIPE31`` with ``*BEAM SECTION`` -> :class:`~crashproof.explicit.fibre_beam.FibreBeam`;
+      with ``*BEAM GENERAL SECTION`` (linear) -> :class:`~crashproof.explicit.beam.Beam`; ``T3D2`` with
+      ``*SOLID SECTION`` -> :class:`~crashproof.explicit.truss.Truss`
+      (:func:`crashproof.explicit.abaqus_beams.line_block`).
     - ``R3D4``/``R3D3`` with ``*RIGID BODY``: no block (segments for contact). ``MASS``
       elements with ``*MASS``: concentrated masses; ``ROTARYI`` with ``*ROTARY INERTIA`` on a
       rigid-body reference node: inertia of the body.
@@ -1139,7 +1160,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             info.blocks[label] = blk
             for r, e in enumerate(sel):
                 elem_block[int(e)] = (blk, r)
-            if et in _SHELL_TYPES:
+            if et in _SHELL_TYPES or et in ('B31', 'PIPE31'):
                 rot[np.unique(conn)] = True
     for ctl in inp.section_controls.values():
         if id(ctl) in controls_used:
@@ -1157,8 +1178,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                       % (et, inp.elem_ids[e][0], inp.elem_ids[e][1]))
     for kwe in set(inp.elem_kw):
         et = kwe.pname('TYPE')
-        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | _SPRING_TYPES | {'COH3D8', 'MASS', 'ROTARYI',
-                                                                                   'CONN3D2'}:
+        if et not in _SHELL_TYPES | _RIGID_TYPES | _SOLID_TYPES | _SPRING_TYPES | _LINE_TYPES | {
+                'COH3D8', 'MASS', 'ROTARYI', 'CONN3D2'}:
             rep.error(kwe, 'element type %s not supported' % et)
 
     # point masses and inertias
@@ -1525,6 +1546,9 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
             rep.approx(ctl, 'ELEMENT DELETION=NO: failed elements are still deleted')
         if not any(a[0] == 'mapped' for a in ctl.actions):
             rep.mapped(ctl, 'hourglass %s' % hg)
+    if nm in ('BEAM SECTION', 'BEAM GENERAL SECTION') or (nm == 'SOLID SECTION' and et == 'T3D2'):
+        from crashproof.explicit.abaqus_beams import line_block
+        return line_block(inp, sec, kw, et, conn, sel, mats, rep, X)
     if nm == 'SHELL SECTION':
         if et in _SHELL_TYPES:
             return _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
@@ -2722,6 +2746,8 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     if not pairs:
         rep.error(kw, 'general contact without *CONTACT INCLUSIONS')
         return
+    if any(inp.etype[e] in _LINE_TYPES for e in elem_block):
+        rep.approx(kw, 'beams and trusses take no part in the general contact (Abaqus includes their edges)')
     made = []
     for s1, s2 in pairs:
         surfs = []

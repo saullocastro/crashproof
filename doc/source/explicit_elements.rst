@@ -441,8 +441,16 @@ Beams, springs and joints
 * :class:`~crashproof.explicit.beam.Beam`: two-node resultant beam
   (``/PROP/BEAM`` type 3), corotational in the manner of Belytschko, Schwer
   and Klein (1977), Timoshenko shear, elastic or Johnson-Cook plasticity in
-  the force and moment resultants (global plasticity). For frames,
-  stiffeners and reduced models.
+  the force and moment resultants (global plasticity), with the strain-rate
+  term. For frames, stiffeners and reduced models.
+* :class:`~crashproof.explicit.fibre_beam.FibreBeam`: the same kinematics with
+  the section integrated over points (``/PROP/TYPE18``, Abaqus ``B31`` and
+  ``PIPE31`` with ``*BEAM SECTION``), see below.
+* :class:`~crashproof.explicit.truss.Truss`: two-node bar (``/PROP/TRUSS``,
+  Abaqus ``T3D2``), axial stress only, any hardening law of the shells with its
+  rate term, area constant, following Poisson's ratio or of constant volume, a gap
+  before it takes compression, removal at a plastic strain or at a strain
+  in tension or compression. It adds no rotations.
 * :class:`~crashproof.explicit.spring.Spring4` (``/PROP/SPRING``, axial) and
   :class:`~crashproof.explicit.spring.Spring13` (``/PROP/SPR_BEAM``, six
   uncoupled laws in a corotational frame), each degree of freedom with a
@@ -461,8 +469,36 @@ Beams, springs and joints
   revolute, cylindrical, planar, translational, Oldham, fixed and free
   (the universal joint is not implemented).
 
-All three are element blocks, so the rigid bodies that own their nodes
+These are all element blocks, so the rigid bodies that own their nodes
 collect their forces like any other element force.
+
+**Integrated beam.** The strains of a point `(y, z)` of the section follow from
+the generalized strains of the element at its middle:
+
+.. math::
+
+    \varepsilon = \varepsilon_0 + z\,\kappa_y - y\,\kappa_z, \qquad
+    \gamma_{xy} = \gamma_y - z\,\kappa_x, \qquad
+    \gamma_{xz} = \gamma_z + y\,\kappa_x
+
+(the terms `-z` and `y` of the twist give way to the Saint-Venant shear field
+of the section where :mod:`~crashproof.explicit.beam_sections` knows it). Each
+point has one normal stress and the shear stresses with the yield condition
+`\sigma^2 + 3\tau^2 = \sigma_y^2(\varepsilon_p, \dot\varepsilon_p)`; the
+other stresses are zero. ``flow='associated'`` solves the return mapping of
+this condition, ``'radial'`` scales the trial stresses (the choice for OpenRadioss decks).
+A point that reaches the failure strain of its material drops out, and the
+element is removed when the failed fraction of the area exceeds
+``fail_fraction``. The sections come from
+:func:`~crashproof.explicit.beam_sections.abaqus_section`,
+:func:`~crashproof.explicit.beam_sections.radioss_section` or
+:func:`~crashproof.explicit.beam_sections.points_section`; centroid and shear centre may
+lie off the line of the nodes. ``shear='elastic'`` keeps the transverse shear
+forces elastic and out of the yield condition, as Abaqus does, and
+``twist_axial`` adds the axial strain `(y^2+z^2)\kappa_x^2/2` of large twist.
+Warping of open sections is free (no warping degree of freedom, so no ``B31OS``).
+A plastic hinge spreads over one element: its length sets the curvature, as in any
+beam with one integration station.
 
 
 Choosing an element
@@ -509,6 +545,12 @@ Choosing an element
     * - adhesive joints, delamination
       - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - fracture energies in force per length
+    * - thin-walled or solid profiles that form plastic hinges or break
+      - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
+      - yield and failure per section point; the section keeps its shape (no local buckling)
+    * - bars, cables, tie rods
+      - :class:`~crashproof.explicit.truss.Truss`
+      - no bending; may buckle only as a chain of bars
     * - connectors, frames, mechanisms
       - :class:`~crashproof.explicit.beam.Beam`,
         :class:`~crashproof.explicit.spring.Spring13`,

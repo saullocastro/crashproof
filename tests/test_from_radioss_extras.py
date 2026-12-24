@@ -101,14 +101,15 @@ def test_type24_nodes(tmp_path):
     assert ct.fric == pytest.approx(0.3)
 
 
-def test_truss_lines_reported(tmp_path):
-    st = _contact_deck(tmp_path, 'int11_cross')
-    with pytest.raises(NotImplementedError, match='truss'):
-        build(st)
-    m = build(st, strict=False)
+def test_truss_lines(tmp_path):
+    from crashproof.explicit.truss import Truss
+    m = build(_contact_deck(tmp_path, 'int11_cross'))
+    assert [type(b) for b in m.blocks] == [Truss] * len(m.blocks) and m.blocks
     ct = m.radioss.interfaces[1]
     assert ct.sec_lines.nl == 2 and ct.main_lines.nl == 2
     assert np.allclose(ct.sec_lines.size_np, 1e-2)                     # sqrt(A)
+    s = CrashSolver(m)
+    s.step()
 
 
 def test_beam_block_and_line_part(tmp_path):

@@ -498,7 +498,9 @@ def _node_shell_surface(nodes, ctx, name):
     r"""Surface of the shell segments that hold ``nodes`` (all of them), or ``None``
 
     Gives the nodes of a TYPE7 secondary group or of the ``grnd_IDs`` of a TYPE24 their gap (half
-    the shell thickness), stiffness and area.
+    the shell thickness), stiffness and area. Nodes of beams and trusses of cross-section `S`: gap
+    `\sqrt S/2` (Reference Guide, ``/INTER/TYPE7``, ``/INTER/TYPE24``), stiffness `E\sqrt S` as in
+    ``/INTER/TYPE11`` (the guide gives none here), no area; the largest value counts at shared nodes.
     """
     from crashproof.explicit.contact import Surface
     sset = set(np.asarray(nodes).tolist())
@@ -511,6 +513,17 @@ def _node_shell_surface(nodes, ctx, name):
             th.append(t[sel])
             ks.append(k[sel])
             el.append((blk, e[sel], n0 + np.arange(sel.sum())))
+            n0 += int(sel.sum())
+    # beams and trusses: gap sqrt(S)/2 and stiffness E sqrt(S), as degenerate segments
+    for pid, (cn, A, E, kind, blk, _) in ctx.get('line1d', {}).items():
+        if kind not in ('beam', 'truss'):
+            continue
+        sel = np.isin(cn, list(sset)).any(1)
+        if sel.any():
+            segs.append(cn[sel][:, [0, 1, 1, 1]])
+            th.append(np.sqrt(A[sel]))
+            ks.append(E[sel] * np.sqrt(A[sel]))
+            el.append((blk, np.nonzero(sel)[0], n0 + np.arange(sel.sum())))
             n0 += int(sel.sum())
     if not segs:
         return None
@@ -531,24 +544,82 @@ def _rows10(lines, n):
     return np.array(out, dtype=np.int64).reshape(-1, n)
 
 
-def _one_d_blocks(deck, X, ctx, blocks, info, issue):
+def _uniaxial_material(mid, mat_of, issue, what, rate=True):
+    r"""``E, nu, rho, hardening`` of beams and trusses: ``LAW1``, ``PLAS_JOHNS``, ``PLAS_TAB``
+
+    ``rate = False`` (trusses): without the strain-rate and temperature terms, which OpenRadioss
+    does not apply to them (Reference Guide, ``/MAT/LAW2``).
+    """
+    from crashproof.explicit.plane_stress import JohnsonCookHardening
+    from crashproof.explicit.tabulated import TabulatedHardening
+    m, law = mat_of(mid, what)
+    if law == 'ELAST':
+        return m.E, m.nu, m.rho, None
+    if law not in ('PLAS_JOHNS', 'PLAS_TAB'):
+        raise NotImplementedError('/MAT/%s/%d on %ss' % (law, mid, what))
+    _, E, nu, rho, f = m
+    f = dict(f)
+    if law == 'PLAS_JOHNS':
+        if f.pop('thermal', None) is not None or f.get('m'):
+            if rate:
+                issue('/MAT/PLAS_JOHNS/%d: temperature term on %ss' % (mid, what))
+            f['m'] = 0.
+        if not rate and f['c']:
+            issue.note('/MAT/PLAS_JOHNS/%d: the strain-rate term has no effect on %s elements' % (mid, what))
+            f['c'] = 0.
+        return E, nu, rho, JohnsonCookHardening(**JohnsonCookHardening.radioss_args(E=E, **f))
+    for k in ('eps_t', 'eps_m', 'eps_f'):
+        if f.pop(k, 0.):
+            issue('/MAT/PLAS_TAB/%d: %s on %ss' % (mid, k, what))
+    return E, nu, rho, TabulatedHardening(**TabulatedHardening.radioss_args(**f))
+
+
+def _type18_section(pid, pl):
+    r"""Section, ``Dm``, ``Df``, ``Ismstr`` and release code of a ``/PROP/TYPE18`` (``INT_BEAM``)"""
+    from crashproof.explicit.beam_sections import points_section, radioss_section
+    f = lambda ln, a, b: float(ln[a:b]) if ln[a:b].strip() else 0.
+    i = lambda ln, a, b: int(ln[a:b]) if ln[a:b].strip() else 0
+    isect, ismstr, nip, iref = i(pl[1], 0, 10), i(pl[1], 10, 20), i(pl[3], 0, 10), i(pl[3], 10, 20)
+    k = 4
+    if isect == 0:
+        P = np.array([[f(pl[k + j], 20 * c, 20 * c + 20) for c in range(3)] for j in range(nip)]).reshape(-1, 3)
+        if not nip:
+            raise ValueError('/PROP/TYPE18/%d: Isect = 0 without integration points' % pid)
+        sec = points_section(P[:, 0], P[:, 1], P[:, 2], (f(pl[3], 20, 40), f(pl[3], 40, 60)) if iref == 1 else None,
+                             ky=1., kz=1., name='points')
+        k += nip
+    else:
+        k += nip
+        L = [f(pl[k], 20 * c, 20 * c + 20) for c in range(1, 5)] + [f(pl[k + 1], 20 * c, 20 * c + 20) for c in range(2)]
+        nitr = pl[k][:10].strip()
+        sec = radioss_section(isect, int(nitr) if nitr else None, L)
+        k += 2
+    return sec, f(pl[2], 0, 20), f(pl[2], 20, 40), ismstr, pl[k].replace(' ', '')
+
+
+def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
     r"""Blocks of the 1-D elements and their contact-line data
 
-    ``/BEAM`` with ``/PROP/BEAM`` (``TYPE3``) and ``/MAT/LAW1`` or ``/MAT/PLAS_JOHNS`` (without
-    the rate term) -> :class:`crashproof.explicit.beam.Beam`; ``/SPRING`` ->
-    :func:`crashproof.explicit.spring.springs_from_deck`; ``/TRUSS`` (``/PROP/TRUSS``): no truss
-    block (reported), only its lines for ``/LINE``. Fills ``ctx['line1d']`` ``{part: (conn
-    (ne, 2), A (ne,), E (ne,), kind, block or None, size or None)}`` and returns the nodes that
+    ``/BEAM`` with ``/PROP/BEAM`` (``TYPE3``) and ``/MAT/LAW1`` or ``/MAT/PLAS_JOHNS`` ->
+    :class:`crashproof.explicit.beam.Beam`; with ``/PROP/TYPE18`` (``INT_BEAM``) and ``LAW1``,
+    ``PLAS_JOHNS`` or ``PLAS_TAB`` -> :class:`crashproof.explicit.fibre_beam.FibreBeam`; ``/TRUSS``
+    (``/PROP/TRUSS``) with the same laws -> :class:`crashproof.explicit.truss.Truss`; ``/SPRING`` ->
+    :func:`crashproof.explicit.spring.springs_from_deck`. ``mat_of(mat_ID, kind)``: materials of the
+    deck. Fills ``ctx['line1d']`` ``{part: (conn (ne, 2), A (ne,), E (ne,), kind, block or None,
+    size or None)}`` and returns the nodes that
     need rotations.
     """
     from crashproof.explicit.beam import Beam, beam_y_axis
-    elems = {}
+    elems, vecs = {}, {}
     for parts, lines in unknown_blocks(deck, '/BEAM') + unknown_blocks(deck, '/TRUSS') + \
             unknown_blocks(deck, '/SPRING'):
         kind = parts[0].upper()
         pid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
         ncol = {'BEAM': 4, 'TRUSS': 3, 'SPRING': 4}[kind]
         rows = _rows10(lines, ncol)
+        if kind == 'BEAM':                       # Vx, Vy, Vz: orientation vector, columns 41-100
+            vecs.setdefault(pid, []).extend([float(ln[k:k + 20]) if ln[k:k + 20].strip() else 0. for k in (40, 60, 80)]
+                                            for ln in lines if ln.strip())
         if len(rows):
             elems.setdefault((kind, pid), []).append(rows)
     if not elems:
@@ -588,13 +659,41 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue):
             raise NotImplementedError('/PART/%d: material %d of the %s elements not supported'
                                       % (pid, mid, kind))
         E, nu, rho = mat['E'], mat['nu'], mat['rho_I']
+        if any(len(p) > 2 and p[2] == str(mid) for p, _ in unknown_blocks(deck, '/FAIL')):
+            issue('/FAIL of material %d on %s elements' % (mid, kind))
         if kind == 'TRUSS':
             if ptyp not in ('TRUSS', 'TYPE2'):
                 raise NotImplementedError('/PART/%d: trusses with /PROP/%s' % (pid, ptyp))
             A = float(pl[1][0:20]) if pl[1][0:20].strip() else 0.
-            issue('/TRUSS/%d: truss elements not supported (no block; lines only)' % pid)
-            ctx['line1d'][pid] = (conn, np.full(len(conn), A), np.full(len(conn), E), 'truss',
-                                  None, None)
+            from crashproof.explicit.truss import Truss
+            E, nu, rho, hard = _uniaxial_material(mid, mat_of, issue, 'truss', rate=False)
+            blk = Truss(conn, A, E, nu, rho, hard, gap=float(pl[1][20:40]) if pl[1][20:40].strip() else 0.)
+            blk.part_id, blk.elem_id, blk.elem_kind = pid, rows[:, 0], 'TRUSS'
+            blocks.append(blk)
+            info.parts[pid] = blk
+            ctx['line1d'][pid] = (conn, np.full(len(conn), A), np.full(len(conn), E), 'truss', blk,
+                                  None)
+            continue
+        x3 = np.full((len(rows), 3), np.nan)
+        has3 = rows[:, 3] > 0
+        if has3.any():
+            x3[has3] = X[deck.node_index(rows[has3, 3])]
+        yaxis = beam_y_axis(X[conn[:, 0]], X[conn[:, 1]], x3, np.array(vecs[pid], float).reshape(-1, 3))
+        if ptyp in ('TYPE18', 'INT_BEAM'):
+            from crashproof.explicit.fibre_beam import FibreBeam
+            E, nu, rho, hard = _uniaxial_material(mid, mat_of, issue, 'beam')
+            sec, dm, df, ismstr, dof = _type18_section(part['prop_ID'], pl)
+            if ismstr not in (0, 4):
+                issue('/PROP/TYPE18/%d: Ismstr = %d' % (part['prop_ID'], ismstr))
+            if '1' in dof:
+                issue('/PROP/TYPE18/%d: rotation releases' % part['prop_ID'])
+            blk = FibreBeam(conn, sec, E, nu, rho, hard, yaxis=yaxis, scf=0., dm=dm, df=df or 0.01, rotary_inertia='radioss',
+                            flow='radial', fail_fraction=1e-9)   # removed with its first failed point
+            blk.part_id, blk.elem_id, blk.elem_kind = pid, rows[:, 0], 'BEAM'
+            blocks.append(blk)
+            info.parts[pid] = blk
+            rot.append(conn.reshape(-1))
+            ctx['line1d'][pid] = (conn, np.full(len(conn), sec.area), np.full(len(conn), E), 'beam', blk, None)
             continue
         if ptyp not in ('BEAM', 'TYPE3'):
             raise NotImplementedError('/PART/%d: beams with /PROP/%s' % (pid, ptyp))
@@ -610,17 +709,16 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue):
             if mat.get('Iflag'):
                 raise NotImplementedError('/MAT/PLAS_JOHNS/%d: Iflag 1 on beams' % mid)
             if mat.get('c'):
-                issue('/MAT/PLAS_JOHNS/%d: strain-rate term on beams' % mid)
+                kw.update(hard_c=mat['c'], eps_dot0=mat.get('eps_dot_0') or 1., icc=mat.get('ICC') or 1)
+                if mat.get('VP') == 1:
+                    issue.note('/MAT/PLAS_JOHNS/%d: VP = 1 on beams: total strain rate used' % mid)
+                if mat.get('Fcut'):
+                    issue('/MAT/PLAS_JOHNS/%d: strain-rate filter on beams' % mid)
             kw.update(yield_a=mat['a'], hard_b=mat['b'], hard_n=mat['n'] or 1.,
                       eps_max=mat['eps_p_max'] or math.inf, sig_max=mat['sig_max0'] or math.inf)
         elif mat['law'] != 'ELAST':
             raise NotImplementedError('/MAT/%s/%d on beams' % (mat['law'], mid))
-        x3 = np.full((len(rows), 3), np.nan)
-        has3 = rows[:, 3] > 0
-        if has3.any():
-            x3[has3] = X[deck.node_index(rows[has3, 3])]
-        blk = Beam(conn, A, Iyy, Izz, Ixx, E, nu, rho,
-                   yaxis=beam_y_axis(X[conn[:, 0]], X[conn[:, 1]], x3), **kw)
+        blk = Beam(conn, A, Iyy, Izz, Ixx, E, nu, rho, yaxis=yaxis, **kw)
         blk.part_id = pid
         blk.elem_id = rows[:, 0]
         blk.elem_kind = 'BEAM'
@@ -1449,10 +1547,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     moves the whole body, with :class:`~crashproof.explicit.rigid.RigidPredictor` first in
     ``model.walls``), ``/PLOAD`` follower pressures in ``model.loads``
     (:func:`~crashproof.explicit.pressure.ploads_from_deck`). Node groups: ``/GRNOD/SURF`` become
-    the nodes of their surfaces (:func:`_grnod_surf_to_nodes`). ``/BEAM`` (``/PROP/BEAM``,
-    ``LAW1``/``PLAS_JOHNS``) -> :class:`~crashproof.explicit.beam.Beam`, ``/SPRING`` ->
-    :func:`~crashproof.explicit.spring.springs_from_deck`; ``/TRUSS`` has no block (reported) and
-    only gives contact lines (:func:`_one_d_blocks`). ``//SUBMODEL`` markers are ignored (no
+    the nodes of their surfaces (:func:`_grnod_surf_to_nodes`). ``/BEAM`` with ``/PROP/BEAM``
+    -> :class:`~crashproof.explicit.beam.Beam`, with ``/PROP/TYPE18`` ->
+    :class:`~crashproof.explicit.fibre_beam.FibreBeam`; ``/TRUSS`` ->
+    :class:`~crashproof.explicit.truss.Truss` (``LAW1``, ``PLAS_JOHNS``, ``PLAS_TAB``); ``/SPRING`` ->
+    :func:`~crashproof.explicit.spring.springs_from_deck` (:func:`_one_d_blocks`). ``//SUBMODEL`` markers are ignored (no
     offsets or transforms applied).
     Functions are extended linearly beyond their abscissae (:func:`function_amplitude`).
 
@@ -2075,9 +2174,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     # --- /GRNOD/SURF groups: nodes of the surfaces (needs the segments of the parts) ---
     _grnod_surf_to_nodes(deck, ctx)
 
-    # --- 1-D elements: /BEAM (block), /SPRING (blocks), /TRUSS (contact lines only) ---
+    # --- 1-D elements: /BEAM (block), /SPRING (blocks), /TRUSS ---
     ctx['line1d'] = {}
-    rot_1d = _one_d_blocks(deck, X, ctx, blocks, info, issue)
+    rot_1d = _one_d_blocks(deck, X, ctx, blocks, info, issue, _mat)
     if len(rot_1d):
         rot[rot_1d] = True
 
@@ -2268,7 +2367,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             # secondary surface: the shell segments of the secondary nodes
             ssurf = _node_shell_surface(sec, ctx, 'secondary %d' % iid)
             if ssurf is None:
-                issue.note('/INTER/TYPE7/%d: secondary nodes not all on shells: no secondary gap '
+                issue.note('/INTER/TYPE7/%d: secondary nodes not all on shells, beams or trusses: no secondary gap '
                            'or stiffness' % iid)
             for k in ('Ithe', 'Ibag', 'Icurv', 'Iadm', 'Itied'):
                 if c.get(k):
@@ -2291,7 +2390,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                 # gap, stiffness and area of the nodes from their shells (zero gap otherwise)
                 nsurf = _node_shell_surface(nodes, ctx, 'nodes %d' % iid)
                 if nsurf is None:
-                    issue.note('/INTER/TYPE24/%d: grnd_IDs nodes not all on shells: zero gap'
+                    issue.note('/INTER/TYPE24/%d: grnd_IDs nodes not all on shells, beams or trusses: zero gap'
                                % iid)
             ct = Type24.from_card(c, s1, s2, nodes=nodes, node_surface=nsurf)
         else:

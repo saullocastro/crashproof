@@ -147,6 +147,31 @@ The energies follow the OpenRadioss bookkeeping in the time-history writer
 (:doc:`explicit_overview`).
 
 
+Beams and trusses
+-----------------
+
+``/BEAM`` with ``/PROP/TYPE3`` becomes :class:`~crashproof.explicit.beam.Beam`
+(with the strain-rate term of ``PLAS_JOHNS``), with ``/PROP/TYPE18``
+:class:`~crashproof.explicit.fibre_beam.FibreBeam`, and ``/TRUSS`` with
+``/PROP/TYPE2`` :class:`~crashproof.explicit.truss.Truss`; materials ``LAW1``,
+``PLAS_JOHNS`` and, for the last two, ``PLAS_TAB``. The orientation is the third
+node or the vector ``Vx, Vy, Vz`` of the element card. Read from ``TYPE18``: the
+predefined sections (``Isect`` 1 to 5 and 10 to 31 of the Reference Guide, with
+``NITR``; not 21) and the integration points of the card (``Isect`` 0).
+Reported as errors: rotation releases, the temperature term, ``/FAIL`` on
+beams and trusses. Differences with OpenRadioss, found with runs of single
+elements (``verif/crash/connectors/fibre``):
+
+* an element is removed at once, in OpenRadioss its force fades over some tens
+  of cycles;
+* in ``TYPE18`` beams OpenRadioss gives the shear strain of the twist the sign
+  opposite to that of the transverse shear; crashproof uses the sign of the
+  kinematics. The two agree unless shear and torsion act together;
+* the rate term of ``TYPE18`` beams gives forces in OpenRadioss that do not
+  follow the material law; crashproof applies the law of the manual;
+* the plastic torque of rectangles is about 18 % lower than in OpenRadioss.
+
+
 Bolt preload
 ------------
 
@@ -163,7 +188,7 @@ force ramped smoothly from ``Tstart`` to ``(Tstart + Tstop)/2`` (or along
 differently, by lowering the element stiffness during the preload and
 restoring it at ``Tstop`` (Reference Guide); the history during the ramp
 differs, the locked state is the same static preload. Not read: sensors,
-``/SET`` groups, trusses (no truss block), moving-frame sections
+``/SET`` groups, truss groups ``/GRTRUS``, moving-frame sections
 (:doc:`explicit_constraints_contact`).
 
 

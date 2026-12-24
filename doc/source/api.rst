@@ -42,6 +42,10 @@ The general explicit solver of thin-walled and crash models, see
     crashproof.explicit.cohesive
     crashproof.explicit.cohesive_contact
     crashproof.explicit.beam
+    crashproof.explicit.beam_sections
+    crashproof.explicit.fibre_beam
+    crashproof.explicit.truss
+    crashproof.explicit.abaqus_beams
     crashproof.explicit.spring
     crashproof.explicit.joints
     crashproof.explicit.plane_stress

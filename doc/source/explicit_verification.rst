@@ -663,6 +663,34 @@ Solid, cohesive and line elements
     * - :class:`~crashproof.explicit.beam.Beam`
       - beam cases, elastic and plastic
       - 4e-7 to 5e-6 (OpenRadioss)
+    * -
+      - strain-rate term, 12 single elements in tension, bending, torsion and shear
+        (``verif/crash/connectors/fibre``)
+      - 3e-7 to 5e-5 of the largest force (OpenRadioss); 2 % to 8 % with ``VP = 1``
+    * - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
+      - closed forms (``tests/test_fibre_beam.py``): exact elastic stiffness of a
+        Timoshenko beam, tip load, plastic moments of a rectangle and a pipe, Euler load,
+        rigid rotation, time-step limit
+      - see the tests for the tolerances
+    * -
+      - ``/PROP/TYPE18``: integration points and section constants of the predefined sections;
+        plastic single elements in tension, bending, torsion and combined
+      - points 1e-5, elastic stiffness 4e-4; single motions 0.4 % to 1.2 % of the largest
+        force and 0.5 % to 1.7 % of the largest moment, except torsion of rectangles 17 %
+        (plastic torque); shear with torsion differs (:doc:`explicit_radioss_decks`)
+    * -
+      - ``B31``, ``PIPE31`` with ``*BEAM SECTION``: constants and shear centres; plastic single
+        elements; plastic pipe cantilever (Abaqus/Explicit 2023)
+      - constants 1e-5; axial 1.1e-3, bending 1.5e-3 to 7e-3, torsion of the pipe 2e-3;
+        combined 3 % to 5 %; large twist of open sections 23 % to 60 % (I, L); cantilever:
+        root moment within 6 % from 0.4 ms on (dynamic), 2 % and internal energy 2.3 % at the end
+    * - :class:`~crashproof.explicit.truss.Truss`
+      - tension, compression, rate term, against both programs
+      - elastic 5e-4 to 7e-4, plastic 0.2 % at the end, 1.4 % to 2.2 % at yield
+        (OpenRadioss); 2e-3 (Abaqus)
+    * - shells, beams and trusses together
+      - QA deck ``LOI2/BESH/input_44`` (``PLAS_JOHNS`` with rate term) to 1 ms
+      - internal energy 1.729e5 against 1.738e5 (-0.5 %)
     * - :class:`~crashproof.explicit.spring.Spring4`,
         :class:`~crashproof.explicit.spring.Spring13`
       - spring cases, damped and hardening laws

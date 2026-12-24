@@ -82,6 +82,30 @@ def _state_fields(blocks):
     return out
 
 
+#: element fields of the beam and truss blocks (those with ``line_fields()``); present only with such blocks
+LINE_FIELDS = (('SF', 'force', 'beam and truss section forces N, V2, V3 in the element axes'),
+               ('SM', 'moment', 'beam torque and bending moments about the local 2 and 3 axes, about the line of the nodes'),
+               ('LE', 'strain', 'logarithmic axial strain of beams and trusses'),
+               ('FAILED', 'ratio', 'failed fraction of the section of beams and trusses (1: removed)'))
+
+
+def line_field_names(blocks):
+    r"""Names of :data:`LINE_FIELDS` if a block is made of beams or trusses, else empty"""
+    return [k for k, _, _ in LINE_FIELDS] if any(hasattr(b, 'line_fields') for b in blocks) else []
+
+
+def _line_fields(blocks):
+    r"""Element arrays of :data:`LINE_FIELDS` (nan for the other blocks)"""
+    out = {}
+    if line_field_names(blocks):
+        f = [b.line_fields() if hasattr(b, 'line_fields') else {} for b in blocks]
+        for k, _, _ in LINE_FIELDS:
+            n = 3 if k in ('SF', 'SM') else None
+            out[k] = np.concatenate([_np(q[k]).astype(float) if k in q else np.full(
+                (len(b.c if hasattr(b, 'c') else b.conn),) + ((n,) if n else ()), np.nan) for b, q in zip(blocks, f)])
+    return out
+
+
 def _mises(sig):
     r"""von Mises stress of (..., 3) plane stress [11, 22, 12] or (..., 6) [11, 22, 33, 12, 23, 13]"""
     if sig.shape[-1] == 3:
@@ -114,7 +138,8 @@ def mesh_arrays(solver):
     points: 3 components 11, 22, 12 in the element frame for shells, 6 components 11, 22, 33,
     12, 23, 13 for solids; with both kinds in a model, shells fill the first three), ``Mises``
     (largest von Mises stress over the points), ``PEEQ`` (largest equivalent plastic strain, J2
-    materials), ``EINT`` (internal energy of the element). Point data: ``U`` displacement,
+    materials, beams and trusses), ``EINT`` (internal energy of the element); with beams or trusses in
+    the model also :data:`LINE_FIELDS`. Point data: ``U`` displacement,
     ``V`` half-step velocity, ``ROT`` rotation vector (sum of `\omega \Delta t`), ``mass``.
     """
     s = solver
@@ -173,17 +198,20 @@ def cell_data(solver):
             s6[:, :sg.shape[-1]] = sg.mean(1)
             cd['Mises'].append(_mises(sg).max(1))
         else:
-            cd['Mises'].append(nanv)
+            cd['Mises'].append(_np(b.mises()).astype(float) if hasattr(b, 'mises') else nanv)
         S6.append(s6)
         k = _plastic_index(getattr(b, 'material', None))
         sv = getattr(b, 'sv', None)
         if k is not None and isinstance(sv, torch.Tensor) and sv.shape[0] == ne and sv.shape[-1] > k:
             cd['PEEQ'].append(_np(sv).reshape(ne, -1, sv.shape[-1])[:, :, k].max(1))
+        elif hasattr(b, 'peeq'):
+            cd['PEEQ'].append(_np(b.peeq()).astype(float))
         else:
             cd['PEEQ'].append(nanv)
         cd['EINT'].append(_np(b.eint).astype(float) if hasattr(b, 'eint') else nanv)
     out = {k: np.concatenate(v) if v else np.zeros(0) for k, v in cd.items()}
     out.update(_state_fields(s.model.blocks))
+    out.update(_line_fields(s.model.blocks))
     S6 = np.concatenate(S6) if S6 else np.zeros((0, 6))
     out['S'] = S6 if np.isfinite(S6[:, 3:]).any() else S6[:, :3]
     return out

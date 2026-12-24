@@ -3,7 +3,7 @@ General explicit solver
 
 Besides the coupon solver of the previous chapters, the package holds a
 general explicit solver for thin-walled structures under impact and crush:
-shells, solids, beams, springs and cohesive elements with six or three
+shells, solids, beams, trusses, springs and cohesive elements with six or three
 degrees of freedom per node, rigid bodies and kinematic constraints, penalty
 contact, rigid walls, selective mass scaling and the controls of a crash
 analysis. It lives in ``crashproof.explicit`` and does not share code
