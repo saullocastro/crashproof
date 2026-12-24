@@ -93,6 +93,8 @@ def _static(K, X, fixed, f):
 
 # ---------------------------------------------------------------------------------------------
 def test_thickness_points():
+    r"""Gauss points through the thickness, N from 1 to 9: the weights sum to 2 and, from N = 2, the
+    integral of ``z^2`` over [-1, 1] is 2/3 (1e-14, round-off); N = 10 raises ``ValueError``."""
     for N in range(1, 10):
         z, w = thickness_points(N)
         assert abs(w.sum() - 2.) < 1e-14
@@ -249,6 +251,11 @@ def test_thick_limit_against_hex8r():
 
 
 def test_mass_and_time_step():
+    r"""Lumped mass and time step of a flat box against closed forms (round-off tolerances).
+
+    The mass is ``rho V`` without rotary inertia. The time step is ``(t/c) (sqrt(1 + b^2) - b)``
+    with the thickness t (volume over largest face), the wave speed c and the linear bulk
+    viscosity b = 0.05."""
     b = TShell8(np.arange(8)[None], mat(), bulk_viscosity=(0.05, 1.1))
     b.setup(_State(BOX))
     m, Ir = b.masses(torch.ones(1, dtype=torch.float64))
@@ -259,6 +266,9 @@ def test_mass_and_time_step():
 
 
 def test_radioss_factory():
+    r"""``TShell8.radioss`` applies the rules of ``/PROP/TSHELL``: an elastic material gets 2 points
+    unless ``inpts`` is 1, a J2 material keeps ``inpts`` (default 2), and the blank fields get
+    dn 0.1 and bulk viscosity (0.05, 1.1)."""
     b = TShell8.radioss(np.arange(8)[None], mat(), inpts=5)
     assert b.N == 2 and b.dn == 0.1 and (b.b_lin, b.b_quad) == (0.05, 1.1)
     assert TShell8.radioss(np.arange(8)[None], mat(), inpts=1).N == 1

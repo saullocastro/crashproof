@@ -88,6 +88,8 @@ def test_tangent_hourglass_softer_in_plastic_zone():
 
 
 def test_hg_min_bounds_the_modulus():
+    r"""With perfect plasticity (b = 0) the tangent hourglass modulus is at its lower bound: exactly
+    ``hg_min G`` for one plastic increment from the yield stress (1e-14, round-off)."""
     b = Hex8R(np.arange(8)[None], j2(b=0.), hourglass='physical', hg_plastic='tangent', hg_min=0.2)
     deps = torch.tensor([[1e-2, -5e-3, -5e-3, 0., 0., 0.]], dtype=torch.float64)
     so = torch.tensor([[300., 0., 0., 0., 0., 0.]], dtype=torch.float64)
@@ -105,6 +107,7 @@ def test_defaults():
 
 
 def test_options_validated():
+    r"""An unknown ``hg_plastic`` or ``time_step`` raises ``ValueError``."""
     with pytest.raises(ValueError):
         Hex8R(np.arange(8)[None], j2(), hg_plastic='secant')
     with pytest.raises(ValueError):
@@ -197,6 +200,8 @@ def test_tabulated_failure_size_function_on_solids():
 
 
 def test_shell_failure_keeps_timestep_length():
+    r"""A failure material around a plane-stress (shell) material keeps the element length of the
+    time step (``charlen_source`` is ``'timestep'``), unlike the solids, which use the volume."""
     from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress as J2PlaneStress
     fm = FailureMaterial(J2PlaneStress(E, NU, RHO, JohnsonCookHardening(a=300., b=500., n=1.)),
                          [TabulatedFailure([([-1., 1.], [0.2, 0.2])])])

@@ -87,6 +87,9 @@ def _dense_stiffness(kind, X, conn, h=1e-7, **kw):
 # ---------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('kind', ['tet4', 'penta6'])
 def test_point_gradients_are_volume_derivatives(kind):
+    r"""The gradients summed over the points equal the derivatives of the element volume with
+    respect to the nodal coordinates, by central differences (step 1e-6, tolerance 1e-8), on a
+    distorted element."""
     X = _single(kind)
     n = len(X)
     b = _block(kind, np.arange(n)[None], X)
@@ -154,6 +157,8 @@ def test_rigid_rotation_of_prestressed_element(kind, stress_update):
 
 @pytest.mark.parametrize('kind', ['tet4', 'tet10', 'penta6'])
 def test_only_rigid_zero_energy_modes(kind):
+    r"""The stiffness of a distorted free element (forces of small displacements) has exactly six
+    zero eigenvalues, the rigid motions (below 1e-6 of the largest): no hourglass modes."""
     X = _single(kind)
     K = _dense_stiffness(kind, X, np.arange(len(X))[None])
     ev = np.linalg.eigvalsh(K)
@@ -324,6 +329,9 @@ def test_failure_wrapper_points():
 
 
 def test_radioss_factories():
+    r"""The ``radioss`` constructors of Tet4 and Tet10M translate the OpenRadioss options: pressure
+    and stress update, bulk viscosity coefficients and form; ``itetra4`` 1 raises
+    ``ValueError``."""
     m = mat()
     b = Tet4.radioss(np.arange(4)[None], m, itetra4=3, qa=1.2, qb=0.04, iframe=2)
     assert (b.pressure, b.stress_update, b.b_lin, b.b_quad, b.bv_form) == \
@@ -335,6 +343,11 @@ def test_radioss_factories():
 
 
 def test_face_stiffness_tet10_subfaces():
+    r"""Contact stiffness ``K S^2 / V`` of the faces of ten-node against four-node tetrahedra.
+
+    A ten-node face is split into four triangles. Each has a quarter of the area over a
+    sub-tetrahedron of an eighth of the volume, hence half the stiffness of the whole face (exact
+    ratio, default tolerance of ``allclose``)."""
     from crashproof.explicit.tetpenta import face_stiffness
     X4, c4 = box_mesh(1, 1, 1, (1., 1., 1.), 'tet4')
     X10, c10 = box_mesh(1, 1, 1, (1., 1., 1.), 'tet10')

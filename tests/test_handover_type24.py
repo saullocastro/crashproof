@@ -70,6 +70,13 @@ def _hold(m, st, s, upper, device='cpu'):
 
 @pytest.mark.parametrize('mode,kfac', [('sym', 1.), ('sym', 5.), ('nodes', 1.), ('nodes', 5.), ('surface', 5.)])
 def test_round_trip(sheared, mode, kfac):
+    r"""A state written by a Type24 and applied to a Type24 stays at rest with the forces of the
+    file.
+
+    Symmetric mode, node group, and node group with its surface, with 1 and 5 times the penalty:
+    contact forces at ``t = 0`` to 2e-6 of the clamping force F, then the normal force to 1e-3,
+    the friction force to 2e-3, and the kinetic energy below 1e-6 of ALLIE. The file has two
+    groups in the symmetric mode and one with a node group."""
     s, st, upper = sheared['sym' if mode == 'sym' else 'nodes']
     if mode == 'sym':
         assert set(st.contact) == {'UP-LOW', 'LOW-UP'}
@@ -82,6 +89,8 @@ def test_round_trip(sheared, mode, kfac):
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
 def test_round_trip_cuda(sheared):
+    r"""The round trip of :func:`test_round_trip` on CUDA (symmetric mode, 5 times the penalty, a
+    fifth of the run time): the same checks and tolerances against the forces of the CPU state."""
     s, st, upper = sheared['sym']
     m, _ = _model24('sym', 5., T=2e-6)
     _hold(m, st, s, upper, 'cuda')

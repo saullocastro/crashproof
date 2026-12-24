@@ -32,6 +32,13 @@ def _ref(case):
 
 @pytest.mark.parametrize('case', compare_rot.CASES)
 def test_against_abaqus(case, tmp_path):
+    r"""Rotational connector damage against single-connector Abaqus/Explicit runs (stored
+    histories).
+
+    The law read from each deck is driven by the Abaqus relative motions. Forces and moments
+    agree to 2e-3 of the peak and the final ALLDMD to 0.5 % (measured 7e-4 and 0.1 %). By
+    default only the components of the initiation are damaged, so the coupled case keeps a
+    moment of 500; the ``_all`` cases remove the connector and end without force."""
     make_rot_decks.write_decks(str(tmp_path))
     law, _ = compare_rot.law_of_deck(str(tmp_path / case / (case + '.inp')))
     H = _ref(case)
@@ -66,6 +73,11 @@ def test_partial_affected_keeps_connector():
 
 
 def test_moment_criterion():
+    r"""Moment initiation criterion against hand values: ``(|Mr| / mr_max)^2 + (|Mt| / mt_max)^2``
+    with the default exponents gives 25/9, 1 and 0 for the three states.
+
+    A law with moment limits only can fail and has no limit on the normal force. A motion
+    component outside 1-6 raises ``ValueError``."""
     law = FastenerLaw(kn=1., ks=1., kr=1., kt=1., mr_max=3., mt_max=2.)
     fe = torch.zeros(3, 3)
     me = torch.tensor([[3., 4., 0.], [0., 0., -2.], [0., 0., 0.]])

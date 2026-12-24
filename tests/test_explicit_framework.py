@@ -46,6 +46,11 @@ class Spring:
 
 
 def test_spring_mass_period_and_energy():
+    r"""Mass on a linear spring over one period against ``x = (v0/omega) sin(omega t)``.
+
+    With omega dt = 0.05 the displacement agrees to 2e-3 of the amplitude and ``ALLKE + ALLIE``
+    stays within 2e-3 of the initial kinetic energy after the first increment (error of the
+    central differences, see the module docstring)."""
     m, k, v0 = 2.0, 50.0, 1.0
     om = np.sqrt(k / m)
     dt = 0.05 / om

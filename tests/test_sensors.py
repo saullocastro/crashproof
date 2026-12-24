@@ -41,6 +41,10 @@ def spring(v0=1.0, k=K, T=10.):
 
 
 def test_time_sensor_increment():
+    r"""A time sensor is active from the first increment with t >= Tdelay until Tstop.
+
+    With Tdelay = 10.5 and Tstop = 20.2 increments it is active at increments 11 to 20, and the
+    activation time is that of increment 11 (1e-15, round-off)."""
     s = CrashSolver(spring(T=30 * DT))
     sen = TimeSensor(tdelay=10.5 * DT, tstop=20.2 * DT)
     on = []
@@ -120,6 +124,9 @@ class _FakeContact:
 
 
 def test_gated_contact():
+    r"""A contact gated by a time sensor is evaluated only while the sensor is active: Tdelay = 5.5
+    increments in a run of 10 gives exactly 4 calls (the sensor turns active at the end of
+    increment 6)."""
     sen = TimeSensor(tdelay=5.5 * DT)
     fc = _FakeContact()
     m = spring(T=10 * DT)
@@ -131,6 +138,12 @@ def test_gated_contact():
 
 
 def test_stop_energy_error_and_dt():
+    r"""Stop criteria: energy error and smallest increment.
+
+    A spring that does not report its internal energy loses half of the balance when the kinetic
+    energy is halved, at omega t = pi/4: ``emax = 0.5`` stops the run there, to two increments. With
+    the ordinary spring and ``positive_only`` the run reaches its end. A ``dt_min`` above the
+    increment stops the run after the first one."""
     class NoEnergy(Spring):           # a spring that does not report its energy: "error"
         def forces(self, s, dt):
             super().forces(s, dt)
@@ -153,6 +166,11 @@ def test_stop_energy_error_and_dt():
 
 
 def test_distance_energy_logic():
+    r"""Distance, energy and logic sensors on the oscillating mass, against closed forms.
+
+    The distance sensor triggers when the displacement reaches half the amplitude, at omega t =
+    pi/6, to one increment. The energy sensors, whose criteria hold from the start, are active
+    at t = 0. At the end the NOT of the distance sensor is off and the OR sensor is on."""
     s = CrashSolver(spring(T=1.0 / OM))
     d = DistanceSensor(0, 1, dmax=1.0 + 0.5 / OM)         # amplitude 1/omega
     e = EnergySensor(kemax=0.5 * M * 0.5 ** 2 * 0.999, name='ke')

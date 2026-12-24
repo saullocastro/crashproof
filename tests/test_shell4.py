@@ -77,10 +77,12 @@ def test_thickness_rule_matches_theory_manual_table():
 
 
 def test_masses_and_time_step():
-    """Lumped mass rho t A / 4, rotary inertia m (A/9 + t^2/12) and time step L/c with
-    L = max(A/dmax, lmin) and c = sqrt(E/rho), as printed by the OpenRadioss starter for the
-    same 10 x 10 x 1 element (inertia 2.84126e-2 about the centroid, element time step
-    1.9334154e-3 ms): exact formulas, tolerance 1e-12."""
+    r"""Mass, rotary inertia and time step against closed forms and the OpenRadioss starter.
+
+    The lumped mass is rho t A / 4, rotary inertia m (A/9 + t^2/12) and time step L/c with L =
+    max(A/dmax, lmin) and c = sqrt(E/rho), as printed by the OpenRadioss starter for the same 10 x
+    10 x 1 element (inertia 2.84126e-2 about the centroid, element time step 1.9334154e-3 ms): exact
+    formulas, tolerance 1e-12."""
     b = _block([[0, 1, 2, 3]], SQ)
     m, Ir = b.masses(torch.ones(1, dtype=torch.float64))
     m0 = RHO * 100. / 4.
@@ -99,10 +101,12 @@ def test_masses_and_time_step():
 
 @pytest.mark.parametrize('X', [SQ, DIST])
 def test_rigid_motion_gives_no_strain_and_no_force(X):
-    """Rigid translation plus rotation velocity fields (v = V + omega x r, nodal angular
-    velocity omega) on an arbitrarily oriented flat element: all strain rates and hourglass rates
-    vanish identically (they are linear in v and orthogonal to rigid fields), so the forces are
-    zero to round-off: tolerance 1e-12 relative to the forces of a unit strain rate."""
+    r"""Rigid velocity fields give zero forces and moments on a flat element, to round-off.
+
+    Rigid translation plus rotation velocity fields (v = V + omega x r, nodal angular velocity
+    omega) on an arbitrarily oriented flat element: all strain rates and hourglass rates vanish
+    identically (they are linear in v and orthogonal to rigid fields), so the forces are zero to
+    round-off: tolerance 1e-12 relative to the forces of a unit strain rate."""
     Q = rotation(0.3, -0.7, 1.1)
     Xr = X @ Q.T + np.array([3., -2., 5.])
     b = _block([[0, 1, 2, 3]], Xr, rotation_correction='none')
@@ -116,10 +120,12 @@ def test_rigid_motion_gives_no_strain_and_no_force(X):
 
 
 def test_warped_rigid_rotation_ishell4():
-    """A warped element (nodes 2, 4 raised by 0.5) in rigid rotation about an in-plane axis:
-    ishell = 4 removes the in-plane velocities of the warp (zero forces, tolerance 1e-12 as above);
-    ishell = 1 does not, and its hourglass control resists the rotation (the known defect of the
-    flat Belytschko-Tsay element on warped geometry)."""
+    r"""Rigid rotation of a warped element: free of forces with ``ishell = 4``, not with 1.
+
+    A warped element (nodes 2, 4 raised by 0.5) in rigid rotation about an in-plane axis: ishell = 4
+    removes the in-plane velocities of the warp (zero forces, tolerance 1e-12 as above); ishell = 1
+    does not, and its hourglass control resists the rotation (the known defect of the flat
+    Belytschko-Tsay element on warped geometry)."""
     Xw = np.array([[0, 0, 0], [10, 0, 0.5], [10, 10, 0], [0, 10, 0.5]])
     om = np.array([0.3, -0.4, 0.])
     v = np.cross(om, Xw - Xw.mean(0))
@@ -144,14 +150,16 @@ def _run(model, block, every=None):
 
 @pytest.mark.parametrize('om', [(0.5, 0., 0.), (0.3, 0.4, 0.), (0., 0., 1.), (0.2, -0.3, 0.5)])
 def test_free_spin_large_rotation(om):
-    """Free element spinning by 0.5 to 1 rad (T = 1 ms, about 1000 increments; time-step factor
-    0.5, see the free-element note in ``verif/crash/shell4/cases.py``). With the incremental
-    Almansi strain the strain energy stays bounded at the level set by the start (the initial
-    velocity omega x r is tangent, the half-step chord velocity is not: a strain of order
-    (omega dt)^2): below 1e-5 of the kinetic energy and not growing (last half of the run below
-    twice the first tenth). KE + IE is conserved to 2e-5 (a spin about a non-principal axis
-    precesses and exchanges a little energy with the deformation; the integration error is of
-    the same order); the sides keep their lengths to 1e-5 mm (measured up to 4e-6 mm)."""
+    r"""A free element in large rotation keeps its energy and its shape.
+
+    The element spins by 0.5 to 1 rad (T = 1 ms, about 1000 increments; time-step factor 0.5, see
+    the free-element note in ``verif/crash/shell4/cases.py``). With the incremental Almansi strain
+    the strain energy stays bounded at the level set by the start (the initial velocity omega x r is
+    tangent, the half-step chord velocity is not: a strain of order (omega dt)^2): below 1e-5 of the
+    kinetic energy and not growing (last half of the run below twice the first tenth). KE + IE is
+    conserved to 2e-5 (a spin about a non-principal axis precesses and exchanges a little energy
+    with the deformation; the integration error is of the same order); the sides keep their lengths
+    to 1e-5 mm (measured up to 4e-6 mm)."""
     om = np.array(om)
     r = SQ - SQ.mean(0)
     b = Shell4([[0, 1, 2, 3]], 1.0, mat())
@@ -201,10 +209,11 @@ def test_membrane_patch_distorted():
 
 
 def test_bending_patch_distorted():
-    """Patch test of the bending operator (transverse shear switched off): the angular velocity
-    field omega_y = k1 x + k3 y, omega_x = -k2 y gives the constant curvature rates (k1, k2, k3)
-    in every element of the distorted mesh, and the moments cancel at the interior nodes.
-    Round-off: 1e-11."""
+    r"""Bending patch test on a distorted mesh against the exact constant moments.
+
+    With the transverse shear switched off, the angular velocity field omega_y = k1 x + k3 y,
+    omega_x = -k2 y gives the constant curvature rates (k1, k2, k3) in every element of the
+    distorted mesh, and the moments cancel at the interior nodes. Round-off: 1e-11."""
     X, conn, edge = _patch_mesh()
     b = _block(conn, X, shear_factor=0., rotation_correction='none', hr=0.)
     k1, k2, k3 = 1e-3, -4e-4, 3e-4
@@ -225,12 +234,14 @@ def test_bending_patch_distorted():
 
 @pytest.mark.parametrize('X', [SQ, DIST])
 def test_hourglass_modes_of_free_element_are_resisted(X):
-    """Free element given each hourglass pattern of velocity (membrane x, y, out-of-plane z,
-    rotations about x, y): the hourglass energy becomes positive and the total energy is
-    conserved (no external work; the viscous part dissipates into ALLHG, counted in ALLIE):
-    KE + IE stays within 1e-2 of the initial KE, the start-up error of the first half step,
-    of order (omega dt)^2 = 5e-3 for the membrane mode (omega = 73 rad/ms, dt = 1e-3 ms).
-    The rotational modes have only the viscous resistance (as in OpenRadioss)."""
+    r"""Every hourglass mode of a free element is resisted, with the total energy conserved.
+
+    The element is given each hourglass pattern of velocity (membrane x, y, out-of-plane z,
+    rotations about x, y): the hourglass energy becomes positive and the total energy is conserved
+    (no external work; the viscous part dissipates into ALLHG, counted in ALLIE): KE + IE stays
+    within 1e-2 of the initial KE, the start-up error of the first half step, of order (omega dt)^2
+    = 5e-3 for the membrane mode (omega = 73 rad/ms, dt = 1e-3 ms). The rotational modes have only
+    the viscous resistance (as in OpenRadioss)."""
     G = np.array([1., -1., 1., -1.])
     for mode in range(5):
         v0, w0 = np.zeros((4, 3)), np.zeros((4, 3))
@@ -246,12 +257,13 @@ def test_hourglass_modes_of_free_element_are_resisted(X):
 
 
 def test_cantilever_tip_load_against_beam_theory():
-    """Cantilever strip L = 50, b = 10, t = 2 mm, 5 x 1 elements, tip load P = 0.01 kN on the two
-    tip nodes, ramped smoothly over 15 ms (10 periods of the first mode, 1.5 ms) then held:
-    tip deflection P L^3 / (3 E I) (1 + shear: 3 E I/(k G A L^2) ~ 1e-3), I = b t^3 / 12.
-    The one-point element is exact for constant curvature; with a moment linear along the
-    strip the coarse mesh is 1.5 % stiff, the dynamic residue of the ramp is ~0.5 %:
-    tolerance 3 %."""
+    r"""Cantilever strip with a tip load against beam theory with shear.
+
+    Strip L = 50, b = 10, t = 2 mm, 5 x 1 elements, tip load P = 0.01 kN on the two tip nodes,
+    ramped smoothly over 15 ms (10 periods of the first mode, 1.5 ms) then held: tip deflection P
+    L^3 / (3 E I) (1 + shear: 3 E I/(k G A L^2) ~ 1e-3), I = b t^3 / 12. The one-point element is
+    exact for constant curvature; with a moment linear along the strip the coarse mesh is 1.5 %
+    stiff, the dynamic residue of the ramp is ~0.5 %: tolerance 3 %."""
     L, B, t, n = 50., 10., 2., 5
     xs = np.linspace(0, L, n + 1)
     X = np.array([[x, y, 0.] for x in xs for y in (0., B)])
@@ -275,10 +287,12 @@ def test_cantilever_tip_load_against_beam_theory():
 
 
 def test_clamped_plate_uniform_load():
-    """Clamped square plate a = 100 mm, t = 2 mm, uniform load q = 1e-6 kN/mm^2 as nodal forces
-    on an 8 x 8 mesh, ramped smoothly over 6 ms (11 periods) then held 2 ms: centre deflection
-    against the Kirchhoff series solution of the clamped square plate w = 0.00126 q a^4 / D, Mindlin correction ~1 % for a/t = 50. Coarse-mesh error of the one-point element
-    and the dynamic residue: tolerance 6 %."""
+    r"""Clamped square plate under uniform load against the Kirchhoff centre deflection.
+
+    Plate a = 100 mm, t = 2 mm, uniform load q = 1e-6 kN/mm^2 as nodal forces on an 8 x 8 mesh,
+    ramped smoothly over 6 ms (11 periods) then held 2 ms: centre deflection against the Kirchhoff
+    series solution of the clamped square plate w = 0.00126 q a^4 / D, Mindlin correction ~1 % for
+    a/t = 50. Coarse-mesh error of the one-point element and the dynamic residue: tolerance 6 %."""
     a, t, n = 100., 2., 8
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                     'verif', 'crash', 'shell4'))
@@ -304,13 +318,14 @@ def test_clamped_plate_uniform_load():
 
 
 def test_j2_johnson_cook_points_and_progressive_erosion():
-    """Membrane tension of one element with the J2 Johnson-Cook material of
+    r"""J2 Johnson-Cook points in membrane tension, then the progressive erosion of the element.
+
+    Membrane tension of one element with the J2 Johnson-Cook material of
     :mod:`crashproof.explicit.plane_stress` (a = 0.3 GPa, b = 0.4 GPa, n = 0.3, eps_max = 0.02):
     (i) before failure the membrane force per unit length equals t times the stress of the
-    material driven directly with the same strain increments (same law at all five points of a
-    pure membrane state, round-off 1e-12); (ii) after the first failed point the element factor
-    is 0.8, 0.64, ... and the element is deleted once it falls below 0.1 (12 increments), then
-    gives no force."""
+    points, which is the same at all five (pure membrane state, round-off 1e-12); (ii) after the
+    first failed point the element factor is 0.8, 0.64, ... and the element is deleted once it
+    falls below 0.1 (12 increments), then gives no force."""
     from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     mj = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(0.3, 0.4, 0.3, eps_max=0.02))
     b = Shell4([[0, 1, 2, 3]], 1.0, mj)
@@ -342,10 +357,12 @@ WARP = np.array([[0, 0, 0], [10, 0, 0.5], [10, 10, 0], [0, 10, 0.5]])
 
 
 def test_qeph_masses_and_time_step():
-    """Mass rho t A / 4, rotary inertia m (A + t^2)/12; time step of the 10 x 10 x 1 square with
+    r"""QEPH mass and inertia against closed forms, time step against the OpenRadioss starter.
+
+    The mass is rho t A / 4, rotary inertia m (A + t^2)/12; time step of the 10 x 10 x 1 square with
     the default damping (dn = dm = 0.015) as printed by the OpenRadioss starter for Ishell = 24
-    (1.7037411172872e-3 ms): agreement 2.5e-8 (tolerance 1e-7; the starter rounds a constant
-    or the sound speed differently)."""
+    (1.7037411172872e-3 ms): agreement 2.5e-8 (tolerance 1e-7; the starter rounds a constant or the
+    sound speed differently)."""
     b = _block([[0, 1, 2, 3]], SQ, cls=ShellQEPH)
     m, Ir = b.masses(torch.ones(1, dtype=torch.float64))
     m0 = RHO * 100. / 4.
@@ -356,11 +373,13 @@ def test_qeph_masses_and_time_step():
 
 @pytest.mark.parametrize('X', [SQ, DIST, WARP])
 def test_qeph_rigid_motion_gives_no_force(X):
-    """Rigid translation and rotation velocities on an arbitrarily oriented element (flat,
-    distorted, warped): the rates vanish (for the warped element after the projection of
-    Belytschko and Leviathan), forces below 1e-12 of those of a unit strain rate. The
-    half-step rotation of the velocities leaves a strain of order (omega dt)^2: dt = 1e-9, and
-    the membrane damping (a stress proportional to that strain over dt) is off."""
+    r"""Rigid velocity fields give no forces on a flat, distorted or warped QEPH element.
+
+    Rigid translation and rotation velocities on an arbitrarily oriented element (flat, distorted,
+    warped): the rates vanish (for the warped element after the projection of Belytschko and
+    Leviathan), forces below 1e-12 of those of a unit strain rate. The half-step rotation of the
+    velocities leaves a strain of order (omega dt)^2: dt = 1e-9, and the membrane damping (a stress
+    proportional to that strain over dt) is off."""
     Q = rotation(0.3, -0.7, 1.1)
     Xr = X @ Q.T + np.array([3., -2., 5.])
     b = _block([[0, 1, 2, 3]], Xr, cls=ShellQEPH, dm=0.)
@@ -411,10 +430,12 @@ def test_qeph_power_is_exact():
 
 
 def test_qeph_membrane_and_bending_patch_distorted():
-    """Patch tests on the distorted 4 x 4 mesh (membrane damping off, transverse shear off for
-    bending): linear velocity fields give the exact constant strain and curvature increments in
-    every element, zero hourglass rates, and forces and moments that cancel at the interior
-    nodes (round-off 1e-11)."""
+    r"""QEPH membrane and bending patch tests on a distorted mesh.
+
+    On the 4 x 4 mesh (membrane damping off, transverse shear off for bending): linear velocity
+    fields give the exact constant strain and curvature increments in every element, zero
+    hourglass rates, and forces and moments that cancel at the interior nodes (round-off 1e-11).
+    The moments are compared with the exact values, the membrane stresses are not."""
     X, conn, edge = _patch_mesh()
     inner = [k for k in range(len(X)) if k not in set(edge)]
     b = _block(conn, X, cls=ShellQEPH, dm=0.)
@@ -439,13 +460,15 @@ def test_qeph_membrane_and_bending_patch_distorted():
 
 @pytest.mark.parametrize('X', [SQ, DIST])
 def test_qeph_hourglass_modes_are_stiff(X):
-    """Free element given each hourglass pattern of velocity (membrane x, y, out-of-plane z,
+    r"""QEPH stores elastic energy in every hourglass mode of a free element.
+
+    The element is given each hourglass pattern of velocity (membrane x, y, out-of-plane z,
     rotations about x, y): the physical stabilisation stores elastic energy in every mode,
     rotational ones included (unlike the perturbation control of Shell4), and the energy is
-    conserved: KE + IE within 0.1 of the initial KE. The hourglass frequencies are high (omega dt
-    up to 0.55 at the time-step factor 0.5), and the kinetic energy of the full-step velocity
-    differs from the energy that central differences conserve by (omega dt)^2/4 of the elastic
-    energy (8 % here, measured 6 % at most)."""
+    conserved: KE + IE within 0.1 of the initial KE. The hourglass frequencies are high (omega dt up
+    to 0.55 at the time-step factor 0.5), and the kinetic energy of the full-step velocity differs
+    from the energy that central differences conserve by (omega dt)^2/4 of the elastic energy (8 %
+    here, measured 6 % at most)."""
     G = np.array([1., -1., 1., -1.])
     for mode in range(5):
         v0, w0 = np.zeros((4, 3)), np.zeros((4, 3))
@@ -508,10 +531,12 @@ def test_qeph_cantilever_tip_load_against_beam_theory():
 
 
 def test_qeph_plastic_hourglass_factors():
-    """J2 Johnson-Cook points: in uniaxial tension of one element beyond yield the factors are
-    E_t/E = H/(H + E) at the yielding points (H at the plastic strain of the start plus 1e-7),
-    mean and minimum over the points, and the mean yield stress of the start of the increment
-    (exact formulas, round-off 1e-14)."""
+    r"""Plastic factors of the QEPH stabilisation against their exact formulas.
+
+    With J2 Johnson-Cook points, in uniaxial tension of one element beyond yield the factors are
+    E_t/E = H/(H + E) at the yielding points (H at the plastic strain of the start plus 1e-7), mean
+    and minimum over the points, and the mean yield stress of the start of the increment (exact
+    formulas, round-off 1e-14)."""
     from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     h = JohnsonCookHardening(0.3, 0.4, 0.3)
     amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))
@@ -535,12 +560,14 @@ def test_qeph_plastic_hourglass_factors():
 
 
 def test_rotation_correction_radioss_ishell1():
-    """``rotation_correction = 'radioss'`` (OpenRadioss ``Ishell = 1``): a rectangle (20 x 12,
-    elastic, N = 1) turned rigidly by theta = 0.02 about the x axis in one increment, velocities
-    (x_end - x_start)/dt, axes of the end configuration. The strain increment is H_yy - H_zy^2 =
-    (1 - cos theta) - sin^2 theta, exactly (-theta^2/2 to leading order), so N_yy = t A11 and
-    N_xx = t nu A11 times it (tolerance 1e-10 relative); 'full' (incremental Almansi strain)
-    gives zero to round-off. """
+    r"""Strain left by a rigid rotation with ``rotation_correction = 'radioss'``, closed form.
+
+    ``rotation_correction = 'radioss'`` (OpenRadioss ``Ishell = 1``): a rectangle (20 x 12, elastic,
+    N = 1) turned rigidly by theta = 0.02 about the x axis in one increment, velocities (x_end -
+    x_start)/dt, axes of the end configuration. The strain increment is H_yy - H_zy^2 = (1 - cos
+    theta) - sin^2 theta, exactly (-theta^2/2 to leading order), so N_yy = t A11 and N_xx = t nu A11
+    times it (tolerance 1e-10 relative); 'full' (incremental Almansi strain) gives zero to
+    round-off."""
     Xr = np.array([[0, 0, 0], [20, 0, 0], [20, 12, 0], [0, 12, 0.]])
     th, dt, t = 0.02, 1e-3, 1.0
     c = Xr.mean(0)
@@ -562,13 +589,15 @@ def test_rotation_correction_radioss_ishell1():
 
 
 def test_radioss_return_map_first_yield():
-    """J2 Johnson-Cook point (a 337, b 343 MPa, n 0.41, aluminium), uniaxial-stress strain
-    increment of twice the yield strain from a virgin state: ``return_map = 'converged'`` ends
-    on the yield surface (1e-10); ``'radioss'`` (OpenRadioss Iplas = 1: two Newton updates
-    with the hardening slope at the plastic strain of the start plus 1e-7) underestimates the
-    plastic strain and leaves the stress outside (above the flow stress by more than 5 %). From
-    a plastic strain of 0.05, where the slope varies slowly, with an increment of 0.2 yield
-    strains, both agree to 1e-6 (stress, flow stress) and 1e-5 (plastic strain increment)."""
+    r"""The OpenRadioss return map (``Iplas = 1``) against the converged one at first yield.
+
+    J2 Johnson-Cook point (a 337, b 343 MPa, n 0.41, aluminium), uniaxial-stress strain increment of
+    twice the yield strain from a virgin state: ``return_map = 'converged'`` ends on the yield
+    surface (1e-10); ``'radioss'`` (OpenRadioss Iplas = 1: two Newton updates with the hardening
+    slope at the plastic strain of the start plus 1e-7) underestimates the plastic strain and leaves
+    the stress outside (above the flow stress by more than 5 %). From a plastic strain of 0.05,
+    where the slope varies slowly, with an increment of 0.2 yield strains, both agree to 1e-6
+    (stress, flow stress) and 1e-5 (plastic strain increment)."""
     from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress
     Ea, nua = 70000., 0.3
     mk = lambda rm: J2JohnsonCookPlaneStress.from_radioss(Ea, nua, 2.7e-9, iplas=1, a=337., b=343.,
@@ -607,10 +636,12 @@ def _kdrill(X, t):
 @pytest.mark.parametrize('X', [SQ, DIST])
 @pytest.mark.parametrize('t', [1., 2.])
 def test_drilling_penalty_law(cls, X, t):
-    """A rotation rate about the normal at one node, all other velocities zero: moment k w dt
-    at that node only, k = kappa G t^3 A / (2 (A + 10 t^2)) (the law identified on Abaqus/Explicit
-    S4R and S4RS single elements to 1e-6, verif/crash/shell4/drill_element.py); the in-plane
-    forces balance the moment (no net force, no net moment about the normal)."""
+    r"""Drilling moment and energy of one rotated node against the closed-form stiffness.
+
+    A rotation rate about the normal at one node, all other velocities zero: moment k w dt at that
+    node only, k = kappa G t^3 A / (2 (A + 10 t^2)) (the law identified on Abaqus/Explicit S4R and
+    S4RS single elements to 1e-6, verif/crash/shell4/drill_element.py); the in-plane forces balance
+    the moment (no net force, no net moment about the normal)."""
     b = _block([[0, 1, 2, 3]], X, cls=cls, drilling=1., t=t)
     w = np.zeros((4, 3))
     w[0, 2] = 0.3
@@ -649,11 +680,13 @@ def test_drilling_rigid_motion_is_free(cls, X):
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 def test_drilling_membrane_patch(cls):
-    """Membrane patch test with the drilling penalty: a linear velocity field on the distorted
-    4 x 4 mesh (rotated in space) with the nodal rotation rate about the normal equal to the spin
-    of the field leaves no drilling moment, and the internal forces and moments cancel at the
-    interior nodes (1e-10). QEPH uses the velocities of the increment for the spin (not those
-    rotated back by half the rotation of the element, which differ by second-order terms)."""
+    r"""Membrane patch test with the drilling penalty.
+
+    A linear velocity field on the distorted 4 x 4 mesh (rotated in space) with the nodal rotation
+    rate about the normal equal to the spin of the field leaves no drilling moment, and the internal
+    forces and moments cancel at the interior nodes (1e-10). QEPH uses the velocities of the
+    increment for the spin (not those rotated back by half the rotation of the element, which differ
+    by second-order terms)."""
     X, conn, edge = _patch_mesh()
     Q = rotation(0.4, 0.2, -0.3)
     Xr = X @ Q.T
@@ -673,13 +706,15 @@ def test_drilling_membrane_patch(cls):
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 def test_drilling_energy_balance_free_element(cls):
-    """Free distorted element with initial velocities in all hourglass modes and rotation rates
-    about the normal at the nodes: with the drilling penalty the drilling moments exchange
-    energy with the motion (drilling energy above 0.1 % of the kinetic energy), the run stays
-    stable at the time step without drilling (dt not changed by the penalty), and the drilling
-    term adds less than 1e-4 of the initial kinetic energy to the error of the energy balance
-    ALLKE + ALLIE - ALLWK = ALLKE(0) (QEPH with dn = dm = 0; the balance error of the block
-    itself, 5e-2 for QEPH and 5e-4 for Shell4 in this violent free oscillation, is unchanged)."""
+    r"""The drilling penalty keeps the energy balance and the time step of a free element.
+
+    The distorted element starts with initial velocities in all hourglass modes and rotation rates
+    about the normal at the nodes: with the drilling penalty the drilling moments exchange energy
+    with the motion (drilling energy above 0.1 % of the kinetic energy), the run stays stable at the
+    time step without drilling (dt not changed by the penalty), and the drilling term adds less than
+    1e-4 of the initial kinetic energy to the error of the energy balance ALLKE + ALLIE - ALLWK =
+    ALLKE(0) (QEPH with dn = dm = 0; the balance error of the block itself, 5e-2 for QEPH and 5e-4
+    for Shell4 in this violent free oscillation, is unchanged)."""
     G = np.array([1., -1., 1., -1.])
     v0 = np.zeros((4, 3))
     v0[:, 0], v0[:, 1], v0[:, 2] = 0.05 * G, -0.03 * G, 0.05 * G
@@ -741,14 +776,16 @@ def _drill_crush_cycle(cls, geometry, n=200, squash=0.02):
 
 @pytest.mark.parametrize('cls', [Shell4, ShellQEPH])
 def test_drilling_closed_cycle_with_crushing(cls):
-    """A closed drilling cycle through a crushed geometry (element squashed to 2 % of its height
-    while the drilling spring is loaded, unloaded there, then restored) must return the
-    drilling energy and moments to zero. With the stiffness on the current area
-    (``drill_geometry = 'current'``, the incremental moment of the original formulation) the
-    spring loaded at k(A0) and unloaded at k(A) gives back more than it stored: the cycle ends
-    with a negative drilling energy and a residual moment (the source of the PlyDamage blow-up
-    of the impact demonstrator, ``verif/crash/ply_blowup``). With the stiffness on the initial
-    geometry (the default since 2026-12) the energy and moment return to zero (round-off)."""
+    r"""A closed drilling cycle through a crushed geometry returns its energy to zero.
+
+    A closed drilling cycle through a crushed geometry (element squashed to 2 % of its height while
+    the drilling spring is loaded, unloaded there, then restored) must return the drilling energy
+    and moments to zero. With the stiffness on the current area (``drill_geometry = 'current'``, the
+    incremental moment of the original formulation) the spring loaded at k(A0) and unloaded at k(A)
+    gives back more than it stored: the cycle ends with a negative drilling energy and a residual
+    moment (the source of the PlyDamage blow-up of the impact demonstrator,
+    ``verif/crash/ply_blowup``). With the stiffness on the initial geometry (the default since
+    2026-12) the energy and moment return to zero (round-off)."""
     e, m, e1 = _drill_crush_cycle(cls, 'initial')
     assert e1 > 0.
     assert abs(e) < 1e-10 * e1 and m < 1e-10 * _kdrill(SQ, 1.) * 0.02

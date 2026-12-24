@@ -61,6 +61,12 @@ def sheared(request, tmp_path_factory):
 @pytest.mark.parametrize('kfac', [1., 5.])
 @pytest.mark.parametrize('fused', th.FUSED)
 def test_friction_state_holds(sheared, fused, kfac):
+    r"""A sheared contact state handed over with its friction forces stays at rest.
+
+    At ``t = 0`` the contact forces are those of the file (2e-6 of the clamping force F) and none is
+    cut at the friction limit. Afterwards the energy balance holds to 1e-5 and the friction force to
+    2e-3, with 1 and 5 times the penalty stiffness. The largest kinetic energy is below 5e-3 of that
+    of the control run without the friction forces, where the shear is released."""
     kind, u, s, st, upper = sheared
     if kind == 'type7' and fused:
         pytest.skip('Type7 has no compiled version')

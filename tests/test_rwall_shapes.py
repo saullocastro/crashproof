@@ -67,6 +67,12 @@ def solve(*a, **k):
 
 
 def test_sphere_head_on_and_oblique():
+    r"""Masses thrown at a fixed frictionless sphere, head-on and off-centre, against closed forms.
+
+    The head-on mass stops at the surface (to two increments of travel). The off-centre one
+    keeps the tangential part of its velocity and slides on with that speed (2 %; the kinematic
+    wall conserves it to first order in the increment). The wall takes the normal kinetic energy
+    (2 %) and the normal impulse of both masses (0.05 of 3.3)."""
     R = 0.5
     w = RigidWallSphere(diameter=2 * R, M=(0., 0., 0.), nodes=[0, 1])
     # node 0 along the x axis towards the centre; node 1 offset by h: contact normal at angle asin(h/R)
@@ -147,6 +153,8 @@ def test_cylinder_friction_deceleration_and_tied():
 
 
 def test_moving_sphere_plastic_impact():
+    r"""A moving sphere of mass M hits a free mass m: perfectly plastic impact, common velocity
+    ``M V / (M + m)`` (momentum balance, to 1e-3 of V); the mass does not fall behind the wall."""
     M, m, V = 10., 1., 3.
     # node 0 = wall node (centre), node 1 = free mass on the x axis
     w = RigidWallSphere(diameter=1.0, node=0, mass=M, v0=(V, 0., 0.), nodes=[1])
@@ -158,6 +166,11 @@ def test_moving_sphere_plastic_impact():
 
 
 def test_parallelogram_inside_outside():
+    r"""A mass over the parallelogram is stopped and a mass beside it passes with its velocity
+    unchanged.
+
+    Exchanging the two corners flips the normal ``(M1 - M) x (M2 - M)``: a mass that comes from
+    below is then stopped at the plane, to two increments of travel (2e-4)."""
     # square 0 <= x, y <= 1 at z = 0, normal +z
     w = RigidWallParallelogram(M1=(1., 0., 0.), M2=(0., 1., 0.), M=(0., 0., 0.), nodes=[0, 1])
     X0 = [[0.5, 0.5, 0.2], [1.5, 0.5, 0.2]]
@@ -183,6 +196,10 @@ def test_parallelogram_node_passing_the_border_is_released():
 
 
 def test_search_distance_selection():
+    r"""Secondary nodes selected by the search distance, against the distances worked out by hand.
+
+    Only nodes outside the wall and nearer than ``d_search`` to its surface are taken; a node inside
+    the wall and an excluded node are not (cylinder and sphere)."""
     X0 = np.array([[0., 0., 0.6], [0., 0., 0.75], [0., 0., 0.4], [0., 5., 0.55]])
     w = RigidWallCylinder(M1=(0., 1., 0.), diameter=1.0, d_search=0.2, exclude=[3])
     s = CrashSolver(model(X0, np.zeros_like(X0), np.ones(4), [w], 1e-3))
@@ -210,6 +227,9 @@ DECK = '\n'.join([
 
 
 def test_deck_reading(tmp_path):
+    r"""``/RWALL/CYL``, ``/RWALL/SPHER`` and ``/RWALL/PARAL`` of a small starter deck give walls of
+    the right class with the values written: sliding option, friction, diameter, search
+    distance, axis or corners, mass and velocity of the moving wall, and node group."""
     p = tmp_path / 'W_0000.rad'
     p.write_text(DECK)
     deck = read_starter(str(p))

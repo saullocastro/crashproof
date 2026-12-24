@@ -84,11 +84,13 @@ def _ct3a_mesh():
 
 # ---------------------------------------------------------------------------------------------
 def test_masses_inertia_and_time_step_match_openradioss_starter():
-    """QA deck ct3a (rho = 2.7, E = 0.7173, t = 0.3175): total mass, inertia about the centre of
-    mass and the smallest element time step printed by the OpenRadioss starter
-    (16.01450156250; 203.0625925357, 6.452056399739, 207.7180581853; 1.188331363873):
-    angle-weighted lumping, rotary inertia m (2A/9 + t^2/12), time step (2A / l_max) /
-    sqrt(E/rho). Tolerance 1e-11 (printed digits). Equal lumping gives other inertias."""
+    r"""Mass, inertia and time step of the QA deck ct3a against the OpenRadioss starter.
+
+    The deck (rho = 2.7, E = 0.7173, t = 0.3175): total mass, inertia about the centre of mass and
+    the smallest element time step printed by the OpenRadioss starter (16.01450156250;
+    203.0625925357, 6.452056399739, 207.7180581853; 1.188331363873): angle-weighted lumping, rotary
+    inertia m (2A/9 + t^2/12), time step (2A / l_max) / sqrt(E/rho). Tolerance 1e-11 (printed
+    digits). Equal lumping gives other inertias."""
     X, conn = _ct3a_mesh()
     b = _block(conn, X, t=0.3175, material=ElasticPlaneStress(0.7173, 0.3, 2.7))
     m, Ir = [a.numpy() for a in b.masses(torch.ones(len(conn), dtype=torch.float64))]
@@ -106,10 +108,12 @@ def test_masses_inertia_and_time_step_match_openradioss_starter():
 
 
 def test_shear_operator_is_free_of_locking_for_kirchhoff_modes():
-    """Linked interpolation: nodal values of a quadratic deflection w and the rotations of the
-    Kirchhoff normal (omega_y = -dw/dx, omega_x = dw/dy) give a zero transverse shear strain
-    (round-off 1e-14), whereas the plain nodal mean of the rotations does not; a uniform rotation
-    gives the shear strain (omega_y, -omega_x)."""
+    r"""Linked interpolation gives no transverse shear strain for Kirchhoff modes (no locking).
+
+    Nodal values of a quadratic deflection w and the rotations of the Kirchhoff normal (omega_y =
+    -dw/dx, omega_x = dw/dy) give a zero transverse shear strain (round-off 1e-14), whereas the
+    plain nodal mean of the rotations does not; a uniform rotation gives the shear strain (omega_y,
+    -omega_x)."""
     rng = np.random.default_rng(3)
     for _ in range(5):
         X = np.c_[rng.uniform(-5, 5, (3, 2)), np.zeros(3)]
@@ -134,9 +138,11 @@ def test_shear_operator_is_free_of_locking_for_kirchhoff_modes():
 
 @pytest.mark.parametrize('X', [TRI, SQ[[0, 1, 2]]])
 def test_rigid_motion_gives_no_strain_and_no_force(X):
-    """Rigid translation plus rotation velocity fields (v = V + omega x r, nodal angular velocity
-    omega) on an arbitrarily oriented triangle: the linear strain rates vanish identically; with
-    an increment of 1e-9 ms the second-order terms are below 1e-18, so the forces are zero to
+    r"""Rigid velocity fields give zero forces and moments, to round-off.
+
+    Rigid translation plus rotation velocity fields (v = V + omega x r, nodal angular velocity
+    omega) on an arbitrarily oriented triangle: the linear strain rates vanish identically; with an
+    increment of 1e-9 ms the second-order terms are below 1e-18, so the forces are zero to
     round-off: tolerance 1e-12 relative to the forces of a strain increment 1e-3."""
     Q = rotation(0.3, -0.7, 1.1)
     Xr = X @ Q.T + np.array([3., -2., 5.])
@@ -151,10 +157,12 @@ def test_rigid_motion_gives_no_strain_and_no_force(X):
 
 
 def test_finite_rigid_rotation_increment():
-    """A finite rigid rotation increment (the chord velocity (x^{n+1} - x^n)/dt of a rotation by
-    theta = 0.01 rad, positions at n + 1): the linear strain is theta^2/2 = 5e-5; the
-    second-order terms remove it to O(theta^4) for an out-of-plane rotation (both ish3n) and for
-    an in-plane rotation with ish3n = 2 only (ish3n = 1 keeps theta^2/2)."""
+    r"""Strain left by a finite rigid rotation increment, against its order in the angle.
+
+    A finite rigid rotation increment (the chord velocity (x^{n+1} - x^n)/dt of a rotation by theta
+    = 0.01 rad, positions at n + 1): the linear strain is theta^2/2 = 5e-5; the second-order terms
+    remove it to O(theta^4) for an out-of-plane rotation (both ish3n) and for an in-plane rotation
+    with ish3n = 2 only (ish3n = 1 keeps theta^2/2)."""
     th = 0.01
     for axis, ok1 in (((1., 0., 0.), True), ((0., 0., 1.), False)):
         k = np.array(axis)
@@ -182,10 +190,11 @@ def _run(model):
 
 @pytest.mark.parametrize('om', [(0.5, 0., 0.), (0.3, 0.4, 0.), (0., 0., 1.), (0.2, -0.3, 0.5)])
 def test_free_spin_large_rotation(om):
-    """Free triangle spinning by 0.5 to 1 rad (T = 1 ms, time-step factor 0.5) with ish3n = 2:
-    the strain energy stays below 1e-5 of the kinetic energy and does not grow (last half of the
-    run below twice the first tenth); KE + IE conserved to 2e-5; the sides keep their lengths
-    to 1e-5 mm."""
+    r"""A free triangle in large rotation keeps its energy and its shape.
+
+    The triangle spins by 0.5 to 1 rad (T = 1 ms, time-step factor 0.5) with ish3n = 2: the strain
+    energy stays below 1e-5 of the kinetic energy and does not grow (last half of the run below
+    twice the first tenth); KE + IE conserved to 2e-5; the sides keep their lengths to 1e-5 mm."""
     om = np.array(om)
     r = TRI - TRI.mean(0)
     b = Shell3([[0, 1, 2]], 1.0, mat())
@@ -203,10 +212,12 @@ def test_free_spin_large_rotation(om):
 
 
 def test_in_plane_spin_needs_ish3n_2():
-    """Free triangle spinning about its normal (1 rad/ms for 1 ms, about 1000 increments): with
-    ish3n = 1 the spurious in-plane strain (omega dt)^2/2 of every increment is balanced by a
-    real contraction, so the sides shrink steadily (by about omega^2 dt/2 per ms, 5e-4; asserted
-    more than 1e-3 mm on 10 mm); ish3n = 2 keeps them within 1e-5 mm."""
+    r"""Spin about the normal: ``ish3n = 1`` shrinks the triangle, ``ish3n = 2`` does not.
+
+    The free triangle spins about its normal (1 rad/ms for 1 ms, about 1000 increments): with ish3n
+    = 1 the spurious in-plane strain (omega dt)^2/2 of every increment is balanced by a real
+    contraction, so the sides shrink steadily (by about omega^2 dt/2 per ms, 5e-4; asserted more
+    than 1e-3 mm on 10 mm); ish3n = 2 keeps them within 1e-5 mm."""
     om = np.array([0., 0., 1.])
     r = TRI - TRI.mean(0)
     out = {}
@@ -221,10 +232,12 @@ def test_in_plane_spin_needs_ish3n_2():
 
 
 def test_membrane_patch_distorted():
-    """Patch test of the membrane (constant strain triangle): a linear velocity field on a
-    distorted, rotated mesh gives the same strain increment in every element and internal forces
-    that cancel at the interior nodes. Increment 1e-9 ms, so that the second-order terms are
-    1e-12 of the linear ones; round-off 1e-10."""
+    r"""Membrane patch test on a distorted, rotated mesh against the exact constant stress.
+
+    For the constant strain triangle a linear velocity field on a distorted, rotated mesh gives
+    the same strain increment in every element and internal forces that cancel at the interior
+    nodes. Increment 1e-9 ms, so that the second-order terms are 1e-12 of the linear ones;
+    round-off 1e-10."""
     X, conn, edge = _plate(4, 20., 0.15)
     Q = rotation(0.4, 0.2, -0.3)
     Xr = X @ Q.T
@@ -247,11 +260,12 @@ def test_membrane_patch_distorted():
 
 
 def test_bending_patch_distorted():
-    """Patch test of the bending: a quadratic deflection w with the Kirchhoff rotations
-    (omega_y = -dw/dx, omega_x = dw/dy) on a distorted mesh gives the constant curvature
-    rates in every element, zero transverse shear (linked interpolation) and moments that
-    cancel at the interior nodes. Small increment so that the second-order terms are negligible;
-    round-off 1e-10."""
+    r"""Bending patch test on a distorted mesh against the exact constant moments.
+
+    A quadratic deflection w with the Kirchhoff rotations (omega_y = -dw/dx, omega_x = dw/dy) on a
+    distorted mesh gives the constant curvature rates in every element, zero transverse shear
+    (linked interpolation) and moments that cancel at the interior nodes. Small increment so that
+    the second-order terms are negligible; round-off 1e-10."""
     X, conn, edge = _plate(4, 20., 0.15)
     b = _block(conn, X)
     k1, k2, k3 = 1e-3, -4e-4, 3e-4                 # w = -(k1 x^2 + k2 y^2 + k3 x y)/2
@@ -307,22 +321,24 @@ def _cantilever(n, ny=1):
 
 
 def test_cantilever_tip_load_against_beam_theory():
-    """Bending of the C0 triangle (constant curvature per element, linked shear): cantilever
-    strip with a tip load on 5 x 1 squares cut into 10 triangles. Measured tip deflection over
-    beam theory: 0.966 (10 x 2 squares: 0.976; the 4-node shell on 5 x 1: 0.985), i.e. the
-    triangle mesh is a little stiffer; dynamic residue of the ramp ~0.5 %. Asserted: between
-    0.94 and 1.0."""
+    r"""Cantilever strip with a tip load against beam theory with shear.
+
+    Bending of the C0 triangle (constant curvature per element, linked shear): cantilever strip with
+    a tip load on 5 x 1 squares cut into 10 triangles. Measured tip deflection over beam theory:
+    0.966 (10 x 2 squares: 0.976; the 4-node shell on 5 x 1: 0.985), i.e. the triangle mesh is a
+    little stiffer; dynamic residue of the ramp ~0.5 %. Asserted: between 0.94 and 1.0."""
     r = _cantilever(5, 1)
     assert 0.94 < r < 1.0, r
 
 
 def test_clamped_plate_uniform_load():
-    """Clamped square plate a = 100 mm, t = 2 mm, uniform load q = 1e-6 kN/mm^2 as nodal forces on
-    an 8 x 8 mesh of squares cut into 128 triangles, ramped smoothly over 6 ms then held 2 ms:
-    centre deflection over the Kirchhoff value 0.00126 q a^4 / D. Measured 0.854 (the 4-node
-    shell on the 8 x 8 mesh: 1.017; Mindlin correction ~1 %): the constant-curvature triangle
-    is stiff in plate bending on coarse meshes (4 x 4: 0.095, 16 x 16: 0.985).
-    Asserted: between 0.82 and 0.89."""
+    r"""Clamped square plate under uniform load against the Kirchhoff centre deflection.
+
+    Plate a = 100 mm, t = 2 mm, uniform load q = 1e-6 kN/mm^2 as nodal forces on an 8 x 8 mesh of
+    squares cut into 128 triangles, ramped smoothly over 6 ms then held 2 ms: centre deflection over
+    the Kirchhoff value 0.00126 q a^4 / D. Measured 0.854 (the 4-node shell on the 8 x 8 mesh:
+    1.017; Mindlin correction ~1 %): the constant-curvature triangle is stiff in plate bending on
+    coarse meshes (4 x 4: 0.095, 16 x 16: 0.985). Asserted: between 0.82 and 0.89."""
     a, t, n = 100., 2., 8
     X, conn, edge = _plate(n, a, 0.)
     q = 1e-6
@@ -345,10 +361,12 @@ def test_clamped_plate_uniform_load():
 
 
 def test_j2_johnson_cook_points_and_progressive_erosion():
-    """Membrane tension of two triangles with the J2 Johnson-Cook material (a = 0.3 GPa,
-    b = 0.4 GPa, n = 0.3, eps_max = 0.02): before failure every point carries the same stress and
-    the membrane force equals t times it (round-off 1e-12); after the first failed point the
-    element factor is 0.8, 0.64, ... and the element is deleted below 0.1, then gives no force."""
+    r"""J2 Johnson-Cook points in membrane tension, then the progressive erosion of the element.
+
+    Membrane tension of two triangles with the J2 Johnson-Cook material (a = 0.3 GPa, b = 0.4 GPa, n
+    = 0.3, eps_max = 0.02): before failure every point carries the same stress and the membrane
+    force equals t times it (round-off 1e-12); after the first failed point the element factor is
+    0.8, 0.64, ... and the element is deleted below 0.1, then gives no force."""
     from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     mj = J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(0.3, 0.4, 0.3, eps_max=0.02))
     b = Shell3([[0, 1, 2], [0, 2, 3]], 1.0, mj)
@@ -391,10 +409,12 @@ def _sliver_strip(h, nx=6, ny=3, dx=10., skew=0.3):
 
 
 def test_frequency_ratio_is_the_element_eigenvalue_and_dt_of_usual_shapes_is_openradioss():
-    r"""``frequency_ratio`` equals `\omega_e L_c / 2c` of the linearised element (the forces of
-    small velocities, its lumped masses) on a slender triangle; the time step of the usual shapes
-    (equilateral, right, obtuse) is the OpenRadioss one `L_c / c`, that of a slender one is
-    reduced by `r_{eq} / r_e`."""
+    r"""``frequency_ratio`` and the time step against the largest eigenvalue of the element.
+
+    ``frequency_ratio`` equals `\omega_e L_c / 2c` of the linearised element (the forces of small
+    velocities, its lumped masses) on a slender triangle; the time step of the usual shapes
+    (equilateral, right, obtuse) is the OpenRadioss one `L_c / c`, that of a slender one is reduced
+    by `r_{eq} / r_e`."""
     X = np.array([[0, 0, 0], [10, 0, 0], [3, 1, 0.]])
     b = _block([[0, 1, 2]], X, t=0.7)
     m, Ir = b.masses(torch.ones(1, dtype=torch.float64))
@@ -423,11 +443,13 @@ def test_frequency_ratio_is_the_element_eigenvalue_and_dt_of_usual_shapes_is_ope
 
 @pytest.mark.parametrize('h', [2., 0.5])
 def test_slender_triangles_stable_at_default_factor(h):
-    r"""A free strip of triangles of aspect ratio 5 and 20 with random initial velocities and
-    rotations, default factor 0.9: the energy stays bounded (within the oscillation of the
-    energy measure of the central differences near the stability limit, ~10-30 % here as for
-    the strip of aspect ratio 2 whose time step is unchanged; with `L_c / c` alone, as in
-    OpenRadioss, both diverge within 1000 increments, and so does OpenRadioss on the same deck)."""
+    r"""Slender triangles are stable at the default time-step factor 0.9.
+
+    A free strip of triangles of aspect ratio 5 and 20 with random initial velocities and rotations,
+    default factor 0.9: the energy stays bounded (within the oscillation of the energy measure of
+    the central differences near the stability limit, ~10-30 % here as for the strip of aspect ratio
+    2 whose time step is unchanged; with `L_c / c` alone, as in OpenRadioss, both diverge within
+    1000 increments, and so does OpenRadioss on the same deck)."""
     X, conn = _sliver_strip(h)
     nn = len(X)
     rng = np.random.default_rng(1)
