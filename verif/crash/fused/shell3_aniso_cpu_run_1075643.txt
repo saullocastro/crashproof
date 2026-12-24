@@ -95,7 +95,7 @@ t_jc_ip0             inc 300 deleted 10/10 max Qres 4.3e-15, Nres 2.6e-15, Mres 
 t_jc_or              inc 300 deleted 0/0 max Qres 3.3e-15, tau 3.2e-15, Mres 2.3e-15, w 1.0e-15  torch 1.72s fused 0.41s
 t_ortho              inc 300 deleted 0/0 max w 9.9e-15, Qres 6.0e-15, tau 5.9e-15, Mres 3.4e-15  torch 1.53s fused 0.34s
 t_ortho_gauss        inc 300 deleted 0/0 max w 2.2e-14, Qres 7.3e-15, tau 7.2e-15, Mres 4.4e-15  torch 1.48s fused 0.33s
-t_plydamage          inc 300 deleted 0/0 max sv 1.1e-12, w 3.0e-14, Qres 2.9e-14, tau 2.9e-14  torch 1.05s fused 0.12s
+t_plydamage          inc 300 deleted 1/1 max sv 3.1e-13, sig 1.0e-13, Nres 9.5e-14, Qres 6.8e-14  torch 1.01s fused 0.13s
 t_tab1               inc 300 deleted 0/0 max Qres 2.1e-14, tau 2.1e-14, w 1.7e-14, rf 5.5e-15  torch 1.89s fused 0.35s
 t_tab1_ip0           inc 300 deleted 4/4 max Qres 5.5e-15, tau 3.8e-15, Mres 3.2e-15, sig 1.5e-15  torch 1.31s fused 0.34s
 t_tab1_or            inc 300 deleted 4/4 max Qres 5.0e-15, Mres 3.2e-15, tau 2.9e-15, Nres 9.9e-16  torch 1.58s fused 0.35s

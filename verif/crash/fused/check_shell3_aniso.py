@@ -108,13 +108,14 @@ def ccf3d_section():
     return c3._sec('ccf')
 
 
-def ply_damage(Gc=(40., 40., 10., 20.)):
+def ply_damage(Gc=(40., 40., 10., 20.), dmax=0.999):
     r"""Hashin plies; with ``Gc = (40, 40, 1, 2)`` a mode starts at zero nominal stress (the shear damage is 1):
     ``deltaf = 2 Gc / 1e-300`` is finite in torch (damage `1 - delta0/delta`) and taken as infinite by the compiled
-    ply (no damage), also on Shell4 and ShellQEPH (case ``t_plydamage_zero``)"""
+    ply (no damage), also on Shell4 and ShellQEPH (case ``t_plydamage_zero``). ``dmax < 1``: with viscosity the damage saturates at 1
+    or at 1 - 1 ulp, by the rounding of the machine, and the point fails at ``dv >= dmax``"""
     crit = HashinCriterion(900., 700., 45., 120., 60., ST=50.)
     m = PlyDamage(40000., 10000., 0.3, 4000., RHO, crit, Gc=Gc, G13=4000., G23=3000., eta=1e-4,
-                  erosion='immediate')
+                  erosion='immediate', dmax=dmax)
     return LayeredSection([Ply(0.375, a, m) for a in cco.QI])
 
 
@@ -146,7 +147,7 @@ OPTIONS = {
 }
 
 #: known difference of the ply kernel, not in CASES (see ply_damage)
-KNOWN = {k + '_plydamage_zero': (k, lambda: ply_damage((40., 40., 1., 2.)), {}) for k in 'tqb'}
+KNOWN = {k + '_plydamage_zero': (k, lambda: ply_damage((40., 40., 1., 2.), 1.), {}) for k in 'tqb'}
 QUAD = csf.BASE['q']
 CLS = {'q': ShellQEPH, 'b': Shell4, 't': Shell3}
 CASES = {}
