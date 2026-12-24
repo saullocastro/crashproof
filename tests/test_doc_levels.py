@@ -27,6 +27,7 @@ crashproof/explicit/handover.py
 crashproof/explicit/imperfection.py
 crashproof/explicit/initial_state.py
 crashproof/explicit/model.py
+crashproof/explicit/restart.py
 crashproof/explicit/sections.py
 crashproof/explicit/solver.py
 """.split()

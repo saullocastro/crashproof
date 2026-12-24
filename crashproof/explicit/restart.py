@@ -314,7 +314,18 @@ class RestartWriter:
         self._next = dt if dt else None
 
     def write(self, s):
-        r"""Write a restart file now; returns its name"""
+        r"""Write a restart file now; returns its name
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver, at the end of an increment.
+
+        Returns
+        -------
+        str
+            Name of the file. Only the last ``keep`` files are kept.
+        """
         import os
         fn = self.pattern % s.inc
         save_restart(s, fn, self.extra)
@@ -326,6 +337,13 @@ class RestartWriter:
         return fn
 
     def after_step(self, s):
+        r"""Write a restart file when the interval in increments or in time has passed (monitor interface)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver, at the end of an increment.
+        """
         due = bool(self.every) and s.inc > 0 and s.inc % self.every == 0
         if self.dt and s.t >= self._next * (1 - 1e-12):
             due = True
