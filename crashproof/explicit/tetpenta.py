@@ -678,10 +678,9 @@ class Tet10M(_PointSolid):
         g = self._geom(x0)
         Vs = g['Vs']
         ne = x0.shape[0]
-        m11 = torch.zeros(ne, 11, dtype=x0.dtype, device=x0.device)
-        m11.index_add_(1, self._S.flatten(), (Vs[:, :, None] / 4.).expand(-1, -1, 4)
-                       .reshape(ne, -1))
-        return m11 @ self._fold
+        m11 = torch.zeros(11, ne, dtype=x0.dtype, device=x0.device)
+        index_add(m11, self._S.flatten(), (Vs[:, :, None] / 4.).expand(-1, -1, 4).reshape(ne, -1).t())
+        return m11.t().contiguous() @ self._fold
 
     def _corner_jacobian(self, xe):
         return (xe[:, 1:4] - xe[:, :1]).transpose(1, 2)

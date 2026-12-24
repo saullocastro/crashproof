@@ -1,9 +1,8 @@
-r"""Tet10M nodal masses are not reproducible on CUDA with ``set_deterministic(True)`` (found 2026-12-24).
+r"""Tet10M nodal masses on CUDA with ``set_deterministic(True)``: several set-ups of one model in one process.
 
-``Tet10M._mass_fractions`` adds the sub-tetrahedra with ``Tensor.index_add_`` (atomic additions on CUDA) and not with
-:func:`crashproof.explicit.determinism.index_add`, so two solvers set up on the same model in one process
-differ in the last bits of ``mfrac`` and of the nodal masses. Prints the number of values that differ from the first
-set-up for each repeat; all empty once corrected.
+Prints for each repeat the number of values of the nodal masses, mass fractions and volumes that differ from the
+first set-up; all empty. Until 2026-12-24 ``Tet10M._mass_fractions`` added the sub-tetrahedra with
+``Tensor.index_add_`` (atomic additions on CUDA): 235 to 373 values of ``mfrac`` and 22 to 41 masses differed.
 
     python verif/crash/distributed/tet10m_masses_cuda.py
 """
