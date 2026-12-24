@@ -1336,6 +1336,14 @@ Whole decks, output and control
       - spring-mass system; impulse of a step in a prescribed velocity
       - energy balance second order in the increment; the work of the
         impulse included (tests)
+    * - conventions that the OpenRadioss manuals leave open
+      - small runs of the OpenRadioss binary (``verif/crash/conventions``): parameters of ``Iflag = 1``
+        of ``/MAT/PLAS_JOHNS`` printed by the starter; nodal masses of ``/ADMAS`` types 3 and 4; which
+        nodes a plane and a parallelogram wall catch; local axes of ``/PROP/KJOINT2``; in-plane axes of
+        distorted shells without and with ``/SHFRA/V4``
+      - 10 digits; 3e-7; plane: 40 of 40 nodes, parallelogram: 18 of 40 (nodes behind the wall:
+        OpenRadioss moves them back onto it); 7e-8, except the spherical joint with two separate
+        nodes (global axes in OpenRadioss); 7e-5 degrees
 
 
 .. _explicit-verification-output:

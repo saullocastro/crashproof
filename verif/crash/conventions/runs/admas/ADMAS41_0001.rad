@@ -1,0 +1,9 @@
+/RUN/ADMAS41/1
+                0.01
+/TFILE/4
+                   0
+/DTIX
+               0.001               0.001
+/PRINT/-100
+/VERS/2025
+/END
