@@ -1370,8 +1370,10 @@ bit for bit, and its energies to round-off.
 
 On CUDA (two A100 with ``nccl``; also two processes on one MIG slice with ``gloo``
 through the host) the compiled cases with two processes are equal to one GPU bit for bit
-as well; torch blocks: at most 8e-14. Tet10M is included since its nodal masses are summed
-in a fixed order (``verif/crash/distributed/tet10m_masses_cuda.py``; at most 2e-14 before).
+as well; torch blocks: at most 8e-14, and 5e-11 with rigid bodies and walls. Tet10M is
+included since its nodal masses are summed in a fixed order
+(``verif/crash/distributed/tet10m_masses_cuda.py``; at most 2e-14 before). Tet10M with
+this order and the bodies and walls were run on the MIG slice only.
 
 Runs in one process are unchanged by the hooks added to the solver: 0 of the
 arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),
