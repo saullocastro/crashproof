@@ -1,0 +1,9 @@
+/RUN/FRIC/1
+              0.0006
+/TFILE/4
+                   0
+/DTIX
+              0.0001              0.0001
+/PRINT/-100
+/VERS/2025
+/END

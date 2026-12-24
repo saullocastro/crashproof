@@ -1,0 +1,39 @@
+#RADIOSS STARTER
+/BEGIN
+CARDS
+      2025         0
+                  Mg                  mm                   s
+                  Mg                  mm                   s
+/TITLE
+CARDS
+/NODE
+         1                   0                   0                   0
+         2                   1                   0                   0
+         3                   1                   1                   0
+         4                   0                   1                   0
+         5                   2                   0                   0
+         6                   3                   0                   0
+         7                   2                   1                   0
+/MAT/ELAST/1
+m
+               1e-09
+                1000                 0.3
+/PROP/SHELL/1
+s
+        24
+                   0
+         3                             7
+/PART/1
+p
+         1         1
+/SHELL/1
+         1         1         2         3         4                             01.234567890123456789
+/SH3N/1
+         2         5         6         7                                       01.234567890123456789
+/GRNOD/NODE/1
+g1
+         1         2         3         4         5         6         7
+/INIVEL/TRA/1
+v
+                   0                   0                   1         1         0
+/END

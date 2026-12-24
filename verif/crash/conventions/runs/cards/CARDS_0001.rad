@@ -1,0 +1,12 @@
+/RUN/CARDS/1
+               1e-05
+/TFILE/4
+                   0
+/DTIX
+               1e-06               1e-06
+/PRINT/-100
+/VERS/2025
+/STATE/DT/ALL
+0.9e-5 1.
+/STATE/SHELL/STRES/FULL
+/END
