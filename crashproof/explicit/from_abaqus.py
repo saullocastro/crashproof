@@ -985,7 +985,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     ``*DAMAGE STABILIZATION`` -> :class:`~crashproof.explicit.ply_damage.PlyDamage` (``MAX
     DEGRADATION`` of the section controls -> ``dmax``); ``*DAMAGE INITIATION,
     CRITERION=QUADS`` + ``*DAMAGE EVOLUTION, TYPE=ENERGY`` (``BK``, ``POWER LAW``) ->
-    :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`.
+    :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`; ``*DAMAGE INITIATION``
+    ``DUCTILE``, ``SHEAR``, ``JOHNSON COOK`` + ``*DAMAGE EVOLUTION`` on metals ->
+    :mod:`crashproof.explicit.ductile`. Solids: ``*HYPERELASTIC`` with the coefficients given
+    directly, ``*VISCOELASTIC, TIME=PRONY`` and ``*MULLINS EFFECT`` ->
+    :mod:`crashproof.explicit.hyperelastic`.
 
     **Step.** One ``*STEP`` with ``*DYNAMIC, EXPLICIT``: time period -> ``T``; ``SCALE
     FACTOR`` times 0.9 -> ``dt_factor``; ``DIRECT USER CONTROL`` and ``FIXED TIME
@@ -1006,7 +1010,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     ``*COUPLING`` + ``*KINEMATIC`` -> :class:`~crashproof.explicit.rbe.RBE2`, + ``*DISTRIBUTING``
     -> :class:`~crashproof.explicit.rbe.RBE3` (equal weights); ``*TIE`` ->
     :class:`~crashproof.explicit.tied.TiedType2`; ``*MPC`` ``BEAM``, ``TIE`` ->
-    :class:`~crashproof.explicit.rbe.RBE2`.
+    :class:`~crashproof.explicit.rbe.RBE2`; ``*FASTENER`` with its connector section and
+    behavior -> :class:`~crashproof.explicit.fastener.Fasteners` (``model.abaqus.fasteners``).
 
     **Contact.** ``*CONTACT`` (general contact) with ``*CONTACT INCLUSIONS, ALL EXTERIOR``
     -> one self-contact :class:`~crashproof.explicit.contact.Type25` over all shell, rigid and

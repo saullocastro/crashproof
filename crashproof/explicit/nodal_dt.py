@@ -93,7 +93,8 @@ class NodalTimeStep:
     (``stable_dt_current``), so `k^e_i` follows the deformation as OpenRadioss recomputes it every
     cycle; eroded elements (time step `+\infty`) add nothing.
 
-    On Tom's 1.41 mm tube (34,976 QEPH shells, TYPE25 self-contact, three rigid bodies) the
+    On a crushed tube with 1.41 mm elements (34,976 QEPH shells, TYPE25 self-contact, three rigid
+    bodies) the
     initial increment is 1.941445e-4 against 1.941833e-4 of OpenRadioss (-0.02 %; OpenRadioss
     perturbs the nodes by ``/RANDOM`` 1e-3 mm), and after the first impact the main node of the
     tube-top rigid body governs in both codes from 0.1 to 0.35 ms, as in the engine listing. The

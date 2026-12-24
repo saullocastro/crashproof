@@ -1422,7 +1422,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
         formulations without a block
         (``Ishell`` 2, 3, 12; ``Ish3n`` 30, 31; ``Isolid`` other than 1, 24, and 15 for thick
         shells; ``Itetra4 = 1``; ``/PENTA6`` with ``/PROP/TSHELL``), degenerate ``/SHELL`` elements (a repeated node), material laws
-        other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB`` and ``COMPSH``, ``/FAIL`` options
+        other than ``ELAST``, ``PLAS_JOHNS``, ``PLAS_TAB``, ``COMPSH``, the anisotropic sheet
+        laws 32, 43, 57, 87, the foam and honeycomb laws 70 and 28, and the hyperelastic and
+        viscoelastic laws 42 and 34 (see Notes), ``/FAIL`` options
         other than ``JOHNSON``, ``TAB1``, ``TAB``, ``BIQUAD``, ``COCKCROFT``, ``FLD``,
         interfaces other than ``TYPE2``, ``TYPE7``, ``TYPE11``, ``TYPE24`` and ``TYPE25``, sensors, moving skews, time windows of
         imposed motions.
@@ -1460,7 +1462,9 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     Materials: ``/MAT/ELAST`` (``LAW1``) and ``/MAT/PLAS_JOHNS`` (``LAW2``, both ``Iflag``
     forms, rate term, ``EPS_p_max`` erosion) through
     :mod:`crashproof.explicit.plane_stress` (shells) and :mod:`crashproof.explicit.solid_materials`
-    (bricks); the temperature term is not reproduced (``m != 0`` raises). ``/MAT/PLAS_TAB``
+    (bricks); the temperature term (``m != 0``) uses the
+    temperature of the plastic work, :class:`~crashproof.explicit.plane_stress.AdiabaticHeating`
+    with ``rhoC_p`` and ``T_r`` (constant for ``rhoC_p = 0``; ``T_max`` is not used). ``/MAT/PLAS_TAB``
     (``LAW36``) through :meth:`crashproof.explicit.tabulated.TabulatedJ2PlaneStress.from_radioss`
     and :meth:`~crashproof.explicit.tabulated.TabulatedJ2Solid.from_radioss`; ``/MAT/COMPSH``
     (``LAW25``, ``Iflag = 0``) through
