@@ -26,16 +26,7 @@ jobs:
     - name: Building documentation
       # the API pages import crashproof from the repository, which compiles nothing;
       # the notebooks are rendered with their stored outputs
-      run: python -m sphinx -b html --keep-going -w warnings.txt doc/source build/html
-    - name: Checking the warnings
-      # Warnings are errors, except the short title underlines of these eight modules.
-      # When they are corrected, remove this step and add -W to the build.
-      run: |
-        known='docstring of crashproof\.explicit\.(anisotropic|damping|distributed|fused_tied|rbe|spring|tabulated|tied):2: WARNING: Title underline too short\.'
-        if grep -E '(WARNING|ERROR|CRITICAL|SEVERE):' warnings.txt | grep -vE "$known"; then
-          echo 'The lines above are new warnings'
-          exit 1
-        fi
+      run: python -m sphinx -b html -W --keep-going doc/source build/html
     - name: Storing the html
       uses: actions/upload-pages-artifact@v5
       with:
