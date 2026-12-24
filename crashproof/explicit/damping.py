@@ -18,7 +18,8 @@ of :class:`~crashproof.explicit.solver.CrashSolver` (``setup(solver)``, ``update
 dtavg, dt)``, ``update_acceleration(solver, a, wd)``, ``work``): :func:`add_damping` puts them
 first in ``model.walls``. Their ``work`` (negative: the energy taken out) enters ``ALLWK`` as in
 OpenRadioss, which counts the damping work in the external work, so the energy balance
-``ALLKE + ALLIE = ALLWK`` holds with damping. Nodes of rigid bodies are damped as nodes; the
+``ALLKE + ALLIE = ALLWK`` holds with damping. A dof with prescribed motion gets no damping force: its
+motion is given, and the reaction in ``ALLWK`` does not contain one. Nodes of rigid bodies are damped as nodes; the
 rigid bodies then overwrite their velocities (as OpenRadioss, damping a node group with rigid
 body nodes has no effect on the bodies).
 
@@ -144,9 +145,8 @@ class _NodalControl:
                     an = torch.where(self.rot, an, a0)
                 if self.late is not None:
                     an = torch.where(self.late if late else ~self.late, an, a0)
-                if late:                                   # a prescribed dof has no damping force
-                    pr = s.presc[i, 3:] if k else s.presc[i, :3]
-                    an = torch.where(pr, a0, an)
+                # a dof with prescribed motion has no damping force: its reaction does not contain one
+                an = torch.where(s.presc[i, 3:] if k else s.presc[i, :3], a0, an)
                 acc[i] = an
                 fd = mm * (an - a0)
             if first is not None:

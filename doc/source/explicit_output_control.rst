@@ -56,7 +56,8 @@ the kinetic energy (:class:`~crashproof.explicit.damping.KineticRelaxation`,
 and prescribed motions, through the wall hook of the solver
 (:func:`~crashproof.explicit.damping.add_damping`). Their work is booked in
 the external work, as OpenRadioss does, so the energy balance holds with
-damping. Stiffness damping shortens the increment, and the solver applies
+damping. A dof with prescribed motion gets no damping force: its motion is
+given, and its reaction does not contain such a force. Stiffness damping shortens the increment, and the solver applies
 the shortening of OpenRadioss. Use them for a preload or a quasi-static step
 before the dynamic event, not during it.
 

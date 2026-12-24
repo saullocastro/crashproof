@@ -769,6 +769,15 @@ class AnisotropicPlaneStress(object):
       1/\rho_{max}`, :meth:`YieldFunction.rho_max`) and is found by Newton's method safeguarded
       by bisection. For a softening flow curve the bracket is enlarged as needed.
 
+    *No flow stress left.* Once the tension factor has brought the flow stress of the start below
+    `10^{-12}` of its initial value ``hardening.a`` (or to its floor of `10^{-20}`), the two iterations of a
+    general yield function would work on an apex: the return is then `\boldsymbol\sigma = 0`, with
+    the whole elastic trial strain `\boldsymbol C^{-1}\boldsymbol\sigma^{tr}` plastic and
+    `\Delta\bar\varepsilon_p = \boldsymbol\sigma^{tr}\cdot\boldsymbol C^{-1}\boldsymbol\sigma^{tr} /
+    \bar\sigma^{tr}`, the plastic multiplier that does the work of this strain at the trial stress (a
+    lower bound of the associated one, equal to it when the flow is normal at the trial stress). No energy
+    depends on it. The closed-form return of Hill needs no such rule.
+
     The hardening is held at the rate of the increment (and at the elastic modulus and the
     tension factor of the start) during the return. Thickness strain from `\sigma_{33} = 0` and
     plastic incompressibility, `\Delta\varepsilon_{33} = [-\nu(\Delta\varepsilon_{11} +
@@ -1214,7 +1223,7 @@ class AnisotropicPlaneStress(object):
             if isinstance(self.yld, HillYield) and self.return_map == 'auto':
                 si, di, ti, yi = self._return_hill(*args)
             else:
-                si, di, ti, yi = self._return_general(*args)
+                si, di, ti, yi = self._return_zero(*args)
             sig[idx], dep[idx], trp[idx], syn[idx] = si, di, ti, yi
         de33 = (-nu * (dl[:, 0] + dl[:, 1]) - (1. - 2. * nu) * trp) / (1. - nu)
         ds = sig - so
@@ -1312,6 +1321,19 @@ class AnisotropicPlaneStress(object):
             if idx.numel() == 0:
                 break
         return sig
+
+    def _return_zero(self, st, ep, q, fac, k, sy0, H0, ftr):
+        r""":meth:`_return_general`; zero stress for the points without flow stress (class Notes)"""
+        z = (sy0 < 1e-12 * float(getattr(self.h, 'a', 0.))) | (sy0 <= 1e-20)
+        if not bool(z.any()):
+            return self._return_general(st, ep, q, fac, k, sy0, H0, ftr)
+        e = self._Cinv(st, k)                      # all of the elastic trial strain becomes plastic
+        out = [torch.zeros_like(st), (st * e).sum(1) / ftr, e[:, 0] + e[:, 1], sy0.clone()]
+        i = torch.nonzero(~z).reshape(-1)
+        if i.numel():
+            for o, x in zip(out, self._return_general(*(x[i] for x in (st, ep, q, fac, k, sy0, H0, ftr)))):
+                o[i] = x
+        return tuple(out)
 
     def _return_general(self, st, ep, q, fac, k, sy0, H0, ftr):
         r"""Return of a general yield function: Newton's method on the four equations with a

@@ -68,8 +68,10 @@ FEX_HD inline void sm_update(const PSMat& M, const ShellMat& F, const double* ta
     double fac = 1.;
     if (F.tens) {
         for (int i = 0; i < 3; i++) sv1[3 + i] = sv[3 + i] + d[i];
-        fac = (F.et2 - sm_eps1(sv1 + 3)) / (F.et2 - F.et1);
-        fac = fac < 1e-20 ? 1e-20 : (fac > 1. ? 1. : fac);
+        if (!isinf(F.et1) && !isinf(F.et2)) {   // else no reduction (Eps_t, Eps_m not both given)
+            fac = (F.et2 - sm_eps1(sv1 + 3)) / (F.et2 - F.et1);
+            fac = fac < 1e-20 ? 1e-20 : (fac > 1. ? 1. : fac);
+        }
     }
     const double ep = sv[0];
     double rate;

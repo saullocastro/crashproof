@@ -291,9 +291,10 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
     by `\max(10^{-20}, \min(1, (\varepsilon_m - \varepsilon_1)/(\varepsilon_m -
     \varepsilon_t)))` and the point fails (:meth:`delete_flag`) once `\varepsilon_1 >
     \varepsilon_f` or `\bar\varepsilon_p > \varepsilon_{max}`; the element is then removed by
-    the shell (one failed point suffices). Total strain: the sum of the strain increments. Without
-    ``Eps_m`` (infinite `\varepsilon_m`) the factor is 1, its limit for `\varepsilon_m \to \infty`: with
-    ``Eps_f`` alone the point keeps its flow stress up to failure.
+    the shell (one failed point suffices). Total strain: the sum of the strain increments. The
+    factor is 1 unless both ``Eps_t`` and ``Eps_m`` are given (as in
+    :class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`): with ``Eps_f`` alone the point keeps
+    its flow stress up to failure, and ``Eps_t`` or ``Eps_m`` alone have no effect.
 
     Not implemented (``from_radioss`` raises): kinematic hardening ``Chard``, the
     pressure-dependent yield factor ``Fct_IDp`` and the plastic-strain-dependent Young's
@@ -392,7 +393,7 @@ class TabulatedJ2PlaneStress(J2JohnsonCookPlaneStress):
         if self.tension:
             e = sv[:, 3:6] + deps
             e1 = self._eps1(e)
-            if not math.isinf(self.eps_t2):        # else no reduction of the flow stress (factor 1)
+            if not (math.isinf(self.eps_t1) or math.isinf(self.eps_t2)):   # else no reduction (factor 1)
                 h._fac = torch.clamp((self.eps_t2 - e1) / (self.eps_t2 - self.eps_t1), min=1e-20, max=1.)
         try:
             if self.iplas == 0:

@@ -31,7 +31,7 @@ def _check(name, n=300, device='cpu', tol=TOL):
     return n0
 
 
-@pytest.mark.parametrize('name', sorted(c3.CASES))
+@pytest.mark.parametrize('name', sorted(set(c3.CASES) - set(c3.ZERO)))
 def test_against_torch(name):
     _check(name)
 
@@ -49,11 +49,17 @@ def test_elements_are_deleted(name):
     assert _check(name) > 0
 
 
-@pytest.mark.xfail(strict=True, reason='compiled PlyDamage: a mode that starts at zero stress stays undamaged '
-                                       '(dfin < 1e300 in csrc/fex_shell.h, isfinite in torch)')
-@pytest.mark.parametrize('name', sorted(c3.KNOWN))
+@pytest.mark.parametrize('name', sorted(c3.ZERO))
 def test_ply_mode_from_zero_stress(name):
+    # deltaf = 2 Gc / 1e-300 is finite: the mode gets damage in torch and in the kernel
     _check(name)
+
+
+@pytest.mark.parametrize('name', sorted(c3.DMAX1))
+def test_same_points_fail_at_dmax_1(name):
+    # with viscosity the damage saturates at 1 or one ulp below, by the rounding: dv >= (1 - 1e-12) dmax
+    a, b = c3.failed_points(name, 300, 10, fused=False), c3.failed_points(name, 300, 10)
+    assert int(a[-1].sum()) > 0 and torch.equal(a, b), (name, int((a != b).sum()))
 
 
 def test_mixed_mesh_compiles_both():
@@ -89,11 +95,27 @@ def test_reasons():
 
 @cuda
 @pytest.mark.parametrize('name', ['t_elastic', 't_jc', 't_jc+dtdel', 't_tab3', 't_fmulti', 't_duc_two', 't_plydamage',
-                                  't_ccf3d', 't_hill', 't_yld', 'q_hill', 'q_b89_multi', 'b_yld_duc', 'm_ftab3'])
+                                  't_ccf3d', 't_hill', 't_yld', 'q_hill', 'q_b89_multi', 'b_yld_duc', 'm_ftab3',
+                                  't_tab_eps_f', 'q_tab_eps_t1', 'b_tab_eps_t2', 'q_yld_soft0', 't_b89_soft0']
+                         + sorted(c3.ZERO) + sorted(c3.DMAX1))
 def test_against_torch_cuda(name):
     from crashproof.explicit.determinism import set_deterministic
     prev = set_deterministic(True)
     try:
         _check(name, 200, 'cuda', tol=1e-8)
+    finally:
+        set_deterministic(prev)
+
+
+@cuda
+@pytest.mark.parametrize('name', sorted(c3.DMAX1))
+def test_same_points_fail_at_dmax_1_cuda(name):
+    from crashproof.explicit.determinism import set_deterministic
+    prev = set_deterministic(True)
+    try:
+        a = c3.failed_points(name, 300, 10, fused=False)
+        for dev, fused in (('cuda', False), ('cpu', True), ('cuda', True)):
+            b = c3.failed_points(name, 300, 10, dev, fused)
+            assert int(a[-1].sum()) > 0 and torch.equal(a, b), (name, dev, fused, int((a != b).sum()))
     finally:
         set_deterministic(prev)

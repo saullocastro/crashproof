@@ -56,7 +56,8 @@ composites (Lapczyk and Hurtado, 2007; Matzenmiller, Lubliner and Taylor,
   else the point fails at once, brittle);
 * irreversible damage, secant unloading to the origin, viscous
   regularisation `\dot d^v_I = (d_I - d^v_I)/\eta_I` (backward Euler);
-* failure of a point when the fibre damage reaches ``dmax`` (1), deletion of
+* failure of a point when the fibre damage reaches ``dmax`` (1; compared as
+  `d^v \ge (1 - 10^{-12}) d_{max}`, off the last bit), deletion of
   the element when all its points through the thickness have failed
   (``LayeredSection`` default rule), at once as in Abaqus/Explicit
   (``erosion = 'immediate'``; the shells otherwise use the progressive

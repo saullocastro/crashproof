@@ -151,9 +151,9 @@ def test_tension_damage_factor_and_failure():
 
 
 @pytest.mark.parametrize('iplas, return_map', [(1, 'converged'), (1, 'radioss'), (0, 'converged')])
-@pytest.mark.parametrize('kw', [dict(eps_f=0.0205), dict(eps_t=0.005)])
-def test_tension_failure_without_eps_m(kw, iplas, return_map):
-    """Eps_f (or Eps_t) without Eps_m: full flow stress (the factor was inf / inf), failure at Eps_f"""
+@pytest.mark.parametrize('kw', [dict(eps_f=0.0205), dict(eps_t=0.005), dict(eps_m=0.005)])
+def test_tension_failure_strains_alone(kw, iplas, return_map):
+    """Eps_f, Eps_t or Eps_m alone: full flow stress (the factor was inf / inf, or 0 for Eps_m), failure at Eps_f"""
     out = []
     for k in ({}, kw):
         m = TabulatedJ2PlaneStress.from_radioss(E, NU, RHO, {1: (X, 300. + 500. * X)}, [1], iplas=iplas,

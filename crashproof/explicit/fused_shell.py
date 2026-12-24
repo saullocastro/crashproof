@@ -659,7 +659,7 @@ def _hardening(h):
     if isinstance(h, TabulatedHardening):
         return [h.a, 0., 1., h.eps_max, math.inf, 0., 1., 1, h.vp]
     if type(h) in (SwiftHardening, SwiftVoceHardening):   # in the entries of AnMat
-        return [0., 0., 1., h.eps_max, math.inf, 0., 1., 1, h.vp]
+        return [h.a, 0., 1., h.eps_max, math.inf, 0., 1., 1, h.vp]
     return [h.a, h.b, h.n, h.eps_max, h.sig_max, h.c, h.eps_dot0, h.icc, h.vp]
 
 

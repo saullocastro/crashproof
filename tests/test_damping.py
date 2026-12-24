@@ -138,6 +138,59 @@ def test_kinetic_relaxation_static_deflection():
     assert abs(float(s.u[1, 0]) - F / K) < 5e-3 * F / K
 
 
+@pytest.mark.parametrize('mk', [lambda: RayleighDamping(alpha=100.), lambda: RayleighDamping(beta=1e-4),
+                                lambda: RayleighDamping(alpha=60., beta=3e-4), lambda: DynamicRelaxation(T=.02)])
+def test_no_damping_work_at_prescribed_dofs(mk):
+    """One node held at v = 1: no damping force, no work (ALLWK was -1.61 with alpha = 100); a free dof is damped"""
+    from test_tied import PointMasses
+    out = []
+    for damped in (True, False):
+        m = CrashModel(X0=np.zeros((1, 3)), rot=np.zeros(1, bool), blocks=[PointMasses([1.], [0.])], T=1.,
+                       v0=np.array([[1., 2., 0.]]), prescribed=[Prescribed(np.array([0]), (0,), 'velocity', 1.)])
+        if damped:
+            d, = add_damping(m, mk())
+        s = CrashSolver(m)
+        for _ in range(20):
+            s.step()
+        out.append(s)
+    s, f = out
+    assert s.v[0, 0] == f.v[0, 0] == 1. and s.rf[0, 0] == 0.
+    if isinstance(d, RayleighDamping) and not d.alpha.any():
+        assert s.E['ALLWK'] == 0.                 # stiffness damping, no force anywhere
+        return
+    # the work is that of the free dof alone
+    m = CrashModel(X0=np.zeros((1, 3)), rot=np.zeros(1, bool), blocks=[PointMasses([1.], [0.])], T=1.,
+                   v0=np.array([[0., 2., 0.]]))
+    add_damping(m, mk())
+    g = CrashSolver(m)
+    for _ in range(20):
+        g.step()
+    assert g.E['ALLWK'] < 0. and s.E['ALLWK'] == pytest.approx(g.E['ALLWK'], rel=1e-12)
+
+
+@pytest.mark.parametrize('damper', ['mass', 'both', 'dyrel'])
+def test_energy_balance_with_damped_driven_node(damper):
+    """Spring pulled by a damped node with prescribed velocity: ALLKE + ALLIE = ALLWK, error of second order"""
+    err = []
+    for r in (1, 2, 4):
+        m = spring_model(v0=0., T=6 * np.pi / OM)
+        m.prescribed = [Prescribed(np.array([0]), (0, 1, 2), 'velocity', np.array([[.5, 0., 0.]])),
+                        Prescribed(np.array([1]), (1, 2))]
+        m.v0 = np.array([[.5, 0., 0.], [0., 0., 0.]])
+        m.blocks[0].dt_elem /= r
+        add_damping(m, {'mass': lambda: RayleighDamping(alpha=.2 * OM), 'both': lambda: RayleighDamping(
+            alpha=.2 * OM, beta=.1 * DT), 'dyrel': lambda: DynamicRelaxation(T=40. / OM)}[damper]())
+        s, e, emax = CrashSolver(m), 0., 0.
+        ke0 = None
+        while s.t < m.T * (1 - 1e-12):
+            s.step()
+            b = s.E['ALLKE'] + s.E['ALLIE'] - s.E['ALLWK']
+            ke0 = b if ke0 is None else ke0
+            e, emax = max(e, abs(b - ke0)), max(emax, s.E['ALLIE'])
+        err.append(e / emax)
+    assert err[2] < 2e-3 and err[0] > 1.8 * err[1] > 3. * err[2], err
+
+
 # --- damping at the nodes of kinematic ties and RBE2 / RBE3 ------------------------------------
 XK = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [.5, .4, .3], [.7, .6, .2]])
 MK, IK = np.array([.1, .2, .15, .1, .05, .03]), np.array([.01, .02, .01, .015, .004, .002])

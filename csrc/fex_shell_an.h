@@ -457,7 +457,13 @@ FEX_HD inline void an_update(const PSMat& M, const AnMat& Y, const fexv::SolidMa
     yld = (R.ftr > R.sy0) && (ep < Y.eps_max);
     double dep = 0., trp = 0., syn = R.sy0;
     if (yld) {
-        if (Y.gen) an_return_general(Y, Hd, tab, el, R, sig, dep, trp, syn);
+        if (Y.gen && (R.sy0 < 1e-12 * Hd.a || R.sy0 <= 1e-20)) {   // _return_zero: no flow stress left
+            double e[3];
+            an_Ci(el, st, e);
+            dep = dot3(st, e) / R.ftr;
+            trp = e[0] + e[1];
+            for (int i = 0; i < 3; i++) sig[i] = 0.;
+        } else if (Y.gen) an_return_general(Y, Hd, tab, el, R, sig, dep, trp, syn);
         else an_return_hill(Y, Hd, tab, el, k, R, sig, dep, trp, syn);
     }
     de33 = (-nu * (dl[0] + dl[1]) - (1. - 2. * nu) * trp) / (1. - nu);
