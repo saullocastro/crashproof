@@ -3,8 +3,8 @@ Beams, trusses, springs and joints
 
 Beams, trusses, springs and joints are element blocks like shells and solids, so
 the rigid bodies that own their nodes collect their forces like any other element
-force. They run in torch, on one device: there is no compiled version, and the
-domain decomposition refuses them (:doc:`explicit_distributed`).
+force. They run in torch: there is no compiled version, and in a decomposed run every
+process evaluates all of them (:doc:`explicit_distributed`).
 
 
 Beams and trusses

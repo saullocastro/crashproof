@@ -4,10 +4,21 @@ Several GPUs: domain decomposition
 :mod:`crashproof.explicit.distributed` runs one model of the general solver
 in several processes, one device each, through ``torch.distributed``
 (``gloo`` on the CPU, ``nccl`` on CUDA). It covers what a crash deck
-usually has: solid and shell blocks, supports, loads, mass scaling, rigid bodies
-and walls, ties, RBE2/RBE3, springs, beams, fasteners, cohesive elements, the
-penalty contacts, the nodal time step and restart files. The parts listed
-under `Not covered`_ are refused.
+usually has: solid and shell blocks, supports, loads, follower pressure, mass
+scaling (conventional and selective), damping, rigid bodies
+and walls, ties, RBE2/RBE3, springs, beams, fasteners, bolt pretension, cohesive
+elements, the penalty contacts, the nodal time step, sensors, stop criteria and
+restart files. The parts listed under `Not covered`_ are refused.
+
+
+When to use it
+--------------
+
+**Use one GPU per run, and decompose only models of 500,000 elements or more.**
+Smaller models do not get faster with a second GPU (`Time per increment`_: at
+84,400 elements two GPUs are slower than one, at 542,400 they are 1.3 times faster
+without contacts). For several small runs, start one run on each GPU. A model
+that does not fit in the memory of one GPU is the other reason to decompose.
 
 
 Use
@@ -104,6 +115,33 @@ GPUs. Restrict the secondary nodes of a wall to those that can reach it.
 
 A contact coupled to a cohesive interface (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
 is not divided but evaluated whole in every process.
+
+**Damping.** Rayleigh damping and dynamic relaxation act node by node: every
+process damps its own nodes, and all processes damp the shared ones alike. Kinetic
+relaxation compares the kinetic energy of all its nodes with that of the previous
+increment, so all of them are shared.
+
+**Selective mass scaling.** The conjugate gradient needs scalar products over all
+scaled nodes in every iteration. All these nodes are shared and every process solves
+the whole system. The result is that of one process bit for bit, but only
+the element forces are divided: do not expect a shorter run.
+
+**Follower pressure and pretension.** The loaded nodes and the nodes of the
+pretension sections are shared, and every process evaluates the whole object. A
+pressure that stops with its elements (``idel``) gets their deletion flags from all processes.
+
+**Tet4 with nodal pressure.** The compiled kernel runs in two halves. Between them the
+processes exchange the nodal volumes and pressure terms at the interface nodes, as single
+terms like the forces: a second exchange per increment.
+
+**Sensors and stop criteria.** They stay in ``model.monitors``. Every process evaluates them
+after every increment on a view of the whole model
+(:class:`~crashproof.explicit.distributed_hooks.GlobalState`) that gathers only what they read, so
+they switch in the same increment in all processes. An energy sensor
+adds the energies of elements and nodes in the order of one process; this gathers one number per
+element or node in every increment. A distance or velocity sensor gathers its nodes only. The energy
+error of :class:`~crashproof.explicit.sensors.StopCriteria` adds one sum per process, which is that of
+one process to round-off: a run that stops exactly at the limit could stop one increment apart.
 
 **Nodal time step.** The nodal stiffnesses of elements and contacts are
 summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in one process; the smallest step of all processes is used.
@@ -220,6 +258,9 @@ GPUs. CPU: one thread per process.
       - 30.9
       -
 
+Times on two full A100 GPUs with ``nccl``, contacts and ties included, will be added here (DelftBlue job
+2221580, queued when this page was written).
+
 The exchange takes 2.0 ms and 5.3 ms of the two rows of the slices. The parts that are not divided
 (shared nodes, search of the whole main surface, loop on the host) make a second GPU
 useless for small models: at 84,400 elements it is slower.
@@ -232,15 +273,19 @@ Not covered
 :class:`~crashproof.explicit.distributed.DistributedSolver` raises
 ``NotImplementedError`` with that list:
 
-* damping (``/DAMP``), sensors, pretension and other hooks in ``model.walls`` or ``model.rigid``;
+* unknown hooks in ``model.walls`` or ``model.rigid``, which may read or change nodes of other partitions;
 * contacts other than the penalty interfaces;
-* selective mass scaling;
-* follower loads (pressure);
+* section forces (:class:`~crashproof.explicit.sections.Section`): a section adds the forces of single elements
+  that lie in several partitions. Use the reaction of a support or the force of a rigid wall or body;
+* :class:`~crashproof.explicit.vtk_out.VTKWriter`, which writes the solver of one process: use
+  :class:`~crashproof.explicit.distributed.DistributedOutput`;
+* :class:`~crashproof.explicit.sensors.Controls`: put its items in ``model.monitors`` before the solver is
+  created, and other monitors than sensors, ``StopCriteria`` and ``RestartWriter``;
+* selective mass scaling together with massless springs, fasteners or cohesive interfaces;
+* follower loads other than :class:`~crashproof.explicit.pressure.Pressure`;
 * a preloaded state (:func:`~crashproof.explicit.handover.apply_state`) and the initial state of a
   deck (``/INISHE``, ``/INIBRI``, ...): element states, contact offsets and the first accelerations
   are set on the whole model. Run the hand-over in one process;
-* Tet4 with nodal pressure, which sums other quantities over the nodes;
-* sensors and other monitors;
 * models without a solid or shell block.
 
 CUDA graphs are not used in a decomposed run.

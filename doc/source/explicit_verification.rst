@@ -1533,6 +1533,24 @@ increments, all element states at the end, the time increments.
     * - ShellQEPH plates with the ties, RBE2 and RBE3 above, a stiff cohesive contact at tied nodes and the nodal time step, compared in every increment; its smallest value is at a node that carries tied nodes (360; 50 and 104)
       - bit for bit
       - at most 3e-11
+    * - the contact model with ten sensors of all types that switch the contacts, a load and a prescribed motion (199; 33 and 72)
+      - bit for bit, switching times included
+      - at most 6e-14
+    * - the model with ties and the first model, with Rayleigh damping and dynamic relaxation; kinetic relaxation (360 and 300; 50 to 145)
+      - bit for bit
+      - at most 7e-12
+    * - follower pressure on faces that are deleted with their elements, in the contact model and the first model (199 and 300; 33 to 145)
+      - bit for bit
+      - at most 5e-13
+    * - selective mass scaling: the first model with a rigid body; two of three blocks of the TYPE25 model with the contact time step (300 and 199; 33 to 145)
+      - bit for bit, number of iterations included
+      - at most 2e-11
+    * - pretension of a solid bar, beams and fasteners, locked during the run (141; 10 and 34)
+      - bit for bit
+      - at most 3e-11
+    * - Tet4 with nodal pressure, two blocks (648; 31 and 91)
+      - bit for bit
+      - at most 4e-14
     * - Shell3, anisotropic shells and all their failure models (116 patches); foams and honeycombs on Hex8R, Hex8RAxes and Tet4 (9 boxes)
       - bit for bit (4 processes also on a processor with AVX-512)
       - at most 4e-14 (2 honeycomb boxes)
@@ -1545,7 +1563,7 @@ increments, all element states at the end, the time increments.
 
 The model energies agree to 3e-15 with the compiled blocks. Two processes that write restart
 files half way and continue with new solvers also give one uninterrupted process
-bit for bit (ten compiled cases, among them the ties, contacts, cohesive layers and connectors). Torch blocks differ because torch evaluates
+bit for bit (18 compiled cases, among them the ties, contacts, cohesive layers, connectors, sensors, mass scaling and pretension). Torch blocks differ because torch evaluates
 some element expressions as one matrix product over the whole block, whose
 rounding depends on the position of the element. The run folder of 2 and 4
 processes has the fields, probes, time steps and deletion counts of one process
