@@ -23,6 +23,8 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``tet10``: a Tet10M box;
 * ``ties``: ``mixed`` with clamped supports, two plates tied to its wall and flange (one with rupture), a penalty tie with
   rupture, an RBE2, an RBE3, and a rigid body;
+* ``tiesdt``: ``ties`` with tied plates of ShellQEPH and the nodal time step (``dt_nodal='interface'``);
+* ``bars``: two sheets joined by trusses and integrated beams, with plastic flow and failure;
 * ``contact7``, ``contact11``, ``contact24``, ``contact25``: crossing plates and a solid block that hit each other, with
   friction and element deletion; Type7 has a second interface without friction, Type24 a tied stiffener, Type25 is a
   self-contact with edges and the nodal time step, with a rigid body;
@@ -43,12 +45,14 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 from crashproof.explicit.beam import Beam  # noqa: E402
+from crashproof.explicit.beam_sections import abaqus_section  # noqa: E402
 from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8  # noqa: E402
 from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
 from crashproof.explicit.composite import LayeredSection, Ply  # noqa: E402
 from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
 from crashproof.explicit.contact_extra import Lines, Type11, Type24  # noqa: E402
 from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
+from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
@@ -66,11 +70,13 @@ from crashproof.explicit.spring import Spring4, Spring13, SpringLaw  # noqa: E40
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh  # noqa: E402
 from crashproof.explicit.tied import TiedType2, TieRupture  # noqa: E402
 from crashproof.explicit.tied_rupture import TiedType2Rupture  # noqa: E402
+from crashproof.explicit.truss import Truss  # noqa: E402
 from crashproof.explicit.tshell import TShell8  # noqa: E402
 
 E, NU, RHO = 210000., 0.3, 7.85e-9
 NODAL = ('u', 'v', 'a', 'w', 'wdot', 'th', 'rf', 'rm', 'fint', 'mint')
-ELEM = ('sig', 'sig_loc', 'sv', 'thk', 'eint', 'ehg', 'edis', 'edmd', 'active', 'off', 'hgs', 'hgf', 'tau', 'V')
+ELEM = ('sig', 'sig_loc', 'sv', 'thk', 'eint', 'ehg', 'edis', 'edmd', 'active', 'off', 'hgs', 'hgf', 'tau', 'V',
+        'F', 'M', 'sigf', 'svf', 'alive', 'area_now')
 EVERY = 50
 
 
@@ -296,7 +302,7 @@ def contact25():
     return m
 
 
-def ties():
+def ties(plate=Shell4):
     m = mixed(False)
     X, n0 = m.X0, len(m.X0)
     wall, flange = m.blocks[1].conn, m.blocks[2].conn
@@ -306,7 +312,7 @@ def ties():
     grids, k = [(6, 4), (7, 2), (5, 2)], n0
     sec = []
     for x, g in zip(P, grids):
-        m.blocks.append(Shell4(_grid(*g) + k, 1., jc, N=3))
+        m.blocks.append(plate(_grid(*g) + k, 1., jc, N=3))
         sec.append(np.arange(k, k + len(x)))
         k += len(x)
     m.X0 = np.vstack([X] + P + [[25., 16., 60.], [25., 34., 57.], [25., 20., 53.5]])
@@ -327,6 +333,19 @@ def ties():
     free = sec[2][6:]
     m.blocks.append(TiedType2Rupture(free, flange, ([0., 1.], [400., 400.]), ([0., 1.], [300., 300.]), 2e4, area=16.,
                                      dn_max=0.4, dt_max=0.4, dsearch=20.))
+    return m
+
+
+def tiesdt():
+    r"""``ties`` with tied plates of ShellQEPH, whose nodes have element stiffness, and the nodal time step.
+
+    A tie alone averages the time steps of its nodes, so that a free node has the smallest one. A stiff cohesive
+    contact between the first tied plate and the wall adds interface stiffness to the tied nodes; the smallest nodal
+    time step, compared in every increment, is then that of a wall node that carries some of them."""
+    m = ties(ShellQEPH)
+    m.blocks.append(CohesiveContact(m.blocks[3].conn, m.blocks[1].conn, BilinearTractionSeparation(1e5, 1e3, 1e3, 10., 10.),
+                                    t_main=1., t_sec=1., dsearch=3., ignore=True))
+    m.dt_nodal = 'interface'
     return m
 
 
@@ -377,7 +396,28 @@ def links():
                       prescribed=[Prescribed(np.nonzero(X[:, 0] < -29.)[0], (0, 1, 2))])
 
 
-MODELS = {'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
+def bars():
+    r"""Two sheets that move apart and together, joined by trusses (three area rules, a gap, tension failure, rate term) and by
+    integrated beams (pipe, I and rectangle; points that fail; elastic shear)"""
+    m = links()
+    A, B = m.blocks[:2]
+    a = len(m.X0) // 2
+    k = np.arange(a)
+    pair = lambda i: np.stack((i, i + a), 1)
+    jc = lambda **q: JohnsonCookHardening(300., 200., 0.5, **q)
+    rate = dict(c=0.02, eps_dot0=1., fcut=2e5)
+    m.v0[a:, 2] = 6e4 * np.cos(m.X0[a:, 0] / 10.)              # apart in the middle, together at the ends
+    m.blocks = [A, B, Truss(pair(k[3::9]), 2., E, NU, RHO, jc(**rate), eps_t=0.02),
+                Truss(pair(k[4::18]), 3., E, NU, RHO, jc(), area='incompressible'),
+                Truss(pair(k[13::18]), 3., E, NU, RHO, area='constant', gap=0.05),
+                FibreBeam(pair(k[1::9]), abaqus_section('PIPE', (1.2, 0.3)), E, NU, RHO, jc(eps_max=0.03), fail_fraction=0.5),
+                FibreBeam(pair(k[5::9]), abaqus_section('I', (1., 2., 2., 2., 0.3, 0.3, 0.3)), E, NU, RHO, jc(**rate),
+                          shear='elastic', scf=0.25, twist_axial=True),
+                FibreBeam(pair(k[7::9]), abaqus_section('RECT', (1.5, 1.)), E, NU, RHO, dm=0.05, df=0.05)]
+    return m
+
+
+MODELS = {'bars': (bars, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
@@ -387,7 +427,7 @@ CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev'
 #: ties, contacts and connectors
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
-          'links/fused']
+          'links/fused', 'bars/torch', 'bars/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 
 
 def tube():
@@ -443,7 +483,7 @@ def _run(s, n, nodal, elements, energies, swap=None):
         s.step()
         if swap is not None and k == n // 2 + 7:
             s = swap(s)
-        H.append([float(s.t), float(s.dt)])
+        H.append([float(s.t), float(s.dt)] + ([s.nodal_dt.dt_node] if getattr(s, 'nodal_dt', None) is not None else []))
         if k % EVERY == 0 or k == n:
             x = nodal(s)
             out.update({'n:%s@%d' % (q, k): v for q, v in (x or {}).items()})

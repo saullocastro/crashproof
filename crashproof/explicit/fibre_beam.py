@@ -35,11 +35,16 @@ def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12
         Rate factor of ``hard``.
     hard : JohnsonCookHardening or TabulatedHardening
     E, G : float
+        Young's modulus and shear modulus, force per area.
     radial : bool
         Radial return instead of the associated flow, see Notes.
     dt : float, optional
         Given: ``q`` follows the plastic strain rate `\Delta\bar\varepsilon_p/\Delta t` of the increment
-        itself (:func:`implicit_rate`).
+        itself (:func:`implicit_rate`); time unit of the model.
+    tol : float
+        Largest residual of the yield condition, relative to the flow stress.
+    maxit : int
+        Largest number of iterations; the last iterate is used beyond it.
 
     Returns
     -------
@@ -96,14 +101,40 @@ def j2_uniaxial_shear(s, t2, ep, q, hard, E, G, radial=False, dt=None, tol=1e-12
 
 def implicit_rate(hard):
     r"""True if the rate term of ``hard`` is solved within the return mapping: plastic strain rate
-    (``vp = 1``) without a filter, the Abaqus definition; a lagged rate would oscillate"""
+    (``vp = 1``) without a filter, the Abaqus definition; a lagged rate would oscillate
+
+    Parameters
+    ----------
+    hard : JohnsonCookHardening or TabulatedHardening
+
+    Returns
+    -------
+    bool
+    """
     return hard.c != 0. and hard.vp == 1 and (getattr(hard, 'fcut', None) is None or math.isinf(hard.fcut))
 
 
 def beam_probes(b, index, Probe, name):
     r"""History datasets of a two-node element block for the run folder: ``<name><index>_force`` (axial
     force and shears, or the axial force of trusses), ``_moment`` (torque, bending), ``_strain``
-    (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``"""
+    (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``
+
+    Parameters
+    ----------
+    b : Beam, FibreBeam or Truss
+        The block, after its set-up when the probes are read.
+    index : int
+        Index of the block, part of the names.
+    Probe : type
+        :class:`~crashproof.explicit.agent_output.Probe`.
+    name : str
+        Start of the names, ``'beam'`` or ``'truss'``.
+
+    Returns
+    -------
+    list of Probe
+        Forces, moments and strains in the units of the model.
+    """
     n = lambda a: a.detach().cpu().numpy().copy()
     p = '%s%d_' % (name, index)
     beam = getattr(b, 'M', None) is not None
@@ -272,7 +303,13 @@ class FibreBeam(_BeamKinematics):
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
-        r"""State tensors on the device of ``solver``, initial triads, inertias and time step"""
+        r"""State tensors on the device of ``solver``, initial triads, inertias and time step
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``dev``, ``dtype``, ``nn``, ``X0``, ``rot``).
+        """
         dev, dt, ne, sec = solver.dev, solver.dtype, self.ne, self.section
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         self.c = torch.as_tensor(self.conn, device=dev)
@@ -381,7 +418,18 @@ class FibreBeam(_BeamKinematics):
         return 0., 0.
 
     def masses(self, scale):
-        r"""Lumped masses and rotary inertias of the nodes, ``(m, Ir)``; see the Notes of the class"""
+        r"""Lumped masses and rotary inertias of the nodes; see the Notes of the class
+
+        Parameters
+        ----------
+        scale : (ne,) tensor
+            Mass factor of each element (1: no mass scaling).
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Contributions of the block, in mass and mass times length squared.
+        """
         self._mscale = scale
         me, Ie = self._m * scale, self._Ia * scale
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
@@ -406,14 +454,36 @@ class FibreBeam(_BeamKinematics):
         return self._dt(self.L0)
 
     def stable_dt_current(self, s):
-        r"""Element time steps on the current length (removed elements: infinite)"""
+        r"""Element time steps on the current length (removed elements: infinite)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver (reads ``X0``, ``u``).
+
+        Returns
+        -------
+        (ne,) tensor
+            Before the safety factor, in the time unit of the model.
+        """
         x = s.X0 + s.u
         L = (x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1)
         return torch.where(self.active, self._dt(L), torch.full_like(L, math.inf))
 
     # -- output -------------------------------------------------------------------------------
     def axial_strain(self, s):
-        r"""Logarithmic strain of the line of the nodes, (ne,)"""
+        r"""Logarithmic strain of the line of the nodes
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver (not used: the length of the last increment is stored).
+
+        Returns
+        -------
+        (ne,) tensor
+            Dimensionless, tension positive.
+        """
         return torch.log(self.Lold / self.L0)
 
     def peeq(self):
@@ -434,12 +504,32 @@ class FibreBeam(_BeamKinematics):
         return dict(SF=self.F, SM=self.M, LE=torch.log(self.Lold / self.L0), FAILED=self.failed_fraction())
 
     def agent_probes(self, index, Probe):
-        r"""History datasets of the run folder (:func:`beam_probes`)"""
+        r"""History datasets of the run folder (:func:`beam_probes`)
+
+        Parameters
+        ----------
+        index : int
+            Index of the block, part of the names of the datasets.
+        Probe : type
+            :class:`~crashproof.explicit.agent_output.Probe`.
+
+        Returns
+        -------
+        list of Probe
+        """
         return beam_probes(self, index, Probe, 'beam')
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
-        r"""Internal forces and moments at the end of the increment (see the Notes of the class)"""
+        r"""Internal forces and moments at the end of the increment (see the Notes of the class)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Solver: reads ``X0``, ``u`` (end of the increment) and ``w`` (half step), adds to ``fint`` and ``mint``.
+        dt : float
+            Increment, in the time unit of the model.
+        """
         Q, L, de, dgy, dgz, dk = self._kinematics(s, dt)
         act, E, G, A, sec = self.active, self.E, self.G, self.Af, self.section
         y, z, ty, tz = self.yf[None], self.zf[None], self.tyf[None], self.tzf[None]

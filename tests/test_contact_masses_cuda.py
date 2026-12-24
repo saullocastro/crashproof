@@ -74,15 +74,15 @@ def _close(a, b, rtol):
 def test_rigid_device_time_cpu(mass_on):
     r"""Device-time against host-time mode on the CPU, compiled rigid-plate TYPE25 impact.
 
-    After 400 increments the displacements and all the time steps agree to 1e-12, and the time step
+    Contact takes place. After 400 increments the displacements and all the time steps agree to 1e-12, and the time step
     stays above 0.3 of the initial one (no collapse at the massless rigid nodes)."""
     mf, rb, ct = trc._model('type25', mass_on)
     _fuse(mf)
     sd, dt0, dts = _run(mf, 400, device_time=True)
     mh, rb2, ct2 = trc._model('type25', mass_on)
     _fuse(mh)
-    sh, dth0, dtsh = _run(mh, 400, device_time=False)
-    assert ct2.npairs > 0 or float(sh.u[rb2.master, 2]) > -1.
+    sh, dth0, dtsh, pmax = _run(mh, 400, track=ct2, device_time=False)
+    assert pmax > 0                      # the plate hit the block
     assert min(dts) > 0.3 * dt0
     assert _close(sd.u, sh.u, 1e-12)
     assert dts == pytest.approx(dtsh, rel=1e-12)
@@ -115,7 +115,7 @@ def test_tied_contact_masses_cuda():
 def test_rigid_impact_cuda_torch(kind, mass_on):
     r"""Rigid-plate impact with the torch contacts, CUDA against CPU.
 
-    Displacements and time steps agree to 1e-9: over 400 increments for Type25, over the first
+    Contact takes place. Displacements and time steps agree to 1e-9: over 400 increments for Type25, over the first
     70 for Type7, where the loss of lateral symmetry amplifies round-off afterwards. The time
     step stays above 0.3 of the initial one."""
     # Type7: the frictionless impact of the plate breaks its lateral symmetry from increment
@@ -125,8 +125,8 @@ def test_rigid_impact_cuda_torch(kind, mass_on):
     snap = 70 if kind == 'type7' else None
     s0, dt0, dts0 = _run(trc._model(kind, mass_on)[0], 400, snap=snap)
     m1, rb, ct = trc._model(kind, mass_on)
-    s1, dt1, dts1 = _run(m1, 400, snap=snap, device='cuda', device_time=False)
-    assert ct.npairs > 0 or float(s1.u[rb.master, 2].cpu()) > -1.
+    s1, dt1, dts1, pmax = _run(m1, 400, track=ct, snap=snap, device='cuda', device_time=False)
+    assert pmax > 0                      # the plate hit the block
     assert min(dts1) > 0.3 * dt1
     if snap:
         assert _close(s1.u_snap, s0.u_snap, 1e-9)

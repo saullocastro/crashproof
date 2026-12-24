@@ -667,6 +667,10 @@ Solid, cohesive and line elements
       - strain-rate term, 12 single elements in tension, bending, torsion and shear
         (``verif/crash/connectors/fibre``)
       - 3e-7 to 5e-5 of the largest force (OpenRadioss); 2 % to 8 % with ``VP = 1``
+    * -
+      - ``ALLPD`` of a plastic element stretched and bent: ``ALLIE`` less the elastic energy of the
+        resultants (``tests/test_beam.py``)
+      - within 1e-3
     * - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
       - closed forms (``tests/test_fibre_beam.py``): exact elastic stiffness of a
         Timoshenko beam, tip load, plastic moments of a rectangle and a pipe, Euler load,
@@ -1001,6 +1005,11 @@ Constraints, walls, loads and contact
       - tie rupture (:class:`~crashproof.explicit.tied.TieRupture`): no-rupture run unchanged,
         release in lap shear, interaction criterion (``tests/test_tied_rupture.py``)
       - bitwise identical without rupture; energy balance 2 % at dt factor 0.3
+    * -
+      - nodal time step (``dt_nodal='interface'``) with a tie, an RBE2 and an RBE3 against sums over
+        the nodes; free tied plates for 400 increments at that step (``tests/test_nodal_dt.py``).
+        The rule follows from the mass distribution; it was not compared with OpenRadioss
+      - 1e-12; energy within 2 % of the initial kinetic energy
     * - point fasteners (:class:`~crashproof.explicit.fastener.Fasteners`)
       - single CONN3D2 connector with damage against Abaqus/Explicit 2023 (linear, exponential,
         energy and mixed-mode evolution; ``verif/crash/fastener/compare_law.py``); coupling
@@ -1518,6 +1527,12 @@ increments, all element states at the end, the time increments.
     * - sheets joined by springs with and without mass, beams and fasteners (129; 10 and 30)
       - bit for bit
       - at most 1e-12
+    * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)
+      - bit for bit
+      - at most 9e-13
+    * - ShellQEPH plates with the ties, RBE2 and RBE3 above, a stiff cohesive contact at tied nodes and the nodal time step, compared in every increment; its smallest value is at a node that carries tied nodes (360; 50 and 104)
+      - bit for bit
+      - at most 3e-11
     * - Shell3, anisotropic shells and all their failure models (116 patches); foams and honeycombs on Hex8R, Hex8RAxes and Tet4 (9 boxes)
       - bit for bit (4 processes also on a processor with AVX-512)
       - at most 4e-14 (2 honeycomb boxes)
@@ -1530,7 +1545,7 @@ increments, all element states at the end, the time increments.
 
 The model energies agree to 3e-15 with the compiled blocks. Two processes that write restart
 files half way and continue with new solvers also give one uninterrupted process
-bit for bit (eight compiled cases, among them the ties, contacts, cohesive layers and connectors). Torch blocks differ because torch evaluates
+bit for bit (ten compiled cases, among them the ties, contacts, cohesive layers and connectors). Torch blocks differ because torch evaluates
 some element expressions as one matrix product over the whole block, whose
 rounding depends on the position of the element. The run folder of 2 and 4
 processes has the fields, probes, time steps and deletion counts of one process

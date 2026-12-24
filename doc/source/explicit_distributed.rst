@@ -77,7 +77,7 @@ device-time mode the exchanges are queued on the GPU and the host does not wait
 for them.
 
 **Parts that join partitions.** Rigid bodies, rigid walls, ties (also with
-rupture), RBE2/RBE3, springs, beams, joints, fasteners, cohesive elements and
+rupture), RBE2/RBE3, springs, trusses, beams, joints, fasteners, cohesive elements and
 interfaces and penalty ties connect nodes of any partitions. Their nodes are *shared*
 (:class:`~crashproof.explicit.distributed.SharedNodes`): every process gets the
 element forces at them, runs the unchanged operations of one process, and so has the
@@ -105,8 +105,8 @@ GPUs. Restrict the secondary nodes of a wall to those that can reach it.
 A contact coupled to a cohesive interface (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
 is not divided but evaluated whole in every process.
 
-**Nodal time step.** The nodal stiffnesses of elements, contacts and springs are
-summed like the forces; the smallest step of all processes is used.
+**Nodal time step.** The nodal stiffnesses of elements and contacts are
+summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in one process; the smallest step of all processes is used.
 
 Models with shared nodes or contacts run without the device-time mode.
 
@@ -236,6 +236,9 @@ Not covered
 * contacts other than the penalty interfaces;
 * selective mass scaling;
 * follower loads (pressure);
+* a preloaded state (:func:`~crashproof.explicit.handover.apply_state`) and the initial state of a
+  deck (``/INISHE``, ``/INIBRI``, ...): element states, contact offsets and the first accelerations
+  are set on the whole model. Run the hand-over in one process;
 * Tet4 with nodal pressure, which sums other quantities over the nodes;
 * sensors and other monitors;
 * models without a solid or shell block.

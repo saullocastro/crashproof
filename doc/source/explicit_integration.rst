@@ -150,7 +150,9 @@ the elements and of the contacts at the node. The model does the same with
 ``dt_nodal='interface'``
 (:class:`~crashproof.explicit.nodal_dt.NodalTimeStep`), and the OpenRadioss
 reader sets it for such decks. A rigid body is checked at its main node with
-its whole mass. The rule and what was measured on OpenRadioss to complete it
+its whole mass, an RBE2 at its independent node. The stiffness of the secondary nodes
+of a tie and of the reference node of an RBE3 goes to the nodes that carry their mass
+(:class:`~crashproof.explicit.nodal_dt.KinematicNodes`; derived, not measured on OpenRadioss). The rule and what was measured on OpenRadioss to complete it
 are in :mod:`crashproof.explicit.nodal_dt`. It is not used together with mass
 scaling.
 

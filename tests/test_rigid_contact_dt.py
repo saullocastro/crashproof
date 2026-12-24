@@ -96,7 +96,7 @@ def test_contact_masses_values():
             s = CrashSolver(m)
             mc = contact_masses(s)
             M = rb.M
-            assert M == pytest.approx(2e-5 + float(s.mass[:-10].sum()) * 0., rel=1e-12)
+            assert M == pytest.approx(2e-5, rel=1e-12)
             sl = torch.as_tensor(rb.slaves)
             share = M / 10.
             if fix_rot:
@@ -150,16 +150,19 @@ def test_impact_with_massless_rigid_nodes(kind, mass_on):
 def test_fused_type25_same_contact_masses():
     r"""Compiled TYPE25 against the torch interface with massless rigid nodes, over 300 increments.
 
-    The displacements agree to 1e-12 of the largest one, and the contact time step to 1e-12."""
+    Contact takes place with the same largest number of pairs. The displacements agree to 1e-12 of the
+    largest one, and the contact time step to 1e-12 (round-off)."""
     fc = pytest.importorskip('crashproof.explicit.fused_contact')
     m1, rb1, c1 = _model('type25', 'node')
     m2, rb2, c2 = _model('type25', 'node')
     c2.__class__ = fc.FusedType25
     s1, s2 = CrashSolver(m1), CrashSolver(m2)
+    pmax = [0, 0]
     for _ in range(300):
         s1.step()
         s2.step()
-    assert c1.npairs > 0 or float(s1.u[rb1.master, 2]) > -1.
+        pmax = [max(p, int(c.npairs)) for p, c in zip(pmax, (c1, c2))]
+    assert pmax[0] == pmax[1] > 0                        # both had the same contact
     assert torch.allclose(s1.u, s2.u, rtol=0, atol=1e-12 * float(s1.u.abs().max()))
     assert c2.stable_dt() == pytest.approx(c1.stable_dt(), rel=1e-12)
 

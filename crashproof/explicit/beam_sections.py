@@ -51,10 +51,11 @@ class BeamSection:
         Cell sizes; they enter the moments of inertia used for the masses, the shear stiffness
         and the time step (`A_i d_i^2/12`), not the stress integration.
     name : str
-    shear_centre : (float, float)
-        Coordinates ``ys, zs`` of the shear centre (elastic transverse shear of Abaqus). Default: the origin.
+        Label used in messages.
     radius : float, optional
         Outer radius of circular sections (contact thickness of beams in Abaqus).
+    shear_centre : (float, float)
+        Coordinates ``ys, zs`` of the shear centre (elastic transverse shear of Abaqus). Default: the origin.
 
     Attributes
     ----------
@@ -87,10 +88,22 @@ class BeamSection:
         self.ky, self.kz, self.name, self.radius = float(ky), float(kz), name, radius
 
     def plastic_moments(self, sy):
-        r"""Fully plastic moments `(M_y, M_z)` of the points for the yield stress ``sy``
+        r"""Fully plastic moments of the points about both axes
 
-        Neutral axis through the point where the areas on both sides are equal: `M_y = \sigma_y
-        \sum_i A_i |z_i - z_0|` with the area-weighted median `z_0`.
+        Parameters
+        ----------
+        sy : float
+            Yield stress, in the units of the model.
+
+        Returns
+        -------
+        My, Mz : float
+            Force times length.
+
+        Notes
+        -----
+        The neutral axis goes through the point where the areas on both sides are equal: `M_y = \sigma_y
+        \sum_i A_i |z_i - z_0|` with the area-weighted median `z_0`; `M_z` alike with `y`.
         """
         out = []
         for c in (self.z, self.y):
@@ -100,7 +113,17 @@ class BeamSection:
         return tuple(out)
 
     def shifted(self, y0, z0):
-        r"""The section with its origin moved to ``(y0, z0)``"""
+        r"""The section with its origin moved
+
+        Parameters
+        ----------
+        y0, z0 : float
+            New origin in the present coordinates, length.
+
+        Returns
+        -------
+        BeamSection
+        """
         s = BeamSection.__new__(BeamSection)
         s.__dict__.update(self.__dict__)
         s.y, s.z = self.y - y0, self.z - z0
@@ -114,8 +137,23 @@ class BeamSection:
 
 
 def points_section(y, z, A, centre=None, **kw):
-    r"""Section of user points; ``centre`` ``None``: origin at their barycentre (``Iref = 0``)
+    r"""Section of user points
 
+    Parameters
+    ----------
+    y, z, A : (np,) arrays
+        Coordinates (length) and areas (length squared) of the points.
+    centre : (float, float), optional
+        Origin in these coordinates. Default ``None``: the barycentre of the points (``Iref = 0``).
+    **kw
+        Other arguments of :class:`BeamSection`.
+
+    Returns
+    -------
+    BeamSection
+
+    Notes
+    -----
     Twist strains the points by `(-z, y)` from the origin and the inertia of a point about itself is
     `A_i^2/12`, as in OpenRadioss.
     """
@@ -344,10 +382,27 @@ def radioss_section(isect, nitr=None, L=()):
 
 # ---------------------------------------------------------------------------------------------
 def rect_torsion(a, b, y, z, nterms=60):
-    r"""Saint-Venant torsion of a rectangle ``a`` (along ``y``) by ``b`` (along ``z``)
+    r"""Saint-Venant torsion of a rectangle
 
-    Returns ``J`` and the shear strains `\gamma_{xy}, \gamma_{xz}` per unit twist at the points
-    ``(y, z)`` (Timoshenko and Goodier, 1970, Art. 109): Prandtl function `\phi = \sum_{n\,odd}
+    Parameters
+    ----------
+    a, b : float
+        Sides along ``y`` and along ``z``, length.
+    y, z : (np,) arrays
+        Points from the centre of the rectangle, length.
+    nterms : int
+        Terms of the series.
+
+    Returns
+    -------
+    J : float
+        Torsion constant, length to the fourth.
+    gxy, gxz : (np,) arrays
+        Shear strains per unit twist rate at the points, length.
+
+    Notes
+    -----
+    Timoshenko and Goodier (1970), Art. 109, for `a \le b` (otherwise the axes are exchanged): Prandtl function `\phi = \sum_{n\,odd}
     \frac{4 a^2 (-1)^{(n-1)/2}}{n^3 \pi^3}\cdot 2 [1 - \cosh(n\pi z/a)/\cosh(n\pi b/2a)]
     \cos(n\pi y/a)`, `\gamma_{xy} = \partial\phi/\partial z`, `\gamma_{xz} =
     -\partial\phi/\partial y`.

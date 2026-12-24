@@ -120,14 +120,14 @@ Elements
       - ``B31``, ``PIPE31`` with ``*BEAM SECTION``
       - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
       - no
-      - no
+      - yes, repeated
       - Solids (line elements); ``test_fibre_beam``, ``test_line_readers``
     * - Truss
       - ``/TRUSS``, ``/PROP/TRUSS``
       - ``T3D2``
       - :class:`~crashproof.explicit.truss.Truss`
       - no
-      - no
+      - yes, repeated
       - Solids (line elements); ``test_truss``, ``test_line_readers``
     * - Axial spring, dashpot
       - ``/SPRING``, ``/PROP/SPRING``
@@ -499,14 +499,14 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.initial_state.InitialState`
       - yes
-      - not checked
+      - no (refused)
       - ``test_initial_state``
     * - Hand-over of a static preload
       - --
       - state of an Abaqus/Standard run
       - :class:`~crashproof.explicit.handover.PreloadState`
       - yes
-      - no
+      - no (refused)
       - Constraints; ``test_handover_v2``
     * - Geometric imperfections
       - --

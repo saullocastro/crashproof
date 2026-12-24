@@ -90,7 +90,7 @@ def test_pendulum_small_amplitude_period_and_energy():
     r"""Period of a pendulum on a revolute joint against
     `2 pi sqrt(I / (m g L)) (1 + theta0^2 / 16)`.
 
-    It agrees to 1e-3 at 0.05 rad. The energy balance closes to 1 % of the initial potential energy,
+    It agrees to 1e-3 at 0.05 rad. The energy balance closes to 1e-4 of the initial potential energy,
     and the joint opens by less than `3 m g / kn`."""
     s, jt, body, H = pendulum(0.05)
     Ip = IC + MB * L ** 2
@@ -101,7 +101,8 @@ def test_pendulum_small_amplitude_period_and_energy():
     assert abs(T_num / (T_exact * (1 + 0.05 ** 2 / 16)) - 1) < 1e-3
     # energy balance: kinetic + joint energy - work of the weight (no damping: cr < 0)
     bal = H['ke'] + H['ie'] - H['wk']
-    assert np.abs(bal).max() < 1e-4 * MB * G * L * 0.05 ** 2 / 2 * 100
+    # (central differences: about (omega dt)^2 of it from the stiff joint modes; 1e-5 measured)
+    assert np.abs(bal).max() < 1e-4 * MB * G * L * 0.05 ** 2 / 2
     # the pivot stays on the axis: joint opening tiny (weight / kn)
     assert float(jt.D.abs().max()) < 3 * MB * G / jt.kn
 
@@ -154,7 +155,8 @@ def test_damping_dissipates_only_blocked_motion():
 def test_translational_joint_slides_without_rotation():
     r"""On a translational joint a body slides along the axis with `F t^2 / (2 m)` (1e-6).
 
-    The transverse force is carried by the joint (displacement below 30 times `F / kn`), and the
+    The transverse force is carried by the joint (displacement below twice the static one, `F / kn` and the
+    twist `M / k` at the lever arm), and the
     rotations stay at the elastic twist of the joint (below 3 times `M / k`)."""
     # two point bodies on a translational joint along x: a force along x slides body 2
     # freely (a = F/m), a force along y is carried by the joint (no relative motion)
@@ -168,6 +170,9 @@ def test_translational_joint_slides_without_rotation():
     s.run()
     ux = float(s.u[3, 0])
     assert abs(ux / (0.5 * 4. / 2. * 0.5 ** 2) - 1) < 1e-6
-    assert abs(float(s.u[3, 1])) < 3 * 3. / 1e6 * 10
+    # a load applied at once gives at most twice its static deflection: F / kn and the elastic twist M / kr at
+    # the lever arm, M = F arm, arm = 0.5 at the start and 0.75 at the end of the slide, kn = kr = 1e6
+    arm = 0.5 + 0.25
+    assert abs(float(s.u[3, 1])) < 2. * (3. / 1e6 + arm * 3. * arm / 1e6)
     # rotations blocked: only the elastic twist of the joint under the moment 3 x 0.5
     assert float(jt.TH.abs().max()) < 3 * 1.5 / 1e6

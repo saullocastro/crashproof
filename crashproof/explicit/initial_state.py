@@ -640,6 +640,11 @@ def apply_to_solver(solver, state, energy='auto', emap=None, accelerations=True,
     dict
         ``{'shells': n, 'bricks': n, 'E0': initial internal energy}``.
 
+    Raises
+    ------
+    NotImplementedError
+        For a :class:`~crashproof.explicit.distributed.DistributedSolver`.
+
     Notes
     -----
     **Shells** (:class:`~crashproof.explicit.shell4.Shell4`, ``ShellQEPH``,
@@ -670,6 +675,8 @@ def apply_to_solver(solver, state, energy='auto', emap=None, accelerations=True,
     ``sig_loc = E^T sig E``); ``STRS_F`` stresses are taken in that corotational frame,
     ``STRS_FGLO`` and ``STRESS`` in global axes.
     """
+    if hasattr(solver, 'dec'):
+        raise NotImplementedError('initial state on a DistributedSolver: it holds a part of the elements only')
     emap = element_map(solver.model) if emap is None else emap
     E0 = 0.
     nsh = nbr = 0
