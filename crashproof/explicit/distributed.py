@@ -1157,6 +1157,8 @@ class DistributedSolver(CrashSolver):
         self.rank, self.size = dist.get_rank(), dist.get_world_size()
         self.backend = dist.get_backend()
         dev = torch.device(device)
+        if dev.type == 'cuda' and dev.index is not None:
+            torch.cuda.set_device(dev)                         # the compiled kernels start on the current device
         # host-side collectives (flags, energies, fields): gloo
         self.host = None if self.backend == 'gloo' else dist.new_group(backend='gloo')
         if self.backend == 'nccl':
