@@ -3,7 +3,8 @@ r"""Compiled blocks, contacts and constraints after a restart or a hand-over.
 - **Restart.** A compiled run continued from a restart file equals the uninterrupted compiled run
   bit for bit on the CPU (every entry of the state, as ``test_restart.py`` for torch), for the
   compiled shells, solids, cohesive elements, TYPE25 contact, rigid bodies and ties. On CUDA: to
-  round-off (the deterministic sums keep it bitwise for these cases).
+  round-off, with the deterministic sums switched on for this file (without them two uninterrupted
+  runs of the TYPE25 cases differ by up to 1e-8).
 - A torch file continued with compiled blocks and contacts; a file with a compiled contact is
   refused by a torch model.
 - **Hand-over.** :func:`~crashproof.explicit.initial_state.initial_accelerations` leaves the element
@@ -28,6 +29,7 @@ import test_fused_rigid as tfr  # noqa: E402
 import test_fused_tied as tft  # noqa: E402
 import test_handover_type25 as th  # noqa: E402
 from test_restart import _compare  # noqa: E402
+from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.failure import TimeStepErosion  # noqa: E402
 from crashproof.explicit.fused_contact import FusedType25, fuse_contacts  # noqa: E402
 from crashproof.explicit.fused_shell import fuse_model  # noqa: E402
@@ -37,6 +39,14 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
 DEVICES = ['cpu', pytest.param('cuda', marks=cuda)]
+
+
+@pytest.fixture(autouse=True)
+def _deterministic():
+    r"""Reproducible scatter sums on CUDA (no effect on the CPU)"""
+    prev = set_deterministic(True)
+    yield
+    set_deterministic(prev)
 
 
 def _shell(name, opts=None):
