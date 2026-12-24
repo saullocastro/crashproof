@@ -130,7 +130,7 @@ struct PlyMat {
 
 
 // Block settings (constant over a run).
-//   kind     0 Shell4 (Belytschko-Tsay, Ishell 1/4), 1 ShellQEPH (Ishell 24)
+//   kind     0 Shell4 (Belytschko-Tsay, Ishell 1/4), 1 ShellQEPH (Ishell 24), 2 Shell3
 //   ne, N, nsv  elements, points through the thickness, state variables per point
 //   ishell   1 or 4 (Shell4)
 //   frame    0 'bisector', 1 'v4' (Shell4.local_frame)
@@ -169,6 +169,9 @@ struct PlyMat {
 //   fw       thickness weights of the points (FailureMaterial.w)
 // Tabulated or heated J2 material, or a FailureMaterial with any criteria (LAY 4):
 //   sm       ShellMat (fex_shell_fm.h) in the device buffer of the block (null otherwise)
+// AnisotropicPlaneStress, alone or in a FailureMaterial (LAY 5): sm->an
+// Shell3 (kind 2, fex_shell_tri.h): ishell = ish3n, frame 0 lumping 'angle', 1 'equal', dn = the
+// frequency ratio of the equilateral triangle (Shell3.reference_ratio)
 struct ShellMat;
 struct ShellParams {
     int kind, ne, N, nsv, ishell, frame, rotcorr, hgE, ithick, proj;
@@ -208,7 +211,8 @@ struct ShellArrays {
     const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
                                    // null: on the current area and thickness
     const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point
-                                   // (ne, N), transverse shear stiffness (ne, 2, 2); else null
+                                   // (ne, N), transverse shear stiffness (ne, 2, 2); LAY 5: cos, sin
+                                   // of the rolling direction (ne, N); else null
     const double* fld;             // FLD curves of a FailureMaterial (LAY 3): per criterion c the
                                    // abscissae then the ordinates, fnp[c] each, from foff[c]; LAY 4:
                                    // hardening curves and tables of the criteria; else null
@@ -921,7 +925,8 @@ struct PlasticFactors {
 //               2 the same with CCF3DPlaneStress plies (a separate instance, so the ccf3d code
 //               does not enter the kernels of the other sections); 3 FailureMaterial with FLD
 //               criteria around the Johnson-Cook material; 4 tabulated or heated J2 material
-//               and FailureMaterial with any criteria (P.sm, fm_point)
+//               and FailureMaterial with any criteria (P.sm, fm_point); 5 as 4 with an
+//               AnisotropicPlaneStress (fex_shell_an.h; S.lc, S.ls its angles)
 // Returns:
 //   the element activity after the erosion update
 // fld_point: FailureMaterial.update with FLDFailure criteria at point k, after the update of the
@@ -1045,7 +1050,8 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
                 default: failed = L.nf3 >= nf;
             }
         }
-    } else if constexpr (LAY == 4) {
+    } else if constexpr (LAY == 4 || LAY == 5) {
+        constexpr bool AN = LAY == 5;   // AnisotropicPlaneStress
         const ShellMat& F = *P.sm;
         const fexv::MatExt& X = F.h.x;
         const double lc = F.area ? sqrt(fabs(A)) : lcf;
@@ -1059,19 +1065,27 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
             const double so[3] = {sg[0], sg[1], sg[2]}, ep0 = sv[0];
             double sn[3], dener, dmd, de33;
             bool yld;
-            fm_point(M, F, S.fld, d, so, sv, dt, epsd, alpha, lc, N % 2 == 1 && k == N / 2, F.fw[k], sn, dener, dmd,
+            const double ca = AN ? S.lc[N * e + k] : 1., sa = AN ? S.ls[N * e + k] : 0.;
+            fm_point<AN>(M, F, S.fld, d, so, ca, sa, sv, dt, epsd, alpha, lc, N % 2 == 1 && k == N / 2, F.fw[k], sn, dener, dmd,
                      de33, yld, fwf, fcf);
             for (int i = 0; i < 3; i++) sg[i] = sn[i];
             s33 += P.wN[k] * de33;
             sden += P.wN[k] * dener;
             sdmd += P.wN[k] * dmd;
             for (int i = 0; i < 3; i++) { sN[i] += P.wN[k] * sn[i]; sM[i] += P.wM[k] * sn[i]; }
-            if (sm_delete(M, F, sv)) failed = true;
+            if (pt_delete<AN>(M, F, sv)) failed = true;
             if (qeph) {   // _plastic_factors (no thermal factor and no tension failure factor)
-                const double q = fexv::rate_factor(F.h, sv[1]);
-                double sy0, H;
-                fexv::flow(F.h, S.fld, ep0, q, sy0, H);
-                if (F.h.htype == 1) {
+                double q, sy0, H;
+                bool jch = F.h.htype != 1;
+                if constexpr (AN) {
+                    q = an_rate_factor(F.an, F.h, sv[1]);
+                    an_hard(F.an, F.h, S.fld, ep0, q, sy0, H);
+                    jch = F.an.hbn;
+                } else {
+                    q = fexv::rate_factor(F.h, sv[1]);
+                    fexv::flow(F.h, S.fld, ep0, q, sy0, H);
+                }
+                if (!jch) {
                     H = H < 0. ? 0. : H;
                 } else {
                     const double smax = F.h.icc == 1 ? F.h.sig_max * q : F.h.sig_max;
@@ -1145,7 +1159,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     S.edis[e] = S.edis[e] + t * A * sden * fa;
     // progressive removal (0.8), or immediate (erosion = 'immediate': layered section, ductile_material)
     bool imm = LY && P.lay_imm;
-    if constexpr (LAY == 4) imm = P.sm->imm;
+    if constexpr (LAY == 4 || LAY == 5) imm = P.sm->imm;
     if (failed && off == 1. && act) off = imm ? 0. : 0.8;
     off = off * fa;
     S.off[e] = off;
@@ -2190,7 +2204,7 @@ FEX_HD inline void gather_node(const ShellArrays& S, int j) {
 
 // shell_element: dispatch on the block kind (LAY: 1 layered section, P.m.type 2; 2 with
 // CCF3DPlaneStress plies; 3 point material in a FailureMaterial with FLD criteria; 4 tabulated or
-// heated J2 material, FailureMaterial with any criteria; 0 otherwise).
+// heated J2 material, FailureMaterial with any criteria; 5 AnisotropicPlaneStress; 0 otherwise).
 template <int LAY>
 FEX_HD inline void shell_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
     if (P.kind == 1) qeph_element<LAY>(P, S, e, dt, alpha);

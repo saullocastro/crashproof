@@ -17,7 +17,7 @@ namespace fexs {
 // Number of entries of the settings vector of make_params and of the element tensor list.
 constexpr int NPLYPAR = 90;
 constexpr int NFAILP = 6 + 5 * MAXFLD + MAXN;
-constexpr int NSMAT = 7 + fexv::MAXCRIT + MAXN + fexv::NMATB + fexv::NMATX;
+constexpr int NSMAT = 7 + fexv::MAXCRIT + MAXN + fexv::NMATB + fexv::NMATX + 1 + NANMAT;
 constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR + NFAILP + NSMAT;
 constexpr int NELEM_T = 30;
 
@@ -43,12 +43,31 @@ constexpr int NELEM_T = 30;
 //   tabulated or heated J2 material, general FailureMaterial (LAY 4; zeros otherwise), from
 //   G = F + NFAILP (ShellMat): G on  G+1 area  G+2 imm  G+3 tens  G+4 et1  G+5 et2  G+6 ef, then
 //   fp (MAXCRIT), fw (MAXN), the hardening (NMATB entries, parse_mat) and the extension (NMATX
-//   entries, parse_ext) of fex_solid_ext.h
+//   entries, parse_ext) of fex_solid_ext.h, then 1 with an AnisotropicPlaneStress (LAY 5) and its
+//   NANMAT entries (AnMat, in the order of parse_an)
+//   Shell3 (kind 2): 4 ish3n, 5 lumping (0 angle, 1 equal), 14 frequency ratio of the equilateral triangle
 //   last four (NPARAM - 4 .. NPARAM - 1): dtdel, the time-step deletion threshold (0: off);
 //   dtdam (1: time step on the damaged moduli); dtfloor; dtrel (per-element deletion ratio)
 // The ply materials go to Y and the ccf3d constants to C (MAXPLY entries each, host memory), the
 // material of LAY 4 to F (gen true); P.ply, P.ccf and P.sm are set by ShellBlockBase to the copy on the device of the block.
-inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DProps* C, ShellMat& F, bool& gen) {
+inline void parse_an(const double* q, AnMat& Y) {
+    int* const I[7] = {&Y.yk, &Y.gen, &Y.hk, &Y.hbn, &Y.rk, &Y.tens, &Y.maxit};
+    for (int* i : I) *i = (int)*q++;
+    double* const V[10] = {&Y.eps_t, &Y.eps_m, &Y.ce, &Y.er, &Y.eps_max, &Y.tol, &Y.A11, &Y.A22, &Y.A1122, &Y.A12};
+    for (double* v : V) *v = *q++;
+    for (double& v : Y.B) v = *q++;
+    for (double& v : Y.Bi) v = *q++;
+    for (double& v : Y.lam) v = *q++;
+    for (double* v : {&Y.m, &Y.ca, &Y.cb, &Y.k0, &Y.k1}) *v = *q++;
+    for (double& v : Y.wa) v = *q++;
+    for (double& v : Y.wb) v = *q++;
+    for (double* v : {&Y.b2, &Y.b4, &Y.b6}) *v = *q++;
+    Y.rho = *q++;
+    for (double& v : Y.h) v = *q++;
+}
+
+// an: 1 with an AnisotropicPlaneStress (LAY 5)
+inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DProps* C, ShellMat& F, bool& gen, bool& an) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_shell: expected ", NPARAM, " settings");
     ShellParams P;
     P.ply = nullptr;
@@ -112,6 +131,12 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
         const double* q = g + 7 + fexv::MAXCRIT + MAXN;
         fexv::parse_mat(q, F.h);
         F.h.x = fexv::parse_ext(q + fexv::NMATB, 5);
+        an = q[fexv::NMATB + fexv::NMATX] != 0.;
+        if (an) {
+            parse_an(q + fexv::NMATB + fexv::NMATX + 1, F.an);
+            TORCH_CHECK(F.an.yk >= 0 && F.an.yk <= 1 && F.an.hk >= 0 && F.an.hk <= 2 && F.an.rk >= 0 && F.an.rk <= 3,
+                        "fex_shell: anisotropic material");
+        }
     }
     P.dtdel = p[NPARAM - 4];
     P.dtdam = (int)p[NPARAM - 3];
@@ -127,7 +152,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
         TORCH_CHECK(P.N <= 10, "fex_shell: N out of range");
         if (gen) {
             const fexv::MatExt& X = F.h.x;
-            const int k0 = F.tens ? 6 : (X.therm ? 4 : 3);
+            const int k0 = an || F.tens ? 6 : (X.therm ? 4 : 3);
             TORCH_CHECK(P.m.type == 1 && !P.fm && P.nsv == (X.fm ? X.nsv : k0) && (!X.fm || X.k0 == k0) &&
                         !(F.tens && X.therm), "fex_shell: state variables of the material");
             TORCH_CHECK(F.h.htype == 0 || (F.h.nrate >= 1 && F.h.nrate <= fexv::MAXRATE), "fex_shell: yield curves");
@@ -152,7 +177,8 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          9 tau 10 Nres 11 Mres 12 Qres 13 hg 14 eint 15 ehg 16 edis 17 estab 18 fe 19 dte
 //          20 mdr 21 edrill 22 hgd                                 float64
 //          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
-//          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current)
+//          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current);
+//                  Shell3 (conn (ne, 3), fe (ne, 3, 6)): initial thickness
 //          27 fld  FLD curves of a FailureMaterial (P.fm; layout at ShellArrays::fld), float64
 //                  (LAY 4: hardening curves and tables of the criteria; empty otherwise)
 //          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end')
@@ -163,8 +189,8 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 // kernel parameter block (ShellParams, ShellArrays and two doubles; 4 KB limit) does not grow
 // with the ply models. lay: 0 point material, 1 layered section, 2 layered section with
 // CCF3DPlaneStress plies, 3 point material in a FailureMaterial with FLD criteria, 4
-// tabulated or heated J2 material or FailureMaterial with any criteria (template argument LAY of
-// shell_element).
+// tabulated or heated J2 material or FailureMaterial with any criteria, 5 anisotropic plasticity
+// (template argument LAY of shell_element; of tri_element for Shell3: 0, 2, 4, 5).
 struct ShellBlockBase {
     std::vector<torch::Tensor> T;
     torch::Tensor mats;
@@ -179,15 +205,19 @@ struct ShellBlockBase {
         torch::Tensor h = torch::zeros({nb}, torch::dtype(torch::kUInt8));
         PlyMat* Y = reinterpret_cast<PlyMat*>(h.data_ptr<uint8_t>());
         CCF3DProps* C = reinterpret_cast<CCF3DProps*>(h.data_ptr<uint8_t>() + MAXPLY * sizeof(PlyMat));
-        bool gen = false;
-        ShellParams P = make_params(p, Y, C, *reinterpret_cast<ShellMat*>(h.data_ptr<uint8_t>() + o), gen);
+        bool gen = false, an = false;
+        ShellParams P = make_params(p, Y, C, *reinterpret_cast<ShellMat*>(h.data_ptr<uint8_t>() + o), gen, an);
         lay = 0;
         if (P.m.type == 2) {
             lay = 1;
             for (int j = 0; j < P.nply; j++) if (Y[j].type == 3) lay = 2;
         }
         if (P.fm) lay = 3;
-        if (gen) lay = 4;
+        if (gen) lay = an ? 5 : 4;
+        if (P.kind == 2) {   // Shell3: one instance for all layered sections, FailureMaterial in LAY 4
+            TORCH_CHECK(!P.fm, "fex_shell: FLD instance not available for Shell3");
+            if (lay == 1) lay = 2;
+        }
         mats = h.to(like.device());
         const uint8_t* b = mats.data_ptr<uint8_t>();
         if (P.m.type == 2) {
@@ -219,6 +249,10 @@ struct ShellBlockBase {
             A.lc = T[23].data_ptr<double>(); A.ls = T[24].data_ptr<double>(); A.Gts = T[25].data_ptr<double>();
         } else {
             A.lc = nullptr; A.ls = nullptr; A.Gts = nullptr;
+            if (lay == 5) {   // angle of the rolling direction at the points
+                TORCH_CHECK(T[23].numel() == P.ne * P.N && T[24].numel() == P.ne * P.N, "fex_shell: material axes");
+                A.lc = T[23].data_ptr<double>(); A.ls = T[24].data_ptr<double>();
+            }
         }
         TORCH_CHECK(T[26].numel() == 0 || T[26].numel() == P.ne, "fex_shell: drilling stiffness tensor");
         A.kdr = T[26].numel() ? T[26].data_ptr<double>() : nullptr;
@@ -233,7 +267,9 @@ struct ShellBlockBase {
         A.edmd = T[29].data_ptr<double>();
         TORCH_CHECK(T[28].numel() == 0 || T[28].numel() == 6 * P.ne, "fex_shell: viscous hourglass forces");
         A.hgv = T[28].numel() ? T[28].data_ptr<double>() : nullptr;
-        TORCH_CHECK(T[0].numel() == 4 * P.ne && T[18].numel() == 24 * P.ne, "fex_shell: element count");
+        const int nn = P.kind == 2 ? 3 : 4;   // nodes per element
+        TORCH_CHECK(T[0].numel() == nn * P.ne && T[18].numel() == 6 * nn * P.ne, "fex_shell: element count");
+        TORCH_CHECK(P.kind != 2 || T[26].numel() == P.ne, "fex_shell: initial thickness of Shell3");
     }
     // nodes: pointers to the solver node tensors of this call
     ShellArrays with_nodes(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor w,

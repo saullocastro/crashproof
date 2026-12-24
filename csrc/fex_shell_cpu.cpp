@@ -2,7 +2,7 @@
 // fex_shell_cpu.cpp: CPU (OpenMP) build of the shell block forces of fex_shell.h.
 //
 // A torch C++ extension (module fex_shell_cpu) built by crashproof/ext_build.py from this binding
-// (light torch headers) and the loops in fex_shell_loops0.cpp .. 4.cpp (no torch headers):
+// (light torch headers) and the loops in fex_shell_loops0.cpp .. 5.cpp, fex_shell_tloops*.cpp (no torch headers):
 // g++ -O3 -std=c++17 -fopenmp, JIT on first use, cached in $FEX_BUILD_DIR/shell_cpu. Python class ShellBlock(elem, params) with
 //   forces(X0, u, v, w, fint, mint, dt, alpha)   element loop, then the node gather (adds to
 //                                                fint, mint)
@@ -20,7 +20,13 @@ struct ShellBlock : fexs::ShellBlockBase {
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor w, torch::Tensor fint,
                 torch::Tensor mint, double dt, double alpha) {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
-        if (lay == 4) fexs::loop_shell<4>(P, S, dt, alpha);
+        if (P.kind == 2) {
+            if (lay == 5) fexs::loop_tri<5>(P, S, dt, alpha);
+            else if (lay == 4) fexs::loop_tri<4>(P, S, dt, alpha);
+            else if (lay == 2) fexs::loop_tri<2>(P, S, dt, alpha);
+            else fexs::loop_tri<0>(P, S, dt, alpha);
+        } else if (lay == 5) fexs::loop_shell<5>(P, S, dt, alpha);
+        else if (lay == 4) fexs::loop_shell<4>(P, S, dt, alpha);
         else if (lay == 3) fexs::loop_shell<3>(P, S, dt, alpha);
         else if (lay == 2) fexs::loop_shell<2>(P, S, dt, alpha);
         else if (lay == 1) fexs::loop_shell<1>(P, S, dt, alpha);
@@ -35,7 +41,8 @@ struct ShellBlock : fexs::ShellBlockBase {
     }
     void dt(torch::Tensor X0, torch::Tensor u) {
         fexs::ShellArrays S = with_nodes(X0, u, u, u, X0, X0);
-        fexs::loop_shell_dt(P, S);
+        if (P.kind == 2) fexs::loop_tri_dt(P, S);
+        else fexs::loop_shell_dt(P, S);
     }
 };
 
