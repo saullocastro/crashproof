@@ -211,7 +211,8 @@ The documentation has four levels:
 
 ## License
 
-3-clause BSD, see `LICENSE`.
+3-clause BSD, see `LICENSE`. A few input decks from the OpenRadioss QA suite keep their own
+license (CC BY-NC 4.0); `THIRD_PARTY.md` lists them, with a note on trademarks.
 
 ## Acknowledgements
 

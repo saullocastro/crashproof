@@ -33,10 +33,7 @@ jobs:
         path: build/html
 
   deploy:
-    # Disabled: GitHub Pages publishes the site, also from a private repository, where it needs a
-    # paid plan. To enable it when the site may be public: remove this condition, and set
-    # Settings > Pages > Source to "GitHub Actions".
-    if: false
+    # needs Settings > Pages > Source set to "GitHub Actions"
     needs: build
     runs-on: ubuntu-latest
     permissions:
