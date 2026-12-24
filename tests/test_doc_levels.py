@@ -21,6 +21,7 @@ _spec.loader.exec_module(doc_audit)
 DONE = """
 crashproof/__init__.py
 crashproof/abaqus.py
+crashproof/batch.py
 crashproof/explicit/__init__.py
 crashproof/explicit/agent_output.py
 crashproof/explicit/determinism.py

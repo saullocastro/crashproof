@@ -24,6 +24,11 @@ def concat_models(models, own_materials=False):
         are matched by name with those of the first model, whose material
         objects are used for all; materials of the same name must therefore
         have the same properties (not checked).
+    own_materials : bool, optional
+        Every model keeps its own material objects: the material list of the batch is the
+        concatenation of the lists of the models, renamed ``'<k>:<name>'``, so the material
+        constants may differ. The fused solver then needs 2 slots per coupon (MAXMAT of
+        csrc/fex_core.h). Default False.
 
     Returns
     -------
@@ -39,12 +44,6 @@ def concat_models(models, own_materials=False):
         If the step or amplitude times differ, or a material name of a model
         is not among those of the first model.
 
-    With ``own_materials=True`` every model keeps its own material objects
-    (the material list of the batch is the concatenation of the models'
-    lists, renamed ``'<k>:<name>'``), so the models may have different
-    material constants; the fused solver then needs 2 slots per coupon
-    (MAXMAT of csrc/fex_core.h).
-
     Notes
     -----
     The mass-scaling factors of each model are computed on its own (with
@@ -54,7 +53,6 @@ def concat_models(models, own_materials=False):
     first model; ``del_inverted`` and ``jdel`` keep their defaults. The
     increment of a solver of the batch is the smallest of the models'
     stable increments: every model advances with it.
-
     """
     m0 = models[0]
     names = [mt.name for mt in m0.materials]
