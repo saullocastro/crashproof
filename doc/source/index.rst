@@ -95,11 +95,9 @@ Worked examples
 .. toctree::
     :maxdepth: 1
 
+    worked_examples.rst
     notebooks/getting_started.nblink
     notebooks/single_element_abaqus.nblink
-
-..  When worked_examples.rst (table and toctree of the notebooks ex_* and
-    tut_* of the general solver) is merged, add it above as the first entry.
 
 
 crashproof API

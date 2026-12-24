@@ -21,7 +21,7 @@ Overall layout
     │   │   ├── model.py         #     CrashModel, prescribed motions, loads
     │   │   ├── solver.py        #     CrashSolver: the increment and its hooks (nodal_dt, ams)
     │   │   ├── shell4.py ...    #     elements (shell3, shell4fi, tshell, hex8r, tetpenta,
-    │   │   │                    #     cohesive, beam, fibre_beam, truss, spring, joints)
+    │   │   │                    #     cohesive, beam, fibre_beam, beam_sections, truss, spring, joints)
     │   │   ├── plane_stress.py ...  # materials (solid_materials, tabulated, anisotropic,
     │   │   │                    #     hyperelastic, foam, composite, ply_damage, failure, ductile)
     │   │   ├── rigid.py ...     #     constraints and walls (rbe, tied, tied_rupture, fastener,
@@ -32,7 +32,7 @@ Overall layout
     │   │   ├── distributed.py   #     several GPUs; determinism.py: reproducible sums
     │   │   ├── initial_state.py ... # initial state, control and output (handover, imperfection,
     │   │   │                    #     sections, sensors, damping, restart, vtk_out, agent_output)
-    │   │   └── from_radioss.py, from_abaqus.py  # CrashModel from a deck
+    │   │   └── from_radioss.py, from_abaqus.py  # CrashModel from a deck (abaqus_beams)
     │   ├── solver.py            #   coupon solver: Model and the torch reference Solver
     │   ├── deck.py, build.py    #     its deck reader and model builder
     │   ├── hex8.py              #     C3D8 shape functions, gradients, lengths, 3x3 helpers
@@ -42,15 +42,19 @@ Overall layout
     ├── csrc/                    # compiled code (C++ for host and device)
     │   ├── fex_core.h           #   increment of the coupon solver
     │   ├── ccf3d.cuh            #   ccf3d material point (C++ port of the Fortran)
-    │   ├── fex_shell.h, fex_shell_fm.h, fex_solid.h, fex_solid_pt.h  # element blocks
+    │   ├── fex_shell.h, fex_solid.h ...     # element blocks (fex_shell_fm.h, _tri.h, _an.h,
+    │   │                        #     fex_solid_pt.h, _foam.h)
     │   ├── fex_contact.h, fex_rigid.h, fex_tied.h  # contact, rigid bodies, ties
     │   ├── fex_*_cpu.cpp, fex_*_loops*.cpp  # CPU bindings and loops
     │   ├── fex_*_cuda.cpp, fex_*_k*.cu      # CUDA bindings and kernels
     │   └── test/                #   host and nvcc builds of ccf3d.cuh for the tests
-    ├── tests/                   # pytest unit tests, data in tests/data
+    ├── tests/                   # pytest unit tests, data in tests/data; test_doc_levels.py checks
+    │                            #   the docstrings
+    ├── tools/doc_audit.py       # audit of the documentation levels 1 and 2
     ├── verif/                   # verification and benchmark scripts, job scripts
     │   └── crash/               #   verification of the general explicit solver
-    ├── notebooks/               # worked examples, with stored outputs
+    ├── notebooks/               # worked examples (ex_*) and tutorials (tut_*) with stored outputs,
+    │                            #   inputs and references in notebooks/data
     └── doc/                     # Sphinx documentation
 
 Key components
@@ -93,6 +97,11 @@ Key components
 
 **Shared**
 
+* **Worked examples** - the notebooks in ``notebooks/``, listed with their references
+  in :doc:`worked_examples`; ``doc/source/notebooks/*.nblink`` links them into this site.
+* **Documentation audit** - ``tools/doc_audit.py`` compares the docstrings and the
+  comments of ``csrc/`` with the rules of :doc:`documentation_levels`;
+  ``tests/test_doc_levels.py`` applies its hard rules.
 * **Compiled code** - the sources in ``csrc/`` are written once for the host
   and the device and compiled by :mod:`crashproof.ext_build`. Each extension has
   a binding, ``fex_*_cpu.cpp`` or ``fex_*_cuda.cpp``, and kernel units without
