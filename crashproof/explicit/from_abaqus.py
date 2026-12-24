@@ -46,10 +46,22 @@ class AbaqusWarning(UserWarning):
 class SmoothStepAmplitude(Amplitude):
     r"""``*AMPLITUDE, DEFINITION=SMOOTH STEP`` through several points
 
+    The first value holds before the first point and the last value after the last point.
+
+    Parameters
+    ----------
+    kind : str
+        Kind of the amplitude, as :class:`~crashproof.explicit.model.Amplitude`; the points are
+        its ``t`` (time unit of the model) and ``f``.
+
+    Notes
+    -----
     Between two points `(t_i, a_i)` and `(t_{i+1}, a_{i+1})` the value is
-    `a_i + (a_{i+1} - a_i)\,\xi^3 (10 - 15\xi + 6\xi^2)`, `\xi = (t - t_i)/(t_{i+1} - t_i)`;
-    `a_0` before the first point, the last value after the last point (Abaqus Analysis User's
-    Guide, "Amplitude curves", smooth step).
+    `a_i + (a_{i+1} - a_i)\,\xi^3 (10 - 15\xi + 6\xi^2)`, with `\xi = (t - t_i)/(t_{i+1} - t_i)`.
+
+    References
+    ----------
+    Abaqus Analysis User's Guide, "Amplitude curves", smooth step.
     """
     kind: str = 'smooth_table'
 
@@ -113,7 +125,20 @@ class AbaqusInfo:
         return out
 
     def to_json(self, path=None, all_keywords=False):
-        r"""The report as JSON text (written to ``path`` if given)"""
+        r"""The report as JSON text (written to ``path`` if given)
+
+        Parameters
+        ----------
+        path : str, optional
+            File to write. Default ``None``: none.
+        all_keywords : bool
+            List the mapped keywords too. Default False.
+
+        Returns
+        -------
+        str
+            The JSON text.
+        """
         rows = self.report_all() if all_keywords else self.report
         d = dict(deck=os.path.abspath(self.input.path), n_nodes=int(self.input.nn),
                  n_elements=int(self.input.ne),
@@ -748,9 +773,13 @@ def traction_separation(owner, elastic, rep, T0=1., Kvals=None):
         ``*ELASTIC, TYPE=TRACTION`` or ``*COHESIVE BEHAVIOR`` (stiffnesses `K_{nn}, K_{ss},
         K_{tt}`).
     rep : _Rep
+        Report of the reader, which collects the approximations.
     T0 : float
         Constitutive thickness: the separation is `T_0` times the nominal strain, so the
         penalty stiffness per separation is `E/T_0`.
+    Kvals : list of float, optional
+        Stiffnesses `K_{nn}, K_{ss}, K_{tt}` used instead of the data line of ``elastic``. Default
+        ``None``.
 
     Returns
     -------
@@ -2948,10 +2977,19 @@ def agent_output_from_abaqus(solver, run_dir, **kw):
 def check(path, json_path=None, stream=None):
     r"""Read a deck with ``strict=False`` and print its report
 
+    Parameters
+    ----------
+    path : str
+        The Abaqus input file.
+    json_path : str, optional
+        File for the report in JSON. Default ``None``: none.
+    stream : file object, optional
+        Destination of the printed report. Default ``sys.stdout``.
+
     Returns
     -------
     (AbaqusInfo, int)
-        The report and the exit status (1 if the deck has errors).
+        The report and the exit status (1 if the deck has errors, 2 if it cannot be read).
     """
     stream = stream or sys.stdout
     with warnings.catch_warnings():
