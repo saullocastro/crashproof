@@ -17,6 +17,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from crashproof import ext_build as eb  # noqa: E402
 
 
+NSHELL = len(eb.MODULES['shell_cpu'][0])      # compilation units of the compiled shells
+
+
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
     r"""Copy of ``csrc``, its own build directory, and a ``load`` that records the objects it had to
@@ -69,7 +72,7 @@ def test_sources_exist_and_kernels_have_no_torch():
 
 
 def test_cache_is_used_only_when_nothing_changed(fake, monkeypatch):
-    assert fake() == 'built' and len(fake.made[-1]) == 5
+    assert fake() == 'built' and len(fake.made[-1]) == NSHELL
     assert fake() == 'cached' and len(fake.made) == 1
     monkeypatch.setenv('CXX', '/other/g++')              # another compiler
     assert fake() == 'built'
@@ -92,7 +95,7 @@ def test_changed_header_rebuilds_the_units_that_include_it(fake):
     fake()
     p = fake.src / 'fex_shell.h'                          # indirect include of all units
     p.write_text(p.read_text() + '// changed\n')
-    assert fake() == 'built' and len(fake.made[-1]) == 5
+    assert fake() == 'built' and len(fake.made[-1]) == NSHELL
     p = fake.src / 'fex_shell_bind.h'                     # the binding only
     p.write_text(p.read_text() + '// changed\n')
     assert fake() == 'built' and fake.made[-1] == ['fex_shell_cpu.cpp']
@@ -112,7 +115,7 @@ def test_copied_build_directory_is_not_trusted(fake, monkeypatch):
 def test_build_directory_without_stamp_is_built_from_scratch(fake):
     fake()
     os.remove(fake.build / 'shell_cpu' / 'stamp.json')
-    assert fake() == 'built' and len(fake.made[-1]) == 5
+    assert fake() == 'built' and len(fake.made[-1]) == NSHELL
 
 
 def test_variant_sources_follow_csrc(fake):
