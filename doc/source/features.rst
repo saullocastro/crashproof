@@ -3,7 +3,7 @@ Features at a glance
 
 What the general solver has, the keyword that brings it from a deck, the class
 that implements it and where it was checked. **The tables were checked by hand
-against the code at commit** ``e5352c6`` **(December 2026).** When a feature is
+against the code at commit** ``5aaa0e3`` **(December 2026).** When a feature is
 added, add its row and update the commit.
 
 How to read the columns:
@@ -17,7 +17,9 @@ How to read the columns:
   compiled blocks. "No" means that it runs in torch, also in a model with
   compiled blocks. The limits are in :doc:`compiled_blocks`.
 * *Several GPUs*: accepted by the domain decomposition
-  (:doc:`explicit_distributed`).
+  (:doc:`explicit_distributed`). "Yes" alone means that the work is divided
+  among the processes. "Yes, repeated" means that every process evaluates the
+  whole object, so it does not get faster with more GPUs.
 * *Verified in*: the section of :doc:`explicit_verification` and the main unit
   tests in ``tests/``.
 
@@ -104,14 +106,14 @@ Elements
       - ``COH3D8``
       - :class:`~crashproof.explicit.cohesive.Cohesive8`
       - yes
-      - no
+      - yes, repeated
       - Solids; ``test_cohesive``
     * - Resultant beam
       - ``/BEAM``, ``/PROP/BEAM``
       - ``B31`` with ``*BEAM GENERAL SECTION``
       - :class:`~crashproof.explicit.beam.Beam`
       - no
-      - no
+      - yes, repeated
       - Solids (line elements); ``test_beam``, ``test_line_readers``
     * - Integrated (fibre) beam
       - ``/BEAM``, ``/PROP/TYPE18``
@@ -132,29 +134,29 @@ Elements
       - ``SPRINGA``, ``DASHPOTA``
       - :class:`~crashproof.explicit.spring.Spring4`
       - no
-      - no
+      - yes, repeated
       - Solids (line elements); ``test_spring``, ``test_spring_massless``
     * - Beam-type spring, six laws
       - ``/PROP/SPR_BEAM``
       - --
       - :class:`~crashproof.explicit.spring.Spring13`
       - no
-      - no
+      - yes, repeated
       - Solids (line elements); ``test_spring``
     * - Penalty joints
       - not mapped (``/PROP/KJOINT2`` by hand)
       - --
       - :class:`~crashproof.explicit.joints.KJoint2`
       - no
-      - no
+      - yes, repeated
       - ``test_joints``
 
 
 Materials
 ---------
 
-A material runs on several GPUs if its element does; the honeycomb block with
-material axes, ``Hex8RAxes``, does not. Beams and trusses have the
+A material runs on several GPUs if its element does, the honeycomb block with
+material axes, ``Hex8RAxes``, included. Beams and trusses have the
 laws of :doc:`beams_springs`: elastic, Johnson-Cook and, except for the resultant
 beam, tabulated hardening.
 
@@ -202,7 +204,7 @@ beam, tabulated hardening.
       - ``LAW34``, viscous terms of ``LAW42``
       - ``*VISCOELASTIC``, ``*MULLINS EFFECT``
       - :class:`~crashproof.explicit.hyperelastic.Viscoelastic`, :class:`~crashproof.explicit.hyperelastic.Mullins`
-      - yes
+      - yes, on a hyperelastic base not on ``TShell8``
       - Materials; ``test_hyperelastic``
     * - Tabulated foam, honeycomb
       - ``LAW70``, ``LAW28``
@@ -327,42 +329,42 @@ Constraints, walls and contact
       - ``*RIGID BODY``
       - :class:`~crashproof.explicit.rigid.RigidBody`
       - yes
-      - torch version only
+      - yes, repeated
       - Constraints; ``test_rigid``, ``test_fused_rigid``
     * - Rigid element (RBE2)
       - not mapped
       - ``*COUPLING`` + ``*KINEMATIC``, ``*MPC``
       - :class:`~crashproof.explicit.rbe.RBE2`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_rbe``
     * - Interpolation element (RBE3)
       - not mapped
       - ``*COUPLING`` + ``*DISTRIBUTING``
       - :class:`~crashproof.explicit.rbe.RBE3`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_rbe``
     * - Tied interface
       - ``/INTER/TYPE2``
       - ``*TIE``
       - :class:`~crashproof.explicit.tied.TiedType2`
       - yes
-      - no
+      - yes, repeated
       - Constraints; ``test_tied``, ``test_fused_tied``
     * - Tied interface with rupture
       - ``/INTER/TYPE2``, ``Spotflag`` 20-22
       - --
       - :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_tied_rupture``, ``test_radioss_type2``
     * - Mesh-independent fasteners
       - --
       - ``*FASTENER``, ``*CONNECTOR BEHAVIOR``
       - :class:`~crashproof.explicit.fastener.Fasteners`, :class:`~crashproof.explicit.fastener.FastenerLaw`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_fastener``, ``test_fastener_reader``
     * - Bolt pretension
       - ``/PRELOAD``, ``/PRELOAD/AXIAL``
@@ -376,42 +378,42 @@ Constraints, walls and contact
       - --
       - :class:`~crashproof.explicit.rwall.RigidWallPlane`, :class:`~crashproof.explicit.rwall_shapes.RigidWallCylinder`, :class:`~crashproof.explicit.rwall_shapes.RigidWallSphere`, :class:`~crashproof.explicit.rwall_shapes.RigidWallParallelogram`
       - no
-      - yes
+      - yes, repeated
       - Constraints; ``test_rwall``, ``test_rwall_shapes``
     * - Penalty contact, node to surface and self-contact
       - ``/INTER/TYPE7``
       - ``*CONTACT PAIR``
       - :class:`~crashproof.explicit.contact.Type7`
       - no
-      - no
+      - yes
       - Constraints; ``test_contact``
     * - Penalty contact, stiffness-based, with edges
       - ``/INTER/TYPE25``
       - ``*CONTACT``
       - :class:`~crashproof.explicit.contact.Type25`
       - yes
-      - no
+      - yes
       - Constraints; ``test_contact``, ``test_fused_contact``
     * - Edge-to-edge contact
       - ``/INTER/TYPE11``
       - --
       - :class:`~crashproof.explicit.contact_extra.Type11`
       - no
-      - no
+      - yes
       - Constraints; ``test_contact_extra``
     * - Node to surface with offset
       - ``/INTER/TYPE24``
       - --
       - :class:`~crashproof.explicit.contact_extra.Type24`
       - no
-      - no
+      - yes
       - Constraints; ``test_contact_extra``
     * - Cohesive contact
       - --
       - ``*COHESIVE BEHAVIOR``
       - :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
       - no
-      - no
+      - yes, repeated
       - Constraints; ``test_cohesive_contact``
 
 
@@ -476,7 +478,7 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.nodal_dt.NodalTimeStep`
       - yes
-      - no
+      - yes
       - ``test_nodal_dt``
     * - Rayleigh damping
       - ``/DAMP`` (helper function)
@@ -504,7 +506,7 @@ Loads, mass scaling, state and output
       - state of an Abaqus/Standard run
       - :class:`~crashproof.explicit.handover.PreloadState`
       - yes
-      - not checked
+      - no
       - Constraints; ``test_handover_v2``
     * - Geometric imperfections
       - --
@@ -532,7 +534,7 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.restart.RestartWriter`
       - yes
-      - no
+      - ``save_restart``, one file per process
       - Decks; ``test_restart``, ``test_restart_compiled``
     * - Run folder, JSON and HDF5
       - --
