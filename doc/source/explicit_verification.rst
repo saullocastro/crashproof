@@ -1491,6 +1491,11 @@ included since its nodal masses are summed in a fixed order
 (``verif/crash/distributed/tet10m_masses_cuda.py``; at most 2e-14 before). Tet10M with
 this order and the bodies and walls were run on the MIG slice only.
 
+The cases with ties, contacts, cohesive layers and connectors, ``mixed_model`` and the crash tube were run
+on CUDA with two processes on one MIG slice (``gloo``) against one process: bit for bit, compiled blocks.
+The compiled TYPE25 adds its pair forces with fused multiply-adds there; the exchanged terms are therefore
+added by the same kernel (with plain torch operations the difference was up to 4e-11).
+
 Runs in one process are unchanged by the hooks added to the solver: 0 of the
 arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),
 ``bitwise_solid.py`` and ``bitwise_shell.py`` differ from the version before in any
