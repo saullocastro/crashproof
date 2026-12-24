@@ -193,7 +193,13 @@ class StepGraph:
 
     def eager(self, fn):
         r"""Run ``fn()`` (a phase) eagerly and copy the rebound slots back into their tensors, so
-        that the graphs stay valid (the increments of the device-time mode that the host checks)"""
+        that the graphs stay valid (the increments of the device-time mode that the host checks)
+
+        Parameters
+        ----------
+        fn : callable
+            The phase, called without arguments.
+        """
         s = self.s
         before = _slots(s)
         fn()
