@@ -35,7 +35,7 @@ def solver(kind, drive, T=1., **kw):
     c = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
     if kind == 'plies':
         m = PlyDamage(135e3, 9e3, 0.3, 5e3, 1.6e-9, HashinCriterion(2200., 1200., 60., 150., 80., 75.), (12., 10., 0.6, 1.2))
-        b, p, v = ShellQEPH(c, 1., LayeredSection([Ply(0.25, a, m) for a in (0., 90., 90., 0.)])), 6., 1.5e5
+        b, p, v = ShellQEPH(c, 1., LayeredSection([Ply(0.25, a, m) for a in (0., 90., 90., 0.)])), 60., 1.5e5
     else:
         b, p, v = Shell4(c, 1., J2JohnsonCookPlaneStress(70e3, 0.3, 2.7e-9, JohnsonCookHardening(200., 300., 0.5, c=0.02, eps_dot0=1.))), 30., 5e4
     tip = i[-1]
@@ -103,7 +103,7 @@ def test_modes_leave_the_run_unchanged(kind, kw, reproducible):
             lowest_modes(b, 2)
         except NotImplementedError as e:                 # points that yield or fail
             assert 'not smooth' in ' '.join(str(e).split())
-    assert float(a.E['ALLDMD' if kind == 'plies' else 'ALLPD']) > 0.
+    assert float(a.E['ALLDMD' if kind == 'plies' else 'ALLPD']) > 1e-2 * float(a.E['ALLIE'])
 
 
 @pytest.mark.parametrize('kw', MODES)

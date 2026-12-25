@@ -196,7 +196,7 @@ def _metal(X, c):
     return Shell4(c, 1., J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(200., 300., 0.5, c=0.02, eps_dot0=1.)))
 
 
-STATE = {'plies': (_ply, False, 6.), 'plies, compiled': (_ply, True, 6.), 'metal': (_metal, False, 30.),
+STATE = {'plies': (_ply, False, 60.), 'plies, compiled': (_ply, True, 60.), 'metal': (_metal, False, 30.),
          'metal, compiled': (_metal, True, 30.)}
 
 
@@ -241,7 +241,7 @@ def test_run_afterwards_is_bitwise_the_same(case):
             assert torch.equal(torch.nan_to_num(before[k]), torch.nan_to_num(after[k])), k
         for k in ref:
             assert torch.equal(torch.nan_to_num(ref[k]), torch.nan_to_num(after[k])), k
-    assert a.E['ALLDMD' if 'plies' in case else 'ALLPD'] > 0.
+    assert a.E['ALLDMD' if 'plies' in case else 'ALLPD'] > 1e-2 * a.E['ALLIE']
 
 
 def test_solid_run_is_bitwise_the_same():
