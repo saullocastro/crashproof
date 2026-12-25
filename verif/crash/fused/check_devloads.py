@@ -118,10 +118,11 @@ def structure(kind, nx=6, ny=4, T=2e-4):
     return m, clamp, tip, nd
 
 
-def drive(m, tip, sizes, how, amp, nd=6):
-    r"""Add the loads or prescribed motions ``how`` with the amplitudes ``amp()`` to the free end"""
+def drive(m, tip, sizes, how, amp, nd=6, grow=0.1):
+    r"""Add the loads or prescribed motions ``how`` with the amplitudes ``amp()`` to the free end; the values grow by the
+    fraction ``grow`` from node to node"""
     F, M, V, U, W, R = sizes
-    f = 1. + 0.1 * np.arange(len(tip))                           # another value at every node
+    f = 1. + grow * np.arange(len(tip))                          # another value at every node
     if how in ('force', 'mix'):
         m.loads += [Load(tip, 2, F * f, amp()), Load(tip, 0, 4. * F, amp())]
     if how in ('moment', 'mix') and nd == 6:

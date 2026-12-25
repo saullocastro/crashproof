@@ -38,7 +38,9 @@ def model(case, n):
         elif how == 'wall':
             cd.wall(m, tip, cd.SIZE['bt'][0], amp)
         else:
-            cd.drive(m, tip, cd.SIZE['bt'], 'force' if how == 'scaled' else how, a)
+            # up to twice the value of the first node: with more, the moment turns the corner node of a large plate by more
+            # than 1 rad per increment and the run diverges in all modes
+            cd.drive(m, tip, cd.SIZE['bt'], 'force' if how == 'scaled' else how, a, grow=1. / len(tip))
         if how == 'scaled':
             m.dt_min_target = 1.3 * float(CrashSolver(cd.structure('bt', n, n, T=1.)[0]).dt)
     assert cd.fuse_model(m) == 1
