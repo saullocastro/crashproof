@@ -22,13 +22,6 @@ remove the folders below if that restriction matters to you.
 | `verif/crash/failure/runs/elem_samp/1ELEM_SAMP_000[01].rad`, `.../twin/1ELEM_SAMP_0000.rad` | `1ELEM_SAMP` | `twin`: the tabulated material `/MAT/PLAS_TAB` replaced by `/MAT/PLAS_JOHNS` |
 | `verif/crash/shell3/runs/{ct3a,ct3a_iplas1,ct3a_ish3n2}/CT3AV4_000[01].rad` | `CT3AV4` | `iplas1`: plane-stress plasticity flag `Iplas` 1; `ish3n2`: triangle formulation `Ish3n` 2 |
 
-The decks `BOXBEAM`, `1ELEM_SAMP` and `CT3AV4` include a file `qadiags.inc` of the OpenRadioss QA
-suite. It has no input data, only the license header of OpenRadioss (GNU AGPL, version 3 or later):
-
-- `verif/crash/ams/runs/boxbeam/{ams,noams}/qadiags.inc`
-- `verif/crash/failure/runs/elem_samp/qadiags.inc`
-- `verif/crash/shell3/runs/{ct3a,ct3a_iplas1,ct3a_ish3n2}/qadiags.inc`
-
 ## Crash tube (CC BY 4.0)
 
 `tests/data/radioss/tube_reduced_0000.rad` and `tube_reduced_0001.rad` are reduced from the crash tube
@@ -56,4 +49,5 @@ documented from the Radioss Reference Guide and Theory Manual, from published pa
 black-box runs of the OpenRadioss binary (`verif/crash/conventions`). In early development some
 conventions were also checked against the OpenRadioss source code, as the git history shows. Two
 routines whose form may follow that code closely, the QEPH shell plasticity and hourglass terms
-and the Tsai-Wu shell update, are being rewritten from the published equations.
+and the Tsai-Wu shell update, were rewritten from the published equations and black-box runs, without
+reading the code of the earlier versions (commits 931cd0e and 991112c).
