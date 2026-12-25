@@ -309,6 +309,27 @@ FEX_HD inline void pt_update(const PSMat& M, const ShellMat& F, const double* ta
     if constexpr (AN) an_update(M, F.an, F.h, tab, d, so, ca, sa, sv, dt, epsd, alpha, s, sv1, dener, de33, yld);
     else sm_update(M, F, tab, d, so, sv, dt, epsd, alpha, s, sv1, dener, de33, yld);
 }
+// fm_flow: flow stress sy and slope H of the point material at its state sv (ShellQEPH._plastic_factors);
+// yld: the point flows, H is used.
+// Notes: plastic strain sv[0] (not below EP_SLOPE for H), rate factor of the rate sv[1], thermal factor
+//   of the temperature sv[3].
+// References: shell4.py, ShellQEPH._plastic_factors (torch reference).
+template <bool AN>
+FEX_HD inline void fm_flow(const ShellMat& F, const double* tab, const double* sv, bool yld, double& sy,
+                           double& H) {
+    const bool low = yld && sv[0] < EP_SLOPE;
+    double s;
+    if constexpr (AN) {
+        const double q = an_rate_factor(F.an, F.h, sv[1]);
+        an_hard(F.an, F.h, tab, sv[0], q, sy, H);
+        if (low) an_hard(F.an, F.h, tab, EP_SLOPE, q, s, H);
+    } else {
+        double q = fexv::rate_factor(F.h, sv[1]);
+        if (F.h.x.therm) q = q * fexv::thermal_factor(F.h, sv[3]);
+        fexv::flow(F.h, tab, sv[0], q, sy, H);
+        if (low) fexv::flow(F.h, tab, EP_SLOPE, q, s, H);
+    }
+}
 // pt_nsv: number of state variables of the point material.
 // Notes: 6 anisotropic or with tension failure, 4 with the temperature, else 3.
 // References: none.

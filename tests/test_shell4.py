@@ -7,6 +7,7 @@ tests need no external program and run in a few seconds each.
 import math
 import os
 import sys
+import types
 
 import numpy as np
 import pytest
@@ -533,30 +534,103 @@ def test_qeph_cantilever_tip_load_against_beam_theory():
 def test_qeph_plastic_hourglass_factors():
     r"""Plastic factors of the QEPH stabilisation against their exact formulas.
 
-    With J2 Johnson-Cook points, in uniaxial tension of one element beyond yield the factors are
-    E_t/E = H/(H + E) at the yielding points (H at the plastic strain of the start plus 1e-7), mean
-    and minimum over the points, and the mean yield stress of the start of the increment (exact
-    formulas, round-off 1e-14)."""
+    With J2 Johnson-Cook points, in uniaxial tension of one element beyond yield the factor is the
+    mean of E_t/E = H/(H + E), H at the plastic strain of the start of the increment, and the yield
+    stress the mean flow stress of the start (exact formulas, round-off 1e-14). At zero plastic
+    strain, where H is infinite, the slope is that at 1e-7. An elastic material has none."""
     from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
     h = JohnsonCookHardening(0.3, 0.4, 0.3)
     amp = Amplitude('table', t=np.array([0., 0.01, 100.]), f=np.array([0., 1., 1.]))
-    for cls, kw in ((ShellQEPH, dict(dm=0.)),):
-        b = cls([[0, 1, 2, 3]], 1.0, J2JohnsonCookPlaneStress(E, NU, RHO, h), **kw)
-        m = CrashModel(X0=SQ, rot=np.ones(4, bool), blocks=[b], T=0.1,
-                       prescribed=[Prescribed(np.array([0, 3]), (0,)), Prescribed(np.array([0]), (1,)),
-                                   Prescribed(np.arange(4), (2, 3, 4, 5)),
-                                   Prescribed(np.array([1, 2]), (0,), 'velocity', 0.5, amp)])
-        s = CrashSolver(m)
-        for _ in range(40):
-            s.step()
-        if cls is ShellQEPH:
-            ep0 = b._sv_old[0, :, 0]
-            assert bool((b.sv[0, :, 0] > ep0).all())
-            Ht = 0.3 * 0.4 * (ep0 + 1e-7) ** (0.3 - 1.)
-            l1, l2, sy = b._plastic_factors()
-            assert abs(float(l1[0]) - float((Ht / (Ht + E)).mean())) < 1e-14
-            assert abs(float(l2[0]) - float((Ht / (Ht + E)).min())) < 1e-14
-            assert abs(float(sy[0]) - float((0.3 + 0.4 * ep0 ** 0.3).mean())) < 1e-14
+    b = ShellQEPH([[0, 1, 2, 3]], 1.0, J2JohnsonCookPlaneStress(E, NU, RHO, h), dm=0.)
+    m = CrashModel(X0=SQ, rot=np.ones(4, bool), blocks=[b], T=0.1,
+                   prescribed=[Prescribed(np.array([0, 3]), (0,)), Prescribed(np.array([0]), (1,)),
+                               Prescribed(np.arange(4), (2, 3, 4, 5)),
+                               Prescribed(np.array([1, 2]), (0,), 'velocity', 0.5, amp)])
+    s = CrashSolver(m)
+    for _ in range(40):
+        s.step()
+    ep = b._sv_old[0, :, 0]
+    assert bool((b.sv[0, :, 0] > ep).all()) and float(ep.min()) > 1e-6
+    Ht = 0.3 * 0.4 * ep ** (0.3 - 1.)
+    lm, flow, sy = b._plastic_factors()
+    assert bool(flow[0])
+    assert abs(float(lm[0]) - float((Ht / (Ht + E)).mean())) < 1e-14
+    assert abs(float(sy[0]) - float((0.3 + 0.4 * ep ** 0.3).mean())) < 1e-14
+    b._sv_old = 0. * b._sv_old
+    H0 = 0.3 * 0.4 * 1e-7 ** (0.3 - 1.)
+    lm, _, sy = b._plastic_factors()
+    assert abs(float(lm[0]) - H0 / (H0 + E)) < 1e-14 and abs(float(sy[0]) - 0.3) < 1e-14
+    b = ShellQEPH([[0, 1, 2, 3]], 1.0, ElasticPlaneStress(E, NU, RHO))
+    b.setup(types.SimpleNamespace(dev='cpu', dtype=torch.float64, nn=4, X0=torch.as_tensor(SQ)))
+    assert b._plastic_factors() is None
+
+
+def test_qeph_hourglass_loading_rule():
+    r"""Factors of the hourglass increments: loading, unloading and saturation (rule of the Notes).
+
+    Five elements with given trial stresses, work signs and plastic factors, exact values: the mean
+    tangent ratio (membrane) and 1e-3 (bending) while points flow, 1 when the stresses unload, 1 while
+    nothing yields, and max(1 - Qm, 1e-3) and 1e-3 where only the criterion is exceeded.  The first
+    element has the state of an OpenRadioss single-element run (two of five points flowing, H = E/5),
+    whose measured membrane factor is 0.667 in loading and 1.000 in unloading."""
+    b = ShellQEPH([[0, 1, 2, 3]], 1.0, ElasticPlaneStress(E, NU, RHO))
+    b.thk = torch.ones(5, dtype=torch.float64)
+    z = torch.zeros(5, 3, dtype=torch.float64)
+    S = torch.zeros(5, 8, dtype=torch.float64)
+    S[3:, 0], S[3:, 4] = 0.5, 4.               # X = 0.5 (membrane), 2 (bending, z = t/2), Y = 0
+    qm = 0.722 * 0.25
+    assert qm + 0.282 * 4. > 1.
+    T, F = True, False
+    lm = torch.tensor([(3. + 2. / 6.) / 5., 2. / 3., 1., 1., 1.], dtype=torch.float64)
+    flow, one = torch.tensor([T, T, F, F, F]), torch.ones(5, dtype=torch.float64)
+    w = torch.tensor([1., -1., 1., 1., -1.], dtype=torch.float64)
+    fm, fb = b._hourglass_factors(S, z, z, w, w, lm, flow, one)
+    assert torch.allclose(fm, torch.tensor([2. / 3., 1., 1., 1. - qm, 1.], dtype=torch.float64), rtol=1e-14)
+    assert torch.allclose(fb, torch.tensor([1e-3, 1., 1., 1e-3, 1.], dtype=torch.float64), rtol=1e-14)
+    # work exactly zero is loading; shear (0, 1) and twist (2, 3) stresses enter as 3 (d0^2 + d1^2)
+    Sd = torch.tensor([[0.1, 0.2, 0.4, 0.6]], dtype=torch.float64).expand(5, 4)
+    fm, _ = b._hourglass_factors(S, z, z, 0. * w, w, lm, flow, one, Sd)
+    assert abs(float(fm[0]) - 2. / 3.) < 1e-14
+    assert abs(float(fm[3]) - (1. - 0.722 * (0.25 + 3. * 0.05))) < 1e-14
+    Q0, Q1 = (b._hourglass_criterion(S, z, z, one, x)[0][3] for x in (None, Sd))
+    assert abs(float(Q1 - Q0) - 3. * (0.722 * 0.05 + 0.282 * 0.13)) < 1e-14
+
+
+@pytest.mark.parametrize('mode, weight, radioss', [('membrane', 0.722, 0.9985),
+                                                   ('bending', 0.282, 1.5971)])
+def test_qeph_hourglass_saturation(mode, weight, radioss):
+    r"""Hourglass stress of an element driven only in one hourglass mode, perfect plasticity.
+
+    The stress at the edge (eta = 1, z = t/2 in bending) grows elastically and stops where the
+    criterion of the element reaches 1: S = sy / sqrt(w (1 + nu + nu^2)), w the weight of the
+    membrane or bending hourglass stresses. The increments are 1/400 of the drive, the last elastic
+    one is lost in bending (tolerance 1 %). OpenRadioss (single-element run, nu = 0.3) stops at 0.9985
+    and 1.5971 times the yield stress: within 1 % too."""
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    sy, a, t, n = 0.3, 10., 1., 400
+    b = ShellQEPH([[0, 1, 2, 3]], t, J2JohnsonCookPlaneStress(E, 0.3, RHO, JohnsonCookHardening(sy)), dn=0.,
+                  dm=0.)
+    X = torch.tensor([[-5., -5., 0.], [5., -5., 0.], [5., 5., 0.], [-5., 5., 0.]], dtype=torch.float64)
+    b.setup(types.SimpleNamespace(dev='cpu', dtype=torch.float64, nn=4, X0=X))
+    g = torch.tensor([1., -1., 1., -1.], dtype=torch.float64)
+    eps, dt = 4. * sy / E, 1. / n                     # edge strain of the whole drive
+    z = lambda: torch.zeros(4, 3, dtype=torch.float64)
+    v, w, u = z(), z(), z()
+    if mode == 'membrane':
+        v[:, 0] = g * eps * a / 2.
+    else:
+        w[:, 1] = g * eps * a / t
+    for _ in range(n):
+        u = u + v * dt
+        s = types.SimpleNamespace(X0=X, u=u, v=v, w=w, fint=z(), mint=z())
+        b.forces(s, dt)
+    if mode == 'membrane':       # generalised force t A/3 (2/a) S
+        S = float((g * s.fint[:, 0]).sum()) / (t * a * a / 3. * 2. / a)
+    else:                        # t^3/12 A/3 (2/a) S 2/t
+        S = float((g * s.mint[:, 1]).sum()) / (t ** 3 / 12. * a * a / 3. * 2. / a) * t / 2.
+    exact = 1. / np.sqrt(weight * (1. + 0.3 + 0.09))
+    assert abs(S / sy - exact) < 0.01 * exact
+    assert abs(S / sy - radioss) < 0.01 * radioss
 
 
 def test_rotation_correction_radioss_ishell1():

@@ -1468,6 +1468,13 @@ _ET = (-1., -1., 1., 1.)
 _JN = (3, 2, 1, 0)
 _LN = (1, 0, 3, 2)
 
+# weights of the yield criterion of the hourglass stresses of ShellQEPH, measured on single-element
+# OpenRadioss runs (see its Notes): constant bending, membrane hourglass, bending hourglass; the same
+# numbers in qeph_hourglass (csrc/fex_shell.h)
+_HG_YIELD = (0.694, 0.722, 0.282)
+_HG_FLOOR = 1e-3        # smallest factor of a yielding hourglass stress (measured, same runs)
+_EP_SLOPE = 1e-7        # smallest plastic strain in the slope of the hardening curve (measured)
+
 
 class ShellQEPH(Shell4):
     r"""Block of four-node shells with one-point quadrature and physical hourglass stabilisation
@@ -1617,57 +1624,73 @@ class ShellQEPH(Shell4):
     rotations about the normals `\boldsymbol n_I` of the bilinear surface at the nodes are
     removed (:meth:`_project`), so a rigid rotation of a warped element gives no strain.
 
-    **Hourglass stresses** (Radioss Theory Manual, Advanced Elasto-plastic Hourglass Control;
-    Zeng and Combescure 1998). With the derivative of `\phi = \xi\eta` from the Jacobian at
-    the centre, `\phi_{,x} = h^x_\eta\eta - h^x_\xi\xi`, `\phi_{,y} = -h^y_\eta\eta +
-    h^y_\xi\xi`, `\boldsymbol h^x = 4(\bar y_{34}, \bar y_{23})/A`, `\boldsymbol h^y =
-    4(\bar x_{34}, \bar x_{23})/A`, the membrane hourglass strains `\phi_{,x} q_1`,
-    `\phi_{,y} q_2` (no shear part) give stresses linear in `\eta`, `\xi`, whose four
-    coefficients (signs as in `\boldsymbol h`) are accumulated,
+    **Hourglass stresses** (Radioss Theory Manual, One-Point Quadrature Shell Element and Advanced
+    Elasto-plastic Hourglass Control; Zeng and Combescure, 1998). With `\phi = \xi\eta` and the
+    gradients of `\xi, \eta` at the centre,
 
     .. math::
-        \Delta\boldsymbol S^x = A_{11}\boldsymbol h^x \Delta q_1 - A_{12}\boldsymbol h^y
-        \Delta q_2, \quad \Delta\boldsymbol S^y = A_{11}\boldsymbol h^y \Delta q_2 -
-        A_{12}\boldsymbol h^x\Delta q_1
+        \phi_{,x} = \eta\,\xi_{,x} + \xi\,\eta_{,x},\quad
+        \xi_{,x} = -\tfrac2A(y_{13} + y_{24}),\ \eta_{,x} = \tfrac2A(y_{13} - y_{24}),\
+        \xi_{,y} = \tfrac2A(x_{13} + x_{24}),\ \eta_{,y} = -\tfrac2A(x_{13} - x_{24}),
 
-    (`A_{11} = E/(1-\nu^2)`, `A_{12} = \nu A_{11}`); the same with `q_3`, `q_4` for bending,
-    and `\Delta\boldsymbol T^5 = \tfrac{kG}{64}(h^x_\eta, h^y_\eta)\Delta q_5`, `\Delta
-    \boldsymbol T^6 = \tfrac{kG}{64}(h^x_\xi, h^y_\xi)\Delta q_6` for transverse shear. With
-    `\int\eta^2 dA = \int\xi^2 dA = A/3` the conjugate forces are `F_1 = t\tfrac A3
-    \boldsymbol h^x\cdot\boldsymbol S^x`, `F_2 = t\tfrac A3\boldsymbol h^y\cdot\boldsymbol
-    S^y`, `F_{3,4} = \tfrac{t^3}{12}\tfrac A3\boldsymbol h^{x,y}\cdot\boldsymbol S^{b\,x,y}`,
-    `F_{5,6} = \tfrac t4 \tfrac A3 \boldsymbol h_{\eta,\xi}\cdot\boldsymbol T^{5,6}`.
-    Elasto-plastic materials (the factors reproduce the plastic OpenRadioss runs of
-    ``verif/crash/shell4``; the manual has only the two ratios named at the end): with
-    `E_t/E = H/(H + E)` at the points whose trial stress exceeds the flow stress (``last_yield``
-    of the material; `H` the hardening slope at the plastic strain of the start plus
-    `10^{-7}`; 1 elsewhere), its mean `\lambda_m` and
-    minimum `\lambda_b` over the points, and the mean yield stress `\sigma_y`, the increments
-    of the membrane (bending) hourglass stresses are scaled by `1 - e_1` (`1 - e_2`):
-    `e_1 = \max(1 - \lambda_m, 0.999\min(\bar\sigma^2/\sigma_y^2, 1))`, `e_2 = \max(1 -
-    \lambda_b, 0.999)` when a point yields or when the equivalent stress `\bar\sigma^2 =
-    s_N + 25 s_M` of the resultants and the hourglass stresses (coefficients 0.85 and
-    `0.85t/16`) exceeds `\sigma_y^2` (`\bar\sigma^2` taken as 0 in `e_1` when a point
-    yields); no scaling when the increment unloads (`\boldsymbol F\cdot\Delta\boldsymbol q <
-    0`). The manual's `\lambda_m = \bar E_t/E`, `\lambda_b = \min E_t/E`, with the bending
-    hourglass stresses nearly frozen in the plastic range.
+    the hourglass part of the membrane strain rate is `\dot\varepsilon_{xx} = \phi_{,x}\dot q_1`,
+    `\dot\varepsilon_{yy} = \phi_{,y}\dot q_2`, without in-plane shear (no shear locking); the
+    curvatures are the same with `\dot q_3, \dot q_4`, and the transverse shear strains are linear
+    in `\eta` (`\dot q_5`) and `\xi` (`\dot q_6`) with the gradients of `\xi` and `\eta` over 16.
+    The stresses follow by increments with `C_{11} = E/(1 - \nu^2)`, `C_{12} = \nu C_{11}` and
+    `k_s G`. They are stored in ``hgs`` as the coefficients of `(\eta, -\xi)` in `\sigma_{xx}`
+    (0, 1; of the curvature part 4, 5), of `(-\eta, \xi)` in `\sigma_{yy}` (2, 3; 6, 7) and of
+    `(\eta, \xi)` in the transverse shear (8-11). The generalised forces `F_1 \dots F_6` are the
+    work-conjugate integrals over the element with `\int\xi^2 dA = \int\eta^2 dA = A/3`: `t A/3`
+    times stress and strain coefficients, and `\tfrac{t^3}{12}\tfrac A3` in bending (none for a
+    section with all its points on the mid-surface).
 
-    **Damping.** Hourglass damping (reproduces ``verif/crash/shell4``): `\eta_h = d_n\sqrt{\rho A}`,
-    `F_1 \mathrel{+}= t\eta_h \tfrac A3 (\sqrt{A_{11}}|\boldsymbol h^x|^2\dot q_1 -
-    \sqrt{A_{12}}\,\boldsymbol h^x\cdot\boldsymbol h^y\dot q_2)`, the same for `F_2`, for
-    `F_{3,4}` with a factor `t^2/\sqrt{12}`, and `F_{5,6} \mathrel{+}= \tfrac{t}{4}\eta_h
-    \sqrt{kG/12}\,\tfrac{A}{16}|\boldsymbol h_{\eta,\xi}|^2\dot q_{5,6}`. Membrane damping
-    added to the resultants (not accumulated): `\boldsymbol N \mathrel{+}= t\eta_m
-    (\Delta\varepsilon_{xx} + \tfrac12\Delta\varepsilon_{yy}, \Delta\varepsilon_{yy} +
-    \tfrac12\Delta\varepsilon_{xx}, \tfrac13\Delta\gamma_{xy})`, `\eta_m = \sqrt2 d_m\rho c
-    \sqrt A/\Delta t`.
+    **Plasticity of the hourglass stresses.** The manual asks for one yield criterion of the element
+    that includes the hourglass stresses and corrects only these (a non-radial return), and for the
+    tangent modulus of the points in the hourglass stiffness; it gives no formulas. Here only the
+    increments that load the hourglass stresses are reduced. An increment unloads where the work of
+    the stresses of the start on its strains is negative, membrane and bending stresses judged apart;
+    unloading is elastic, and so is the transverse shear. While at least one point yields in
+    the increment, the membrane increments are multiplied by the mean `\lambda_m` over the points of
+    `E_t/E = H/(E + H)` (1 at a point that does not yield) and the bending increments by `10^{-3}`.
+    `H` and the flow stress are taken at the start of the increment, `H` at a plastic strain of at
+    least `10^{-7}`. While no point yields, the criterion of the element is checked on the trial
+    stresses, with `\sigma_y` the mean flow stress of the points:
 
-    **Energies.** Resultants as in :class:`Shell4`; elastic hourglass energy by the
-    trapezoidal rule, `\tfrac12(\boldsymbol F^n + \boldsymbol F^{n+1})\cdot\Delta\boldsymbol q`
-    (elastic parts, the old stresses with the geometry of the end of the increment); damping
-    work `\boldsymbol F_v\cdot\Delta\boldsymbol q` in :attr:`ehg`, with the end value of
-    `\boldsymbol F_v` or, with ``hg_visc_energy = 'trapezoid'``, the mean of its values at the two
-    ends of the increment (see :class:`Shell4`).
+    .. math::
+        Q = Q_m + \frac{c_b\,\bar\sigma^2(6\boldsymbol M/t^2) + h_b\,\Phi(\boldsymbol S^b)}
+        {\sigma_y^2},\quad
+        Q_m = \frac{\bar\sigma^2(\boldsymbol N/t) + h_m\,\Phi(\boldsymbol S^m)}{\sigma_y^2},\quad
+        \Phi = \max_{\xi,\eta = \pm1}(\sigma_x^2 + \sigma_y^2 + |\sigma_x\sigma_y|),
+
+    with `\bar\sigma` the plane-stress von Mises stress and `\boldsymbol S^m, \boldsymbol S^b` the
+    hourglass stresses of the membrane and of bending at `z = t/2`. For `Q \ge 1` the membrane
+    increments are multiplied by `\max(1 - Q_m, 10^{-3})` and the bending increments by `10^{-3}`; the
+    stresses reached before are kept. With the drilling formulation the in-plane shear hourglass
+    stresses `S^s_\alpha` belong to the membrane and the twist ones `S^t_\alpha` to the bending
+    stresses, in the work and in `\Phi`, which gets `3\sum_\alpha (S_\alpha)^2` more; the increments of
+    both have the membrane factor. The form of `Q` (a sum of squares without products of different
+    contributions, but the corner values), the weights `c_b = 0.694`, `h_m = 0.722`, `h_b = 0.282`, the factor `10^{-3}`, the
+    plastic strain `10^{-7}` and the rule of loading were measured on single-element runs of
+    OpenRadioss (latest-20260615, used as a black box): hourglass modes driven alone and together,
+    to saturation and back, for three Poisson's ratios, with and without constant stresses, with
+    hardening moduli from 0 to `E`, with and without drilling
+    (``verif/crash/shell4/qeph_hourglass_probe.py``). With 6, 7 and 10 points through the thickness
+    OpenRadioss behaves differently in these runs, as if a point yielded from the start (bending factor
+    `10^{-3}` in the elastic range, no criterion); this is not reproduced.
+
+    **Damping.** Viscous hourglass forces: the elastic forces with the strain rates in place of the
+    strains and the moduli `C_{11}`, `C_{12}`, `k_s G` replaced by `v`, `\sqrt\nu\,v` and
+    `d_n\sqrt{12\rho k_s G A}`, `v = d_n\sqrt{\rho C_{11} A}`; `\sqrt{12}` times larger in bending.
+    The coefficients were measured on OpenRadioss runs. Membrane damping: `\boldsymbol N
+    \mathrel{+}= t\eta(\Delta\varepsilon_{xx} + \tfrac12\Delta\varepsilon_{yy},\
+    \Delta\varepsilon_{yy} + \tfrac12\Delta\varepsilon_{xx},\ \tfrac13\Delta\gamma_{xy})`, `\eta =
+    \sqrt2\, d_m\rho c\sqrt A/\Delta t`.
+
+    **Energies.** Resultants as in :class:`Shell4`; the elastic-plastic hourglass work goes into
+    ``estab`` (trapezoidal rule) and the viscous one into ``ehg`` (forces of the end of the
+    increment, or the trapezoidal rule with ``hg_visc_energy = 'trapezoid'``); ``eint`` includes
+    both.
 
     **Masses and time step.** `m_I = \rho t A/4`, `I_I = m_I (A + t^2)/12`. Time step
     (OpenRadioss conventions for ``Ishell = 24``, checked against its runs): `\Delta t_e =
@@ -1699,7 +1722,7 @@ class ShellQEPH(Shell4):
     J_2\eta`; zero for a parallelogram), the convention of OpenRadioss, which leaves drilling
     moments at the interior nodes of an irregular patch under a uniform stress (the default
     passes that patch test). Stresses (:attr:`hgd`) by increments: shear and twist
-    `G`, scaled in plasticity by `1 - e_1` as the membrane hourglass stresses (the mid-surface
+    `G`, reduced in plasticity by the factor of the membrane hourglass increments (the mid-surface
     tangent of Z.85), drilling `kG`; generalised forces with `\int\xi^2 dA = A/3` (Z.93):
     `t\tfrac A3`, `\tfrac{t^3}{12}\tfrac A3` (twist), `tA` (constant drilling). No damping of the
     new terms; the time step is unchanged. Warped elements: only the rigid rotations are
@@ -1709,7 +1732,7 @@ class ShellQEPH(Shell4):
     OpenRadioss source was not read): no centre coupling to the constant strains but the mean
     term above (``'radioss'``), `k = 10^{-3}`, shear and twisting hourglass restored, no
     damping, the time step;
-    the scaling `1 - e_1` was chosen as the closest of the candidates on the plastic cases. The added
+    this reduction was chosen as the closest of the candidates on the plastic cases. The added
     stiffness equals that of OpenRadioss to 2e-5 (square, rectangle, parallelogram, distorted
     quadrilateral with ``'radioss'``). The alternating drilling mode of a parallelogram has no stiffness (one
     zero-energy mode beyond the rigid ones, as in OpenRadioss).
@@ -2088,35 +2111,54 @@ class ShellQEPH(Shell4):
                                                  de[:, 2] / 3.), 1)
 
     def _plastic_factors(self):
-        r"""Mean and smallest ratio `E_t/E` of the points and the mean yield stress of each
-        element (``None`` for a material without plasticity)"""
-        h = getattr(self.material, 'h', None)
-        if h is None or not hasattr(h, 'flow'):
+        r"""Mean of `E_t/E` over the points (ne,), whether any point flows in the increment (ne,) bool
+        and the mean yield stress (ne,), from the state of the points at the start of the increment;
+        ``None`` for a material without isotropic hardening (see the Notes)"""
+        m = self.material
+        while getattr(m, 'last_yield', None) is None and hasattr(m, 'criteria'):
+            m = m.material                       # the material below its failure criteria
+        yld, h = getattr(m, 'last_yield', None), getattr(m, 'h', None)
+        if yld is None or h is None:
             return None
-        E = self.material.E
-        sv0, sv1 = self._sv_old, self.sv
-        ep0 = sv0[..., 0]
-        ly = getattr(self.material, 'last_yield', None)
-        # points whose trial stress exceeded the flow stress (OpenRadioss: even when the return
-        # leaves the plastic strain unchanged), else those whose plastic strain grew
-        yielded = ly.reshape(ep0.shape) if ly is not None and ly.numel() == ep0.numel() else sv1[..., 0] > ep0
-        q = h.rate_factor(sv1[..., 1].reshape(-1)).reshape(ep0.shape)
-        if not (hasattr(h, 'b') and hasattr(h, 'n') and hasattr(h, 'icc')):
-            # any other hardening (e.g. /MAT/PLAS_TAB): slope of the flow curve at the plastic
-            # strain of the start, clamped at 0
-            sy0, H = h.flow(ep0.reshape(-1), q.reshape(-1))
-            sy0, H = sy0.reshape(ep0.shape), torch.clamp(H, min=0.).reshape(ep0.shape)
-            et_e = torch.where(yielded, H / (H + E), torch.ones_like(H))
-            return et_e.mean(1), et_e.min(1).values, sy0.mean(1)
-        sy0 = h.flow(ep0.reshape(-1), q.reshape(-1))[0].reshape(ep0.shape)
-        smax = h.sig_max * q if h.icc == 1 else torch.full_like(q, h.sig_max)
-        if h.n == 1.:
-            H = h.b * q
-        else:
-            H = h.n * h.b * q * (ep0 + 1e-7) ** (h.n - 1.)
-        H = torch.where(sy0 >= smax, torch.zeros_like(H), H)
-        et_e = torch.where(yielded, H / (H + E), torch.ones_like(H))
-        return et_e.mean(1), et_e.min(1).values, sy0.mean(1)
+        sv = self._sv_old.reshape(self.ne * self.N, -1)
+        fac = h.rate_factor(sv[:, 1])
+        if getattr(m, 'thermal', None) is not None:
+            fac = fac * h.thermal_factor(sv[:, 3])
+        sy = h.flow(sv[:, 0], fac)[0]
+        H = torch.clamp(h.flow(torch.clamp(sv[:, 0], min=_EP_SLOPE), fac)[1], min=0.)
+        lam = torch.where(yld, H / (H + self.material.E), torch.ones_like(H)).reshape(self.ne, self.N)
+        return lam.mean(1), yld.reshape(self.ne, self.N).any(1), sy.reshape(self.ne, self.N).mean(1)
+
+    def _hourglass_criterion(self, S, Nn, Mn, sy, Sd=None):
+        r"""Yield criterion of the element with its hourglass stresses ``S``, squared and over
+        ``sy**2``: whole value and membrane part, (ne,) each; ``Sd`` (ne, 4) shear and twist
+        stresses of the drilling formulation (see the Notes)"""
+        def mises(s):
+            return s[:, 0] ** 2 + s[:, 1] ** 2 - s[:, 0] * s[:, 1] + 3. * s[:, 2] ** 2
+
+        def corners(s, d):       # largest value over the corners eta = +-1, xi = +-1; shear terms d
+            r = []
+            for x in (1., -1.):
+                sx, syy = s[:, 0] + x * s[:, 1], s[:, 2] + x * s[:, 3]
+                r.append(sx ** 2 + syy ** 2 + (sx * syy).abs())
+            r = torch.maximum(r[0], r[1])
+            return r if d is None else r + 3. * (d ** 2).sum(1)
+        t, iy2 = self.thk[:, None], 1. / sy ** 2
+        cb, hm, hb = _HG_YIELD
+        qm = (mises(Nn / t) + hm * corners(S[:, 0:4], None if Sd is None else Sd[:, 0:2])) * iy2
+        sb = corners(0.5 * t * S[:, 4:8], None if Sd is None else 0.5 * t * Sd[:, 2:4])
+        return qm + (cb * mises(6. * Mn / t ** 2) + hb * sb) * iy2, qm
+
+    def _hourglass_factors(self, S, Nn, Mn, wm, wb, lm, flow, sy, Sd=None):
+        r"""Factors (ne,) of the increments of the membrane and bending hourglass stresses from the
+        trial stresses ``S``, ``Sd``, the signs of the work ``wm``, ``wb`` of the stresses of the start
+        (unloading where negative) and the plastic factors of the points (see the Notes)"""
+        Q, qm = self._hourglass_criterion(S, Nn, Mn, sy, Sd)
+        over, one = Q >= 1., torch.ones_like(qm)
+        # points flowing: tangent modulus; else only the hourglass stresses yield
+        fm = torch.where(flow, lm, torch.where(over, torch.clamp(1. - qm, min=_HG_FLOOR), one))
+        fb = torch.where(flow | over, _HG_FLOOR * one, one)
+        return torch.where(wm < 0., one, fm), torch.where(wb < 0., one, fb)
 
     # -----------------------------------------------------------------------------------------
     def forces(self, s, dt):
@@ -2204,139 +2246,79 @@ class ShellQEPH(Shell4):
 
     def _hourglass_qeph(self, g, q, dt, Nn, Mn, rz=None):
         r"""Update of the hourglass stresses and the generalised hourglass forces (ne, 6)
-        conjugate to the hourglass rates ``q`` (ne, 6); energies. With the rates ``rz`` (ne, 9)
-        of :meth:`_zhu_bmatrix` (``drilling_model = 'zhu'``) also the forces (ne, 9) conjugate
-        to them."""
-        mat = self.material
-        E, nu, rho = mat.E, mat.nu, mat.rho
-        A11 = E / (1. - nu * nu)
-        A12 = nu * A11
-        G = E / (2. * (1. + nu))
-        A, t, off = g['A'], self.thk, self.off
-        k = self.kshear
+        conjugate to the hourglass rates ``q`` (ne, 6); energies"""
+        E, nu = self.material.E, self.material.nu
+        t, A, off = self.thk, g['A'], self.off
+        C11 = E / (1. - nu * nu)
+        C12, Gk = nu * C11, self.kshear * E / (2. * (1. + nu))
+        # gradients of xi and eta at the centre: phi_,x = eta xi_x + xi eta_x
+        xi_x, eta_x = -2. * (g['Y13'] + g['Y24']) / A, 2. * (g['Y13'] - g['Y24']) / A
+        xi_y, eta_y = 2. * (g['X13'] + g['X24']) / A, -2. * (g['X13'] - g['X24']) / A
+        # coefficients of (eta, -xi) in phi_,x and of (-eta, xi) in phi_,y; of (eta, xi) in the shear
+        hx, hy = torch.stack((xi_x, -eta_x), 1), torch.stack((-xi_y, eta_y), 1)
+        s5, s6 = torch.stack((xi_x, xi_y), 1) / 16., torch.stack((eta_x, eta_y), 1) / 16.
         dq = q * dt
-        hx = torch.stack((g['MY34'], g['MY23']), 1) * (4. / A)[:, None]
-        hy = torch.stack((g['MX34'], g['MX23']), 1) * (4. / A)[:, None]
-        he = torch.stack((hx[:, 0], hy[:, 0]), 1)
-        hk = torch.stack((hx[:, 1], hy[:, 1]), 1)
-        A3 = A / 3.
-        S = self.hgs
-        dot = lambda a, b: (a * b).sum(1)
-        t3 = t * t * t / 12. if self.N > 1 else torch.zeros_like(t)
-
-        def gen(S):
-            return (off * A3 * dot(hx, S[:, 0:2]), off * A3 * dot(hy, S[:, 2:4]),
-                    off * A3 * dot(hx, S[:, 4:6]), -off * A3 * dot(hy, S[:, 6:8]),
-                    off * t * A3 * dot(he, S[:, 8:10]), off * t * A3 * dot(hk, S[:, 10:12]))
-
-        o1, o2, of1, of2, oc5, oc6 = gen(S)
-        e_old = 0.5 * (t * (o1 * dq[:, 0] + o2 * dq[:, 1]) + 0.25 * (oc5 * dq[:, 4] + oc6 * dq[:, 5])
-                       + t3 * (of1 * dq[:, 2] - of2 * dq[:, 3]))
-        esx = o1 * dq[:, 0] + o2 * dq[:, 1]
-        emx = of1 * dq[:, 2] - of2 * dq[:, 3]
-        zhu = rz is not None
-        if zhu:
+        ax, ay = hx * dq[:, 0:1], hy * dq[:, 1:2]
+        bx, by = hx * dq[:, 2:3], hy * dq[:, 3:4]
+        if rz is not None:
             dz = rz * dt
-            Sd = self.hgd
-            Fz_old = self._zhu_gen(S, Sd, A, t, off, t3)
-            ez_old = 0.5 * (Fz_old * dz).sum(1)
-            e_old = e_old + ez_old
-            # power of the old stresses on the Zhu rates in the unloading tests of the scaling
-            esx = esx + off * A3 * (dot(S[:, 0:2], dz[:, 0:2]) + dot(S[:, 2:4], dz[:, 2:4])
-                                    + dot(Sd[:, 0:2], dz[:, 4:6]))
-            emx = emx + off * A3 * dot(Sd[:, 5:7], dz[:, 9:11])
-            ex = hx * dq[:, 0:1] + dz[:, 0:2]
-            ey = hy * dq[:, 1:2] + dz[:, 2:4]
-        else:
-            ex = hx * dq[:, 0:1]
-            ey = hy * dq[:, 1:2]
-        # elastic increments of the hourglass stresses
-        D = torch.zeros_like(S)
-        D[:, 0:2] = A11 * ex - A12 * ey
-        D[:, 2:4] = A11 * ey - A12 * ex
-        D[:, 4:6] = A11 * hx * dq[:, 2:3] - A12 * hy * dq[:, 3:4]
-        D[:, 6:8] = A11 * hy * dq[:, 3:4] - A12 * hx * dq[:, 2:3]
-        c2 = G * k / 64.
-        D[:, 8:10] = c2 * he * dq[:, 4:5]
-        D[:, 10:12] = c2 * hk * dq[:, 5:6]
-        S = S + D
-        if zhu:
-            Dd = torch.cat((G * dz[:, 4:6], self.kdrill * G * dz[:, 7:9], self.kdrill * G * dz[:, 6:7],
-                            G * dz[:, 9:11]), 1)
-            Sd = Sd + Dd
+            ax, ay = ax + dz[:, 0:2], ay + dz[:, 2:4]
+        old = self.hgs
+        dS = torch.cat((C11 * ax - C12 * ay, C11 * ay - C12 * ax, C11 * bx - C12 * by, C11 * by - C12 * bx,
+                        Gk * s5 * dq[:, 4:5], Gk * s6 * dq[:, 5:6]), 1)
+        lam = torch.ones_like(t)
         pf = self._plastic_factors()
         if pf is not None:
-            fac1, fac2, sigy = pf
-            elastic = (torch.minimum(fac1, fac2) - 1.).abs() < 1e-18
-            vm = lambda a, b, c: a * a + b * b - a * b + 3. * c * c
-            sn = Nn / t[:, None]
-            sm = Mn / (t * t)[:, None]
-            sxy0 = vm(sn[:, 0], sn[:, 1], sn[:, 2])
-            mxy0 = vm(sm[:, 0], sm[:, 1], sm[:, 2])
-            cn, cm = 0.85, 0.85 * t / 16.
-            nx, ny, nxk, nyk = cn * S[:, 0], cn * S[:, 2], cn * S[:, 1], cn * S[:, 3]
-            mx, my, mxk, myk = cm * S[:, 4], cm * S[:, 6], cm * S[:, 5], cm * S[:, 7]
-            sxy0 = sxy0 + nx * nx + ny * ny - nx * ny + nxk * nxk + nyk * nyk - nxk * nyk \
-                + (nx * (2. * nxk - nyk) + ny * (2. * nyk - nxk)).abs()
-            mxy0 = mxy0 + mx * mx + my * my - mx * my + mxk * mxk + myk * myk - mxk * myk \
-                + (mx * (2. * mxk - myk) + my * (2. * myk - mxk)).abs()
-            svm = sxy0 + 25. * mxy0
-            sxy0 = torch.where(elastic, sxy0, torch.zeros_like(sxy0))
-            sy2 = sigy * sigy
-            red = ((~elastic) | (svm > sy2)).to(S.dtype)
-            eh1 = torch.clamp(sxy0 / torch.clamp(sy2, min=1e-18), max=1.)
-            eh1 = torch.maximum(0.999 * eh1, 1. - fac1)
-            eh2 = torch.clamp(1. - fac2, min=0.999)
-            eh1 = torch.where(esx < 0, torch.zeros_like(eh1), eh1) * red
-            eh2 = torch.where(emx < 0, torch.zeros_like(eh2), eh2) * red
-            S = torch.cat((S[:, 0:4] - eh1[:, None] * D[:, 0:4], S[:, 4:8] - eh2[:, None] * D[:, 4:8],
-                           S[:, 8:12]), 1)
-            if zhu:
-                # the tangent C(0) of Eq. (85) for the shear and twisting hourglass stresses:
-                # their increments are scaled as those of the membrane hourglass stresses
-                rm = eh1[:, None]
-                Sd = torch.cat((Sd[:, 0:2] - rm * Dd[:, 0:2], Sd[:, 2:5], Sd[:, 5:7] - rm * Dd[:, 5:7]), 1)
+            wm = (old[:, 0:2] * ax).sum(1) + (old[:, 2:4] * ay).sum(1)
+            wb = (old[:, 4:6] * bx).sum(1) + (old[:, 6:8] * by).sum(1)
+            Sd = None
+            if rz is not None:   # shear and twist stresses of the drilling formulation
+                od, dd = self.hgd[:, [0, 1, 5, 6]], dz[:, [4, 5, 9, 10]]
+                wm = wm + (od[:, 0:2] * dd[:, 0:2]).sum(1)
+                wb = wb + (od[:, 2:4] * dd[:, 2:4]).sum(1)
+                Sd = od + E / (2. * (1. + nu)) * dd
+            lam, lb = self._hourglass_factors(old + dS, Nn, Mn, wm, wb, *pf, Sd)
+            one4 = torch.ones_like(dS[:, 0:4])
+            dS = dS * torch.cat((lam[:, None] * one4, lb[:, None] * one4, one4), 1)
+        S = old + dS
+        a3 = off * t * A / 3.
+        # no bending stress in a section with all its points on the mid-surface
+        b3 = a3 * t * t / 12. if bool((self.wM != 0.).any()) else 0. * a3
+
+        def forces(S):
+            return torch.stack((a3 * (hx * S[:, 0:2]).sum(1), a3 * (hy * S[:, 2:4]).sum(1),
+                                b3 * (hx * S[:, 4:6]).sum(1), b3 * (hy * S[:, 6:8]).sum(1),
+                                a3 * (s5 * S[:, 8:10]).sum(1), a3 * (s6 * S[:, 10:12]).sum(1)), 1)
+        F0, F = forces(old), forces(S)
         self.hgs = S
-        if zhu:
-            self.hgd = Sd
-        n1, n2, nf1, nf2, nc5, nc6 = gen(S)
-        # hourglass damping
-        hvl = self.dn * torch.sqrt(rho * A) * off
-        base = hvl * A / 3.
-        sa11, sa12 = math.sqrt(A11), math.sqrt(A12)
-        hxx, hyy, hxy = dot(hx, hx), dot(hy, hy), dot(hx, hy)
-        v1 = base * (sa11 * hxx * q[:, 0] - sa12 * hxy * q[:, 1])
-        v2 = base * (sa11 * hyy * q[:, 1] - sa12 * hxy * q[:, 0])
-        fb = math.sqrt(12.) if self.N > 1 else 0.
-        vf1 = fb * base * (sa11 * hxx * q[:, 2] - sa12 * hxy * q[:, 3])
-        vf2 = -fb * base * (sa11 * hyy * q[:, 3] - sa12 * hxy * q[:, 2])
-        c2v = hvl * math.sqrt(G * k / 12.)
-        vc5 = A / 16. * dot(he, he) * c2v * q[:, 4] * t
-        vc6 = A / 16. * dot(hk, hk) * c2v * q[:, 5] * t
-        e_new = 0.5 * (t * (n1 * dq[:, 0] + n2 * dq[:, 1]) + 0.25 * (nc5 * dq[:, 4] + nc6 * dq[:, 5])
-                       + t3 * (nf1 * dq[:, 2] - nf2 * dq[:, 3]))
-        w1, w2, wf1, wf2, wc5, wc6 = v1, v2, vf1, vf2, vc5, vc6
+        de = (0.5 * (F0 + F) * dq).sum(1)
+        # hourglass damping: viscous stresses from the hourglass strain rates, not accumulated
+        rho = self.material.rho
+        v11 = self.dn * math.sqrt(rho * C11) * A.abs().sqrt()[:, None]
+        v12, r12 = math.sqrt(nu) * v11, math.sqrt(12.)
+        vs = r12 * self.dn * math.sqrt(rho * Gk) * A.abs().sqrt()[:, None]
+        rx, ry, px, py = hx * q[:, 0:1], hy * q[:, 1:2], hx * q[:, 2:3], hy * q[:, 3:4]
+        Fv = forces(torch.cat((v11 * rx - v12 * ry, v11 * ry - v12 * rx, r12 * (v11 * px - v12 * py),
+                               r12 * (v11 * py - v12 * px), vs * s5 * q[:, 4:5], vs * s6 * q[:, 5:6]), 1))
         if self.hg_visc_energy == 'trapezoid':
-            Fv = torch.stack((v1, v2, vf1, vf2, vc5, vc6), 1)
-            w1, w2, wf1, wf2, wc5, wc6 = (0.5 * (self.hgv + Fv)).unbind(1)
+            dv = (0.5 * (self.hgv + Fv) * dq).sum(1)
             self.hgv = Fv
-        e_vis = t * (w1 * dq[:, 0] + w2 * dq[:, 1]) + t3 * (wf1 * dq[:, 2] - wf2 * dq[:, 3]) \
-            + 0.25 * (wc5 * dq[:, 4] + wc6 * dq[:, 5])
-        if zhu:
-            Fz = self._zhu_gen(S, Sd, A, t, off, t3)
-            ez_new = 0.5 * (Fz * dz).sum(1)
-            e_new = e_new + ez_new
-            # energy of the drilling stresses (part of estab)
-            Fd_old, Fd_new = Fz_old[:, 6:9], Fz[:, 6:9]
-            self.edrill = self.edrill + 0.5 * ((Fd_old + Fd_new) * dz[:, 6:9]).sum(1)
-        self.estab = self.estab + e_old + e_new
-        self.ehg = self.ehg + e_vis
-        self.eint = self.eint + e_old + e_new + e_vis
-        Fq = torch.stack((t * (n1 + v1), t * (n2 + v2), t3 * (nf1 + vf1), -t3 * (nf2 + vf2),
-                          0.25 * (nc5 + vc5), 0.25 * (nc6 + vc6)), 1)
-        if zhu:
-            return Fq, Fz
-        return Fq
+        else:
+            dv = (Fv * dq).sum(1)
+        if rz is not None:       # drilling formulation: shear, drilling and twist stresses
+            G = E / (2. * (1. + nu))
+            od, kG, Gp = self.hgd, self.kdrill * G, (G * lam)[:, None]
+            self.hgd = od + torch.cat((Gp * dz[:, 4:6], kG * dz[:, 7:9], kG * dz[:, 6:7],
+                                       Gp * dz[:, 9:11]), 1)
+            t3 = t ** 3 / 12. if bool((self.wM != 0.).any()) else 0. * t
+            Fz = self._zhu_gen(S, self.hgd, A, t, off, t3)
+            w = 0.5 * (self._zhu_gen(old, od, A, t, off, t3) + Fz) * dz
+            de = de + w.sum(1)
+            self.edrill = self.edrill + w[:, 6:9].sum(1)       # part of estab
+        self.estab = self.estab + de
+        self.ehg = self.ehg + dv
+        self.eint = self.eint + de + dv
+        return F + Fv if rz is None else (F + Fv, Fz)
 
     @staticmethod
     def _zhu_gen(S, Sd, A, t, off, t3):

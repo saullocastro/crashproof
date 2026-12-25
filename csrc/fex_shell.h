@@ -448,6 +448,8 @@ FEX_HD inline void ps_update(const PSMat& M, const double* d, const double* so, 
 
 }  // namespace fexs
 
+// smallest plastic strain in the slope of the hardening curve (QEPH plastic factors; shell4.py, _EP_SLOPE)
+constexpr double EP_SLOPE = 1e-7;
 #include "fex_shell_fm.h"   // ShellMat, fm_point: tabulated / heated J2 and FailureMaterial (LAY 4)
 
 namespace fexs {
@@ -1038,11 +1040,12 @@ FEX_HD inline void store_forces(const ShellArrays& S, int e, const double R[3][3
 // Resultants (Shell4._resultants and ShellQEPH._plastic_factors)
 // =======================================================================================
 
-// Output of the plastic factors of the QEPH hourglass control: mean and smallest E_t/E over
-// the points and the mean flow stress at the start (valid when has = true).
+// Output of the plastic factors of the QEPH hourglass control: mean of E_t/E over the points, any
+// point flowing in the increment, mean flow stress; H and the flow stress at the start of the
+// increment (valid when has = true).
 struct PlasticFactors {
-    bool has;
-    double fac1, fac2, sigy;
+    bool has, flow;
+    double lm, sigy;
 };
 
 // fld_point: FailureMaterial.update with FLDFailure criteria at point k, after the update of the
@@ -1133,8 +1136,8 @@ FEX_HD inline void fld_point(const ShellParams& P, const ShellArrays& S, int k, 
 //   Membrane damping: N += t eta (dexx + deyy / 2, deyy + dexx / 2, dexy / 3),
 //   eta = sqrt(2) dm rho c sqrt(A) / dt.
 //   Internal energy: trapezoidal rule, eint += A/2 (N_old + N) . de, and the same for M and Q.
-//   Plastic factors: E_t / E = H / (H + E) at a yielding point, 1 at an elastic one, H the slope
-//   at the start with ep + 1e-7 for ep.
+//   Plastic factors: E_t / E = H / (H + E) at a point that yields in the increment, 1 at the others,
+//   H and the flow stress at the end of the increment; mean and minimum of E_t / E, mean flow stress.
 // References:
 //   shell4.py, Shell4._resultants, ShellQEPH._membrane_damping and _plastic_factors (torch
 //   reference).
@@ -1163,7 +1166,15 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     double sN[3] = {0., 0., 0.}, sM[3] = {0., 0., 0.};
     double s33 = 0., sden = 0.;
     bool failed = false;
-    double ps1 = 0., ps2 = 1e300, psy = 0.;
+    // plastic factors: sums over the points (ShellQEPH._plastic_factors)
+    const bool dopf = qeph && !LY && (M.type == 1 || LAY == 4 || LAY == 5);
+    double lsum = 0., ysum = 0.;
+    bool flowing = false;
+    auto tangent = [&](bool y, double sy, double H) {
+        const double Hp = H > 0. ? H : 0.;
+        lsum += y ? Hp / (Hp + M.E) : 1.; ysum += sy;
+        flowing = flowing || y;
+    };
     if constexpr (LY) {
         // LayeredSection.update: strain increment and stress rotated into the ply axes, the
         // ply material, the stress rotated back; the deletion rule of the section
@@ -1223,7 +1234,8 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
             const double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
             double* sg = S.sig + 3 * (N * e + k);
             double* sv = S.sv + nsv * (N * e + k);
-            const double so[3] = {sg[0], sg[1], sg[2]}, ep0 = sv[0];
+            const double so[3] = {sg[0], sg[1], sg[2]};
+            const double sv0[4] = {sv[0], sv[1], 0., X.therm ? sv[3] : 0.};   // start, for fm_flow
             double sn[3], dener, dmd, de33;
             bool yld;
             const double ca = AN ? S.lc[N * e + k] : 1., sa = AN ? S.ls[N * e + k] : 0.;
@@ -1235,28 +1247,10 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
             sdmd += P.wN[k] * dmd;
             for (int i = 0; i < 3; i++) { sN[i] += P.wN[k] * sn[i]; sM[i] += P.wM[k] * sn[i]; }
             if (pt_delete<AN>(M, F, sv)) failed = true;
-            if (qeph) {   // _plastic_factors (no thermal factor and no tension failure factor)
-                double q, sy0, H;
-                bool jch = F.h.htype != 1;
-                if constexpr (AN) {
-                    q = an_rate_factor(F.an, F.h, sv[1]);
-                    an_hard(F.an, F.h, S.fld, ep0, q, sy0, H);
-                    jch = F.an.hbn;
-                } else {
-                    q = fexv::rate_factor(F.h, sv[1]);
-                    fexv::flow(F.h, S.fld, ep0, q, sy0, H);
-                }
-                if (!jch) {
-                    H = H < 0. ? 0. : H;
-                } else {
-                    const double smax = F.h.icc == 1 ? F.h.sig_max * q : F.h.sig_max;
-                    H = F.h.n == 1. ? F.h.b * q : F.h.n * F.h.b * q * pow(ep0 + 1e-7, F.h.n - 1.);
-                    if (sy0 >= smax) H = 0.;
-                }
-                const double et_e = yld ? H / (H + M.E) : 1.;
-                ps1 += et_e;
-                ps2 = et_e < ps2 ? et_e : ps2;
-                psy += sy0;
+            if (dopf) {
+                double sy, H;
+                fm_flow<AN>(F, S.fld, sv0, yld, sy, H);
+                tangent(yld, sy, H);
             }
         }
         for (int c = 0; X.fm && c < X.ncrit; c++)   // FailureMaterial.element_failed
@@ -1289,25 +1283,12 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
         for (int i = 0; i < 3; i++) { sN[i] += P.wN[k] * sn[i]; sM[i] += P.wM[k] * sn[i]; }
         if (M.type == 1) {
             if (sv1[0] >= M.eps_max) failed = true;
-            if (qeph) {
-                // _plastic_factors: E_t/E at the yielding points with the slope at the start
-                // (the rate factor of the new rate; the flow stress and the power of the
-                // material update reused when they are the same)
-                double q = jc_rate_factor(M, sv1[1]);
-                double sy0 = q == qp ? sy0p : jc_flow_s(M, jc_pow_n(M, svo[0]), q);
-                double smax = M.icc == 1 ? M.sig_max * q : M.sig_max;
-                double H;
-                if (M.n == 1.) {
-                    H = M.b * q;
-                } else {
-                    double pw = pw1 == pw1 ? pw1 : pow(svo[0] + 1e-7, M.n - 1.);
-                    H = M.n * M.b * q * pw;
-                }
-                if (sy0 >= smax) H = 0.;
-                double et_e = yld ? H / (H + M.E) : 1.;
-                ps1 += et_e;
-                ps2 = et_e < ps2 ? et_e : ps2;
-                psy += sy0;
+            if (dopf) {
+                double sy, H;
+                const double q = jc_rate_factor(M, svo[1]);
+                jc_flow(M, svo[0], q, sy, H);
+                if (yld && svo[0] < EP_SLOPE) { double s; jc_flow(M, EP_SLOPE, q, s, H); }
+                tangent(yld, sy, H);
             }
         }
     }
@@ -1351,10 +1332,8 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     S.eint[e] = S.eint[e] + A * eN + A * eM + A * eQ;
     for (int i = 0; i < 3; i++) { Nr[i] = Nn[i]; Mr[i] = Mn[i]; }
     Qr[0] = Qn[0]; Qr[1] = Qn[1];
-    pf.has = qeph && M.type == 1;
-    pf.fac1 = ps1 / N;
-    pf.fac2 = ps2;
-    pf.sigy = psy / N;
+    pf.has = dopf;
+    if (dopf) { pf.lm = lsum / N; pf.flow = flowing; pf.sigy = ysum / N; }
     return act;
 }
 
@@ -1960,159 +1939,148 @@ FEX_HD inline void zhu_gen(const double* Sv, const double* Sd, double A, double 
     Fz[9] = b3 * Sd[5]; Fz[10] = b3 * Sd[6];
 }
 
-// qeph_hourglass: hourglass stresses and the generalised hourglass forces F (6,) conjugate to
-// the hourglass rates q (6,) (ShellQEPH._hourglass_qeph); energies estab, ehg, eint.
+// hg_corner: largest value of X^2 + Y^2 + |X Y| over the corners eta = +-1, xi = +-1 of the hourglass
+// stresses X = s0 eta - s1 xi, Y = -s2 eta + s3 xi (ShellQEPH._hourglass_criterion); plus
+// 3 (d0^2 + d1^2) with the shear or twist stresses d of the drilling formulation (may be null).
+// Notes: the two sign combinations below cover the four corners.
+// References: shell4.py, ShellQEPH._hourglass_criterion (torch reference).
+FEX_HD inline double hg_corner(const double* s, const double* d, double c) {
+    double r = 0.;
+    for (int k = 0; k < 2; k++) {
+        const double x = k ? -1. : 1., X = c * (s[0] + x * s[1]), Y = c * (s[2] + x * s[3]);
+        r = tmax(r, X * X + Y * Y + fabs(X * Y));
+    }
+    return d ? r + 3. * (c * c) * (d[0] * d[0] + d[1] * d[1]) : r;
+}
+
+// hg_mises: squared plane-stress von Mises stress of c (s0, s1, s2).
+// Notes: s0^2 + s1^2 - s0 s1 + 3 s2^2.
+// References: standard.
+FEX_HD inline double hg_mises(const double* s, double c) {
+    const double a = c * s[0], b = c * s[1], t = c * s[2];
+    return a * a + b * b - a * b + 3. * (t * t);
+}
+
+// qeph_hourglass: hourglass stresses of element e and their generalised forces F (6), conjugate to
+// the hourglass rates q (6); with rz, Fz the terms of the drilling formulation (11). Updates S.hg,
+// S.hgd, S.hgv and the energies (ShellQEPH._hourglass_qeph).
+//
+// Parameters:
+//   g           local geometry; q hourglass rates; dt increment
+//   Nn, Mn      resultants at the end of the increment; pf plastic factors of the element
+//   rz, Fz      rates and forces of the drilling formulation, or null
 // Notes:
-//   Physical stabilisation: the hourglass strains are linear in xi and eta, and their stresses S
-//   (membrane 0-3, bending 4-7, transverse shear 8-11) grow by the plane-stress elasticity times
-//   the increments q dt. A generalised force is off A / 3 times the scalar product of the
-//   geometric coefficients hx, hy with S, times t (membrane) or t^3 / 12 (bending).
-//   Plasticity (J2): with the mean and the smallest E_t / E of the points (fac1, fac2) and the
-//   ratio of the resultant stress to the flow stress, a part eh1 of the membrane increment and
-//   eh2 of the bending increment is taken back.
-//   Damping: forces proportional to dn sqrt(rho A) and the rates q, energy in ehg; the mean of both
-//   ends of the increment when S.hgv is present.
-//   Energy: estab adds half of the work of the old and half of that of the new elastic forces.
+//   Physical stabilisation: the hourglass strain field is phi_,x q1 = (eta xi_x + xi eta_x) q1, and the
+//   like for the other rates, with the gradients of xi and eta at the centre. The 12 stresses are kept
+//   as coefficients of (eta, -xi) for xx and (-eta, xi) for yy (membrane, bending) and of (eta, xi)
+//   for the transverse shear, with C11 = E / (1 - nu^2), C12 = nu C11 and k_s G. Forces: integral of
+//   stress times strain, mean of xi^2 = 1/3, bending with t^2 / 12.
+//   Plasticity: criterion Q = [mises(N/t) + hm Hm + cb mises(6 M/t^2) + hb Hb] / sy^2 on the trial
+//   stresses. Increments that load the hourglass stresses (work of the stresses of the start not
+//   negative, membrane and bending apart): membrane, and shear and twist of the drilling formulation, times mean(E_t)/E while points flow, else times
+//   max(1 - Qm, 0.001) for Q >= 1; bending times 0.001 while points flow or for Q >= 1. Unloading is
+//   elastic. The numbers are measured on OpenRadioss runs (Notes of ShellQEPH).
+//   Damping: the same forces with the moduli M replaced by dn sqrt(rho M A), sqrt(12) times in bending
+//   and shear.
 // References:
-//   shell4.py, ShellQEPH._hourglass_qeph (torch reference); Zeng and Combescure (1998); Zhu and
-//   Zacharia (1996) for rz, Fz.
+//   shell4.py, ShellQEPH._hourglass_qeph (torch reference); Radioss Theory Manual, One-Point
+//   Quadrature Shell Element and Advanced Elasto-plastic Hourglass Control; Zeng and Combescure (1998);
+//   Belytschko and Leviathan (1994a).
 FEX_HD inline void qeph_hourglass(const ShellParams& P, const ShellArrays& S, int e, const QGeom& g,
                                   const double* q, double dt, const double* Nn, const double* Mn,
                                   const PlasticFactors& pf, double* F, const double* rz = nullptr,
                                   double* Fz = nullptr) {
     const PSMat& M = P.m;
-    const double E = M.E, nu = M.nu, rho = M.rho;
-    const double A11 = E / (1. - nu * nu), A12 = nu * A11, G = E / (2. * (1. + nu));
-    const double A = g.A, t = S.thk[e], off = S.off[e], k = P.kshear;
-    double dq[6];
-    for (int i = 0; i < 6; i++) dq[i] = q[i] * dt;
-    double f4 = 4. / A;
-    double hx[2] = {g.MY34 * f4, g.MY23 * f4}, hy[2] = {g.MX34 * f4, g.MX23 * f4};
-    double he[2] = {hx[0], hy[0]}, hk[2] = {hx[1], hy[1]};
-    double A3 = A / 3.;
-    double* Sg = S.hg + 12 * e;
-    double Sv[12];
-    for (int i = 0; i < 12; i++) Sv[i] = Sg[i];
-    double t3 = P.N > 1 ? t * t * t / 12. : 0.;
-#define FEXS_DOT(a, b0, b1) ((a)[0] * (b0) + (a)[1] * (b1))
-    double o1 = off * A3 * FEXS_DOT(hx, Sv[0], Sv[1]), o2 = off * A3 * FEXS_DOT(hy, Sv[2], Sv[3]);
-    double of1 = off * A3 * FEXS_DOT(hx, Sv[4], Sv[5]), of2 = -off * A3 * FEXS_DOT(hy, Sv[6], Sv[7]);
-    double oc5 = off * t * A3 * FEXS_DOT(he, Sv[8], Sv[9]), oc6 = off * t * A3 * FEXS_DOT(hk, Sv[10], Sv[11]);
-    double e_old = 0.5 * (t * (o1 * dq[0] + o2 * dq[1]) + 0.25 * (oc5 * dq[4] + oc6 * dq[5])
-                          + t3 * (of1 * dq[2] - of2 * dq[3]));
-    double esx = o1 * dq[0] + o2 * dq[1];
-    double emx = of1 * dq[2] - of2 * dq[3];
-    const bool zhu = rz != nullptr;
-    double dz[11], Sd[7], Fz_old[11], Dd[7];
-    double ex[2] = {hx[0] * dq[0], hx[1] * dq[0]}, ey[2] = {hy[0] * dq[1], hy[1] * dq[1]};
-    if (zhu) {
-        for (int i = 0; i < 11; i++) dz[i] = rz[i] * dt;
-        for (int i = 0; i < 7; i++) Sd[i] = S.hgd[7 * e + i];
-        zhu_gen(Sv, Sd, A, t, off, t3, Fz_old);
-        double s = 0.;
-        for (int i = 0; i < 11; i++) s += Fz_old[i] * dz[i];
-        e_old = e_old + 0.5 * s;
-        esx = esx + off * A3 * ((Sv[0] * dz[0] + Sv[1] * dz[1]) + (Sv[2] * dz[2] + Sv[3] * dz[3])
-                                + (Sd[0] * dz[4] + Sd[1] * dz[5]));
-        emx = emx + off * A3 * (Sd[5] * dz[9] + Sd[6] * dz[10]);
-        for (int i = 0; i < 2; i++) { ex[i] = ex[i] + dz[i]; ey[i] = ey[i] + dz[2 + i]; }
-    }
-    double D[12];
+    const double E = M.E, nu = M.nu, t = S.thk[e], A = g.A, off = S.off[e];
+    const double C11 = E / (1. - nu * nu), C12 = nu * C11, Gk = P.kshear * E / (2. * (1. + nu));
+    const double xix = -2. * (g.Y13 + g.Y24) / A, etx = 2. * (g.Y13 - g.Y24) / A;
+    const double xiy = 2. * (g.X13 + g.X24) / A, ety = -2. * (g.X13 - g.X24) / A;
+    const double hx[2] = {xix, -etx}, hy[2] = {-xiy, ety};
+    const double s5[2] = {xix / 16., xiy / 16.}, s6[2] = {etx / 16., ety / 16.};
+    bool bend = false;
+    for (int k = 0; k < P.N; k++) bend = bend || P.wM[k] != 0.;
+    const double a3 = off * t * A / 3., b3 = bend ? a3 * t * t / 12. : 0.;
+    double* hs = S.hg + 12 * e;
+    double So[12], dS[12], Sn[12], wm = 0., wb = 0.;   // wm, wb: work of the stresses of the start
+    for (int i = 0; i < 12; i++) So[i] = hs[i];
     for (int i = 0; i < 2; i++) {
-        D[0 + i] = A11 * ex[i] - A12 * ey[i];
-        D[2 + i] = A11 * ey[i] - A12 * ex[i];
-        D[4 + i] = A11 * hx[i] * dq[2] - A12 * hy[i] * dq[3];
-        D[6 + i] = A11 * hy[i] * dq[3] - A12 * hx[i] * dq[2];
+        double ax = hx[i] * (q[0] * dt), ay = hy[i] * (q[1] * dt);
+        const double bx = hx[i] * (q[2] * dt), by = hy[i] * (q[3] * dt);
+        if (rz) { ax += rz[i] * dt; ay += rz[2 + i] * dt; }
+        dS[i] = C11 * ax - C12 * ay; dS[2 + i] = C11 * ay - C12 * ax;
+        dS[4 + i] = C11 * bx - C12 * by; dS[6 + i] = C11 * by - C12 * bx;
+        wm += So[i] * ax + So[2 + i] * ay; wb += So[4 + i] * bx + So[6 + i] * by;
+        dS[8 + i] = Gk * s5[i] * (q[4] * dt); dS[10 + i] = Gk * s6[i] * (q[5] * dt);
     }
-    double c2 = G * k / 64.;
-    for (int i = 0; i < 2; i++) { D[8 + i] = c2 * he[i] * dq[4]; D[10 + i] = c2 * hk[i] * dq[5]; }
-    for (int i = 0; i < 12; i++) Sv[i] = Sv[i] + D[i];
-    if (zhu) {
-        Dd[0] = G * dz[4]; Dd[1] = G * dz[5];
-        Dd[2] = P.kdrill * G * dz[7]; Dd[3] = P.kdrill * G * dz[8]; Dd[4] = P.kdrill * G * dz[6];
-        Dd[5] = G * dz[9]; Dd[6] = G * dz[10];
-        for (int i = 0; i < 7; i++) Sd[i] = Sd[i] + Dd[i];
-    }
+    double lm = 1., lb = 1.;
     if (pf.has) {
-        double fac1 = pf.fac1, fac2 = pf.fac2, sigy = pf.sigy;
-        bool elastic = fabs(dmin(fac1, fac2) - 1.) < 1e-18;
-        double sn0 = Nn[0] / t, sn1 = Nn[1] / t, sn2 = Nn[2] / t;
-        double tt = t * t;
-        double sm0 = Mn[0] / tt, sm1 = Mn[1] / tt, sm2 = Mn[2] / tt;
-        double sxy0 = sn0 * sn0 + sn1 * sn1 - sn0 * sn1 + 3. * sn2 * sn2;
-        double mxy0 = sm0 * sm0 + sm1 * sm1 - sm0 * sm1 + 3. * sm2 * sm2;
-        double cn = 0.85, cm = 0.85 * t / 16.;
-        double nx = cn * Sv[0], ny = cn * Sv[2], nxk = cn * Sv[1], nyk = cn * Sv[3];
-        double mx = cm * Sv[4], my = cm * Sv[6], mxk = cm * Sv[5], myk = cm * Sv[7];
-        sxy0 = sxy0 + nx * nx + ny * ny - nx * ny + nxk * nxk + nyk * nyk - nxk * nyk
-               + fabs(nx * (2. * nxk - nyk) + ny * (2. * nyk - nxk));
-        mxy0 = mxy0 + mx * mx + my * my - mx * my + mxk * mxk + myk * myk - mxk * myk
-               + fabs(mx * (2. * mxk - myk) + my * (2. * myk - mxk));
-        double svm = sxy0 + 25. * mxy0;
-        if (!elastic) sxy0 = 0.;
-        double sy2 = sigy * sigy;
-        double red = (!elastic || svm > sy2) ? 1. : 0.;
-        double eh1 = sxy0 / (sy2 < 1e-18 ? 1e-18 : sy2);
-        eh1 = eh1 > 1. ? 1. : eh1;
-        eh1 = dmax(0.999 * eh1, 1. - fac1);
-        double eh2 = 1. - fac2;
-        eh2 = eh2 < 0.999 ? 0.999 : eh2;
-        eh1 = (esx < 0. ? 0. : eh1) * red;
-        eh2 = (emx < 0. ? 0. : eh2) * red;
-        for (int i = 0; i < 4; i++) Sv[i] = Sv[i] - eh1 * D[i];
-        for (int i = 4; i < 8; i++) Sv[i] = Sv[i] - eh2 * D[i];
-        if (zhu) {
-            double rm = eh1;
-            Sd[0] = Sd[0] - rm * Dd[0]; Sd[1] = Sd[1] - rm * Dd[1];
-            Sd[5] = Sd[5] - rm * Dd[5]; Sd[6] = Sd[6] - rm * Dd[6];
+        double tr[8];
+        for (int i = 0; i < 8; i++) tr[i] = So[i] + dS[i];
+        const double iy2 = 1. / (pf.sigy * pf.sigy);
+        double sd[4] = {0., 0., 0., 0.};
+        if (rz) {              // shear and twist stresses of the drilling formulation
+            const double G = E / (2. * (1. + nu)), *hd = S.hgd + 7 * e;
+            for (int i = 0; i < 2; i++) {
+                const double g = rz[4 + i] * dt, k = rz[9 + i] * dt;
+                wm += hd[i] * g; wb += hd[5 + i] * k;
+                sd[i] = hd[i] + G * g; sd[2 + i] = hd[5 + i] + G * k;
+            }
         }
+        const double qm = (hg_mises(Nn, 1. / t) + 0.722 * hg_corner(tr, rz ? sd : nullptr, 1.)) * iy2;
+        const double Q = qm + (0.694 * hg_mises(Mn, 6. / (t * t))
+                               + 0.282 * hg_corner(tr + 4, rz ? sd + 2 : nullptr, 0.5 * t)) * iy2;
+        const bool over = Q >= 1.;
+        if (!(wm < 0.)) lm = pf.flow ? pf.lm : (over ? tmax(1. - qm, 1e-3) : 1.);
+        if (!(wb < 0.) && (pf.flow || over)) lb = 1e-3;
     }
-    for (int i = 0; i < 12; i++) Sg[i] = Sv[i];
-    if (zhu)
-        for (int i = 0; i < 7; i++) S.hgd[7 * e + i] = Sd[i];
-    double n1 = off * A3 * FEXS_DOT(hx, Sv[0], Sv[1]), n2 = off * A3 * FEXS_DOT(hy, Sv[2], Sv[3]);
-    double nf1 = off * A3 * FEXS_DOT(hx, Sv[4], Sv[5]), nf2 = -off * A3 * FEXS_DOT(hy, Sv[6], Sv[7]);
-    double nc5 = off * t * A3 * FEXS_DOT(he, Sv[8], Sv[9]), nc6 = off * t * A3 * FEXS_DOT(hk, Sv[10], Sv[11]);
-    // hourglass damping
-    double hvl = P.dn * sqrt(rho * A) * off;
-    double base = hvl * A / 3.;
-    double sa11 = sqrt(A11), sa12 = sqrt(A12);
-    double hxx = FEXS_DOT(hx, hx[0], hx[1]), hyy = FEXS_DOT(hy, hy[0], hy[1]), hxy = FEXS_DOT(hx, hy[0], hy[1]);
-    double v1 = base * (sa11 * hxx * q[0] - sa12 * hxy * q[1]);
-    double v2 = base * (sa11 * hyy * q[1] - sa12 * hxy * q[0]);
-    double fb = P.N > 1 ? sqrt(12.) : 0.;
-    double vf1 = fb * base * (sa11 * hxx * q[2] - sa12 * hxy * q[3]);
-    double vf2 = -fb * base * (sa11 * hyy * q[3] - sa12 * hxy * q[2]);
-    double c2v = hvl * sqrt(G * k / 12.);
-    double vc5 = A / 16. * FEXS_DOT(he, he[0], he[1]) * c2v * q[4] * t;
-    double vc6 = A / 16. * FEXS_DOT(hk, hk[0], hk[1]) * c2v * q[5] * t;
-#undef FEXS_DOT
-    double e_new = 0.5 * (t * (n1 * dq[0] + n2 * dq[1]) + 0.25 * (nc5 * dq[4] + nc6 * dq[5])
-                          + t3 * (nf1 * dq[2] - nf2 * dq[3]));
-    double e_vis = t * (v1 * dq[0] + v2 * dq[1]) + t3 * (vf1 * dq[2] - vf2 * dq[3])
-                   + 0.25 * (vc5 * dq[4] + vc6 * dq[5]);
-    if (S.hgv) {   // mean of the damping forces of both ends of the increment
-        double* o = S.hgv + 6 * e;
-        const double w[6] = {v1, v2, vf1, vf2, vc5, vc6};
-        double m[6];
-        for (int i = 0; i < 6; i++) { m[i] = 0.5 * (o[i] + w[i]); o[i] = w[i]; }
-        e_vis = t * (m[0] * dq[0] + m[1] * dq[1]) + t3 * (m[2] * dq[2] - m[3] * dq[3])
-                + 0.25 * (m[4] * dq[4] + m[5] * dq[5]);
+    for (int i = 0; i < 4; i++) { Sn[i] = So[i] + lm * dS[i]; Sn[4 + i] = So[4 + i] + lb * dS[4 + i]; }
+    for (int i = 8; i < 12; i++) Sn[i] = So[i] + dS[i];
+    auto forces = [&](const double* s, double* f) {
+        f[0] = a3 * (hx[0] * s[0] + hx[1] * s[1]); f[1] = a3 * (hy[0] * s[2] + hy[1] * s[3]);
+        f[2] = b3 * (hx[0] * s[4] + hx[1] * s[5]); f[3] = b3 * (hy[0] * s[6] + hy[1] * s[7]);
+        f[4] = a3 * (s5[0] * s[8] + s5[1] * s[9]); f[5] = a3 * (s6[0] * s[10] + s6[1] * s[11]);
+    };
+    double F0[6], F1[6], Fv[6], sv[12], de = 0., dv = 0.;
+    forces(So, F0);
+    forces(Sn, F1);
+    for (int i = 0; i < 12; i++) hs[i] = Sn[i];
+    for (int i = 0; i < 6; i++) de += 0.5 * (F0[i] + F1[i]) * (q[i] * dt);
+    // hourglass damping: viscous stresses from the hourglass strain rates, not accumulated
+    const double sA = sqrt(fabs(A)), r12 = sqrt(12.), v11 = P.dn * sqrt(M.rho * C11) * sA, v12 = sqrt(nu) * v11;
+    const double vs = r12 * P.dn * sqrt(M.rho * Gk) * sA;
+    for (int i = 0; i < 2; i++) {
+        const double rx = hx[i] * q[0], ry = hy[i] * q[1], px = hx[i] * q[2], py = hy[i] * q[3];
+        sv[i] = v11 * rx - v12 * ry; sv[2 + i] = v11 * ry - v12 * rx;
+        sv[4 + i] = r12 * (v11 * px - v12 * py); sv[6 + i] = r12 * (v11 * py - v12 * px);
+        sv[8 + i] = vs * s5[i] * q[4]; sv[10 + i] = vs * s6[i] * q[5];
     }
-    if (zhu) {
-        zhu_gen(Sv, Sd, A, t, off, t3, Fz);
-        double s = 0., sd = 0.;
-        for (int i = 0; i < 11; i++) s += Fz[i] * dz[i];
-        e_new = e_new + 0.5 * s;
-        for (int i = 6; i < 9; i++) sd += (Fz_old[i] + Fz[i]) * dz[i];
-        S.edrill[e] = S.edrill[e] + 0.5 * sd;
+    forces(sv, Fv);
+    double* hv = S.hgv ? S.hgv + 6 * e : nullptr;   // hg_visc_energy = 'trapezoid'
+    for (int i = 0; i < 6; i++) {
+        dv += (hv ? 0.5 * (hv[i] + Fv[i]) : Fv[i]) * (q[i] * dt);
+        if (hv) hv[i] = Fv[i];
+        F[i] = F1[i] + Fv[i];
     }
-    S.estab[e] = S.estab[e] + e_old + e_new;
-    S.ehg[e] = S.ehg[e] + e_vis;
-    S.eint[e] = S.eint[e] + e_old + e_new + e_vis;
-    F[0] = t * (n1 + v1); F[1] = t * (n2 + v2);
-    F[2] = t3 * (nf1 + vf1); F[3] = -t3 * (nf2 + vf2);
-    F[4] = 0.25 * (nc5 + vc5); F[5] = 0.25 * (nc6 + vc6);
+    if (rz) {                  // drilling formulation: shear, drilling and twist stresses
+        const double G = E / (2. * (1. + nu)), kG = P.kdrill * G, Gp = G * lm, t3 = bend ? t * t * t / 12. : 0.;
+        double* hd = S.hgd + 7 * e;
+        double Fo[11], dr = 0., dz = 0.;
+        zhu_gen(So, hd, A, t, off, t3, Fo);
+        hd[0] += Gp * (rz[4] * dt); hd[1] += Gp * (rz[5] * dt);
+        hd[2] += kG * (rz[7] * dt); hd[3] += kG * (rz[8] * dt); hd[4] += kG * (rz[6] * dt);
+        hd[5] += Gp * (rz[9] * dt); hd[6] += Gp * (rz[10] * dt);
+        zhu_gen(Sn, hd, A, t, off, t3, Fz);
+        for (int i = 0; i < 11; i++) {
+            const double w = 0.5 * (Fo[i] + Fz[i]) * (rz[i] * dt);
+            dz += w;
+            if (i >= 6 && i < 9) dr += w;
+        }
+        de += dz;
+        S.edrill[e] = S.edrill[e] + dr;       // part of estab
+    }
+    S.estab[e] = S.estab[e] + de;
+    S.ehg[e] = S.ehg[e] + dv;
+    S.eint[e] = S.eint[e] + de + dv;
 }
 
 // drill_term: drilling penalty of element e (Shell4.drilling_stiffness and Shell4._drilling),
