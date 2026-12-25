@@ -305,6 +305,15 @@ def test_refusals_and_notes():
     assert m.n_zero > 0
     with pytest.raises(ValueError, match='n must'):
         lowest_modes(s, 0)
+    from crashproof.explicit.agent_output import AgentOutput
+    from crashproof.explicit.distributed import _View
+    v = object.__new__(_View)                                         # what a distributed run gives to its output
+    v.model = None
+    with pytest.raises(NotImplementedError, match='decomposed'):
+        lowest_modes(v, 1)
+    for k in ('strength', 'quasi_static'):
+        with pytest.raises(NotImplementedError, match='distributed'):
+            AgentOutput(v, 'none', **{k: True})
     s = CrashSolver(cantilever(ShellQEPH, n=4, dt_min_target=1e-6))
     m = lowest_modes(s, 1)
     assert any('mass scaling' in t for t in m.notes)

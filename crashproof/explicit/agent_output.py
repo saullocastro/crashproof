@@ -357,8 +357,8 @@ class AgentOutput:
         s = self.s = solver
         m = s.model
         if strength or quasi_static:
-            if hasattr(s, 'dec') or not hasattr(s, 'fext'):
-                raise ValueError('strength and quasi_static need a CrashSolver of the whole model')
+            if type(s).__module__.rsplit('.', 1)[-1] == 'distributed':       # also the gathered view of process 0
+                raise NotImplementedError('strength and quasi_static are not available in a distributed run')
             from .failure_index import StrengthAssessment
             from .quasi_static import QuasiStatic
             strength = StrengthAssessment() if strength is True else strength

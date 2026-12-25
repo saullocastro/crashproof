@@ -138,7 +138,7 @@ class TangentProduct(object):
 
     def __init__(self, solver, eps=1e-6):
         self.s = s = solver
-        if hasattr(s, 'dec'):
+        if type(s).__module__.rsplit('.', 1)[-1] == 'distributed':
             raise NotImplementedError('modes: a decomposed solver is not supported, use a CrashSolver of the whole model')
         self.eps = float(eps)
         self.n_forces = 0
@@ -619,10 +619,10 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
     n = int(n)
     if n < 1:
         raise ValueError('n must be at least 1')
-    T, M, notes = _constraints(s) if not hasattr(s, 'dec') else (None, None, None)
     N = lambda x: x.detach().cpu().numpy()
-    rot = N(s.rot)
-    with TangentProduct(s, eps) as P:
+    with TangentProduct(s, eps) as P:                    # refuses what it cannot do first
+        T, M, notes = _constraints(s)
+        rot = N(s.rot)
         K = tangent_matrix(P, rot)
         # checks: a random direction against the matrix; forward against backward difference
         g = torch.Generator().manual_seed(1)
