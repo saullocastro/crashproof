@@ -1,0 +1,60 @@
+# Changelog
+
+Changes that matter to users of crashproof. The form follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There is no numbered release yet; the first one will
+take the section "Unreleased".
+
+## [Unreleased]
+
+### Notes for users of earlier versions of `main`
+
+- **Restart files of QEPH shells.** Files written before commit 931cd0e load without an error, but the run
+  continues with wrong shear hourglass stresses, because four of the stored values have a new meaning. Start such a run
+  again from the beginning, or finish it with the version that wrote the file.
+- **Tsai-Wu shells (`/MAT/LAW25`) with damage and load reversal give other results.** The damage strain now follows the strain
+  into compression, as in OpenRadioss; before, it stopped at zero. In one test membrane the internal energy changed from
+  359 to 386. Plies without damage or without reversal are not affected.
+- **`B31` and `PIPE31` of Abaqus decks give other results in combined motion.**
+  - The shear forces and moments act on the axes of the section (`shear_axes='section'`), as in Abaqus. The end forces are
+    now within about 1 % of Abaqus/Explicit, before 2 % to 10 %. Beams built in Python keep `shear_axes='chord'`.
+  - `*BEAM GENERAL SECTION` includes the axial strain of large twist (`twist_axial='average'`), and `*BEAM SECTION` uses its mean over
+    the section instead of the value at each point.
+  - A general section with a product of inertia `I12` is an elastic `FibreBeam`, no longer a `Beam` on the principal axes, which coupled
+    the two shear forces.
+- **Restart files of models with these beams**, written before the change of the axes, load without an error. The run continues with the new
+  axes, but without the tilt of the sections up to the restart, a difference of the order of the shear strain. For results
+  that can be compared, start again from the beginning.
+- **`/FAIL/JOHNSON` removes beams** (`/BEAM` with `LAW2`). It was an error of the reader before.
+
+### Added
+
+General explicit solver (`crashproof.explicit`)
+
+- Explicit integration with six degrees of freedom per node, energy balance, conventional and selective mass scaling
+  (`/AMS`), damping, sensors, stop criteria and bit-for-bit restart.
+- Shells (Belytschko-Lin-Tsay, QEPH, fully integrated, triangles, layered composites), solids and solid-shells, tetrahedra, wedges, cohesive
+  elements, beams, trusses, springs and joints.
+- Beams: resultant (`Beam`), integrated over the section (`FibreBeam`) and three-node (`QuadraticBeam`, Abaqus `B32`), all with released ends,
+  Johnson-Cook failure, hand-over of a preloaded state and decomposed runs.
+- Metals, elastomers, foams, honeycomb and composites with failure and damage.
+- Rigid bodies, RBE2 and RBE3, tied interfaces, fasteners, bolt pretension, rigid walls, and penalty contact with friction (TYPE7, TYPE11, TYPE24,
+  TYPE25, cohesive contact).
+- Start from residual stresses, geometric imperfections or the state of an implicit run.
+- Readers of OpenRadioss and Abaqus/Explicit decks, which refuse what they cannot reproduce and list every approximation.
+- A torch reference and compiled versions for CPU and CUDA of the most used parts, with the same results to round-off.
+- Decomposed runs on several processes or GPUs, for models that do not fit in the memory of one.
+- Run folders in JSON and HDF5 with quality checks, and VTK files.
+
+Coupon solver (`crashproof.solver`, `crashproof.fused`)
+
+- C3D8 elements with fibre-layer damage and several coupons in one run, compared with Abaqus/Explicit.
+
+Documentation
+
+- Manual, theory notes, verification tables and worked examples; the site keeps the pages of every release.
+
+### Known limits
+
+- Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
+- `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.
+- The torque of open sections at large twist differs from Abaqus; model them with shells where it matters.
