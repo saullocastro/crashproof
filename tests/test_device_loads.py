@@ -5,6 +5,7 @@ The reference is the default mode of the same model on the same device. The case
 as a product, as the device does (``ProductSmooth`` there). On CUDA the default mode divides by the time increment as a number, which torch replaces by a product with
 its reciprocal, so the two modes agree to round-off only; a replay from CUDA graphs equals the increments without graphs bit for bit.
 """
+import math
 import os
 import sys
 
@@ -138,6 +139,25 @@ def test_run_in_parts(mode):
     _equal(*out, mode)
 
 
+@pytest.mark.parametrize('mode', GRAPH)
+def test_mass_scaling(mode):
+    r"""Conventional mass scaling: a constant time increment, 1.3 times that without it, also after an increment that the caller
+    chooses; the same state in both modes"""
+    out = []
+    for kw in (dict(device=_mode(mode)['device'], device_time=False), _mode(mode)):
+        s = CrashSolver(cd.build('bt/scaled/table'), **kw)
+        dt = s.dt
+        assert dt == pytest.approx(s.model.dt_min_target, rel=1e-12) and dt == pytest.approx(1.3 * CrashSolver(cd.build('bt/force/table')).dt)
+        for _ in range(10):
+            s.step()
+        s.step(0.5 * dt)
+        assert s.dt == dt and s.dt_prev == 0.5 * dt
+        s.run()
+        assert s.dt == dt and s.inc == math.ceil(s.model.T / dt - 0.5 + 1e-9) + 1
+        out.append(cd.state(s))
+    _equal(*out, mode)
+
+
 def test_support():
     r"""What stays in the default mode, with its reason"""
     def why(change):
@@ -159,5 +179,7 @@ def test_support():
     assert 'sensor' in why(lambda m: m.loads.append(Load([3], 0, 1., sensor)))
     assert 'points' in why(lambda m: m.loads.append(Load([3], 0, 1., Own())))
     assert 'points' in why(lambda m: m.prescribed.append(Prescribed([30], (1,), 'velocity', 1., lambda t: t)))
+    from crashproof.explicit.rwall_shapes import RigidWallSphere
+    assert 'RigidWallSphere' in why(lambda m: m.walls.append(RigidWallSphere(5., (0., 0., 9.), nodes=[30])))
     assert 'not decrease' in amplitude_why_not(Amplitude('table', t=[0., 2., 1.], f=[0., 1., 2.]))
     assert 'duration' in amplitude_why_not(Amplitude('smooth'))

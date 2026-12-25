@@ -1082,6 +1082,8 @@ class SharedNodes(CrashSolver):
         r"""Prepare the device-time mode: loads and prescribed motions of the shared nodes
         (:class:`~crashproof.explicit.device_loads.DeviceLoads`)"""
         self._devloads = DeviceLoads(self)
+        for w in self.model.walls:
+            w.start_dev(self)
         self.fext, self.mext = self.fext.clone(), self.mext.clone()       # written in place
         # deletion flags of the contact surfaces, one after the other
         idel = any(getattr(c, 'idel', 0) for c in self.model.contacts + [self.model.loads[i] for i in self.follow])
@@ -1139,7 +1141,7 @@ class SharedNodes(CrashSolver):
         else:
             self._apply_prescribed(self.t, dt)
         for h in self.model.walls:
-            h.update_velocity(self, dtavg, dt)
+            (h.update_velocity_dev if solver.device_time else h.update_velocity)(self, dtavg, dt)
         for h in self.model.rigid:
             h.update_velocity(self, dtavg, dt)
         self._put(solver, ('v', 'w', 'u') if self._ghosts else ('v', 'w'))
@@ -1231,12 +1233,12 @@ class SharedNodes(CrashSolver):
             self._acc_presc = acc                              # read by the compiled rigid bodies
         if self.model.ams is not None:
             self._a, self._wd = self._mass_scaling(self._fnet, self._mnet, dt, acc)
-        self._hooks_acceleration()
+        self._hooks_acceleration(solver.device_time)
         self._put_acc(a, wd)
 
-    def _hooks_acceleration(self):
+    def _hooks_acceleration(self, dev=False):
         for h in self.model.walls:
-            h.update_acceleration(self, self._a, self._wd)
+            (h.update_acceleration_dev if dev else h.update_acceleration)(self, self._a, self._wd)
         for h in self.model.rigid:
             h.update_acceleration(self, self._a, self._wd)
         for h in self.model.walls:
@@ -1387,6 +1389,19 @@ class _SharedWalls:
     def update_acceleration(self, solver, a, wd):
         self.shared.acceleration(solver, a, wd)
 
+    # -- device-time mode: the phases are called by _SharedBodies
+    def start_dev(self, solver):
+        pass
+
+    def update_velocity_dev(self, solver, dtavg, dt):
+        pass
+
+    def update_acceleration_dev(self, solver, a, wd):
+        pass
+
+    def work_t(self):
+        return sum((w.work_t() for w in self.shared.model.walls), 0.) if self.shared.rank == 0 else 0.
+
 
 class _SharedBodies:
     r"""Hook of ``model.rigid`` of a partition (after the walls)"""
@@ -1401,7 +1416,7 @@ class _SharedBodies:
         self.shared.initial(solver, a, wd)
 
     def update_velocity(self, solver, dtavg, dt=None):
-        if solver.device_time:                                 # its increment does not call the walls
+        if solver.device_time:                                 # for the walls too (_SharedWalls)
             self.shared.velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
@@ -1910,6 +1925,8 @@ class DistributedSolver(CrashSolver):
 
     def _next_dt_dev(self):
         r"""As :meth:`CrashSolver._next_dt_dev`, then the minimum over the processes (one reduction)"""
+        if self.model.dt_min_target:                           # constant and the same in all processes
+            return super()._next_dt_dev()
         dt = super()._next_dt_dev()                            # f min(d_r) = min(f d_r): the product with f > 0 is monotonic
         x = all_reduce(torch.stack((self._dt_elem_t, dt)), self._staged, dist.ReduceOp.MIN)
         self._dt_elem_t, self.__dict__['_dt'] = x[0].clone(), x[1].clone()
@@ -1939,7 +1956,7 @@ class DistributedSolver(CrashSolver):
         out = [sh] + ([sh.contact] if sh.contact is not None else [])
         for c in sh.model.contacts:
             out += [c] + list(c.passes)
-        return out + list(sh.model.rigid) + [sh.model.loads[i] for i in sh.follow] + [b for b in sh.model.blocks if getattr(b, 'part', False)]
+        return out + list(sh.model.rigid) + [sh.model.loads[i] for i in sh.follow] + list(sh.model.walls) + [b for b in sh.model.blocks if getattr(b, 'part', False)]
 
     # -- results of the whole model ------------------------------------------------------------
     def energies(self):

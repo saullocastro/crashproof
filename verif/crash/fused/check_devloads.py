@@ -170,8 +170,8 @@ WALLS = {'slide': dict(), 'tied': dict(slide=1), 'friction': dict(slide=2, fric=
 def wall(m, tip, F, variant):
     r"""An inclined wall 0.3 mm (solids: 0.05 mm) under the structure, whose free end moves to it and along it"""
     X, n = m.X0, len(m.X0)
-    x = X[:, :1] / X[:, 0].max()
-    m.v0, M, up = x * [[3e3, 1e3, -2e4]], np.array([0., 0., X[:, 2].min() - (0.3 if m.rot.any() else 0.05)]), np.array([0.02, 0.01, 1.])
+    x, shell = X[:, :1] / X[:, 0].max(), m.rot.any()
+    m.v0, M, up = x * [[3e3, 1e3, -2e4]], np.array([0., 0., X[:, 2].min() - (0.3 if shell else 0.05)]), np.array([0.02, 0.01, 1.] if shell else [0.001, 0., 1.])
     m.loads += [Load(tip, 2, -F), Load(tip, 1, 0.3 * F, AMPS['table'](m.T))]
     kw = dict(WALLS[variant])
     if 'v0' in kw:
@@ -227,6 +227,7 @@ CASES = ['%s/%s/%s' % (k, h, a) for k in ('bt', 'qeph', 'hex', 'beam', 'rigid') 
          'displacement', 'spin', 'rotation', 'mix') for a in AMPS if not (k == 'hex' and h in ('moment', 'spin', 'rotation'))]
 CASES += ['tube/%s/%s' % (h, a) for h, a in (('force', 'table'), ('velocity', 'smooth'), ('displacement', 'smooth'))]
 CASES += ['impact/pressure/table', 'impact/pressure/smooth']
+CASES += ['%s/scaled/%s' % (k, a) for k in ('bt', 'qeph', 'hex', 'beam', 'rigid') for a in ('table', 'steps')]
 CASES += ['%s/wall/%s' % (k, w) for k in ('bt', 'hex', 'rigid') for w in WALLS] + ['qeph/wall/friction', 'beam/wall/friction']
 CASES += ['%s/pressure/%s' % (k, a) for k in ('bt', 'qeph', 'hex', 'rigid') for a in ('const', 'table', 'smooth')]
 CASES += ['%s/gravity/%s' % (k, a) for k in ('bt', 'hex', 'beam', 'rigid') for a in ('const', 'table')]

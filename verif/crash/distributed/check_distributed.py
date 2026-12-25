@@ -19,7 +19,7 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``shells``: Shell3, Shell4FI and Shell4 sheets that share edges;
 * ``solids``: TShell8, Penta6 and Tet4 boxes (not connected to each other);
 * ``hooks``: ``mixed`` with clamped supports, two rigid bodies and three rigid walls (fixed and moving planes with
-  friction, a sphere);
+  friction, a sphere); ``planes``: the same without the sphere, and a prescribed displacement of a body;
 * ``tet10``: a Tet10M box;
 * ``ties``: ``mixed`` with clamped supports, two plates tied to its wall and flange (one with rupture), a penalty tie with
   rupture, an RBE2, an RBE3, and a rigid body;
@@ -178,6 +178,13 @@ def hooks():
                RigidWallPlane(m.X0[n + 2] - [0., 1., 0.], nodes=np.append(flange, n), node=n + 2, slide=2, fric=0.3,
                               mass=2e-4, v0=(0., -4e4, 0.)),
                RigidWallSphere(22., (25., 20., top - 14.), nodes=flange)]
+    return m
+
+
+def planes():
+    m = hooks()
+    m.walls = m.walls[:3]
+    m.prescribed.append(Prescribed([len(m.X0) - 2], (1,), 'displacement', 0.5, Amplitude('smooth', T=2e-4)))
     return m
 
 
@@ -606,7 +613,7 @@ MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampf
           'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
           'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
-          'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
+          'hooks': (hooks, 400), 'planes': (planes, 300), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
@@ -616,7 +623,11 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
           'links/fused', 'bars/torch', 'bars/fused', 'quads/torch', 'quads/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 #: contacts, rigid bodies and ties in the device-time mode
-CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'pressfree/dev', 'press25/alldev']
+CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
+             'planes/alldev']
+#: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude and a moving wall agree with the time
+#: on the host to round-off only
+ONE_DEV = ('planes',)
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
 CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',
@@ -741,7 +752,7 @@ def one(case, device='cpu'):
     name, kind = case.split('/')
     mk, n = model(name)
     m = mk() if kind == 'torch' else _fuse(mk(), kind in HOOKS)
-    s = CrashSolver(m, device=device, device_time=kind == 'dev')
+    s = CrashSolver(m, device=device, device_time=kind == 'dev' or name in ONE_DEV)
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 

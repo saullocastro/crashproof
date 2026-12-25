@@ -198,9 +198,11 @@ class CrashSolver:
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
     element blocks (shells, solids), compiled TYPE25 contacts active over the whole run (not inside a
     :class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
-    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`),
-    only ``'fixed'`` prescribed dofs, no loads, walls, selective or conventional mass scaling or
-    added mass. ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
+    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`), no rigid walls other than planes
+    (:class:`~crashproof.explicit.rwall.RigidWallPlane`) or other hooks in ``model.walls``, and no selective mass scaling.
+    Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
+    all kinds of :class:`~crashproof.explicit.model.Amplitude`, but none switched by a sensor
+    (:mod:`crashproof.explicit.device_loads`). ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
     """
 
     t = hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
@@ -368,8 +370,8 @@ class CrashSolver:
     def device_time_support(self):
         r"""``(True, '')`` if the model supports the device-time mode, else ``(False, reason)``"""
         m = self.model
-        if m.ams is not None or m.dt_min_target:
-            return False, 'mass scaling'
+        if m.ams is not None:
+            return False, 'selective mass scaling'
         from crashproof.explicit.rigid import RigidPredictor
         from crashproof.explicit.rwall import RigidWallPlane
         for w in m.walls:
@@ -740,6 +742,8 @@ class CrashSolver:
 
     def _next_dt_dev(self):
         r"""Device version of :meth:`_next_dt_raw` (same minima, no synchronisation)"""
+        if self.model.dt_min_target:                           # conventional mass scaling: constant
+            return self.__dict__['_dt']
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
         dte = []
@@ -775,7 +779,10 @@ class CrashSolver:
         if self._free <= 0:
             self._check_point()
             checked = self._free <= 0
+        keep = None
         if dt is not None:
+            if self.model.dt_min_target:           # the next increments use the constant one again
+                keep = self.dt
             self.dt = float(dt)                    # fills the device scalar in place
         g = self.__dict__.get('_graph')
         if not checked and dt is None and g is not None:
@@ -787,6 +794,8 @@ class CrashSolver:
             run(lambda: self._dev_dt(dt is None))
             if checked:
                 if not float(self._ph_dt) > 0.:
+                    if keep is not None:
+                        self.dt = keep
                     return
             else:
                 self._free -= 1
@@ -795,6 +804,8 @@ class CrashSolver:
             run(self._dev_a2)
             self._dev_rebuild(self._flags_wait(ev))
             run(self._dev_b)
+        if keep is not None:
+            self.dt = keep
         self.inc += 1
         self.__dict__['_E_cache'] = (-1, None)
         for x in self.model.monitors:
