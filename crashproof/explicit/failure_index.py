@@ -1,6 +1,6 @@
 r"""
 Strength assessment: failure indices and reserve factors (:mod:`crashproof.explicit.failure_index`)
-==================================================================================================
+===================================================================================================
 
 .. currentmodule:: crashproof.explicit.failure_index
 

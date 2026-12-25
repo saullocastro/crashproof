@@ -85,6 +85,7 @@ example needs a deck that is not in the repository, see its first section.
     notebooks/ex_cantilever_shell_dynamic
     notebooks/ex_radioss_deck_tube_crush
     notebooks/ex_abaqus_deck
+    notebooks/ex_design_checks
     notebooks/tut_composite_coupon_failure
     notebooks/tut_cohesive_dcb
     notebooks/tut_contact_and_ties
