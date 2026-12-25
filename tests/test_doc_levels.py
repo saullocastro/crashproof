@@ -67,6 +67,7 @@ crashproof/explicit/plane_stress.py
 crashproof/explicit/ply_damage.py
 crashproof/explicit/pressure.py
 crashproof/explicit/pretension.py
+crashproof/explicit/quadratic_beam.py
 crashproof/explicit/rbe.py
 crashproof/explicit/restart.py
 crashproof/explicit/rigid.py

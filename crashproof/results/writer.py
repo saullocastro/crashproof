@@ -475,7 +475,7 @@ class HistoryWriter:
 # HDF5 fields
 # ------------------------------------------------------------------------------------------------
 #: element type names of fields.h5 (``mesh/element_type`` indexes this list)
-ELEMENT_TYPES = ['line2', 'tria3', 'quad4', 'hex8', 'other', 'tet4', 'tet10', 'wedge6']
+ELEMENT_TYPES = ['line2', 'tria3', 'quad4', 'hex8', 'other', 'tet4', 'tet10', 'wedge6', 'line3']
 
 
 class FieldsWriter:
