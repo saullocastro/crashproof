@@ -147,29 +147,32 @@ def _cantilever(pres, T, **kw):
 BEND = np.array([0.6, 0.3, 0.05, 0.02, 0.02, 0.15])
 
 
-@pytest.mark.parametrize('ext', ['.h5', '.npz'])
-def test_plastic_beam_starts_plastic(tmp_path, ext):
+@pytest.mark.parametrize('ext, kw, bend', [('.h5', {}, BEND), ('.npz', {}, BEND),
+                                           ('.h5', dict(twist_axial='average'), BEND * [1., 1., 1., 1., 1., 4.])])
+def test_plastic_beam_starts_plastic(tmp_path, ext, kw, bend):
     r"""A ``Beam`` bent, twisted and stretched into the plastic range and handed over starts with its plastic strain
 
     The state read from the file is that of the first model bit for bit (plastic strain, forces, moments, axes,
     removal). Held at its end the new model stays at rest (kinetic energy below 1e-9 of the strain energy).
-    Loaded further, both models give the same end forces and plastic strain to 1e-3, the tolerance of
-    :func:`test_beam_state_goes_on`: the new model starts from the stretched length (measured 1.5e-4, 7e-5). Without ``epsp`` in the state the new beam yields again at the
+    Loaded further, both models give the same end forces and plastic strain to 1e-9 (measured 3e-12): the state has the length before the
+    preload, which also sets the masses, and the accumulated twist with the strain of finite twist. Without ``epsp`` in the state the new beam yields again at the
     first yield stress and its plastic strain grows from zero, so the resultants are more than 5 % off."""
     T, T2, on = 6e-4, 3e-4, 1.5
     ramp = Amplitude('table', t=np.array([0., 2e-4, T + 1e-5, T + T2, 1.]), f=np.array([0., 1., 1., on, on]))
-    m, b = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', BEND[None], ramp)], T)
+    m, b = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', bend[None], ramp)], T, **kw)
     s = CrashSolver(m)
     s.run()
     assert float(b.epsp.max()) > 0.01 and s.E['ALLKE'] < 1e-9 * s.E['ALLIE']
     write_state(tmp_path / ('s' + ext), state_from_solver(s))
     st = read_state(tmp_path / ('s' + ext))
     # at rest
-    m2, b2 = _cantilever([Prescribed(np.array([NE]), ALL)], 1e-4)
+    m2, b2 = _cantilever([Prescribed(np.array([NE]), ALL)], 1e-4, **kw)
     apply_state(m2, st)
     s2 = CrashSolver(m2)
     for k in ('epsp', 'off', 'active'):
         assert torch.equal(getattr(b2, k), getattr(b, k)), k
+    one = torch.ones(NE, dtype=torch.float64)
+    assert torch.equal(b2.L0, b.L0) and torch.equal(b2.masses(one)[0], b.masses(one)[0])
     d = st.elements['beam']
     assert np.array_equal(d['epsp'], b.epsp.numpy()) and np.array_equal(d['axes'], b.triad.numpy())
     assert np.array_equal(d['force_local'], b.F.numpy()) and np.array_equal(d['moment_local'], b.M[:, [1, 2, 0]].numpy())
@@ -181,8 +184,8 @@ def test_plastic_beam_starts_plastic(tmp_path, ext):
     s.run()
 
     def go_on(st):
-        m3, b3 = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', (on - 1.) * BEND[None],
-                                         Amplitude('table', t=np.array([0., 1e-5, T2, 1.]), f=np.array([0., 0., 1., 1.])))], T2)
+        m3, b3 = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', (on - 1.) * bend[None],
+                                         Amplitude('table', t=np.array([0., 1e-5, T2, 1.]), f=np.array([0., 0., 1., 1.])))], T2, **kw)
         apply_state(m3, st)
         CrashSolver(m3).run()
         r = lambda x: torch.cat((x.F / x.F.abs().max(), x.M / x.M.abs().max()), 1)
@@ -190,7 +193,7 @@ def test_plastic_beam_starts_plastic(tmp_path, ext):
         p = torch.cat((b3.F / b.F.abs().max(), b3.M / b.M.abs().max()), 1)
         return float((p - q).abs().max()), float((b3.epsp - b.epsp).abs().max() / b.epsp.max())
     f, e = go_on(st)
-    assert f < 1e-3 and e < 1e-3
+    assert f < 1e-9 and e < 1e-9
     d.pop('epsp')
     f, e = go_on(st)
     assert f > 0.05 and e > 0.05

@@ -62,6 +62,7 @@ dataset                                 content
                                         it a plastic beam starts with its first yield stress)
 ``elements/beam/axes`` (ne, 3, 3)       local axes, rows ``x y z``, global components (optional;
                                         without them the axes of the block on the deformed beam)
+``elements/beam/twist`` (ne,)           twist per length of the finite-twist term (optional)
 ``elements/beam/active`` (ne,)          0 for removed elements (optional)
 ``elements/beam/removal`` (ne,)         factor of the resultants of an element that is being removed,
                                         1 to 0 (optional, crashproof only)
@@ -522,7 +523,7 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     initial_accelerations`), so a state in static equilibrium starts at rest, with the contact
     forces at ``t = 0`` (:func:`~crashproof.explicit.initial_state._contact_cycle0`).
 
-    **Fibre beams and trusses.** Their logarithmic strain (output, strain limits, gap, change of the section)
+    **Beams, fibre beams and trusses.** Their logarithmic strain (output, strain limits, gap, change of the section)
     and their mass keep the length `L_0` before the preload, taken from the reference configuration that the
     model has when this function is called. The internal energy starts with the elastic energy of the state,
     as for the other elements. A ``beam`` group that lists elements of a
@@ -636,7 +637,7 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     u = np.asarray(state.nodes['u'], float).reshape(-1, 3)[have]
     X0 = np.array(model.X0, float)
     for b in model.blocks:
-        if _kind(b) in ('fibre_beam', 'truss'):
+        if _kind(b) in ('beam', 'fibre_beam', 'truss'):
             b.length0 = np.linalg.norm(X0[b.conn[:, 1]] - X0[b.conn[:, 0]], axis=1)
     X0[idx] += u
     model.X0 = X0
@@ -823,8 +824,11 @@ class StateHook:
         b.F[r] = F
         # crashproof M = (torque, M about local 2, M about local 3)
         b.M[r] = torch.stack((M[:, 2], M[:, 0], M[:, 1]), 1)
-        L = b.L0[r]
-        e = 0.5 * L * (F[:, 0] ** 2 / (b.E * b.A[r]) + M[:, 2] ** 2 / (b.G * b.Ixx[r])
+        L, T = b.Lold[r], M[:, 2]
+        if 'twist' in d and hasattr(b, 'twist'):
+            b.twist[r] = torch.as_tensor(d['twist'], dtype=dt, device=dev).reshape(-1)
+            T = b._pure_torque(b.F, b.M)[r, 0]
+        e = 0.5 * L * (F[:, 0] ** 2 / (b.E * b.A[r]) + T ** 2 / (b.G * b.Ixx[r])
                        + M[:, 0] ** 2 / (b.E * b.Iyy[r]) + M[:, 1] ** 2 / (b.E * b.Izz[r]))
         b.eint[r] = e
         if 'epsp' in d:
@@ -1081,6 +1085,8 @@ def state_from_solver(solver, source='crashproof', contact=True):
             else:
                 new.update(epsp=b.epsp.detach().cpu().numpy(), axes=b.triad.detach().cpu().numpy(),
                            active=b.active.cpu().numpy().astype(float), removal=b.off.detach().cpu().numpy())
+                if hasattr(b, 'twist'):
+                    new['twist'] = b.twist.detach().cpu().numpy()
         _append(d, new)
     pre = {}
     for w in m.walls:
