@@ -23,7 +23,9 @@ The device-time mode (``CrashSolver(device_time=True)``, on by default on CUDA w
 uses in addition ``block.forces_dev(solver, dt)`` (``dt`` a device scalar), the contact phases
 ``contact.pre_dev(solver)``, ``need_rebuild_dev(flag)``, ``rebuild_dev(solver, dt)``,
 ``post_dev(solver, dt)`` and ``stable_dt_t()``, ``energy_t()`` (device scalars), and
-``rigid.kinetic_energy_t()``; compiled implementations: :mod:`crashproof.explicit.fused_shell`,
+``rigid.kinetic_energy_t()``, for follower loads ``start_dev(solver)`` and ``add_fext_dev(solver, amp)``, and for the hooks of
+``model.walls`` ``start_dev(solver)``, ``update_velocity_dev``, ``update_acceleration_dev`` and ``work_t()``
+(:mod:`crashproof.explicit.device_loads`); compiled implementations: :mod:`crashproof.explicit.fused_shell`,
 :mod:`crashproof.explicit.fused_contact`, :mod:`crashproof.explicit.fused_rigid`,
 :mod:`crashproof.explicit.fused_tied`. CUDA graphs of
 the increment: :mod:`crashproof.explicit.step_graph`.
@@ -33,6 +35,8 @@ import math
 import numpy as np
 import torch
 
+from crashproof.explicit.determinism import set_deterministic
+from crashproof.explicit.device_loads import DeviceLoads, hostprop, load_why_not
 from crashproof.explicit.rbe import link_ties
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
@@ -90,22 +94,6 @@ def _dissipated(blocks, kind, zero):
         elif kind == 'damage' and dm is not None:
             sel.append(dm.sum())
     return sum(sel) if sel else zero
-
-
-def _hostprop(name, doc):
-    r"""Attribute kept in ``__dict__[name]``: a float, or a device scalar in the device-time mode
-    (read as a float, one synchronisation; assigning a number fills the device scalar)"""
-    def fget(self):
-        v = self.__dict__[name]
-        return float(v) if isinstance(v, torch.Tensor) else v
-
-    def fset(self, value):
-        cur = self.__dict__.get(name)
-        if isinstance(cur, torch.Tensor) and not isinstance(value, torch.Tensor):
-            cur.fill_(float(value))
-        else:
-            self.__dict__[name] = value
-    return property(fget, fset, doc=doc)
 
 
 class _DevEnergies(dict):
@@ -213,14 +201,16 @@ class CrashSolver:
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
     element blocks (shells, solids), compiled TYPE25 contacts active over the whole run (not inside a
     :class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
-    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`),
-    only ``'fixed'`` prescribed dofs, no loads, walls, selective or conventional mass scaling or
-    added mass. ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
+    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`), no rigid walls other than planes
+    (:class:`~crashproof.explicit.rwall.RigidWallPlane`) or other hooks in ``model.walls``, and no selective mass scaling.
+    Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
+    all kinds of :class:`~crashproof.explicit.model.Amplitude`, but none switched by a sensor
+    (:mod:`crashproof.explicit.device_loads`). ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
     """
 
-    t = _hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
-    dt = _hostprop('_dt', 'Time increment of the next (current) increment, before the end-time truncation')
-    dt_prev = _hostprop('_dtp', 'Increment of the last increment')
+    t = hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
+    dt = hostprop('_dt', 'Time increment of the next (current) increment, before the end-time truncation')
+    dt_prev = hostprop('_dtp', 'Increment of the last increment')
 
     @property
     def E(self):
@@ -275,11 +265,15 @@ class CrashSolver:
         self._dt_last = dict(enumerate(dte))    # element time steps of each block (last evaluation)
         self.dt_elem = self._min_dt(min(self._dt_block0) if dte else np.inf)
         target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
-        for b, d in zip(model.blocks, dte):
-            scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
-            mb, ib = b.masses(scale)
-            m += mb
-            Ir += ib
+        fixed = set_deterministic(True)          # sums in a fixed order: equal runs start from equal masses on CUDA
+        try:
+            for b, d in zip(model.blocks, dte):
+                scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
+                mb, ib = b.masses(scale)
+                m += mb
+                Ir += ib
+        finally:
+            set_deterministic(fixed)
         self._share_masses(m, Ir)
         self.mass_unscaled = None
         if model.added_mass is not None:
@@ -328,6 +322,10 @@ class CrashSolver:
                 else:
                     ld.add_fext(self, 0.)
                 continue
+            q = np.unique(np.asarray(ld.nodes), return_counts=True)
+            if len(q[0]) and q[1].max() > 1:     # an indexed sum keeps one of the values
+                raise ValueError('model.loads: a load on dof %d lists node(s) %s more than once; remove the repeats, or add their values'
+                                 % (ld.dof, ', '.join(map(str, q[0][q[1] > 1][:10]))))
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
             tgt = self.fext if ld.dof < 3 else self.mext
             tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=dtype,
@@ -383,14 +381,16 @@ class CrashSolver:
     def device_time_support(self):
         r"""``(True, '')`` if the model supports the device-time mode, else ``(False, reason)``"""
         m = self.model
-        if m.ams is not None or m.dt_min_target:
-            return False, 'mass scaling'
-        if m.walls:
-            return False, 'rigid walls or hooks in model.walls'
-        if m.loads:
-            return False, 'loads'
-        if any(p.kind != 'fixed' for p in m.prescribed):
-            return False, "prescribed dofs other than 'fixed'"
+        if m.ams is not None:
+            return False, 'selective mass scaling'
+        from crashproof.explicit.rigid import RigidPredictor
+        from crashproof.explicit.rwall import RigidWallPlane
+        for w in m.walls:
+            if type(w) not in (RigidWallPlane, RigidPredictor):
+                return False, 'hook %s in model.walls (only planar rigid walls have an evaluation on the device)' % type(w).__name__
+        bad = load_why_not(m)
+        if bad:
+            return False, bad
         for b in m.blocks:
             if not hasattr(b, 'forces_dev'):
                 return False, 'block %s is not compiled' % type(b).__name__
@@ -709,12 +709,10 @@ class CrashSolver:
         self._pt_idx = torch.nonzero(self.presc[:, :3].reshape(-1)).reshape(-1)
         self._pr_idx = torch.nonzero(self.presc[:, 3:].reshape(-1)).reshape(-1)
         self._ke_idx = torch.nonzero(self.ke_mask).reshape(-1)
-        fv, fw = [], []
-        for nodes, dofs, kind, val, amp in self._presc:
-            for d in dofs:
-                (fv if d < 3 else fw).append(nodes * 3 + d % 3)
-        cat = lambda x: torch.cat(x) if x else torch.zeros(0, dtype=torch.long, device=self.dev)
-        self._fix_v, self._fix_w = cat(fv), cat(fw)
+        # loads and prescribed motions, evaluated from the device scalars of the time
+        self._devloads = DeviceLoads(self)
+        for w in self.model.walls:
+            w.start_dev(self)
         self._bad = torch.zeros((), dtype=torch.bool, device=self.dev)
         # the nodal state that the device-time phases update in place (fewer tensors for the
         # CUDA graphs to copy back): tensors of their own (the initial ones may share memory
@@ -723,10 +721,6 @@ class CrashSolver:
             D[name] = D[name].clone()
         for name in ('_ph_du', '_rf_old', '_rm_old', '_f_old', '_m_old'):
             D[name] = torch.zeros_like(D['u'])
-        # prescribed accelerations: with only 'fixed' supports (the device-time mode) a
-        # constant zero tensor, read-only (was a new zero tensor per increment)
-        self._acc_zero = torch.zeros(self.nn, 6, dtype=self.dtype, device=self.dev) \
-            if all(kind == 'fixed' for _, _, kind, _, _ in self._presc) else None
         self._free = 0
         self._t_host = float(D['_t'])
         if self.cuda_graph:
@@ -759,6 +753,8 @@ class CrashSolver:
 
     def _next_dt_dev(self):
         r"""Device version of :meth:`_next_dt_raw` (same minima, no synchronisation)"""
+        if self.model.dt_min_target:                           # conventional mass scaling: constant
+            return self.__dict__['_dt']
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
         dte = []
@@ -794,7 +790,10 @@ class CrashSolver:
         if self._free <= 0:
             self._check_point()
             checked = self._free <= 0
+        keep = None
         if dt is not None:
+            if self.model.dt_min_target:           # the next increments use the constant one again
+                keep = self.dt
             self.dt = float(dt)                    # fills the device scalar in place
         g = self.__dict__.get('_graph')
         if not checked and dt is None and g is not None:
@@ -806,6 +805,8 @@ class CrashSolver:
             run(lambda: self._dev_dt(dt is None))
             if checked:
                 if not float(self._ph_dt) > 0.:
+                    if keep is not None:
+                        self.dt = keep
                     return
             else:
                 self._free -= 1
@@ -814,6 +815,8 @@ class CrashSolver:
             run(self._dev_a2)
             self._dev_rebuild(self._flags_wait(ev))
             run(self._dev_b)
+        if keep is not None:
+            self.dt = keep
         self.inc += 1
         self.__dict__['_E_cache'] = (-1, None)
         for x in self.model.monitors:
@@ -841,13 +844,15 @@ class CrashSolver:
         self.v.add_(dtavg * self.a)
         self.w.add_(dtavg * self.wdot).mul_(self.rot[:, None])
         vp, wp = self.v.clone(), self.w.clone()
-        # prescribed ('fixed') dofs: flat indices, no host synchronisation (the indexed
-        # assignment of the default mode copies the dof index to the device)
-        self.v.view(-1).index_fill_(0, self._fix_v, 0.)
-        self.w.view(-1).index_fill_(0, self._fix_w, 0.)
+        # prescribed dofs: flat indices, no host synchronisation (the indexed assignment of the
+        # default mode copies the dof index to the device)
+        self._devloads.evaluate(t, dt)
+        self._devloads.velocities(self, dt)
         own = self._own
         D['_wk'] = D['_wk'] + (own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
                                + own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
+        for w in self.model.walls:
+            w.update_velocity_dev(self, dtavg, dt)
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
         du = torch.mul(dt, self.v, out=self._ph_du)
@@ -860,6 +865,7 @@ class CrashSolver:
         self._m_old.copy_(self.mext)
         for x in (self.fint, self.mint, self.fcont, self.mcont, self.fext, self.mext):
             x.zero_()
+        self._devloads.forces(self)
         for c in self.model.contacts:
             c.pre_dev(self)
 
@@ -909,12 +915,13 @@ class CrashSolver:
         fnet = self.fext + self.fcont - self.fint
         mnet = self.mext + self.mcont - self.mint
         t1 = D['_t'] + dt
-        acc = self._acc_zero if self._acc_zero is not None else self._presc_accel(t1, dt)   # zero for 'fixed'
-        self._acc_presc = acc
+        acc = self._acc_presc = self._devloads.accelerations(dt)       # always the same tensor
         msafe = torch.where(self.mass > 0, self.mass, torch.ones_like(self.mass))
         Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
         a = fnet / msafe[:, None]
         wd = mnet / Isafe[:, None] * self.rot[:, None]
+        for w in self.model.walls:
+            w.update_acceleration_dev(self, a, wd)
         for r in self.model.rigid:
             r.update_acceleration(self, a, wd)
         a = torch.where(self.presc[:, :3], acc[:, :3], a)
@@ -937,7 +944,7 @@ class CrashSolver:
         own = self._own
         D['_wk'] = D['_wk'] + (own(0.5 * (self._rf_old + self.rf + self._f_old + self.fext) * du).sum()
                                + own(0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * dth).sum())
-        Et['ALLWK'] = D['_wk'] + 0.
+        Et['ALLWK'] = D['_wk'] + sum((w.work_t() for w in self.model.walls), 0.)
         Et['ALLIE'] = sum(b.eint.sum() for b in self.model.blocks) if self.model.blocks else Et['ALLIE'] * 0.
         Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
             if self.model.blocks else Et['ALLHG'] * 0.

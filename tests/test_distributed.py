@@ -43,7 +43,7 @@ NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused
 CASES = cd.CASES + cd.CASES2 + cd.CASES3 + cd.CASES_DEV + NEW
 RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
            'bars/fused', 'quads/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
-           'pretension/fused', 'tetnodal/fused', 'contact25/alldev', 'tied25/alldev']
+           'pretension/fused', 'tetnodal/fused', 'contact25/alldev', 'tied25/alldev', 'mixed/dev', 'press25/alldev', 'planes/alldev']
 
 
 def _probe(nn):
@@ -188,12 +188,13 @@ def _equal(ref, path, case):
 
 @pytest.mark.skipif(not (torch.cuda.is_available() and torch.distributed.is_nccl_available()), reason='needs a GPU and nccl')
 @pytest.mark.parametrize('restart', [False, True])
-def test_cuda_graphs(tmp_path, restart):
+@pytest.mark.parametrize('name', ['tied25', 'press25', 'planes'])
+def test_cuda_graphs(tmp_path, name, restart):
     r"""The decomposed solver with CUDA graphs (``nccl``, two processes if there are two GPUs, else one) gives the
-    result of :class:`CrashSolver` with the time increment on the host, also after a restart half way."""
-    n, case = min(2, torch.cuda.device_count()), 'tied25/graph'
+    result of :class:`CrashSolver` (``tied25``: with the time increment on the host), also after a restart half way."""
+    n, case = min(2, torch.cuda.device_count()), name + '/graph'
     D.spawn(cd.job, n, ([case], str(tmp_path), 'cuda', restart), backend='nccl', threads=1)
-    _equal(cd.one(case, 'cuda'), str(tmp_path / ('tied25-graph_%d.npz' % n)), case)
+    _equal(cd.one(case, 'cuda'), str(tmp_path / ('%s-graph_%d.npz' % (name, n))), case)
 
 
 def test_cases_are_not_trivial(runs):

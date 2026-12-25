@@ -75,6 +75,10 @@ class SmoothStepAmplitude(Amplitude):
         xi = (time - t[i]) / (t[i + 1] - t[i])
         return float(f[i] + (f[i + 1] - f[i]) * xi ** 3 * (10. - 15. * xi + 6. * xi * xi))
 
+    def points(self):
+        r"""As :meth:`Amplitude.points <crashproof.explicit.model.Amplitude.points>`: the points of the deck, smooth"""
+        return np.asarray(self.t, float), np.asarray(self.f, float), True
+
 
 @dataclass
 class AbaqusInfo:

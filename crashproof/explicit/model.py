@@ -52,6 +52,34 @@ class Amplitude:
             return s ** 3 * (10. - 15. * s + 6. * s * s)
         raise ValueError(self.kind)
 
+    def points(self):
+        r"""The amplitude as points, for its evaluation on the device
+        (:class:`~crashproof.explicit.device_loads.AmplitudeTable`)
+
+        A subclass with its own ``__call__`` needs its own ``points`` for the device-time mode of the solver.
+
+        Returns
+        -------
+        t, f : (m,) float arrays
+            Times, not decreasing, and values. The first value holds before and the last after the points.
+        smooth : bool
+            Smooth steps between the points, otherwise straight lines.
+
+        Raises
+        ------
+        ValueError
+            Unknown ``kind``, or ``'smooth'`` without a duration.
+        """
+        if self.kind == 'const':
+            return np.zeros(1), np.ones(1), False
+        if self.kind == 'table':
+            return np.asarray(self.t, float), np.asarray(self.f, float), False
+        if self.kind == 'smooth':
+            if not self.T > 0.:
+                raise ValueError("'smooth' needs a duration T > 0")
+            return np.array([0., self.T]), np.array([0., 1.]), True
+        raise ValueError('kind %r' % self.kind)
+
 
 @dataclass
 class Prescribed:
@@ -85,7 +113,7 @@ class Load:
     Parameters
     ----------
     nodes : (n,) int array
-        Node indices (0-based).
+        Node indices (0-based), each once; the solver refuses repeats.
     dof : int
         0-2 force components, 3-5 moment components.
     value : float or (n,) array
@@ -134,7 +162,8 @@ class CrashModel:
         Boundary conditions.
     loads : list of Load
         Concentrated forces and moments (OpenRadioss /CLOAD), and follower loads with an
-        ``add_fext(solver, t)`` method (/PLOAD: :class:`crashproof.explicit.pressure.Pressure`).
+        ``add_fext(solver, t)`` method (/PLOAD: :class:`crashproof.explicit.pressure.Pressure`). The device-time mode of
+        the solver reads the loads and prescribed motions once, at its first increment.
     v0, w0 : (nn, 3) float arrays, optional
         Initial translational and angular velocities (global axes).
     added_mass : (nn,) float array, optional

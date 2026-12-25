@@ -147,7 +147,8 @@ one process to round-off: a run that stops exactly at the limit could stop one i
 summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in one process; the smallest step of all processes is used.
 
 **Device-time mode.** The time step and the loop stay on the device (``device_time=True``) for the models that
-one process can run in this mode, if every contact is a compiled Type25 (``fuse='all'``). The host does not wait
+one process can run in this mode, if every contact is a compiled Type25 (``fuse='all'``), with their loads, driven motions,
+planar rigid walls and conventional mass scaling. The host does not wait
 for the device within an increment: the smallest time step, the search tests and the deletion flags of the contact
 surfaces are reduced on the device. The lists of ghosts and of exchanged contact rows are filled up to a fixed
 length, so messages keep their size between two searches. The host waits only for a search, at the check points

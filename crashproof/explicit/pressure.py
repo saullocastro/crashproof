@@ -14,6 +14,10 @@ calls :meth:`Pressure.setup` (which adds the load of ``t = 0`` to ``solver.fext`
 initial accelerations) and :meth:`Pressure.add_fext` with ``t^{n+1}`` at every increment, right
 after the concentrated loads. In ``CrashModel.contacts`` it also works (:meth:`Pressure.forces`),
 with a contact energy of zero.
+
+In the device-time mode of the solver :meth:`Pressure.start_dev` prepares the load once and
+:meth:`Pressure.add_fext_dev` takes the place of :meth:`Pressure.add_fext`
+(:mod:`crashproof.explicit.device_loads`).
 """
 import math
 
@@ -21,6 +25,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.contact import segmented_sum
+from crashproof.explicit.device_loads import Derived, hostprop, to_device_scalars
 from crashproof.explicit.model import Amplitude
 
 __all__ = ['Pressure', 'ploads_from_deck', 'segment_load_vectors']
@@ -110,6 +115,10 @@ class Pressure:
     of this non-conservative load is not needed by the explicit scheme. The nodal sums are
     deterministic (sorted segmented sums).
 
+    In the device-time mode the forces of the segments of a node are added in the same order through a fixed list, so the
+    nodal forces and the work are the same bit for bit on the CPU. Only :attr:`area` can differ by round-off when some
+    segments are not loaded, because their zeros take part in the sum.
+
     Not supported: pinching pressure (``Ipinch``), abscissa types other than time
     (``Itypfun`` 2, 3), 2D analyses.
     """
@@ -118,6 +127,9 @@ class Pressure:
     efric = 0.
     edamp = 0.
     eelastic = 0.
+    work = hostprop('_work', 'Work of the load since ``t = 0``')
+    force = hostprop('_force', 'Sum of the segment forces ``p A`` of the last evaluation')
+    area = hostprop('_area', 'Loaded area of the last evaluation')
 
     def __init__(self, segs, value=1., amplitude=None, elements=None, idel=0, name=''):
         self.segs_np = np.asarray(segs, dtype=np.int64).reshape(-1, 4)
@@ -148,8 +160,7 @@ class Pressure:
         self.tri = self.segs[:, 2] == self.segs[:, 3]
         self.value = torch.as_tensor(self.value_np, dtype=dt, device=dev)
         self.f = torch.zeros(self.nn, 3, dtype=dt, device=dev)
-        self.work = 0.
-        self.force, self.area = 0., 0.
+        self.__dict__.update(_work=0., _force=0., _area=0., _dev=None)     # numbers also after a run on the device
         self._u_old = solver.u.clone()
         self._f_old = self.f
         self._t_last = None
@@ -162,12 +173,13 @@ class Pressure:
             return torch.ones(ns, dtype=torch.bool, device=self.segs.device)
         nel = torch.zeros(ns, dtype=torch.long, device=self.segs.device)
         ndead = torch.zeros_like(nel)
-        for blk, e, s in self.elements:
+        els = self._dev.elements if self._dev is not None else None        # with index tensors, in the device-time mode
+        for blk, e, s in els or self.elements:
             act = getattr(blk, 'active', None)
-            s = torch.as_tensor(np.asarray(s), device=self.segs.device)
+            s = s if els else torch.as_tensor(np.asarray(s), device=self.segs.device)
             nel.index_add_(0, s, torch.ones_like(s))
             if act is not None:
-                dead = (~act[torch.as_tensor(np.asarray(e), device=act.device)]).to(self.segs.device)
+                dead = (~act[e if els else torch.as_tensor(np.asarray(e), device=act.device)]).to(self.segs.device)
                 ndead.index_add_(0, s, dead.long())
         dead = (ndead > 0) if self.idel == 2 else ((nel > 0) & (ndead >= nel))
         return ~dead
@@ -219,6 +231,62 @@ class Pressure:
         self._f_old, self._u_old = f, solver.u.clone()
         self.f = f
         solver.fext += f
+
+    # --- device-time mode -------------------------------------------------------------------
+    def start_dev(self, solver):
+        r"""Prepare the device-time mode: tensors that are written in place, index tensors of the elements and the list of
+        the segment forces of every node
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
+        to_device_scalars(self, ('_work', '_force', '_area'), solver)
+        dev = solver.dev
+        self.f = self._f_old = self._f_old.clone()
+        self._u_old = self._u_old.clone()
+        ix = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.long, device=dev)
+        # per node its segment forces in the order of the segments, filled up with a row of zeros (4 ns)
+        ns, segs = len(self.segs_np), self.segs_np
+        row = np.arange(4 * ns).reshape(ns, 4)
+        use = np.ones((ns, 4), bool)
+        use[:, 3] = segs[:, 2] != segs[:, 3]
+        node, row = segs[use], row[use]
+        order = np.argsort(node, kind='stable')
+        un, first, cnt = np.unique(node[order], return_index=True, return_counts=True)
+        G = np.full((len(un), cnt.max() if len(cnt) else 0), 4 * ns)
+        G[np.repeat(np.arange(len(un)), cnt), np.arange(len(node)) - np.repeat(first, cnt)] = row[order]
+        self._dev = Derived(elements=[(b, ix(e), ix(s)) for b, e, s in self.elements], node=ix(un), rows=[ix(c) for c in G.T])
+
+    def add_fext_dev(self, solver, amp):
+        r"""As :meth:`add_fext`, with the value of the amplitude as a device scalar and without synchronisation
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        amp : 0-d tensor
+            Value of the amplitude at the end of the increment.
+        """
+        p = self.value * amp
+        p = torch.where(self.alive(), p, torch.zeros_like(p))
+        av = segment_load_vectors(solver.X0 + solver.u, self.segs)
+        fa = torch.cat(((p[:, None, None] * av).reshape(-1, 3), torch.zeros(1, 3, dtype=p.dtype, device=p.device)))
+        area_seg = torch.where(self.tri, 3., 4.) * av[:, 0].norm(dim=-1)
+        D = self.__dict__
+        D['_area'] = torch.where(p != 0, area_seg, torch.zeros_like(area_seg)).sum()
+        D['_force'] = (p * area_seg).sum()
+        fn = 0.
+        for g in self._dev.rows:
+            fn = fn + fa.index_select(0, g)
+        f = torch.zeros_like(self._f_old)
+        if self._dev.rows:
+            f.index_copy_(0, self._dev.node, fn)
+        D['_work'] = D['_work'] + (0.5 * (self._f_old + f) * (solver.u - self._u_old)).sum()
+        self._f_old.copy_(f)                                   # also self.f
+        self._u_old.copy_(solver.u)
+        solver.fext.add_(f)
 
     # --- contact-interface hook -------------------------------------------------------------
     def forces(self, solver, dt):

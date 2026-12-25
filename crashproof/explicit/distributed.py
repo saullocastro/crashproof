@@ -145,6 +145,7 @@ from .cohesive import Cohesive8
 from .cohesive_contact import CohesiveContact
 from .contact import _Interface
 from .damping import KineticRelaxation
+from .device_loads import DeviceLoads
 from .distributed_contact import DividedContacts, divisible
 from .distributed_hooks import (DAMPING, MONITORS, NODAL_DAMPING, Monitors, NodalPressureSum, SharedAMS, all_reduce, ams_block,
                                 local_damping, restrict_damping, sensors_of, ungate)
@@ -1014,6 +1015,13 @@ class SharedNodes(CrashSolver):
             tgt[nodes, ld.dof % 3] += torch.as_tensor(np.asarray(ld.value), dtype=self.dtype, device=self.dev) \
                 * ld.amplitude(t)
 
+    def _loads_dev(self):
+        r"""As :meth:`_loads`, at the end of the increment in the device-time mode"""
+        if self.gm.loads:
+            self.fext.zero_()
+            self.mext.zero_()
+            self._devloads.forces(self)
+
     def _free(self):
         r"""Net forces (shared nodes only) and accelerations (whole-model numbering, valid at the shared nodes), as
         :meth:`CrashSolver.step`"""
@@ -1071,15 +1079,28 @@ class SharedNodes(CrashSolver):
         self.wdot = self._wd * self.rot[:, None] * (~self.presc[:, 3:])
 
     def start_dev(self):
-        r"""Prepare the device-time mode: flat indices of the prescribed degrees of freedom of the shared nodes"""
-        fv, fw = [], []
-        for nodes, dofs, _, _, _ in self._presc:
-            for d in dofs:
-                (fv if d < 3 else fw).append(nodes * 3 + d % 3)
-        cat = lambda x: torch.cat(x) if x else torch.zeros(0, dtype=torch.long, device=self.dev)
-        self._fix_v, self._fix_w = cat(fv), cat(fw)
+        r"""Prepare the device-time mode: loads and prescribed motions of the shared nodes
+        (:class:`~crashproof.explicit.device_loads.DeviceLoads`)"""
+        self._devloads = DeviceLoads(self)
+        for w in self.model.walls:
+            w.start_dev(self)
+        self.fext, self.mext = self.fext.clone(), self.mext.clone()       # written in place
         # deletion flags of the contact surfaces, one after the other
-        self._nflags = sum(q.ne for q, _, _ in self._surf) if any(getattr(c, 'idel', 0) for c in self.model.contacts) else 0
+        idel = any(getattr(c, 'idel', 0) for c in self.model.contacts + [self.model.loads[i] for i in self.follow])
+        self._nflags = sum(q.ne for q, _, _ in self._surf) if idel else 0
+
+    def _deleted_dev(self):
+        r"""As :meth:`_deleted`, without asking whether an element was deleted (no synchronisation)"""
+        T = torch.zeros(self._nflags, dtype=torch.uint8, device=self.dev)
+        off = 0
+        for q, b, el in self._surf:
+            if b is not None and hasattr(b, 'active'):
+                T[off:off + q.ne][el] = (~b.active).to(torch.uint8)
+            off += q.ne
+        T, off = self.reduce(T, dist.ReduceOp.MAX) == 0, 0
+        for q, _, _ in self._surf:
+            q.active.copy_(T[off:off + q.ne])
+            off += q.ne
 
     def contacts_dev(self, solver, dt):
         r"""Contact forces at the local nodes in the device-time mode (no synchronisation)
@@ -1091,17 +1112,8 @@ class SharedNodes(CrashSolver):
         dt : 0-d tensor
             Increment on the device, in the time unit of the model.
         """
-        if self._nflags:                                       # deletion flags of this increment, without asking whether one changed
-            T = torch.zeros(self._nflags, dtype=torch.uint8, device=self.dev)
-            off = 0
-            for q, b, el in self._surf:
-                if b is not None and hasattr(b, 'active'):
-                    T[off:off + q.ne][el] = (~b.active).to(torch.uint8)
-                off += q.ne
-            T, off = self.reduce(T, dist.ReduceOp.MAX) == 0, 0
-            for q, _, _ in self._surf:
-                q.active.copy_(T[off:off + q.ne])
-                off += q.ne
+        if self._nflags:                                       # deletion flags of this increment
+            self._deleted_dev()
         self.contact.post_dev(dt)
         solver.fcont[self._chere] = self.fcont[self._cpos]
 
@@ -1123,13 +1135,13 @@ class SharedNodes(CrashSolver):
         g = self._gshared
         self.v[g] = self.v[g] + dtavg * self.a[g]
         self.w[g] = (self.w[g] + dtavg * self.wdot[g]) * self._grot
-        if solver.device_time:                                 # 'fixed' dofs only
-            self.v.view(-1).index_fill_(0, self._fix_v, 0.)
-            self.w.view(-1).index_fill_(0, self._fix_w, 0.)
+        if solver.device_time:
+            self._devloads.evaluate(self.__dict__['_t'], dt)
+            self._devloads.velocities(self, dt)
         else:
             self._apply_prescribed(self.t, dt)
         for h in self.model.walls:
-            h.update_velocity(self, dtavg, dt)
+            (h.update_velocity_dev if solver.device_time else h.update_velocity)(self, dtavg, dt)
         for h in self.model.rigid:
             h.update_velocity(self, dtavg, dt)
         self._put(solver, ('v', 'w', 'u') if self._ghosts else ('v', 'w'))
@@ -1151,9 +1163,15 @@ class SharedNodes(CrashSolver):
         if not len(self.nodes):
             return
         if self.follow and '_dt1' in self.__dict__:            # before the element forces, whose deletions count from the next increment
-            self._loads(self.t + self._dt1)
+            if solver.device_time:
+                self._loads_dev()
+            else:
+                self._loads(self.t + self._dt1)
             if self._surf and self.contact is None:
-                self._deleted()
+                if not solver.device_time:
+                    self._deleted()
+                elif self._nflags:
+                    self._deleted_dev()
         names = ('fint', 'mint') if self.has_rot else ('fint',)
         T = self.table([getattr(solver, k) for k in names], len(self.nodes), self._opos, self._ohere)
         for j, k in enumerate(names):
@@ -1204,21 +1222,23 @@ class SharedNodes(CrashSolver):
         t1, dt = self.__dict__['_t'] + self._dt1, self._dt1
         if self.follow:                                        # evaluated with the internal forces
             self._put(solver, ('fext', 'mext'))
+        elif solver.device_time:
+            self._loads_dev()
         else:
             self._loads(t1)
         self._fnet, self._mnet, self._a, self._wd = self._free()
-        acc = self._presc_accel(t1, dt)
+        acc = self._devloads.accelerations(dt) if solver.device_time else self._presc_accel(t1, dt)
         self._acc = acc[self._gshared]
         if solver.device_time:
             self._acc_presc = acc                              # read by the compiled rigid bodies
         if self.model.ams is not None:
             self._a, self._wd = self._mass_scaling(self._fnet, self._mnet, dt, acc)
-        self._hooks_acceleration()
+        self._hooks_acceleration(solver.device_time)
         self._put_acc(a, wd)
 
-    def _hooks_acceleration(self):
+    def _hooks_acceleration(self, dev=False):
         for h in self.model.walls:
-            h.update_acceleration(self, self._a, self._wd)
+            (h.update_acceleration_dev if dev else h.update_acceleration)(self, self._a, self._wd)
         for h in self.model.rigid:
             h.update_acceleration(self, self._a, self._wd)
         for h in self.model.walls:
@@ -1369,6 +1389,19 @@ class _SharedWalls:
     def update_acceleration(self, solver, a, wd):
         self.shared.acceleration(solver, a, wd)
 
+    # -- device-time mode: the phases are called by _SharedBodies
+    def start_dev(self, solver):
+        pass
+
+    def update_velocity_dev(self, solver, dtavg, dt):
+        pass
+
+    def update_acceleration_dev(self, solver, a, wd):
+        pass
+
+    def work_t(self):
+        return sum((w.work_t() for w in self.shared.model.walls), 0.) if self.shared.rank == 0 else 0.
+
 
 class _SharedBodies:
     r"""Hook of ``model.rigid`` of a partition (after the walls)"""
@@ -1383,7 +1416,7 @@ class _SharedBodies:
         self.shared.initial(solver, a, wd)
 
     def update_velocity(self, solver, dtavg, dt=None):
-        if solver.device_time:                                 # its increment does not call the walls
+        if solver.device_time:                                 # for the walls too (_SharedWalls)
             self.shared.velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
@@ -1892,6 +1925,8 @@ class DistributedSolver(CrashSolver):
 
     def _next_dt_dev(self):
         r"""As :meth:`CrashSolver._next_dt_dev`, then the minimum over the processes (one reduction)"""
+        if self.model.dt_min_target:                           # constant and the same in all processes
+            return super()._next_dt_dev()
         dt = super()._next_dt_dev()                            # f min(d_r) = min(f d_r): the product with f > 0 is monotonic
         x = all_reduce(torch.stack((self._dt_elem_t, dt)), self._staged, dist.ReduceOp.MIN)
         self._dt_elem_t, self.__dict__['_dt'] = x[0].clone(), x[1].clone()
@@ -1921,7 +1956,7 @@ class DistributedSolver(CrashSolver):
         out = [sh] + ([sh.contact] if sh.contact is not None else [])
         for c in sh.model.contacts:
             out += [c] + list(c.passes)
-        return out + list(sh.model.rigid) + [b for b in sh.model.blocks if getattr(b, 'part', False)]
+        return out + list(sh.model.rigid) + [sh.model.loads[i] for i in sh.follow] + list(sh.model.walls) + [b for b in sh.model.blocks if getattr(b, 'part', False)]
 
     # -- results of the whole model ------------------------------------------------------------
     def energies(self):

@@ -725,6 +725,31 @@ class RigidPredictor:
             for r in self.rigid:
                 r.predict_master(solver, dtavg)
 
+    # device-time mode: the first increment is never replayed from a CUDA graph
+    update_velocity_dev = update_velocity
+
+    def start_dev(self, solver):
+        r"""Nothing to prepare (interface of the wall hooks)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            Not used.
+        """
+
+    def work_t(self):
+        r"""Work of the hook: 0"""
+        return 0.
+
+    def update_acceleration_dev(self, solver, a, wd):
+        r"""Nothing to do (interface of the wall hooks)
+
+        Parameters
+        ----------
+        solver, a, wd
+            Not used.
+        """
+
     def update_acceleration(self, solver, a, wd):
         r"""Nothing to do (interface of the wall hooks)
 

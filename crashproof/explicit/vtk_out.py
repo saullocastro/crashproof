@@ -37,6 +37,24 @@ def _np(x):
     return x.detach().cpu().numpy() if isinstance(x, torch.Tensor) else np.asarray(x)
 
 
+def connectivity(block):
+    r"""Nodes of the elements of a block
+
+    Parameters
+    ----------
+    block : object
+        Block of ``model.blocks``.
+
+    Returns
+    -------
+    (ne, nen) int64 ndarray
+        Without rows for the helper blocks that have no elements: gravity, and the cap of the time increment of a deck.
+    """
+    c = getattr(block, 'c', None)
+    c = getattr(block, 'conn', None) if c is None else c
+    return np.zeros((0, 2), np.int64) if c is None else _np(c).astype(np.int64)
+
+
 def _plastic_index(material):
     r"""Index of the equivalent plastic strain in the state variables of a material, or None"""
     k = getattr(material, 'plastic_strain_index', None)
@@ -82,7 +100,7 @@ def _state_fields(blocks):
             continue
         vals = []
         for b in blocks:
-            ne = len(b.c if hasattr(b, 'c') else b.conn)
+            ne = len(connectivity(b))
             i = getattr(getattr(b, 'material', None), a, None)
             sv = getattr(b, 'sv', None)
             if i is not None and isinstance(sv, torch.Tensor) and sv.shape[0] == ne:
@@ -124,7 +142,7 @@ def _line_fields(blocks):
         for k, _, _ in LINE_FIELDS:
             n = 3 if k in ('SF', 'SM') else None
             out[k] = np.concatenate([_np(q[k]).astype(float) if k in q else np.full(
-                (len(b.c if hasattr(b, 'c') else b.conn),) + ((n,) if n else ()), np.nan) for b, q in zip(blocks, f)])
+                (len(connectivity(b)),) + ((n,) if n else ()), np.nan) for b, q in zip(blocks, f)])
     return out
 
 
@@ -169,7 +187,7 @@ def mesh_arrays(solver):
     conn, offs, types = [], [], []
     off = 0
     for ib, b in enumerate(s.model.blocks):
-        c = _np(b.c if hasattr(b, 'c') else b.conn).astype(np.int64)
+        c = connectivity(b)
         ne, nen = c.shape
         et = getattr(b, 'elem_type', None)
         if et in VTK_SOLIDS:
@@ -218,7 +236,7 @@ def cell_data(solver):
     cd = {k: [] for k in ('block', 'element', 'active', 'thickness', 'Mises', 'PEEQ', 'EINT')}
     S6 = []
     for ib, b in enumerate(s.model.blocks):
-        ne = len(b.c if hasattr(b, 'c') else b.conn)
+        ne = len(connectivity(b))
         nanv = np.full(ne, np.nan)
         cd['block'].append(np.full(ne, ib, np.int64))
         cd['element'].append(np.arange(ne, dtype=np.int64))
@@ -241,7 +259,7 @@ def cell_data(solver):
             cd['PEEQ'].append(_np(b.peeq()).astype(float))
         else:
             cd['PEEQ'].append(nanv)
-        cd['EINT'].append(_np(b.eint).astype(float) if hasattr(b, 'eint') else nanv)
+        cd['EINT'].append(_np(b.eint).astype(float) if ne and hasattr(b, 'eint') else nanv)
     out = {k: np.concatenate(v) if v else np.zeros(0) for k, v in cd.items()}
     out.update(_state_fields(s.model.blocks))
     out.update(_line_fields(s.model.blocks))

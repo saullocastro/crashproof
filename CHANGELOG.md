@@ -30,6 +30,9 @@ take the section "Unreleased".
 
 - `Beam(rotary_inertia='section')`, an option of Python models that no reader uses, was unstable at its own time step. The step now follows
   from the deformation modes of the element with this inertia, and is smaller. The default inertia and its time step are unchanged.
+- Run folders and VTK files failed for decks with gravity (`/GRAV`) or a cap of the time increment (`/DTIX`, or the one of an Abaqus deck).
+- A `Load` that lists a node twice is refused. Only one of its values acted before.
+- Two equal runs on a GPU start from equal nodal masses. Before, the last bits could differ from run to run.
 
 ### Added
 
@@ -42,6 +45,9 @@ General explicit solver (`crashproof.explicit`)
 - Beams: resultant (`Beam`), integrated over the section (`FibreBeam`) and three-node (`QuadraticBeam`, Abaqus `B32`), all with released ends,
   Johnson-Cook failure, hand-over of a preloaded state and decomposed runs.
 - Metals, elastomers, foams, honeycomb and composites with failure and damage.
+- Device-time mode and CUDA graphs for models with nodal loads, gravity, follower pressure, prescribed velocities and displacements, planar
+  rigid walls and conventional mass scaling (`crashproof.explicit.device_loads`). On CUDA such models now use the device-time mode by default,
+  so their results change by round-off; `CrashSolver(device_time=False)` gives the earlier mode.
 - Rigid bodies, RBE2 and RBE3, tied interfaces, fasteners, bolt pretension, rigid walls, and penalty contact with friction (TYPE7, TYPE11, TYPE24,
   TYPE25, cohesive contact).
 - Start from residual stresses, geometric imperfections or the state of an implicit run.

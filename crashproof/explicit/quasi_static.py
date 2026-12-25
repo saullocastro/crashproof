@@ -70,6 +70,7 @@ def load_curve(amplitude, T, kind='displacement', n=1000):
     if tab is not None:
         tab = np.asarray(tab, float)
         t = np.unique(np.concatenate((t, tab[(tab > 0.) & (tab < T)])))
+        t = t[np.concatenate(([True], np.diff(t) > 1e-9 * T))]       # round-off of a sample at a table time
     g = np.array([float(amplitude(x)) for x in t])
     if kind == 'velocity':
         g = np.concatenate(([0.], np.cumsum(0.5 * (g[1:] + g[:-1]) * np.diff(t))))
@@ -110,14 +111,19 @@ def vibration(t, g, period):
         y(t) = -\mathrm{Re}\Big[e^{i\omega t}\Big(g(0) + \sum_{t_j \le t} \Delta s_j
                \frac{e^{-i\omega t_j}}{i\omega}\Big)\Big],
 
-    and the function returns the largest magnitude of the bracket. A linear ramp of duration `T`
+    and the function returns the largest magnitude of the bracket. A jump `\Delta g_j`, given by two equal times,
+    adds `\Delta g_j e^{-i\omega t_j}` to it. A linear ramp of duration `T`
     gives `1/(\omega T)` during the ramp.
     """
     t, g = np.asarray(t, float), np.asarray(g, float)
     w = 2. * np.pi / period
-    s = np.diff(g) / np.diff(t)
-    ds = np.diff(np.concatenate(([0.], s)))
-    c = g[0] + np.cumsum(ds * np.exp(-1j * w * t[:-1])) / (1j * w)
+    dt, dg = np.diff(t), np.diff(g)
+    on = dt > 0.                                         # equal times: a jump, which acts as the initial value g(0) does
+    if not on.any():
+        return 1. if g[-1] != 0. else 0.
+    q = dg * np.exp(-1j * w * t[:-1])
+    q[on] = np.diff(np.concatenate(([0.], dg[on] / dt[on]))) * np.exp(-1j * w * t[:-1][on]) / (1j * w)
+    c = (g[0] + np.cumsum(q))[on]
     big = np.abs(g).max()
     return float(np.abs(c).max() / big) if big > 0. else 0.
 

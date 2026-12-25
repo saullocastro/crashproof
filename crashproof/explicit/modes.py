@@ -26,6 +26,7 @@ import torch
 from .rbe import RBE2
 from .rigid import RigidBody
 from .tied import TiedType2
+from .vtk_out import connectivity
 
 __all__ = ['lowest_modes', 'Modes', 'StateSnapshot', 'TangentProduct', 'tangent_matrix']
 
@@ -221,7 +222,7 @@ class TangentProduct(object):
 
 
 def _conns(s):
-    return [torch.as_tensor(b.c if hasattr(b, 'c') else b.conn, dtype=torch.long, device=s.dev) for b in s.model.blocks]
+    return [torch.as_tensor(connectivity(b), dtype=torch.long, device=s.dev) for b in s.model.blocks]
 
 
 def _colouring(conns, nn):

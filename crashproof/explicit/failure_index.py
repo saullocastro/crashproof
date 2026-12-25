@@ -39,6 +39,7 @@ from .composite import LayeredSection, TsaiWuCompSh, rotate_stress
 from .plane_stress import J2JohnsonCookPlaneStress
 from .ply_damage import MODES, SV, HashinCriterion, PlyDamage, PuckCriterion
 from .solid_materials import J2JohnsonCookSolid
+from .vtk_out import connectivity
 
 __all__ = ['MaxStress', 'MaxStrain', 'TsaiWu', 'VonMises', 'Rule', 'StrengthAssessment', 'reserve_factor',
            'margin_of_safety', 'RF_CAP']
@@ -668,7 +669,7 @@ class StrengthAssessment(object):
         self.labels, self.not_assessed, self.notes, self._groups, self._env = [], [], [], [], []
         dev, dt = solver.dev, solver.dtype
         for ib, b in enumerate(solver.model.blocks):
-            ne = len(b.c if hasattr(b, 'c') else b.conn)
+            ne = len(connectivity(b))
             mat = _material(b)
             n0 = len(self._groups)
             sig = getattr(b, 'sig', None)
@@ -692,8 +693,9 @@ class StrengthAssessment(object):
             raise ValueError('strength assessment: nothing to check; give rules with strengths')
 
     def _skip(self, ib, b, mat, ne, why):
-        self.not_assessed.append(dict(block=ib, part=getattr(b, 'part_id', None), material=type(mat).__name__,
-                                      n_elements=ne, reason=why))
+        if ne:                                   # not for gravity and other blocks without elements
+            self.not_assessed.append(dict(block=ib, part=getattr(b, 'part_id', None), material=type(mat).__name__,
+                                          n_elements=ne, reason=why))
 
     def _assign(self, ib, b, m, slots, rules, used, ne, kind):
         checks = []
@@ -877,7 +879,7 @@ class StrengthAssessment(object):
         out = {k: [] for k, _, _ in self.FIELDS}
         for ib, b in enumerate(self.solver.model.blocks):
             e = self.envelope(ib)
-            ne = len(b.c if hasattr(b, 'c') else b.conn)
+            ne = len(connectivity(b))
             none = np.full(ne, -1, np.int32)
             out['RF'].append(np.full(ne, np.nan) if e is None else np.minimum(e['rf'], RF_CAP))
             out['RF_time'].append(np.full(ne, np.nan) if e is None else e['time'])

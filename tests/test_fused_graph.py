@@ -1,8 +1,8 @@
 r"""Device-time mode and CUDA graphs with the compiled Shell3, anisotropic shells, foams and honeycombs.
 
-The device-time mode allows fixed supports only, so the plate of ``verif/crash/fused/check_shell3_aniso.py`` and the
-foam blocks of ``check_foam.py`` are not pulled or pressed by a prescribed motion here: they start with a velocity
-that grows linearly from the fixed edge or face. The device-time increment is compared with the default one, and
+The plate of ``verif/crash/fused/check_shell3_aniso.py`` and the
+foam blocks of ``check_foam.py`` are not pulled or pressed by a prescribed motion here (``test_device_loads.py`` does that):
+they start with a velocity that grows linearly from the fixed edge or face. The device-time increment is compared with the default one, and
 (CUDA) its replay from graphs with the eager increment, in every state of the solver and of the blocks.
 """
 import os

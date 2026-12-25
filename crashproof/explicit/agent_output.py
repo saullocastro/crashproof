@@ -152,7 +152,8 @@ def _np(x):
 
 
 def _conn(b):
-    return _np(b.c if hasattr(b, 'c') else b.conn).astype(np.int64)
+    from crashproof.explicit.vtk_out import connectivity
+    return connectivity(b)
 
 
 def model_summary(model, solver=None):
@@ -355,6 +356,7 @@ class AgentOutput:
                  device_check_every=16, capture_warnings=True, handle_signals=True, energy_error_event=0.05,
                  thresholds=None, overwrite=False, run_info=None, history_flush=30., strength=None, quasi_static=None):
         s = self.s = solver
+        self._old_show, self._old_sig = None, {}         # set by start(); fail() may come before
         m = s.model
         if strength or quasi_static:
             if type(s).__module__.rsplit('.', 1)[-1] == 'distributed':       # also the gathered view of process 0

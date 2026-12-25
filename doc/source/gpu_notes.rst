@@ -119,6 +119,27 @@ The results of all these modules are bitwise those of the old ones (``bitwise_sh
 current is loaded in less than half a second (:doc:`implementation`).
 
 
+What keeps the host waiting
+---------------------------
+
+A GPU runs an increment fast only when the host does not wait for a result in
+between. Since the loads, prescribed motions, planar rigid walls and
+conventional mass scaling are evaluated on the device, a model with them can run
+in the device-time mode, which is the default on CUDA when the model
+supports it (:ref:`compiled-device-time`). What still makes the host wait:
+
+* a sensor, a stop criterion or another monitor that reads the time or the
+  energies in every increment;
+* output by time (``hist_dt``), which reads the time every
+  ``device_check_every`` increments;
+* the search of the contacts, once per increment, for its flags.
+
+All amplitudes of a model are evaluated together, so many loads with
+different amplitudes cost about as much as one. With CUDA graphs the
+operations are launched as one unit; ``verif/crash/fused/time_devloads.py`` measures
+the three modes for each kind of load.
+
+
 Full A100 and MIG slices
 ------------------------
 

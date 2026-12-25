@@ -34,6 +34,20 @@ def test_vibration_of_a_ramp(n):
     assert vibration(t, g, 1.) == pytest.approx(1. / (2 * np.pi * n), rel=1e-10)
 
 
+@pytest.mark.parametrize('n', [0.4, 1.3])
+def test_vibration_of_a_jump(n):
+    r"""A jump after `n` periods acts as a sudden load: 1. A ramp to 1/2 and then a jump of 1/2: sum of the two phasors.
+    Times that differ by round-off only are merged by ``load_curve``"""
+    t, g = np.array([0., n, n, n + 2.]), np.array([0., 0., 1., 1.])
+    assert vibration(t, g, 1.) == pytest.approx(1., rel=1e-12)
+    w = 2 * np.pi
+    q = 0.5 / n * (1. - np.exp(-1j * w * n)) / (1j * w) + 0.5 * np.exp(-1j * w * n)
+    assert vibration(t, np.array([0., 0.5, 1., 1.]), 1.) == pytest.approx(max(abs(q), 0.5 / n / w), rel=1e-12)
+    T = 1e-3
+    t, g = load_curve(Amplitude('table', [0., 0.3 * T * (1 + 2e-16), T], [0., 1., 1.]), T, 'force')
+    assert np.diff(t).min() > 1e-9 * T and np.isfinite(vibration(t * 1.05 ** 7, g, T))
+
+
 @pytest.mark.parametrize('amp', [Amplitude('smooth', T=2.), Amplitude('table', [0., 1., 1.4, 3.], [0., 1., 0.3, 0.8])],
                          ids=['smooth', 'table'])
 def test_vibration_against_time_integration(amp):
@@ -180,3 +194,39 @@ def test_notes_and_driven_motion(tmp_path):
     f = float(s.rf[[2 * N, 2 * N + 1], 0].sum())
     assert a.w.history.array('QS_applied')[-1] == pytest.approx(abs(f), rel=1e-12) and f > 0.
     assert a.w.history.array('QS_reaction')[-1, 0] == pytest.approx(float(s.rf[[0, 1], 0].sum()), rel=1e-12)
+
+
+def test_run_folder_with_gravity_and_time_step_cap(tmp_path):
+    r"""Models of a deck with ``/GRAV`` and ``/DTIX`` hold blocks without elements: run folder, VTK file, strength, frequencies
+    and quasi-static check work, and the frequencies are those of the model without them"""
+    from crashproof.explicit.failure_index import StrengthAssessment
+    from crashproof.explicit.from_radioss import _FixedStep, _Gravity
+    from crashproof.explicit.vtk_out import write_vtu
+    from crashproof.results import open_run
+    met = J2JohnsonCookPlaneStress(E, 0., RHO, JohnsonCookHardening(200., 300., 0.5))
+    T = 2e-4
+    s0 = cantilever(T, mat=met)
+    m = cantilever(T, mat=met).model
+    for b in m.blocks:
+        b.__dict__.pop('dev', None)
+    g = _Gravity(np.arange(2, 2 * N + 2), 2, -9.81e6, Amplitude())
+    m.loads = [g]
+    m.blocks = [cantilever(T, mat=met).model.blocks[0], g, _FixedStep(1e-6, m.dt_factor)]
+    s = CrashSolver(m)
+    assert lowest_modes(s, 2).frequency == pytest.approx(lowest_modes(s0, 2).frequency, rel=1e-9)
+    sm = AgentOutput(s, str(tmp_path / 'r'), hist_every=10, fields_every=50, handle_signals=False,
+                     strength=StrengthAssessment(every=10), quasi_static=True).run()
+    assert 1. < sm['strength']['min_rf'] < 100. and sm['strength']['not_assessed'] == [] and sm['quasi_static']['period'] > 0.
+    write_vtu(s, str(tmp_path / 'a.vtu'))
+    r = open_run(str(tmp_path / 'r'))
+    assert r.summary['state'] == sm['state']
+    assert float(s.u[2 * N, 2]) < 0.
+
+
+def test_repeated_node_in_a_load_is_refused():
+    r"""Only one of the values would act"""
+    m = cantilever(1e-4).model
+    m.blocks = cantilever(1e-4).model.blocks
+    m.loads = [Load([2 * N, 2 * N], 2, 1.)]
+    with pytest.raises(ValueError, match='more than once'):
+        CrashSolver(m)

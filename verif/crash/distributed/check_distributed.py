@@ -13,13 +13,13 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``mixed``: a hexahedral base (J2, clamped), a Shell4 wall and a ShellQEPH flange sharing its nodes, irregular
   mesh, initial velocities, added masses, a load, a prescribed velocity and displacement, plastic flow and
   element deletion;
-* ``fixed``: the same with clamped supports only (the device-time mode has no loads);
+* ``fixed``: the same with clamped supports only;
 * ``scaled``: ``mixed`` with conventional mass scaling;
 * ``ply``: a layered PlyDamage plate (Shell4) with damage, and time-step deletion with a ratio;
 * ``shells``: Shell3, Shell4FI and Shell4 sheets that share edges;
 * ``solids``: TShell8, Penta6 and Tet4 boxes (not connected to each other);
 * ``hooks``: ``mixed`` with clamped supports, two rigid bodies and three rigid walls (fixed and moving planes with
-  friction, a sphere);
+  friction, a sphere); ``planes``: the same without the sphere, and a prescribed displacement of a body;
 * ``tet10``: a Tet10M box;
 * ``ties``: ``mixed`` with clamped supports, two plates tied to its wall and flange (one with rupture), a penalty tie with
   rupture, an RBE2, an RBE3, and a rigid body;
@@ -41,7 +41,8 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``pretension``: ``links`` and a bar of solids, with pretension of a beam, a fastener and the bar, locked during the run;
 * ``tetnodal``: Tet4 boxes with average nodal pressure, two blocks with common nodes.
 
-* ``tied25``: ``contact25`` with a tied stiffener, a second interface and a rigid body with fixed rotations.
+* ``tied25``: ``contact25`` with a tied stiffener, a second interface and a rigid body with fixed rotations;
+* ``press25``: ``contact25`` with follower pressure on the plates (segments that leave with their elements) and a load on the rigid body.
 
 ``all`` in place of ``fused``: also contacts, rigid bodies and ties compiled. ``alldev``: the same with the device-time mode in the
 decomposed run, ``graph``: with CUDA graphs too (``--backend nccl``); the one-process run has the time increment on the host.
@@ -177,6 +178,13 @@ def hooks():
                RigidWallPlane(m.X0[n + 2] - [0., 1., 0.], nodes=np.append(flange, n), node=n + 2, slide=2, fric=0.3,
                               mass=2e-4, v0=(0., -4e4, 0.)),
                RigidWallSphere(22., (25., 20., top - 14.), nodes=flange)]
+    return m
+
+
+def planes():
+    m = hooks()
+    m.walls = m.walls[:3]
+    m.prescribed.append(Prescribed([len(m.X0) - 2], (1,), 'displacement', 0.5, Amplitude('smooth', T=2e-4)))
     return m
 
 
@@ -320,6 +328,16 @@ def contact25():
     m.v0, m.rot = np.vstack((m.v0, [0., 0., -9e4])), np.r_[m.rot, True]
     m.rigid = [RigidBody(n, top, mass=2e-6, J=(1e-4, 2e-4, 3e-4, 0., 0., 0.))]
     m.dt_nodal = 'interface'
+    return m
+
+
+def press25(amp=None):
+    m = contact25()
+    A, B, _ = m.blocks
+    al = lambda bl: [(bl, np.arange(bl.ne), np.arange(bl.ne))]
+    amp = amp or (lambda: Amplitude('table', [0., 5e-5, 2e-4], [0.2, 1., 0.5]))
+    m.loads += [Pressure(A.conn, -4., amp(), elements=al(A), idel=1), Load(np.array([len(m.X0) - 1]), 0, 30., amp()),
+                Pressure(B.conn, 3., elements=al(B), idel=1)]
     return m
 
 
@@ -594,8 +612,8 @@ def tetnodal():
 MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
           'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
           'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
-          'contact25': (contact25, 300), 'tied25': (tied25, 300), 'layers': (layers, 300), 'links': (links, 300),
-          'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
+          'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
+          'hooks': (hooks, 400), 'planes': (planes, 300), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
@@ -605,7 +623,11 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
           'links/fused', 'bars/torch', 'bars/fused', 'quads/torch', 'quads/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 #: contacts, rigid bodies and ties in the device-time mode
-CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev']
+CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
+             'planes/alldev']
+#: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude, a moving wall and the loaded area
+#: of a pressure agree with the time on the host to round-off only
+ONE_DEV = ('planes', 'press25')
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
 CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',
@@ -730,7 +752,7 @@ def one(case, device='cpu'):
     name, kind = case.split('/')
     mk, n = model(name)
     m = mk() if kind == 'torch' else _fuse(mk(), kind in HOOKS)
-    s = CrashSolver(m, device=device, device_time=kind == 'dev')
+    s = CrashSolver(m, device=device, device_time=kind == 'dev' or name in ONE_DEV)
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 

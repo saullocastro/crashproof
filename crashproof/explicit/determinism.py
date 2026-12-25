@@ -9,9 +9,10 @@ differences grow until two identical runs part visibly. The compiled shells, con
 bodies (:mod:`~crashproof.explicit.fused_shell`, :mod:`~crashproof.explicit.fused_contact`,
 :mod:`~crashproof.explicit.fused_rigid`) and the nodal time step and pressure loads already
 gather without atomics. This module switches the remaining scatter additions of the torch
-paths (nodal masses and inertias of the element blocks, the internal forces of the torch
-element blocks, the nodal stiffness of the torch contact) to the sorted segmented sum
-:func:`~crashproof.explicit.contact.segmented_sum` on CUDA tensors.
+paths (the internal forces of the torch element blocks, the nodal stiffness of the torch
+contact) to the sorted segmented sum :func:`~crashproof.explicit.contact.segmented_sum` on CUDA
+tensors. The nodal masses and inertias of the element blocks are always summed in this way, once at
+the set-up of the solver, so that equal runs start from equal masses.
 
 Off by default (environment variable ``FEX_DETERMINISTIC=1`` switches it on at import). On the
 CPU nothing changes: ``index_add_`` adds the contributions one after the other in their order
