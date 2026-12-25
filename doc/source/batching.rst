@@ -39,9 +39,11 @@ ends a design whose own increment collapses.
 
 **What is evaluated together.** The nodal operations, and the shell and solid blocks at the
 same position of the models that have the same class, options and
-material values. Thicknesses and meshes may differ. All other blocks (beams, springs, cohesive elements, ...), the
+material values. Thicknesses and meshes may differ. With ``device_time=True`` also the compiled TYPE25 contacts at
+the same position with the same settings (:mod:`crashproof.explicit.batch_contact`). All other blocks (beams, springs, cohesive elements, ...), the
 contacts, walls, rigid bodies, ties and follower loads are evaluated per
-design, in its own node numbers. There is no contact between designs, so they may lie at the same place.
+design, in its own node numbers. There is no contact between designs, so they may lie at the same place: also in a joined
+contact each design searches its own candidates among its own segments.
 
 **Agreement.** At the same increments a design moves as in its own run. This was checked for all cases of
 ``verif/crash/distributed`` (46 combinations of elements, contacts, ties, rigid bodies, walls,
@@ -94,6 +96,51 @@ the designs need the same target increment.
 a contact needs larger buffers. Contact searches stay on the host. Without ``device_time=True`` the option is refused: the
 value of the time increment on the host would be fixed in the graphs. On the CPU, ``test_batch_device`` records the operations of an increment and
 repeats them until all designs have ended: the results equal the own runs bit for bit, and no operation reads a tensor on the host.
+
+**Launches per increment.** Counted on the CPU for clamped plates of 100 shells and tubes of 72 shells with self-contact
+(``verif/crash/batch/count_launches.py``; an increment without contact search; every tensor operation counts as
+one launch):
+
+.. list-table::
+    :header-rows: 1
+
+    * - Design
+      - Mode
+      - Launches, 1 design
+      - 4 designs
+      - 16 designs
+      - Host reads, 1 / 4 / 16 designs
+    * - Plate
+      - default
+      - 107
+      - 145
+      - 145
+      - 14 / 11 / 11
+    * - Plate
+      - ``device_time``
+      - 129
+      - 115
+      - 126
+      - 0 / 0 / 0
+    * - Tube
+      - default
+      - 164
+      - 340
+      - 892
+      - 17 / 23 / 59
+    * - Tube
+      - ``device_time``
+      - 197
+      - 186
+      - 199
+      - 1 / 1 / 1
+
+The one read of the tubes is the test whether a node has moved so far that a design needs a new contact search. The searches run
+per design on the host's schedule: every 20 increments, or earlier after large displacements. In 40 increments each
+tube searched twice; an increment in which 8 of 16 tubes search has 790 launches and 51 reads.
+
+The times of the device-time mode and of the graphs on a GPU are not measured yet. ``verif/crash/batch/gpu_fastbatch.slurm`` runs the CUDA tests
+and measures both against the default mode. The tables below are for the default mode.
 
 **Cost on a CPU.** On the same number of cores, separate processes are faster than a batch. Eight
 designs on eight cores of a Xeon Gold 6130, as eight processes with one thread or as one batch with eight

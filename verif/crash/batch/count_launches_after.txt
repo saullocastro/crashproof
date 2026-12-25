@@ -1,0 +1,7 @@
+model        K mode    search    incs | compiled    torch    syncs  uploads searches
+plate:10     4 device  no          40 |      2.0    112.9      0.0      0.0      0.0
+tube:10      4 device  no          37 |      4.0    182.3      1.0      0.0      0.0
+tube:10      4 device  yes          3 |      6.7    390.0     19.0      0.0      2.7
+plate:10    16 device  no          40 |      2.0    124.0      0.0      0.0      0.0
+tube:10     16 device  no          36 |      4.0    195.1      1.0      0.0      0.0
+tube:10     16 device  yes          4 |     12.0    778.0     51.0      0.0      8.0

@@ -126,6 +126,7 @@ Batches of models
     :toctree: _autosummary
 
     crashproof.explicit.batch_models
+    crashproof.explicit.batch_contact
 
 Deck readers
 ~~~~~~~~~~~~

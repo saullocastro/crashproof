@@ -109,7 +109,7 @@ def stand_ins(s):
         put(getattr(b, 'x', b), '_blk', dict(forces=2, forces_dev=2, dt=1))       # elements and node sums
     for c in s.model.contacts:
         c = getattr(c, 'x', c)
-        for q in [c] + list(getattr(c, 'members', [])):
+        for q in [c] + [m[-1] for m in getattr(c, 'members', [])]:              # a joined contact and those of its designs
             n = len(getattr(q, 'passes', []))
             put(q, '_kz', dict(forces=n + 1, forces_dev=n + 1, broad=1, gather=1))
     return out

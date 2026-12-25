@@ -37,6 +37,7 @@ take the section "Unreleased".
 - `Beam(rotary_inertia='section')`, an option of Python models that no reader uses, was unstable at its own time step. The step now follows
   from the deformation modes of the element with this inertia, and is smaller. The default inertia and its time step are unchanged.
 - Run folders and VTK files failed for decks with gravity (`/GRAV`) or a cap of the time increment (`/DTIX`, or the one of an Abaqus deck).
+- A batch of designs with gravity (`/GRAV`) stopped with an error when it was built.
 - A `Load` that lists a node twice is refused. Only one of its values acted before.
 - Two equal runs on a GPU start from equal nodal masses. Before, the last bits could differ from run to run.
 
@@ -69,6 +70,9 @@ General explicit solver (`crashproof.explicit`)
   fronts.
 - `BatchSolver`: several general models in one run with a common time increment and a run folder per design. It pays off for small
   models on a GPU; on a CPU separate processes are faster.
+- `BatchSolver(device_time=True)`: every design has its own time increment, end time and safety factor, as in a run of its own, and the compiled
+  TYPE25 contacts of the designs are evaluated together. `cuda_graph=True` adds CUDA graphs. For compiled models without hooks on the host;
+  the default is unchanged. Design studies select it with the run option `batch_mode`.
 
 Coupon solver (`crashproof.solver`, `crashproof.fused`)
 
@@ -80,6 +84,7 @@ Documentation
 
 ### Known limits
 
+- A batch has no restart files, and its device-time mode refuses models with TYPE7, TYPE11 or TYPE24 contact, which are not compiled.
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.
 - Released ends of `B31` and `PIPE31` of Abaqus decks (`*RELEASE`) run in torch, also in a compiled model.

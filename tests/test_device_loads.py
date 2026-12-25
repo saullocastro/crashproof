@@ -172,11 +172,17 @@ class _CpuGraph(StepGraph):
         blocks = [(b, b._blk) for b in blocks if hasattr(b, '_blk')]
         for b, x in blocks:
             b._blk = _Native(x, rec)
+        contacts = [c.__dict__.get('x', c) for c in self.s.model.contacts]
+        contacts = [(c, c._kz) for c in contacts]
+        for c, x in contacts:
+            c._kz = _Native(x, rec)
         with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
                 mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)):
             super()._capture(phase, pool)
         for b, x in blocks:
             b._blk = x
+        for c, x in contacts:
+            c._kz = x
         for t, v in old:
             t.copy_(v)
         return _Graph(rec.ops)

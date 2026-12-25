@@ -2,12 +2,14 @@ r"""Wall time per increment of a batch of designs, against a design alone.
 
 One line per call: the time per increment and design of ``K`` designs in one batch (``K = 1``: the ordinary solver)::
 
-    python verif/crash/batch/time_batch.py MODEL KIND K THREADS [DEVICE] [INCREMENTS]
+    python verif/crash/batch/time_batch.py MODEL KIND K THREADS [DEVICE] [INCREMENTS] [MODE]
 
 ``MODEL``: ``plate:<n>``, a clamped elastic-plastic plate of n x n ShellQEPH hit by a pressure pulse, without contact, or ``tube:<size>``,
 the crushed tube of ``notebooks/data/tube_study`` with self-contact, started at a crush of 30 mm. ``KIND``: ``torch``, ``fused``
 (compiled blocks), ``all`` (also contacts). The designs differ in their thickness. To compare with separate processes on the same
-cores, start ``K`` calls with one design at the same time.
+cores, start ``K`` calls with one design at the same time. ``MODE``: ``default``, ``device`` (device-time mode), ``graph`` (with CUDA
+graphs), ``devsep`` and ``graphsep`` (the same with the blocks and contacts of the designs in launches of their own). With INCREMENTS, two series of
+as many increments are timed one after the other. The exit code is 1 when a state is not finite or a design has ended.
 """
 import os
 import sys
@@ -57,33 +59,41 @@ def designs(name, kind, K):
     return models
 
 
-def main(name, kind, K, threads, device='cpu', steps=0):
+def main(name, kind, K, threads, device='cpu', steps=0, mode='default'):
     import torch
     from crashproof.explicit.batch_models import BatchSolver
     from crashproof.explicit.solver import CrashSolver
     torch.set_num_threads(threads)
     what, models = name.split(':')[0], designs(name, kind, K)
-    s = CrashSolver(models[0], device=device, device_time=False) if K == 1 else BatchSolver(models, device=device)
+    kw = dict(device_time=mode != 'default', **({'cuda_graph': True} if mode.startswith('graph') else {}))
+    s = CrashSolver(models[0], device=device, **kw) if K == 1 else BatchSolver(models, device=device, join=not mode.endswith('sep'), **kw)
     sync = torch.cuda.synchronize if device == 'cuda' else (lambda: None)
     start = 30. / 2e4 if what == 'tube' else 0.                 # the folds touch
     n = 0
     while n < 20 or s.t < start:
         s.step()
         n += 1
-    sync()
-    t0 = time.perf_counter()
-    n = 0
-    while n < steps or (not steps and time.perf_counter() - t0 < 10.):
-        s.step()
-        n += 1
-    sync()
-    dt = time.perf_counter() - t0
     ne = sum(len(b.conn) for b in s.model.blocks)
-    print('%-10s %-5s %-4s K %3d threads %2d | %7d elements | %6d increments | %8.3f ms per increment, %8.3f ms per increment and design'
-          % (name, kind, device, K, threads, ne, n, 1e3 * dt / n, 1e3 * dt / n / K), flush=True)
+    for _ in range(2 if steps else 1):
+        sync()
+        t0 = time.perf_counter()
+        n = 0
+        while n < steps or (not steps and time.perf_counter() - t0 < 10.):
+            s.step()
+            n += 1
+        sync()
+        dt = time.perf_counter() - t0
+        print('%-10s %-5s %-4s %-8s K %3d threads %2d | %7d elements | %6d increments | %8.3f ms per increment, %8.3f ms per increment '
+              'and design' % (name, kind, device, mode, K, threads, ne, n, 1e3 * dt / n, 1e3 * dt / n / K), flush=True)
+    bad = not all(np.isfinite(e) for e in s.E.values()) or any(v.ended for v in getattr(s, 'views', []))
+    g = s.__dict__.get('_graph')
+    if g is not None or bad:
+        print('%s%s' % ('' if g is None else '   graphs: %d captures, %d replays' % (g.captures, g.replays), ' NOT VALID: not finite or ended' * bad),
+              flush=True)
+    return int(bad)
 
 
 if __name__ == '__main__':
     warnings.simplefilter('ignore')
     a = sys.argv[1:]
-    main(a[0], a[1], int(a[2]), int(a[3]), *a[4:5], *map(int, a[5:6]))
+    sys.exit(main(a[0], a[1], int(a[2]), int(a[3]), *a[4:5], *map(int, a[5:6]), *a[6:7]))

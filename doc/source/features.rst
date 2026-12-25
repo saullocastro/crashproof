@@ -582,13 +582,13 @@ Loads, mass scaling, state and output
       - yes
       - no; one design per process
       - Closed forms; ``test_study``
-    * - Batch of several models with one time increment (:doc:`batching`)
+    * - Batch of several models with one time increment, or each with its own (:doc:`batching`)
       - --
       - --
       - :class:`~crashproof.explicit.batch_models.BatchSolver`
       - yes; compiled blocks shared, hooks per design
       - no
-      - Own runs; ``test_batch_models``
+      - Own runs; ``test_batch_models``, ``test_batch_device``
     * - VTK files
       - --
       - --

@@ -30,6 +30,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
+from .batch_contact import JoinedContact, joinable
 from .determinism import index_add
 from .device_loads import DeviceLoads
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
@@ -471,7 +472,7 @@ def batch_models(models, names=None, join=True, device_time=False):
     out = BatchModel(X0=np.concatenate([np.asarray(m.X0, float) for m in models]), rot=np.concatenate(rot), prescribed=prescribed,
                      v0=cat('v0', (3,)), w0=cat('w0', (3,)), added_mass=cat('added_mass', ()), T=max(m.T for m in models), dt_factor=m0.dt_factor,
                      dt_min_target=m0.dt_min_target)
-    out.blocks, out.loads, out.parts = blocks, loads, parts
+    out.blocks, out.loads, out.parts, out.join = blocks, loads, parts, bool(join)
     out.designs, out.names, out.node_offsets = models, names, off
     out.joined = sum(len(p) > 1 for p in parts)
     out.node_groups = {'%s:%s' % (n, g): np.asarray(v) + o for n, m, o in zip(names, models, off) for g, v in m.node_groups.items()}
@@ -768,7 +769,8 @@ class BatchSolver(CrashSolver):
     names : list of str, optional
         Names of the designs, when ``model`` is a list. Default: their numbers.
     join : bool, optional
-        As :func:`batch_models`, when ``model`` is a list. Default ``True``.
+        As :func:`batch_models`, when ``model`` is a list. Default ``True``: like blocks and, in the device-time mode, like
+        compiled contacts of several designs are evaluated together.
     dt_stop : float, optional
         End a design whose own time increment falls below this fraction of its initial one, since it would hold up
         all others. Default 0: never. In the device-time mode the host sees it at its next look.
@@ -832,7 +834,8 @@ class BatchSolver(CrashSolver):
     others. An error raised inside a joined element block cannot be given to one design and ends the batch.
 
     **Cost.** Nodal operations and joined blocks run once per increment for all designs. Contacts, walls and
-    rigid bodies run per design, so on a GPU their launches are not shared. Measured gains and losses: :doc:`/batching`.
+    rigid bodies run per design, so on a GPU their launches are not shared. In the device-time mode the compiled TYPE25 contacts are
+    shared too (:mod:`crashproof.explicit.batch_contact`). Measured gains and losses: :doc:`/batching`.
     """
 
     def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0., device_time=False,
@@ -1079,6 +1082,9 @@ class BatchSolver(CrashSolver):
             self._on_end(view)
         view._hold()
         view.ended = True
+        for c in self.model.contacts:
+            if isinstance(c, JoinedContact):
+                c.hold(view.index)
         self._n_live -= 1
         self._live[view.index] = False
         if self.device_time:                                   # the others go on: a design has its own end time
@@ -1146,6 +1152,8 @@ class BatchSolver(CrashSolver):
         for b, k in zip(self.model.blocks, self._block_design):
             if not isinstance(k, int):
                 b._blk.set_designs(k.to(torch.int32).contiguous(), K)
+        if self.model.join:
+            self._join_contacts()
         f = [v.model.dt_factor for v in self.views]
         self._factor = f[0] if len(set(f)) == 1 else vec(f)
         self._T_t, self._T_k = vec([v.model.T for v in self.views]), [v.model.T for v in self.views]
@@ -1157,6 +1165,13 @@ class BatchSolver(CrashSolver):
         for v in self.views:
             v.device_time = True
             v.dt = v.dt_prev = v.dt_own
+
+    def _join_contacts(self):
+        r"""Evaluate like compiled contacts of the designs together (:mod:`crashproof.explicit.batch_contact`)"""
+        own, out = {id(c.x): c for c in self.model.contacts}, []
+        for g in _by_position([v.model.contacts for v in self.views], joinable):
+            out.append(JoinedContact(self, g) if len(g) > 1 else own[id(g[0][1])])
+        self.model.contacts = out
 
     def _device_loads(self):
         return _BatchLoads(self)
@@ -1223,7 +1238,9 @@ class BatchSolver(CrashSolver):
     def _contact_dt(self, d, least):
         r"""Time steps of the contacts: into ``d`` (K,), or ``least(design, step)`` for a contact of one design"""
         for c in self.model.contacts:
-            if not c.view.ended:
+            if isinstance(c, JoinedContact):
+                d = torch.minimum(d, c._dv_dt_contact)
+            elif not c.view.ended:
                 least(c.view.index, c.stable_dt_t())
         return d
 
@@ -1274,8 +1291,33 @@ class BatchSolver(CrashSolver):
 
     def _count_contacts(self):
         for c in self.model.contacts:
-            if not c.view.ended:
+            if isinstance(c, JoinedContact):
+                c.count()
+            elif not c.view.ended:
                 c.x.inc += 1
+
+    def _flags_async(self):
+        cs = self.model.contacts
+        if not cs or self.dev.type != 'cuda':
+            return None
+        f = torch.cat([c._rb_flag.reshape(-1) for c in cs])
+        pin = self.__dict__.get('_pin')
+        if pin is None:
+            pin = self.__dict__['_pin'] = torch.zeros(len(f), dtype=torch.bool, pin_memory=True)
+        pin.copy_(f, non_blocking=True)
+        ev = torch.cuda.Event()
+        ev.record()
+        return ev
+
+    def _dev_rebuild(self, flags=None):
+        i, dt = 0, self._ph_dt
+        for c in self.model.contacts:
+            n = c._rb_flag.numel()
+            q, i = None if flags is None else flags[i:i + n], i + n
+            if isinstance(c, JoinedContact):
+                c.rebuild(self, dt, q)
+            elif c.need_rebuild_dev(None if q is None else q[0]):
+                c.rebuild_dev(self, dt)
 
     def _graph_objects(self):
         r"""The objects behind the wrappers of single designs, whose tensors belong to the state of the increment

@@ -217,8 +217,8 @@ class FusedType25(Type25):
                  p.sec_in_main.contiguous() if dedupe else eb, p.main_in_sec.contiguous() if dedupe else eb,
                  p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp]
             p._ftensors = T
-            p._kidx = self._kz.add_pass(T, [0 if ns else 1, 1 if p.excl_dist is not None else 0,
-                                            1 if p.piece is not None else 0, 1 if dedupe else 0])
+            p._kflags = [0 if ns else 1, 1 if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
+            p._kidx = self._kz.add_pass(T, p._kflags)
             self._kz.set_xcap(p._kidx, float(getattr(p, 'xcap', 0.)))
             # largest reach of a pair (gap, or depth of solid faces)
             r = (float(p.gs.max()) if nsec else 0.) + (float(p.gm.max()) if len(p.main) else 0.)
