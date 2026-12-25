@@ -202,30 +202,33 @@ def test_run_equals_torch(name, device):
 
 
 def _modes(s):
-    r"""Frequencies of the lowest modes, or the error of a refusal (a state that yields is not smooth)"""
+    r"""Frequencies of the lowest modes; None when refused because the state yields (the forces are not smooth)"""
     from crashproof.explicit.modes import lowest_modes
     try:
         return np.asarray(lowest_modes(s, 4).frequency)
-    except (ValueError, NotImplementedError) as e:
-        return type(e)
+    except NotImplementedError as e:
+        assert 'not smooth' in ' '.join(str(e).split())
+        return None
 
 
+@pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=cuda)])
 @pytest.mark.parametrize('name', ['t_el', 't_jc', 'b_el', 'b_rel', 'b_b31', 'b_pl', 'f_el', 'f_t18', 's4_lin', 's13_lin'])
-def test_modes_and_strength(name):
+def test_modes_and_strength(name, device):
     r"""The design checks read and put back the compiled state.
 
     Natural frequencies after 40 increments equal those of the torch block to 1e-5; the run that continues after
     ``lowest_modes`` is bitwise that without it; the reserve factors of blocks with a von Mises stress agree to 1e-8."""
     from crashproof.explicit.failure_index import Rule, StrengthAssessment
-    s, ref = run(name, True, 40), run(name, False, 40)
+    s, ref = run(name, True, 40, device), run(name, False, 40)
     f, g = _modes(s), _modes(ref)
-    if isinstance(g, type) or isinstance(f, type):
-        assert f is g and getattr(s.model.blocks[0], 'hardening', None) is not None, (f, g)
+    if f is None or g is None:
+        b = ref.model.blocks[0]
+        assert f is g and (getattr(b, 'hardening', None) is not None or getattr(b, 'plastic', False)), (f, g)
     else:
         assert g.min() > 0. and np.allclose(f, g, rtol=1e-5, atol=0.), (f, g)
     for _ in range(40):
         s.step()
-    a, b = state(run(name, True, 80)), state(s)
+    a, b = state(run(name, True, 80, device)), state(s)
     assert a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
     if hasattr(ref.model.blocks[0], 'mises'):
         rf = []
