@@ -11,6 +11,7 @@ Overall layout
 
     crashproof/
     ├── README.md
+    ├── CHANGELOG.md             # changes that matter to users, by release
     ├── requirements_doc.txt     # packages of this documentation, with their versions
     ├── .github/workflows/       # auto_doc.yml: build of this documentation on GitHub
     ├── crashproof/              # Python package
@@ -111,6 +112,8 @@ Key components
   push to ``main`` (folder ``dev/``) and on every release tag (folder ``X.Y.Z/``) into the
   ``gh-pages`` branch, which keeps every version, and publishes it on GitHub Pages;
   ``tools/docs_versions.py`` writes the version switcher list and the start page.
+* **Changelog** - ``CHANGELOG.md`` lists what changed for users;
+  before a release its section "Unreleased" gets the version and the date.
 * **Documentation audit** - ``tools/doc_audit.py`` compares the docstrings and the
   comments of ``csrc/`` with the rules of :doc:`documentation_levels`;
   ``tests/test_doc_levels.py`` applies its hard rules.

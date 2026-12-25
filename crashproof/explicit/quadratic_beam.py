@@ -99,7 +99,7 @@ class QuadraticBeam:
     axes in the same shares. The shares and the unscaled inertia are those measured in Abaqus/Explicit
     (``verif/crash/connectors/fibre``, decks ``m32`` and ``dt``), which has the inertia of each axis by default, `\rho L_0 I_{yy}`, `\rho L_0
     I_{zz}` and their sum. The nodes of the solver have one inertia, here the largest: torsion is exact, and the frequency of a bending mode is
-    lower by about `\tfrac12 (I_p - I)\,\overline{\theta^2} / (A\,\overline{w^2})`, `I_p = I_{yy} + I_{zz}`, `\theta` the rotations and `w` the
+    lower by a fraction of about `\tfrac12 (I_p - I)\,\overline{\theta^2} / (A\,\overline{w^2})`, `I_p = I_{yy} + I_{zz}`, `\theta` the rotations and `w` the
     deflections of the mode. The time step of Abaqus is shorter: 0.40 to 0.89 of the one below for a rectangle 10 x 20 and a pipe, 0.09 for a strip
     2 x 20 (deck ``dt``). With ``ROTARY INERTIA=ISOTROPIC`` Abaqus takes one inertia too, scaled up until the
     time step is `0.38 L \sqrt{\rho/E}`: the bending inertia of a long element is then hundreds of times that of the section.

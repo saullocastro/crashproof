@@ -129,7 +129,7 @@ Elements
       - ``B32``
       - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
       - no
-      - no
+      - yes, repeated
       - Solids (line elements); ``test_quadratic_beam``, ``test_line_readers``
     * - Truss
       - ``/TRUSS``, ``/PROP/TRUSS``
