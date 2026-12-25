@@ -3,7 +3,7 @@ Batches of general models (:mod:`crashproof.explicit.batch_models`)
 ===================================================================
 
 Several :class:`~crashproof.explicit.model.CrashModel` (*designs*) solved together by one
-:class:`BatchSolver`, with one time increment. The nodal operations and the element blocks that
+:class:`BatchSolver`, with one time increment or, in the device-time mode, each with its own. The nodal operations and the element blocks that
 the designs have in common are evaluated for all designs at once; the rigid bodies, walls, contacts,
 ties, follower loads, monitors and all other blocks of a design are evaluated for it alone, in its
 own node numbers. Designs never interact: there is no contact between them, and they may occupy
@@ -25,11 +25,13 @@ it unchanged. The coupon solver has its own batches, :mod:`crashproof.batch`.
 """
 import copy
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import torch
 
 from .determinism import index_add
+from .device_loads import DeviceLoads
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
 from .handover import StateHook
 from .model import Amplitude, CrashModel, Load, Prescribed
@@ -37,7 +39,7 @@ from .pretension import PretensionSection
 from .rbe import link_ties
 from .sections import Section
 from .sensors import Controls
-from .solver import CrashSolver, _dissipated
+from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated
 
 __all__ = ['BatchModel', 'BatchSolver', 'DesignView', 'batch_models', 'why_not']
 
@@ -46,9 +48,14 @@ _NODAL = ('X0', 'rot', 'u', 'v', 'a', 'w', 'wdot', 'th', 'fint', 'mint', 'fcont'
           'fadd', 'mass', 'Ir', 'ke_mask', 'presc')
 #: methods of the hooks, blocks and loads whose first argument is the solver
 _WITH_SOLVER = ('setup', 'forces', 'update_velocity', 'update_acceleration', 'after_kinematics', 'initial_acceleration',
-                'reactions', 'limit_dt', 'add_fext', 'stable_dt_current')
+                'reactions', 'limit_dt', 'add_fext', 'stable_dt_current', 'forces_dev', 'start_dev', 'add_fext_dev',
+                'update_velocity_dev', 'update_acceleration_dev', 'pre_dev', 'rebuild_dev', 'post_dev')
 #: of these, the ones that take the accelerations of the model
-_WITH_ACCELERATIONS = ('update_acceleration', 'after_kinematics', 'initial_acceleration')
+_WITH_ACCELERATIONS = ('update_acceleration', 'after_kinematics', 'initial_acceleration', 'update_acceleration_dev')
+#: device-time mode: methods that take the time increments, of which the batch has one per design
+_WITH_INCREMENTS = ('update_velocity', 'update_velocity_dev', 'forces_dev', 'rebuild_dev', 'post_dev')
+#: device-time mode: largest number of increments between two looks of the host at the designs
+CHECK_EVERY = 64
 #: tensors of a block after its set-up that are not per element, whatever their length
 _TABLES = _CONSTANT + ('wN', 'wM', 'Gam', 'dN', 'dN0', 'X0')
 
@@ -99,13 +106,15 @@ def _reach(x, out, top=True):
     return out
 
 
-def why_not(models):
+def why_not(models, device_time=False):
     r"""Reasons why ``models`` cannot be solved in one batch
 
     Parameters
     ----------
     models : list of CrashModel
         The designs, not used by a solver before.
+    device_time : bool, optional
+        For the device-time mode, where each design has its own time increment and end time. Default ``False``.
 
     Returns
     -------
@@ -116,11 +125,14 @@ def why_not(models):
     if not models:
         return ['no models']
     m0 = models[0]
-    for name in ('T', 'dt_factor', 'dt_min_target'):
+    same = ('T', 'dt_factor', 'dt_min_target') if not device_time else \
+        ('dt_factor', 'dt_min_target') if any(m.dt_min_target for m in models) else ()
+    for name in same:
         v = [getattr(m, name) for m in models]
         if any(x != v[0] for x in v):
-            out.append('%s differs between the designs (%s): they advance with one time increment to one end time'
-                       % (name, ', '.join('%g' % x for x in v)))
+            out.append('%s differs between the designs (%s): %s' % (name, ', '.join('%g' % (x or 0.) for x in v), (
+                'the masses of joined blocks are scaled to one time increment' if device_time else
+                'they advance with one time increment to one end time')))
     seen = {}
     for k, m in enumerate(models):
         w = 'design %d: ' % k
@@ -144,6 +156,10 @@ def why_not(models):
                 out.append(w + 'attached sections (sections.attach_sections)')
         if any(hasattr(c, 'passes') for c in m.contacts) or any(getattr(x, '_solver', None) is not None for x in m.walls):
             out.append(w + 'contacts or walls that were already set up by a solver')
+        if device_time:
+            ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))
+            if not ok:
+                out.append(w + 'device-time mode: ' + why)
         for i, x in _reach([m.blocks, m.rigid, m.contacts, m.walls, m.loads, m.monitors], {}).items():
             if i in seen and seen[i] != k:
                 out.append(w + 'shares a %s with design %d: build every design from new objects' % (type(x).__name__, seen[i]))
@@ -221,13 +237,15 @@ class _Own:
         if name not in _WITH_SOLVER:
             return y
         view = self.view
-        cut = name in _WITH_ACCELERATIONS
+        cut, inc = name in _WITH_ACCELERATIONS, name in _WITH_INCREMENTS
 
         def call(solver, *args):
             if view.ended:
                 return args[0] if name == 'limit_dt' else None
             if cut:
                 args = tuple(q[view.nodes] for q in args)
+            elif inc and view.batch.device_time:               # the increments of the design
+                args = tuple(q[view.index] if isinstance(q, torch.Tensor) and q.ndim else q for q in args)
             if name in ('setup', 'initial_acceleration'):
                 return y(view, *args)
             try:
@@ -238,6 +256,10 @@ class _Own:
         call.__name__ = name
         self.__dict__[name] = call
         return call
+
+    def need_rebuild_dev(self, flag=None):
+        r"""Whether a contact of the design needs a new search (``flag``: its displacement flag on the host)"""
+        return not self.view.ended and self.x.need_rebuild_dev(flag)
 
     # energies: read at the end of every increment, also after the end of the design
     def kinetic_energy(self):
@@ -344,7 +366,19 @@ def _by_position(lists, alike):
     return out
 
 
-def batch_models(models, names=None, join=True):
+class _JoinedLoad:
+    r"""Like loads of several designs as one :class:`Load`. The magnitudes are read when the solver asks for them: those of gravity
+    are the lumped masses of the solver, which a joined model does not have yet"""
+
+    def __init__(self, nodes, dof, loads, amplitude):
+        self.nodes, self.dof, self.loads, self.amplitude = nodes, dof, loads, amplitude
+
+    @property
+    def value(self):
+        return np.concatenate([np.broadcast_to(np.asarray(q.value, float), np.asarray(q.nodes).reshape(-1).shape) for q in self.loads])
+
+
+def batch_models(models, names=None, join=True, device_time=False):
     r"""One model of several designs without common nodes
 
     Parameters
@@ -356,6 +390,9 @@ def batch_models(models, names=None, join=True):
         Names of the designs. Default: their numbers.
     join : bool, optional
         Evaluate like blocks of several designs as one block. Default ``True``.
+    device_time : bool, optional
+        For the device-time mode of :class:`BatchSolver`: the designs may have different end times and safety factors.
+        Default ``False``.
 
     Returns
     -------
@@ -380,7 +417,7 @@ def batch_models(models, names=None, join=True):
     :func:`~crashproof.explicit.fused_contact.fuse_contacts`, :func:`~crashproof.explicit.fused_rigid.fuse_rigid`).
     """
     models = list(models)
-    bad = why_not(models)
+    bad = why_not(models, device_time)
     if bad:
         raise NotImplementedError('these models cannot be solved in one batch: ' + '; '.join(bad))
     names = [str(k) for k in range(len(models))] if names is None else [str(n) for n in names]
@@ -430,10 +467,9 @@ def batch_models(models, names=None, join=True):
             loads.append((g[0][0], q0))
             continue
         node = [np.asarray(q.nodes, np.int64).reshape(-1) for _, q in g]
-        val = [np.broadcast_to(np.asarray(q.value, float), (len(n),)) for n, (_, q) in zip(node, g)]
-        loads.append(Load(np.concatenate([n + off[k] for n, (k, _) in zip(node, g)]), q0.dof, np.concatenate(val), q0.amplitude))
+        loads.append(_JoinedLoad(np.concatenate([n + off[k] for n, (k, _) in zip(node, g)]), q0.dof, [q for _, q in g], q0.amplitude))
     out = BatchModel(X0=np.concatenate([np.asarray(m.X0, float) for m in models]), rot=np.concatenate(rot), prescribed=prescribed,
-                     v0=cat('v0', (3,)), w0=cat('w0', (3,)), added_mass=cat('added_mass', ()), T=m0.T, dt_factor=m0.dt_factor,
+                     v0=cat('v0', (3,)), w0=cat('w0', (3,)), added_mass=cat('added_mass', ()), T=max(m.T for m in models), dt_factor=m0.dt_factor,
                      dt_min_target=m0.dt_min_target)
     out.blocks, out.loads, out.parts = blocks, loads, parts
     out.designs, out.names, out.node_offsets = models, names, off
@@ -453,6 +489,20 @@ def _nodal_property(name):
         if not (value.data_ptr() == x.data_ptr() and value.shape == x.shape and value.dtype == x.dtype):
             x.copy_(value)
     return property(fget, fset, doc='Rows of the design in ``%s`` of the batch' % name)
+
+
+def _view_time(key, col, doc):
+    def fget(self):
+        D, b = self.__dict__, self.batch
+        if '_at' in D:                                         # the design has ended (device-time mode)
+            return D['_at'][col]
+        if not (b.device_time and b.__dict__.get('_dev_ready')):
+            return D[key]
+        return b.inc if col == 0 else b._times()[col - 1][self.index]
+
+    def fset(self, value):
+        self.__dict__[key] = value
+    return property(fget, fset, doc=doc)
 
 
 class DesignView(CrashSolver):
@@ -485,7 +535,7 @@ class DesignView(CrashSolver):
     dt_own : float
         Time increment that the design alone would have taken in the last increment.
     n_governed : int
-        Number of increments in which this design had the smallest time step of the batch.
+        Number of increments in which this design had the smallest time step of the batch (default mode).
     """
 
     for _n in _NODAL:
@@ -499,11 +549,26 @@ class DesignView(CrashSolver):
         self.nn, self.nodes = self.n1 - self.n0, slice(self.n0, self.n1)
         self.dev, self.dtype = batch.dev, batch.dtype
         self.device_time = self.cuda_graph = False
-        self.t = self.dt = self.dt_prev = self.dt_own = 0.
         self.inc, self.stop, self.nodal_dt = 0, False, None
+        self.t = self.dt = self.dt_prev = self.dt_own = 0.
         self.ended, self.state, self.reason, self.error = False, 'running', '', None
         self.n_governed = 0
         self._e_inc, self._e = -1, None
+
+    t = _view_time('_t', 1, 'Time of the design')
+    dt = _view_time('_dt', 2, 'Time increment of the next increment, before the end-time truncation')
+    dt_prev = _view_time('_dtp', 3, 'Last time increment')
+    inc = _view_time('_inc', 0, 'Number of increments of the design')
+
+    @property
+    def _acc_presc(self):
+        x = self.batch.__dict__.get('_acc_presc')
+        if x is None:
+            raise AttributeError('_acc_presc')
+        return x[self.nodes]
+
+    def _dt_dev(self):
+        return self.batch.__dict__['_dt'][self.index]
 
     @property
     def dt_elem(self):
@@ -529,6 +594,8 @@ class DesignView(CrashSolver):
 
         :meta private:
         """
+        if (self._e_inc != self.inc or self._e is None) and self.inc and self.batch.device_time and self.batch._dev_ready:
+            self._e, self._e_inc = dict(zip(_EKEYS, self._energies_t().tolist())), self.inc
         if self._e_inc != self.inc or self._e is None:
             b, m = self.batch, self.model
             on = lambda x: float(x) if x is not None else 0.
@@ -540,6 +607,24 @@ class DesignView(CrashSolver):
                 E[k] = float(_dissipated(m.blocks, kind, 0.))
             self._e, self._e_inc = E, self.inc
         return self._e
+
+    def _energies_t(self):
+        r"""Energies of the design in the order of ``_EKEYS``, (8,) tensor on the device (no synchronisation)
+
+        The sums are those of :meth:`CrashSolver._dev_energies`, over the rows of the design."""
+        b, m, D = self.batch, self.model, self.batch.__dict__
+        zero, h = D['_wk'].new_zeros(()), 0.5 * D['_dtp'][self.index]
+        k, vbar, wbar = self._ke_idx, self.v + h * self.a, self.w + h * self.wdot
+        ke = 0.5 * (self.mass[k, None] * vbar[k] ** 2).sum() + 0.5 * (self.Ir[k, None] * wbar[k] ** 2).sum()
+        if m.rigid:
+            ke = ke + sum(r.kinetic_energy_t() for r in m.rigid)
+        E = dict(ALLWK=D['_wk'][self.index] + sum((w.work_t() for w in m.walls), 0.), ALLKE=ke,
+                 ALLIE=sum((q.eint.sum() for q in m.blocks), zero),
+                 ALLHG=sum((q.ehg.sum() for q in m.blocks if getattr(q, 'ehg', None) is not None), zero),
+                 ALLCT=sum((c.energy_t() for c in m.contacts), zero))
+        for key, kind in (('ALLDMD', 'damage'), ('ALLPD', 'plastic'), ('ALLCD', 'creep')):
+            E[key] = _dissipated(m.blocks, kind, zero)
+        return torch.stack([E[q].to(self.dtype) for q in _EKEYS])
 
     def _step_error(self, *a, **k):
         raise RuntimeError('a design of a batch advances with the batch: step the BatchSolver')
@@ -589,8 +674,88 @@ class _Watch:
         self.b._after_step()
 
 
+class _Rows:
+    r"""Sums, minima and maxima over consecutive groups of rows (nodes or entities of each design)
+
+    Without an indexed addition, whose order is not fixed on CUDA: groups of one size are the columns of a reshaped
+    array, others are filled up with a neutral row."""
+
+    def __init__(self, sizes, device):
+        sizes = np.asarray(sizes, np.int64)
+        self.K, self.n = len(sizes), int(sizes.max()) if len(sizes) else 0
+        self.even = bool((sizes == self.n).all()) and self.n > 0
+        if not self.even:
+            start = np.concatenate([[0], np.cumsum(sizes)])
+            j = np.arange(self.n)[None]
+            pad = np.where(j < sizes[:, None], start[:-1, None] + j, start[-1])
+            self.pad = torch.as_tensor(pad.reshape(-1), device=device)
+
+    def _table(self, x, fill):
+        if not self.even:
+            x = torch.cat([x, x.new_full((1,) + x.shape[1:], fill)]).index_select(0, self.pad)
+        return x.reshape((self.K, self.n) + x.shape[1:])
+
+    def sum(self, x):
+        r"""(K, ...) sums of the rows of ``x``"""
+        return self._table(x, 0.).sum(1)
+
+    def amin(self, x):
+        r"""(K, ...) minima, infinite for a group without rows"""
+        return self._table(x, math.inf).amin(1) if self.n else x.new_full((self.K,) + x.shape[1:], math.inf)
+
+    def amax(self, x):
+        r"""(K, ...) maxima, minus infinity for a group without rows"""
+        return self._table(x, -math.inf).amax(1) if self.n else x.new_full((self.K,) + x.shape[1:], -math.inf)
+
+
+class _BatchLoads(DeviceLoads):
+    r"""Loads and prescribed motions of a batch, each design at its own times"""
+
+    def __init__(self, batch):
+        self._design = batch._node_design.cpu().numpy()
+        super().__init__(batch)
+
+    def _rows(self, amp, nodes):
+        k = self._design[nodes]
+        out = np.zeros(len(k), np.int64)
+        for j in np.unique(k):
+            out[k == j] = self.table.add(amp, int(j))
+        return out
+
+    def _load_row(self, load):
+        return self.table.add(load.amplitude, load.view.index)
+
+    def remove(self, k):
+        r"""Set the loads and motions of design ``k`` to 0, in place"""
+        if self.table.design is None:
+            return
+        out = self.table.design == k
+        for n, v, i in list(self.move.values()) + list(self._acc.values()) + [op[1:] for op in self.ops if len(op) == 4]:
+            v.masked_fill_(out[i], 0.)
+
+
+def _batch_time(col, doc):
+    key = ('_t', '_dt', '_dtp')[col]
+
+    def fget(self):
+        x = self.__dict__[key]
+        if not isinstance(x, torch.Tensor):
+            return x
+        on = [q for q, v in zip(self._times()[col], self.views) if not v.ended]
+        return min(on) if on else max(v.__dict__['_at'][col + 1] for v in self.views)
+
+    def fset(self, value):
+        x = self.__dict__.get(key)
+        if isinstance(x, torch.Tensor):
+            x.fill_(value)
+            self._host = (-1, None)
+        else:
+            self.__dict__[key] = value
+    return property(fget, fset, doc=doc)
+
+
 class BatchSolver(CrashSolver):
-    r""":class:`~crashproof.explicit.solver.CrashSolver` of several designs with one time increment
+    r""":class:`~crashproof.explicit.solver.CrashSolver` of several designs
 
     Parameters
     ----------
@@ -606,7 +771,10 @@ class BatchSolver(CrashSolver):
         As :func:`batch_models`, when ``model`` is a list. Default ``True``.
     dt_stop : float, optional
         End a design whose own time increment falls below this fraction of its initial one, since it would hold up
-        all others. Default 0: never.
+        all others. Default 0: never. In the device-time mode the host sees it at its next look.
+    device_time : bool, optional
+        Keep the times on the device and give every design its own time increment and end time (see the Notes). Default
+        ``False``: one time increment, on the host.
 
     Attributes
     ----------
@@ -618,11 +786,11 @@ class BatchSolver(CrashSolver):
     Raises
     ------
     NotImplementedError
-        For models that cannot be solved together (:func:`why_not`).
+        For models that cannot be solved together (:func:`why_not`), or not in the device-time mode.
 
     Notes
     -----
-    **Equations.** The designs have no common node, so their equations of motion are uncoupled. The only
+    **Equations.** The designs have no common node, so their equations of motion are uncoupled. In the default mode the only
     coupling is the time increment, the smallest one over the designs that still advance,
 
     .. math::
@@ -635,6 +803,19 @@ class BatchSolver(CrashSolver):
     and in a crush with folding contact these differences may grow, as they do between any two runs with
     different increments.
 
+    **Device-time mode.** Nothing couples the designs: design `k` advances from its time `t_k` with its own increment
+
+    .. math::
+        \Delta t_k = \min(f_k \Delta t_k^{\mathrm{stable}}, T_k - t_k)
+
+    where `T_k` is its end time, so it takes the increments of its own run in this mode, and its nodes, elements and contacts are
+    equal to those of that run bit for bit. The external work is added over the nodes in another order and agrees to
+    round-off. All designs advance by one increment at a time, so at a given increment their times differ. The times, increments
+    and works are tensors with one row per design. The host reads them at most every ``CHECK_EVERY`` increments, and at every
+    increment that may be the last one of a design. A design that has failed is therefore found late, but its last finite
+    increment and time are kept on the device; its fields after that are not usable. Probes, histories and monitors read what they need when
+    they need it.
+
     **End of a design.** A design ends before the others when one of its monitors stops it, when its own increment falls below
     ``dt_stop``, or when it fails: energies that are not finite, or an error in one of its contacts, walls,
     rigid bodies or monitors. Its view then keeps copies of the last state, its nodes are held in place and its time steps no
@@ -642,13 +823,13 @@ class BatchSolver(CrashSolver):
     others. An error raised inside a joined element block cannot be given to one design and ends the batch.
 
     **Cost.** Nodal operations and joined blocks run once per increment for all designs. Contacts, walls and
-    rigid bodies run per design, so on a GPU their launches are not shared. The device-time mode and CUDA graphs are not
-    available. Measured gains and losses: :doc:`/batching`.
+    rigid bodies run per design, so on a GPU their launches are not shared. Measured gains and losses: :doc:`/batching`.
     """
 
-    def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0.):
+    def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0., device_time=False):
+        self.device_time = self._dev_ready = False
         if not isinstance(model, BatchModel):
-            model = batch_models(model, names=names, join=join)
+            model = batch_models(model, names=names, join=join, device_time=bool(device_time))
         if model.__dict__.get('_used'):
             raise ValueError('this BatchModel was already used by a solver')
         model._used = True
@@ -705,6 +886,11 @@ class BatchSolver(CrashSolver):
             v._dt0, v.n_governed = v.dt_own, 0
             v.dt = v.dt_prev = self.dt
         model.monitors = [_Watch(self)]
+        if device_time:
+            ok, why = self.device_time_support()
+            if not ok:
+                raise ValueError('device-time mode not supported: ' + why)
+            self._start_device_time()
 
     # -- sums per design -------------------------------------------------------------------------
     def _per_design(self, x):
@@ -751,11 +937,15 @@ class BatchSolver(CrashSolver):
         f = self.model.dt_factor
         if self.model.dt_min_target:
             d = [max(x, self.model.dt_min_target / f) for x in d]
+        if initial:                                            # with different factors only in the device-time mode
+            f = [v.model.dt_factor for v in self.views]
+        else:
+            f = [f] * K
         best = None
         for v in self.views:
             if v.ended:
                 continue
-            v.dt_own = f * d[v.index]
+            v.dt_own = f[v.index] * d[v.index]
             if not v.dt_own > 0.:
                 self._finish(v, 'failed', 'time increment %g at t = %g' % (v.dt_own, v.t))
             elif not initial and v.dt_own < self.dt_stop * v._dt0:
@@ -770,7 +960,7 @@ class BatchSolver(CrashSolver):
             return self.dt
         best.n_governed += 1
         self.dt = best.dt_own
-        self.dt_elem = self.dt / f
+        self.dt_elem = self.dt / f[best.index]
         return self.dt
 
     def next_dt(self):
@@ -804,6 +994,8 @@ class BatchSolver(CrashSolver):
 
     def _after_step(self):
         r"""End of an increment: work, failures, monitors and end of each design"""
+        if self.device_time:
+            return self._monitors()
         dt = self.dt_prev
         rf, rm, fe, me = self._old
         x = self._wk0 + (0.5 * (rf + self.rf + fe + self.fext) * (dt * self.v)).sum(1) \
@@ -825,17 +1017,21 @@ class BatchSolver(CrashSolver):
             if bad and not all(math.isfinite(e) for e in v.E.values()):
                 self._finish(v, 'failed', 'energies not finite at t = %g' % v.t)
                 continue
-            try:
-                for q in list(v.model.monitors):
-                    q.after_step(v)
-                    if getattr(q, 'stop', False):
-                        v.stop, v.reason = True, v.reason or getattr(q, 'reason', '') or type(q).__name__
-            except Exception as e:  # noqa: BLE001 - the others go on
-                self._finish(v, 'failed', '%s: %s at t = %g' % (type(e).__name__, e, v.t), e)
-                continue
-            if v.stop:
-                self._finish(v, 'stopped', v.reason)
+            self._monitor(v)
         self._totals()
+
+    def _monitor(self, v):
+        r"""Monitors of a design after an increment, and its end if one stops it or fails"""
+        try:
+            for q in list(v.model.monitors):
+                q.after_step(v)
+                if getattr(q, 'stop', False):
+                    v.stop, v.reason = True, v.reason or getattr(q, 'reason', '') or type(q).__name__
+        except Exception as e:  # noqa: BLE001 - the others go on
+            self._finish(v, 'failed', '%s: %s at t = %g' % (type(e).__name__, e, v.t), e)
+            return
+        if v.stop:
+            self._finish(v, 'stopped', v.reason)
 
     def _totals(self):
         r"""Work of the batch from the designs (a failed one would leave its sums not finite)"""
@@ -851,20 +1047,29 @@ class BatchSolver(CrashSolver):
         if view.error is None:
             view.error = error
 
-    def _finish(self, view, state, reason, error=None):
-        r"""End ``view`` with ``state``: keep its state, hold its nodes, take it out of the sums"""
+    def _finish(self, view, state, reason, error=None, at=None):
+        r"""End ``view`` with ``state``: keep its state, hold its nodes, take it out of the sums; ``at`` its last increment, time
+        and time increments, if not the present ones"""
         if view.ended:
             return
         view.state, view.reason, view.stop = state, reason, True
         if state == 'failed' and view.error is None:
             view.error = error or FloatingPointError(reason)
+        if self.device_time and self._dev_ready:
+            view.__dict__['_at'] = at or (self.inc, view.t, view.dt, view.dt_prev)
         if self._on_end is not None:
             self._on_end(view)
         view._hold()
         view.ended = True
         self._n_live -= 1
         self._live[view.index] = False
-        if state != 'finished':                                # at the end time nothing advances any more
+        if self.device_time:                                   # the others go on: a design has its own end time
+            self._take_out(view, True)
+            if self._dev_ready:
+                self._devloads.remove(view.index)
+                if '_graph' in self.__dict__:                  # its launches leave the graphs
+                    self._graph.reset()
+        elif state != 'finished':                              # at the end time nothing advances any more
             self._take_out(view, state == 'failed')
         if self._n_live == 0:
             self.stop = True
@@ -891,6 +1096,218 @@ class BatchSolver(CrashSolver):
                         x[rows] = False                        # no force and no time step
                     elif clean and x.dtype.is_floating_point:
                         x[rows] = torch.nan_to_num(x[rows], nan=0., posinf=0., neginf=0.)
+
+    # -- device-time mode ----------------------------------------------------------------------------
+    t = _batch_time(0, 'Time (float); in the device-time mode the smallest one of the designs that still advance')
+    dt = _batch_time(1, 'Time increment of the next increment; in the device-time mode the smallest one of the designs')
+    dt_prev = _batch_time(2, 'Last time increment; in the device-time mode the smallest one of the designs')
+
+    @property
+    def E(self):
+        r"""Energies of all designs together (dict of floats)
+
+        :meta private:
+        """
+        if self.device_time and self._dev_ready:
+            on = [v.E for v in self.views if v.state != 'failed']
+            return {k: float(sum(e[k] for e in on)) for k in _EKEYS}
+        return self.__dict__['_E']
+
+    def device_time_support(self):
+        r"""``(True, '')`` if all designs support the device-time mode, else ``(False, reason)``"""
+        for v in self.views:
+            ok, why = CrashSolver.device_time_support(v)
+            if not ok:
+                return False, 'design %s: %s' % (v.name, why)
+        return True, ''
+
+    def _start_device_time(self):
+        r"""Switch to a time increment per design: tables of the joined blocks, end times and safety factors"""
+        K = len(self.views)
+        vec = lambda x: torch.as_tensor(x, dtype=self.dtype, device=self.dev)
+        for b, k in zip(self.model.blocks, self._block_design):
+            if not isinstance(k, int):
+                b._blk.set_designs(k.to(torch.int32).contiguous(), K)
+        f = [v.model.dt_factor for v in self.views]
+        self._factor = f[0] if len(set(f)) == 1 else vec(f)
+        self._T_t, self._T_k = vec([v.model.T for v in self.views]), [v.model.T for v in self.views]
+        self._nodes_of = _Rows(np.diff(self.model.node_offsets), self.dev)
+        self._inf = vec(math.inf)
+        self._factors = [None, None]
+        self._host, self._checked, self._next_look = (-1, None), -1, 0
+        self.device_time = True
+        for v in self.views:
+            v.device_time = True
+            v.dt = v.dt_prev = v.dt_own
+
+    def _device_loads(self):
+        return _BatchLoads(self)
+
+    def _to_device_time(self):
+        D, K = self.__dict__, len(self.views)
+        vec = lambda x: torch.tensor(x, dtype=self.dtype, device=self.dev)
+        D['_t'], D['_wk'], D['_E_t'] = vec([0.] * K), vec(self._wk_d), {}
+        D['_dt'] = vec([v.dt_own for v in self.views])
+        D['_dtp'] = D['_dt'].clone()
+        for v in self.views:
+            v._ke_idx = torch.nonzero(v.ke_mask).reshape(-1)
+        super()._to_device_time()
+        self._bad = torch.zeros(K, dtype=torch.bool, device=self.dev)
+        self._ok = torch.ones(K, dtype=torch.bool, device=self.dev)      # energies finite so far
+        self._n_ok = torch.zeros(K, dtype=torch.int64, device=self.dev)  # increments and time until then
+        self._t_ok = torch.zeros(K, dtype=self.dtype, device=self.dev)
+        self._wk0 = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+
+    def _times(self):
+        r"""Times, increments and last increments of the designs on the host (one synchronisation per increment that asks)"""
+        if self._host[0] != self.inc:
+            D = self.__dict__
+            self._host = (self.inc, torch.stack([D['_t'], D['_dt'], D['_dtp']]).tolist())
+        return self._host[1]
+
+    def _nodal(self, x):
+        # one lookup per quantity and phase: the tensors of a graph keep their address and change their values
+        if self._factors[0] is not x:
+            self._factors = [x, x.index_select(0, self._node_design)[:, None]]
+        return self._factors[1]
+
+    def _next_dt_dev(self):
+        r"""Time increment of each design: the operations of :meth:`CrashSolver._next_dt_dev` on its part"""
+        D = self.__dict__
+        if self.model.dt_min_target:
+            return D['_dt']
+        d = torch.full((len(self.views),), math.inf, dtype=self.dtype, device=self.dev)
+        one = [None] * len(self.views)                         # minima of the parts of single designs
+
+        def least(k, x):
+            one[k] = x if one[k] is None else torch.minimum(one[k], x)
+        for i, (b, k) in enumerate(zip(self.model.blocks, self._block_design)):
+            if isinstance(k, int) and b.view.ended:
+                continue
+            if hasattr(b, 'stable_dt_current'):
+                self._dt_last[i] = b.stable_dt_current(self)
+            x = self._dt_last[i]
+            if isinstance(k, int):
+                if len(x):
+                    least(k, x.min())
+            else:
+                d = d.scatter_reduce(0, k, x, 'amin')
+        for v in self.views:
+            if not v.ended and v.nodal_dt is not None:
+                last = v._dt_last
+                least(v.index, v.nodal_dt.min_t(v, [last[j] for j in v.nodal_dt.blocks]))
+        d = self._contact_dt(d, least)
+        if any(x is not None for x in one):
+            d = torch.minimum(d, torch.stack([self._inf if x is None else x for x in one]))
+        dt = D['_dt'] = torch.where(self._live, self._factor * d, 1.)     # any finite value for a design that has ended
+        return dt
+
+    def _contact_dt(self, d, least):
+        r"""Time steps of the contacts: into ``d`` (K,), or ``least(design, step)`` for a contact of one design"""
+        for c in self.model.contacts:
+            if not c.view.ended:
+                least(c.view.index, c.stable_dt_t())
+        return d
+
+    def _dev_advances(self):
+        return True                                            # _check_point has ended the designs at their end time
+
+    def _dev_dt(self, new_dt=True):
+        D, T = self.__dict__, self._T_t
+        dt = self._next_dt_dev() if new_dt else D['_dt']
+        t = D['_t']
+        dt = torch.where(t + dt > T * (1 - 1e-12), T - t, dt)
+        self._bad = self._bad | (self._live & (dt <= 0.))
+        self._ph_dt = torch.where(self._live, dt, 1.)
+
+    def _dev_a1(self):
+        self._factors = [None, None]
+        super()._dev_a1()
+        self._factors = [None, None]
+
+    def _dev_b(self):
+        super()._dev_b()
+        self._factors = [None, None]
+
+    def _dev_work_presc(self, vp, wp):
+        zero = torch.zeros_like(vp)
+        x = torch.where(self.presc[:, :3], 0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2), zero).sum(1)
+        y = torch.where(self.presc[:, 3:], 0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2), zero).sum(1)
+        torch.add(x, y, out=self._wk0)
+
+    def _dev_energies(self, dt, t1):
+        r"""External work of each design, and whether it is still finite; the other energies are evaluated when they are read"""
+        D = self.__dict__
+        x = self._wk0 + (0.5 * (self._rf_old + self.rf + self._f_old + self.fext) * self._ph_du).sum(1) \
+            + (0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * (self._nodal(dt) * self.w)).sum(1)
+        D['_wk'] = D['_wk'] + self._nodes_of.sum(x)
+        self._ok = self._ok & torch.isfinite(D['_wk'])
+        self._t_ok = torch.where(self._ok, t1, self._t_ok)
+        self._n_ok.add_(self._ok)
+
+    def _step_dev(self, dt=None):
+        if not self._dev_ready:
+            self._to_device_time()
+        if self._free <= 0:
+            self._check_point()
+        if self._n_live:
+            super()._step_dev(dt)
+
+    def _check_point(self):
+        r"""Look of the host at all designs (one synchronisation): ends the designs that have reached their end time or
+        failed, and sets the number of increments until the next look"""
+        if not self._dev_ready:
+            self._to_device_time()
+        if self._checked == self.inc:
+            return
+        self._checked = self.inc
+        D, live = self.__dict__, [v for v in self.views if not v.ended]
+        num = lambda x: x.to(self.dtype)
+        no = torch.zeros((), dtype=self.dtype, device=self.dev)
+        rows = [D['_t'], D['_dt'], D['_dtp'], num(self._bad), num(self._ok), num(self._n_ok), self._t_ok]
+        turn = []
+        for v in self.views:
+            g = v.__dict__.get('_rigid_group')
+            turn.append(num(g.err.any()) if g is not None and g.built and not v.ended else no)
+        rows.append(torch.stack(turn))
+        energies = self.inc >= self._next_look and self.inc > 0          # not at every look near the end of a design
+        if energies:
+            self._next_look = self.inc + CHECK_EVERY
+            finite = {v.index: num(torch.isfinite(v._energies_t()).all()) for v in live}
+            rows.append(torch.stack([finite.get(k, no) for k in range(len(self.views))]))
+        x = torch.stack(rows).tolist()
+        self._host = (self.inc, x[:3])
+        free, tmin = CHECK_EVERY, math.inf
+        for v in live:
+            k = v.index
+            t, dt = x[0][k], x[1][k]
+            v.dt_own = dt
+            if not x[4][k] or energies and not x[8][k]:         # first: what follows may be its consequence
+                at = None if x[4][k] else (int(x[5][k]), x[6][k], dt, x[2][k])
+                self._finish(v, 'failed', 'energies not finite after t = %g' % (at[1] if at else t), at=at)
+            elif x[7][k]:
+                self._finish(v, 'failed', 'rigid body: rotation increment not converged at t = %g' % t)
+            elif x[3][k]:
+                self._finish(v, 'failed', 'an increment started at the end time (the time increment grew more than DT_GROWTH = %g '
+                             'times between two looks of the host)' % DT_GROWTH)
+            elif not t < self._T_k[k] * (1 - 1e-12):
+                self._finish(v, 'finished', 'end time reached')
+            elif self.inc and dt < self.dt_stop * v._dt0:
+                self._finish(v, 'stopped', 'time increment %.4g below %g of the initial %.4g at t = %g' % (dt, self.dt_stop, v._dt0, t))
+            else:
+                n = math.floor((self._T_k[k] - t) / (DT_GROWTH * dt)) - 1 if dt > 0. and math.isfinite(dt) else 0
+                free, tmin = min(free, max(n, 0)), min(tmin, t)
+        self._free, self._t_host = free, tmin
+
+    def _monitors(self):
+        r"""End of an increment in the device-time mode: errors of the hooks and monitors of each design"""
+        for v in self.views:
+            if v.ended:
+                continue
+            if v.error is not None:
+                self._finish(v, 'failed', '%s: %s at t = %g' % (type(v.error).__name__, v.error, v.t), v.error)
+            else:
+                self._monitor(v)
 
     # -- output ------------------------------------------------------------------------------------
     def output(self, design, run_dir, **kw):
@@ -946,7 +1363,8 @@ class BatchSolver(CrashSolver):
         def on_end(v):
             o = outs.get(id(v))
             if o is not None and not o.closed:
-                done[id(o)] = o.fail(v.error) if v.state == 'failed' else o.close(stop_reason=v.reason or None)
+                done[id(o)] = o.fail(v.error) if v.state == 'failed' else \
+                    o.close(stop_reason=None if v.state == 'finished' else v.reason or None)
 
         def handler(signum, frame):
             raise _Killed('signal %s' % signal.Signals(signum).name)
@@ -983,6 +1401,11 @@ class BatchSolver(CrashSolver):
         callback : callable, optional
             Called as ``callback(solver)`` at the end of every ``every``-th increment.
         """
+        if self.device_time:
+            if T is not None and T < self.model.T * (1 - 1e-12):
+                raise NotImplementedError('a batch in the device-time mode runs to the end times of its designs: with increments of '
+                                          'their own they do not reach T = %g together; set model.T of the designs' % T)
+            return super().run(None, every, callback)          # the designs end in _check_point
         super().run(T, every, callback)
         if self.t >= self.model.T * (1 - 1e-12):
             for v in self.views:

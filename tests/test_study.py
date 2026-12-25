@@ -273,6 +273,31 @@ def test_batch_equals_single(tmp_path, builder):
         assert json.load(f)['batch'] == [0, 1, 2]
 
 
+def test_batch_in_device_time_mode(tmp_path, builder):
+    r"""``batch_mode='device'``: the compiled designs of a batch have their own increments, so the results are those of the single runs to
+    round-off (1e-9), and the hash of a design is the same. Designs whose blocks are not compiled are solved by a batch in the default
+    mode, with the reason in ``design.json``."""
+    a = study(tmp_path, builder, name='a', run=dict(compiled=True, hist_every=1))
+    b = study(tmp_path, builder, name='b', run=dict(compiled=True, hist_every=1, batch_mode='device'))
+    c = study(tmp_path, builder, name='c', run=dict(hist_every=1, batch_mode='device'))
+    a.run()
+    b.run(batch=3)
+    c.run(batch=3)
+    assert [a.design_hash(i) for i in range(3)] == [b.design_hash(i) for i in range(3)]
+    for p, q in zip(a.table(), b.table()):
+        assert q['state'] == 'finished'
+        for k in ('peak_force', 'absorbed_energy', 'mass', 'stress'):
+            assert q[k] == pytest.approx(p[k], rel=1e-9), k
+    rec = []
+    for s in (b, c):
+        with open(os.path.join(s.run_dir(0), 'design.json')) as f:
+            rec.append(json.load(f))
+    assert rec[0]['batch_mode'] == 'device' and 'note' not in rec[0]
+    assert rec[1]['batch_mode'] == 'default' and rec[1]['batch'] == [0, 1, 2] and 'is not compiled' in rec[1]['note']
+    with pytest.raises(ValueError, match='batch_mode'):
+        study(tmp_path, builder, name='d', run=dict(batch_mode='gpu'))
+
+
 def test_killed_design_runs_again(tmp_path, builder):
     r"""A design whose process has gone (here: a record with the number of a process that does not exist) counts as killed
     and is run by the next call."""

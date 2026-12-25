@@ -1,0 +1,335 @@
+r"""Batches in the device-time mode: every design with its own time increment, end time, amplitudes, failure and history rows.
+
+The reference of a design is its own run by :class:`CrashSolver` in the same mode, which finds the same increments. The designs of
+a batch have other sizes, thicknesses and end times, so that their increments and the number of them differ. All arrays of nodes,
+elements, contacts and walls are equal bit for bit; the energies of the batch add the work in another order (``ENERGY``).
+"""
+import copy
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+from torch.utils._python_dispatch import TorchDispatchMode
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, 'verif', 'crash', q) for q in ('fused', 'batch')]
+
+import check_batch as cb  # noqa: E402
+import check_devloads as cd  # noqa: E402
+import time_batch as tb  # noqa: E402
+from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
+from crashproof.explicit.batch_models import CHECK_EVERY, BatchSolver, _Rows, batch_models, why_not  # noqa: E402
+from crashproof.explicit.fused_contact import FusedType25  # noqa: E402
+from crashproof.explicit.determinism import set_deterministic  # noqa: E402
+from crashproof.explicit.model import Amplitude  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.results import Run  # noqa: E402
+
+cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
+MODES = ['cpu', pytest.param('cuda', marks=cuda)]
+#: the work is a sum over the nodes of a design first and its directions second, in a run alone over both at once: some 1e3
+#: additions with a rounding of 1e-16 each
+ENERGY = 1e-12
+
+
+@pytest.fixture(autouse=True)
+def _deterministic():
+    r"""Reproducible sums on CUDA (no effect on the CPU)"""
+    prev = set_deterministic(True)
+    yield
+    set_deterministic(prev)
+
+
+def _kw(mode):
+    return dict(device='cpu' if mode == 'cpu' else 'cuda', device_time=True, **({'cuda_graph': True} if mode == 'graph' else {}))
+
+
+def _own_kw(mode):
+    return dict(device='cpu' if mode == 'cpu' else 'cuda', device_time=True)
+
+
+def designs(name, sizes=(1., 1.13, 0.9), ends=(1., 0.8, 1.1)):
+    r"""Designs of a case of ``check_devloads.py`` with other coordinates (so other increments) and end times"""
+    out = []
+    for q, e in zip(sizes, ends):
+        m = cd.build(name, T=2e-4 * e)
+        m.X0 = np.asarray(m.X0) * np.array([q, q, 1.])
+        m.T = m.T * (e if name.startswith(('tube', 'impact')) else 1.)
+        out.append(m)
+    if '/scaled/' in name:                                     # one target for the batch
+        for m in out:
+            m.dt_min_target = max(x.dt_min_target for x in out)
+    return out
+
+
+def equal(view, own, tol=ENERGY):
+    r"""All arrays bit for bit, the energies and what is made of them to ``tol`` of the largest energy"""
+    x, y = cd.state(view), cd.state(own)
+    assert x.keys() == y.keys()
+    top = max(abs(float(y[k])) for k in y if k.startswith('ALL'))
+    for k in y:
+        if k.startswith('ALL'):
+            assert abs(float(x[k]) - float(y[k])) <= tol * top, (k, x[k], y[k])
+        else:
+            assert np.array_equal(x[k], y[k], equal_nan=True), k
+
+
+@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('name', ['bt/mix/table', 'bt/displacement/smooth', 'bt/spin/const', 'hex/force/steps', 'qeph/pressure/table',
+                                  'beam/moment/smooth', 'rigid/velocity/jump', 'rigid/wall/moving', 'bt/wall/friction', 'bt/scaled/table',
+                                  'hex/gravity/table', 'rigid/rotation/steps', 'impact/pressure/table', 'tube/velocity/smooth'])
+def test_equals_own_runs(name, mode):
+    r"""Every design takes the increments of its own run and ends at its own end time, with a shortened last increment: loads, driven
+    motions, pressure with elements that leave, gravity, walls, rigid bodies, mass scaling, contact and nodal time step."""
+    s = BatchSolver(designs(name), **_kw(mode))
+    s.run()
+    assert s.stop and [v.state for v in s.views] == ['finished'] * 3
+    n = []
+    for v, m in zip(s.views, designs(name)):
+        o = CrashSolver(m, **_own_kw(mode))
+        o.run()
+        equal(v, o)
+        assert v.t == m.T and v.inc == o.inc > 20
+        n.append((v.inc, v.dt_prev))
+    assert len(set(n)) == 3                                    # they end at different increments
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_different_safety_factors(mode):
+    r"""The safety factor may differ too; the default mode refuses it, with the reason."""
+    def new():
+        ms = designs('bt/force/table', ends=(1., 1., 1.))
+        for m, f in zip(ms, (0.9, 0.6, 0.75)):
+            m.dt_factor = f
+        return ms
+    s = BatchSolver(new(), **_kw(mode))
+    s.run()
+    for v, m in zip(s.views, new()):
+        o = CrashSolver(m, **_own_kw(mode))
+        o.run()
+        equal(v, o)
+    assert 'dt_factor differs' in why_not(new())[0] and not why_not(new(), device_time=True)
+
+
+class Bad(Amplitude):
+    r"""Load that is not a number after half of the step, or that raises on the host"""
+
+    def __init__(self, T):
+        super().__init__('table', t=[0., 0.5 * T, 0.5 * T, T], f=[1., 1., 1e305, 1e308])
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_failed_design_leaves_the_others(mode):
+    r"""A design whose velocities overflow half way fails with its last finite increment and time; the others are not touched, although the
+    host sees the failure only at its next look."""
+    def new():
+        ms = designs('bt/mix/table')
+        ms[1].loads[0].amplitude = Bad(ms[1].T)
+        return ms
+    s = BatchSolver(new(), **_kw(mode))
+    s.run()
+    a, b, c = s.views
+    assert [v.state for v in s.views] == ['finished', 'failed', 'finished']
+    assert 0.45 * b.model.T < b.t < 0.55 * b.model.T and 'not finite' in b.reason and isinstance(b.error, FloatingPointError)
+    ms = new()
+    for v, m in ((a, ms[0]), (c, ms[2])):
+        o = CrashSolver(m, **_own_kw(mode))
+        o.run()
+        equal(v, o)
+    o = CrashSolver(ms[1], **_own_kw(mode))                    # the last good increment is that of its own run
+    for _ in range(b.inc):
+        o.step()
+    assert o.t == b.t and math.isfinite(o.E['ALLWK'])
+    o.step()
+    assert not math.isfinite(o.E['ALLWK'])
+    assert all(math.isfinite(e) for e in s.E.values())
+
+
+class Stop:
+    r"""Monitor that stops at an increment, or raises"""
+
+    def __init__(self, inc, fail=False):
+        self.at, self.fail, self.stop, self.reason = inc, fail, False, 'enough'
+
+    def after_step(self, s):
+        if s.inc == self.at:
+            if self.fail:
+                raise RuntimeError('monitor of the design')
+            self.stop = True
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_monitors(mode):
+    r"""A monitor stops its design, or fails, at its increment; the last state is that of the own run after as many increments."""
+    name = 'impact/pressure/table'
+
+    def new():
+        ms = designs(name)
+        return ms
+    ms = new()
+    ms[0].monitors.append(Stop(37))
+    ms[2].monitors.append(Stop(61, fail=True))
+    s = BatchSolver(ms, **_kw(mode))
+    s.run()
+    assert [(v.state, v.inc) for v in s.views][0::2] == [('stopped', 37), ('failed', 61)] and s.views[1].state == 'finished'
+    assert s.views[0].reason == 'enough' and 'monitor of the design' in s.views[2].reason
+    for v, m in zip(s.views, new()):
+        o = CrashSolver(m, **_own_kw(mode))
+        for _ in range(v.inc):
+            o.step()
+        equal(v, o)
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_dt_stop(mode):
+    r"""``dt_stop`` ends a design whose increment has fallen below the fraction of its initial one, at the next look of the host"""
+    s = BatchSolver(designs('bt/force/table', ends=(1., 1., 1.)), dt_stop=0.5, **_kw(mode))
+    for _ in range(3):
+        s.step()
+    v = s.views[1]
+    s.u[v.nodes, 0] = -0.7 * s.X0[v.nodes, 0]                  # elements squeezed to 30 %
+    s.run()
+    assert v.state == 'stopped' and 'time increment' in v.reason and v.inc <= CHECK_EVERY + 1
+    assert s.views[0].state == s.views[2].state == 'finished'
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_run_folders(mode, tmp_path):
+    r"""Each design has its run folder with its own times, equal to that of its own run: all rows of the histories, and the state at the
+    end; a failed design has its error file and rows until then."""
+    pytest.importorskip('h5py')
+    name = 'rigid/wall/friction'
+
+    def new():
+        ms = designs(name)
+        ms[1].monitors.append(Stop(45, fail=True))
+        return ms
+    kw = lambda m: dict(hist_every=10, probes=[node_probe('tip', [len(m.X0) - 1], 'U', comp=2)])
+    ms = new()
+    s = BatchSolver(ms, names=['a', 'b', 'c'], **_kw(mode))
+    for k, m in enumerate(ms):
+        s.output(k, str(tmp_path / ('b%d' % k)), **kw(m))
+    q = s.run_outputs()
+    assert [x['state'] for x in q] == ['finished', 'failed', 'finished']
+    assert os.path.exists(tmp_path / 'b1' / 'error.json')
+    for k, m in enumerate(new()):
+        o = AgentOutput(CrashSolver(m, **_own_kw(mode)), str(tmp_path / ('o%d' % k)), handle_signals=False, **kw(m))
+        if k == 1:
+            with pytest.raises(RuntimeError):
+                o.run()
+        else:
+            o.run()
+        x, y = Run(str(tmp_path / ('b%d' % k))), Run(str(tmp_path / ('o%d' % k)))
+        assert x.quantities().keys() == y.quantities().keys()
+        top = max(np.abs(np.asarray(y.history(e), float)).max() for e in ('ALLWK', 'ALLIE', 'ALLKE'))
+        for h in y.quantities():
+            a, b = np.asarray(x.history(h), float), np.asarray(y.history(h), float)
+            assert a.shape == b.shape and len(a) >= 5, h
+            if h.startswith('ALL'):
+                assert np.abs(a - b).max() <= ENERGY * top, h
+            elif h not in ('wall_s', 'energy_error'):
+                assert np.array_equal(a, b, equal_nan=True), h
+
+
+class Syncs(TorchDispatchMode):
+    r"""Counts the numbers and sizes that the host reads (on the CPU, in place of CUDA)"""
+    n = 0
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        name = func._schema.name.split('::')[1]
+        bools = name in ('index', 'index_put_', '_index_put_impl_') and any(
+            isinstance(i, torch.Tensor) and i.dtype == torch.bool for i in args[1])
+        self.n += bools or name in ('_local_scalar_dense', 'nonzero', 'masked_select', '_unique2', 'bincount')
+        return func(*args, **(kwargs or {}))
+
+
+def test_no_synchronisation_per_increment(monkeypatch):
+    r"""Far from the end of a design the host reads nothing in an increment, also with loads, walls, rigid bodies and motions;
+    ``tolist`` is counted apart, because on the CPU it does not pass through the dispatcher."""
+    lists = []
+    old = torch.Tensor.tolist
+    monkeypatch.setattr(torch.Tensor, 'tolist', lambda self: lists.append(1) or old(self))
+    for name in ('bt/mix/table', 'rigid/wall/moving', 'qeph/pressure/table'):
+        ms = designs(name)
+        for m in ms:
+            m.T *= 50.
+        s = BatchSolver(ms, **_kw('cpu'))
+        for _ in range(3):
+            s.step()
+        del lists[:]
+        with Syncs() as c:
+            for _ in range(CHECK_EVERY - 5):
+                s.step()
+        assert c.n == 0 and not lists, name
+
+
+@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('case', ['mixed/fused', 'tetnodal/fused', 'tet10/fused', 'pressfree/fused', 'ply/fused', 'bars/fused', 'contact25/all'])
+def test_blocks(case, mode):
+    r"""All compiled element blocks, ties and contacts of ``check_batch.py`` against the own runs: every array bit for bit"""
+    s, res = cb.run(case, 'cpu' if mode == 'cpu' else 'cuda', device_time=True, graph=mode == 'graph')
+    for a, b in res:
+        assert a.keys() == b.keys()
+        for k in a:
+            if k.startswith('E'):
+                assert np.allclose(a[k], b[k], rtol=ENERGY, atol=ENERGY * np.abs(b[k]).max()), k
+            else:
+                assert np.array_equal(a[k], b[k], equal_nan=True), k
+
+
+def test_tube_with_self_contact(monkeypatch):
+    r"""Tubes of the design study with other wall thicknesses crush for 600 increments: the first folds and the self-contact equal the own
+    runs bit for bit. The tubes are launched against each other's place in space, and do not touch."""
+    n, old = {}, FusedType25.rebuild_dev
+
+    def count(self, *a):
+        n[id(self)] = n.get(id(self), 0) + 1
+        return old(self, *a)
+    monkeypatch.setattr(FusedType25, 'rebuild_dev', count)
+    s = BatchSolver(tb.designs('tube:10', 'all', 3), device_time=True)
+    keep = []                                                  # so that no id is used twice
+    for _ in range(600):
+        s.step()
+    assert len({v.t for v in s.views}) == 3
+    for v, m in zip(s.views, tb.designs('tube:10', 'all', 3)):
+        o = CrashSolver(m, device_time=True)
+        for _ in range(v.inc):
+            o.step()
+        equal(v, o)
+        keep.append(o)
+        for a, b in zip(v.model.contacts, o.model.contacts):   # the searches of the own run, not one per increment
+            assert n[id(a)] == n[id(b)] < 0.2 * v.inc and a.inc_build == b.inc_build
+
+
+def test_refused():
+    r"""What the mode does not support is refused before the models are touched, with the design and the reason."""
+    ms = designs('bt/force/table')
+    ms[2].monitors.append(Stop(3))
+    m = copy.deepcopy(ms[1])
+    m.blocks[0] = cd.structure('bt')[0].blocks[0]              # not compiled
+    with pytest.raises(NotImplementedError, match='design 1: device-time mode: block Shell4 is not compiled'):
+        BatchSolver([ms[0], m, ms[2]], device_time=True)
+    assert not why_not(ms, device_time=True)
+    assert 'T differs' in why_not(ms)[0]
+    with pytest.raises(NotImplementedError, match='T differs'):
+        batch_models(ms)
+    a = designs('bt/scaled/table')
+    a[1].dt_min_target *= 1.1
+    assert 'dt_min_target differs' in why_not(a, device_time=True)[0]
+    s = BatchSolver(ms, device_time=True)
+    with pytest.raises(NotImplementedError, match='end times'):
+        s.run(1e-5)
+
+
+def test_rows():
+    r"""Sums and extremes over groups of rows, with groups of one size, of other sizes, and empty ones"""
+    for sizes in ([3, 3], [2, 0, 5], [0, 0], [4]):
+        x = torch.arange(2. * sum(sizes), dtype=torch.float64).reshape(-1, 2) - 3.
+        r, parts = _Rows(sizes, 'cpu'), torch.split(x, sizes)
+        assert torch.equal(r.sum(x), torch.stack([p.sum(0) for p in parts]))
+        inf = torch.full((1, 2), math.inf, dtype=torch.float64)
+        assert torch.equal(r.amax(x), torch.stack([torch.cat([p, -inf]).amax(0) for p in parts]))
+        assert torch.equal(r.amin(x), torch.stack([torch.cat([p, inf]).amin(0) for p in parts]))

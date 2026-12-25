@@ -48,7 +48,11 @@ DONE = ('finished', 'stopped')
 #: run options and their defaults
 RUN = {'device': 'cpu', 'compiled': False, 'hist_dt': None, 'hist_every': None, 'fields_dt': None, 'fields_every': None,
        'fields_at_end': None, 'units': None, 'thresholds': None, 'float32_fields': False, 'probes': [], 'reader': {},
-       'time_limit': None}
+       'time_limit': None, 'batch_mode': 'default'}
+#: arguments of :class:`~crashproof.explicit.batch_models.BatchSolver` of each ``batch_mode``
+BATCH_MODES = {'default': {}, 'device': {'device_time': True}}
+#: run options that do not change what a design is
+_NOT_HASHED = ('time_limit', 'batch_mode')
 
 
 class Case:
@@ -139,7 +143,8 @@ class Study:
         :func:`~crashproof.study.responses.crush_metrics` become responses.
     run : dict, optional
         Run options: ``device`` (``'cpu'``), ``compiled`` (compiled blocks, contacts and rigid bodies; False), ``time_limit`` (wall seconds per
-        design; a design that needs more has failed), the options ``hist_dt``, ``hist_every``, ``fields_dt``, ``fields_every``, ``fields_at_end``, ``units`` (mass, length, time),
+        design; a design that needs more has failed), ``batch_mode`` (``'default'``, or ``'device'`` for the device-time mode of
+        :class:`~crashproof.explicit.batch_models.BatchSolver` where the designs support it), the options ``hist_dt``, ``hist_every``, ``fields_dt``, ``fields_every``, ``fields_at_end``, ``units`` (mass, length, time),
         ``thresholds`` and ``float32_fields`` of :class:`~crashproof.explicit.agent_output.AgentOutput`; for decks also ``reader`` (arguments of the
         deck reader) and ``probes``: a list of ``{'name', 'nodes' or 'nset', 'what', 'comp', 'reduce'}`` as
         :func:`~crashproof.explicit.agent_output.node_probe` (``nodes``: node numbers of the deck), or ``{'name', 'wall': i}`` for the force on
@@ -156,7 +161,7 @@ class Study:
 
     Notes
     -----
-    **Hash of the inputs.** SHA-256 over the parameters and constants of the design, the run options (without ``time_limit``), the
+    **Hash of the inputs.** SHA-256 over the parameters and constants of the design, the run options (without ``time_limit`` and ``batch_mode``), the
     name and the source file of the builder or all deck files, and the files of ``inputs``. Modules that the builder
     imports are not found by themselves: list them in ``inputs``. The version of crashproof is not in the hash; it is kept per
     design, and ``status`` warns when a table mixes versions. The responses are not in it either: they are computed again
@@ -220,6 +225,8 @@ class Study:
         if bad:
             raise ValueError('unknown run options %s; there are %s' % (sorted(bad), ', '.join(RUN)))
         self.run_options = dict(copy.deepcopy(RUN), **(run or {}))
+        if self.run_options['batch_mode'] not in BATCH_MODES:
+            raise ValueError('batch_mode must be one of %s' % ', '.join(BATCH_MODES))
         self.inputs = [ab(p) for p in inputs or []]
         self._base_hash = self._resp_hash = None
 
@@ -307,7 +314,7 @@ class Study:
     def _hash_base(self):
         if self._base_hash is None:
             files, src = self._source()
-            opt = {k: v for k, v in self.run_options.items() if k != 'time_limit'}
+            opt = {k: v for k, v in self.run_options.items() if k not in _NOT_HASHED}
             self._base_hash = dumps(dict(
                 files=[[os.path.basename(f), file_sha256(f)] for f in files + self.inputs], source=src,
                 function=self.builder.rpartition(':')[2] if self.builder else None, constants=self.constants, run=opt))
@@ -560,10 +567,14 @@ class Study:
                 cases[i] = self._prepare(i)
             except Exception as e:  # noqa: BLE001
                 out[i] = self._end(i, recs[i], 'failed', '%s: %s' % (type(e).__name__, str(e)[:500]), e)
-        ids = list(cases)
+        ids, mode, note = list(cases), self.run_options['batch_mode'], ''
         try:
-            bad = why_not([cases[i].model for i in ids]) if len(ids) > 1 else ['one design left']
-            s = None if bad else BatchSolver([cases[i].model for i in ids], device=self.run_options['device'], names=ids)
+            models = [cases[i].model for i in ids]
+            bad = why_not(models, **BATCH_MODES[mode]) if len(ids) > 1 else ['one design left']
+            if bad and len(ids) > 1 and mode != 'default':     # the default mode supports more
+                note, mode = 'batch in the default mode: ' + '; '.join(bad)[:500], 'default'
+                bad = why_not(models)
+            s = None if bad else BatchSolver(models, device=self.run_options['device'], names=ids, **BATCH_MODES[mode])
         except Exception as e:  # noqa: BLE001 - found out by the runs alone
             s, bad = None, ['%s: %s' % (type(e).__name__, e)]
         if s is None:
@@ -577,7 +588,7 @@ class Study:
             data = {}
             for v, i in zip(s.views, ids):
                 data[i] = dict(self._masses(v), **cases[i].data)
-                recs[i].update(batch=ids)
+                recs[i].update(batch=ids, batch_mode=mode, **({'note': note} if note else {}))
                 s.output(v.index, self.run_dir(i), probes=cases[i].probes, overwrite=True,
                          run_info=dict(design=i, parameters=self.designs[i]), **self._output_options(cases[i]))
             sums = s.run_outputs()

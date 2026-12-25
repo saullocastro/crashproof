@@ -13,7 +13,7 @@ Batches of general models
 
 :class:`~crashproof.explicit.batch_models.BatchSolver` takes several
 :class:`~crashproof.explicit.model.CrashModel`, the *designs*, and advances them with one
-time increment:
+time increment, or each with its own (:ref:`batch-device-time`):
 
 .. code-block:: python
 
@@ -61,10 +61,33 @@ longer takes part; the others continue. A failure is an energy that is not
 finite, or an error raised by a contact, wall, rigid body, load or monitor of the
 design. An error raised inside a joined element block ends the batch.
 
-**Refused.** Different end times or safety factors, selective mass scaling, bolt
+**Refused.** Different end times or safety factors (in the default mode), selective mass scaling, bolt
 pretension, initial states of a deck, section forces, state hand-over, and models
-that share objects. The error names the reason. The device-time mode and CUDA graphs are not
-available in a batch.
+that share objects. The error names the reason. A batch has no restart files.
+
+.. _batch-device-time:
+
+**Own time increments.** With ``BatchSolver(models, device_time=True)`` the time and the time increment are kept on the device
+(:ref:`compiled-device-time`), with one value per design. Design :math:`k` then advances with
+
+.. math::
+    :label: batch-dt-own
+
+    \Delta t_k = \min(f_k \, \Delta t_k^{\mathrm{stable}},\; T_k - t_k)
+
+to its own end time :math:`T_k` with its own safety factor :math:`f_k`, and does not slow down the others. Amplitudes
+are evaluated at the time of each design. The designs take the increments of their own runs, so the result of a design does not
+depend on the batch it is in: in ``test_batch_device`` all arrays equal those of the own runs in the device-time mode bit for bit, for designs of
+different size that end at different increments. The energies agree to 1e-12, because the work is added in another order.
+
+The host reads one small table of all designs at most every 64 increments, and at each increment that may be the last
+one of a design. A design that fails between two looks keeps the number and the time of its last finite
+increment. Monitors, probes and histories of a design read its state when they are due; a monitor that looks at every
+increment costs a synchronisation per increment.
+
+The mode needs what the device-time mode of a single model needs: compiled blocks, contacts and rigid bodies, and
+no hooks on the host. The error names the design and the part that does not fit. With conventional mass scaling
+the designs need the same target increment.
 
 **Cost on a CPU.** On the same number of cores, separate processes are faster than a batch. Eight
 designs on eight cores of a Xeon Gold 6130, as eight processes with one thread or as one batch with eight

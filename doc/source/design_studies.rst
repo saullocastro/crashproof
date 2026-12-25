@@ -133,7 +133,10 @@ Running
 * ``--batch`` solves several designs as one model (:doc:`batching`). They
   share the smallest time increment, so the results differ slightly from those of
   single runs; ``design.json`` lists the designs of the batch. Designs that
-  cannot share a batch are run alone.
+  cannot share a batch are run alone. With the run option ``batch_mode``
+  ``"device"`` every design has its own time increment and end time
+  (:ref:`batch-device-time`); designs that this mode does not support are
+  solved by a batch in the default mode, and ``design.json`` gives the reason.
 
 On a CPU, processes with one thread each are the first choice for small
 models; :doc:`batching` has the measurements. Start one ``run`` per study at a time, or

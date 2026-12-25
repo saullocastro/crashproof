@@ -7,7 +7,13 @@ fields, element states, contact, wall and rigid-body results, sensors and energi
 
     python verif/crash/batch/check_batch.py                    # all cases, one line each
     python verif/crash/batch/check_batch.py contact25/all
+
+With ``--device-time`` the batch runs in the device-time mode, where every design has its own increments. The reference is then
+the design alone in the same mode with the increments that it finds itself (``--graph``: the batch in CUDA graphs)::
+
+    python verif/crash/batch/check_batch.py --device-time [--device cuda] [--graph] [case ...]
 """
+import argparse
 import os
 import sys
 import time
@@ -47,8 +53,10 @@ def state(s):
     return out
 
 
-def run(case, device='cpu', n=None):
-    r"""Run the batch and the designs alone; returns ``(batch solver, [(state in the batch, state alone), ...])``"""
+def run(case, device='cpu', n=None, device_time=False, graph=False, **kw):
+    r"""Run the batch and the designs alone; returns ``(batch solver, [(state in the batch, state alone), ...])``
+
+    ``device_time``: every design with its own increments, in the batch and alone (``graph``: the batch in CUDA graphs)."""
     cd._setup(device)
     name, kind = case.split('/')
     mk, n0 = cd.model(name)
@@ -58,15 +66,18 @@ def run(case, device='cpu', n=None):
         m = variant(mk()) if var else mk()
         return m if kind == 'torch' else cd._fuse(m, kind in cd.HOOKS)
     kinds = (True, False, True)
-    s = BatchSolver([new(v) for v in kinds], device=device)
+    if device_time:
+        kw = dict(kw, device_time=True, **(dict(cuda_graph=True) if graph else {}))
+    s = BatchSolver([new(v) for v in kinds], device=device, **kw)
     dts = []
     for _ in range(n):
         s.step()
-        dts.append(s.dt_prev)
+        if not device_time:
+            dts.append(s.dt_prev)
     out = []
     for v, var in zip(s.views, kinds):
-        o = CrashSolver(new(var), device=device, device_time=False)
-        for dt in dts[:v.inc]:
+        o = CrashSolver(new(var), device=device, device_time=device_time)
+        for dt in [None] * v.inc if device_time else dts[:v.inc]:
             o.step(dt)
         out.append((state(v), state(o)))
     return s, out
@@ -74,29 +85,37 @@ def run(case, device='cpu', n=None):
 
 def main():
     warnings.simplefilter('ignore')
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('cases', nargs='*')
+    ap.add_argument('--device', default='cpu')
+    ap.add_argument('--device-time', action='store_true')
+    ap.add_argument('--graph', action='store_true')
+    a = ap.parse_args()
+    kw = dict(device_time=a.device_time or a.graph, graph=a.graph)
     bad = 0
-    for case in sys.argv[1:] or CASES:
+    for case in a.cases or [c for c in CASES if not kw['device_time'] or not c.endswith('/torch')]:
         t0 = time.time()
         try:
-            s, res = run(case)
+            s, res = run(case, a.device, **kw)
         except Exception as e:  # noqa: BLE001
             import traceback
-            print('%-18s ERROR %s: %s' % (case, type(e).__name__, str(e)[:300]), flush=True)
-            if len(sys.argv) > 1:
+            refused = isinstance(e, NotImplementedError) and 'device-time mode' in str(e)
+            print('%-18s %s %s: %s' % (case, 'refused' if refused else 'ERROR', type(e).__name__, str(e)[:300]), flush=True)
+            if a.cases and not refused:
                 traceback.print_exc()
-            bad += 1
+            bad += not refused
             continue
         n = diff = 0
         rel = {}
-        for a, b in res:
-            q = cd.compare(a, b)
+        for x, y in res:
+            q = cd.compare(x, y)
             n, diff = n + q[0], diff + q[1]
-            for k, x in q[2].items():
-                rel[k] = max(rel.get(k, 0.), x)
+            for k, d in q[2].items():
+                rel[k] = max(rel.get(k, 0.), d)
         k = max(rel, key=rel.get) if rel else ''
         print('%-18s joined %d of %d blocks | %4d arrays %4d differ, largest %.1e (%s) | %s | %.0f s'
               % (case, s.model.joined, len(s.model.blocks), n, diff, rel.get(k, 0.), k,
-                 ' '.join(v.state for v in s.views), time.time() - t0), flush=True)
+                 ' '.join('%s %d %.4g' % (v.state, v.inc, v.t) for v in s.views), time.time() - t0), flush=True)
     print('END, %d errors' % bad)
     return bad
 
