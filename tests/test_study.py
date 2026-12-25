@@ -296,6 +296,8 @@ def test_batch_in_device_time_mode(tmp_path, builder):
     assert rec[1]['batch_mode'] == 'default' and rec[1]['batch'] == [0, 1, 2] and 'is not compiled' in rec[1]['note']
     with pytest.raises(ValueError, match='batch_mode'):
         study(tmp_path, builder, name='d', run=dict(batch_mode='gpu'))
+    with pytest.raises(ValueError, match='cuda'):
+        study(tmp_path, builder, name='d', run=dict(batch_mode='graph'))
 
 
 def test_killed_design_runs_again(tmp_path, builder):

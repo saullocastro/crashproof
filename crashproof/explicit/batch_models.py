@@ -775,6 +775,9 @@ class BatchSolver(CrashSolver):
     device_time : bool, optional
         Keep the times on the device and give every design its own time increment and end time (see the Notes). Default
         ``False``: one time increment, on the host.
+    cuda_graph : bool, optional
+        Replay the increment from CUDA graphs (:class:`~crashproof.explicit.step_graph.StepGraph`). Needs ``device_time``
+        and CUDA. Default ``False``.
 
     Attributes
     ----------
@@ -787,6 +790,8 @@ class BatchSolver(CrashSolver):
     ------
     NotImplementedError
         For models that cannot be solved together (:func:`why_not`), or not in the device-time mode.
+    ValueError
+        For ``cuda_graph`` without ``device_time`` or without CUDA.
 
     Notes
     -----
@@ -816,6 +821,10 @@ class BatchSolver(CrashSolver):
     increment and time are kept on the device; its fields after that are not usable. Probes, histories and monitors read what they need when
     they need it.
 
+    **CUDA graphs.** The increment of all designs is captured in three graphs, as that of a single model. The graphs are captured again
+    when a design ends, because its launches leave them, and the last one when a contact needs larger buffers for its candidates.
+    An increment given by the caller (``step(dt)``) runs without the graphs.
+
     **End of a design.** A design ends before the others when one of its monitors stops it, when its own increment falls below
     ``dt_stop``, or when it fails: energies that are not finite, or an error in one of its contacts, walls,
     rigid bodies or monitors. Its view then keeps copies of the last state, its nodes are held in place and its time steps no
@@ -826,8 +835,14 @@ class BatchSolver(CrashSolver):
     rigid bodies run per design, so on a GPU their launches are not shared. Measured gains and losses: :doc:`/batching`.
     """
 
-    def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0., device_time=False):
+    def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0., device_time=False,
+                 cuda_graph=False):
         self.device_time = self._dev_ready = False
+        if cuda_graph and not device_time:
+            raise ValueError('cuda_graph of a batch needs device_time=True: with the time increment on the host, its value would be fixed in '
+                             'the graphs')
+        if cuda_graph and torch.device(device).type != 'cuda':
+            raise ValueError('cuda_graph needs device="cuda"')
         if not isinstance(model, BatchModel):
             model = batch_models(model, names=names, join=join, device_time=bool(device_time))
         if model.__dict__.get('_used'):
@@ -891,6 +906,9 @@ class BatchSolver(CrashSolver):
             if not ok:
                 raise ValueError('device-time mode not supported: ' + why)
             self._start_device_time()
+            self.cuda_graph = bool(cuda_graph)
+            for v in self.views:
+                v.cuda_graph = self.cuda_graph
 
     # -- sums per design -------------------------------------------------------------------------
     def _per_design(self, x):
@@ -1250,8 +1268,24 @@ class BatchSolver(CrashSolver):
             self._to_device_time()
         if self._free <= 0:
             self._check_point()
+            self._free = max(self._free, 1)                    # the next increment is positive for every design that is left
         if self._n_live:
             super()._step_dev(dt)
+
+    def _count_contacts(self):
+        for c in self.model.contacts:
+            if not c.view.ended:
+                c.x.inc += 1
+
+    def _graph_objects(self):
+        r"""The objects behind the wrappers of single designs, whose tensors belong to the state of the increment
+        (:mod:`crashproof.explicit.step_graph`)"""
+        m = self.model
+        out = [x.x for x in list(m.blocks) + list(m.contacts) + list(m.rigid) + list(m.loads) + list(m.walls) if isinstance(x, _Own)]
+        for v in self.views:
+            if not v.ended:
+                out += [v] + [x for x in (v.__dict__.get('_rigid_group'), v.nodal_dt) if x is not None]
+        return out
 
     def _check_point(self):
         r"""Look of the host at all designs (one synchronisation): ends the designs that have reached their end time or

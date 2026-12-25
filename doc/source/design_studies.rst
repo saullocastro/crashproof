@@ -137,6 +137,7 @@ Running
   ``"device"`` every design has its own time increment and end time
   (:ref:`batch-device-time`); designs that this mode does not support are
   solved by a batch in the default mode, and ``design.json`` gives the reason.
+  ``"graph"`` adds CUDA graphs.
 
 On a CPU, processes with one thread each are the first choice for small
 models; :doc:`batching` has the measurements. Start one ``run`` per study at a time, or

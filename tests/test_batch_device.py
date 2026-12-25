@@ -8,6 +8,7 @@ import copy
 import math
 import os
 import sys
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ sys.path[:0] = [os.path.join(ROOT, 'verif', 'crash', q) for q in ('fused', 'batc
 import check_batch as cb  # noqa: E402
 import check_devloads as cd  # noqa: E402
 import time_batch as tb  # noqa: E402
+from test_device_loads import REPLAYED, _CpuGraph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
 from crashproof.explicit.batch_models import CHECK_EVERY, BatchSolver, _Rows, batch_models, why_not  # noqa: E402
 from crashproof.explicit.fused_contact import FusedType25  # noqa: E402
@@ -29,7 +31,7 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.results import Run  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
-MODES = ['cpu', pytest.param('cuda', marks=cuda)]
+MODES = ['cpu', pytest.param('cuda', marks=cuda), pytest.param('graph', marks=cuda)]
 #: the work is a sum over the nodes of a design first and its directions second, in a run alone over both at once: some 1e3
 #: additions with a rounding of 1e-16 each
 ENERGY = 1e-12
@@ -278,6 +280,41 @@ def test_blocks(case, mode):
                 assert np.allclose(a[k], b[k], rtol=ENERGY, atol=ENERGY * np.abs(b[k]).max()), k
             else:
                 assert np.array_equal(a[k], b[k], equal_nan=True), k
+
+
+@pytest.mark.parametrize('name', [c for c in REPLAYED if not c.endswith(('filter2', 'filter3', 'slide', 'tied'))])
+def test_increment_can_be_replayed(name):
+    r"""The increment of all designs recorded and repeated on the CPU equals the own runs bit for bit
+
+    The recording fails when the host reads a tensor. The graphs are recorded once at the start and again when a design has ended; the
+    shortened last increments are repetitions too."""
+    s = BatchSolver(designs(name), device_time=True)
+    s._to_device_time()
+    s._graph = g = _CpuGraph(s)
+    with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
+        s.run()
+    assert g.captures == 3 and g.replays == s.inc - 4          # one increment to see what changes, and the captures
+    for v, m in zip(s.views, designs(name)):
+        o = CrashSolver(m, device_time=True)
+        o.run()
+        equal(v, o)
+
+
+@cuda
+@pytest.mark.parametrize('name', ['bt/mix/table', 'rigid/wall/moving', 'tube/velocity/smooth'])
+def test_graphs_are_used(name):
+    r"""The graphs are captured again only when a design ends or the buffers of a contact grow; the views report the mode"""
+    s = BatchSolver(designs(name), device='cuda', device_time=True, cuda_graph=True)
+    s.run()
+    assert s._graph.replays > 0.8 * s.inc and all(v.cuda_graph for v in s.views)
+
+
+def test_graphs_are_refused():
+    r"""Graphs need the device-time mode and CUDA"""
+    with pytest.raises(ValueError, match='device_time=True'):
+        BatchSolver(designs('bt/force/table'), cuda_graph=True)
+    with pytest.raises(ValueError, match='cuda'):
+        BatchSolver(designs('bt/force/table'), device_time=True, cuda_graph=True)
 
 
 def test_tube_with_self_contact(monkeypatch):

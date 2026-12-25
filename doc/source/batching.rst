@@ -89,6 +89,12 @@ The mode needs what the device-time mode of a single model needs: compiled block
 no hooks on the host. The error names the design and the part that does not fit. With conventional mass scaling
 the designs need the same target increment.
 
+**CUDA graphs.** With ``cuda_graph=True`` in addition, the increment of all designs is replayed from three CUDA graphs
+(:doc:`compiled_blocks`). The graphs are captured again when a design ends, and the graph of the contact forces also when
+a contact needs larger buffers. Contact searches stay on the host. Without ``device_time=True`` the option is refused: the
+value of the time increment on the host would be fixed in the graphs. On the CPU, ``test_batch_device`` records the operations of an increment and
+repeats them until all designs have ended: the results equal the own runs bit for bit, and no operation reads a tensor on the host.
+
 **Cost on a CPU.** On the same number of cores, separate processes are faster than a batch. Eight
 designs on eight cores of a Xeon Gold 6130, as eight processes with one thread or as one batch with eight
 threads; time per increment divided by the number of designs

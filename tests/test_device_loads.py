@@ -168,7 +168,8 @@ class _CpuGraph(StepGraph):
         old = [(t, t.clone()) for t in {id(x[3]): x[3] for x in step_graph._slots(self.s).values()}.values()]
         rec = _Recorder()
         ext = fused_rigid._ext
-        blocks = [(b, b._blk) for b in self.s.model.blocks if hasattr(b, '_blk')]
+        blocks = [b.__dict__.get('x', b) for b in self.s.model.blocks]             # x: a block of one design in a batch
+        blocks = [(b, b._blk) for b in blocks if hasattr(b, '_blk')]
         for b, x in blocks:
             b._blk = _Native(x, rec)
         with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
