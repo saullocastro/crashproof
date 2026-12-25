@@ -61,4 +61,4 @@
 == TWIST: axial force
   1 Beam      OR 4.98e-28 cp 0.00e+00
   2 FibreBeam OR 4.98e-28 cp 0.00e+00
-  3 FibreBeam OR 1.31e-27 cp -3.59e-43
+  3 FibreBeam OR 1.31e-27 cp -5.38e-43

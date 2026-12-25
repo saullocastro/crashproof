@@ -1,5 +1,5 @@
 == m32
-E1:B32         QuadraticBeam  dt 3.273e-06  forces  5.7e-04 (end  5.7e-04)  moments  9.6e-15 (end  9.6e-15)
+E1:B32         QuadraticBeam  dt 3.273e-06  forces  5.7e-04 (end  5.7e-04)  moments  9.7e-15 (end  9.7e-15)
 E2:B32         QuadraticBeam  dt 3.273e-06  forces  1.5e-04 (end  1.5e-04)  moments  5.0e-05 (end  5.0e-05)
 E3:B32         QuadraticBeam  dt 3.273e-06  forces  1.1e-03 (end  1.1e-03)  moments  7.8e-03 (end  7.8e-03)
 E4:B32         QuadraticBeam  dt 3.273e-06  forces  1.3e-04 (end  1.3e-04)  moments  1.6e-04 (end  1.6e-04)
@@ -9,7 +9,7 @@ E7:B32         QuadraticBeam  dt 3.273e-06  forces  7.6e-05 (end  7.6e-05)  mome
 E8:B32         QuadraticBeam  dt 3.273e-06  forces  1.1e-03 (end  1.1e-03)  moments  7.8e-03 (end  7.8e-03)
 E9:B32         QuadraticBeam  dt 3.273e-06  forces  2.5e-04 (end  2.5e-04)  moments  4.2e-05 (end  4.2e-05)
 E10:B32        QuadraticBeam  dt 3.273e-06  forces  2.5e-04 (end  2.5e-04)  moments  1.5e-04 (end  1.5e-04)
-E11:B32        QuadraticBeam  dt 3.273e-06  forces  5.7e-04 (end  5.7e-04)  moments  2.3e-15 (end  2.3e-15)
+E11:B32        QuadraticBeam  dt 3.273e-06  forces  5.7e-04 (end  5.7e-04)  moments  2.2e-15 (end  2.2e-15)
 E12:B32        QuadraticBeam  dt 3.273e-06  forces  1.5e-04 (end  1.5e-04)  moments  5.0e-05 (end  5.0e-05)
 E13:B32        QuadraticBeam  dt 3.273e-06  forces  1.1e-03 (end  1.1e-03)  moments  7.8e-03 (end  7.8e-03)
 E14:B32        QuadraticBeam  dt 3.273e-06  forces  1.3e-04 (end  1.3e-04)  moments  1.6e-04 (end  1.6e-04)
@@ -49,12 +49,12 @@ ALLPD Abaqus 0 crashproof 0 at the end
 ALLKE Abaqus 0.063639 crashproof 0.073614 at the end
 cycles 136
 == p32
-RECTAX:B32     QuadraticBeam  dt 3.273e-06  forces  5.5e-04 (end  4.6e-04)  moments  1.5e-11 (end  1.4e-13)
+RECTAX:B32     QuadraticBeam  dt 3.273e-06  forces  5.5e-04 (end  4.5e-04)  moments  1.5e-11 (end  8.1e-14)
 RECTBY:B32     QuadraticBeam  dt 3.273e-06  forces  2.0e-02 (end  1.5e-02)  moments  2.5e-02 (end  1.8e-02)
 RECTBZ:B32     QuadraticBeam  dt 3.273e-06  forces  2.9e-02 (end  2.2e-02)  moments  1.0e-02 (end  7.9e-03)
 RECTTX:B32     QuadraticBeam  dt 3.273e-06  forces  1.3e-01 (end  1.3e-01)  moments  3.4e-02 (end  3.4e-02)
 RECTMIX:B32    QuadraticBeam  dt 3.273e-06  forces  1.6e-02 (end  1.2e-02)  moments  1.6e-02 (end  1.2e-02)
-PIPEAX:B32     QuadraticBeam  dt 3.947e-06  forces  5.5e-04 (end  4.6e-04)  moments  1.5e-10 (end  7.8e-11)
+PIPEAX:B32     QuadraticBeam  dt 3.947e-06  forces  5.5e-04 (end  4.5e-04)  moments  1.5e-10 (end  7.8e-11)
 PIPEBY:B32     QuadraticBeam  dt 3.947e-06  forces  4.2e-02 (end  4.1e-02)  moments  1.1e-02 (end  1.6e-03)
 PIPEBZ:B32     QuadraticBeam  dt 3.947e-06  forces  4.2e-02 (end  4.1e-02)  moments  1.1e-02 (end  1.6e-03)
 PIPETX:B32     QuadraticBeam  dt 3.947e-06  forces  1.1e-03 (end  1.1e-03)  moments  9.1e-04 (end  3.0e-04)
@@ -67,7 +67,7 @@ LSECMIX:B32    QuadraticBeam  dt 3.108e-06  forces  2.0e-01 (end  2.0e-01)  mome
 GEN:B32        QuadraticBeam  dt 2.863e-06  forces  2.7e-03 (end  2.7e-03)  moments  4.6e-03 (end  4.6e-03)
 ALLIE Abaqus 1.0206e+06 crashproof 1.0487e+06 at the end
 ALLPD Abaqus 6.7544e+05 crashproof 6.8492e+05 at the end
-ALLKE Abaqus 528.54 crashproof 589.62 at the end
+ALLKE Abaqus 528.54 crashproof 589.63 at the end
 cycles 778
 == c32
 CANT:B32       QuadraticBeam  dt 6.517e-06  forces  1.1e-01 (end  5.7e-02)  moments  4.3e-02 (end  2.1e-02)

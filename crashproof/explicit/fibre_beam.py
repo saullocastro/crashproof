@@ -266,7 +266,9 @@ class FibreBeam(_BeamKinematics):
     the elastic shear stiffness that of the exact Timoshenko element, so that one element per member is
     exact in the elastic range and slender elements do not lock (the manual does not say what
     OpenRadioss does; measured in ``verif/crash/connectors/fibre``). With ``scf``: `S_z = k_y G A
-    / (1 + s\,A L^2/(12 I_{zz}))` (Abaqus Analysis User's Guide, 29.3.3).
+    / (1 + s\,A L^2/(12 I_{zz}))` (Abaqus Analysis User's Guide, 29.3.3). The increments have the length `L` at mid-increment, the
+    section forces that at the end. With it the energy of undamped elastic frames has no trend (Notes of
+    :class:`~crashproof.explicit.beam.Beam`, Energy).
 
     **Stresses**: :func:`j2_uniaxial_shear`; the lateral stresses are zero.
 
@@ -670,6 +672,13 @@ class FibreBeam(_BeamKinematics):
             D[:, 2, 3] = D[:, 3, 2] = Sy * ys
         return D
 
+    def _increment_tangent(self, L, Lm):
+        D = self._tangent(Lm)
+        if self.shear == 'integrated':                  # strains with the shear factors of Lm, forces with those of L
+            q = [torch.sqrt(a / b) for a, b in zip(self._shear_stiffness(L), self._shear_stiffness(Lm))]
+            D = torch.cat((D[:, :1], D[:, 1:3] * torch.stack(q, 1)[:, :, None], D[:, 3:]), 1)
+        return D
+
     def _carried(self, L):
         T = torch.cat((self.F, self.M), 1)
         if self.shear == 'integrated':                  # the shear factors a_y, a_z change with the length
@@ -677,12 +686,12 @@ class FibreBeam(_BeamKinematics):
             T = torch.cat((T[:, :1], T[:, 1:3] * torch.stack(q, 1), T[:, 3:]), 1)
         return T
 
-    def _section_forces(self, L, de, dgy, dgz, dk, dt):
-        r"""Stresses of the points, section forces, failure and energies of the deformation increments; returns the
-        elements active after the increment"""
+    def _section_forces(self, L, Lm, de, dgy, dgz, dk, dt):
+        r"""Stresses of the points, section forces, failure and energies of the deformation increments, for elements of
+        length ``L`` at the end and ``Lm`` in the middle of the increment; returns the elements active after the increment"""
         act, E, G, sec = self.active, self.E, self.G, self.section
         y, z, ty, tz, A, rr = self._points(L)
-        Sz, Sy = self._shear_stiffness(L)
+        Sz, Sy = self._shear_stiffness(Lm)
         kx = dk[:, 0]
         dep = de[:, None] + z * dk[:, 1:2] - y * dk[:, 2:3]
         g1, g2 = ty * kx[:, None], tz * kx[:, None]
@@ -714,7 +723,7 @@ class FibreBeam(_BeamKinematics):
             if h.c != 0. and h.vp == 1 and not cyc0:
                 rate = al * dp / dt + (1. - al) * rate
             self.svf = torch.stack((ep, rate), 2)
-            self.edis = self.edis + L * (sy * dp * A).sum(1)
+            self.edis = self.edis + Lm * (sy * dp * A).sum(1)
             if self.thermal is not None:
                 self.temp = self.temp + self.thermal.heating(self.rho) * sy * dp
             if self.failure is not None:
@@ -740,6 +749,7 @@ class FibreBeam(_BeamKinematics):
             Mx = Mx + self.twist * (w[:, :, 0] * rr).sum(1)
         left = (live.to(self.dtype) @ self.Af) / sec.area
         if integ:
+            ay, az = (torch.sqrt(S / (G * sec.area)) for S in self._shear_stiffness(L))
             Vy, Vz = ay * w[:, :, 1].sum(1), az * w[:, :, 2].sum(1)
         else:
             ys, zs = self._shear_centre()
@@ -753,7 +763,7 @@ class FibreBeam(_BeamKinematics):
         F, M = torch.stack((N, Vy, Vz), 1), torch.stack((Mx, My, Mz), 1)
         act = self.active
         F, M = F * act[:, None], M * act[:, None]
-        self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1) + ((M0 + M) * dk).sum(1))
+        self.eint = self.eint + 0.5 * Lm * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1) + ((M0 + M) * dk).sum(1))
         self.F, self.M = F, M
         self.off = act.to(self.dtype)
         return act

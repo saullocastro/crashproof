@@ -79,9 +79,11 @@ class QuadraticBeam:
     swing, on the axes of the point. Then
 
     .. math::
-        \Delta\varepsilon = \frac{\ell^{n+1} - \ell^n}{\ell^{n+1}}, \quad
-        \Delta\gamma_y = -\sum_a N_a r_{az}, \quad \Delta\gamma_z = \sum_a N_a r_{ay}, \quad
-        \Delta\kappa_i = \frac{1}{\ell^{n+1}} \sum_a N_a' r_{ai} .
+        \Delta\varepsilon = \ln\frac{\ell^{n+1}}{\ell^n}, \quad
+        \Delta\gamma_y = -\sum_a N_a r'_{az}, \quad \Delta\gamma_z = \sum_a N_a r'_{ay}, \quad
+        \Delta\kappa_i = \frac{2}{\ell^n + \ell^{n+1}} \sum_a N_a' r'_{ai} ,
+
+    `r'` the components on the axes at half the twist increment, for the energy of long runs (Notes of ``Beam``, Energy).
 
     A rigid rotation gives equal `\boldsymbol{r}_a` about `\boldsymbol{e}_1` and no deformation. With two nodes and one
     point these are the equations of :class:`~crashproof.explicit.beam.Beam`. Two points integrate the
@@ -374,10 +376,11 @@ class QuadraticBeam:
         e3 = torch.cross(e1, e2, dim=1)
         al = rm[:, :1]
         p.triad = Q = p._orthonormal(e1, torch.cos(al) * e2 + torch.sin(al) * e3)
-        de, dgy, dgz, dk = (L - p.Lold) / L, -rm[:, 2], rm[:, 1], rd / L[:, None]
+        Lm = p._mean_length(L)
+        de, dgy, dgz, dk = p._stretch(L), *self._at_middle(rm, rd / Lm[:, None], al)
         p.Lold = L
         old = [getattr(p, a) for a in ('eint', 'edis')]
-        act = p._section_forces(L, de, dgy, dgz, dk, dt)
+        act = p._section_forces(L, Lm, de, dgy, dgz, dk, dt)
         self.active = self.active & act.reshape(ne, 2).all(1)
         on = self.active.repeat_interleave(2)
         p.active, p.off = on, on.to(self.dtype)
@@ -396,6 +399,12 @@ class QuadraticBeam:
         index_add(s.fint, c.flatten(), fa.reshape(-1, 3))
         index_add(s.mint, c.flatten(), ma.reshape(-1, 3))
         self._by_element()
+
+    def _at_middle(self, m, dk, al):
+        r"""Shear and curvature increments ``dgy, dgz, dk`` on the axes at half the twist increment ``al`` (n, 1), for the
+        mean rotations ``m`` and the curvature increments ``dk``, (n, 3), on the axes at the start"""
+        t, h = _BeamKinematics._turned, 0.5 * al[:, 0]
+        return *t(-m[:, 2], m[:, 1], h), torch.stack((dk[:, 0], *t(dk[:, 1], dk[:, 2], h)), 1)
 
     def _end_axes(self, x, Q):
         r"""Rotations (n, 2, 2, 3, 3), by point and end, from the axes of the ends to those ``Q`` (2 n, 3, 3) of the points,
@@ -425,10 +434,12 @@ class QuadraticBeam:
         B = by_ends(C)
         N, D = self._N.repeat(n, 1), self._D.repeat(n, 1)
         rm, rd = torch.einsum('ga,gai->gi', N, r0), torch.einsum('ga,gai->gi', D, r0)
-        g0 = torch.cat((((l - b.Lold) / l)[:, None], -rm[:, 2:], rm[:, 1:2], rd / l[:, None]), 1)
+        lm = b._mean_length(l)
+        Bm = torch.cat((B[:, :3], B[:, 3:] * (l / lm)[:, None, None]), 1)
+        g0 = torch.cat((b._stretch(l)[:, None], -rm[:, 2:], rm[:, 1:2], rd / lm[:, None]), 1)
         two = lambda a: a.reshape(n, 2, *a.shape[1:]).sum(1)
         end = lambda B, T: two(l[:, None] * torch.einsum('gij,gi->gj', B, T))
-        K = b._tangent(l)
+        K = b._increment_tangent(l, lm)
         if dt > 1e-200:
             K = K + torch.diag_embed(torch.cat(b._damping_coefficients(l), 1) / dt)
         T = b._carried(l) + torch.einsum('gij,gj->gi', K, g0)
@@ -440,15 +451,15 @@ class QuadraticBeam:
         start = copy.copy(b)
 
         def moments(y):
-            g = g0 - torch.einsum('gij,gj->gi', B, y.repeat_interleave(2, 0))
+            g = g0 - torch.einsum('gij,gj->gi', Bm, y.repeat_interleave(2, 0))
             al = rm[:, :1] - (w * torch.einsum('egaj,eaj->ega', C[..., 0, :], y.reshape(n, 2, 3))[..., None]).sum(2).reshape(-1, 1)
             c, z = torch.cos(al), torch.sin(al)      # the forces act on the axes with the twist of the increment
             now = by_ends(self._end_axes(x, torch.stack((e1, c * e2 + z * e3, c * e3 - z * e2), 1)))
             for a in b._state:
                 if hasattr(start, a):
                     setattr(b, a, getattr(start, a))
-            q = g[:, 0], g[:, 1], g[:, 2], g[:, 3:]
-            act = b._section_forces(l, *q, dt).reshape(n, 2).all(1).repeat_interleave(2)
+            q = g[:, 0], *self._at_middle(torch.stack((al[:, 0], g[:, 2], -g[:, 1]), 1), g[:, 3:], al)
+            act = b._section_forces(l, lm, *q, dt).reshape(n, 2).all(1).repeat_interleave(2)
             Fd, Md = b._damping(l, *q, act, dt)
             T = torch.cat((b.F + Fd, b.M + Md), 1) * act[:, None]
             return end(now, T) * on, end(now.abs(), T.abs()).amax(1) + two(l * T[:, 0].abs())

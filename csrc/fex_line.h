@@ -335,17 +335,27 @@ FEX_HD inline double beam_tilt(const double* gm, double R[3][3]) {
     return c;
 }
 
+// turn_x: components y, z of the vector v on the axes turned by the angle a about x (c = cos a, s = sin a).
+// Notes: v is replaced.
+// References:
+//   beam.py, _BeamKinematics._turned (torch reference).
+FEX_HD inline void turn_x(double c, double s, double* v) {
+    const double y = v[1], z = v[2];
+    v[1] = c * y + s * z;
+    v[2] = c * z - s * y;
+}
+
 // beam_frame: new axes of element e, and its deformation increments g = (de, dgy, dgz, dkx, dky, dkz).
 // Parameters:
-//   rl  in/out, rotation increments of the ends (beam_rotations); with gam, out: on the section axes
+//   rl  rotation increments of the ends (beam_rotations), on the axes at the start of the increment
 // Notes:
-//   The old y axis is carried by the swing, turned about e1 by the mean twist of the two ends and made
-//   orthonormal. With gam the shear and curvature increments are those of the section axes at the start of the
-//   increment. Writes triad and Lold.
+//   The old y axis is carried by the swing, turned about e1 by the mean twist al of the two ends and made
+//   orthonormal. The strain increment is ln(L / Lold). The others are those at the middle of the increment: on the
+//   axes turned by al / 2, with the mean length Lm, which is returned; with gam on the section axes with the tilt there. Writes triad and Lold.
 // References:
 //   beam.py, _BeamKinematics._kinematics, _increments, _orthonormal (torch reference).
-FEX_HD inline void beam_frame(const BeamArrays& S, int e, double L, const double* e1, const double* qs,
-                              double rl[2][3], double* g) {
+FEX_HD inline double beam_frame(const BeamArrays& S, int e, double L, const double* e1, const double* qs,
+                                const double rl[2][3], double* g) {
     double* Q = S.triad + 9 * e;
     double t[3], c[3], e2[3], e3[3];
     cross(qs + 1, Q + 3, t);
@@ -361,41 +371,49 @@ FEX_HD inline void beam_frame(const BeamArrays& S, int e, double L, const double
     for (int i = 0; i < 3; i++) e2[i] = e2[i] / n;
     cross(e1, e2, e3);
     for (int i = 0; i < 3; i++) { Q[i] = e1[i]; Q[3 + i] = e2[i]; Q[6 + i] = e3[i]; }
-    g[0] = (L - S.Lold[e]) / L;
+    const double Lm = 0.5 * (L + S.Lold[e]), ch = cos(0.5 * al), sh = sin(0.5 * al);
+    double m[3], d[3];
+    for (int i = 0; i < 3; i++) { m[i] = 0.5 * (rl[0][i] + rl[1][i]); d[i] = rl[1][i] - rl[0][i]; }
+    g[0] = log1p((L - S.Lold[e]) / S.Lold[e]);
     if (S.gam) {
         const double* gm = S.gam + 2 * e;
-        double R[3][3];
-        const double cs = beam_tilt(gm, R);
-        for (int k = 0; k < 2; k++) {
-            const double r[3] = {rl[k][0], rl[k][1], rl[k][2]};
-            for (int j = 0; j < 3; j++) rl[k][j] = R[0][j] * r[0] + R[1][j] * r[1] + R[2][j] * r[2];
-        }
-        const double x = 0.5 * (rl[0][0] + rl[1][0]);
-        g[1] = gm[1] * x - cs * (0.5 * (rl[0][2] + rl[1][2]));
-        g[2] = cs * (0.5 * (rl[0][1] + rl[1][1])) - gm[0] * x;
+        double R[3][3], q[3];
+        const double c0 = beam_tilt(gm, R);
+        for (int j = 0; j < 3; j++) q[j] = R[0][j] * m[0] + R[1][j] * m[1] + R[2][j] * m[2];
+        const double gh[2] = {gm[0] + 0.5 * (gm[1] * q[0] - c0 * q[2]), gm[1] + 0.5 * (c0 * q[1] - gm[0] * q[0])};
+        const double cs = beam_tilt(gh, R);
+        turn_x(ch, sh, m);
+        turn_x(ch, sh, d);
+        for (int j = 0; j < 3; j++) q[j] = R[0][j] * m[0] + R[1][j] * m[1] + R[2][j] * m[2];
+        g[1] = gh[1] * q[0] - cs * q[2];
+        g[2] = cs * q[1] - gh[0] * q[0];
+        for (int j = 0; j < 3; j++) g[3 + j] = (R[0][j] * d[0] + R[1][j] * d[1] + R[2][j] * d[2]) / Lm;
     } else {
-        g[1] = -0.5 * (rl[0][2] + rl[1][2]);
-        g[2] = 0.5 * (rl[0][1] + rl[1][1]);
+        turn_x(ch, sh, m);
+        turn_x(ch, sh, d);
+        g[1] = -m[2];
+        g[2] = m[1];
+        for (int i = 0; i < 3; i++) g[3 + i] = d[i] / Lm;
     }
-    for (int i = 0; i < 3; i++) g[3 + i] = (rl[1][i] - rl[0][i]) / L;
     S.Lold[e] = L;
+    return Lm;
 }
 
 // beam_shear_strain: shear strains gam at the end of the increment, and the work of the shears in the stretch.
 // Parameters:
-//   V0, V1  shear forces (y, z) at the start and the end of the increment;  g  deformation increments (beam_frame)
+//   Lm  mean length;  V0, V1  shear forces (y, z) at the start and the end of the increment;  g  deformation increments (beam_frame)
 // Notes:
-//   Adds L de (V0 + V1) / 2 (gam + dg / 2) to eint of an element that carries forces, then dg to gam.
+//   Adds Lm de (V0 + V1) / 2 (gam + dg / 2) to eint of an element that carries forces, then dg to gam.
 // References:
 //   beam.py, _BeamKinematics._advance (torch reference).
-FEX_HD inline void beam_shear_strain(const BeamArrays& S, int e, double L, const double* V0, const double* V1,
+FEX_HD inline void beam_shear_strain(const BeamArrays& S, int e, double Lm, const double* V0, const double* V1,
                                      const double* g, bool act) {
     double *gm = S.gam + 2 * e, w = 0.;
     for (int i = 0; i < 2; i++) {
         w = w + (V0[i] + V1[i]) * (gm[i] + 0.5 * g[1 + i]);
         gm[i] = gm[i] + g[1 + i];
     }
-    if (act) S.eint[e] = S.eint[e] + 0.5 * L * g[0] * w;
+    if (act) S.eint[e] = S.eint[e] + 0.5 * Lm * g[0] * w;
 }
 
 // beam_finish: damping forces, their work, and the nodal forces and moments of element e.
@@ -525,13 +543,15 @@ FEX_HD inline double beam_step(const BeamParams& P, const BeamArrays& S, int e, 
 // Notes:
 //   Closed form: the released rotations x = K^+ m make the end moments vanish, with the diagonal section
 //   stiffness, the damping, and the forces carried over from the last increment. K^+ is the
-//   pseudo-inverse of the released stiffness, plane by plane.
+//   pseudo-inverse of the released stiffness, plane by plane. The twist comes first: it does not depend on the
+//   axes and gives those at half the mean twist, on which the bending rotations are released.
 // References:
 //   beam.py, _BeamKinematics._solve_releases, _plane_inverse, _end_moments (torch reference).
 FEX_HD inline void beam_release(const BeamParams& P, const BeamArrays& S, int e, double dt, double L, const double* on,
                                 double rl[2][3]) {
     double Sy, Sz, D[6], T[6], m[2][3];
-    beam_shear(P, S, e, L, Sy, Sz);
+    const double Lm = 0.5 * (L + S.Lold[e]);
+    beam_shear(P, S, e, Lm, Sy, Sz);
     const double A = S.A[e], E = P.c.E;
     D[0] = E * A; D[1] = Sz; D[2] = Sy; D[3] = P.c.G * S.Ixx[e]; D[4] = E * S.Iyy[e]; D[5] = E * S.Izz[e];
     if (dt > DT0) {
@@ -539,37 +559,51 @@ FEX_HD inline void beam_release(const BeamParams& P, const BeamArrays& S, int e,
         D[0] += P.c.dm * f / dt; D[1] += P.c.df * f / dt; D[2] += P.c.df * f / dt;
         D[3] += S.Ixx[e] * P.c.sG * h / dt; D[4] += S.Iyy[e] * P.c.sE * h / dt; D[5] += S.Izz[e] * P.c.sE * h / dt;
     }
-    const double g[6] = {(L - S.Lold[e]) / L, -0.5 * (rl[0][2] + rl[1][2]), 0.5 * (rl[0][1] + rl[1][1]),
-                         (rl[1][0] - rl[0][0]) / L, (rl[1][1] - rl[0][1]) / L, (rl[1][2] - rl[0][2]) / L};
-    for (int i = 0; i < 6; i++) T[i] = (i < 3 ? S.F[3 * e + i] : S.M[3 * e + i - 3]) + D[i] * g[i];
-    const double h = 0.5 * L, s[3] = {0., h * T[2], -h * T[1]};
-    for (int i = 0; i < 3; i++) { m[0][i] = (s[i] - T[3 + i]) * on[i]; m[1][i] = (s[i] + T[3 + i]) * on[3 + i]; }
-    const double Sd[3] = {0., 0.25 * L * D[2], 0.25 * L * D[1]};
+    const double h = 0.5 * L, Sd[3] = {0., 0.25 * L * D[2], 0.25 * L * D[1]};
+    double ch = 1., sh = 0.;
     for (int i = 0; i < 3; i++) {
-        const double Cd = D[3 + i] / L, one = on[i], two = on[3 + i], both = one * two;
+        if (i == 1) {
+            const double al = 0.25 * (rl[0][0] + rl[1][0]);
+            ch = cos(al); sh = sin(al);
+            turn_x(ch, sh, rl[0]);
+            turn_x(ch, sh, rl[1]);
+            const double g[6] = {log1p((L - S.Lold[e]) / S.Lold[e]), -0.5 * (rl[0][2] + rl[1][2]), 0.5 * (rl[0][1] + rl[1][1]), 0.,
+                                 (rl[1][1] - rl[0][1]) / Lm, (rl[1][2] - rl[0][2]) / Lm};
+            for (int k = 0; k < 6; k++) T[k] = (k < 3 ? S.F[3 * e + k] : S.M[3 * e + k - 3]) + D[k] * g[k];
+        } else if (i == 0) {
+            T[3] = S.M[3 * e] + D[3] * ((rl[1][0] - rl[0][0]) / Lm);
+        }
+        const double s = i == 0 ? 0. : (i == 1 ? h * T[2] : -h * T[1]);
+        m[0][i] = (s - T[3 + i]) * on[i];
+        m[1][i] = (s + T[3 + i]) * on[3 + i];
+        const double Cd = D[3 + i] / Lm, one = on[i], two = on[3 + i], both = one * two;
         const double sv = Sd[i] > 0. ? 0.25 / Sd[i] : 0., cv = Cd > 0. ? 0.25 / Cd : 0.;
         const double q = Sd[i] + Cd > 0. ? 1. / (Sd[i] + Cd) : 0.;
         const double a = both * (sv + cv), b = both * (sv - cv);
         rl[0][i] = rl[0][i] - ((a + (one - both) * q) * m[0][i] + b * m[1][i]);
         rl[1][i] = rl[1][i] - (b * m[0][i] + (a + (two - both) * q) * m[1][i]);
     }
+    turn_x(ch, -sh, rl[0]);
+    turn_x(ch, -sh, rl[1]);
 }
 
 // beam_section: forces and moments, plastic strain, removal and energies of the increments g.
+// Parameters:
+//   Lm  length at the middle of the increment
 // Notes:
 //   Elastic predictor, mean axial strain of finite twist, radial return on the resultants with the rate
 //   factor, plastic strain from the plastic work, Johnson-Cook damage, progressive removal (factor 0.8
 //   per increment down to 0.1), trapezoidal internal energy. Returns the activity before the increment.
 // References:
 //   beam.py, Beam._section_forces, _total_rate, _rate_factor (torch reference).
-FEX_HD inline bool beam_section(const BeamParams& P, const BeamArrays& S, const BeamState& Z, int e, double dt, double L,
+FEX_HD inline bool beam_section(const BeamParams& P, const BeamArrays& S, const BeamState& Z, int e, double dt, double Lm,
                                 const double* g) {
     const bool act = S.active[e];
     const double E = P.c.E, G = P.c.G, A = S.A[e], de = g[0];
     const double* dk = g + 3;
     double *Fs = S.F + 3 * e, *Ms = S.M + 3 * e;
     double Sy, Sz;
-    beam_shear(P, S, e, L, Sy, Sz);
+    beam_shear(P, S, e, Lm, Sy, Sz);
     const double st[3] = {G * S.Ixx[e], E * S.Iyy[e], E * S.Izz[e]};
     double F[3] = {E * A * de, Sz * g[1], Sy * g[2]}, M[3], Mt0[3] = {Ms[0], Ms[1], Ms[2]};
     double det = de, r2 = 0.;
@@ -618,7 +652,7 @@ FEX_HD inline bool beam_section(const BeamParams& P, const BeamArrays& S, const 
         if (off == 1. && dead && act) off = 0.8;
         S.off[e] = off;
         S.active[e] = act && off > 0;
-        if (act) S.edis[e] = S.edis[e] + L * A * sy0 * dp * off;
+        if (act) S.edis[e] = S.edis[e] + Lm * A * sy0 * dp * off;
     }
     if (P.twist) M[0] = M[0] + r2 * Z.twist[e] * F[0];
     double wi = 0.;
@@ -627,7 +661,7 @@ FEX_HD inline bool beam_section(const BeamParams& P, const BeamArrays& S, const 
         M[i] = M[i] * S.off[e];
         wi = wi + ((Fs[i] + F[i]) * g[i] + (Ms[i] + M[i]) * dk[i]);
     }
-    if (act) S.eint[e] = S.eint[e] + 0.5 * L * wi;
+    if (act) S.eint[e] = S.eint[e] + 0.5 * Lm * wi;
     for (int i = 0; i < 3; i++) { Fs[i] = F[i]; Ms[i] = M[i]; }
     return act;
 }
@@ -640,10 +674,10 @@ FEX_HD inline void beam_element(const BeamParams& P, const BeamArrays& S, const 
     double e1[3], qs[4], rl[2][3], g[6];
     const double L = beam_rotations(S, e, dt, e1, qs, rl);
     if (P.rel) beam_release(P, S, e, dt, L, Z.on + 6 * e, rl);
-    beam_frame(S, e, L, e1, qs, rl, g);
+    const double Lm = beam_frame(S, e, L, e1, qs, rl, g);
     const double V0[2] = {S.F[3 * e + 1], S.F[3 * e + 2]};
-    const bool act = beam_section(P, S, Z, e, dt, L, g);
-    if (S.gam) beam_shear_strain(S, e, L, V0, S.F + 3 * e + 1, g, act);
+    const bool act = beam_section(P, S, Z, e, dt, Lm, g);
+    if (S.gam) beam_shear_strain(S, e, Lm, V0, S.F + 3 * e + 1, g, act);
     beam_finish(P.c, S, e, dt, L, g, act);
     S.dte[e] = beam_step(P, S, e, L);
 }
@@ -689,7 +723,7 @@ FEX_HD inline double fibre_step(const FibreParams& P, const BeamArrays& S, const
 
 // fibre_section: stresses of the points, section forces, failure and energies of the increments g.
 // Parameters:
-//   alpha  coefficient of the strain-rate filter
+//   alpha  coefficient of the strain-rate filter;  L, Lm  length at the end and at the middle of the increment
 // Notes:
 //   One pass over the points, which fail one by one; the element is removed when the failed area
 //   reaches ffrac or npf points have failed. The sums run over the points in their order. Returns the
@@ -697,11 +731,11 @@ FEX_HD inline double fibre_step(const FibreParams& P, const BeamArrays& S, const
 // References:
 //   fibre_beam.py, FibreBeam._section_forces, _points (torch reference).
 FEX_HD inline bool fibre_section(const FibreParams& P, const BeamArrays& S, const FibreState& Z, int e, double dt,
-                                 double alpha, double L, const double* g) {
+                                 double alpha, double L, double Lm, const double* g) {
     const SolidMat& M = P.M;
     const bool act0 = S.active[e];
     const double E = P.c.E, G = P.c.G, kx = g[3];
-    const double Sz = P.kGA[0] / (1. + P.rs[0] * L * L), Sy = P.kGA[1] / (1. + P.rs[1] * L * L);
+    const double Sz = P.kGA[0] / (1. + P.rs[0] * Lm * Lm), Sy = P.kGA[1] / (1. + P.rs[1] * Lm * Lm);
     const double lam = P.nus != 0. ? pow(L / S.L0[e], -P.nus) : 1., lam2 = lam * lam;
     double tw0 = 0., tw = 0., ay = 0., az = 0.;
     if (P.twist) {
@@ -764,15 +798,15 @@ FEX_HD inline bool fibre_section(const FibreParams& P, const BeamArrays& S, cons
         Tw = Tw + s * A * rr;
     }
     bool act = act0;
-    if (P.plastic) S.edis[e] = S.edis[e] + L * wp;
+    if (P.plastic) S.edis[e] = S.edis[e] + Lm * wp;
     if (P.plastic && P.check) act = act && dead / P.area < P.ffrac * (1. - 1e-12) && !(P.npf > 0 && nd >= P.npf);
     S.active[e] = act;
     left = left / P.area;
     if (P.twist) Mx = Mx + tw * Tw;
     double Vy, Vz;
     if (P.integ) {
-        Vy = ay * Q1;
-        Vz = az * Q2;
+        Vy = sqrt(P.kGA[0] / (1. + P.rs[0] * L * L) / (G * P.area)) * Q1;
+        Vz = sqrt(P.kGA[1] / (1. + P.rs[1] * L * L) / (G * P.area)) * Q2;
     } else {
         double* Fl = Z.Fel + 2 * e;
         Fl[0] = Fl[0] + Sz * (g[1] - P.zs * kx);
@@ -792,7 +826,7 @@ FEX_HD inline bool fibre_section(const FibreParams& P, const BeamArrays& S, cons
         F[i] = F1[i];
         Mm[i] = M1[i];
     }
-    S.eint[e] = S.eint[e] + 0.5 * L * w;
+    S.eint[e] = S.eint[e] + 0.5 * Lm * w;
     S.off[e] = act ? 1. : 0.;
     return act;
 }
@@ -805,10 +839,10 @@ FEX_HD inline void fibre_element(const FibreParams& P, const BeamArrays& S, cons
                                  double alpha) {
     double e1[3], qs[4], rl[2][3], g[6];
     const double L = beam_rotations(S, e, dt, e1, qs, rl);
-    beam_frame(S, e, L, e1, qs, rl, g);
+    const double Lm = beam_frame(S, e, L, e1, qs, rl, g);
     const double V0[2] = {S.F[3 * e + 1], S.F[3 * e + 2]};
-    const bool act = fibre_section(P, S, Z, e, dt, alpha, L, g);
-    if (S.gam) beam_shear_strain(S, e, L, V0, S.F + 3 * e + 1, g, act);
+    const bool act = fibre_section(P, S, Z, e, dt, alpha, L, Lm, g);
+    if (S.gam) beam_shear_strain(S, e, Lm, V0, S.F + 3 * e + 1, g, act);
     beam_finish(P.c, S, e, dt, L, g, act);
     S.dte[e] = fibre_step(P, S, Z, e, L);
 }

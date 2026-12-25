@@ -24,10 +24,16 @@ take the section "Unreleased".
 - **Restart files of models with these beams**, written before the change of the axes, load without an error. The run continues with the new
   axes, but without the tilt of the sections up to the restart, a difference of the order of the shear strain. For results
   that can be compared, start again from the beginning.
+- **`Beam`, `FibreBeam` and `QuadraticBeam` give slightly other results.** Undamped frames gained energy in large rotations, which is
+  corrected (see Fixed). Single elements change by up to 2e-4 of the largest force; vibrating or tumbling frames change by more. A restart file of
+  an earlier version can be read.
 - **`/FAIL/JOHNSON` removes beams** (`/BEAM` with `LAW2`). It was an error of the reader before.
 
 ### Fixed
 
+- The energy of undamped elastic beam frames in large rotations grew: by 37 % in 3000 increments in one test lattice with the settings of `B31`
+  decks. The curvature increments are now taken on the axes in the middle of the increment, and the axial strain is exactly `ln(L/L0)`; before,
+  a bar in vibration also built up a compressive force that the energy balance did not show.
 - `Beam(rotary_inertia='section')`, an option of Python models that no reader uses, was unstable at its own time step. The step now follows
   from the deformation modes of the element with this inertia, and is smaller. The default inertia and its time step are unchanged.
 
