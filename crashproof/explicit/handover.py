@@ -63,6 +63,8 @@ dataset                                 content
 ``elements/beam/axes`` (ne, 3, 3)       local axes, rows ``x y z``, global components (optional;
                                         without them the axes of the block on the deformed beam)
 ``elements/beam/twist`` (ne,)           twist per length of the finite-twist term (optional)
+``elements/beam/shear_strain`` (ne, 2)  shear strains of the section axes along ``y`` and ``z``, blocks with
+                                        ``shear_axes='section'`` (optional: from the shear forces)
 ``elements/beam/active`` (ne,)          0 for removed elements (optional)
 ``elements/beam/removal`` (ne,)         factor of the resultants of an element that is being removed,
                                         1 to 0 (optional, crashproof only)
@@ -77,9 +79,13 @@ dataset                                 content
                                         (``shear='elastic'``; optional)
 ``elements/fibre_beam/torque_elastic``  (ne,) torque that the points do not carry (optional)
 ``elements/fibre_beam/twist`` (ne,)     twist per length of the finite-twist term (optional)
+``elements/fibre_beam/shear_strain``    (ne, 2) as for ``beam`` (optional)
 ``elements/fibre_beam/axes``            (ne, 3, 3) local axes, rows ``x y z``, global components (optional)
 ``elements/fibre_beam/active`` (ne,)    0 for removed elements (optional)
 ``.../force_local``, ``moment_local``   as for ``beam`` (information: they follow from the points)
+``elements/quadratic_beam/...``         as ``fibre_beam`` with the two integration points of the length
+                                        after ``ne``: ``stress`` (ne, 2, np, 3), ``epsp`` (ne, 2, np),
+                                        ``force_local`` (ne, 2, 3), ...; ``id``, ``npoints``, ``active`` (ne,)
 ``elements/truss/id`` (ne,)             truss identifiers
 ``elements/truss/force`` (ne,)          axial force, tension positive (Abaqus ``SF1``)
 ``elements/truss/area`` (ne,)           current area (optional: from the length and the area rule)
@@ -130,9 +136,11 @@ numbered from 0 per kind in the order of ``model.blocks``. Solids: one-point blo
 corotational stress (:class:`~crashproof.explicit.hex8r.Hex8R`); shells: blocks with section
 points (:class:`~crashproof.explicit.shell4.Shell4`, ``ShellQEPH``,
 :class:`~crashproof.explicit.shell3.Shell3`); beams: :class:`~crashproof.explicit.beam.Beam`;
-fibre beams: :class:`~crashproof.explicit.fibre_beam.FibreBeam`; trusses:
+fibre beams: :class:`~crashproof.explicit.fibre_beam.FibreBeam`; quadratic beams:
+:class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`; trusses:
 :class:`~crashproof.explicit.truss.Truss`. The resultants of a ``beam`` group (e.g. ``SF``, ``SM`` of an
-Abaqus B31) can also start a ``FibreBeam``, see the Notes of :func:`apply_state`.
+Abaqus B31) can also start a ``FibreBeam``, and those of a ``quadratic_beam`` group without ``stress`` a
+``QuadraticBeam``, see the Notes of :func:`apply_state`.
 """
 import math
 
@@ -165,7 +173,7 @@ class PreloadState:
     nodes : dict
         ``id``, ``u`` and optionally ``v``, ``w``, ``rot`` arrays.
     elements : dict
-        ``{'solid' | 'shell' | 'beam' | 'fibre_beam' | 'truss': {name: array}}``.
+        ``{'solid' | 'shell' | 'beam' | 'fibre_beam' | 'quadratic_beam' | 'truss': {name: array}}``.
     pretension : dict
         ``{name: {'delta': (k,), 'force': (k,)}}``.
     contact : dict
@@ -393,8 +401,9 @@ def model_node_ids(model):
 def _kind(b):
     from .beam import Beam
     from .fibre_beam import FibreBeam
+    from .quadratic_beam import QuadraticBeam
     from .truss import Truss
-    for c, name in ((Beam, 'beam'), (FibreBeam, 'fibre_beam'), (Truss, 'truss')):
+    for c, name in ((Beam, 'beam'), (FibreBeam, 'fibre_beam'), (QuadraticBeam, 'quadratic_beam'), (Truss, 'truss')):
         if isinstance(b, c):
             return name
     if hasattr(b, 'Nres') and hasattr(b, 'zeta'):
@@ -529,7 +538,9 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     as for the other elements. A ``beam`` group that lists elements of a
     :class:`~crashproof.explicit.fibre_beam.FibreBeam` starts it with the elastic stresses of these resultants;
     a warning tells when they exceed the initial yield stress. Without ``elem_id`` in the blocks such a group needs a model without
-    :class:`~crashproof.explicit.beam.Beam`, as both kinds are numbered from 0.
+    :class:`~crashproof.explicit.beam.Beam`, as both kinds are numbered from 0. A
+    :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam` starts from a ``quadratic_beam`` group with the state of its
+    points, or with ``force_local`` and ``moment_local`` of its two integration points only (``SF``, ``SM`` of an Abaqus B32).
 
     **Beams.** A :class:`~crashproof.explicit.beam.Beam` starts with the plastic strain of its section, so
     it hardens on from there; its law has isotropic hardening only, without back stress. The forces of the file
@@ -639,6 +650,8 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     for b in model.blocks:
         if _kind(b) in ('beam', 'fibre_beam', 'truss'):
             b.length0 = np.linalg.norm(X0[b.conn[:, 1]] - X0[b.conn[:, 0]], axis=1)
+        elif _kind(b) == 'quadratic_beam':                # of its two integration points
+            b.length0 = b.point_lengths(X0)
     X0[idx] += u
     model.X0 = X0
     off = np.zeros_like(X0)
@@ -835,6 +848,7 @@ class StateHook:
             b.epsp[r] = torch.as_tensor(d['epsp'], dtype=dt, device=dev).reshape(-1)
         if 'axes' in d:
             b.triad[r] = torch.as_tensor(d['axes'], dtype=dt, device=dev).reshape(-1, 3, 3)
+        self._shear_strain(b, r, d, b.F[:, 1:])
         self._active(b, r, d)
         if 'removal' in d:
             b.off[r] = torch.as_tensor(d['removal'], dtype=dt, device=dev).reshape(-1)
@@ -861,8 +875,31 @@ class StateHook:
             b.twist[r] = t('twist')
         if 'axes' in d:
             b.triad[r] = t('axes', 3, 3)
+        self._shear_strain(b, r, d, b.Fel)
         self._active(b, r, d)
         self._fibre_energy(b, r, d)
+
+    @staticmethod
+    def _shear_strain(b, r, d, V):
+        r"""Tilt of the section axes: that of the file, else the elastic one of the shears ``V`` (ne, 2) of the block"""
+        if b.gam is None:
+            return
+        if 'shear_strain' in d:
+            b.gam[r] = torch.as_tensor(np.asarray(d['shear_strain']), dtype=b.dtype, device=b.dev).reshape(-1, 2)
+        else:
+            b.gam[r] = (V / torch.stack(b._shear_yz(b.Lold), 1))[r]
+
+    def _quadratic_beam(self, s, b, rows, d):
+        r"""State of the integration points as rows of the fibre beam ``b.points``"""
+        p, r = b.points, torch.as_tensor(rows, device=b.dev)
+        q = (2 * np.asarray(rows)[:, None] + [0, 1]).reshape(-1)
+        one = ('id', 'npoints', 'active')                    # one value per element
+        e = {k: np.repeat(v, 2, 0) if k in one else v.reshape((len(q),) + v.shape[2:]) for k, v in d.items()}
+        self._fibre_beam(s, p, q, e) if 'stress' in e else self._fibre_from_resultants(p, q, e)
+        b.active[r] = p.active.reshape(-1, 2)[r].all(1)
+        b.eint[r] = p.eint.reshape(-1, 2)[r].sum(1)
+        b.F[r], b.M[r] = (a.reshape(-1, 2, 3)[r].mean(1) for a in (p.F, p.M))
+        b._by_element()
 
     @staticmethod
     def _active(b, r, d):
@@ -923,6 +960,9 @@ class StateHook:
             t1, t2 = Gk[:, None] * ty, Gk[:, None] * tz
         b.Mel[r] = Gk * Je
         b.sigf[r] = torch.stack((sig, t1, t2), 2)
+        V = torch.zeros_like(b.Fel)
+        V[r] = torch.stack((Vy, Vz), 1)
+        self._shear_strain(b, r, {}, V)
         if b.hardening is not None:
             o = torch.zeros(1, dtype=b.dtype, device=b.dev)
             sy = float(b.hardening.flow(o, b.hardening.rate_factor(o))[0])
@@ -968,8 +1008,10 @@ def _append(d, new):
         a = np.zeros((n0,) + b.shape[1:], b.dtype) if a is None else a
         b = np.zeros((n1,) + a.shape[1:], a.dtype) if b is None else b
         if a.shape[1:] != b.shape[1:]:
-            q = max(a.shape[1], b.shape[1])
-            a, b = (np.concatenate([v, np.zeros((len(v), q - v.shape[1]) + v.shape[2:], v.dtype)], 1) for v in (a, b))
+            i = next(i for i in range(1, a.ndim) if a.shape[i] != b.shape[i])        # the axis of the section points
+            q = max(a.shape[i], b.shape[i])
+            fill = lambda v: np.zeros(v.shape[:i] + (q - v.shape[i],) + v.shape[i + 1:], v.dtype)
+            a, b = (np.concatenate([v, fill(v)], i) for v in (a, b))
         d[key] = np.concatenate([a, b])
 
 
@@ -992,7 +1034,7 @@ def state_from_solver(solver, source='crashproof', contact=True):
 
     Displacements include ``model.u_offset`` (a run started by :func:`apply_state`); shell
     stresses in global axes at the section points; beam resultants in the beam local axes, with the axes and the
-    plastic strain of the section, fibre beams with the
+    plastic strain of the section, fibre and quadratic beams with the
     stresses and state of their points, trusses with their force and area;
     the adjustment and force of the pretension sections in ``model.walls``. Ghost nodes of
     pretension sections are left out (they are created again by the sections).
@@ -1075,18 +1117,24 @@ def state_from_solver(solver, source='crashproof', contact=True):
             new = {key: getattr(b, a).detach().cpu().numpy() for key, a in _TRUSS if hasattr(b, a)}
             new.update(id=np.asarray(eid), active=b.active.cpu().numpy().astype(float))
         else:
-            M = b.M
-            new = dict(id=np.asarray(eid), force_local=b.F.detach().cpu().numpy(),
+            p = b.points if k == 'quadratic_beam' else b      # its integration points are fibre beams
+            M = p.M
+            new = dict(id=np.asarray(eid), force_local=p.F.detach().cpu().numpy(),
                        moment_local=torch.stack((M[:, 1], M[:, 2], M[:, 0]), 1).detach().cpu().numpy())
-            if k == 'fibre_beam':
-                new.update({key: getattr(b, a).detach().cpu().numpy() for key, a in _FIBRE if hasattr(b, a)})
-                new.update(npoints=np.full(b.ne, b.section.np), epsp=b.svf[..., 0].cpu().numpy(), rate=b.svf[..., 1].cpu().numpy(),
-                           failed=(~b.alive).cpu().numpy().astype(float), active=b.active.cpu().numpy().astype(float))
+            if k != 'beam':
+                new.update({key: getattr(p, a).detach().cpu().numpy() for key, a in _FIBRE if hasattr(p, a)})
+                new.update(epsp=p.svf[..., 0].cpu().numpy(), rate=p.svf[..., 1].cpu().numpy(),
+                           failed=(~p.alive).cpu().numpy().astype(float))
+                if k == 'quadratic_beam':
+                    new = {key: v if key == 'id' else v.reshape((b.ne, 2) + v.shape[1:]) for key, v in new.items()}
+                new.update(npoints=np.full(b.ne, b.section.np), active=b.active.cpu().numpy().astype(float))
             else:
                 new.update(epsp=b.epsp.detach().cpu().numpy(), axes=b.triad.detach().cpu().numpy(),
                            active=b.active.cpu().numpy().astype(float), removal=b.off.detach().cpu().numpy())
                 if hasattr(b, 'twist'):
                     new['twist'] = b.twist.detach().cpu().numpy()
+            if getattr(p, 'gam', None) is not None:
+                new['shear_strain'] = p.gam.detach().cpu().numpy()
         _append(d, new)
     pre = {}
     for w in m.walls:
