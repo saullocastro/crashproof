@@ -949,7 +949,7 @@ class RunWriter:
         return out
 
     def build_summary(self, state, stop_reason=None, time=None, t_end=None, increment=None, dt=None,
-                      mass=None, eroded=None, energy_groups=None, key=None, extra=None):
+                      mass=None, eroded=None, energy_groups=None, key=None, extra=None, design=None):
         r"""Summary dictionary from the histories in memory (see :mod:`crashproof.results.metrics`)
 
         Parameters
@@ -975,6 +975,10 @@ class RunWriter:
             Quantities with metrics in the summary (default: those declared ``key``).
         extra : dict, optional
             Further entries.
+        design : dict, optional
+            Results of the design checks under ``strength`` and ``quasi_static``
+            (:mod:`crashproof.explicit.failure_index`, :mod:`crashproof.explicit.quasi_static`), added to the
+            summary and to its quality checks. Default ``None``.
 
         Returns
         -------
@@ -1027,6 +1031,7 @@ class RunWriter:
                 for r in ('hourglass_internal_max', 'kinetic_internal_max'):
                     vals = [e['ratios'].get(r) for e in energy.values() if e['ratios'].get(r) is not None]
                     s['ratios'][r] = max(vals) if vals else None
+        s.update(design or {})
         s['checks'] = M.standard_checks(s, finite, self.thresholds)
         s['checks_passed'] = M.checks_passed(s['checks'])
         s['events'] = dict(self.n_by_level, total=self.n_events)
