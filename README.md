@@ -54,7 +54,8 @@ class and the test of each, is the page "Features at a glance" of the documentat
   solids, cohesive elements, contact, rigid bodies and ties (`fuse_model`, `fuse_contacts`,
   `fuse_rigid`).
 - Domain decomposition over several processes, one CPU or GPU each (`explicit/distributed.py`,
-  `torch.distributed`), for solid and shell blocks with rigid bodies and rigid walls, without contact or ties.
+  `torch.distributed`), for solid, shell and beam blocks with rigid bodies, rigid walls, contacts and ties;
+  one GPU is faster for every model that fits in its memory.
 - OpenRadioss starter and engine deck reader and model builder (`model_from_radioss`), with the
   OpenRadioss algorithmic conventions available as options for one-to-one comparisons, and an
   Abaqus/Explicit deck reader (`model_from_abaqus`). Both refuse what they cannot reproduce.
