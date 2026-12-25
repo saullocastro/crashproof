@@ -146,7 +146,16 @@ one process to round-off: a run that stops exactly at the limit could stop one i
 **Nodal time step.** The nodal stiffnesses of elements and contacts are
 summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in one process; the smallest step of all processes is used.
 
-Models with shared nodes or contacts run without the device-time mode.
+**Device-time mode.** The time step and the loop stay on the device (``device_time=True``) for the models that
+one process can run in this mode, if every contact is a compiled Type25 (``fuse='all'``). The host does not wait
+for the device within an increment: the smallest time step, the search tests and the deletion flags of the contact
+surfaces are reduced on the device. The lists of ghosts and of exchanged contact rows are filled up to a fixed
+length, so messages keep their size between two searches. The host waits only for a search, at the check points
+and for output. The results are those of the time step on the host, bit for bit.
+
+**CUDA graphs.** With ``nccl``, ``cuda_graph=True`` records the increment, exchanges included, and replays it. After a
+search that needs longer lists in one process, all processes record the contact part again. With ``gloo`` the
+messages pass through the host, which a graph cannot record: the solver raises ``ValueError``.
 
 **Energies and output.** Each process sums its own elements and the nodes it
 counts (each interface node is counted once). Process 0 adds the parts when a
@@ -164,16 +173,13 @@ position in its block. The model energies are added in another order and
 agree to round-off; they do not act on the motion. See
 :ref:`explicit-distributed-verification`.
 
-Four cases are equal to round-off only:
+Three cases are equal to round-off only:
 
 * interface nodes at the doubled corner of a triangle written as a quadrilateral;
 * torch blocks, whose matrix products over the whole block round by the position
   of the element;
 * a spring, beam, cohesive or penalty-tie block that comes before a solid or shell block
   with common nodes in ``model.blocks`` (its forces are added last): put such blocks at the end.
-* compiled Type7 and Type24 contacts on full GPUs with ``nccl`` (at most 5e-13 in the
-  accelerations on two A100s; bit for bit on the CPU with ``gloo`` and on MIG slices). The cause
-  is not yet found.
 
 The initial element constants come from such torch expressions for compiled blocks too.
 They are therefore evaluated on the whole block and cut (``exact_setup=True``), which
@@ -325,5 +331,3 @@ Not covered
   deck (``/INISHE``, ``/INIBRI``, ...): element states, contact offsets and the first accelerations
   are set on the whole model. Run the hand-over in one process;
 * models without a solid or shell block.
-
-CUDA graphs are not used in a decomposed run.

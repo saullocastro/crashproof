@@ -114,8 +114,8 @@ the interface nodes are exchanged as the forces are, between the two halves of t
 **Not covered** (``NotImplementedError`` naming each, :func:`why_not`): unknown hooks in ``model.rigid`` and ``model.walls``; contacts
 that are not penalty interfaces; section force monitors (:class:`~crashproof.explicit.sections.Section`), ``VTKWriter``, ``Controls`` and unknown monitors; follower loads
 other than ``Pressure``; mass scaling with blocks or links that it does not know; a preloaded state
-(:func:`~crashproof.explicit.handover.apply_state`) or an initial state of a deck; models without a solid or shell block. A model with shared nodes runs without
-the device-time mode, and CUDA graphs are used in no decomposed run. The partition is fixed: no rebalancing when elements are
+(:func:`~crashproof.explicit.handover.apply_state`) or an initial state of a deck; models without a solid or shell block. A model with contacts
+runs in the device-time mode if all of them are compiled Type25, and CUDA graphs need ``nccl``. The partition is fixed: no rebalancing when elements are
 deleted.
 
 References
@@ -1598,9 +1598,8 @@ class DistributedSolver(CrashSolver):
     device : str or torch.device
         Device of this process.
     dtype : torch.dtype
-    device_time, cuda_graph : bool or None
-        As in :class:`~crashproof.explicit.solver.CrashSolver`; the processes agree on them. ``cuda_graph`` needs the backend
-        ``nccl``.
+    device_time : bool or None
+        As in :class:`~crashproof.explicit.solver.CrashSolver`; the processes agree on it.
     fuse : bool or 'all'
         Switch the blocks to their compiled versions
         (:func:`~crashproof.explicit.fused_shell.fuse_model`); ``'all'``: also the contacts, rigid bodies and
@@ -1614,6 +1613,9 @@ class DistributedSolver(CrashSolver):
         and keep the rows of the partition, so that they are those of one process bit for bit.
         Needs, during the set-up, the memory of one whole block at a time on the device; with
         ``False`` they are evaluated on the partition and equal to round-off.
+    cuda_graph : bool, optional
+        As in :class:`~crashproof.explicit.solver.CrashSolver`, the same in every process; needs the backend ``nccl``.
+        Default: off.
 
     Attributes
     ----------
@@ -1631,6 +1633,8 @@ class DistributedSolver(CrashSolver):
     ------
     NotImplementedError
         For a model with parts that are not covered (:func:`why_not`).
+    ValueError
+        ``cuda_graph`` with another backend than ``nccl``.
     """
 
     def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, fuse=False, weights=None,

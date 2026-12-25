@@ -96,6 +96,8 @@ def job(rank, a):
             tx = 10. * (time.time() - t0)
             info = '; elements %s, %d interface nodes, %d corners' % (
                 s.dec.sizes.tolist(), s.dec.iface.sum(), len(s.dec.ent_node))
+        if mode == 'graph':
+            info += '; %d captures, %d replays' % (s._graph.captures, s._graph.replays)
         if rank == 0:
             print('%s, %d elements, %d x %s, %-6s: %.3f ms/increment (%.3f to %.3f), exchange %.3f ms, set-up %.1f s, '
                   'ALLIE %.12e, ALLPD %.6e%s' % (a.model, ne, size, a.device, mode, np.mean(ts), min(ts), max(ts), tx, tset,
