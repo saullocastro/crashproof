@@ -131,6 +131,104 @@ def test_bent_and_twisted_plastic_beam(shear):
     assert torch.allclose(b3.M, b.M, rtol=0., atol=1e-3 * float(b.M.abs().max()))
 
 
+HARD = dict(yield_a=300., hard_b=500., hard_n=0.6)
+
+
+def _cantilever(pres, T, **kw):
+    r"""Four ``Beam`` elements along z, clamped at node 0, with mass damping"""
+    X = np.zeros((NE + 1, 3))
+    X[:, 2] = np.linspace(0, L, NE + 1)
+    b = Beam(np.c_[np.arange(NE), np.arange(1, NE + 1)], 15., 31.25, 11.25, 30., E, NU, RHO, **{**HARD, **kw})
+    m = _model(X, b, [Prescribed(np.array([0]), ALL)] + pres, T)
+    add_damping(m, RayleighDamping(alpha=1e5))
+    return m, b
+
+
+BEND = np.array([0.6, 0.3, 0.05, 0.02, 0.02, 0.15])
+
+
+@pytest.mark.parametrize('ext', ['.h5', '.npz'])
+def test_plastic_beam_starts_plastic(tmp_path, ext):
+    r"""A ``Beam`` bent, twisted and stretched into the plastic range and handed over starts with its plastic strain
+
+    The state read from the file is that of the first model bit for bit (plastic strain, forces, moments, axes,
+    removal). Held at its end the new model stays at rest (kinetic energy below 1e-9 of the strain energy).
+    Loaded further, both models give the same end forces and plastic strain to 1e-3, the tolerance of
+    :func:`test_beam_state_goes_on`: the new model starts from the stretched length (measured 1.5e-4, 7e-5). Without ``epsp`` in the state the new beam yields again at the
+    first yield stress and its plastic strain grows from zero, so the resultants are more than 5 % off."""
+    T, T2, on = 6e-4, 3e-4, 1.5
+    ramp = Amplitude('table', t=np.array([0., 2e-4, T + 1e-5, T + T2, 1.]), f=np.array([0., 1., 1., on, on]))
+    m, b = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', BEND[None], ramp)], T)
+    s = CrashSolver(m)
+    s.run()
+    assert float(b.epsp.max()) > 0.01 and s.E['ALLKE'] < 1e-9 * s.E['ALLIE']
+    write_state(tmp_path / ('s' + ext), state_from_solver(s))
+    st = read_state(tmp_path / ('s' + ext))
+    # at rest
+    m2, b2 = _cantilever([Prescribed(np.array([NE]), ALL)], 1e-4)
+    apply_state(m2, st)
+    s2 = CrashSolver(m2)
+    for k in ('epsp', 'off', 'active'):
+        assert torch.equal(getattr(b2, k), getattr(b, k)), k
+    d = st.elements['beam']
+    assert np.array_equal(d['epsp'], b.epsp.numpy()) and np.array_equal(d['axes'], b.triad.numpy())
+    assert np.array_equal(d['force_local'], b.F.numpy()) and np.array_equal(d['moment_local'], b.M[:, [1, 2, 0]].numpy())
+    e0 = s2.E['ALLIE']
+    s2.run()
+    assert s2.E['ALLKE'] < 1e-9 * e0 and torch.allclose(b2.epsp, b.epsp, rtol=0., atol=1e-12)
+    # loaded further
+    m.T = T + T2
+    s.run()
+
+    def go_on(st):
+        m3, b3 = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', (on - 1.) * BEND[None],
+                                         Amplitude('table', t=np.array([0., 1e-5, T2, 1.]), f=np.array([0., 0., 1., 1.])))], T2)
+        apply_state(m3, st)
+        CrashSolver(m3).run()
+        r = lambda x: torch.cat((x.F / x.F.abs().max(), x.M / x.M.abs().max()), 1)
+        q = torch.cat((b.F / b.F.abs().max(), b.M / b.M.abs().max()), 1)
+        p = torch.cat((b3.F / b.F.abs().max(), b3.M / b.M.abs().max()), 1)
+        return float((p - q).abs().max()), float((b3.epsp - b.epsp).abs().max() / b.epsp.max())
+    f, e = go_on(st)
+    assert f < 1e-3 and e < 1e-3
+    d.pop('epsp')
+    f, e = go_on(st)
+    assert f > 0.05 and e > 0.05
+
+
+def test_restart_of_a_plastic_beam_half_way(tmp_path):
+    r"""A run of a plastic ``Beam`` continued from a restart file half way equals the run in one go, bit for bit
+
+    Bending, twist and tension with hardening and strain-rate effect; the first element reaches ``eps_max`` and is
+    being removed when the file is written."""
+    from crashproof.explicit.restart import load_restart, save_restart
+
+    def make():
+        ramp = Amplitude('table', t=np.array([0., 3e-4, 1.]), f=np.array([0., 1., 1.]))
+        m, b = _cantilever([Prescribed(np.array([NE]), ALL, 'displacement', 3. * BEND[None], ramp)], 3e-4, eps_max=0.03,
+                           hard_c=0.02, eps_dot0=1.)
+        return CrashSolver(m), b
+    s, b = make()
+    while not bool(((b.off < 1.) & (b.off > 0.)).any()):
+        s.step()
+    n = s.inc
+    assert float(b.epsp.max()) >= 0.03 and s.t < 0.9 * s.model.T
+    save_restart(s, str(tmp_path / 'half.rst'))
+    s2, b2 = make()
+    load_restart(s2, str(tmp_path / 'half.rst'))
+    assert s2.inc == n and torch.equal(b2.epsp, b.epsp) and torch.equal(b2.off, b.off)
+    st = state_from_solver(s).elements['beam']          # the state file carries the removal too
+    assert np.array_equal(st['removal'], b.off.numpy()) and st['active'].all()
+    s.run()
+    s2.run()
+    assert s.inc == s2.inc and not bool(b.active.all())
+    for k in ('F', 'M', 'epsp', 'off', 'active', 'triad', 'eint', 'edis'):
+        assert torch.equal(getattr(b2, k), getattr(b, k)), k
+    for k in ('u', 'v', 'w', 'a', 'wdot', 'fint', 'mint'):
+        assert torch.equal(getattr(s2, k), getattr(s, k)), k
+    assert s2.E == s.E
+
+
 def _stretch(b, st, u, T=1e-4):
     r"""One bar element of length 20 from the state ``st`` (or none) with the end moved by ``u``"""
     X = np.array([[0., 0., 0.], [0., 0., L]])

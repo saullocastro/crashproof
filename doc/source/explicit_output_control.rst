@@ -19,8 +19,9 @@ force and moment transmitted through a cut: the nodes on the cut and the
 elements on one side of it are given, and the section force is the sum of
 the internal forces of those elements at those nodes. Across a crushed tube
 it is the crush force, free of the inertia of the impactor. The element
-forces are recorded where the blocks add them to the solver
-(:func:`~crashproof.explicit.sections.attach_sections`), so no block needs to
+forces are recorded where the torch blocks add them to the solver
+(:func:`~crashproof.explicit.sections.attach_sections`), and read from the
+element force rows of the compiled blocks, so no block needs to
 know about sections. The output is an impulse, as the ``/TH/SECTIO`` output
 of OpenRadioss (:func:`~crashproof.explicit.sections.impulse`).
 
@@ -52,7 +53,9 @@ dynamic relaxation with a damping of period `T`
 (:class:`~crashproof.explicit.damping.DynamicRelaxation`, ``/DYREL``), and
 kinetic relaxation, which sets all velocities to zero at every maximum of
 the kinetic energy (:class:`~crashproof.explicit.damping.KineticRelaxation`,
-``/KEREL``). They act on the accelerations before the walls, rigid bodies
+``/KEREL``). After a reset the solution starts from rest at the time of the
+positions, so the first half-step velocity is `\tfrac12 \Delta t\, a`; a reset then
+creates no energy up to the stability limit. They act on the accelerations before the walls, rigid bodies
 and prescribed motions, through the wall hook of the solver
 (:func:`~crashproof.explicit.damping.add_damping`). Their work is booked in
 the external work, as OpenRadioss does, so the energy balance holds with

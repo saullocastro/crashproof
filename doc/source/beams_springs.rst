@@ -339,7 +339,8 @@ What is not done
   run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
   not make them faster.
 * The state hand-over of :mod:`~crashproof.explicit.handover` carries all three. That of ``Beam`` holds
-  its section forces only, not its plastic strain. Restart files carry everything.
+  its section forces, plastic strain, axes and removal state; its length and mass follow from the
+  deformed nodes. Restart files carry everything.
 
 
 Springs
@@ -366,7 +367,8 @@ Joints
 :class:`~crashproof.explicit.joints.KJoint2` (``/PROP/KJOINT2``): penalty
 joints between two nodes, usually of two rigid bodies: spherical,
 revolute, cylindrical, planar, translational, Oldham, fixed and free
-(the universal joint is not implemented).
+(the universal joint is not implemented). A spherical joint of two separate
+nodes uses the global axes, the other types the line between the nodes.
 
 
 References

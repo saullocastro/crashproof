@@ -165,7 +165,8 @@ bodies, as in OpenRadioss, and their work enters the external work.
   :class:`~crashproof.explicit.rwall_shapes.RigidWallSphere` and
   :class:`~crashproof.explicit.rwall_shapes.RigidWallParallelogram`: infinite
   cylinder, sphere and finite plane (``/RWALL/CYL``, ``/RWALL/SPHER``,
-  ``/RWALL/PARAL``).
+  ``/RWALL/PARAL``). The finite plane also moves a node that it catches
+  behind its surface back onto it.
 
 A rigid wall is the cheapest and most robust contact with a rigid
 obstacle: it adds no stiffness and so does not limit the time step.

@@ -211,7 +211,8 @@ class CrashSolver:
     increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
     increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
-    element blocks (shells, solids), compiled TYPE25 contacts active over the whole run, compiled rigid bodies and
+    element blocks (shells, solids), compiled TYPE25 contacts active over the whole run (not inside a
+    :class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
     tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`),
     only ``'fixed'`` prescribed dofs, no loads, walls, selective or conventional mass scaling or
     added mass. ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
@@ -393,7 +394,11 @@ class CrashSolver:
         for b in m.blocks:
             if not hasattr(b, 'forces_dev'):
                 return False, 'block %s is not compiled' % type(b).__name__
+        from crashproof.explicit.sensors import GatedContact
         for c in m.contacts:
+            if isinstance(c, GatedContact):        # forwards the attributes of its contact, without the switch
+                return False, 'contact %s is switched by a sensor (GatedContact), which acts on the host' \
+                    % type(c.contact).__name__
             if not (hasattr(c, 'forces_dev') and hasattr(c, 'stable_dt_t')):
                 return False, 'contact %s is not compiled' % type(c).__name__
             if not (c.tstart <= 0. and c.tstop >= m.T):

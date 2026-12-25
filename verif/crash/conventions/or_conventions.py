@@ -15,6 +15,10 @@ function that uses the convention:
   and the velocity it gives them. The histories are compared with the contact rule of
   :class:`crashproof.explicit.rwall_shapes.RigidWallParallelogram`, written out in
   :func:`paral_rule`, and with the walls of crashproof;
+- ``wallopt``: ``/RWALL/PARAL`` tied, with friction, and moving with a node of finite mass, for nodes
+  before and behind the wall that also move along it: the velocities that the wall gives them;
+- ``cards``: the columns of the optional fields of ``/SHELL`` and ``/SH3N``, in the starter deck (the masses
+  that the starter prints) and in the state file that the engine writes (``/STATE/SHELL``);
 - ``joint``: ``/PROP/KJOINT2``: the joint types that the starter accepts with two separate nodes;
   the local frame (:func:`crashproof.explicit.joints.joint_frame`) from the local moments of
   spherical joints and the local forces of planar and free joints (two, three and four nodes)
@@ -277,6 +281,87 @@ def case_walls(path):
     return out
 
 
+def case_wallopt(path):
+    import torch
+    from crashproof.explicit.admas import admas_to_added_mass
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.rwall_shapes import rwalls_shapes_from_deck
+    from crashproof.explicit.solver import CrashSolver
+    prog = [(v, d) for v in V0 for d in D0]
+    vx, out = 0.7, []
+    n = len(prog)
+    X = [[0.02 * (i + 1), 0.5, d * abs(v) * DT] for i, (v, d) in enumerate(prog)] + [[0., 0., 0.]]
+    for name, slide, fric, moving in (('TIED', 1, 0., 0), ('FRIC', 2, 0.3, 0), ('MOVE', 0, 0., 1), ('MOVEFRIC', 2, 0.3, 1)):
+        L = head(name, ('kg', 'm', 's')) + nodes(X) + grnod(1, list(range(1, n + 1)))
+        L += ['/ADMAS/0/1', 'm', f20(1.) + i10(1)]
+        for k, v in enumerate(V0):
+            L += grnod(10 + k, [i + 1 for i in range(n) if prog[i][0] == v])
+            L += ['/INIVEL/TRA/%d' % (k + 1), 'v', f20(vx) + f20(0.) + f20(v) + i10(10 + k) + i10(0)]
+        L += ['/RWALL/PARAL/1', 'w', i10(n + 1 if moving else 0) + i10(slide) + i10(1), f20(0.) + f20(fric) + f20(0.) * 3]
+        L += [f20(200.) + f20(0.) * 2 + f20(0.4) if moving else f20(0.) * 3]
+        L += [f20(1.) + f20(0.) * 2, f20(0.) + f20(1.) + f20(0.)]
+        L += ['/TH/NODE/1', 'n', '%-10s%-10s' % ('VX', 'VZ')] + [i10(i + 1) + i10(0) for i in range(n + 1)]
+        write(path, name, L, engine_deck(name, NC * DT, DT))
+        vor = run_or(path, name)[2][-1, -2 * (n + 1):].reshape(n + 1, 2)
+        deck = read_deck(path, name)
+        v0 = np.zeros((n + 1, 3))
+        v0[:n, 0], v0[:n, 2] = vx, [q[0] for q in prog]
+
+        class Step(object):
+            r"""No element; gives the fixed increment of the deck to the solver"""
+
+            def setup(self, s):
+                self.z, self.eint = torch.zeros(s.nn, dtype=s.dtype), torch.zeros(1, dtype=s.dtype)
+
+            def masses(self, scale):
+                return self.z.clone(), self.z.clone()
+
+            def stable_dt(self):
+                return torch.full((1,), DT / 0.9, dtype=torch.float64)
+
+            def forces(self, s, dt):
+                pass
+        s = CrashSolver(CrashModel(X0=deck.xyz, blocks=[Step()], T=NC * DT, v0=v0, walls=[rwalls_shapes_from_deck(deck)[1]],
+                                   added_mass=admas_to_added_mass(deck)))
+        s.run()
+        v1 = s.v[:, [0, 2]].numpy()
+        for q, a, b in zip(prog + [(1., 0.)], vor, v1):
+            if abs(a - b).max() > 1e-5:
+                out.append('  %s v0 %4.0f, d0/(|v0| dt) %4.1f: vx vz %8.4f %8.4f (OpenRadioss) %8.4f %8.4f (crashproof)' % (
+                    (name,) + tuple(q) + tuple(a) + tuple(b)))
+        out.append('%s: largest difference of a velocity component %.1e, nodes that differ %d of %d' % (
+            name, abs(vor - v1).max(), (abs(vor - v1).max(1) > 1e-5).sum(), n + 1))
+    return out
+
+
+# ------------------------------------------------------------------------------------------ cards
+def case_cards(path):
+    from crashproof.explicit.initial_state import read_state_file
+    X = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0], [3, 0, 0], [2, 1, 0]]
+    L = head('CARDS', ('Mg', 'mm', 's')) + nodes(X)
+    L += ['/MAT/ELAST/1', 'm', f20(1e-9), f20(1000.) + f20(0.3), '/PROP/SHELL/1', 's', i10(24), f20(0.),
+          i10(3) + ' ' * 10 + f20(7.), '/PART/1', 'p', i10(1) + i10(1)]
+    ruler = '01.234567890123456789'[-20:]                       # a digit per column of the thickness
+    L += ['/SHELL/1', ''.join(i10(k) for k in (1, 1, 2, 3, 4)) + ' ' * 10 + f20(0.) + ruler]
+    L += ['/SH3N/1', ''.join(i10(k) for k in (2, 5, 6, 7)) + ' ' * 20 + f20(0.) + ruler]
+    L += grnod(1, list(range(1, 8))) + ['/INIVEL/TRA/1', 'v', f20(0.) + f20(0.) + f20(1.) + i10(1) + i10(0)]
+    write(path, 'CARDS', L, engine_deck('CARDS', 1e-5, 1e-6) + ['/STATE/DT/ALL', '0.9e-5 1.', '/STATE/SHELL/STRES/FULL'])
+    txt = run_or(path, 'CARDS')[0]
+    deck = read_deck(path, 'CARDS')
+    t = [float(deck.shell['thick'][0]), float(deck.sh3n['thick'][0])]
+    out = ['crashproof reads the thicknesses %r (quadrilateral) and %r (triangle); mass %.9g' % (t[0], t[1], 1e-9 * (t[0] + t[1] / 2))]
+    out += ['OpenRadioss starter: ' + ln.strip() for ln in txt.split('\n') if 'TOTAL MASS' in ln.upper()]
+    sta = os.path.join(path, 'CARDS_0001.sta')
+    st = read_state_file(sta)
+    lines = open(sta).read().split('\n')
+    for kw, eid, kind in (('/SHELL', 1, 'SHELL'), ('/SH3N', 2, 'SH3N')):
+        k = [i for i, ln in enumerate(lines) if ln.startswith(kw)][0]
+        ln = [x for x in lines[k + 1:] if not x.startswith('#')][0]
+        out.append('state file, %s: columns 81-100 %r, length %d; crashproof reads %r' % (
+            kw, ln[80:100], len(ln), st.thick.get((kind, eid))))
+    return out
+
+
 # ------------------------------------------------------------------------------------------ joint
 DIRS = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1), (1, 2, 3), (3, 1, -2),
         (-1, 3, 2), (1, 1, 1), (2, 2, 1), (1, 2, 2), (-2, 1, -2)]
@@ -412,7 +497,7 @@ def case_frame(path):
     return out
 
 
-CASES = dict(listing=case_listing, admas=case_admas, walls=case_walls, joint=case_joint,
+CASES = dict(listing=case_listing, admas=case_admas, walls=case_walls, wallopt=case_wallopt, cards=case_cards, joint=case_joint,
              frame=case_frame)
 
 

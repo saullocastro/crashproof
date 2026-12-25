@@ -10,7 +10,7 @@ names:
 - :class:`DynamicRelaxation` (``/DYREL``): critical-like damping of a period `T` to reach a
   static state;
 - :class:`KineticRelaxation` (``/KEREL``): all velocities set to zero at every maximum of the
-  kinetic energy.
+  kinetic energy, from which the solution restarts from rest.
 
 They act on the accelerations after the nodal forces have been divided by the mass and before
 the rigid walls, rigid bodies and prescribed motions, through the interface of the rigid walls
@@ -479,9 +479,25 @@ class KineticRelaxation(_NodalControl):
     At every increment the kinetic energy of the nodes with the half-step velocities,
     `K = \tfrac12 \sum m v^2 + \tfrac12 \sum I_r \omega^2`, is compared with that of the
     previous increment; when it has decreased (a maximum has been passed) all their velocities
-    are set to zero (OpenRadioss Reference Guide, ``/KEREL``: "set all velocities to 0 each time
-    the kinetic energy reaches a maximum"). The kinetic energy removed goes to :attr:`work`.
-    Rigid-body velocities are not reset (the bodies keep their own state).
+    are set to zero (Radioss Reference Guide, ``/KEREL``: "set all velocities to 0 each time
+    the kinetic energy reaches a maximum").
+
+    The velocity that is set to zero is the full-step velocity `v^n` of the time `t^n` of the
+    positions and forces. The half-step velocity that follows is that of a start from rest,
+
+    .. math::
+        v^{n+1/2} = \tfrac12 \Delta t^n\, a^n, \qquad \text{not} \quad \Delta t^n\, a^n ,
+
+    which a zero `v^{n-1/2}` would give. For a linear mode `\omega` and a constant increment
+    the first gives `u^{n+k} = u^n \cos k\theta`, `\sin\tfrac12\theta = \tfrac12\omega\Delta t`: the
+    displacement never exceeds `u^n` up to the stability limit `\omega\Delta t = 2`. The second
+    gives `u^{n+1} = (1 - \omega^2\Delta t^2)\, u^n`, which grows for `\omega\Delta t > \sqrt 2`, so
+    the resets would feed energy into the highest modes.
+
+    The kinetic energy at `t^n` that the reset removes, as ``ALLKE`` counts it, goes to
+    :attr:`work` in the increment that starts at `t^n`. A rigid body or an RBE2 whose master or
+    independent node is among the nodes starts from rest as a whole, spin included. Dofs with
+    prescribed motion keep it.
 
     References
     ----------
@@ -492,14 +508,15 @@ class KineticRelaxation(_NodalControl):
         super().__init__(nodes, tstart, tstop)
         self.ke_prev = 0.
         self.resets = []
+        self._restart = False           # the next increment starts from rest
 
     def update_acceleration(self, s, a, wd):
-        r"""Set the velocities of the nodes to zero when their kinetic energy has decreased
+        r"""Mark a restart from rest when the kinetic energy of the nodes has decreased
 
         Parameters
         ----------
         s : CrashSolver
-            The solver; its velocities ``v``, ``w`` are changed in place.
+            The solver, with the half-step velocities ``v``, ``w`` of the increment.
         a, wd : (nn, 3) tensors
             Accelerations and angular accelerations. Not used.
         """
@@ -509,14 +526,69 @@ class KineticRelaxation(_NodalControl):
         self._live_masses(s)
         v, w = s.v[i], s.w[i] * self.rot
         ke = float(0.5 * (self.m * v * v).sum() + 0.5 * (self.I * w * w).sum())
-        if ke < self.ke_prev:
-            s.v[i] = 0.
-            s.w[i] = 0.
-            self.work -= ke
+        self._restart = ke < self.ke_prev
+        if self._restart:
             self.resets.append(s.t + self.dt)
             self.ke_prev = 0.
         else:
             self.ke_prev = ke
+
+    def update_velocity(self, s, dtavg, dt):
+        r"""Half-step velocities of a start from rest, in the increment after a maximum
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver; its velocities ``v``, ``w`` are changed in place.
+        dtavg : float
+            Mean of this and the previous increment, in the time unit of the model.
+        dt : float
+            Time increment, in the time unit of the model.
+        """
+        self.dt = dt
+        if not self._restart:
+            return
+        self._restart = False
+        half = 0.5 * dt
+        on = torch.zeros(s.nn, 1, dtype=torch.bool, device=s.dev)
+        on[self.idx] = True
+        free, free_r = on & ~s.presc[:, :3], on & ~s.presc[:, 3:]
+        # full-step velocities before (the solver has added dtavg a^n) and after the reset
+        v1, w1 = s.v - half * s.a, s.w - half * s.wdot * s.rot[:, None]
+        v0, w0 = torch.where(free, torch.zeros_like(v1), v1), torch.where(free_r, torch.zeros_like(w1), w1)
+        self.work -= self._removed(s, v1, w1, v0, w0)
+        s.v[:] = torch.where(free, half * s.a, s.v)
+        s.w[:] = torch.where(free_r, half * s.wdot * s.rot[:, None], s.w)
+        for r in s.model.rigid:
+            if hasattr(r, 'Jp') and bool(on[r.master]):
+                r.pi = (half - dtavg) * r.Mc            # the body adds dtavg Mc
+        for h in s.model.walls:                         # ghost nodes of pretension sections follow their masters
+            if len(getattr(getattr(h, 'cut', None), 'ghosts', ())):
+                s.v[h.g] = s.v[h.m] + h.delta_dot[h.sec, None] * h.n[h.sec]
+                s.w[h.g] = s.w[h.m]
+
+    @staticmethod
+    def _removed(s, v1, w1, v0, w0):
+        r"""Kinetic energy of the full-step velocities ``v1``, ``w1`` less that of ``v0``, ``w0`` (nn, 3), with
+        the masses that ``ALLKE`` uses"""
+        from .rbe import RBE2
+        k = s.ke_mask
+        d = lambda m, x, y: 0.5 * float((m[k, None] * (x[k] ** 2 - y[k] ** 2)).sum())
+        ke = d(s.mass, v1, v0) + d(s.Ir, w1, w0)
+        for r in s.model.rigid:
+            if isinstance(r, RBE2):
+                ke += r._energy(s, v1, w1) - r._energy(s, v0, w0)
+            elif hasattr(r, 'Jp'):
+                m, h = r.master, 0.5 * r._dt
+                V, W = r.V + h * r.A, r.w + h * r.wdot
+                # what prescribed components (or a master outside the nodes) keep
+                kv = torch.where(v0[m] == 0., torch.zeros_like(V), V)
+                kw = torch.where(w0[m] == 0., torch.zeros_like(W), W)
+                q = r.R.T @ kw
+                ke += r.kinetic_energy() - 0.5 * r.M * float(kv @ kv) - 0.5 * float(q @ (r.Jp * q))
+        if s.model.ams is not None:
+            ke += s.model.ams.kinetic_energy_added(v1) - s.model.ams.kinetic_energy_added(v0)
+        return ke
 
 
 # ------------------------------------------------------------------------------------------------

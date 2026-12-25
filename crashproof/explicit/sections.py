@@ -16,6 +16,11 @@ that, during the call, ``solver.fint`` and ``solver.mint`` record the rows that 
 reshaped to ``(ne nen, 3)``, or ``(ne, 3)`` arrays per element end). No change of the blocks or of
 :class:`~crashproof.explicit.solver.CrashSolver` is needed.
 
+The compiled blocks (:mod:`crashproof.explicit.fused_shell`, :mod:`crashproof.explicit.fused_solid`)
+keep the nodal forces and moments of each element of the last increment in ``block.fe``, the rows that
+the kernel sums into ``solver.fint`` and ``solver.mint``; :meth:`Section.compute` reads them there, also in
+the device-time mode and with CUDA graphs, where the solver does not call ``block.forces``.
+
 :func:`sections_from_radioss` builds the sections of the ``/SECT`` cards of a deck read by
 :func:`crashproof.explicit.from_radioss.model_from_radioss` (manual definition: ``node_ID1..3``,
 ``grnod_ID``, ``grshel_ID``, ``grtria_ID``, ``grbric_ID``, ``Iframe``).
@@ -55,6 +60,11 @@ class _Tap:
                                   'with index_add_; its section forces cannot be attributed')
 
 
+def _compiled(block):
+    r"""Whether the block runs in a compiled kernel, which keeps its element forces in ``block.fe``"""
+    return hasattr(type(block), 'forces_dev')
+
+
 def _wrap_block(block):
     r"""Install the recording wrapper on ``block.forces`` (once per block)"""
     if getattr(block, '_section_list', None) is not None:
@@ -64,6 +74,8 @@ def _wrap_block(block):
     orig = block.forces
 
     def forces(s, dt, _orig=orig, _blk=block):
+        if _compiled(_blk):             # also a block that was switched after the sections were attached
+            return type(_blk).forces(_blk, s, dt)
         if not _blk._section_list:
             return _orig(s, dt)
         f_real, m_real = s.fint, s.mint
@@ -192,6 +204,8 @@ class Section:
     forces are evaluated. OpenRadioss writes impulses, `\sum_k \boldsymbol F^k \Delta t^{k+1/2}`
     (force of cycle `k` times an increment); :func:`impulse` forms them from :attr:`history`.
 
+    Torch and compiled blocks give the same resultants to round-off.
+
     Only the forces of the elements are counted (OpenRadioss can add interfaces, ``Ninter``; not
     supported). An eroded element contributes nothing (its forces are zero).
     """
@@ -238,8 +252,13 @@ class Section:
         key = (int(s.inc), float(dt))
         if getattr(self, '_key', None) != key or not hasattr(self, '_f'):
             self._reset(s, key)
-        esel, nsel, ne = self._masks(s, blk)
-        for calls, acc in ((fcalls, self._f), (mcalls, self._m)):
+        self._add(s, blk, fcalls, self._f)
+        self._add(s, blk, mcalls, self._m)
+
+    def _add(self, s, blk, calls, acc):
+        r"""Add to ``acc`` (nn, 3) the rows ``calls`` of the block at the cut nodes and section elements"""
+        if calls:
+            esel, nsel, ne = self._masks(s, blk)
             for idx, src in calls:
                 nr = idx.numel()
                 if nr % ne:
@@ -247,6 +266,19 @@ class Section:
                 el = torch.div(torch.arange(nr, device=s.dev), nr // ne, rounding_mode='floor')
                 keep = esel[el] & nsel[idx]
                 acc.index_add_(0, idx[keep], src.reshape(nr, 3)[keep].to(acc.dtype))
+
+    def _forces(self, s):
+        r"""Forces and moments (nn, 3) of the section elements at the cut nodes"""
+        f, m = self._f, self._m
+        blocks = {id(b): b for b, _ in self.elements if _compiled(b)}
+        if blocks:
+            f, m = f.clone(), m.clone()
+            for b in blocks.values():
+                idx = b.c.reshape(-1)
+                self._add(s, b, [(idx, b.fe[..., :3])], f)
+                if b.fe.shape[-1] == 6:
+                    self._add(s, b, [(idx, b.fe[..., 3:])], m)
+        return f, m
 
     # ------------------------------------------------------------------------------------------
     def compute(self, s):
@@ -266,8 +298,7 @@ class Section:
             self._reset(s)        # no force call yet
         x = (s.X0 + s.u).detach().cpu().numpy()
         nd = self.nodes
-        f = self._f[nd].detach().cpu().numpy()
-        m = self._m[nd].detach().cpu().numpy()
+        f, m = (q[nd].detach().cpu().numpy() for q in self._forces(s))
         xs = x[nd]
         if self.frame_nodes is not None:
             n1, n2, n3 = self.frame_nodes

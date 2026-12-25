@@ -190,7 +190,7 @@ class JohnsonCookFailure(object):
                                       'temperature')
         self.d5 = float(d5)
         self.t_melt = None if t_melt is None else float(t_melt)
-        self.t_ref = 298. if t_ref is None else float(t_ref)
+        self.t_ref = 300. if t_ref is None else float(t_ref)
         if ifail_sh not in (0, 1, 2) or ifail_so not in (0, 1, 2, 3):
             raise ValueError('ifail_sh must be 1 or 2, ifail_so 1, 2 or 3')
         self.d = (float(d1), float(d2), float(d3), float(d4))

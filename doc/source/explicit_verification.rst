@@ -1089,6 +1089,12 @@ Constraints, walls, loads and contact
       - at rest and drift as above; lengths and masses before the preload 1e-12; stresses of the points 1e-9;
         after a reversed load the end forces of the run without hand-over to 1e-3; section forces 1e-10
     * -
+      - ``Beam`` cantilever bent, twisted and stretched into the plastic range, state file (``.h5``, ``.npz``),
+        then loaded further; the same with a restart file written half way, while an element is being removed
+        (``tests/test_handover_line.py``)
+      - hand-over: state bit for bit, at rest as above, further load to 1e-3 (forces and plastic strain);
+        restart: bit for bit
+    * -
       - bolted lap joint (S4R plates, B31 bolt coupled to washers, three friction pairs
         mu = 0.2), P = 10 kN then 1 mm pull, against Abaqus/Standard (``*PRE-TENSION
         SECTION``) and Abaqus/Explicit ``*IMPORT`` of that state (``verif/crash/pretension``,
@@ -1370,11 +1376,12 @@ Whole decks, output and control
     * - conventions that the OpenRadioss manuals leave open
       - small runs of the OpenRadioss binary (``verif/crash/conventions``): parameters of ``Iflag = 1``
         of ``/MAT/PLAS_JOHNS`` printed by the starter; nodal masses of ``/ADMAS`` types 3 and 4; which
-        nodes a plane and a parallelogram wall catch; local axes of ``/PROP/KJOINT2``; in-plane axes of
-        distorted shells without and with ``/SHFRA/V4``
-      - 10 digits; 3e-7; plane: 40 of 40 nodes, parallelogram: 18 of 40 (nodes behind the wall:
-        OpenRadioss moves them back onto it); 7e-8, except the spherical joint with two separate
-        nodes (global axes in OpenRadioss); 7e-5 degrees
+        nodes a plane and a parallelogram wall catch, and the velocity it gives them (free, tied, with
+        friction, moving with a finite mass); columns of ``/SHELL`` and ``/SH3N`` cards in decks and state
+        files; local axes of ``/PROP/KJOINT2``; in-plane axes of distorted shells without and with
+        ``/SHFRA/V4``
+      - 10 digits; 3e-7; 40 of 40 nodes for both walls, 41 of 41 with the options (velocities 4e-7);
+        same thickness; 9e-8; 7e-5 degrees
 
 
 .. _explicit-verification-output:
