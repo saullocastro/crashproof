@@ -275,6 +275,52 @@ def test_tsaiwu_tensile_damage():
     assert np.allclose(s1[jf + 1:jf + 4], 0.8 * s1[jf:jf + 3])
 
 
+def test_tsaiwu_return_step():
+    r"""One plastic increment with hardening against the formula of the Notes, written out for one
+    point: multiplier from the gradient of the start, flow (g1, g2, 2 g12), work by the trapezoid
+    (round-off 1e-12); with the strain rate the limit is multiplied by 1 + c ln(rate/rate0)"""
+    m = tw(b=0.5, n=0.5, wpref=2., c=0.1, eps_rate0=1.)
+    Q = torch.as_tensor(m.Q)
+    s0, W = torch.tensor([[100., 35., 35.]]), 0.04
+    sv = m.sv0(1)
+    sv[0, 0] = W
+    d = torch.tensor([[2e-4, 8e-4, 4e-3]])
+    for rate, q in ((0.5, 1.), (math.exp(1.), 1.1)):
+        fy = (1. + 0.5 * W ** 0.5) * q
+        st = s0 + d @ Q
+        assert float(m.tsai_wu(st)[0]) > fy > float(m.tsai_wu(s0)[0])
+        g = torch.tensor([m.F1 + 2. * m.F11 * 100. + 2. * m.F12 * 35.,
+                          m.F2 + 2. * m.F22 * 35. + 2. * m.F12 * 100., 2. * m.F44 * 35.])
+        r = g * torch.tensor([1., 1., 2.])
+        h = q * 0.5 * 0.5 * W ** -0.5
+        lam = (g @ (st - s0)[0]) / (g @ Q @ r + h * (s0[0] @ r))
+        s1 = st[0] - lam * (Q @ r)
+        dW = 0.5 * float((s0[0] + s1) @ r * lam) / 2.
+        s, sv1, w, _ = m.update(d, s0, sv, 1e-3, epsd=torch.tensor([rate]))
+        assert torch.allclose(s[0], s1, rtol=1e-12)
+        assert float(sv1[0, 0]) == pytest.approx(W + dW, rel=1e-12)
+        assert float(w[0]) == pytest.approx(2. * dW, rel=1e-9)
+
+
+def test_tsaiwu_damage_closes():
+    r"""A ply damaged along 2 and strained back: no stress jump, the undamaged modulus in compression
+
+    The stress passes through zero with increments never above those of the undamaged ply; once in
+    compression the slope is E2 (the Poisson coupling stays off with the damage of direction 2 only
+    in tension: both signs give the undamaged stiffness then) and the shear is not affected."""
+    m = tw(sig2yt=1e6, sig2yc=1e6, sig12yt=1e6, sig12yc=1e6, eps_t2=0.004, eps_m2=0.01, eps_f2=0.02)
+    d = torch.tensor([[0., 1e-4, 5e-5]])
+    s, sv, _ = drive(m, d, 80)
+    assert 0. < float(sv[0, 2]) < 0.999
+    s, sv, H = drive(m, -d, 120, s, sv)
+    S = torch.stack([h[0][0] for h in H])
+    Q = torch.as_tensor(m.Q)
+    dS = (S[1:] - S[:-1]).abs()
+    assert float(dS[:, 1].max()) <= float(Q[1, 1]) * 1e-4 * (1. + 1e-9)
+    assert float(dS[:, 2].max()) <= G12 * 5e-5 * (1. + 1e-9)
+    assert float(S[-1, 1]) < 0. and float(dS[-1, 1]) == pytest.approx(float(Q[1, 1]) * 1e-4, rel=1e-9)
+
+
 def test_tsaiwu_from_radioss_defaults():
     r"""``TsaiWuCompSh.from_radioss`` without the optional fields gives the expected defaults: n =
     1, dmax = 0.999, no limit on the plastic work, ratio = 1; G13 and G23 reach their own

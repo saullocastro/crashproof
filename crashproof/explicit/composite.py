@@ -802,7 +802,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
         1, 2, damage `d_1`, `d_2`; 3, 4, tensile strain since damage initiation
         `\varepsilon^{cr}_1`, `\varepsilon^{cr}_2`; 5-7, total strain 11, 22, 12 (engineering)
         in the ply axes; 8, filtered strain rate, 1/s; 9, largest Tsai-Wu index
-        `F(\boldsymbol\sigma)/f_y` (capped at 1).
+        `F(\boldsymbol\sigma^{tr})/f_y` (capped at 1).
 
     Notes
     -----
@@ -821,42 +821,44 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     b W_p^{*n})\, q,\ f_{max}]`, `q = 1 + c\ln(\dot\varepsilon/\dot\varepsilon_0)` for
     `\dot\varepsilon > \dot\varepsilon_0`, else 1.
 
-    *Elastic predictor with damage.* The elastic strain of the start is recovered from the
-    stress with the damaged compliance, `\varepsilon^e_1 = (\sigma_1/\delta_1 - \nu_{12}\sigma_2
-    s)/E_1`, `\varepsilon^e_2 = (\sigma_2/\delta_2 - \nu_{21}\sigma_1 s)/E_2`, `\gamma^e_{12} =
-    \sigma_{12}/(\delta_1\delta_2G_{12})`, with `\delta_i = 1 - d_i` where `\sigma_i \ge 0`
-    (else 1) and `s = 1` when no damage is active (else 0: the Poisson coupling is dropped);
-    the increment is added and the trial stress is `\boldsymbol{\sigma}^{tr} = \boldsymbol{Q}
-    (\boldsymbol{d})\boldsymbol\varepsilon^e` with the damage of the end of the increment and
-    the signs of the start.
+    *Elastic predictor with damage.* The elastic strain of the start follows from the stress and the
+    damage of the start; the increment is added and the trial stress `\boldsymbol\sigma^{tr}` taken
+    with the damaged moduli `E_i(1 - d_i)`, `G_{12}(1 - d_1)(1 - d_2)`, without Poisson coupling once
+    a damage is active (Radioss Theory Manual, Elastic-plastic Orthotropic Composite Shells). `d_i`
+    counts only in tension, judged on `\sigma_i \ge 0` at the start of the increment.
 
-    *Return.* One step from the stress of the start `\boldsymbol\sigma^n`, with the gradient
-    `\boldsymbol{p} = \partial F/\partial\boldsymbol\sigma` there and the plastic strain
-    `\Delta\lambda\,\boldsymbol{m}`, `\boldsymbol{m} = (p_1, p_2, 2p_{12})`:
-    `\Delta\lambda = \boldsymbol{p}\cdot(\boldsymbol\sigma^{tr} - \boldsymbol\sigma^n) /
-    [\boldsymbol{p}\cdot\boldsymbol{Q}\boldsymbol{m} + (\boldsymbol\sigma^n\cdot\boldsymbol{m})
-    n b W_p^{*\,n-1} q]` when `F(\boldsymbol\sigma^{tr}) > f_y`, `\boldsymbol\sigma =
-    \boldsymbol\sigma^{tr} - \Delta\lambda\boldsymbol{Q}\boldsymbol{m}`, `\Delta W_p^* =
-    \max(0, \tfrac12\Delta\lambda\,\boldsymbol{m}\cdot(\boldsymbol\sigma +
-    \boldsymbol\sigma^n))/W_{p,ref}`. It is the linearised consistency condition about the
-    start and is not iterated: the stress is not returned exactly to the yield surface. The
-    hardening term of the denominator is not divided by `W_{p,ref}` and is zero when `W_p^* = 0`
-    or `f_y = f_{max}` (as OpenRadioss).
+    *Return.* If `F(\boldsymbol\sigma^{tr}) > f_y`, with `f_y` at the plastic work of the start, one
+    linearised step from the start `\boldsymbol\sigma^n` (Simo and Hughes, 1998):
 
-    *Tensile damage.* After the stress update, where `d_i = 0` and the total strain along `i`
-    `\varepsilon_i \ge \varepsilon_{ti}`: `d_i = \min[\frac{\varepsilon_i - \varepsilon_{ti}}
-    {\varepsilon_{mi} - \varepsilon_{ti}}\frac{\varepsilon_{mi}}{\varepsilon_i}, d_{max}]`.
-    At the following increments, before the predictor, `\varepsilon^{cr}_i \leftarrow \max(0,
-    \varepsilon^{cr}_i + \Delta\varepsilon_i)` and `d_i \leftarrow \min[\max(d_i,
-    \frac{\varepsilon^{cr}_i}{\varepsilon_{mi} - \varepsilon_{ti}}\frac{\varepsilon_{mi}}
-    {\varepsilon^{cr}_i + \varepsilon_{ti}}), d_{max}]`. Damage acts on `\sigma_i` only in
-    tension.
+    .. math::
+        \Delta\lambda = \frac{\boldsymbol g\cdot(\boldsymbol\sigma^{tr} - \boldsymbol\sigma^n)}
+        {\boldsymbol g\cdot\boldsymbol C\boldsymbol r + h\,\boldsymbol\sigma^n\cdot\boldsymbol r},
+        \quad
+        \boldsymbol\sigma^{n+1} = \boldsymbol\sigma^{tr} - \Delta\lambda\,\boldsymbol C\boldsymbol r,
+        \quad
+        \boldsymbol g = \frac{\partial F}{\partial\boldsymbol\sigma}(\boldsymbol\sigma^n),\quad
+        \boldsymbol r = (g_1, g_2, 2g_{12}),\quad h = q\,b\,n\,W_p^{*\,n-1},
 
-    *Failure of a point.* Plastic work: `W_p^* \ge W_{p,max}^*`; direction 1 (2): plastic work
-    failure, or `d_1 \ge d_{max}`, or `\varepsilon^{cr}_1 \ge \varepsilon_{f1} -
-    \varepsilon_{t1}`. A point failed by plastic work (with ``ioff >= 0``) or by total tensile
-    failure has its stress multiplied by 0.8 at each increment and its strain increments
-    ignored.
+    `\Delta W_p = \tfrac12(\boldsymbol\sigma^n + \boldsymbol\sigma^{n+1})\cdot
+    \Delta\lambda\boldsymbol r \ge 0`, `h = 0` at `W_p^* = 0` and at `f_{max}`. The derivative of
+    `f_y` with respect to `W_p` is `h/W_{p,ref}`; the factor `1/W_{p,ref}` is absent in the
+    OpenRadioss runs (measured increment by increment) and is left out here. Both agree for
+    `W_{p,ref} = 1`; otherwise the stress still follows `f_y` within one increment, because the
+    criterion is checked with `f_y`.
+
+    *Tensile damage.* Where `d_i = 0` and the total strain along `i` reaches `\varepsilon_{ti}` at
+    the end of an increment, `d_i = \min[\frac{\varepsilon_i - \varepsilon_{ti}}{\varepsilon_i}
+    \frac{\varepsilon_{mi}}{\varepsilon_{mi} - \varepsilon_{ti}}, d_{max}]`, active from the next
+    increment on. From then on `\varepsilon^{cr}_i` adds up the strain increments and `d_i` is the
+    largest value reached by the same formula with `\varepsilon_i = \varepsilon^{cr}_i +
+    \varepsilon_{ti}`.
+
+    *Failure of a point.* Plastic work: `W_p^* \ge W_{p,max}^*` (times `q` for ``icc`` 3, 4);
+    direction 1 (2): plastic work failure, or `d_1 \ge d_{max}`, or `\varepsilon^{cr}_1 \ge
+    \varepsilon_{f1} - \varepsilon_{t1}`. The stress of a point failed by plastic work (with ``ioff
+    >= 0``) or by total tensile failure no longer follows the strain and is multiplied by 0.8
+    (``decay``) at each increment, the ratio measured on the OpenRadioss runs (the guide only says
+    that the stress is set to zero).
 
     *Element deletion* (:meth:`element_failed`; ``ioff < 0`` is the rule of ``-(ioff + 1)``
     without the stress decay of the plastic-work failure), with `n_f = N - \operatorname{nint}
@@ -872,7 +874,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     shear delamination (``GAMMA_ini``, ``GAMMA_max``, ``d3max``), the viscous (Prony) stress
     and the plasticity-off rule of elements being deleted. Strain rate: the ``epsd`` of the
     shell (or the largest strain increment component divided by `\Delta t`), filtered with
-    `\alpha = \min(1, 2\pi f_{cut}\Delta t)`; the rate effect was not compared with OpenRadioss.
+    `\alpha = \min(1, 2\pi f_{cut}\Delta t)`.
 
     Verification (``verif/crash/composite/law25.py``, one shell with ``/PROP/SH_COMP``,
     OpenRadioss latest-20260615): uniaxial tension and simple shear of a 30-degree ply and of
@@ -886,14 +888,27 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     class; a single layer (``N = 1``) departs from two identical layers by about 1 % after
     yield, which the section does not reproduce (it gives the same result for both); after a
     failure its time step grows as the failing element leaves the time-step computation.
+    28 fully prescribed single-element runs compared at every cycle (tension, compression, shear
+    and combinations, reversal, `f_{max}`, `n = 1`, no hardening, plastic-work failure, damage of
+    both directions up to failure and closing in compression, strain rate with the four ``icc``
+    and the filter): membrane forces within `3\times10^{-6}` of the largest one.
 
     References
     ----------
     S. W. Tsai and E. M. Wu, A general theory of strength for anisotropic materials, Journal of
     Composite Materials 5 (1971) 58-80. https://doi.org/10.1177/002199837100500106
+
+    J. C. Simo and T. J. R. Hughes, Computational Inelasticity, Springer, 1998.
+    https://doi.org/10.1007/b98904
+
+    Altair Engineering, Radioss Reference Guide, /MAT/LAW25 (COMPSH), Tsai-Wu formulation,
+    release 2026, https://help.altair.com/hwsolvers/rad/
     """
     #: plastic work and damage of the Tsai-Wu law (``ALLPD``)
     dissipation = 'plastic'
+
+    #: factor per increment on the stress of a failed point, measured on OpenRadioss runs
+    decay = 0.8
 
     nsv = 10
 
@@ -1108,87 +1123,76 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
         deps33 : (n,) tensor
             Thickness strain increment.
         """
-        zero = torch.zeros_like(deps[:, 0])
-        wp, t1, t2, d1m, d2m = self._fail_bits(sv)
-        decay = (wp & (self.ioff >= 0)) | t1 | t2
-        grow = ~(wp | t1 | t2) | ((~(t1 | t2)) & (self.ioff < 0))
-        so = torch.where(decay[:, None], 0.8 * sig_old, sig_old)
-        so = torch.where(so.abs() < 1e-20, torch.zeros_like(so), so)
-        de = torch.where(decay[:, None], torch.zeros_like(deps), deps)
-        wpla = sv[:, 0].abs()
-        d1, d2 = sv[:, 1], sv[:, 2]
-        # elastic strain of the start (damage and signs of the start) plus the increment
-        ee, _, _ = self._compliance_strain(so, d1, d2)
-        ee = ee + de
-        # growth of the damage already initiated
-        cr = [sv[:, 3], sv[:, 4]]
-        dd = [d1, d2]
-        for i in range(2):
-            on = grow & (dd[i] != 0)
-            et, em = self.et[i], self.em[i]
-            crn = torch.clamp_min(cr[i] + de[:, i], 0.)
-            dn = torch.clamp_max(torch.maximum(dd[i], crn / (em - et) * em / (crn + et)), self.dmax)
-            cr[i] = torch.where(on, crn, cr[i])
-            dd[i] = torch.where(on, dn, dd[i])
-        d1, d2 = dd
-        # trial stress, damage of the end, signs of the start
-        de1 = torch.where(so[:, 0] >= 0, 1. - d1, torch.ones_like(d1))
-        de2 = torch.where(so[:, 1] >= 0, 1. - d2, torch.ones_like(d2))
-        sc = ((de1 >= 1.) & (de2 >= 1.)).to(deps.dtype)
-        den = 1. - self.nu12 * self.nu21 * sc
-        a11, a22 = self.E1 * de1 / den, self.E2 * de2 / den
-        a12 = self.nu21 * a11 * sc
-        g = de1 * de2 * self.G12
-        t = torch.stack((a11 * ee[:, 0] + a12 * ee[:, 1], a12 * ee[:, 0] + a22 * ee[:, 1],
-                         g * ee[:, 2]), 1)
-        # strain rate and yield level
-        if self.c != 0.:
-            rate = epsd if epsd is not None else deps.abs().max(1)[0] / dt
-            al = 1. if math.isinf(self.fcut) else min(1., 2. * math.pi * self.fcut * float(dt))
-            rate = al * rate + (1. - al) * sv[:, 8]
-            q = torch.where(rate > self.eps_rate0,
-                            1. + self.c * torch.log(torch.clamp_min(rate, 1e-300) / self.eps_rate0),
-                            torch.ones_like(rate))
-        else:
-            rate, q = sv[:, 8], torch.ones_like(zero)
-        fmax = self.fmax * q if self.icc in (1, 3) else torch.full_like(q, self.fmax)
-        wpmax = self.wpmax * q if self.icc in (3, 4) else torch.full_like(q, self.wpmax)
-        wpc = torch.clamp_min(wpla, 1e-300)
-        fy = torch.where(wpla != 0, (1. + self.b * wpc ** self.n) * q, q)
-        fy = torch.minimum(fmax, fy)
-        F = self.tsai_wu(t)
-        idx = torch.maximum(torch.clamp_max(F / fy, 1.), sv[:, 9])
-        coef = F > fy
-        hw = torch.where((wpla > 0) & (fy < fmax), q * wpc ** (self.n - 1.), zero)
-        p1 = self.F1 + 2. * self.F11 * so[:, 0] + 2. * self.F12 * so[:, 1]
-        p2 = self.F2 + 2. * self.F22 * so[:, 1] + 2. * self.F12 * so[:, 0]
-        p3 = 2. * self.F44 * so[:, 2]
-        num = p1 * (t[:, 0] - so[:, 0]) + p2 * (t[:, 1] - so[:, 1]) + p3 * (t[:, 2] - so[:, 2])
-        dnm = (p1 * (a11 * p1 + a12 * p2) + p2 * (a12 * p1 + a22 * p2) + 2. * p3 * g * p3
-               + (so[:, 0] * p1 + so[:, 1] * p2 + 2. * so[:, 2] * p3) * self.n * self.b * hw)
-        lam = torch.where(coef & (num != 0), num / torch.where(dnm == 0, torch.ones_like(dnm), dnm),
-                          zero)
-        m1, m2, m3 = lam * p1, lam * p2, lam * p3
-        sig = torch.stack((t[:, 0] - a11 * m1 - a12 * m2, t[:, 1] - a12 * m1 - a22 * m2,
-                           t[:, 2] - 2. * g * m3), 1)
-        dwp = torch.clamp_min(0.5 * (m1 * (sig[:, 0] + so[:, 0]) + m2 * (sig[:, 1] + so[:, 1])
-                                     + 2. * m3 * (sig[:, 2] + so[:, 2])), 0.) / self.wpref
-        wpla = wpla + dwp
-        wpla = torch.where((wpla >= wpmax) | wp, -wpla, wpla)
-        # total strain (ply axes) and damage initiation for the next increments
-        etot = sv[:, 5:8] + deps
-        for i in range(2):
-            et, em = self.et[i], self.em[i]
-            ini = (etot[:, i] >= et) & (dd[i] <= 0)
-            dn = torch.clamp_max((etot[:, i] - et) / (em - et) * em / etot[:, i], self.dmax)
-            dd[i] = torch.where(ini, dn, dd[i])
-        # dissipated energy: trapezoidal work minus the change of the elastic energy
-        e_old, _, _ = self._compliance_strain(sig_old, sv[:, 1], sv[:, 2])
-        e_new, _, _ = self._compliance_strain(sig, dd[0], dd[1])
-        dener = (0.5 * (sig_old + sig) * deps).sum(1) - 0.5 * ((sig * e_new).sum(1)
-                                                               - (sig_old * e_old).sum(1))
-        sv1 = torch.stack((wpla, dd[0], dd[1], cr[0], cr[1], etot[:, 0], etot[:, 1], etot[:, 2],
-                           rate, idx), 1)
+        one, zero = torch.ones_like(deps[:, 0]), torch.zeros_like(deps[:, 0])
+        d, x = [sv[:, 1], sv[:, 2]], [sv[:, 3], sv[:, 4]]
+        # points failed at an earlier increment: no strain increment, decaying stress
+        dead = (x[0] >= self.ef[0] - self.et[0]) | (x[1] >= self.ef[1] - self.et[1])
+        if self.ioff >= 0:
+            dead = dead | (sv[:, 0] < 0)
+        de = torch.where(dead[:, None], torch.zeros_like(deps), deps)
+        tot = sv[:, 5:8] + deps
+        # tensile damage under the strain since the initiation
+        fac = [self.em[i] / (self.em[i] - self.et[i]) if math.isfinite(self.et[i]) else 0. for i in (0, 1)]
+        for i in (0, 1):
+            if fac[i]:
+                on = d[i] > 0
+                x[i] = torch.where(on, x[i] + de[:, i], x[i])
+                e = x[i] + self.et[i]
+                di = torch.clamp(fac[i] * x[i] / torch.where(e == 0, one, e), max=self.dmax)
+                d[i] = torch.where(on, torch.maximum(d[i], di), d[i])
+        # trial stress with the damaged moduli; tension judged on the stress of the start
+        ee = self._compliance_strain(sig_old, sv[:, 1], sv[:, 2])[0] + de
+        k1 = torch.where(sig_old[:, 0] >= 0, 1. - d[0], one)
+        k2 = torch.where(sig_old[:, 1] >= 0, 1. - d[1], one)
+        whole, Q = (k1 >= 1.) & (k2 >= 1.), self.Q
+        C11 = torch.where(whole, Q[0, 0] * one, k1 * self.E1)
+        C22 = torch.where(whole, Q[1, 1] * one, k2 * self.E2)
+        C12 = torch.where(whole, Q[0, 1] * one, zero)
+        C33 = k1 * k2 * self.G12
+
+        def stiff(v):
+            return torch.stack((C11 * v[:, 0] + C12 * v[:, 1], C12 * v[:, 0] + C22 * v[:, 1],
+                                C33 * v[:, 2]), 1)
+        st = stiff(ee)
+        # limit of the criterion: hardening and strain rate
+        rate = de.abs().max(1).values / dt if epsd is None else epsd
+        a = min(1., 2. * math.pi * self.fcut * float(dt)) if math.isfinite(self.fcut) else 1.
+        rate = a * rate + (1. - a) * sv[:, 8] if self.c else sv[:, 8]
+        q = 1. + self.c * torch.log(torch.clamp(rate / self.eps_rate0, min=1.)) if self.c else one
+        fmax = self.fmax * (q if self.icc in (1, 3) else one)
+        W = sv[:, 0].abs()
+        f = torch.minimum((1. + self.b * W ** self.n) * q, fmax)
+        F = self.tsai_wu(st)
+        yld = ~dead & (F > f)
+        # one linearised step along the gradient at the start of the increment
+        g = torch.stack((self.F1 + 2. * self.F11 * sig_old[:, 0] + 2. * self.F12 * sig_old[:, 1],
+                         self.F2 + 2. * self.F22 * sig_old[:, 1] + 2. * self.F12 * sig_old[:, 0],
+                         2. * self.F44 * sig_old[:, 2]), 1)
+        r = g * g.new_tensor([1., 1., 2.])
+        Cr = stiff(r)
+        hard = (W > 0) & (f < fmax)
+        H = torch.where(hard, q * self.b * self.n * torch.where(hard, W, one) ** (self.n - 1.), zero)
+        den = (g * Cr).sum(1) + H * (sig_old * r).sum(1)
+        lam = torch.clamp((g * (st - sig_old)).sum(1) / torch.where(yld, den, one), min=0.)
+        dp = torch.where(yld, lam, zero)[:, None] * r
+        sig = torch.where(yld[:, None], st - stiff(dp), st)
+        W = W + torch.clamp(0.5 * ((sig_old + sig) * dp).sum(1), min=0.) / self.wpref
+        # stress of a failed point: measured decay per increment, see Notes
+        sig = torch.where(dead[:, None], self.decay * sig_old, sig)
+        for i in (0, 1):          # initiation, active from the next increment on
+            if fac[i]:
+                new = (d[i] == 0) & (tot[:, i] >= self.et[i])
+                di = fac[i] * (tot[:, i] - self.et[i]) / torch.where(new, tot[:, i], one)
+                d[i] = torch.where(new, torch.clamp(di, max=self.dmax), d[i])
+        wmax = self.wpmax * (q if self.icc in (3, 4) else one)
+        index = torch.clamp(F / f, max=1.)
+        sv1 = torch.stack((torch.where((W >= wmax) | (sv[:, 0] < 0), -W, W), d[0], d[1], x[0], x[1],
+                           tot[:, 0], tot[:, 1], tot[:, 2], rate, torch.maximum(sv[:, 9], index)), 1)
+        # dissipation: stress work less the change of the elastic energy (damage of each end)
+        def el(s, d1, d2):
+            return 0.5 * (s * self._compliance_strain(s, d1, d2)[0]).sum(1)
+        dener = (0.5 * ((sig_old + sig) * deps).sum(1)
+                 - el(sig, d[0], d[1]) + el(sig_old, sv[:, 1], sv[:, 2]))
         return sig, sv1, dener, self._de33(sig - sig_old)
 
 

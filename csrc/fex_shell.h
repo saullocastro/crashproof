@@ -752,16 +752,17 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
 // TsaiWuCompSh.update, PlyDamage.update); arguments as ps_update, lc the characteristic length
 // (PlyDamage; sv1 may not alias sv).
 // Notes:
-//   Type 0: ds = Q d, no dissipation. Type 1, with F(s) = F1 s11 + F2 s22 + F11 s11^2 + F22 s22^2
-//   + F44 s12^2 + 2 F12 s11 s22: the flow limit is fy = min(fmax, (1 + b wp^n) q), wp the plastic
-//   work over wpref and q the rate factor. For F(trial) > fy one explicit plastic step
-//   s = s_t - lambda C_d p, p the gradient of F at the start and lambda from the linearised
-//   consistency condition with the hardening slope. Tensile damage in a direction starts at the
-//   strain et, d = min(em (e - et) / ((em - et) e), dmax). A failed point keeps 0.8 of its stress
-//   per increment. dener is the trapezoidal work minus the change of the elastic energy.
+//   Type 0: ds = Q d, no dissipation. Type 1: Tsai-Wu criterion F(s) = f(wp, rate) of the Radioss
+//   Reference Guide, checked on the trial stress with the damaged moduli. With g = dF/ds at the start
+//   of the increment and r = (g1, g2, 2 g12) the flow in engineering strains, the step is
+//   lambda = g.(s_t - s_o) / (g.C r + H s_o.r), s = s_t - lambda C r, H = q b n wp^(n-1).
+//   Damage d = em x / ((em - et)(x + et)), x the strain since its initiation. A failed point keeps
+//   the fraction 0.8 (measured on OpenRadioss runs) of its stress per increment. dener is the
+//   trapezoidal work minus the change of the elastic energy.
 // References:
 //   composite.py, OrthotropicPlaneStress.update and TsaiWuCompSh.update (torch reference); Tsai
-//   and Wu (1971) for the criterion.
+//   and Wu (1971); Radioss Reference Guide, /MAT/LAW25 (COMPSH), Tsai-Wu formulation; Simo and
+//   Hughes (1998), Computational Inelasticity, for the linearised step.
 FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so, const double* sv,
                               double dt, double epsd, double lc, double* s, double* sv1, double& dener,
                               double& de33) {
@@ -776,92 +777,76 @@ FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so
         de33 = -M.nu13 * ds[0] / M.E1 - M.nu23 * ds[1] / M.E2;
         return;
     }
-    bool wp, t1, t2, d1m, d2m;
-    tw_bits(M, sv, wp, t1, t2, d1m, d2m);
-    bool decay = (wp && M.ioff >= 0) || t1 || t2;
-    bool grow = !(wp || t1 || t2) || (!(t1 || t2) && M.ioff < 0);
-    double sd[3], de[3];
-    for (int i = 0; i < 3; i++) {
-        double x = decay ? 0.8 * so[i] : so[i];
-        sd[i] = fabs(x) < 1e-20 ? 0. : x;
-        de[i] = decay ? 0. : d[i];
-    }
-    double wpla = fabs(sv[0]);
-    double dd[2] = {sv[1], sv[2]}, cr[2] = {sv[3], sv[4]};
-    double ee[3];
-    tw_compliance(M, sd, dd[0], dd[1], ee);
-    for (int i = 0; i < 3; i++) ee[i] = ee[i] + de[i];
-    // growth of the damage already initiated
+    // type 1, TsaiWuCompSh.update
+    double dm[2] = {sv[1], sv[2]}, x[2] = {sv[3], sv[4]}, fac[2], tot[3];
+    bool dead = x[0] >= M.ef[0] - M.et[0] || x[1] >= M.ef[1] - M.et[1] || (M.ioff >= 0 && sv[0] < 0.);
+    double de[3];
+    for (int i = 0; i < 3; i++) { de[i] = dead ? 0. : d[i]; tot[i] = sv[5 + i] + d[i]; }
+    // tensile damage under the strain since the initiation
     for (int i = 0; i < 2; i++) {
-        bool on = grow && (dd[i] != 0.);
-        double et = M.et[i], em = M.em[i];
-        double crn = cr[i] + de[i];
-        crn = crn != crn ? crn : (crn < 0. ? 0. : crn);
-        double dn = tmin(tmax(dd[i], crn / (em - et) * em / (crn + et)), M.dmax);
-        if (on) { cr[i] = crn; dd[i] = dn; }
+        bool has = fabs(M.et[i]) <= DBL_MAX;
+        fac[i] = has ? M.em[i] / (M.em[i] - M.et[i]) : 0.;
+        if (has && dm[i] > 0.) {
+            x[i] = x[i] + de[i];
+            double e = x[i] + M.et[i];
+            dm[i] = tmax(dm[i], tmin(fac[i] * x[i] / (e == 0. ? 1. : e), M.dmax));
+        }
     }
-    // trial stress, damage of the end, signs of the start
-    double de1 = sd[0] >= 0. ? 1. - dd[0] : 1., de2 = sd[1] >= 0. ? 1. - dd[1] : 1.;
-    double sc = (de1 >= 1. && de2 >= 1.) ? 1. : 0.;
-    double den = 1. - M.nu12 * M.nu21 * sc;
-    double a11 = M.E1 * de1 / den, a22 = M.E2 * de2 / den;
-    double a12 = M.nu21 * a11 * sc;
-    double g = de1 * de2 * M.G12;
-    double t[3] = {a11 * ee[0] + a12 * ee[1], a12 * ee[0] + a22 * ee[1], g * ee[2]};
-    // strain rate and yield level
-    double rate, q;
+    // trial stress with the damaged moduli; tension judged on the stress of the start
+    double ee[3], es[3];
+    tw_compliance(M, so, sv[1], sv[2], es);
+    for (int i = 0; i < 3; i++) ee[i] = es[i] + de[i];
+    double k1 = so[0] >= 0. ? 1. - dm[0] : 1., k2 = so[1] >= 0. ? 1. - dm[1] : 1.;
+    bool whole = k1 >= 1. && k2 >= 1.;
+    double C11 = whole ? M.Q00 : k1 * M.E1, C22 = whole ? M.Q11 : k2 * M.E2, C12 = whole ? M.Q01 : 0.,
+           C33 = k1 * k2 * M.G12;
+    double st[3] = {C11 * ee[0] + C12 * ee[1], C12 * ee[0] + C22 * ee[1], C33 * ee[2]};
+    // limit of the criterion: hardening and strain rate
+    double rate = sv[8], q = 1.;
     if (M.c != 0.) {
-        double al = isinf(M.fcut) ? 1. : dmin(1., 2. * 3.141592653589793 * M.fcut * dt);
-        rate = al * epsd + (1. - al) * sv[8];
-        q = rate > M.eps_rate0 ? 1. + M.c * log((rate < 1e-300 ? 1e-300 : rate) / M.eps_rate0) : 1.;
-    } else {
-        rate = sv[8];
-        q = 1.;
+        double a = M.fcut <= DBL_MAX ? tmin(1., 2. * M_PI * M.fcut * dt) : 1.;
+        rate = a * epsd + (1. - a) * sv[8];
+        q = 1. + M.c * log(tmax(rate / M.eps_rate0, 1.));
     }
-    double fmax = (M.icc == 1 || M.icc == 3) ? M.fmax * q : M.fmax;
-    double wpmax = (M.icc == 3 || M.icc == 4) ? M.wpmax * q : M.wpmax;
-    double wpc = wpla < 1e-300 ? 1e-300 : wpla;
-    double fy = wpla != 0. ? (1. + M.b * tpow(wpc, M.n)) * q : q;
-    fy = tmin(fmax, fy);
-    double F = M.F1 * t[0] + M.F2 * t[1] + M.F11 * (t[0] * t[0]) + M.F22 * (t[1] * t[1])
-               + M.F44 * (t[2] * t[2]) + 2. * M.F12 * t[0] * t[1];
-    double idx = tmax(tmin(F / fy, 1.), sv[9]);
-    bool coef = F > fy;
-    double hw = (wpla > 0. && fy < fmax) ? q * tpow(wpc, M.n - 1.) : 0.;
-    double p1 = M.F1 + 2. * M.F11 * sd[0] + 2. * M.F12 * sd[1];
-    double p2 = M.F2 + 2. * M.F22 * sd[1] + 2. * M.F12 * sd[0];
-    double p3 = 2. * M.F44 * sd[2];
-    double num = p1 * (t[0] - sd[0]) + p2 * (t[1] - sd[1]) + p3 * (t[2] - sd[2]);
-    double dnm = p1 * (a11 * p1 + a12 * p2) + p2 * (a12 * p1 + a22 * p2) + 2. * p3 * g * p3
-                 + (sd[0] * p1 + sd[1] * p2 + 2. * sd[2] * p3) * M.n * M.b * hw;
-    double lam = (coef && num != 0.) ? num / (dnm == 0. ? 1. : dnm) : 0.;
-    double m1 = lam * p1, m2 = lam * p2, m3 = lam * p3;
-    s[0] = t[0] - a11 * m1 - a12 * m2;
-    s[1] = t[1] - a12 * m1 - a22 * m2;
-    s[2] = t[2] - 2. * g * m3;
-    double w = 0.5 * (m1 * (s[0] + sd[0]) + m2 * (s[1] + sd[1]) + 2. * m3 * (s[2] + sd[2]));
-    double dwp = (w != w ? w : (w < 0. ? 0. : w)) / M.wpref;
-    wpla = wpla + dwp;
-    if (wpla >= wpmax || wp) wpla = -wpla;
-    // total strain (ply axes) and damage initiation for the next increments
-    double etot[3] = {sv[5] + d[0], sv[6] + d[1], sv[7] + d[2]};
-    for (int i = 0; i < 2; i++) {
-        double et = M.et[i], em = M.em[i];
-        bool ini = (etot[i] >= et) && (dd[i] <= 0.);
-        double dn = tmin((etot[i] - et) / (em - et) * em / etot[i], M.dmax);
-        if (ini) dd[i] = dn;
+    double fmax = (M.icc == 1 || M.icc == 3) ? M.fmax * q : M.fmax, W = fabs(sv[0]);
+    double f = tmin((1. + M.b * pow(W, M.n)) * q, fmax);
+    double F = M.F1 * st[0] + M.F2 * st[1] + M.F11 * (st[0] * st[0]) + M.F22 * (st[1] * st[1])
+             + M.F44 * (st[2] * st[2]) + 2. * M.F12 * st[0] * st[1];
+    for (int i = 0; i < 3; i++) s[i] = st[i];
+    if (!dead && F > f) {
+        // one linearised step along the gradient at the start of the increment
+        double g[3] = {M.F1 + 2. * M.F11 * so[0] + 2. * M.F12 * so[1],
+                       M.F2 + 2. * M.F22 * so[1] + 2. * M.F12 * so[0], 2. * M.F44 * so[2]};
+        double r[3] = {g[0], g[1], 2. * g[2]};
+        double Cr[3] = {C11 * r[0] + C12 * r[1], C12 * r[0] + C22 * r[1], C33 * r[2]};
+        double H = (W > 0. && f < fmax) ? q * M.b * M.n * pow(W, M.n - 1.) : 0.;
+        double den = (g[0] * Cr[0] + g[1] * Cr[1] + g[2] * Cr[2])
+                   + H * (so[0] * r[0] + so[1] * r[1] + so[2] * r[2]);
+        double lam = tmax((g[0] * (st[0] - so[0]) + g[1] * (st[1] - so[1]) + g[2] * (st[2] - so[2])) / den, 0.);
+        double dp[3] = {lam * r[0], lam * r[1], lam * r[2]};
+        s[0] = st[0] - (C11 * dp[0] + C12 * dp[1]);
+        s[1] = st[1] - (C12 * dp[0] + C22 * dp[1]);
+        s[2] = st[2] - C33 * dp[2];
+        W += tmax(0.5 * ((so[0] + s[0]) * dp[0] + (so[1] + s[1]) * dp[1] + (so[2] + s[2]) * dp[2]), 0.) / M.wpref;
     }
-    // dissipated energy: trapezoidal work minus the change of the elastic energy
-    double eo[3], en[3];
-    tw_compliance(M, so, sv[1], sv[2], eo);
-    tw_compliance(M, s, dd[0], dd[1], en);
-    double wk = 0.5 * (so[0] + s[0]) * d[0] + 0.5 * (so[1] + s[1]) * d[1] + 0.5 * (so[2] + s[2]) * d[2];
-    double el = (s[0] * en[0] + s[1] * en[1] + s[2] * en[2]) - (so[0] * eo[0] + so[1] * eo[1] + so[2] * eo[2]);
-    dener = wk - 0.5 * el;
-    sv1[0] = wpla; sv1[1] = dd[0]; sv1[2] = dd[1]; sv1[3] = cr[0]; sv1[4] = cr[1];
-    sv1[5] = etot[0]; sv1[6] = etot[1]; sv1[7] = etot[2]; sv1[8] = rate; sv1[9] = idx;
-    double ds0 = s[0] - so[0], ds1 = s[1] - so[1];
-    de33 = -M.nu13 * ds0 / M.E1 - M.nu23 * ds1 / M.E2;
+    // stress of a failed point (TsaiWuCompSh.decay)
+    if (dead) for (int i = 0; i < 3; i++) s[i] = 0.8 * so[i];
+    for (int i = 0; i < 2; i++)      // initiation, active from the next increment on
+        if (fac[i] != 0. && dm[i] == 0. && tot[i] >= M.et[i])
+            dm[i] = tmin(fac[i] * (tot[i] - M.et[i]) / tot[i], M.dmax);
+    double wmax = (M.icc == 3 || M.icc == 4) ? M.wpmax * q : M.wpmax;
+    double index = tmax(sv[9], tmin(F / f, 1.));
+    // dissipation: stress work less the change of the elastic energy (damage of each end)
+    double e1[3];
+    tw_compliance(M, s, dm[0], dm[1], e1);
+    dener = 0.5 * ((so[0] + s[0]) * d[0] + (so[1] + s[1]) * d[1] + (so[2] + s[2]) * d[2])
+          - 0.5 * (s[0] * e1[0] + s[1] * e1[1] + s[2] * e1[2])
+          + 0.5 * (so[0] * es[0] + so[1] * es[1] + so[2] * es[2]);
+    de33 = -M.nu13 * (s[0] - so[0]) / M.E1 - M.nu23 * (s[1] - so[1]) / M.E2;
+    sv1[0] = (W >= wmax || sv[0] < 0.) ? -W : W;
+    sv1[1] = dm[0]; sv1[2] = dm[1]; sv1[3] = x[0]; sv1[4] = x[1];
+    for (int i = 0; i < 3; i++) sv1[5 + i] = tot[i];
+    sv1[8] = rate; sv1[9] = index;
 }
 
 // ccf_update: CCF3DPlaneStress.update of one point in the ply axes (ply type 3); arguments as
