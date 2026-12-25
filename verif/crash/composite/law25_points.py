@@ -6,11 +6,11 @@ same cycle times drive one :class:`~crashproof.explicit.shell4.Shell4` with a
 :class:`~crashproof.explicit.composite.TsaiWuCompSh` section. The integration scheme of the class Notes
 (gradient at the start of the increment, hardening slope without ``1/Wpref``, damage switched on at
 the next increment, tension judged on the stress of the start, stress decay 0.8 of a failed point,
-rate factor) was determined on these runs: every quantity of one cycle follows from the OpenRadioss
-stresses of its two ends.
+rate factor, multiplier not limited to positive values) was determined on these runs: every quantity
+of one cycle follows from the OpenRadioss stresses of its two ends.
 
 Result (OpenRadioss latest-20260615; largest difference of F1, F2, F12 over the run, divided by the
-largest of them): 28 cases, 3e-6 or less; internal energy 2e-6 or less, 2e-4 or less in the
+largest of them): 35 cases, 3e-6 or less; internal energy 2e-6 or less, 2e-4 or less in the
 cases with failed points.
 
 Usage::
@@ -54,9 +54,21 @@ def case(ex=0., ey=0., g=0., hist=((0., 1.), (1., 1.)), T=0.3, angles=(0., 0.), 
                 funct=[(1,) + tuple(map(list, zip(*hist)))], mat=mat)
 
 
+def turn(r, **mat):
+    r"""Shear, then tension along 2 (the stress turns on the yield surface and ends outside of it), then
+    a slow return of both with ``-r`` times the rates: yielding under a decreasing criterion"""
+    c = case(ey=0.4, T=0.1, **mat)
+    t = [0., 0.04, 0.0401, 0.07, 0.0701, 1.]
+    c['impvel'] = [(1, 'X', [2, 3], 8.), (2, 'Y', [2, 3], 4.)]
+    c['bcs'] = [('%d%d1 111' % (n < 2, n < 2), [n]) for n in range(4)]
+    c['funct'] = [(1, t, [1., 1., 0., 0., -r, -r]), (2, t, [0., 0., 1., 1., -r, -r])]
+    return c
+
+
 _HI1 = dict(sig_1yt=5., sig_1yc=5.)
 _HI = dict(sig_2yt=5., sig_2yc=5., sig_12yt=5., sig_12yc=5.)
 _RATE = dict(c_12=0.2, Eps_rate_0=0.01)
+_REL = ((0., 1.), (0.08, 1.), (0.0801, -1.), (0.25, -1.), (0.2501, 1.), (1., 1.))   # tension, compression, tension
 _FAIL = dict(Wpmax=2e-4, Ioff=1, angles=(45., 0.))
 CASES = dict(
     ex=case(ex=0.1), ey=case(ey=0.05), ecy=case(ey=-0.1), g=case(g=0.1), eg=case(ex=0.03, g=0.1),
@@ -70,6 +82,11 @@ CASES = dict(
     damp=case(ey=0.12, g=0.06, EPS_t2=0.006, EPS_m2=0.02, EPS_f2=0.03, Ioff=1),
     damc=case(ey=0.12, g=0.03, hist=((0., 1.), (0.12, 1.), (0.1201, -1.), (1., -1.)), T=0.29, EPS_t2=0.01,
               EPS_m2=0.02, EPS_f2=0.025, Ioff=1, **_HI),
+    rel1=case(ex=0.12, ey=0.01, hist=_REL, T=0.6, EPS_t1=0.01, EPS_m1=0.02, EPS_f1=0.025, Ioff=1, **_HI1, **_HI),
+    rel2=case(ey=0.12, g=0.03, hist=_REL, T=0.6, EPS_t2=0.01, EPS_m2=0.02, EPS_f2=0.025, Ioff=1, **_HI),
+    reld=case(ey=0.12, g=0.03, hist=_REL, T=0.6, EPS_t2=0.004, EPS_m2=0.02, EPS_f2=0.025, Ioff=1, **_HI),
+    relp=case(ey=0.12, g=0.06, hist=_REL, T=0.6, EPS_t2=0.006, EPS_m2=0.02, EPS_f2=0.03, Ioff=1),
+    tu0=turn(0.03, b=0.), tu1=turn(0.03, b=50., n=1., Wpref=1.), tu2=turn(0.1, b=50., n=1., Wpref=1.),
     rt1=case(ey=0.03, g=0.08, **_RATE), rt2=case(ey=0.03, g=0.08, c_12=0.2, Eps_rate_0=1.),
     rtx=case(ex=0.1, **_RATE), rtg=case(g=0.1, **_RATE), rtf=case(ey=0.03, g=0.08, Fcut=5., **_RATE),
     ri1=case(ey=0.03, g=0.08, ICC=1, fmax=1.05, **_RATE), ri2=case(ey=0.03, g=0.08, ICC=2, fmax=1.45, **_RATE),
@@ -117,9 +134,8 @@ def run_ours(name, t):
     u, F, IE = zero(), [np.zeros(3)], [0.]
     for k in range(1, len(t)):
         dt, v = t[k] - t[k - 1], zero()
-        a = np.interp(0.5 * (t[k] + t[k - 1]), *c['funct'][0][1:])
-        for _, d, nodes, s in c['impvel']:
-            v[nodes, 'XYZ'.index(d)] = s * a
+        for i, d, nodes, s in c['impvel']:
+            v[nodes, 'XYZ'.index(d)] = s * np.interp(0.5 * (t[k] + t[k - 1]), *c['funct'][i - 1][1:])
         u = u + v * dt
         b.forces(types.SimpleNamespace(X0=X, u=u, v=v, w=zero(), fint=zero(), mint=zero()), dt)
         F.append((b.Nres[0] / b.thk[0]).numpy().copy())

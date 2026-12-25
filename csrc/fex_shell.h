@@ -757,7 +757,8 @@ FEX_HD inline void pd_update(const PlyMat& M, const double* d, const double* so,
 //   Type 0: ds = Q d, no dissipation. Type 1: Tsai-Wu criterion F(s) = f(wp, rate) of the Radioss
 //   Reference Guide, checked on the trial stress with the damaged moduli. With g = dF/ds at the start
 //   of the increment and r = (g1, g2, 2 g12) the flow in engineering strains, the step is
-//   lambda = g.(s_t - s_o) / (g.C r + H s_o.r), s = s_t - lambda C r, H = q b n wp^(n-1).
+//   lambda = g.(s_t - s_o) / (g.C r + H s_o.r), s = s_t - lambda C r, H = q b n wp^(n-1);
+//   lambda < 0 where a point outside the criterion unloads without reaching it (as OpenRadioss).
 //   Damage d = em x / ((em - et)(x + et)), x the strain since its initiation. A failed point keeps
 //   the fraction 0.8 (measured on OpenRadioss runs) of its stress per increment. dener is the
 //   trapezoidal work minus the change of the elastic energy.
@@ -824,7 +825,7 @@ FEX_HD inline void ply_update(const PlyMat& M, const double* d, const double* so
         double H = (W > 0. && f < fmax) ? q * M.b * M.n * pow(W, M.n - 1.) : 0.;
         double den = (g[0] * Cr[0] + g[1] * Cr[1] + g[2] * Cr[2])
                    + H * (so[0] * r[0] + so[1] * r[1] + so[2] * r[2]);
-        double lam = tmax((g[0] * (st[0] - so[0]) + g[1] * (st[1] - so[1]) + g[2] * (st[2] - so[2])) / den, 0.);
+        double lam = (g[0] * (st[0] - so[0]) + g[1] * (st[1] - so[1]) + g[2] * (st[2] - so[2])) / den;
         double dp[3] = {lam * r[0], lam * r[1], lam * r[2]};
         s[0] = st[0] - (C11 * dp[0] + C12 * dp[1]);
         s[1] = st[1] - (C12 * dp[0] + C22 * dp[1]);

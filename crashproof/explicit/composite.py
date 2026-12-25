@@ -840,7 +840,10 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
         \boldsymbol r = (g_1, g_2, 2g_{12}),\quad h = q\,b\,n\,W_p^{*\,n-1},
 
     `\Delta W_p = \tfrac12(\boldsymbol\sigma^n + \boldsymbol\sigma^{n+1})\cdot
-    \Delta\lambda\boldsymbol r \ge 0`, `h = 0` at `W_p^* = 0` and at `f_{max}`. The derivative of
+    \Delta\lambda\boldsymbol r \ge 0`, `h = 0` at `W_p^* = 0` and at `f_{max}`. The step does not
+    correct a stress `\boldsymbol\sigma^n` outside the criterion (left there by the curvature of `F`
+    or by a damage increment); `\Delta\lambda` is negative where such a point unloads and
+    `F(\boldsymbol\sigma^{tr})` is still above `f_y`, as measured on OpenRadioss. The derivative of
     `f_y` with respect to `W_p` is `h/W_{p,ref}`; the factor `1/W_{p,ref}` is absent in the
     OpenRadioss runs (measured increment by increment) and is left out here. Both agree for
     `W_{p,ref} = 1`; otherwise the stress still follows `f_y` within one increment, because the
@@ -851,7 +854,10 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     \frac{\varepsilon_{mi}}{\varepsilon_{mi} - \varepsilon_{ti}}, d_{max}]`, active from the next
     increment on. From then on `\varepsilon^{cr}_i` adds up the strain increments and `d_i` is the
     largest value reached by the same formula with `\varepsilon_i = \varepsilon^{cr}_i +
-    \varepsilon_{ti}`.
+    \varepsilon_{ti}`. `\varepsilon^{cr}_i` also decreases, below zero in compression; when
+    `\varepsilon^{cr}_i \le -\varepsilon_{ti}` the formula changes sign and `d_i` becomes
+    `d_{max}`: the ply has lost its tensile stiffness when it is loaded in tension again. The
+    OpenRadioss runs show the same.
 
     *Failure of a point.* Plastic work: `W_p^* \ge W_{p,max}^*` (times `q` for ``icc`` 3, 4);
     direction 1 (2): plastic work failure, or `d_1 \ge d_{max}`, or `\varepsilon^{cr}_1 \ge
@@ -888,10 +894,11 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
     class; a single layer (``N = 1``) departs from two identical layers by about 1 % after
     yield, which the section does not reproduce (it gives the same result for both); after a
     failure its time step grows as the failing element leaves the time-step computation.
-    28 fully prescribed single-element runs compared at every cycle (tension, compression, shear
-    and combinations, reversal, `f_{max}`, `n = 1`, no hardening, plastic-work failure, damage of
-    both directions up to failure and closing in compression, strain rate with the four ``icc``
-    and the filter): membrane forces within `3\times10^{-6}` of the largest one.
+    35 fully prescribed single-element runs compared at every cycle (tension, compression, shear
+    and combinations, reversal, tension again after compression, a turning strain path with slow
+    unloading, `f_{max}`, `n = 1`, no hardening, plastic-work failure, damage of both directions up
+    to failure and closing in compression, strain rate with the four ``icc`` and the filter):
+    membrane forces within `3\times10^{-6}` of the largest one.
 
     References
     ----------
@@ -1155,7 +1162,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
                                 C33 * v[:, 2]), 1)
         st = stiff(ee)
         # limit of the criterion: hardening and strain rate
-        rate = de.abs().max(1).values / dt if epsd is None else epsd
+        rate = deps.abs().max(1).values / dt if epsd is None else epsd
         a = min(1., 2. * math.pi * self.fcut * float(dt)) if math.isfinite(self.fcut) else 1.
         rate = a * rate + (1. - a) * sv[:, 8] if self.c else sv[:, 8]
         q = 1. + self.c * torch.log(torch.clamp(rate / self.eps_rate0, min=1.)) if self.c else one
@@ -1173,7 +1180,7 @@ class TsaiWuCompSh(OrthotropicPlaneStress):
         hard = (W > 0) & (f < fmax)
         H = torch.where(hard, q * self.b * self.n * torch.where(hard, W, one) ** (self.n - 1.), zero)
         den = (g * Cr).sum(1) + H * (sig_old * r).sum(1)
-        lam = torch.clamp((g * (st - sig_old)).sum(1) / torch.where(yld, den, one), min=0.)
+        lam = (g * (st - sig_old)).sum(1) / torch.where(yld, den, one)      # also negative, see Notes
         dp = torch.where(yld, lam, zero)[:, None] * r
         sig = torch.where(yld[:, None], st - stiff(dp), st)
         W = W + torch.clamp(0.5 * ((sig_old + sig) * dp).sum(1), min=0.) / self.wpref

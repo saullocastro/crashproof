@@ -302,6 +302,46 @@ def test_tsaiwu_return_step():
         assert float(w[0]) == pytest.approx(2. * dW, rel=1e-9)
 
 
+def test_tsaiwu_unloading_outside_criterion():
+    r"""A stress outside the criterion that unloads without reaching it: the multiplier is negative (as in
+    OpenRadioss, cases tu0 to tu2 of verif/crash/composite/law25_points.py), the plastic work constant"""
+    m = tw()
+    Q = torch.as_tensor(m.Q)
+    s0 = torch.tensor([[100., 40., 60.]])
+    sv = m.sv0(1)
+    sv[0, 0] = 0.1
+    d = torch.tensor([[0., 0., -1e-4]])
+    st = (s0 + d @ Q)[0]
+    assert float(m.tsai_wu(s0)[0]) > float(m.tsai_wu(st[None])[0]) > 1.
+    g = torch.tensor([m.F1 + 2. * m.F11 * 100. + 2. * m.F12 * 40.,
+                      m.F2 + 2. * m.F22 * 40. + 2. * m.F12 * 100., 2. * m.F44 * 60.])
+    r = g * torch.tensor([1., 1., 2.])
+    lam = g @ (st - s0[0]) / (g @ Q @ r)
+    assert float(lam) < 0.
+    s, sv1, _, _ = m.update(d, s0, sv, 1e-3)
+    assert torch.allclose(s[0], st - lam * (Q @ r), rtol=1e-12)
+    assert float(g @ (s - s0)[0]) == pytest.approx(0., abs=1e-10)
+    assert float(sv1[0, 0]) == 0.1
+
+
+def test_tsaiwu_damage_strain_after_reversal():
+    r"""The strain since the damage initiation follows the strain below zero when the ply is compressed, so
+    the damage grows again only above the largest strain reached before; at a strain of -eps_t the
+    damage jumps to dmax (both as OpenRadioss, case reld of verif/crash/composite/law25_points.py)"""
+    m = tw(sig2yt=1e6, sig2yc=1e6, sig12yt=1e6, sig12yc=1e6, eps_t2=0.004, eps_m2=0.01, eps_f2=0.02)
+    d = torch.tensor([[0., 1e-4, 0.]])
+    s, sv, _ = drive(m, d, 60)
+    d2, x2 = float(sv[0, 2]), float(sv[0, 4])
+    s, sv, _ = drive(m, -d, 50, s, sv)
+    assert float(sv[0, 4]) == pytest.approx(x2 - 0.005, rel=1e-9) and -0.004 < float(sv[0, 4]) < 0.
+    s1, sv1, _ = drive(m, d, 49, s, sv)
+    assert float(sv1[0, 2]) == d2
+    s1, sv1, _ = drive(m, d, 3, s1, sv1)
+    assert d2 < float(sv1[0, 2]) < m.dmax
+    s, sv, _ = drive(m, -d, 20, s, sv)
+    assert float(sv[0, 4]) < -0.004 and float(sv[0, 2]) == m.dmax
+
+
 def test_tsaiwu_damage_closes():
     r"""A ply damaged along 2 and strained back: no stress jump, the undamaged modulus in compression
 
