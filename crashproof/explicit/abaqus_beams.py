@@ -170,6 +170,9 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
       :func:`~crashproof.explicit.beam_sections.abaqus_section`, elastic transverse shear with the
       slenderness compensation factor (0.25 or ``*TRANSVERSE SHEAR STIFFNESS``), ``POISSON``, and the
       second-order axial strain of twist averaged over the section (Theory Guide, 3.5.2).
+    - ``ROTARY INERTIA=EXACT``, the default: Abaqus has one inertia for each axis, the nodes of crashproof one for all axes
+      (Notes of :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`); ``ISOTROPIC`` is approximated by the same inertia.
+    - ``B31`` and ``PIPE31``, both keywords: shear forces and moments on the section axes (``shear_axes='section'`` of the blocks).
     - ``*BEAM GENERAL SECTION`` (linear): ``SECTION=GENERAL`` and the library shapes symmetric
       about the line of the nodes -> :class:`~crashproof.explicit.beam.Beam`; the others and those with `I_{12}` ->
       an elastic ``FibreBeam``. Its shear stiffnesses stay on the 1- and 2-direction, as in Abaqus: on principal axes
@@ -212,16 +215,19 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
     quad = et == 'B32'
     if quad:
         from crashproof.explicit.quadratic_beam import QuadraticBeam
+    axes = {} if quad else dict(shear_axes='section')
     section = kw.pname('SECTION') or ''
     if et == 'PIPE31' and section != 'PIPE':
         rep.error(kw, 'SECTION=%s on PIPE31' % section)
         return None
+    if kw.pname('ROTARY INERTIA') == 'ISOTROPIC':
+        rep.approx(kw, 'ROTARY INERTIA=ISOTROPIC: rotary inertia of the section, not the one that Abaqus scales up with the length')
     if section not in _FACTORS or (section == 'GENERAL' and kw.name == 'BEAM SECTION'):
         rep.error(kw, 'SECTION=%s not supported' % section)
         return None
     if kw.name == 'BEAM SECTION':
         from crashproof.explicit.fibre_beam import FibreBeam
-        rep.params(kw, ('ELSET', 'MATERIAL', 'SECTION', 'POISSON'), harmless=('TEMPERATURE', 'CONTROLS'))
+        rep.params(kw, ('ELSET', 'MATERIAL', 'SECTION', 'POISSON', 'ROTARY INERTIA'), harmless=('TEMPERATURE', 'CONTROLS'))
         m = mats.get(sec['material'], 'beam', None, kw)
         if m is None:
             return None
@@ -237,11 +243,11 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
         s.ky, s.kz, scf = _shear(kw, section, rep, E / (2. * (1. + nu)), s.area)
         blk = (QuadraticBeam if quad else FibreBeam)(
             conn, s, E, nu, rho, h, yaxis=y, shear='elastic', scf=scf * _SCF2 if quad else scf, twist_axial='average',
-            section_poisson=float(kw.p('POISSON', 0.)), thermal=th, failure=fail and fail[0])
+            section_poisson=float(kw.p('POISSON', 0.)), thermal=th, failure=fail and fail[0], **axes)
         rep.mapped(kw, '%s, SECTION=%s -> %s, %d points' % (et, section, type(blk).__name__, s.np))
         return blk
     # linear general section
-    rep.params(kw, ('ELSET', 'SECTION', 'DENSITY', 'POISSON', 'LINEAR'), harmless=('ZERO', 'DEPENDENCIES'))
+    rep.params(kw, ('ELSET', 'SECTION', 'DENSITY', 'POISSON', 'LINEAR', 'ROTARY INERTIA'), harmless=('ZERO', 'DEPENDENCIES'))
     if any(a[0] == 'error' for a in kw.actions):
         return None
     if not kw.has('DENSITY'):
@@ -284,19 +290,19 @@ def line_block(inp, sec, kw, et, conn, sel, mats, rep, X):
         rep.mapped(kw, '%s, SECTION=%s with its centroid or shear centre off the line of the nodes -> elastic %s' % (
             et, section, 'QuadraticBeam' if quad else 'FibreBeam'))
         return (QuadraticBeam if quad else FibreBeam)(conn, s, E, nu, rho, None, yaxis=y, shear='elastic',
-                                                      scf=scf * _SCF2 if quad else scf, twist_axial='average')
+                                                      scf=scf * _SCF2 if quad else scf, twist_axial='average', **axes)
     if abs(I12) <= 1e-9 * max(I11, I22):         # round-off of a symmetric shape
         I12 = 0.
     if I12 or quad:                              # four points with the constants of the section
         from crashproof.explicit.fibre_beam import FibreBeam
         blk = (QuadraticBeam if quad else FibreBeam)(
             conn, _four_points(A, I11, I12, I22, J, ky, kz), E, nu, rho, None, yaxis=y, shear='elastic',
-            scf=scf * _SCF2 if quad else scf, twist_axial='average')
+            scf=scf * _SCF2 if quad else scf, twist_axial='average', **axes)
         rep.mapped(kw, '%s, SECTION=%s -> elastic %s, four points' % (et, section, type(blk).__name__))
         return blk
     from crashproof.explicit.beam import Beam
     blk = Beam(conn, A, I11, I22, J, E, nu, rho, yaxis=y, df=1e-30, shear_factors=(ky, kz), scf=scf,
-               twist_axial='average')
+               twist_axial='average', **axes)
     rep.mapped(kw, '%s, SECTION=%s -> Beam (elastic resultants)' % (et, section))
     return blk
 
@@ -346,7 +352,7 @@ def end_releases(inp, kw, scope, rep, elem_block):
         for e in els:
             blk, k = elem_block.get(int(e), (None, 0))
             if not hasattr(blk, 'set_release'):
-                rep.error(kw, 'element %d is not a B31 or PIPE31 beam' % inp.elem_ids[int(e)][1])
+                rep.error(kw, 'element %d is not a B31, PIPE31 or B32 beam' % inp.elem_ids[int(e)][1])
                 break
             rel = np.zeros((blk.ne, 2, 3), bool) if blk.release is None else blk.release.copy()
             for p in parts:
