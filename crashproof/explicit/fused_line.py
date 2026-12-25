@@ -15,16 +15,15 @@ Supported (:func:`why_not` gives the reason when a block is not):
 - ``Truss`` with every option: area rules, gap, failure strains, Johnson-Cook or tabulated hardening
   with any rate definition and filter, heating;
 - ``Beam`` with every option of the section, elastic and plastic: ``ishear``, ``shear_factors`` and
-  ``scf`` (Abaqus B31), ``twist_axial``, strain rate, Johnson-Cook failure; released ends for elastic
-  beams without ``twist_axial``;
+  ``scf`` (Abaqus B31), ``shear_axes``, ``twist_axial``, strain rate, Johnson-Cook failure; released ends for
+  elastic beams with ``shear_axes='chord'`` and without ``twist_axial``;
 - ``FibreBeam`` without released ends, all other options;
 - ``Spring4`` and ``Spring13`` with a mass, every law of :class:`~crashproof.explicit.spring.SpringLaw`.
 
-Not supported: released ends of plastic beams, of beams with ``twist_axial`` and of ``FibreBeam``, which are
-solved by an iteration over the element; beams with ``shear_axes='section'``, the ``B31`` and ``PIPE31`` of
-Abaqus decks; springs without mass, whose time step needs the time steps of the
-other blocks; subclasses of the blocks and of their materials; other precisions
-than ``float64``.
+Not supported: released ends of plastic beams, of beams with ``twist_axial`` or ``shear_axes='section'`` (``*RELEASE`` on
+the ``B31`` of Abaqus decks) and of ``FibreBeam``, which are solved by an iteration over the element; springs without mass,
+whose time step needs the time steps of the other blocks; subclasses of the blocks and of their materials; other
+precisions than ``float64``.
 
 Notes
 -----
@@ -120,13 +119,11 @@ def why_not(block):
         return 'tabulated hardening with more than %d curves' % _fs.MAXRATE
     if T is FibreBeam and type(block.section) is not BeamSection:
         return 'section %s has no compiled version' % type(block.section).__name__
-    if getattr(block, 'shear_axes', 'chord') != 'chord':
-        return "shear forces on the section axes (shear_axes='section') have no compiled version"
     if getattr(block, 'release', None) is not None:
         if T is FibreBeam:
             return 'released ends of FibreBeam are iterated in torch'
-        if block.plastic or block.twist_axial:
-            return 'released ends of a plastic Beam, or with twist_axial, are iterated in torch'
+        if block.plastic or block.twist_axial or block.shear_axes != 'chord':
+            return "released ends of a plastic Beam, or with twist_axial or shear_axes='section', are iterated in torch"
     return ''
 
 
@@ -219,6 +216,10 @@ class _FusedLineMixin:
                                        'edamp', 'off', 'active')) + [self.fe, self.dte]
         E, G, rho = self.E, self.G, self.rho
         return T, [self.ne, E, G, rho, self.dm, self.df, math.sqrt(2. * E * rho), math.sqrt(2. * G * rho)]
+
+    def _tilt_tensor(self, none):
+        r"""Shear strains ``gam`` of the section axes, the last tensor of a beam block; ``none`` with ``shear_axes='chord'``"""
+        return self._state_tensors(('gam',)) if self.gam is not None else [none]
 
     def _nodes(self, s):
         r"""Node arrays of the kernel call"""
@@ -336,7 +337,7 @@ class FusedBeam(_FusedLineMixin, Beam):
         p += [0. if self.scf is None else self.scf, math.sqrt(self.E / self.rho)]
         f = self.failure
         p += [0.] * 9 if f is None else list(f.d) + [f.eps_dot0, f.epsf_min, 0., 1., 0.]
-        return T, 'BeamBlock', p
+        return T + self._tilt_tensor(none), 'BeamBlock', p + [1 if self.rotary_inertia == 'section' else 0]
 
 
 class FusedFibreBeam(_FusedLineMixin, FibreBeam):
@@ -377,7 +378,7 @@ class FusedFibreBeam(_FusedLineMixin, FibreBeam):
               1 if self.rotary_inertia == 'radioss' else 0, sec.area, sec.J, sec.J_elastic, self.section_poisson,
               self.fail_fraction, ys, zs, max(self._Iyc, self._Izc)] + kGA + rs
         p += [0.] * 6 + [1., 0.] if f is None else list(f.d) + [f.eps_dot0, f.epsf_min, 1., 0.]
-        return T, 'FibreBlock', p + mat
+        return T + self._tilt_tensor(none), 'FibreBlock', p + mat
 
 
 class _FusedSpring(_FusedLineMixin):

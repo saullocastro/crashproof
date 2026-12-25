@@ -18,8 +18,8 @@ namespace fexl {
 // Hardening of the settings vectors, NLMAT entries (fused_line.py, _material_params): the NMATB entries
 // of parse_mat (fex_solid_ext.h; entry 9, rm: 1 without strain-rate filter), then therm tm t_ref t_melt heat
 constexpr int NLMAT = fexv::NMATB + 5;
-constexpr int NTRUSS = 9 + NLMAT, NBEAM = 34, NFIBRE = 37 + NLMAT;
-constexpr int NTRUSS_T = 20, NLINE_T = 22, NBEAM_T = NLINE_T + 4, NFIBRE_T = NLINE_T + 13;
+constexpr int NTRUSS = 9 + NLMAT, NBEAM = 35, NFIBRE = 37 + NLMAT;
+constexpr int NTRUSS_T = 20, NLINE_T = 22, NBEAM_T = NLINE_T + 5, NFIBRE_T = NLINE_T + 14;
 constexpr int NSPRING = 10, NDOF = 19, NSPRING_T = 17;
 
 // line_material: SolidMat of the NLMAT entries q.
@@ -88,7 +88,8 @@ struct TrussBase {
 
 // LineBase: tensors shared by the two-node beams.
 //   T   0 conn 1 nlist 2 nptr 3 nadj (int32) 4 A 5 Iyy 6 Izz 7 Ixx 8 L0 9 triad (ne, 3, 3) 10 Lold
-//       11 F 12 M 13 Fd 14 Md (ne, 3) 15 eint 16 edis 17 edamp 18 off 19 active (bool) 20 fe (ne, 2, 6) 21 dte
+//       11 F 12 M 13 Fd 14 Md (ne, 3) 15 eint 16 edis 17 edamp 18 off 19 active (bool) 20 fe (ne, 2, 6) 21 dte;
+//       the last one of the block: gam (ne, 2), empty for shear_axes 'chord'
 //   c   settings 0 ne 1 E 2 G 3 rho 4 dm 5 df 6 sqrt(2 E rho) 7 sqrt(2 G rho)
 struct LineBase {
     std::vector<torch::Tensor> T;
@@ -107,6 +108,7 @@ struct LineBase {
         A.Fd = ptr<double>(T[13], 3 * ne); A.Md = ptr<double>(T[14], 3 * ne); A.eint = ptr<double>(T[15], ne);
         A.edis = ptr<double>(T[16], ne); A.edamp = ptr<double>(T[17], ne); A.off = ptr<double>(T[18], ne);
         A.active = ptr<bool>(T[19], ne); A.fe = ptr<double>(T[20], 12 * ne); A.dte = ptr<double>(T[21], ne);
+        A.gam = ptr<double>(T[nt - 1], 2 * ne, true);
     }
     BeamArrays with_nodes(const torch::Tensor& X0, const torch::Tensor& u, const torch::Tensor& w,
                           const torch::Tensor& fint, const torch::Tensor& mint) const {
@@ -117,9 +119,9 @@ struct LineBase {
 };
 
 // BeamBase: tensors and settings of a Beam block.
-//   T   those of LineBase, then 22 epsp 23 twist 24 damage 25 on (ne, 6) (the last three may be empty)
+//   T   those of LineBase, then 22 epsp 23 twist 24 damage 25 on (ne, 6) 26 gam (the last four may be empty)
 //   p   0 to 7 LineBase 8 plastic 9 twist 10 shear 11 icc 12 fail 13 rel 14 ya 15 hb 16 hn 17 eps_max
-//       18 sig_max 19 hc 20 eps_dot0 21 ky 22 kz 23 scf 24 cw 25.. fp (9, jc_fail)
+//       18 sig_max 19 hc 20 eps_dot0 21 ky 22 kz 23 scf 24 cw 25.. fp (9, jc_fail) 34 secin
 struct BeamBase : LineBase {
     BeamParams P;
     BeamState Z;
@@ -130,7 +132,8 @@ struct BeamBase : LineBase {
         P.rel = (int)p[13]; P.ya = p[14]; P.hb = p[15]; P.hn = p[16]; P.eps_max = p[17]; P.sig_max = p[18];
         P.hc = p[19]; P.eps_dot0 = p[20]; P.ky = p[21]; P.kz = p[22]; P.scf = p[23]; P.cw = p[24];
         for (int i = 0; i < 9; i++) P.fp[i] = p[25 + i];
-        TORCH_CHECK(!P.rel || (!P.plastic && !P.twist), "fex_line: released rotations of a nonlinear beam");
+        P.secin = (int)p[34];
+        TORCH_CHECK(!P.rel || (!P.plastic && !P.twist && !A.gam), "fex_line: released rotations of a nonlinear beam");
         Z.epsp = ptr<double>(T[22], ne); Z.twist = ptr<double>(T[23], ne, !P.twist);
         Z.damage = ptr<double>(T[24], ne, !P.fail); Z.on = ptr<double>(T[25], 6 * ne, !P.rel);
     }
@@ -138,7 +141,7 @@ struct BeamBase : LineBase {
 
 // FibreBase: tensors and settings of a FibreBeam block.
 //   T   those of LineBase, then 22 pts (np, 6) 23 tab 24 m 25 I 26 dtc 27 sigf (ne, np, 3) 28 svf (ne, np, 2)
-//       29 alive (bool) 30 temp 31 damage (ne, np) 32 Fel (ne, 2) 33 Mel 34 twist (tab, temp, damage may be empty)
+//       29 alive (bool) 30 temp 31 damage (ne, np) 32 Fel (ne, 2) 33 Mel 34 twist 35 gam (tab, temp, damage, gam may be empty)
 //   p   0 to 7 LineBase 8 np 9 plastic 10 integ 11 radial 12 twist 13 check 14 fail 15 npf 16 rad 17 area
 //       18 J 19 Jel 20 nus 21 ffrac 22 ys 23 zs 24 Imc 25 26 kGA 27 28 rs 29.. fp (8: d1 d2 d3 d4 eps_dot0
 //       epsf_min t_melt t_ref), then the hardening

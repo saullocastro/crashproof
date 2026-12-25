@@ -3,9 +3,14 @@ r"""Compiled trusses and beams (:mod:`crashproof.explicit.fused_line`) against t
 Every case is a small lattice of line elements, clamped at the bottom, whose other nodes start with random
 velocities. Whole runs are compared, so that every state of the blocks (yield, gap, failure, removal) is reached.
 """
+import os
+import sys
+
 import numpy as np
 import pytest
 import torch
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'connectors', 'fibre'))
 
 from crashproof.explicit import fused_line as fl
 from crashproof.explicit.beam import Beam
@@ -29,7 +34,7 @@ B = 5.                                   # side of the square section
 SEC = (B * B, B ** 4 / 12., B ** 4 / 12., 0.141 * B ** 4)
 N = 200
 STATE = ('F', 'M', 'Fd', 'Md', 'triad', 'Lold', 'stress', 'epsp', 'rate', 'area_now', 'temp', 'eint', 'edis', 'edamp', 'off',
-         'active', 'twist', 'damage', 'alive', 'sigf', 'svf', 'Fel', 'Mel', 'f', 'd', 'dl', 'ey')
+         'active', 'twist', 'damage', 'alive', 'sigf', 'svf', 'Fel', 'Mel', 'f', 'd', 'dl', 'ey', 'gam')
 
 jc = lambda **k: JohnsonCookHardening(0.3, 0.5, 0.4, **k)
 RATE = dict(c=0.05, eps_dot0=1e-3)
@@ -74,6 +79,10 @@ BEAM = {
     'b_b31_pl': beam(twist_axial='average', **B31, **PL),
     'b_factors': beam(shear_factors=(0.85, 0.8), **PL),
     'b_b31_rel': beam(release='hinges', **B31),
+    'b_inertia': beam(rotary_inertia='section', dm=0.05, **PL),
+    'b_sec_el': beam(shear_axes='section', dm=0.05, df=0.02),
+    'b_sec_b31': beam(shear_axes='section', twist_axial='average', rotary_inertia='section', **B31, **PL),
+    'b_sec_fail': beam(shear_axes='section', failure=fail(), hard_c=0.02, eps_dot0=1e-3, **PL),
 }
 box = lambda: radioss_section(1, 3, (B, B))
 fibre = lambda sec=box, **k: lambda c: FibreBeam(c, sec(), E, NU, RHO, **k)
@@ -87,6 +96,10 @@ FIBRE = {
     'f_tab': fibre(hardening=tab(vp=2)),
     'f_open': fibre(lambda: abaqus_section('I', (4., 8., 6., 5., 0.8, 0.7, 0.6)), hardening=jc(eps_max=0.1), shear='elastic',
                     rotary_inertia='section'),
+    'f_sec_el': fibre(shear_axes='section', df=0.02),
+    'f_sec_b31': fibre(shear_axes='section', hardening=jc(), scf=0.25, shear='elastic', twist_axial='average'),
+    'f_sec_open': fibre(lambda: abaqus_section('I', (4., 8., 6., 5., 0.8, 0.7, 0.6)), shear_axes='section', hardening=jc(eps_max=0.1),
+                        scf=0.25, shear='elastic', twist_axial='average'),
 }
 
 
@@ -117,7 +130,8 @@ CASES = {**TRUSS, **BEAM, **FIBRE, **SPRING}
 #: after 300 increments of t_rate``), so these cases are compared after 60 increments
 SHORT = ('t_rate', 't_heat', 'b_rate', 'f_rate', 'f_heat', 's4_h0', 's4_h2')
 #: cases that lose elements or section points in the increments compared
-REMOVED = ('t_jc', 't_rate', 'b_pl', 'b_fail', 'f_t18', 'f_rate', 'f_fail', 'f_open', 's4_lin', 's13_pl')
+REMOVED = ('t_jc', 't_rate', 'b_pl', 'b_fail', 'f_t18', 'f_rate', 'f_fail', 'f_open', 'b_sec_fail',
+           'f_sec_open', 's4_lin', 's13_pl')
 
 
 def model(name, seed=1, speed=None):
@@ -195,6 +209,8 @@ def test_run_equals_torch(name, device):
     b = s.model.blocks[0]
     if getattr(b, 'hardening', None) is not None or getattr(b, 'plastic', False):
         assert float(b.peeq().max()) > 0.02
+    if '_sec_' in name:
+        assert float(b.gam.abs().max()) > 2e-3
     if name in ('s4_h1', 's4_h2', 's4_ileng', 's13_pl', 's13_ileng'):
         assert float(b.st['dp'].abs().max(0).values[-1 if name == 's13_pl' else 0]) > 1e-3
     gone = int((~b.active).sum()) + (int((~b.alive).sum()) if hasattr(b, 'alive') else 0)
@@ -212,7 +228,8 @@ def _modes(s):
 
 
 @pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=cuda)])
-@pytest.mark.parametrize('name', ['t_el', 't_jc', 'b_el', 'b_rel', 'b_b31', 'b_pl', 'f_el', 'f_t18', 's4_lin', 's13_lin'])
+@pytest.mark.parametrize('name', ['t_el', 't_jc', 'b_el', 'b_rel', 'b_b31', 'b_pl', 'b_sec_el', 'f_el', 'f_t18', 'f_sec_el', 's4_lin',
+                                  's13_lin'])
 def test_modes_and_strength(name, device):
     r"""The design checks read and put back the compiled state.
 
@@ -240,7 +257,7 @@ def test_modes_and_strength(name, device):
         assert np.isfinite(rf[1]).any() and np.allclose(rf[0], rf[1], rtol=1e-8, atol=0., equal_nan=True)
 
 
-@pytest.mark.parametrize('name', ['t_filter', 'b_pl', 'b_rel', 'f_t18', 's13_pl'])
+@pytest.mark.parametrize('name', ['t_filter', 'b_pl', 'b_rel', 'b_sec_b31', 'f_t18', 'f_sec_b31', 's13_pl'])
 def test_threads(name):
     r"""The result does not depend on the number of threads, bit for bit"""
     n0 = torch.get_num_threads()
@@ -273,7 +290,8 @@ def test_device_time(name, device, graph):
     close(state(run(name, True, n, device, device_time=False)), state(s), 1e-8)
 
 
-@pytest.mark.parametrize('name', ['t_heat', 'b_fail', 'b_b31_pl', 'b_rel', 'f_heat', 'f_t18', 's4_h1', 's13_pl'])
+@pytest.mark.parametrize('name', ['t_heat', 'b_fail', 'b_b31_pl', 'b_rel', 'b_sec_b31', 'f_heat', 'f_t18', 'f_sec_b31', 's4_h1',
+                                  's13_pl'])
 def test_restart(name, tmp_path):
     r"""A run continued from a restart file equals the uninterrupted run bit for bit; the file of a torch run
     continues with compiled blocks (1e-8 of the largest entry)"""
@@ -289,7 +307,7 @@ def test_restart(name, tmp_path):
         close(ref, state(s), tol)
 
 
-@pytest.mark.parametrize('name', ['t_jc', 'b_pl', 'f_t18', 's4_h1', 's13_pl'])
+@pytest.mark.parametrize('name', ['t_jc', 'b_pl', 'b_sec_b31', 'f_t18', 'f_sec_b31', 's4_h1', 's13_pl'])
 def test_section(name):
     r"""A section through the elements gives the force and moment of the torch blocks (1e-8)"""
     out = []
@@ -313,7 +331,7 @@ def test_section(name):
 
 def test_time_step():
     r"""Element time steps on a given geometry equal those of the torch blocks, also after ``u`` changed"""
-    for name in ('t_jc', 'b_pl', 'b_b31', 'f_t18', 'f_open', 's13_pl', 's13_ileng'):
+    for name in ('t_jc', 'b_pl', 'b_b31', 'b_inertia', 'b_sec_b31', 'f_t18', 'f_open', 's13_pl', 's13_ileng'):
         a, b = run(name, False, 0), run(name, True, 0)
         for k in range(2):
             du = torch.as_tensor(np.random.default_rng(k).uniform(-2., 2., a.u.shape))
@@ -321,6 +339,62 @@ def test_time_step():
             assert float(((x - y) / x).abs().max()) < 1e-13
             a.u += du
             b.u += du
+
+
+@pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=cuda)])
+def test_abaqus_deck(tmp_path, device):
+    r"""An Abaqus deck of ``B31`` in combined motion, read and compiled: the reactions of the torch blocks, 1e-8 of the largest
+
+    The 21 elements of ``verif/crash/connectors/fibre/abqaxes.py``: elastic general sections without and with ``I12``, and plastic
+    rectangles, all with the axes of the section."""
+    import abqaxes
+    from crashproof.explicit.from_abaqus import model_from_abaqus, solver_from_abaqus
+    f = tmp_path / 'comb.inp'
+    f.write_text(abqaxes.deck())
+    out = []
+    for fused in (False, True):
+        m = model_from_abaqus(str(f), strict=False)
+        assert len(m.blocks) == 21 and all(b.shear_axes == 'section' for b in m.blocks)
+        if fused:
+            assert fuse_model(m, strict=True) == 21
+        s = solver_from_abaqus(m, device=device)
+        s.run()
+        assert min(float(b.gam.abs().max()) for b in m.blocks if float(b.gam.abs().max()) > 0.) > 1e-3
+        out.append([x.cpu().clone() for x in (s.fint, s.mint, torch.cat([b.gam for b in m.blocks]), torch.cat([b.eint for b in m.blocks]))])
+    for a, b in zip(*out):
+        assert float(a.abs().max()) > 0. and float((a - b).abs().max()) < 1e-8 * float(a.abs().max())
+
+
+SMALL_INERTIA = {
+    'elastic': beam(rotary_inertia='section'),
+    'plastic': beam(rotary_inertia='section', hard_c=0.05, eps_dot0=1e-3, icc=2, sig_max=0.5, **PL),
+    'euler': beam(rotary_inertia='section', ishear=1),
+    'axes': beam(rotary_inertia='section', shear_axes='section', **B31),
+    'fibre': fibre(rotary_inertia='section', hardening=jc()),
+    'fibre_axes': fibre(rotary_inertia='section', shear_axes='section', scf=0.25, shear='elastic'),
+}
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('name', SMALL_INERTIA)
+def test_section_inertia_is_stable(name, fused, monkeypatch):
+    r"""With the rotary inertia of the section and ``dt_factor`` 0.9 the energy of the lattice does not grow
+
+    No external work, so internal plus kinetic energy stays at the start value less the damping. The bound is 1.05, because
+    the energy of undamped central differences fluctuates with the square of the increment: up to 3.5 % here, 0.4 % at
+    ``dt_factor`` 0.3, no trend in 3000 increments. With the time step of the default inertia the velocities grew 20 times in 120."""
+    monkeypatch.setitem(CASES, name, SMALL_INERTIA[name])
+    m = model(name, speed=120. if name in ('plastic', 'fibre') else 30.)
+    m.dt_factor = 0.9
+    if fused:
+        assert fuse_model(m, strict=True) == 1
+    s = CrashSolver(m)
+    e0 = 0.5 * float((s.mass[:, None] * s.v ** 2).sum())
+    top = 0.
+    for _ in range(600):
+        s.step()
+        top = max(top, float(s.E['ALLIE'] + s.E['ALLKE']))
+    assert 0.5 * e0 < top < 1.05 * e0
 
 
 def test_why_not():
@@ -339,13 +413,12 @@ def test_why_not():
     odd.option = 1
     bad = {'released': Beam(c, *sec, release=hinge, **PL), 'twist_axial': Beam(c, *sec, release=hinge, twist_axial='average'),
            'FibreBeam': FibreBeam(c, box(), E, NU, RHO, release=hinge), 'MyBeam': MyBeam(c, *sec),
-           "shear_axes='section'": Beam(c, *sec, shear_axes='section'),
-           'section axes': FibreBeam(c, box(), E, NU, RHO, shear_axes='section'),
+           "shear_axes='section'": Beam(c, *sec, release=hinge, shear_axes='section'),
            'MyHardening': Truss(c, 1., E, NU, RHO, MyHardening(0.3)), 'option': Truss(c, 1., E, NU, RHO, odd),
            'without mass': Spring4(c, 0., SpringLaw(K=1.)),
            'QuadraticBeam': QuadraticBeam(np.array([[0, 1, 2]]), box(), E, NU, RHO)}
     good = [Beam(c, *sec, release=hinge), Beam(c, *sec, **PL), Truss(c, 1., E, NU, RHO, jc())]
-    assert all(fl.supported(b) for b in good)
+    assert all(fl.supported(b) for b in good + [Beam(c, *sec, shear_axes='section'), FibreBeam(c, box(), E, NU, RHO, shear_axes='section')])
     for word, b in bad.items():
         assert word in fl.why_not(b) and not fl.supported(b)
         m = CrashModel(X0=np.eye(3), rot=np.ones(3, bool), blocks=[b], T=1.)

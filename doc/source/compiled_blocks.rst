@@ -280,12 +280,12 @@ shells and solids; ``lines=False`` leaves them in torch.
       - Compiled
       - Stays in torch
     * - ``Beam``
-      - every section and shear stiffness option (TYPE3 and Abaqus B31), plasticity, strain rate, Johnson-Cook
-        failure, ``twist_axial``; released ends of elastic beams
-      - released ends with plasticity or ``twist_axial``; ``shear_axes='section'`` (Abaqus ``B31``)
+      - every section and shear stiffness option (TYPE3 and Abaqus B31), both ``shear_axes``, plasticity, strain
+        rate, Johnson-Cook failure, ``twist_axial``; released ends of elastic beams with ``shear_axes='chord'``
+      - released ends with plasticity, ``twist_axial`` or ``shear_axes='section'`` (``*RELEASE`` on Abaqus ``B31``)
     * - ``FibreBeam``
       - all options without released ends
-      - released ends; ``shear_axes='section'`` (Abaqus ``B31``, ``PIPE31``)
+      - released ends
     * - ``Truss``
       - all options
       - --

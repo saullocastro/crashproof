@@ -114,14 +114,14 @@ Elements
       - ``/BEAM``, ``/PROP/BEAM``
       - ``B31`` with ``*BEAM GENERAL SECTION``
       - :class:`~crashproof.explicit.beam.Beam`
-      - yes; not released ends with plasticity or ``twist_axial``, nor the section axes of ``B31``
+      - yes; not released ends with plasticity, ``twist_axial`` or the section axes of ``B31``
       - yes, repeated
       - Solids (line elements); ``test_beam``, ``test_line_readers``, ``test_fused_line``
     * - Integrated (fibre) beam
       - ``/BEAM``, ``/PROP/TYPE18``
       - ``B31``, ``PIPE31`` with ``*BEAM SECTION``
       - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
-      - yes; not released ends, nor the section axes of ``B31``, ``PIPE31``
+      - yes; not released ends
       - yes, repeated
       - Solids (line elements); ``test_fibre_beam``, ``test_line_readers``, ``test_fused_line``
     * - Quadratic beam
