@@ -112,6 +112,40 @@ def closest_point_triangle(p, a, b, c):
     return W
 
 
+def _contract(eq, w, x):
+    r"""``torch.einsum(eq, w, x)`` of weights ``w`` and rows ``x``, summed over ``v``
+
+    Parameters
+    ----------
+    eq : str
+        The contraction for the CPU.
+    w : (m, ..., v) tensor
+        Weights.
+    x : (m, ..., v, k) tensor
+        Values, in any unit. Leading dimensions of ``w`` after the first may be missing.
+
+    Returns
+    -------
+    (m, ..., k) tensor
+        `\sum_v w_v x_v`.
+
+    Notes
+    -----
+    On CUDA the terms are added one after the other in the order of ``v``. ``torch.einsum`` calls the
+    batched matrix product of the device there, whose last bits depend on the number of pairs in the
+    batch (below about 31 pairs on a MIG slice of an A100,
+    ``verif/crash/distributed/probe_batch.py``), so that a pair had another force when an interface
+    was divided among several processes.
+    """
+    if not x.is_cuda:
+        return torch.einsum(eq, w, x)
+    x = x.reshape(x.shape[:1] + (1,) * (w.dim() + 1 - x.dim()) + x.shape[1:])
+    out = w[..., 0, None] * x[..., 0, :]
+    for v in range(1, w.shape[-1]):
+        out = out + w[..., v, None] * x[..., v, :]
+    return out
+
+
 #: largest number of points evaluated at once by :func:`closest_point_segment` and
 #: :func:`blended_projection` (their temporaries take ~1.6 kB per point: the candidate pairs of
 #: a large TYPE25 run in chunks of this size, peak ~0.4 GB; the functions are row-wise, so the
@@ -164,15 +198,15 @@ def closest_point_segment(p, xs, tri, sub=False):
     Wq = torch.as_tensor(_WQ, dtype=p.dtype, device=p.device)
     Wt = torch.as_tensor(_WT, dtype=p.dtype, device=p.device)
     W = torch.where(tri[:, None, None, None], Wt, Wq)                 # (m, 4, 3, 4)
-    V = torch.einsum('mkvn,mnd->mkvd', W, xs)                          # (m, 4, 3, 3)
+    V = _contract('mkvn,mnd->mkvd', W, xs)            # (m, 4, 3, 3)
     pp = p[:, None, :].expand(m, 4, 3).reshape(-1, 3)
     B = closest_point_triangle(pp, V[:, :, 0].reshape(-1, 3), V[:, :, 1].reshape(-1, 3),
                                V[:, :, 2].reshape(-1, 3)).reshape(m, 4, 3)
-    xk = torch.einsum('mkv,mkvd->mkd', B, V)
+    xk = _contract('mkv,mkvd->mkd', B, V)
     d2 = ((p[:, None, :] - xk) ** 2).sum(-1)
     k = torch.argmin(d2, 1)
     ar = torch.arange(m, device=p.device)
-    h = torch.einsum('mv,mvn->mn', B[ar, k], W[ar, k])
+    h = _contract('mv,mvn->mn', B[ar, k], W[ar, k])
     if sub:
         return h, xk[ar, k], k, B[ar, k]
     return h, xk[ar, k]
@@ -230,11 +264,11 @@ def blended_projection(p, xs, tri, gap):
     Wq = torch.as_tensor(_WQ, dtype=p.dtype, device=p.device)
     Wt = torch.as_tensor(_WT, dtype=p.dtype, device=p.device)
     W = torch.where(tri[:, None, None, None], Wt, Wq)                 # (m, 4, 3, 4)
-    V = torch.einsum('mkvn,mnd->mkvd', W, xs)
+    V = _contract('mkvn,mnd->mkvd', W, xs)
     pp = p[:, None, :].expand(m, 4, 3).reshape(-1, 3)
     B = closest_point_triangle(pp, V[:, :, 0].reshape(-1, 3), V[:, :, 1].reshape(-1, 3),
                                V[:, :, 2].reshape(-1, 3)).reshape(m, 4, 3)
-    xk = torch.einsum('mkv,mkvd->mkd', B, V)
+    xk = _contract('mkv,mkvd->mkd', B, V)
     r = p[:, None, :] - xk                                             # (m, 4, 3)
     d = r.norm(dim=-1)
     pk = (gap[:, None] - d).clamp_min(0.)
@@ -246,7 +280,7 @@ def blended_projection(p, xs, tri, gap):
     nseg = segment_normal(xs)
     nn = nsum.norm(dim=-1, keepdim=True)
     n = torch.where(nn > _TINY, nsum / nn.clamp_min(_TINY), nseg)
-    hk = torch.einsum('mkv,mkvn->mkn', B, W)                           # (m, 4, 4)
+    hk = _contract('mkv,mkvn->mkn', B, W)                           # (m, 4, 4)
     ps = pk.sum(1, keepdim=True)
     hv = torch.where(ps > 0, (pk[..., None] * hk).sum(1) / ps.clamp_min(_TINY), hk[:, 0])
     h1, h2, h3, h4 = hv.unbind(1)

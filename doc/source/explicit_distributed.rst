@@ -146,7 +146,16 @@ one process to round-off: a run that stops exactly at the limit could stop one i
 **Nodal time step.** The nodal stiffnesses of elements and contacts are
 summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in one process; the smallest step of all processes is used.
 
-Models with shared nodes or contacts run without the device-time mode.
+**Device-time mode.** The time step and the loop stay on the device (``device_time=True``) for the models that
+one process can run in this mode, if every contact is a compiled Type25 (``fuse='all'``). The host does not wait
+for the device within an increment: the smallest time step, the search tests and the deletion flags of the contact
+surfaces are reduced on the device. The lists of ghosts and of exchanged contact rows are filled up to a fixed
+length, so messages keep their size between two searches. The host waits only for a search, at the check points
+and for output. The results are those of the time step on the host, bit for bit.
+
+**CUDA graphs.** With ``nccl``, ``cuda_graph=True`` records the increment, exchanges included, and replays it. After a
+search that needs longer lists in one process, all processes record the contact part again. With ``gloo`` the
+messages pass through the host, which a graph cannot record: the solver raises ``ValueError``.
 
 **Energies and output.** Each process sums its own elements and the nodes it
 counts (each interface node is counted once). Process 0 adds the parts when a
@@ -164,16 +173,18 @@ position in its block. The model energies are added in another order and
 agree to round-off; they do not act on the motion. See
 :ref:`explicit-distributed-verification`.
 
-Four cases are equal to round-off only:
+Three cases are equal to round-off only:
 
 * interface nodes at the doubled corner of a triangle written as a quadrilateral;
 * torch blocks, whose matrix products over the whole block round by the position
   of the element;
 * a spring, beam, cohesive or penalty-tie block that comes before a solid or shell block
   with common nodes in ``model.blocks`` (its forces are added last): put such blocks at the end.
-* compiled Type7 and Type24 contacts on full GPUs with ``nccl`` (at most 5e-13 in the
-  accelerations on two A100s; bit for bit on the CPU with ``gloo`` and on MIG slices). The cause
-  is not yet found.
+
+Type7 and Type24 contacts differed by up to 5e-13 in the accelerations on two full A100s with ``nccl``. A matrix
+product in the projection onto the main segment rounded by the number of pairs in the batch
+(``verif/crash/distributed/probe_batch.py``). On CUDA its terms are now added one by one. This is bit for bit on two
+MIG slices; the run on two full A100s has not been repeated yet.
 
 The initial element constants come from such torch expressions for compiled blocks too.
 They are therefore evaluated on the whole block and cut (``exact_setup=True``), which
@@ -211,7 +222,7 @@ both GPUs in one node, ``nccl``:
     * - 84,400
       - device-time, CUDA graphs
       - 1.23
-      - not covered
+      - not timed
       -
     * - 542,400
       - device-time
@@ -297,7 +308,7 @@ With contacts and ties two GPUs are slower than one in every case, also at 542,4
 elements. The exchange itself takes 0.2-0.5 ms; the rest is the fixed cost of two
 processes that run the increment from the host. **Use one GPU per run**, and divide a
 model only when it does not fit in the memory of one GPU. The device-time mode and CUDA
-graphs are not yet available with a decomposition (see :doc:`features`).
+graphs of a decomposed run have not been timed on two full GPUs yet.
 
 The exchange takes 2.0 ms and 5.3 ms of the two rows of the slices. The parts that are not divided
 (shared nodes, search of the whole main surface, loop on the host) make a second GPU
@@ -325,5 +336,3 @@ Not covered
   deck (``/INISHE``, ``/INIBRI``, ...): element states, contact offsets and the first accelerations
   are set on the whole model. Run the hand-over in one process;
 * models without a solid or shell block.
-
-CUDA graphs are not used in a decomposed run.

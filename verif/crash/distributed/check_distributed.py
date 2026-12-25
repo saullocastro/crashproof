@@ -40,7 +40,10 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``pretension``: ``links`` and a bar of solids, with pretension of a beam, a fastener and the bar, locked during the run;
 * ``tetnodal``: Tet4 boxes with average nodal pressure, two blocks with common nodes.
 
-``all`` in place of ``fused``: also contacts, rigid bodies and ties compiled.
+* ``tied25``: ``contact25`` with a tied stiffener, a second interface and a rigid body with fixed rotations.
+
+``all`` in place of ``fused``: also contacts, rigid bodies and ties compiled. ``alldev``: the same with the device-time mode in the
+decomposed run, ``graph``: with CUDA graphs too (``--backend nccl``); the one-process run has the time increment on the host.
 """
 import argparse
 import os
@@ -318,6 +321,23 @@ def contact25():
     return m
 
 
+def tied25():
+    r"""``contact25`` with what else the device-time mode of a decomposed run covers: a tied stiffener, a rigid body whose
+    master cannot turn, and a second interface"""
+    m = contact25()
+    A, B, C = m.blocks
+    n, k = len(m.X0), (6, 3)
+    Xs = _plate(*k, 4., (4., 3., -1.1), 0.2, 3)
+    m.prescribed.append(Prescribed([n - 1], (3, 4, 5)))
+    m.X0, m.v0, m.rot = np.vstack((m.X0, Xs)), np.vstack((m.v0, 0. * Xs)), np.r_[m.rot, np.ones(len(Xs), bool)]
+    m.blocks.append(Shell4(_grid(*k) + n, 1.2, J2JohnsonCookPlaneStress(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4)), N=3))
+    m.rigid.append(TiedType2(np.arange(n, n + len(Xs)), A.conn, spotflag=5, dsearch=2.))
+    bot = C.conn[:len(C.conn) // 2][:, [0, 3, 2, 1]]                            # lower faces of the first layer
+    m.contacts.append(Type25(Surface(B.conn, 1.2, E * 1.2, 'B', [(B, np.arange(B.ne), np.arange(B.ne))]),
+                             Surface(bot, 0., E, 'C', [(C, np.arange(len(bot)), np.arange(len(bot)))]), fric=0.1, idel=1))
+    return m
+
+
 def ties(plate=Shell4):
     m = mixed(False)
     X, n0 = m.X0, len(m.X0)
@@ -475,7 +495,6 @@ def dampfree():
 def kerel():
     m = ties()
     m.v0 *= 0.3
-    m.dt_factor = 0.6                                          # with 0.9 the restarts from rest add energy, in one process too
     add_damping(m, KineticRelaxation())
     return m
 
@@ -548,7 +567,7 @@ def tetnodal():
 MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
           'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
           'bars': (bars, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
-          'contact25': (contact25, 300), 'layers': (layers, 300), 'links': (links, 300),
+          'contact25': (contact25, 300), 'tied25': (tied25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
@@ -558,6 +577,8 @@ CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev'
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
           'links/fused', 'bars/torch', 'bars/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
+#: contacts, rigid bodies and ties in the device-time mode
+CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev']
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
 CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',
@@ -613,12 +634,14 @@ def _fuse(m, hooks=False):
 
 def _run(s, n, nodal, elements, energies, swap=None):
     r"""Step ``s`` and collect ``{key: array}`` (``None`` in the processes other than 0)"""
-    out, H = {}, []
+    out, H, Hn = {}, [], []
     for k in range(1, n + 1):
         s.step()
         if swap is not None and k == n // 2 + 7:
             s = swap(s)
-        H.append([float(s.t), float(s.dt)] + ([s.nodal_dt.dt_node] if getattr(s, 'nodal_dt', None) is not None else []))
+        H.append([float(s.t), float(s.dt)])
+        if getattr(s, 'nodal_dt', None) is not None and not s.device_time:       # not kept in the device-time mode
+            Hn.append(s.nodal_dt.dt_node)
         if k % EVERY == 0 or k == n:
             x = nodal(s)
             out.update({'n:%s@%d' % (q, k): v for q, v in (x or {}).items()})
@@ -627,6 +650,8 @@ def _run(s, n, nodal, elements, energies, swap=None):
     for i, d in enumerate(elements(s) or []):
         out.update({'e:%d:%s' % (i, q): v for q, v in d.items()})
     out['H'] = np.array(H)
+    if Hn:
+        out['Hn'] = np.array(Hn)
     sh = getattr(s, 'shared', None)
     sh = s.model if sh is None else sh.model                   # state of the rigid bodies, walls and contacts
     num = lambda x: np.asarray(x.detach().cpu() if isinstance(x, torch.Tensor) else x, float)
@@ -661,6 +686,10 @@ def _blocks(s):
             for b in s.model.blocks]
 
 
+#: kinds with compiled contacts, rigid bodies and ties
+HOOKS = ('all', 'alldev', 'graph')
+
+
 def _setup(device):
     torch.set_default_dtype(torch.float64)
     if torch.device(device).type == 'cuda':
@@ -673,7 +702,7 @@ def one(case, device='cpu'):
     _setup(device)
     name, kind = case.split('/')
     mk, n = model(name)
-    m = mk() if kind == 'torch' else _fuse(mk(), kind == 'all')
+    m = mk() if kind == 'torch' else _fuse(mk(), kind in HOOKS)
     s = CrashSolver(m, device=device, device_time=kind == 'dev')
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
@@ -689,8 +718,8 @@ def job(rank, cases, out, device='cpu', restart=False):
     for case in cases:
         name, kind = case.split('/')
         mk, n = model(name)
-        new = lambda: DistributedSolver(mk(), device=dev, fuse={'torch': False, 'all': 'all'}.get(kind, True),
-                                        device_time=kind == 'dev')
+        new = lambda: DistributedSolver(mk(), device=dev, fuse='all' if kind in HOOKS else kind != 'torch',
+                                        device_time=kind in ('dev', 'alldev', 'graph'), cuda_graph=kind == 'graph')
 
         def swap(s):
             path = rank_path(os.path.join(out, case.replace('/', '-') + '.rst'))
@@ -712,6 +741,8 @@ def compare(a, b):
     n, bad, rel = 0, 0, {}
     for k in sorted(set(a) - {'info'}):
         if k not in b:
+            if k == 'Hn':                                      # device-time mode
+                continue
             raise KeyError(k)
         x, y = np.asarray(a[k]), np.asarray(b[k])
         if x.shape != y.shape:
@@ -743,7 +774,7 @@ def main():
     from crashproof.explicit.distributed import spawn
     ap = argparse.ArgumentParser()
     ap.add_argument('cases', nargs='*')
-    ap.add_argument('--set', choices=('blocks', 'hooks', 'more'), default='blocks', help='cases without names')
+    ap.add_argument('--set', choices=('blocks', 'hooks', 'more', 'dev'), default='blocks', help='cases without names')
     ap.add_argument('--nprocs', type=int, nargs='+', default=[2, 4])
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--backend', default='gloo')
@@ -751,7 +782,7 @@ def main():
     ap.add_argument('--restart', action='store_true',
                     help='save half way, continue with new solvers (one process: without interruption)')
     a = ap.parse_args()
-    cases = a.cases or ({'blocks': CASES, 'hooks': CASES2, 'more': CASES3}[a.set])
+    cases = a.cases or ({'blocks': CASES, 'hooks': CASES2, 'more': CASES3, 'dev': CASES_DEV}[a.set])
     torch.set_num_threads(a.threads)
     t0 = time.time()
     ref = {c: one(c, a.device) for c in cases}

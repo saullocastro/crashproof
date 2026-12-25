@@ -1573,6 +1573,9 @@ increments, all element states at the end, the time increments.
     * - sheets joined by springs with and without mass, beams and fasteners (129; 10 and 30)
       - bit for bit
       - at most 1e-12
+    * - the TYPE25 model, alone and with a second interface, a tied stiffener and a rigid body with fixed rotations, device-time mode (199 and 217; 33 and 72, 38 and 81); restart in this mode with 2 processes
+      - bit for bit
+      - not covered
     * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)
       - bit for bit
       - at most 9e-13
@@ -1609,7 +1612,8 @@ increments, all element states at the end, the time increments.
 
 The model energies agree to 3e-15 with the compiled blocks. Two processes that write restart
 files half way and continue with new solvers also give one uninterrupted process
-bit for bit (18 compiled cases, among them the ties, contacts, cohesive layers, connectors, sensors, mass scaling and pretension). Torch blocks differ because torch evaluates
+bit for bit (20 compiled cases, among them the ties, contacts, cohesive layers, connectors, sensors, mass scaling, pretension
+and the device-time mode). Torch blocks differ because torch evaluates
 some element expressions as one matrix product over the whole block, whose
 rounding depends on the position of the element. The run folder of 2 and 4
 processes has the fields, probes, time steps and deletion counts of one process
@@ -1629,6 +1633,11 @@ The cases with sensors, damping, relaxation, follower pressure, selective mass s
 (compiled blocks) were run on two MIG slices of one A100, one per process: bit for bit against one slice.
 The compiled TYPE25 adds its pair forces with fused multiply-adds there; the exchanged terms are therefore
 added by the same kernel (with plain torch operations the difference was up to 4e-11).
+
+The device-time mode with contacts, ties and rigid bodies was run on two MIG slices of one A100 (``gloo``): bit for bit
+against one slice with the time step on the host. The decomposed solver with CUDA graphs was run with ``nccl`` in one
+process on one slice, also after a restart: bit for bit for the first model, the TYPE25 cases, ``mixed_model`` and the crash tube.
+The reductions are then in the graphs, but no messages between two processes.
 
 Runs in one process are unchanged by the hooks added to the solver: 0 of the
 arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),

@@ -67,6 +67,8 @@ def _objects(solver):
         objs.append(g)
     if getattr(solver, 'nodal_dt', None) is not None:
         objs.append(solver.nodal_dt)
+    if hasattr(solver, '_graph_objects'):                      # decomposed run
+        objs += solver._graph_objects()
     return objs
 
 
