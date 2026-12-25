@@ -1,0 +1,44 @@
+Fri Dec 25 19:15:03 CET 2026
+gpu020.ethernet.delftblue
+059982d Merge study1: design studies and batches of general models
+solid_cpu         57.0 s  built or current
+shell_cpu         58.2 s  built or current
+contact_cpu       25.3 s  built or current
+contact_cuda      30.0 s  built or current
+solid_cuda        90.3 s  built or current
+rigid_cpu         13.2 s  built or current
+rigid_cuda        22.1 s  built or current
+line_cpu          22.0 s  built or current
+line_cuda         18.9 s  built or current
+shell_cuda       130.3 s  built or current
+10 of 10 modules in 130.3 s on 2 cores
+mixed/fused    joined 3 of 3 | 129 arrays, 0 differ, largest 5.8e-16 (E) | running running running
+contact25/all  joined 3 of 3 | 162 arrays, 0 differ, largest 5.4e-16 (E) | running running running
+ties/all       joined 6 of 9 | 315 arrays, 0 differ, largest 5.5e-16 (E) | running running running
+hooks/fused    joined 3 of 3 | 243 arrays, 0 differ, largest 0.0e+00 (E) | running running running
+ties/fused     joined 6 of 9 | 315 arrays, 0 differ, largest 5.5e-16 (E) | running running running
+plate:10   all   cuda K   1 threads  1 |     100 elements |    300 increments |    1.084 ms per increment,    1.084 ms per increment and design
+plate:10   all   cuda K   2 threads  1 |     200 elements |    300 increments |    1.290 ms per increment,    0.645 ms per increment and design
+plate:10   all   cuda K   4 threads  1 |     400 elements |    300 increments |    1.294 ms per increment,    0.324 ms per increment and design
+plate:10   all   cuda K   8 threads  1 |     800 elements |    300 increments |    1.325 ms per increment,    0.166 ms per increment and design
+plate:10   all   cuda K  16 threads  1 |    1600 elements |    300 increments |    1.358 ms per increment,    0.085 ms per increment and design
+plate:30   all   cuda K   1 threads  1 |     900 elements |    300 increments |    1.077 ms per increment,    1.077 ms per increment and design
+plate:30   all   cuda K   2 threads  1 |    1800 elements |    300 increments |    1.342 ms per increment,    0.671 ms per increment and design
+plate:30   all   cuda K   4 threads  1 |    3600 elements |    300 increments |    1.368 ms per increment,    0.342 ms per increment and design
+plate:30   all   cuda K   8 threads  1 |    7200 elements |    300 increments |    1.534 ms per increment,    0.192 ms per increment and design
+plate:30   all   cuda K  16 threads  1 |   14400 elements |    300 increments |    1.852 ms per increment,    0.116 ms per increment and design
+plate:100  all   cuda K   1 threads  1 |   10000 elements |    300 increments |    1.422 ms per increment,    1.422 ms per increment and design
+plate:100  all   cuda K   2 threads  1 |   20000 elements |    300 increments |    2.121 ms per increment,    1.061 ms per increment and design
+plate:100  all   cuda K   4 threads  1 |   40000 elements |    300 increments |    3.380 ms per increment,    0.845 ms per increment and design
+plate:100  all   cuda K   8 threads  1 |   80000 elements |    300 increments |    6.056 ms per increment,    0.757 ms per increment and design
+plate:100  all   cuda K  16 threads  1 |  160000 elements |    300 increments |   11.931 ms per increment,    0.746 ms per increment and design
+tube:5     all   cuda K   1 threads  1 |     288 elements |    300 increments |    1.850 ms per increment,    1.850 ms per increment and design
+tube:5     all   cuda K   2 threads  1 |     576 elements |    300 increments |    2.629 ms per increment,    1.314 ms per increment and design
+tube:5     all   cuda K   4 threads  1 |    1152 elements |    300 increments |    3.691 ms per increment,    0.923 ms per increment and design
+tube:5     all   cuda K   8 threads  1 |    2304 elements |    300 increments |    5.609 ms per increment,    0.701 ms per increment and design
+tube:5     all   cuda K  16 threads  1 |    4608 elements |    300 increments |    9.481 ms per increment,    0.593 ms per increment and design
+tube:2.5   all   cuda K   1 threads  1 |    1152 elements |    300 increments |    1.876 ms per increment,    1.876 ms per increment and design
+tube:2.5   all   cuda K   2 threads  1 |    2304 elements |    300 increments |    2.831 ms per increment,    1.415 ms per increment and design
+tube:2.5   all   cuda K   4 threads  1 |    4608 elements |    300 increments |    3.865 ms per increment,    0.966 ms per increment and design
+tube:2.5   all   cuda K   8 threads  1 |    9216 elements |    300 increments |    6.029 ms per increment,    0.754 ms per increment and design
+JOB_END Fri Dec 25 20:13:06 CET 2026

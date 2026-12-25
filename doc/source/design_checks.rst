@@ -137,6 +137,31 @@ vibrations that matter.
 threads): 1.4, 1.7 and 3.3 increments. With 200 history rows in a run of 20 000 increments that is 1.4 % to
 3.3 %. Metal shells cost 0.2 increments. All tensors stay on the device of the solver.
 
+On one slice of an A100 (MIG 1g.10gb; job 2329042, one series, not repeated) an evaluation costs about as much as an increment:
+
+.. list-table:: One evaluation on a GPU, layered shells with 8 plies, time increment on the host
+    :header-rows: 1
+
+    * - Shells
+      - Increment
+      - Hashin
+      - Puck
+    * - 4 900
+      - 1.6 ms
+      - 1.0 ms
+      - 1.3 ms
+    * - 10 000
+      - 2.0 ms
+      - 1.6 ms
+      - 1.9 ms
+    * - 48 400
+      - 5.6 ms
+      - 8.3 ms
+      - 9.7 ms
+
+The envelopes agree with those of the CPU to 1e-7, also with the time increment on the device and with CUDA graphs
+(``tests/test_design_checks_device.py``).
+
 
 Quasi-static assessment
 -----------------------
@@ -307,6 +332,9 @@ reference leaves out.
       - 113
       - 39 s
       - 2 700
+
+On the GPU slice above, three modes took 2.6 s for 10 000 shells and 22 s for 48 400. The eigenvalue solution itself runs on the
+CPU. The first call in the process, for 4 900 shells, took 26 s; the cause was not examined.
 
 The iteration without a matrix was tried first (Lanczos on the products): the first mode of a plate of 40 x 40 elements
 needs 2341 products at a side of 100 thicknesses and 20971 at 400 thicknesses, against 56 for the matrix.

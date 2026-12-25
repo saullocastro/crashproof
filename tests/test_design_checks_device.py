@@ -73,9 +73,18 @@ def test_strength_equals_cpu(kind, kw):
     assert (x['parts'][0]['ply'], x['parts'][0]['mode']) == (y['parts'][0]['ply'], y['parts'][0]['mode'])
 
 
+@pytest.fixture
+def reproducible():
+    r"""Nodal masses summed in a fixed order on CUDA; without it two equal runs differ in the last bits"""
+    from crashproof.explicit.determinism import set_deterministic
+    prev = set_deterministic(True)
+    yield
+    set_deterministic(prev)
+
+
 @pytest.mark.parametrize('kind', ['plies', 'metal'])
 @pytest.mark.parametrize('kw', MODES)
-def test_modes_leave_the_run_unchanged(kind, kw):
+def test_modes_leave_the_run_unchanged(kind, kw, reproducible):
     r"""``lowest_modes`` before the first increment (frequencies of the CPU to 1e-6) and twice during the run: the state is
     bitwise that of a run without it"""
     a, b = [solver(kind, drive_of(kw), **kw) for _ in range(2)]

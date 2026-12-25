@@ -125,7 +125,59 @@ A batch does gain on a single core, when the models are small, because it runs t
 once for all designs. Eight plates of 100 shells take 0.65 ms per increment and design in
 a batch and 1.42 ms alone (torch blocks: 3.0 and 11.8 ms); eight tubes of 288 shells with self-contact 2.1 and 3.0 ms;
 eight plates of 900 shells 4.4 and 5.1 ms. On a CPU, use processes, and a batch only when there are more
-designs than cores and the models have a few hundred elements. Batches of general models have not been timed on a GPU yet.
+designs than cores and the models have a few hundred elements.
+
+**On a GPU a batch pays off.** One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (job
+2329513, ``verif/crash/batch/batch_gpu_2329513.txt``; 300 increments, one series, not repeated):
+
+.. list-table::
+    :header-rows: 1
+
+    * - Design
+      - Alone
+      - 4 designs
+      - 8 designs
+      - 16 designs
+      - Gain
+    * - Plate, 100 shells
+      - 1.08
+      - 0.32
+      - 0.17
+      - 0.085
+      - 13
+    * - Plate, 900 shells
+      - 1.08
+      - 0.34
+      - 0.19
+      - 0.12
+      - 9.3
+    * - Plate, 10,000 shells
+      - 1.42
+      - 0.85
+      - 0.76
+      - 0.75
+      - 1.9
+    * - Tube with self-contact, 288 shells
+      - 1.85
+      - 0.92
+      - 0.70
+      - 0.59
+      - 3.1
+    * - Tube with self-contact, 1,152 shells
+      - 1.88
+      - 0.97
+      - 0.75
+      - --
+      - 2.5 (8 designs)
+
+Small models gain most, because the launches of the kernels cost more than their work. With contact the gain is smaller: the contact
+kernels are launched per design. The 288-shell tubes are still faster in 8 processes on 8 CPU cores (0.43 ms, table above) than
+in a batch on this slice. The run of 16 tubes of 1,152 shells gave no result within its limit of 300 s. "Alone" is the solver with the time increment on the
+host, the mode of the batch; a design alone can also run with the time increment on the device and CUDA graphs, where its model allows it
+(:doc:`gpu_notes`).
+
+In five cases of ``check_batch.py`` (shells, solids, TYPE25 contact, ties, hooks) all nodal, element and contact arrays on the GPU equal
+those of the own runs bit for bit; the energies agree to 6e-16.
 
 
 Batches of coupons
