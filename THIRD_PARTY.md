@@ -50,4 +50,4 @@ black-box runs of the OpenRadioss binary (`verif/crash/conventions`). In early d
 conventions were also checked against the OpenRadioss source code, as the git history shows. Two
 routines whose form may follow that code closely, the QEPH shell plasticity and hourglass terms
 and the Tsai-Wu shell update, were rewritten from the published equations and black-box runs, without
-reading the code of the earlier versions (commits 931cd0e and 991112c).
+reading the code of the earlier versions (commits 931cd0e and 991112c (corrected in bc867a2)).
