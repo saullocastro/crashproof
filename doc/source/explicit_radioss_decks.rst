@@ -158,8 +158,9 @@ node or the vector ``Vx, Vy, Vz`` of the element card. Read from ``TYPE18``: the
 predefined sections (``Isect`` 1 to 5 and 10 to 31 of the Reference Guide, with
 ``NITR``; not 21) and the integration points of the card (``Isect`` 0).
 The rotation codes ``wX1`` to ``wZ2`` of both beam properties release the ends of the elements
-(:doc:`beams_springs`). Reported as errors: ``/FAIL`` on
-beams and trusses. Reported as notes: the temperature term of ``PLAS_JOHNS`` on beams and trusses and
+(:doc:`beams_springs`). ``/FAIL/JOHNSON`` on ``PLAS_JOHNS`` or ``PLAS_TAB`` beams becomes their ``failure``, ``FAILIP`` the
+number of failed points that removes a ``TYPE18`` element. Reported as errors: the other ``/FAIL`` options on
+beams. Reported as notes: ``/FAIL/JOHNSON`` on elastic beams and ``/FAIL`` on trusses, without effect in OpenRadioss; the temperature term of ``PLAS_JOHNS`` on beams and trusses and
 its rate term on trusses, which OpenRadioss does not apply to them (to beams only with ``/HEAT/MAT``). Differences with OpenRadioss, found with runs of single
 elements (``verif/crash/connectors/fibre``):
 
@@ -170,6 +171,9 @@ elements (``verif/crash/connectors/fibre``):
   kinematics. The two agree unless shear and torsion act together;
 * the rate term of ``TYPE18`` beams gives forces in OpenRadioss that do not
   follow the material law; crashproof applies the law of the manual;
+* the rate term ``D4`` of ``/FAIL/JOHNSON``: ``TYPE3`` elements in OpenRadioss follow the axial strain rate times the
+  element length (the failure time changes with the length at the same strain rate) and leave out the twist.
+  crashproof uses the strain rate, as for ``TYPE18`` in tension, where the two agree;
 * the shear force of a short element with a released bending rotation: OpenRadioss takes a quarter of that of
   the unreleased element, crashproof condenses the element with its shear stiffness;
 * the plastic torque of rectangles is about 18 % lower than in OpenRadioss.

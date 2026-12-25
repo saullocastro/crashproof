@@ -200,7 +200,7 @@ _HARMLESS = {'HEADING': 'title', 'PREPRINT': 'printout control', 'RESTART': 'res
 _SHELL_TYPES = {'S4R', 'S4RS', 'S4', 'S3R', 'S3', 'S3RS'}
 _RIGID_TYPES = {'R3D4', 'R3D3'}
 _SPRING_TYPES = {'SPRINGA', 'DASHPOTA'}
-_LINE_TYPES = {'B31', 'PIPE31', 'T3D2'}
+_LINE_TYPES = {'B31', 'PIPE31', 'B32', 'T3D2'}
 _TETPENTA_TYPES = {'C3D4', 'C3D10M', 'C3D10', 'C3D6'}
 _SOLID_TYPES = {'C3D8R', 'C3D8', 'SC8R'} | _TETPENTA_TYPES
 _SYM = {'ENCASTRE': (1, 2, 3, 4, 5, 6), 'PINNED': (1, 2, 3), 'XSYMM': (1, 5, 6),
@@ -627,7 +627,8 @@ class _Materials:
         return m
 
     def _beam(self, kw, controls):
-        r"""``(E, nu, rho, hardening, thermal)`` of beams and trusses"""
+        r"""``(E, nu, rho, hardening, thermal, failure)`` of beams and trusses; ``failure`` see
+        :meth:`_beam_failure`"""
         rho = self._density(kw)
         self._check_options(kw, set(o.name for o in kw.options) - {'USER MATERIAL'})
         e, typ, v = self._elastic(kw)
@@ -637,9 +638,82 @@ class _Materials:
         self.rep.mapped(e, 'isotropic')
         kind, h = self._hardening(kw, None)
         th = self._thermal(kw, kind, h)
+        fail = self._beam_failure(kw, kind, th)
         self._check_options(kw, {'DENSITY', 'ELASTIC', 'PLASTIC', 'RATE DEPENDENT', 'SPECIFIC HEAT',
-                                 'INELASTIC HEAT FRACTION'})
-        return E, nu, rho, h, th
+                                 'INELASTIC HEAT FRACTION', 'DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'SHEAR FAILURE'})
+        return E, nu, rho, h, th, fail
+
+    def _beam_failure(self, kw, kind, thermal):
+        r"""Failure of the points of a beam section
+
+        Parameters
+        ----------
+        kw : Keyword
+            ``*MATERIAL``.
+        kind : str or None
+            Kind of the hardening; None: elastic.
+        thermal : AdiabaticHeating or None
+            Adiabatic heating of the points.
+
+        Returns
+        -------
+        tuple or None
+            ``(JohnsonCookFailure, u_f, keyword)`` with the plastic displacement at failure of ``*DAMAGE EVOLUTION``
+            (mm in decks in mm); None without failure.
+
+        Raises
+        ------
+        _MatError
+            Failure options that need more than a failure strain of the Johnson-Cook form.
+        """
+        from crashproof.explicit.failure import JohnsonCookFailure
+        opts = [o for o in kw.options if o.name in ('DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'SHEAR FAILURE')]
+        if not opts:
+            return None
+        o = opts[0]
+        if kind is None:
+            raise _MatError('*%s without *PLASTIC on beams' % o.name, o)
+        rows = [[_float(f) for f in _trim(r)] for r in o.data if _trim(r)]
+        if o.name == 'SHEAR FAILURE':
+            self.rep.params(o, ('TYPE', 'ELEMENT DELETION'), harmless=('DEPENDENCIES',))
+            if (o.pname('ELEMENT DELETION') or 'YES') == 'NO':
+                raise _MatError('*SHEAR FAILURE, ELEMENT DELETION=NO on beams', o)
+            crit = 'JOHNSON COOK' if o.pname('TYPE') == 'JOHNSON COOK' else 'DUCTILE'
+            rest = opts[1:]
+        else:
+            self.rep.params(o, ('CRITERION',), harmless=('DEPENDENCIES',))
+            crit = o.pname('CRITERION')
+            rest = opts[2:] if len(opts) > 1 and opts[1].name == 'DAMAGE EVOLUTION' else opts[1:]
+        if rest or crit not in ('DUCTILE', 'JOHNSON COOK'):
+            raise _MatError('beams take one criterion: *DAMAGE INITIATION, CRITERION=DUCTILE or JOHNSON COOK with its '
+                            '*DAMAGE EVOLUTION, or *SHEAR FAILURE', rest[0] if rest else o)
+        if crit == 'DUCTILE':
+            if not rows or not rows[0]:
+                raise _MatError('*%s without data' % o.name, o)
+            if any(r[0] != rows[0][0] for r in rows):
+                raise _MatError('*%s with a table of failure strains on beams (one value, or JOHNSON COOK)' % o.name, o)
+            crit = JohnsonCookFailure(rows[0][0], 0., 0., 0.)
+        else:
+            v = (o.floats() + [0.] * 8)[:8]
+            if v[4] != 0.:
+                if thermal is not None and thermal.cp is not None:
+                    raise _MatError('*%s, JOHNSON COOK with the temperature term d5 on heated beams' % o.name, o)
+                f = 1. + v[4] * min(max((self.t0 - v[6]) / (v[5] - v[6]), 0.), 1.)      # constant temperature
+                v[0], v[1] = f * v[0], f * v[1]
+            crit = JohnsonCookFailure(v[0], v[1], -v[2], v[3], v[7] or 1.)
+        if o.name == 'SHEAR FAILURE':
+            self.rep.mapped(o, 'failure of the points of the section')
+            return crit, 0., o
+        if len(opts) == 1:
+            self.rep.ignored(o, 'without *DAMAGE EVOLUTION the criterion is only evaluated')
+            return None
+        e = opts[1]
+        self.rep.params(e, ('TYPE', 'SOFTENING', 'DEGRADATION'))
+        if (e.pname('TYPE') or 'DISPLACEMENT') != 'DISPLACEMENT':
+            raise _MatError('*DAMAGE EVOLUTION, TYPE=%s on beams (DISPLACEMENT)' % e.pname('TYPE'), e)
+        u = max([_float(r[0]) for r in (_trim(r) for r in e.data) if r] or [0.])
+        self.rep.mapped(o, 'failure of the points of the section')
+        return crit, u, e
 
     _HYPER_FORMS = ('NEO HOOKE', 'MOONEY-RIVLIN', 'POLYNOMIAL', 'REDUCED POLYNOMIAL', 'OGDEN',
                     'ARRUDA-BOYCE', 'YEOH', 'VAN DER WAALS', 'MARLOW', 'USER')
@@ -984,7 +1058,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
       :class:`~crashproof.explicit.cohesive.Cohesive8` (constitutive thickness `T_0`, first
       data field, default 1; penalty stiffness `E/T_0`; mass density times `T_0` times the
       area).
-    - ``B31``, ``PIPE31`` with ``*BEAM SECTION`` -> :class:`~crashproof.explicit.fibre_beam.FibreBeam`;
+    - ``B32`` -> :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`;
+      ``B31``, ``PIPE31`` with ``*BEAM SECTION`` -> :class:`~crashproof.explicit.fibre_beam.FibreBeam`;
       with ``*BEAM GENERAL SECTION`` (linear) -> :class:`~crashproof.explicit.beam.Beam`; ``T3D2`` with
       ``*SOLID SECTION`` -> :class:`~crashproof.explicit.truss.Truss`
       (:func:`crashproof.explicit.abaqus_beams.line_block`).
@@ -1194,7 +1269,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             info.blocks[label] = blk
             for r, e in enumerate(sel):
                 elem_block[int(e)] = (blk, r)
-            if et in _SHELL_TYPES or et in ('B31', 'PIPE31'):
+            if et in _SHELL_TYPES or et in ('B31', 'PIPE31', 'B32'):
                 rot[np.unique(conn)] = True
     for ctl in inp.section_controls.values():
         if id(ctl) in controls_used:

@@ -27,7 +27,7 @@ VTK_LINE, VTK_TRIANGLE, VTK_QUAD, VTK_HEXAHEDRON = 3, 5, 9, 12
 #: VTK cells of the blocks with an ``elem_type`` (:mod:`crashproof.explicit.tetpenta`): type and
 #: node order (the VTK wedge has its first triangle facing away from the second one)
 VTK_SOLIDS = {'tet4': (10, [0, 1, 2, 3]), 'tet10': (24, list(range(10))),
-              'wedge6': (13, [0, 2, 1, 3, 5, 4])}
+              'wedge6': (13, [0, 2, 1, 3, 5, 4]), 'line3': (21, [0, 2, 1])}
 _NP2VTK = {np.dtype('float64'): 'Float64', np.dtype('float32'): 'Float32', np.dtype('int64'): 'Int64',
            np.dtype('int32'): 'Int32', np.dtype('uint8'): 'UInt8'}
 _VTK2NP = {v: k for k, v in _NP2VTK.items()}

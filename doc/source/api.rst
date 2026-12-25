@@ -43,6 +43,7 @@ Elements
     crashproof.explicit.beam
     crashproof.explicit.beam_sections
     crashproof.explicit.fibre_beam
+    crashproof.explicit.quadratic_beam
     crashproof.explicit.truss
     crashproof.explicit.abaqus_beams
     crashproof.explicit.spring

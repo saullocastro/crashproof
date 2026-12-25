@@ -139,7 +139,7 @@ class _Killed(SystemExit):
 
 # ------------------------------------------------------------------------------------------------
 def _elem_type(nen, c, kind=None):
-    if kind in ('tet4', 'tet10', 'wedge6'):
+    if kind in ('tet4', 'tet10', 'wedge6', 'line3'):
         return np.full(len(c), ELEMENT_TYPES.index(kind))
     if nen == 4:
         return np.where(c[:, 2] == c[:, 3], ELEMENT_TYPES.index('tria3'), ELEMENT_TYPES.index('quad4'))

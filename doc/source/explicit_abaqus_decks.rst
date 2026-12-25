@@ -207,9 +207,14 @@ Supported keywords
         section points of Abaqus/Explicit or the numbers of the last data line
     * - ``*BEAM GENERAL SECTION`` on ``B31`` (``GENERAL`` and the shapes above;
         linear)
-      - :class:`~crashproof.explicit.beam.Beam` in the principal axes; an elastic
-        :class:`~crashproof.explicit.fibre_beam.FibreBeam` when centroid or shear
-        centre lie off the line of the nodes
+      - :class:`~crashproof.explicit.beam.Beam` with the mean axial strain of twist; an elastic
+        :class:`~crashproof.explicit.fibre_beam.FibreBeam` with ``I12``, or when centroid or
+        shear centre lie off the line of the nodes
+    * - ``*BEAM SECTION`` and ``*BEAM GENERAL SECTION`` on ``B32``
+      - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
+    * - ``*SHEAR FAILURE`` (constant or Johnson-Cook), ``*DAMAGE INITIATION`` (``JOHNSON COOK``, or
+        ``DUCTILE`` with one failure strain) with a small displacement at failure, on beams
+      - ``failure`` of the beam: the points fail at once (:doc:`beams_springs`)
     * - ``*SOLID SECTION`` on ``T3D2``
       - :class:`~crashproof.explicit.truss.Truss`, area `A_0 L_0/L`
     * - ``*FASTENER`` (``ELSET`` of ``CONN3D2`` connectors or ``REFERENCE NODE
@@ -252,7 +257,7 @@ Limits
 
 Errors (not reproduced): user materials (``*USER MATERIAL``; the coupon
 solver runs ccf3d), anisotropic or orthotropic solid materials, composite
-``SC8R`` sections, ``*SHEAR FAILURE``, damage initiation criteria other than
+``SC8R`` sections, ``*SHEAR FAILURE`` on shells and solids, damage initiation criteria other than
 those above (``FLD``, ``MSFLD``, ``MK``, ...), damage tables with temperature
 or field columns, tabular softening, ``MAXS`` cohesive initiation, viscous
 regularisation of cohesive laws, analytical rigid surfaces, ``*CONTACT
@@ -261,8 +266,8 @@ temperature-dependent elastic or plastic data (first line used,
 approximated), thermal expansion, ``*TRANSFORM``,
 ``*PARAMETER``, ``SPRING1``, ``SPRING2``, ``DASHPOT1`` and ``DASHPOT2``,
 nonlinear dashpots, beams other than
-``B31`` and ``PIPE31`` (``B32``, ``B31OS``, ``PIPE32``), ``SECTION=ELBOW``,
-``THICK PIPE``, nonlinear general sections, added beam inertia, connector elements outside
+``B31``, ``PIPE31`` and ``B32`` (``B31OS``, ``B32OS``, ``PIPE32``), ``SECTION=ELBOW``,
+``THICK PIPE``, nonlinear and tapered general sections, damage evolution of beams over larger displacements, added beam inertia, connector elements outside
 ``*FASTENER`` and the connector options other than those above (plasticity,
 friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
 initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless

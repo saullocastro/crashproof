@@ -591,6 +591,36 @@ def _uniaxial_material(mid, mat_of, issue, what, rate=True):
     return E, nu, rho, TabulatedHardening(**TabulatedHardening.radioss_args(**f))
 
 
+def _beam_failure(deck, mid, mat, kind, issue):
+    r"""Failure criterion of beams and ``FAILIP`` from the ``/FAIL`` options of a material: ``/FAIL/JOHNSON``
+
+    None for trusses and for a material without plastic strain, on which the option has no effect in OpenRadioss
+    (measured, ``verif/crash/connectors/fibre``); a note says so. ``FAILIP`` counts from release 2025 of the deck on, as in
+    runs with the headers 2022 to 2026. The other criteria are reported as not supported.
+    """
+    fail, failip = None, 1
+    for p, lines in unknown_blocks(deck, '/FAIL'):
+        if len(p) < 3 or p[2] != str(mid):
+            continue
+        name = '/FAIL/%s/%d' % (p[1].upper(), mid)
+        if kind == 'TRUSS':
+            issue.note('%s: no effect on trusses' % name)
+        elif p[1].upper() != 'JOHNSON' or fail is not None:
+            issue('%s on beams (only one /FAIL/JOHNSON)' % name)
+        elif mat['law'] == 'ELAST':
+            issue.note('%s: no effect on beams without plastic strain' % name)
+        else:
+            c = _card(lines[2] if len(lines) > 2 else None, _FAIL_CARDS['JOHNSON'][2])
+            fail, failip = _failure_criterion('JOHNSON', lines, deck, {}, issue, mid), c['FAILIP'] or 1
+            if failip > 1 and 0 < (deck.version or 0) < 2025:
+                issue.note('%s: FAILIP not read, as in OpenRadioss (decks of release 2025 or later)' % name)
+                failip = 1
+            if fail.d5:
+                issue('%s: D5 on beams' % name)
+                fail.d5 = 0.
+    return fail, failip
+
+
 def _rotation_releases(line):
     r"""Released rotations (2, 3) of a rotation code: six digits in the first ten columns, node 1 and node 2"""
     c = line[:10].replace(' ', '')
@@ -685,8 +715,7 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
             raise NotImplementedError('/PART/%d: material %d of the %s elements not supported'
                                       % (pid, mid, kind))
         E, nu, rho = mat['E'], mat['nu'], mat['rho_I']
-        if any(len(p) > 2 and p[2] == str(mid) for p, _ in unknown_blocks(deck, '/FAIL')):
-            issue('/FAIL of material %d on %s elements' % (mid, kind))
+        fail, failip = _beam_failure(deck, mid, mat, kind, issue)
         if kind == 'TRUSS':
             if ptyp not in ('TRUSS', 'TYPE2'):
                 raise NotImplementedError('/PART/%d: trusses with /PROP/%s' % (pid, ptyp))
@@ -711,8 +740,11 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
             sec, dm, df, ismstr, dof = _type18_section(part['prop_ID'], pl)
             if ismstr not in (0, 4):
                 issue('/PROP/TYPE18/%d: Ismstr = %d' % (part['prop_ID'], ismstr))
+            if failip > 1 and math.isfinite(hard.eps_max):
+                issue('/FAIL/JOHNSON/%d: FAILIP = %d together with eps_p_max' % (mid, failip))
             blk = FibreBeam(conn, sec, E, nu, rho, hard, yaxis=yaxis, scf=0., dm=dm, df=df or 0.01, rotary_inertia='radioss',
-                            flow='radial', fail_fraction=1e-9, release=dof)   # removed with its first failed point
+                            flow='radial', release=dof, failure=fail,           # removed with its first failed point,
+                            fail_fraction=1. if failip > 1 else 1e-9, fail_points=failip if failip > 1 else None)     # or the FAILIP-th
             blk.part_id, blk.elem_id, blk.elem_kind = pid, rows[:, 0], 'BEAM'
             blocks.append(blk)
             info.parts[pid] = blk
@@ -741,7 +773,7 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
                 if mat.get('Fcut'):
                     issue('/MAT/PLAS_JOHNS/%d: strain-rate filter on beams' % mid)
             kw.update(yield_a=mat['a'], hard_b=mat['b'], hard_n=mat['n'] or 1.,
-                      eps_max=mat['eps_p_max'] or math.inf, sig_max=mat['sig_max0'] or math.inf)
+                      eps_max=mat['eps_p_max'] or math.inf, sig_max=mat['sig_max0'] or math.inf, failure=fail)
         elif mat['law'] != 'ELAST':
             raise NotImplementedError('/MAT/%s/%d on beams' % (mat['law'], mid))
         blk = Beam(conn, A, Iyy, Izz, Ixx, E, nu, rho, yaxis=yaxis, **kw)

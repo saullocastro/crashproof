@@ -13,6 +13,12 @@ Black-box comparisons with OpenRadioss (latest-20260615) and Abaqus/Explicit 202
 - `compare.py <dir> RELE RELP THM`: released ends (elements 1-7 `TYPE3`, 8-14 `TYPE18`; codes 000 010, 010 000, 001 000, 011 011,
   100 000, 000 111, none) and the temperature term (elements 1-6 `TYPE3`, 7-12 `TYPE18`; pairs with heating, at constant
   temperature, without the term: OpenRadioss gives the same forces), `results/openradioss_release_heat.txt`.
+- `abqdecks32.py <dir>`, `compare_abq32.py <inp> <hist.csv>`: `B32`, elastic (`m32`: the column number of a bar is five motions
+  x three nodes x three bars), plastic single elements (`p32`) and structures (`c32`), `results/abaqus_b32.txt`. In `LSECBZ` the
+  Abaqus element buckles sideways at 1 ms; before that the moments agree to 1 % to 2 %.
+- `beamfail.py`: `/FAIL/JOHNSON` on `TYPE3` and `TYPE18` (decks `TRI`, `D1`, `RATE`: elements in blocks of six motions, `TYPE3`,
+  rectangle, rectangle with `FAILIP = 4` in `TRI` or `EPS_p_max` in `D1`, I), `results/openradioss_failure.txt`; deck `TWIST`: OpenRadioss has no
+  axial strain of twist; `*SHEAR FAILURE` and `*DAMAGE INITIATION` on `B31` and `B32`, `results/abaqus_failure.txt`.
 - `besh.py`: QA deck of shells, beams and trusses, internal energy 1.729e5 against 1.738e5.
 
 Reading `results/openradioss_*.txt` (largest difference over the history / largest value):

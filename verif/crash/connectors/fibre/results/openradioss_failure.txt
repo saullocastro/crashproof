@@ -1,0 +1,64 @@
+== TRI: time of failure, ms: start of the fading or removal: OpenRadioss | crashproof
+  1 Beam      tension       0.844 |  0.844
+  2 Beam      compression       - |      -
+  3 Beam      bending y     1.777 |  1.777
+  4 Beam      bending z     1.817 |  1.817
+  5 Beam      torsion           - |      -
+  6 Beam      combined      1.055 |  1.049
+  7 FibreBeam tension       0.844 |  0.844
+  8 FibreBeam compression       - |      -
+  9 FibreBeam bending y     1.210 |  1.210
+ 10 FibreBeam bending z     0.989 |  0.989
+ 11 FibreBeam torsion           - |      -
+ 12 FibreBeam combined      0.575 |  0.556
+ 13 FibreBeam tension       0.844 |  0.844
+ 14 FibreBeam compression       - |      -
+ 15 FibreBeam bending y     1.675 |  1.675
+ 16 FibreBeam bending z     1.675 |  1.675
+ 17 FibreBeam torsion           - |      -
+ 18 FibreBeam combined      0.636 |  0.630
+ 19 FibreBeam tension       0.844 |  0.844
+ 20 FibreBeam compression       - |      -
+ 21 FibreBeam bending y     0.413 |  0.413
+ 22 FibreBeam bending z     0.575 |  0.575
+ 23 FibreBeam torsion       0.581 |  0.581
+ 24 FibreBeam combined      0.407 |  0.425
+== D1: time of failure, ms: start of the fading or removal: OpenRadioss | crashproof
+  1 Beam      tension       0.673 |  0.673
+  2 Beam      compression   0.649 |  0.649
+  3 Beam      bending y     1.489 |  1.488
+  4 Beam      bending z     1.432 |  1.430
+  5 Beam      torsion       1.637 |  1.636
+  6 Beam      combined      0.814 |  0.813
+  7 FibreBeam tension       0.667 |  0.667
+  8 FibreBeam compression   0.649 |  0.649
+  9 FibreBeam bending y     1.033 |  1.038
+ 10 FibreBeam bending z     0.833 |  0.832
+ 11 FibreBeam torsion       1.354 |  1.109
+ 12 FibreBeam combined      0.375 |  0.356
+ 13 FibreBeam tension       0.667 |  0.667
+ 14 FibreBeam compression   0.649 |  0.649
+ 15 FibreBeam bending y     1.033 |  1.038
+ 16 FibreBeam bending z     0.833 |  0.832
+ 17 FibreBeam torsion       1.354 |  1.109
+ 18 FibreBeam combined      0.375 |  0.356
+ 19 FibreBeam tension       0.667 |  0.667
+ 20 FibreBeam compression   0.649 |  0.649
+ 21 FibreBeam bending y     0.331 |  0.331
+ 22 FibreBeam bending z     0.469 |  0.469
+ 23 FibreBeam torsion       0.268 |  0.268
+ 24 FibreBeam combined      0.274 |  0.287
+== RATE: time of failure, ms: start of the fading or removal: OpenRadioss | crashproof
+  1 Beam      L = 25        0.742 |  0.611
+  2 FibreBeam L = 25        0.614 |  0.614
+  3 FibreBeam L = 25        1.009 |  0.971
+  4 Beam      L = 50        0.769 |  0.611
+  5 FibreBeam L = 50        0.614 |  0.614
+  6 FibreBeam L = 50        1.009 |  0.971
+  7 Beam      L = 100       0.798 |  0.611
+  8 FibreBeam L = 100       0.614 |  0.614
+  9 FibreBeam L = 100       1.009 |  0.971
+== TWIST: axial force
+  1 Beam      OR 4.98e-28 cp 0.00e+00
+  2 FibreBeam OR 4.98e-28 cp 0.00e+00
+  3 FibreBeam OR 1.31e-27 cp -3.59e-43

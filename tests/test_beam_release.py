@@ -302,3 +302,52 @@ def test_restart_with_releases_and_temperature(kind, tmp_path):
             if hasattr(x, k):
                 assert torch.equal(getattr(x, k), getattr(y, k)), k
         assert torch.equal(x.peeq(), y.peeq())
+
+
+@pytest.mark.parametrize('kind, plastic, most', [('beam', False, 1.), ('fibre', False, 2.01), ('beam', True, 7.), ('fibre', True, 7.)])
+def test_cost_of_releases(kind, plastic, most, monkeypatch):
+    r"""Only the released elements of a block are evaluated again, and few times
+
+    Ten bars, two of them with a hinge, driven into bending and torsion. The other eight have the forces of a block without
+    releases, bit for bit but for the plastic ``FibreBeam`` (1e-12: its return mapping iterates until all points have converged).
+    Evaluations of the section forces per increment, the one of the whole block included: 1 for the linear ``Beam``,
+    whose hinge has a closed form, 2 for the elastic ``FibreBeam``, below 7 on average in plastic flow (before: up to 21)."""
+    n = 10
+    X = np.zeros((2 * n, 3))
+    X[1::2, 0], X[:, 1] = 50., np.repeat(np.arange(n) * 100., 2)
+    conn = np.arange(2 * n).reshape(-1, 2)
+    rel = np.zeros((n, 2, 3), bool)
+    rel[3, 1, 1] = rel[7, 0, 2] = True
+
+    def run(release):
+        b = block(kind, conn, release, plastic)
+        amp = Amplitude('table', [0., .05, 9.], [0., 1., 1.])
+        s = CrashSolver(CrashModel(X0=X, rot=np.ones(2 * n, bool), blocks=[b], T=.5, prescribed=[Prescribed(conn[:, 0], ALL)] + [
+            Prescribed(conn[:, 1], (d,), 'velocity', x, amp) for d, x in enumerate((.1, 1., -3., .1, .2, .1))]))
+        rows, f = [], type(b)._section_forces
+        monkeypatch.setattr(type(b), '_section_forces', lambda o, L, *a: (rows.append(len(L)), f(o, L, *a))[1])
+        s.run()
+        monkeypatch.setattr(type(b), '_section_forces', f)
+        return s, b, rows
+    s0, b0, r0 = run(None)
+    s1, b1, r1 = run(rel)
+    free = ~rel.any((1, 2))
+    assert s0.inc == s1.inc
+    for x, y in ((b0.F, b1.F), (b0.M, b1.M)):
+        assert torch.allclose(x[free], y[free], rtol=0., atol=(1e-12 if kind == 'fibre' and plastic else 0.) * float(x.abs().max()))
+    assert set(r0) == {n} and set(r1) <= {n, 2} and r1.count(n) == r0.count(n)
+    assert len(r1) <= most * len(r0)
+    assert float((b1.triad[3] @ s1.mint[7])[1].abs()) < 1e-8 * float(b1.M.abs().max())
+    assert not plastic or float(b1.peeq()[3]) > 1e-3
+
+
+def test_release_with_finite_twist():
+    r"""Hinge about ``y`` at the second end of a ``Beam`` with the strain of finite twist, plastic: no moment at the hinge"""
+    b = block('beam', [[0, 1]], [[False] * 3, [False, True, False]], True, twist_axial='average')
+    amp = Amplitude('table', [0., .1, 9.], [0., 1., 1.])
+    s = CrashSolver(CrashModel(X0=np.array([[0., 0, 0], [50., 0, 0]]), rot=np.ones(2, bool), blocks=[b], T=1., prescribed=[
+        Prescribed([0], ALL)] + [Prescribed([1], (d,), 'velocity', x, amp) for d, x in enumerate((.1, 1., -3., .4, .2, .1))]))
+    s.run()
+    m = b.triad[0] @ s.mint[1]
+    assert float(b.epsp[0]) > 5e-3 and float(b.twist[0]) == pytest.approx(.4 * .95 / 50., rel=.02)
+    assert float(m[1].abs()) < 1e-8 * float(m.abs().max())

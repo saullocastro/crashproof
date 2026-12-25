@@ -689,6 +689,28 @@ Solid, cohesive and line elements
         combined 3 % to 5 %; twist of open sections (I, L) by 0.3 rad in 50 mm: axial force 0.05 %, torque
         6 % and 22 %, end bending 21 % and 34 % (:doc:`beams_springs`); cantilever:
         root moment within 6 % from 0.4 ms on (dynamic), 2 % and internal energy 2.3 % at the end
+    * - :class:`~crashproof.explicit.beam.Beam`, finite twist and general sections
+      - closed form of a twisted bar (``tests/test_beam.py``); ``*BEAM GENERAL SECTION`` in combined motion, and with a
+        product of inertia bent about one axis (Abaqus/Explicit 2023)
+      - 1e-5; forces 1.9 %, moments 2.2 %; 6e-4
+    * - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
+      - closed forms (``tests/test_quadratic_beam.py``): tip load, quarter-circle arch of three curved elements, rigid
+        rotation, plastic moment, time-step limit, restart
+      - 0.5 %, 1 %; others see the tests
+    * -
+      - ``B32`` (Abaqus/Explicit 2023): reactions of single elastic elements to the motion of each node; plastic single
+        elements of RECT, PIPE and L; cantilever and curved arch
+      - 5e-5 to 8e-3; rectangle and pipe 0.05 % (tension) to 4 % (bending, combined), axial force of the twisted
+        rectangle 13 %; L: as ``B31`` in torsion, and in bending until it buckles sideways in Abaqus; internal
+        energy of the structures 0.03 %, plastic work 0.07 %
+    * - :class:`~crashproof.explicit.beam.Beam`, :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
+        :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`, failure
+      - ``/FAIL/JOHNSON`` on ``TYPE3`` and ``TYPE18`` (OpenRadioss), 48 elements in six motions
+      - time of failure 0.1 % in single motions (one bending case 0.5 %, torsion of rectangles 18 %), 1 % to 5 % combined
+    * -
+      - ``*SHEAR FAILURE``, ``*DAMAGE INITIATION`` (``DUCTILE``, ``JOHNSON COOK``) on ``B31`` and ``B32``, failure strain 0.05
+        (Abaqus/Explicit 2023)
+      - same points fail, within the output interval of 0.05 ms
     * - :class:`~crashproof.explicit.beam.Beam`, :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
         released ends
       - closed forms (``tests/test_beam_release.py``): propped cantilever with the end released and fixed,
@@ -1092,8 +1114,8 @@ Constraints, walls, loads and contact
       - ``Beam`` cantilever bent, twisted and stretched into the plastic range, state file (``.h5``, ``.npz``),
         then loaded further; the same with a restart file written half way, while an element is being removed
         (``tests/test_handover_line.py``)
-      - hand-over: state bit for bit, at rest as above, further load to 1e-3 (forces and plastic strain);
-        restart: bit for bit
+      - hand-over: state, length and mass bit for bit, at rest as above, further load to 1e-9 (forces and plastic
+        strain); restart: bit for bit
     * -
       - bolted lap joint (S4R plates, B31 bolt coupled to washers, three friction pairs
         mu = 0.2), P = 10 kN then 1 mm pull, against Abaqus/Standard (``*PRE-TENSION

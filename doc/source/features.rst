@@ -124,6 +124,13 @@ Elements
       - no
       - yes, repeated
       - Solids (line elements); ``test_fibre_beam``, ``test_line_readers``
+    * - Quadratic beam
+      - none
+      - ``B32``
+      - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
+      - no
+      - no
+      - Solids (line elements); ``test_quadratic_beam``, ``test_line_readers``
     * - Truss
       - ``/TRUSS``, ``/PROP/TRUSS``
       - ``T3D2``

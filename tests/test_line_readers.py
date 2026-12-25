@@ -3,6 +3,7 @@
 The decks come from ``verif/crash/connectors/fibre`` (``ordecks.py``, ``abqdecks.py``), whose
 comparisons with both programs run there; here the mapping and a few of their results.
 """
+import math
 import os
 import sys
 
@@ -13,22 +14,34 @@ import torch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'verif', 'crash', 'connectors', 'fibre')]
 import abqdecks  # noqa: E402
+import abqdecks32  # noqa: E402
+import beamfail  # noqa: E402
 import ordecks as od  # noqa: E402
 
 from crashproof.explicit.beam import Beam  # noqa: E402
 from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
 from crashproof.explicit.from_abaqus import model_from_abaqus, solver_from_abaqus  # noqa: E402
 from crashproof.explicit.from_radioss import model_from_radioss, solver_from_radioss  # noqa: E402
+from crashproof.explicit.quadratic_beam import QuadraticBeam  # noqa: E402
 from crashproof.explicit.truss import Truss  # noqa: E402
+
+#: OpenRadioss, ms: start of the fading (never in compression) of the five elements of test_openradioss_failure_times
+OR_TRI = (0.844, 0.844, math.inf, 1.210, 1.675)
+#: Abaqus/Explicit 2023, reactions of the last node of element GEN of deck p32 at 2 ms, N and N mm
+ABQ_GEN = (3.9920e5, 1.2563e5, -6.7703e4, 9.5617e4, 3.0587e3, -4.1208e6)
+#: Abaqus/Explicit 2023, last output with stress and first output without it, s
+ABQ_FAIL = {('B31', 'bending'): (1.20e-3, 1.25e-3), ('B31', 'tension'): (2.51e-4, 3.05e-4), ('B32', 'tension'): (2.50e-4, 3.05e-4)}
 
 pytestmark = pytest.mark.filterwarnings('ignore')
 sec = lambda i, n, L, **k: (lambda pid: od.p18(pid, i, n, L, **k))
 p3 = lambda pid: od.p3(pid, 60., 180., 500., 480.)
 
 
-def radioss(tmp, cases, mats, T=1., strict=True, extra='', ramp=0.02):
+def radioss(tmp, cases, mats, T=1., strict=True, extra='', ramp=0.02, release=2024):
     od.deck(str(tmp), 'D', cases, mats, T, T / 10., ramp=ramp)
     f = os.path.join(str(tmp), 'D_0000.rad')
+    if release == 2026:
+        beamfail.as_2026(f)
     if extra:
         s = open(f).read().replace('/END\n', extra + '/END\n')
         open(f, 'w').write(s)
@@ -63,6 +76,49 @@ def test_radioss_refusals(tmp_path):
     z = (0.,) * 6
     with pytest.raises(NotImplementedError, match='Isect = 21'):
         radioss(tmp_path, [('BEAM', sec(21, 2, (20., 2., 30., 1.5)), 1, 50., z)], [od.jc(1)])
+
+
+def test_radioss_failure(tmp_path):
+    r"""``/FAIL/JOHNSON`` on beams: mapping of the parameters and of ``FAILIP``, notes and errors
+
+    Without ``FAILIP`` the first failed point removes the element, with it the given number of points does; OpenRadioss reads
+    it in decks of release 2025 and later. Trusses and elastic
+    beams keep their force in OpenRadioss, so the card only gives a note; other criteria are errors."""
+    z, d = (0.,) * 6, (.02, .05, -3., .1, 0.)
+    F = beamfail.johnson
+    m = radioss(tmp_path, [('BEAM', p3, 1, 50., z), ('BEAM', beamfail.S18, 1, 50., z), ('BEAM', beamfail.S18, 2, 50., z),
+                           ('TRUSS', lambda pid: od.p2(pid, 60.), 1, 50., z)],
+                [od.jc(1) + F(1, d, .01), od.jc(2) + F(2, d, .01, failip=4)], release=2026)
+    a, b, c, t = (m.radioss.parts[k] for k in (1, 2, 3, 4))
+    assert a.failure.d == b.failure.d == (.02, .05, -3., .1) and a.failure.eps_dot0 == .01
+    assert (b.fail_points, c.fail_points, c.fail_fraction) == (None, 4, 1.) and b.fail_fraction < 1e-6
+    assert isinstance(t, Truss) and getattr(t, 'failure', None) is None
+    m = radioss(tmp_path, [('BEAM', beamfail.S18, 1, 50., z)], [od.jc(1) + F(1, d, failip=4)])     # release 2024: not read
+    assert m.radioss.parts[1].fail_points is None
+    m = radioss(tmp_path, [('BEAM', p3, 1, 50., z)], [od.MATS['el'] + F(1, d)])
+    assert m.radioss.parts[1].failure is None
+    with pytest.raises(NotImplementedError, match='FAIL'):
+        radioss(tmp_path, [('BEAM', p3, 1, 50., z)], [od.jc(1) + '/FAIL/COCKCROFT/1\n' + od.f20(.02) + od.f20(0.) + '\n'])
+
+
+def test_openradioss_failure_times(tmp_path):
+    r"""Time at which OpenRadioss starts to fade the force of an element, deck ``TRI`` of ``beamfail.py``: `D_1 = 0.02, D_2 = 0.05,
+    D_3 = -3`, so tension fails before bending and compression. OpenRadioss writes every 0.004 ms; its fading starts within two
+    output intervals"""
+    M, F = beamfail.MOTION, beamfail.johnson
+    tri = (.02, .05, -3., 0., 0.)
+    C = [('BEAM', beamfail.S3, 1, 50., M['tension']), ('BEAM', beamfail.S18, 1, 50., M['tension']),
+         ('BEAM', beamfail.S18, 1, 50., M['compression']), ('BEAM', beamfail.S18, 1, 50., M['bending y']),
+         ('BEAM', beamfail.S18, 2, 50., M['bending y'])]
+    m = radioss(tmp_path, C, [od.jc(1) + F(1, tri), od.jc(2) + F(2, tri, failip=4)], T=2., ramp=.04, release=2026)
+    s = solver_from_radioss(m)
+    off = {}
+    while s.t < 1.9 and len(off) < 4:
+        s.step()
+        for k, b in m.radioss.parts.items():
+            if float(b.off[0]) < 1.:                         # Beam: start of its fading
+                off.setdefault(k, s.t)
+    assert [off.get(k, math.inf) for k in range(1, 6)] == pytest.approx(OR_TRI, abs=0.008)
 
 
 def test_radioss_releases(tmp_path):
@@ -170,21 +226,16 @@ def test_abaqus_blocks(tmp_path):
     r"""Beam and truss sections of an Abaqus deck become the right blocks, with the right constants.
 
     References: the shear centre of the I-section printed by Abaqus 2023 (0.9457014), the area of a
-    circle, and for the general section the eigenvalues of its inertia tensor (principal moments), with
-    the inertia about the y axis of the element evaluated from the same tensor."""
+    circle, and for the general section with ``I12`` the constants of its data line."""
     m = abaqus(tmp_path, abqdecks.deck())
     assert not m.abaqus.errors()
     B = {k.split(':')[0]: b for k, b in m.abaqus.blocks.items()}
     assert isinstance(B['ISECMIX'], FibreBeam) and B['ISECMIX'].section.zs == pytest.approx(0.9457014, abs=1e-6)
     assert np.allclose(B['PIPEAX'].yaxis, [[0., 0., -1.]]) and B['PIPEAX'].twist_axial and B['PIPEAX'].scf == 0.25
     assert isinstance(B['BG1'], Beam) and B['BG1'].A0[0] == pytest.approx(36 * np.pi)
-    g = B['BG0']                                            # principal axes of I11 = 5000, I12 = 300, I22 = 1600
-    assert isinstance(g, Beam)
-    w = np.linalg.eigvalsh([[5000., 300.], [300., 1600.]])
-    assert sorted((g.Iyy0[0], g.Izz0[0])) == pytest.approx(sorted(w))
-    y, c = g.yaxis[0], np.array([[1600., 300.], [300., 5000.]])   # int y y, y z, z z about axes (0,0,-1), (0,1,0)
-    a = np.array([-y[2], y[1]])
-    assert a @ c @ a == pytest.approx(g.Izz0[0])
+    g = B['BG0'].section                                    # I11 = 5000, I12 = 300, I22 = 1600 on the 1- and 2-direction
+    assert isinstance(B['BG0'], FibreBeam) and np.allclose(B['BG0'].yaxis, [[0., 0., -1.]])
+    assert (g.area, g.Iyy, g.Iyz, g.Izz, g.J) == pytest.approx((200., 5000., 300., 1600., 3000.))
     assert isinstance(B['T1'], Truss) and B['T1'].area_rule == 'incompressible' and B['T3'].hardening.vp == 1
     assert B['CANT'].ne == 10 and m.rot[B['CANT'].conn].all() and not m.rot[B['T1'].conn].any()
 
@@ -232,20 +283,106 @@ def test_abaqus_section_options(tmp_path):
 
 @pytest.mark.parametrize('et, sec_, msg', [
     ('B31OS', '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=I\n12., 30., 20., 16., 2., 3., 1.5\n0., 0., -1.', 'only B31'),
+    ('B32OS', '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=I\n12., 30., 20., 16., 2., 3., 1.5\n0., 0., -1.', 'as Abaqus/Explicit'),
+    ('B31', '*BEAM GENERAL SECTION, ELSET=E, SECTION=RECT, DENSITY=7.85E-9, TAPER\n10., 20.\n8., 16.\n0., 0., -1.\n2.1E5, 8.E4', 'TAPER'),
     ('B31', '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=ELBOW\n1., 2.', 'SECTION=ELBOW'),
     ('B31', '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=CIRC\n5.\n1., 0., 0.', 'parallel'),
     ('B31', '*BEAM GENERAL SECTION, ELSET=E, SECTION=GENERAL\n1., 1., 0., 1., 1.\n\n2., 1.', 'DENSITY')])
 def test_abaqus_refusals(tmp_path, et, sec_, msg):
     r"""Unsupported element types, sections and incomplete data are listed as errors of the reader."""
-    m = abaqus(tmp_path, INP % (et, '', sec_))
+    m = abaqus(tmp_path, INP % (et, ', 3' if '32' in et else '', sec_))
     assert any(msg in str(e) for e in m.abaqus.errors())
+
+
+def test_abaqus_quadratic(tmp_path):
+    r"""``B32`` with both section keywords becomes QuadraticBeam; section moments against Abaqus/Explicit 2023 at 2 ms
+
+    Deck ``p32``: moments about y and torque at the driven node of the pipe in bending and torsion, and the general section in
+    combined motion (1 %, the plastic elements differ by up to 4 % in between)."""
+    m = abaqus(tmp_path, abqdecks32.plastic(['PIPEBY', 'PIPETX', 'GEN']))
+    assert not m.abaqus.errors()
+    B = {k.split(':')[0]: b for k, b in m.abaqus.blocks.items()}
+    assert all(isinstance(b, QuadraticBeam) for b in B.values()) and B['GEN'].hardening is None
+    assert B['PIPEBY'].points.scf == pytest.approx(0.25 * 4e-4) and B['PIPEBY'].points.twist_axial == 'average'
+    s = solver_from_abaqus(m)
+    s.run()
+    g = B['GEN'].section
+    assert (g.area, g.Iyy, g.Izz, g.J) == pytest.approx((200., 5000., 1600., 3000.))
+    tip = {k: int(b.conn[0, 2]) for k, b in B.items()}
+    assert float(s.mint[tip['PIPEBY'], 1]) == pytest.approx(2.459e5, rel=5e-3)
+    assert float(s.fint[tip['PIPEBY'], 0]) == pytest.approx(1.0329e4, rel=5e-3)
+    assert s.fint[tip['GEN']].numpy() == pytest.approx(ABQ_GEN[:3], abs=1e-2 * 3.992e5)
+    assert s.mint[tip['GEN']].numpy() == pytest.approx(ABQ_GEN[3:], abs=1e-2 * 4.1208e6)
+
+
+@pytest.mark.parametrize('typ, crit, motion', [('B31', 'ductile', 'bending'), ('B31', 'shear', 'bending'), ('B31', 'jc', 'tension'),
+                                               ('B32', 'ductile', 'tension')])
+def test_abaqus_failure(tmp_path, typ, crit, motion):
+    r"""Failure strain 0.05 by ``*SHEAR FAILURE`` and ``*DAMAGE INITIATION``: time of failure in Abaqus/Explicit 2023
+
+    In tension all points fail and the element goes (a ``B32`` with its first section). In bending the points of the tension side fail between
+    1.20 and 1.25 ms (output every 0.05 ms), the others keep their stress and the element stays."""
+    m = abaqus(tmp_path, beamfail.abaqus_deck(crit, motion, typ))
+    assert not m.abaqus.errors()
+    s = solver_from_abaqus(m)
+    b, = m.blocks
+    p = getattr(b, 'points', b)
+    while s.t < 1.4e-3 and bool(p.alive.all()):
+        s.step()
+    lo, hi = ABQ_FAIL[typ, motion]
+    assert lo < s.t < hi
+    s.step()
+    if motion == 'bending':
+        assert bool(b.active[0]) and p.sigf[0, 0, 0] == 0. and float(p.sigf[0, -1, 0]) == pytest.approx(-367.7, abs=2.)
+    else:
+        assert not bool(b.active[0]) and float(s.fint.abs().max()) == 0.
+
+
+@pytest.mark.parametrize('crit, msg', [
+    ('*DAMAGE INITIATION, CRITERION=DUCTILE\n0.05, 0.3333, 0.\n*DAMAGE EVOLUTION, TYPE=DISPLACEMENT\n1.\n', 'softening of beams'),
+    ('*DAMAGE INITIATION, CRITERION=DUCTILE\n0.5, 0., 0.\n0.05, 0.3333, 0.\n*DAMAGE EVOLUTION, TYPE=DISPLACEMENT\n1.E-6\n', 'table of failure'),
+    ('*DAMAGE INITIATION, CRITERION=SHEAR\n0.05, 1.8, 0.\n*DAMAGE EVOLUTION, TYPE=DISPLACEMENT\n1.E-6\n', 'one criterion'),
+    ('*DAMAGE INITIATION, CRITERION=DUCTILE\n0.05, 0.3333, 0.\n*DAMAGE EVOLUTION, TYPE=ENERGY\n1.\n', 'TYPE=ENERGY')])
+def test_abaqus_failure_refusals(tmp_path, crit, msg):
+    r"""Failure that needs more than an immediate failure strain is an error"""
+    m = abaqus(tmp_path, beamfail.abaqus_deck(crit, 'tension'))
+    assert any(msg in str(e) for e in m.abaqus.errors())
+
+
+def test_abaqus_failure_temperature(tmp_path):
+    r"""Temperature term of the Johnson-Cook criterion at constant temperature: the factor `1 + d_5 \hat T` on `d_1` and `d_2`"""
+    crit = ('*DAMAGE INITIATION, CRITERION=JOHNSON COOK\n0.05, 0.1, 1.5, 0.02, 2., 1793., 193., 3.\n*DAMAGE EVOLUTION, '
+            'TYPE=DISPLACEMENT\n0.\n')
+    text = beamfail.abaqus_deck(crit, 'tension').replace('*STEP\n', '*INITIAL CONDITIONS, TYPE=TEMPERATURE\nN, 593.\n*STEP\n', 1)
+    text = text.replace('*NODE\n', '*NODE, NSET=N\n', 1)
+    m = abaqus(tmp_path, text)
+    f = m.blocks[0].failure
+    assert f.d == pytest.approx((0.075, 0.15, -1.5, 0.02)) and f.eps_dot0 == 3.
+
+
+def test_abaqus_product_of_inertia(tmp_path):
+    r"""General section with ``I12`` = 1500 bent about one axis: reactions of Abaqus/Explicit 2023 (N, N mm, 0.4 ms)
+
+    The last node turns by 3.8e-5 rad about y, its other motions are held. The moment about z is `E I_{12} \kappa_y`, and there is no
+    force along y: the shear stiffnesses stay on the deck axes."""
+    sec_ = ('*BEAM GENERAL SECTION, ELSET=E, SECTION=GENERAL, DENSITY=7.85E-9\n200., 5000., 1500., 1600., 3000.\n0., 0., -1.\n'
+            '210000., 80769.23')
+    text = (INP % ('B31', '', sec_)).replace(', 1e-4\n', ', 4e-4\n').replace('*STEP\n', '*AMPLITUDE, NAME=A\n0., 0., 4.E-5, 1., 1., 1.\n'
+            '*BOUNDARY\n1, 1, 6\n*STEP\n').replace('*END STEP', '*BOUNDARY, TYPE=VELOCITY, AMPLITUDE=A\n2, 1, 4, 0.\n2, 5, 5, 0.1\n'
+            '2, 6, 6, 0.\n*END STEP')
+    m = abaqus(tmp_path, text[:text.index('*MATERIAL')] + text[text.index('*AMPLITUDE'):])
+    assert not m.abaqus.errors()
+    s = solver_from_abaqus(m)
+    s.run()
+    assert s.fint[1].numpy() == pytest.approx((0., 0., 40.8663), rel=1e-3, abs=1e-2)
+    assert s.mint[:2].numpy() == pytest.approx(np.array([[0., 765.91, -239.4], [0., 1277.41, 239.4]]), rel=1e-3, abs=1e-2)
 
 
 def test_abaqus_release(tmp_path):
     r"""``*RELEASE``: codes and ends reach the block, sets included; wrong data are errors
 
     ``M1`` and ``M2`` are the rotations about the first and second section axis, local ``y`` and ``z``; ``T`` about the
-    beam axis. On a general section with ``I12`` the block uses the principal axes, so ``M1`` alone is refused there."""
+    beam axis. A general section with ``I12`` keeps these axes."""
     deck = lambda rel, s: INP % ('B31', '', s + '\n*ELSET, ELSET=S\n1\n*RELEASE\n' + rel)
     bad = lambda m: [e for e in m.abaqus.errors() if e['keyword'] == '*RELEASE']
     rect = '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT\n10., 20.\n0., 0., -1.'
@@ -255,8 +392,9 @@ def test_abaqus_release(tmp_path):
     assert (m.blocks[0].release == np.array([[[0, 1, 0], [1, 0, 1]]], bool)).all()
     m = abaqus(tmp_path, deck('S, S2, ALLM', gen))
     assert not bad(m) and (m.blocks[0].release == np.array([[[0, 0, 0], [1, 1, 1]]], bool)).all()
-    for rel, s, msg in (('1, S3, M1', rect, 'data line'), ('1, S1, M3', rect, 'data line'), ('7, S1, M1', rect, 'no element'),
-                        ('1, S1, M1', gen, 'principal axes')):
+    m = abaqus(tmp_path, deck('1, S1, M1', gen))
+    assert not bad(m) and (m.blocks[0].release == np.array([[[0, 1, 0], [0, 0, 0]]], bool)).all()
+    for rel, s, msg in (('1, S3, M1', rect, 'data line'), ('1, S1, M3', rect, 'data line'), ('7, S1, M1', rect, 'no element')):
         assert any(msg in str(e) for e in abaqus(tmp_path, deck(rel, s)).abaqus.errors())
 
 
