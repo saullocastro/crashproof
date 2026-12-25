@@ -487,7 +487,7 @@ Solid, cohesive and line elements
         term without filter or a change of stiffness amplifies round-off; device-time mode, restart, sections,
         thread count (``tests/test_fused_line.py``)
       - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
-        CUDA kernels compiled with ``nvcc``, not yet run
+        the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``)
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every

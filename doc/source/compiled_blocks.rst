@@ -280,7 +280,7 @@ shells and solids; ``lines=False`` leaves them in torch.
       - Compiled
       - Stays in torch
     * - ``Beam``
-      - every section and shear option (TYPE3 and Abaqus B31), plasticity, strain rate, Johnson-Cook
+      - every section and shear stiffness option (TYPE3 and Abaqus B31), plasticity, strain rate, Johnson-Cook
         failure, ``twist_axial``; released ends of elastic beams
       - released ends with plasticity or ``twist_axial``; ``shear_axes='section'`` (Abaqus ``B31``)
     * - ``FibreBeam``
@@ -330,7 +330,7 @@ column keeps the time increment as a tensor, here also on the CPU.
       - 22.9 (19.1)
       - 5.7 (1.5)
       - 5.0
-    * - ``Beam``, Abaqus B31
+    * - ``Beam``, shear factors of ``B31``
       - 21.8 (17.9)
       - 5.5 (1.3)
       - 4.5
@@ -398,5 +398,91 @@ column keeps the time increment as a tensor, here also on the CPU.
 
 Without welds the first two columns are the same model, so their difference is the scatter of the timing.
 The torch blocks cost 2.6 to 3.9 ms per increment even with 34 elements. The compiled
-block costs 0.05 ms for 34 welds. The CUDA kernels compile with ``nvcc`` (CUDA 12.4), but they have not
-been run or timed on a GPU yet.
+block costs 0.05 ms for 34 welds.
+
+**On the GPU** (one MIG slice 1g.10gb of an A100, whole solver, one run each,
+``verif/crash/fused/lines_gpu_2316583.txt``) all 200 tests of ``tests/test_fused_line.py`` pass, those in
+device-time mode and with CUDA graphs included.
+
+.. list-table:: Frame of 10,080 beams or springs, or 11,244 trusses, on a MIG slice
+    :header-rows: 1
+    :widths: 32 17 17 17 17
+
+    * - Line block
+      - torch, ms
+      - compiled, ms
+      - device time, ms
+      - CUDA graphs, ms
+    * - ``Beam``, elastic
+      - 4.98
+      - 1.10
+      - 0.83
+      - 0.43
+    * - ``Beam``, plastic
+      - 5.46
+      - 1.10
+      - 0.83
+      - 0.43
+    * - ``Beam``, shear factors of ``B31``
+      - 5.19
+      - 1.09
+      - 0.83
+      - 0.43
+    * - ``FibreBeam``, plastic, 9 points
+      - 13.96
+      - 1.21
+      - 0.83
+      - 0.58
+    * - ``Truss``, plastic
+      - 10.19
+      - 1.01
+      - 0.82
+      - 0.28
+    * - ``Spring13``
+      - 4.71
+      - 1.07
+      - 0.81
+      - 0.45
+
+.. list-table:: Tube of 9,000 compiled shells with compiled contact and spot welds, on a MIG slice
+    :header-rows: 1
+    :widths: 32 17 17 17 17
+
+    * - Welds
+      - torch, ms
+      - compiled, ms
+      - device time, ms
+      - CUDA graphs, ms
+    * - 34 ``Beam``
+      - 4.99
+      - 2.21
+      - 1.66
+      - 1.11
+    * - 198 ``Beam``
+      - 5.04
+      - 2.20
+      - 1.66
+      - 1.11
+    * - 34 ``FibreBeam``
+      - 5.76
+      - 2.23
+      - 1.67
+      - 1.15
+    * - 198 ``FibreBeam``
+      - 5.87
+      - 2.23
+      - 1.67
+      - 1.13
+    * - 34 ``Spring13``
+      - 5.32
+      - 2.19
+      - 1.67
+      - 1.10
+    * - 198 ``Spring13``
+      - 5.46
+      - 2.20
+      - 1.65
+      - 1.10
+
+In the tube 34 and 198 welds take the same time. Compiling them saves 2.8 to 3.6 ms per increment; the device-time
+mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.

@@ -1,0 +1,87 @@
+DelftBlue, MIG slice 1g.10gb of an A100 80GB, code be6f8d9
+GPU 0: NVIDIA A100 80GB PCIe
+  MIG 1g.10gb     Device  0:
+line_cpu          68.8 s  built or current
+line_cuda         72.1 s  built or current
+contact_cuda      72.1 s  built or current
+shell_cuda        97.5 s  built or current
+4 of 4 modules in 97.5 s on 2 cores
+........................................................................ [ 36%]
+........................................................................ [ 72%]
+........................................................                 [100%]
+200 passed in 230.36s (0:03:50)
+frame, cuda, 2 threads
+beam_el     3192 lines of   3192 elements  torch        4.120 ms    1.0x  ALLIE 1.5402556343e+04
+beam_el     3192 lines of   3192 elements  compiled     1.062 ms    3.9x  ALLIE 1.5402556343e+04
+beam_el     3192 lines of   3192 elements  device       0.823 ms    5.0x  ALLIE 1.5402556343e+04
+beam_el     3192 lines of   3192 elements  graph        0.275 ms   15.0x  ALLIE 1.5402556343e+04
+beam_el    10080 lines of  10080 elements  torch        4.980 ms    1.0x  ALLIE 4.8138184432e+04
+beam_el    10080 lines of  10080 elements  compiled     1.099 ms    4.5x  ALLIE 4.8138184432e+04
+beam_el    10080 lines of  10080 elements  device       0.827 ms    6.0x  ALLIE 4.8138184432e+04
+beam_el    10080 lines of  10080 elements  graph        0.426 ms   11.7x  ALLIE 4.8138184432e+04
+beam_pl     3192 lines of   3192 elements  torch        4.640 ms    1.0x  ALLIE 3.0835931927e+04
+beam_pl     3192 lines of   3192 elements  compiled     1.063 ms    4.4x  ALLIE 3.0835931934e+04
+beam_pl     3192 lines of   3192 elements  device       0.830 ms    5.6x  ALLIE 3.0835931934e+04
+beam_pl     3192 lines of   3192 elements  graph        0.278 ms   16.7x  ALLIE 3.0835931934e+04
+beam_pl    10080 lines of  10080 elements  torch        5.463 ms    1.0x  ALLIE 9.8791904906e+04
+beam_pl    10080 lines of  10080 elements  compiled     1.101 ms    5.0x  ALLIE 9.8791904910e+04
+beam_pl    10080 lines of  10080 elements  device       0.832 ms    6.6x  ALLIE 9.8791904910e+04
+beam_pl    10080 lines of  10080 elements  graph        0.434 ms   12.6x  ALLIE 9.8791904910e+04
+beam_b31    3192 lines of   3192 elements  torch        4.384 ms    1.0x  ALLIE 2.4890247448e+04
+beam_b31    3192 lines of   3192 elements  compiled     1.070 ms    4.1x  ALLIE 2.4890247448e+04
+beam_b31    3192 lines of   3192 elements  device       0.827 ms    5.3x  ALLIE 2.4890247448e+04
+beam_b31    3192 lines of   3192 elements  graph        0.278 ms   15.8x  ALLIE 2.4890247448e+04
+beam_b31   10080 lines of  10080 elements  torch        5.193 ms    1.0x  ALLIE 8.0290581500e+04
+beam_b31   10080 lines of  10080 elements  compiled     1.092 ms    4.8x  ALLIE 8.0290581500e+04
+beam_b31   10080 lines of  10080 elements  device       0.829 ms    6.3x  ALLIE 8.0290581500e+04
+beam_b31   10080 lines of  10080 elements  graph        0.427 ms   12.2x  ALLIE 8.0290581500e+04
+fibre_pl    3192 lines of   3192 elements  torch       12.463 ms    1.0x  ALLIE 3.6860805930e+04
+fibre_pl    3192 lines of   3192 elements  compiled     1.074 ms   11.6x  ALLIE 3.6860805930e+04
+fibre_pl    3192 lines of   3192 elements  device       0.830 ms   15.0x  ALLIE 3.6860805930e+04
+fibre_pl    3192 lines of   3192 elements  graph        0.371 ms   33.6x  ALLIE 3.6860805930e+04
+fibre_pl   10080 lines of  10080 elements  torch       13.963 ms    1.0x  ALLIE 1.1305097806e+05
+fibre_pl   10080 lines of  10080 elements  compiled     1.212 ms   11.5x  ALLIE 1.1305097806e+05
+fibre_pl   10080 lines of  10080 elements  device       0.828 ms   16.9x  ALLIE 1.1305097806e+05
+fibre_pl   10080 lines of  10080 elements  graph        0.585 ms   23.9x  ALLIE 1.1305097806e+05
+truss_pl    3464 lines of   3464 elements  torch        6.898 ms    1.0x  ALLIE 6.5275970509e+05
+truss_pl    3464 lines of   3464 elements  compiled     0.984 ms    7.0x  ALLIE 6.5275970509e+05
+truss_pl    3464 lines of   3464 elements  device       0.821 ms    8.4x  ALLIE 6.5275970509e+05
+truss_pl    3464 lines of   3464 elements  graph        0.240 ms   28.8x  ALLIE 6.5275970509e+05
+truss_pl   11244 lines of  11244 elements  torch       10.193 ms    1.0x  ALLIE 1.9785920517e+06
+truss_pl   11244 lines of  11244 elements  compiled     1.007 ms   10.1x  ALLIE 1.9785920517e+06
+truss_pl   11244 lines of  11244 elements  device       0.822 ms   12.4x  ALLIE 1.9785920517e+06
+truss_pl   11244 lines of  11244 elements  graph        0.281 ms   36.2x  ALLIE 1.9785920517e+06
+spring13    3192 lines of   3192 elements  torch        4.413 ms    1.0x  ALLIE 3.7576960967e+04
+spring13    3192 lines of   3192 elements  compiled     1.042 ms    4.2x  ALLIE 3.7576960967e+04
+spring13    3192 lines of   3192 elements  device       0.811 ms    5.4x  ALLIE 3.7576960967e+04
+spring13    3192 lines of   3192 elements  graph        0.282 ms   15.7x  ALLIE 3.7576960967e+04
+spring13   10080 lines of  10080 elements  torch        4.710 ms    1.0x  ALLIE 1.1957049165e+05
+spring13   10080 lines of  10080 elements  compiled     1.073 ms    4.4x  ALLIE 1.1957049165e+05
+spring13   10080 lines of  10080 elements  device       0.813 ms    5.8x  ALLIE 1.1957049165e+05
+spring13   10080 lines of  10080 elements  graph        0.450 ms   10.5x  ALLIE 1.1957049165e+05
+tube, cuda, 2 threads
+beam_pl       34 lines of   9034 elements  torch        4.987 ms    1.0x  ALLIE 3.0966484515e+01
+beam_pl       34 lines of   9034 elements  compiled     2.209 ms    2.3x  ALLIE 3.0966484515e+01
+beam_pl       34 lines of   9034 elements  device       1.658 ms    3.0x  ALLIE 3.0966484515e+01
+beam_pl       34 lines of   9034 elements  graph        1.106 ms    4.5x  ALLIE 3.0966484515e+01
+beam_pl      198 lines of   9198 elements  torch        5.045 ms    1.0x  ALLIE 3.0981413128e+01
+beam_pl      198 lines of   9198 elements  compiled     2.204 ms    2.3x  ALLIE 3.0981413128e+01
+beam_pl      198 lines of   9198 elements  device       1.660 ms    3.0x  ALLIE 3.0981413128e+01
+beam_pl      198 lines of   9198 elements  graph        1.107 ms    4.6x  ALLIE 3.0981413128e+01
+fibre_pl      34 lines of   9034 elements  torch        5.758 ms    1.0x  ALLIE 3.0966647122e+01
+fibre_pl      34 lines of   9034 elements  compiled     2.232 ms    2.6x  ALLIE 3.0966647122e+01
+fibre_pl      34 lines of   9034 elements  device       1.669 ms    3.4x  ALLIE 3.0966647122e+01
+fibre_pl      34 lines of   9034 elements  graph        1.146 ms    5.0x  ALLIE 3.0966647122e+01
+fibre_pl     198 lines of   9198 elements  torch        5.872 ms    1.0x  ALLIE 3.0981402358e+01
+fibre_pl     198 lines of   9198 elements  compiled     2.228 ms    2.6x  ALLIE 3.0981402358e+01
+fibre_pl     198 lines of   9198 elements  device       1.666 ms    3.5x  ALLIE 3.0981402358e+01
+fibre_pl     198 lines of   9198 elements  graph        1.133 ms    5.2x  ALLIE 3.0981402358e+01
+spring13      34 lines of   9034 elements  torch        5.316 ms    1.0x  ALLIE 3.1849660433e+01
+spring13      34 lines of   9034 elements  compiled     2.191 ms    2.4x  ALLIE 3.1849660433e+01
+spring13      34 lines of   9034 elements  device       1.665 ms    3.2x  ALLIE 3.1849660433e+01
+spring13      34 lines of   9034 elements  graph        1.100 ms    4.8x  ALLIE 3.1849660433e+01
+spring13     198 lines of   9198 elements  torch        5.455 ms    1.0x  ALLIE 3.1864523502e+01
+spring13     198 lines of   9198 elements  compiled     2.196 ms    2.5x  ALLIE 3.1864523502e+01
+spring13     198 lines of   9198 elements  device       1.654 ms    3.3x  ALLIE 3.1864523502e+01
+spring13     198 lines of   9198 elements  graph        1.101 ms    5.0x  ALLIE 3.1864523502e+01
+JOB_END Fri Dec 25 15:49:47 CET 2026
