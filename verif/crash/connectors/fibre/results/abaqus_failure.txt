@@ -1,0 +1,8 @@
+B31_shear_tension    stress before failure within 0.1 MPa; points fail (ms) Abaqus 0.304 0.304 0.304 0.304 crashproof 0.289 0.289 0.289 0.289; all: 0.304 0.289
+B31_shear_bending    stress before failure within 7.3 MPa; points fail (ms) Abaqus 1.251 - 1.251 - crashproof 1.228 - 1.228 -; all: - -
+B31_ductile_tension  stress before failure within 0.0 MPa; points fail (ms) Abaqus 0.304 0.304 0.304 0.304 crashproof 0.289 0.289 0.289 0.289; all: 0.304 0.289
+B31_ductile_bending  stress before failure within 0.3 MPa; points fail (ms) Abaqus 1.251 - 1.251 - crashproof 1.228 - 1.228 -; all: - -
+B31_jc_tension       stress before failure within 0.0 MPa; points fail (ms) Abaqus 0.304 0.304 0.304 0.304 crashproof 0.289 0.289 0.289 0.289; all: 0.304 0.289
+B31_jc_bending       stress before failure within 0.3 MPa; points fail (ms) Abaqus 1.251 - 1.251 - crashproof 1.228 - 1.228 -; all: - -
+B32_ductile_tension  stress before failure within 1.8 MPa; points fail (ms) Abaqus - - - - 0.305 0.305 0.305 0.305 crashproof - - - - 0.282 0.282 0.282 0.282; all: - 0.282
+B32_ductile_bending  stress before failure within 9.8 MPa; points fail (ms) Abaqus 1.200 - 1.200 - 1.151 - 1.151 - crashproof 1.169 - 1.169 - 1.128 - 1.128 -; all: - -
