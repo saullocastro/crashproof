@@ -303,7 +303,7 @@ The released ends left in torch are those that need an iteration over the elemen
 **One block in torch costs more than its own time.** The device-time mode and CUDA graphs need every
 block compiled, so 34 spot welds in torch kept a whole tube out of them. Compiled welds remove that limit.
 
-**Agreement.** ``tests/test_fused_line.py`` compares whole runs of 36 option sets with torch, in every state
+**Agreement.** ``tests/test_fused_line.py`` compares whole runs of 43 option sets with torch, in every state
 of the solver and of the block. The largest difference is 1e-8 of the largest entry, and most cases are
 below 1e-9. Laws with a strain-rate term but no filter amplify round-off: two torch runs of the case
 ``t_rate`` that start `10^{-14}` apart differ by 5e-4 in the velocities after 300 increments, as much as the

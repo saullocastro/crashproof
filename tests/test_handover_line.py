@@ -11,6 +11,7 @@ from crashproof.explicit.beam import Beam
 from crashproof.explicit.beam_sections import abaqus_section
 from crashproof.explicit.damping import RayleighDamping, add_damping
 from crashproof.explicit.fibre_beam import FibreBeam
+from crashproof.explicit.fused_shell import fuse_model
 from crashproof.explicit.handover import PreloadState, apply_state, read_state, state_from_solver, write_state
 from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
 from crashproof.explicit.plane_stress import JohnsonCookHardening
@@ -79,14 +80,15 @@ def test_bolt_at_rest(tmp_path, ext, kind, kw):
     assert torch.allclose(b2.F.reshape(NE, -1)[:, 0], f0, rtol=1e-9, atol=0.)
 
 
-@pytest.mark.parametrize('shear,axes', [('integrated', 'chord'), ('elastic', 'chord'), ('elastic', 'section')])
-def test_bent_and_twisted_plastic_beam(shear, axes):
+@pytest.mark.parametrize('shear,axes,fused', [('integrated', 'chord', False), ('elastic', 'chord', False), ('elastic', 'section', False),
+                                              ('elastic', 'section', True)])
+def test_bent_and_twisted_plastic_beam(shear, axes, fused):
     r"""Cantilever bent, twisted and stretched into the plastic range: the state of the points passes to a new
     model with the end held there, which stays at rest
 
     Plastic strains, stresses and axes are equal at the start (1e-12), the section forces to 1e-9 (stresses on
     the yield surface are returned to it once more), and the kinetic energy stays below 1e-9 of the strain
-    energy. A reversed end displacement then gives the same end force as the first model that goes on, to 1e-3
+    energy. ``fused``: both models with the compiled block. A reversed end displacement then gives the same end force as the first model that goes on, to 1e-3
     (the damped vibration of the loading)."""
     sec = abaqus_section('RECT', (3., 5.))
     hard = lambda: JohnsonCookHardening(a=300., b=500., n=1.)
@@ -97,6 +99,7 @@ def test_bent_and_twisted_plastic_beam(shear, axes):
     def make(pres, T):
         X, b = _bar('fibre', section=sec, hardening=hard(), shear=shear, shear_axes=axes)
         m = _model(X, b, [Prescribed(np.array([0]), ALL)] + pres, T)
+        assert not fused or fuse_model(m, strict=True) == 1
         add_damping(m, RayleighDamping(alpha=1e5))
         return m, b
     ramp = Amplitude('table', t=np.array([0., 2e-4, T + 1e-5, T + 3e-4, 1.]), f=np.array([0., 1., 1., back, back]))
