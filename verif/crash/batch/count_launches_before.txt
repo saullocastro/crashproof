@@ -1,0 +1,13 @@
+model        K mode    search    incs | compiled    torch    syncs  uploads searches
+plate:10     1 own     no          40 |      2.0    105.0     14.0      0.0      0.0
+plate:10     1 owndev  no          40 |      2.0    127.0      0.0      0.0      0.0
+plate:10     4 batch   no          40 |      2.0    143.0     11.0      0.0      0.0
+plate:10    16 batch   no          40 |      2.0    143.0     11.0      0.0      0.0
+tube:10      1 own     no          38 |      4.0    160.0     17.0      0.0      0.0
+tube:10      1 own     yes          2 |      5.0    240.0     23.0      0.0      1.0
+tube:10      1 owndev  no          38 |      4.0    193.0      1.0      0.0      0.0
+tube:10      1 owndev  yes          2 |      5.0    280.0      8.0      0.0      1.0
+tube:10      4 batch   no          37 |     10.0    330.0     23.0      0.0      0.0
+tube:10      4 batch   yes          3 |     12.7    545.7     39.3      0.0      2.7
+tube:10     16 batch   no          36 |     34.0    858.0     59.0      0.0      0.0
+tube:10     16 batch   yes          4 |     42.0   1506.8    108.2      0.0      8.0

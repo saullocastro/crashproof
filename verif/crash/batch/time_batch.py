@@ -39,14 +39,11 @@ def plate(n, t):
                       blocks=[ShellQEPH(np.stack([i, i + n + 1, i + n + 2, i + 1], 1), t, mat)])
 
 
-def main(name, kind, K, threads, device='cpu', steps=0):
-    import torch
-    from crashproof.explicit.batch_models import BatchSolver
+def designs(name, kind, K):
+    r"""``K`` models of different thickness"""
     from crashproof.explicit.fused_contact import fuse_contacts
     from crashproof.explicit.fused_rigid import fuse_rigid
     from crashproof.explicit.fused_shell import fuse_model
-    from crashproof.explicit.solver import CrashSolver
-    torch.set_num_threads(threads)
     what, size = name.split(':')
     models = []
     for t in np.linspace(1.4, 2., K + 1)[1:]:
@@ -57,6 +54,15 @@ def main(name, kind, K, threads, device='cpu', steps=0):
             fuse_contacts(m)
             fuse_rigid(m)
         models.append(m)
+    return models
+
+
+def main(name, kind, K, threads, device='cpu', steps=0):
+    import torch
+    from crashproof.explicit.batch_models import BatchSolver
+    from crashproof.explicit.solver import CrashSolver
+    torch.set_num_threads(threads)
+    what, models = name.split(':')[0], designs(name, kind, K)
     s = CrashSolver(models[0], device=device, device_time=False) if K == 1 else BatchSolver(models, device=device)
     sync = torch.cuda.synchronize if device == 'cuda' else (lambda: None)
     start = 30. / 2e4 if what == 'tube' else 0.                 # the folds touch
