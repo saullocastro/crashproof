@@ -175,7 +175,7 @@ gives one verdict. The criteria and default limits (:func:`~crashproof.explicit.
 
 Other limits are arguments, ``QuasiStatic(kinetic_ratio=0.1)``; ``None`` switches a criterion off. The period
 comes from :func:`~crashproof.explicit.modes.lowest_modes` at the start of the run for models up to
-``max_nodes`` (20 000), or is given: ``QuasiStatic(period=2e-3)``. Without a period the loading time and the load
+``max_nodes`` (20 000), or is given: ``QuasiStatic(period=2e-3)``. A design in a batch (:doc:`batching`) needs it given. Without a period the loading time and the load
 curve are not assessed and the verdict rests on the other criteria.
 
 The recommendation gives a factor on the loading time, a smooth amplitude, or less mass scaling. The factor

@@ -52,6 +52,10 @@ feature; ``tut_`` are longer tutorials.
     * - :doc:`notebooks/tut_gpu_and_compiled`
       - switching between torch, compiled CPU and CUDA; timings
       - the torch reference
+    * - :doc:`notebooks/tut_design_study`
+      - a design study of a square aluminium tube: twelve designs, effects,
+        response surface, Pareto front
+      - mean crush force of Wierzbicki and Abramowicz (1983)
 
 .. list-table:: Coupon solver
     :header-rows: 1
@@ -90,3 +94,4 @@ example needs a deck that is not in the repository, see its first section.
     notebooks/tut_cohesive_dcb
     notebooks/tut_contact_and_ties
     notebooks/tut_gpu_and_compiled
+    notebooks/tut_design_study

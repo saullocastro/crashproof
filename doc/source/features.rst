@@ -573,6 +573,20 @@ Loads, mass scaling, state and output
       - yes
       - no (refused)
       - Design checks; ``test_modes``
+    * - Design study: designs, execution, tables, effects, surfaces, Pareto front (:doc:`design_studies`)
+      - placeholders
+      - placeholders
+      - :class:`~crashproof.study.driver.Study`
+      - yes
+      - no; one design per process
+      - Closed forms; ``test_study``
+    * - Batch of several models with one time increment (:doc:`batching`)
+      - --
+      - --
+      - :class:`~crashproof.explicit.batch_models.BatchSolver`
+      - yes; compiled blocks shared, hooks per design
+      - no
+      - Own runs; ``test_batch_models``
     * - VTK files
       - --
       - --

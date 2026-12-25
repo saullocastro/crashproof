@@ -50,6 +50,8 @@ class and the test of each, is the page "Features at a glance" of the documentat
 - Section forces, sensors and stop criteria (incl. stop at arrest), Rayleigh damping and relaxation,
   bit-for-bit restart (torch and compiled), VTK output, run folders in JSON and HDF5 with quality
   checks for scripts and AI agents (`crashproof/results/`).
+- Design studies: parametric models, factorial and Latin hypercube designs, several processes, job arrays or
+  batches, tables, effects, response surfaces and Pareto fronts (`python -m crashproof.study`).
 - Two implementations: torch (the reference) and compiled C++/CUDA versions of the most used shells,
   solids, cohesive elements, contact, rigid bodies and ties (`fuse_model`, `fuse_contacts`,
   `fuse_rigid`).

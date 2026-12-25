@@ -140,6 +140,9 @@ class TangentProduct(object):
         self.s = s = solver
         if type(s).__module__.rsplit('.', 1)[-1] == 'distributed':
             raise NotImplementedError('modes: a decomposed solver is not supported, use a CrashSolver of the whole model')
+        if type(s).__module__.rsplit('.', 1)[-1] == 'batch_models':
+            raise NotImplementedError('modes: a batch of models is not supported, use a CrashSolver of the design alone; for the '
+                                      'quasi-static assessment give its period, QuasiStatic(period=...)')
         self.eps = float(eps)
         self.n_forces = 0
         ed = [torch.linalg.norm(s.X0[c[:, 1]] - s.X0[c[:, 0]], dim=1) for c in _conns(s)]
@@ -578,7 +581,7 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
     Raises
     ------
     NotImplementedError
-        For a decomposed solver, constraints other than :class:`~crashproof.explicit.rigid.RigidBody`,
+        For a decomposed solver or a batch, constraints other than :class:`~crashproof.explicit.rigid.RigidBody`,
         :class:`~crashproof.explicit.rbe.RBE2` and :class:`~crashproof.explicit.tied.TiedType2`, pretension
         sections, and blocks whose forces act on nodes outside their connectivity.
     ValueError

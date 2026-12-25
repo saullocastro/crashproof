@@ -47,7 +47,11 @@ General explicit solver (`crashproof.explicit`)
 - Run folders in JSON and HDF5 with quality checks, and VTK files.
 - Design checks: reserve factors with their envelope over time (maximum stress, maximum strain, Tsai-Wu, Hashin, Puck, von Mises;
   `AgentOutput(strength=...)`), a verdict on whether a run is quasi-static (`AgentOutput(quasi_static=True)`), and the lowest natural
-  frequencies at the current state (`crashproof.explicit.modes.lowest_modes`). Not for decomposed runs.
+  frequencies at the current state (`crashproof.explicit.modes.lowest_modes`). Not for decomposed runs; the frequencies not in batches.
+- Design studies, `python -m crashproof.study`: designs, runs in several processes or job arrays, tables, effects, response surfaces and Pareto
+  fronts.
+- `BatchSolver`: several general models in one run with a common time increment and a run folder per design. On a CPU separate processes
+  are faster.
 
 Coupon solver (`crashproof.solver`, `crashproof.fused`)
 
