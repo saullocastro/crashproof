@@ -20,6 +20,8 @@ How to read the columns:
   (:doc:`explicit_distributed`). "Yes" alone means that the work is divided
   among the processes. "Yes, repeated" means that every process evaluates the
   whole object, so it does not get faster with more GPUs.
+  With contacts, the device-time mode and CUDA graphs (``nccl``) need every contact
+  to be a compiled TYPE25.
 * *Verified in*: the section of :doc:`explicit_verification` and the main unit
   tests in ``tests/``.
 

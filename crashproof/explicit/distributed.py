@@ -2103,8 +2103,8 @@ class DistributedOutput:
         ms = model_summary(m)
         if s.shared is not None:                               # the class that runs (compiled or not); a deck gives its own names
             from .distributed_contact import undivided_type
-            ms['contacts'] = [undivided_type(c).__name__ if k == type(g).__name__ else k
-                              for k, g, c in zip(ms['contacts'], m.contacts, s.shared.model.contacts)]
+            ms['contacts'] = [undivided_type(c).__name__ if k == type(g).__name__ and not gate else k for k, g, c, gate
+                              in zip(ms['contacts'], m.contacts, s.shared.model.contacts, s.shared.gates)]
         return dict(model=ms, solver=so)
 
     def _sync(self, full):
