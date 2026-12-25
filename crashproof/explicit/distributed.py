@@ -2100,7 +2100,12 @@ class DistributedOutput:
                                  interface_nodes=int(d.iface.sum()), interface_corners=int(len(d.ent_node)))
         m = copy.copy(s.global_model)                          # beams and fasteners get their connectivity in the set-up
         m.blocks = [v if type(b) in REPLICATED else b for b, v in zip(m.blocks, self.view.model.blocks)]
-        return dict(model=model_summary(m), solver=so)
+        ms = model_summary(m)
+        if s.shared is not None:                               # the class that runs (compiled or not); a deck gives its own names
+            from .distributed_contact import undivided_type
+            ms['contacts'] = [undivided_type(c).__name__ if k == type(g).__name__ else k
+                              for k, g, c in zip(ms['contacts'], m.contacts, s.shared.model.contacts)]
+        return dict(model=ms, solver=so)
 
     def _sync(self, full):
         r"""Fill the view of process 0 (collective)"""

@@ -378,6 +378,22 @@ class _Rows:
         self.kz.gather(f, stifn)
 
 
+def undivided_type(contact):
+    r"""Class of an interface before it was divided
+
+    Parameters
+    ----------
+    contact : object
+        Interface, divided or not.
+
+    Returns
+    -------
+    type
+        The class of ``contact`` itself if it is not divided.
+    """
+    return next((T for T, D in _CLASSES.items() if type(contact) is D), type(contact))
+
+
 class DividedContacts:
     r"""The contacts of a :class:`~crashproof.explicit.distributed.SharedNodes`
 
