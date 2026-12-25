@@ -523,8 +523,12 @@ class DesignView(CrashSolver):
             out.append((nodes, list(p.dofs), p.kind, torch.broadcast_to(tt(p.value), (len(nodes), len(p.dofs))).clone(), p.amplitude))
         return out
 
-    def _energies(self):
-        # without a docstring: in the API pages the short name E stays that of CrashSolver
+    @property
+    def E(self):
+        r"""Energies of the design (dict of floats), as of the solver of the design alone
+
+        :meta private:
+        """
         if self._e_inc != self.inc or self._e is None:
             b, m = self.batch, self.model
             on = lambda x: float(x) if x is not None else 0.
@@ -536,8 +540,6 @@ class DesignView(CrashSolver):
                 E[k] = float(_dissipated(m.blocks, kind, 0.))
             self._e, self._e_inc = E, self.inc
         return self._e
-
-    E = property(_energies)
 
     def _step_error(self, *a, **k):
         raise RuntimeError('a design of a batch advances with the batch: step the BatchSolver')
