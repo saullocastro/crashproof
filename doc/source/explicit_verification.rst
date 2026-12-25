@@ -1573,6 +1573,9 @@ increments, all element states at the end, the time increments.
     * - sheets joined by springs with and without mass, beams and fasteners (129; 10 and 30)
       - bit for bit
       - at most 1e-12
+    * - the TYPE25 model, alone and with a second interface, a tied stiffener and a rigid body with fixed rotations, device-time mode (199 and 217; 33 and 72, 38 and 81); restart in this mode with 2 processes
+      - bit for bit
+      - not covered
     * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)
       - bit for bit
       - at most 9e-13

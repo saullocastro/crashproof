@@ -104,6 +104,8 @@ def _other_partition(rank, path):
     if rank == 0:
         with pytest.raises(ValueError, match='partition'):
             load_restart(CrashSolver(cd._fuse(cd.mixed(False))), path)
+    with pytest.raises(ValueError, match='nccl'):              # gloo exchanges through the host
+        D.DistributedSolver(cd.mixed(False), fuse=True, device_time=True, cuda_graph=True)
     torch.distributed.barrier()
 
 
@@ -176,12 +178,22 @@ def _equal(ref, path, case):
     Compiled cases must be equal in every bit, torch cases to 1e-10 relative; energies to 1e-12."""
     r = dict(np.load(path))
     n, bad, rel = cd.compare(ref, r)
-    assert n > 20 and r['info'][0] > 0
+    assert n > 20 and (r['info'][0] > 0 or len(r['info']) == 3)     # interface nodes, corners, elements of each process
     assert max([rel.pop(k) for k in list(rel) if k.startswith('E')]) < 1e-12
     if case.endswith('/torch'):            # torch contractions round by the position in the block
         assert max(rel.values(), default=0.) < 1e-10, rel
     else:
         assert bad == 0, rel
+
+
+@pytest.mark.skipif(not (torch.cuda.is_available() and torch.distributed.is_nccl_available()), reason='needs a GPU and nccl')
+@pytest.mark.parametrize('restart', [False, True])
+def test_cuda_graphs(tmp_path, restart):
+    r"""The decomposed solver with CUDA graphs (``nccl``, two processes if there are two GPUs, else one) gives the
+    result of :class:`CrashSolver` with the time increment on the host, also after a restart half way."""
+    n, case = min(2, torch.cuda.device_count()), 'tied25/graph'
+    D.spawn(cd.job, n, ([case], str(tmp_path), 'cuda', restart), backend='nccl', threads=1)
+    _equal(cd.one(case, 'cuda'), str(tmp_path / ('tied25-graph_%d.npz' % n)), case)
 
 
 def test_cases_are_not_trivial(runs):
