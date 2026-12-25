@@ -10,6 +10,7 @@
 #include "fex_torch.h"
 #include <vector>
 #include "fex_contact.h"
+#include "fex_design_bind.h"
 
 namespace fexc {
 
@@ -47,6 +48,8 @@ struct T25Base {
     std::vector<std::vector<torch::Tensor>> T;   // per pass: static, state and output tensors
     std::vector<std::vector<torch::Tensor>> C;   // per pass: cptr, cj, ci
     std::vector<torch::Tensor> GT;               // gather: nptr, ent_a, ent_b
+    std::vector<torch::Tensor> D;                // designs of the secondary entities (set_designs)
+    int nrow = 1;                                // rows of the increment table
     PassSet S;
     GatherArrays G;
     int npass = 0;
@@ -100,6 +103,18 @@ struct T25Base {
         S.p[p].xcap = xcap;
     }
 
+    // rows of pass p in a contact of several designs: design of each secondary entity (int32), gap extension
+    // of each design (n,)
+    void set_designs(int p, torch::Tensor des, torch::Tensor xcap) {
+        TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
+        TORCH_CHECK(xcap.is_contiguous() && xcap.scalar_type() == torch::kFloat64, "fex_contact: xcap float64");
+        torch::Tensor keep;
+        fexb::set_rows(S.p[p], keep, nrow, des, xcap.numel(), S.p[p].nsec);
+        S.p[p].xcapd = S.p[p].des ? xcap.data_ptr<double>() : nullptr;
+        D.push_back(des);
+        D.push_back(xcap);
+    }
+
     void set_candidates(int p, torch::Tensor cptr, torch::Tensor cj, torch::Tensor ci) {
         TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
         for (auto* x : {&cptr, &cj, &ci})
@@ -124,6 +139,10 @@ struct T25Base {
     void check_ready() const {
         for (int p = 0; p < npass; p++) TORCH_CHECK(S.p[p].cptr, "fex_contact: candidates of pass ", p, " not set");
         TORCH_CHECK(G.nptr, "fex_contact: gather lists not set");
+    }
+
+    void check_table(const torch::Tensor& dtv) const {
+        TORCH_CHECK(dtv.is_contiguous() && dtv.numel() >= 3 * (int64_t)nrow, "fex_contact: dtv, 3 columns, a row per design");
     }
 
     static NodeArrays nodes(torch::Tensor& X0, torch::Tensor& u, torch::Tensor& v, torch::Tensor& mass,

@@ -171,25 +171,30 @@ class AmplitudeTable:
 
     def __init__(self, device, dtype):
         self.dev, self.dtype = device, dtype
-        self._row, self._amp = {}, []
+        self._row, self._amp, self._designs = {}, [], []
+        self.design = None
 
-    def add(self, amp):
-        r"""Add an amplitude, once per object
+    def add(self, amp, design=None):
+        r"""Add an amplitude, once per object (and design)
 
         Parameters
         ----------
         amp : Amplitude
             The amplitude; see :func:`amplitude_why_not`.
+        design : int, optional
+            In a batch of designs with increments of their own, the design whose times the row is evaluated at.
 
         Returns
         -------
         int
             Its row in :attr:`A`.
         """
-        if id(amp) not in self._row:
-            self._row[id(amp)] = len(self._amp)
+        key = (id(amp), design)
+        if key not in self._row:
+            self._row[key] = len(self._amp)
             self._amp.append(amp)
-        return self._row[id(amp)]
+            self._designs.append(design)
+        return self._row[key]
 
     def build(self, nt):
         r"""Build the tensors, after the last :meth:`add`
@@ -200,6 +205,8 @@ class AmplitudeTable:
             Number of times of :meth:`evaluate`.
         """
         pts = [a.points() for a in self._amp]
+        if any(k is not None for k in self._designs):
+            self.design = torch.as_tensor(self._designs, dtype=torch.long, device=self.dev)      # of each row
         n, m = len(pts), max([len(p[0]) for p in pts] or [1])
         # points filled up with inf; the columns 0 and len(t) of the intervals: before the first and after the last point
         T, sm = np.full((n, m), np.inf), np.zeros((n, 1), bool)
@@ -223,11 +230,14 @@ class AmplitudeTable:
         Parameters
         ----------
         times : list of 0-d tensors
-            The times, as many as columns of :attr:`A`.
+            The times, as many as columns of :attr:`A`; in a batch (n,) tensors with the times of the designs.
         """
         if self.const:
             return
-        t = torch.stack(times)[None, :].repeat(len(self.T), 1)
+        if self.design is None:
+            t = torch.stack(times)[None, :].repeat(len(self.T), 1)
+        else:
+            t = torch.stack(times, 1).index_select(0, self.design)
         j = torch.searchsorted(self.T, t, right=True)
         x, f0 = t - self.t0.gather(1, j), self.f0.gather(1, j)
         out = []
@@ -302,16 +312,28 @@ class DeviceLoads:
     def _val(self, a):
         return torch.as_tensor(np.asarray(a), dtype=self.dtype, device=self.dev)
 
+    def _rows(self, amp, nodes):
+        r"""Row of the amplitude table for each of the ``nodes`` (int array)"""
+        return np.full(len(nodes), self.table.add(amp))
+
+    def _load_row(self, load):
+        r"""Row of the amplitude table of a follower load"""
+        return self.table.add(load.amplitude)
+
+    def _dt_at(self, dt, i):
+        r"""Time increment for the entries with the amplitude rows ``i``"""
+        return dt if self.table.design is None else dt.index_select(0, self.table.design).index_select(0, i)
+
     def _presc(self, s):
         r"""Per kind of motion and field (translations, rotations): flat indices, values and amplitudes of the velocities; per
         kind those of the accelerations, which a later ``'fixed'`` does not change"""
         kinds = ('fixed', 'velocity', 'displacement')
         rows = {0: [], 3: []}
         for nodes, dofs, kind, val, amp in s._presc:
-            i = 0 if kind == 'fixed' else self.table.add(amp)
             n, v = nodes.cpu().numpy(), val.cpu().numpy()
+            i = np.zeros(len(n), np.int64) if kind == 'fixed' else self._rows(amp, n)
             for j, d in enumerate(dofs):
-                rows[0 if d < 3 else 3].append((n, np.full(len(n), d), np.full(len(n), kinds.index(kind)), v[:, j], np.full(len(n), i)))
+                rows[0 if d < 3 else 3].append((n, np.full(len(n), d), np.full(len(n), kinds.index(kind)), v[:, j], i))
         self.fix, self.move, acc = {}, {}, {1: [], 2: []}
         for f, r in rows.items():
             n, d, k, v, i = [np.concatenate(x) for x in zip(*r)] if r else [np.zeros(0, np.int64)] * 5
@@ -351,11 +373,10 @@ class DeviceLoads:
             run.clear()
 
         for ld in s.model.loads:
-            i = self.table.add(ld.amplitude)
             if hasattr(ld, 'add_fext_dev'):
                 close()
                 ld.start_dev(s)
-                self.ops.append((ld, i))
+                self.ops.append((ld, self._load_row(ld)))
                 continue
             n = np.asarray(ld.nodes, np.int64).reshape(-1)
             if not len(n):
@@ -363,7 +384,7 @@ class DeviceLoads:
             v, f = np.broadcast_to(np.asarray(ld.value, float), n.shape), 0 if ld.dof < 3 else 3
             flat = n * 3 + ld.dof % 3
             k = _last(flat)
-            run.append((f, flat[k], v[k], np.full(len(k), i)))
+            run.append((f, flat[k], v[k], self._rows(ld.amplitude, n)[k]))
         close()
 
     def _at(self, c, i):
@@ -405,7 +426,7 @@ class DeviceLoads:
                 y.index_copy_(0, n, v * self._at(self.MID, i))
             if (f, 2) in self.move:
                 n, v, i = self.move[f, 2]
-                y.index_copy_(0, n, (v * self._at(self.END, i) - pos.view(-1).index_select(0, n)) / dt)
+                y.index_copy_(0, n, (v * self._at(self.END, i) - pos.view(-1).index_select(0, n)) / self._dt_at(dt, i))
 
     def accelerations(self, dt):
         r"""Accelerations of the prescribed degrees of freedom at the end of the increment, as
@@ -424,10 +445,11 @@ class DeviceLoads:
         y = self.acc.view(-1)
         if 1 in self._acc:
             n, v, i = self._acc[1]
-            y.index_copy_(0, n, v * (self._at(self.MID_P, i) - self._at(self.MID_M, i)) / dt)
+            y.index_copy_(0, n, v * (self._at(self.MID_P, i) - self._at(self.MID_M, i)) / self._dt_at(dt, i))
         if 2 in self._acc:
             n, v, i = self._acc[2]
-            y.index_copy_(0, n, v * (self._at(self.END_P, i) - 2. * self._at(self.END, i) + self._at(self.END_M, i)) / (dt * dt))
+            d = self._dt_at(dt, i)
+            y.index_copy_(0, n, v * (self._at(self.END_P, i) - 2. * self._at(self.END, i) + self._at(self.END_M, i)) / (d * d))
         return self.acc
 
     def forces(self, s):

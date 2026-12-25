@@ -27,8 +27,9 @@ struct HexBlock : fexv::HexBlockBase {
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        check_table(dtv, A, nrow);
         const double* d = dtv.data_ptr<double>();
+        fexb::TableOfCall table(A, d);
         forces(X0, u, v, fint, d[0], d[1]);
     }
     void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
@@ -62,8 +63,9 @@ struct TshBlock : fexv::TshBlockBase {
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        check_table(dtv, A, nrow);
         const double* d = dtv.data_ptr<double>();
+        fexb::TableOfCall table(A, d);
         forces(X0, u, v, fint, d[0], d[1]);
     }
     void dt(torch::Tensor X0, torch::Tensor u) {
@@ -83,8 +85,9 @@ struct TetBlock : fexv::TetBlockBase {
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        check_table(dtv, A, nrow);
         const double* d = dtv.data_ptr<double>();
+        fexb::TableOfCall table(A, d);
         forces(X0, u, v, fint, d[0], d[1]);
     }
     void dt(torch::Tensor X0, torch::Tensor u) {
@@ -107,7 +110,8 @@ struct PtBlock : fexv::PtBlockBase {
     // References: none (binding).
     void forces_part(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv,
                      int part) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        check_table(dtv, A, nrow);
+        fexb::TableOfCall table(A, dtv.data_ptr<double>());
         TORCH_CHECK(this->P.nodal && (part == 1 || part == 2), "fex_solid: parts of the nodal pressure");
         fexv::PtArrays S = with_nodes(X0, u, v, fint);
         const fexv::PtParams& P = this->P;
@@ -116,8 +120,9 @@ struct PtBlock : fexv::PtBlockBase {
         if (part == 2) fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_solid: dtv");
+        check_table(dtv, A, nrow);
         const double* d = dtv.data_ptr<double>();
+        fexb::TableOfCall table(A, d);
         forces(X0, u, v, fint, d[0], d[1]);
     }
     void dt(torch::Tensor X0, torch::Tensor u) {
@@ -135,6 +140,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &HexBlock::forces)
         .def("forces_dev", &HexBlock::forces_dev)
+        .def("set_designs", &HexBlock::set_designs)
         .def("dt", &HexBlock::dt);
     pybind11::class_<CohBlock>(m, "CohBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -144,16 +150,19 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &TshBlock::forces)
         .def("forces_dev", &TshBlock::forces_dev)
+        .def("set_designs", &TshBlock::set_designs)
         .def("dt", &TshBlock::dt);
     pybind11::class_<TetBlock>(m, "TetBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &TetBlock::forces)
         .def("forces_dev", &TetBlock::forces_dev)
+        .def("set_designs", &TetBlock::set_designs)
         .def("dt", &TetBlock::dt);
     pybind11::class_<PtBlock>(m, "PtBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &PtBlock::forces)
         .def("forces_dev", &PtBlock::forces_dev)
+        .def("set_designs", &PtBlock::set_designs)
         .def("forces_part", &PtBlock::forces_part)
         .def("dt", &PtBlock::dt);
 }

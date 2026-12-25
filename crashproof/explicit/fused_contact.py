@@ -681,7 +681,7 @@ class FusedType25(Type25):
         if self.idel:
             self._update_deleted()
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
-        dtv = torch.stack([dt, self._alpha_t(dt), solver.__dict__['_dt']])
+        dtv = torch.stack([dt, self._alpha_t(dt), solver._dt_dev()])
         self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
                             contact_masses(solver).contiguous(), f, self.stifn, dtv)
         self._reduce(dt)

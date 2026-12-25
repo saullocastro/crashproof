@@ -60,6 +60,7 @@
 #else
 #define FEX_HD
 #endif
+#include "fex_design.h"   // DesignRows: a time increment per design of a batch
 
 namespace fexc {
 
@@ -93,7 +94,7 @@ struct T25Params {
     int inacti, ishape, pen_jump;
 };
 
-struct PassArrays {
+struct PassArrays : fexb::DesignRows {
     int kind, nsec, nm, nss, nms;      // nss, nms: nodes per secondary / main entity
     int has_excl, has_piece, has_dedupe;
     const int32_t* sec;
@@ -111,6 +112,7 @@ struct PassArrays {
     const bool *s_in_m, *m_in_s;
     double *p0, *pold, *kold, *ft, *side, *pshift, *kimp;
     double xcap;                       // largest gap extension of pen_jump 2
+    const double* xcapd = nullptr;     // the same per design of a batch (row des), or null: xcap
     int64_t* hseg;
     const int32_t *cptr, *cj, *ci;
     int32_t* sel;
@@ -121,6 +123,11 @@ struct NodeArrays {
     const double *X0, *u, *v, *mass;
     double *f, *stifn;
 };
+
+// xcap_of: largest gap extension of pen_jump 2 for the secondary entity i.
+// Notes: one value per pass, in a batch the value of the design of the entity.
+// References: none (indexing).
+FEX_HD inline double xcap_of(const PassArrays& A, int i) { return A.xcapd ? A.xcapd[A.des[i]] : A.xcap; }
 
 // ------------------------------------------------------------------------------------------
 // small vector helpers (sums left to right, as torch's (a * b).sum(-1) over 3 entries)
@@ -408,7 +415,7 @@ FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, dou
 // References:
 //   contact.py, Type25._shift_ext and Type25._jump_shift (torch reference).
 FEX_HD inline double shift_ext(const PassArrays& A, int i) {
-    return dmin(dmax(-A.pshift[i], 0.), A.xcap);
+    return dmin(dmax(-A.pshift[i], 0.), xcap_of(A, i));
 }
 
 // pair_gap: contact gap of the pair (i, j) [length].
@@ -912,10 +919,11 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
             k = kold;
         }
         double sn = qr - e;
-        bool cap = sn < -A.xcap;
+        const double xcap = xcap_of(A, i);
+        bool cap = sn < -xcap;
         if (cap) {
-            e = qr + A.xcap;
-            sn = -A.xcap;
+            e = qr + xcap;
+            sn = -xcap;
         }
         if (A.kind == 0) {
             A.side[i] = g.side;

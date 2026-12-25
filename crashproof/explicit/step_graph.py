@@ -281,8 +281,7 @@ class StepGraph:
         _dbg(s, 'previous increment')
         gs['a1'].replay()
         _dbg(s, 'replay a1')
-        for c in s.model.contacts:                  # Python side effect of pre_dev
-            c.inc += 1
+        s._count_contacts()                         # Python side effect of pre_dev
         ev = s._flags_async()
         gs['a2'].replay()
         _dbg(s, 'replay a2')

@@ -49,7 +49,8 @@ struct Type25Kernels : fexc::T25Base {
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                     torch::Tensor stifn, torch::Tensor dtv) {
         check_ready();
-        TORCH_CHECK(dtv.numel() >= 3 && dtv.is_contiguous() && dtv.is_cuda(), "fex_contact: dtv");
+        TORCH_CHECK(dtv.is_cuda(), "fex_contact: dtv");
+        check_table(dtv);
         launch(nodes(X0, u, v, mass, f, stifn), 0., 0., 0., dtv.data_ptr<double>());
     }
 };
@@ -60,6 +61,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<double>>())
         .def("add_pass", &Type25Kernels::add_pass)
         .def("set_xcap", &Type25Kernels::set_xcap)
+        .def("set_designs", &Type25Kernels::set_designs)
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
         .def("gather", &Type25Kernels::gather)

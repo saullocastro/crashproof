@@ -72,6 +72,7 @@
 #else
 #define FEX_HD
 #endif
+#include "fex_design.h"   // DesignRows: a time increment per design of a batch
 
 namespace fexv {
 
@@ -185,7 +186,7 @@ struct HexParams {
     SolidMat m;
 };
 
-struct HexArrays {
+struct HexArrays : fexb::DesignRows {
     const double *X0, *u, *v;
     double* fint;
     const int32_t* conn;
@@ -2707,7 +2708,7 @@ struct TshParams {
     SolidMat m;
 };
 
-struct TshArrays {
+struct TshArrays : fexb::DesignRows {
     const double *X0, *u, *v;
     double* fint;
     const int32_t* conn;
@@ -3121,7 +3122,7 @@ struct TetParams {
     SolidMat m;
 };
 
-struct TetArrays {
+struct TetArrays : fexb::DesignRows {
     const double *X0, *u, *v;
     double* fint;
     const int32_t* conn;

@@ -13,7 +13,7 @@ namespace {
 // References: tri_element (fex_shell_tri.h).
 __global__ void k_tri(fexs::ShellParams P, fexs::ShellArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
-    if (e < P.ne) fexs::tri_element<FEX_LAY>(P, S, e, dtv ? dtv[0] : dt, dtv ? dtv[1] : alpha);
+    if (e < P.ne) fexs::tri_element<FEX_LAY>(P, S, e, fexb::inc_of<2>(S, dtv, e, 0, dt), fexb::inc_of<2>(S, dtv, e, 1, alpha));
 }
 #if FEX_LAY == 0
 // k_tri_dt: kernel of the element time step on the current geometry, one thread per element.

@@ -14,14 +14,14 @@ static_assert(sizeof(fexs::ShellParams) + sizeof(fexs::ShellArrays) + 2 * sizeof
               "fex_shell: kernel parameters above 4 KB");
 
 namespace {
-// k_shell: kernel of one increment, one thread per element. dtv: device memory [dt, alpha], or null
-// (the values dt, alpha).
+// k_shell: kernel of one increment, one thread per element. dtv: device memory [dt, alpha], one row or
+// one per design (S.des), or null (the values dt, alpha).
 // Notes: element e writes only its own rows; the nodal sums are in k_gather.
 // References: shell_element (fex_shell.h).
 __global__ void k_shell(fexs::ShellParams P, fexs::ShellArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) {
-        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha;
+        const double d0 = fexb::inc_of<2>(S, dtv, e, 0, dt), d1 = fexb::inc_of<2>(S, dtv, e, 1, alpha);
         fexs::shell_element<FEX_LAY>(P, S, e, d0, d1);
     }
 }

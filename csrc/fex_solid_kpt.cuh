@@ -22,7 +22,7 @@ namespace {
 __global__ void k_pt(fexv::PtParams P, fexv::PtArrays S, double dt, double alpha, const double* dtv, int phase) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) {
-        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha;
+        const double d0 = fexb::inc_of<2>(S, dtv, e, 0, dt), d1 = fexb::inc_of<2>(S, dtv, e, 1, alpha);
         fexv::pt_element<FEX_PT_NEN, FEX_PT_NG>(P, S, e, d0, d1, phase);
     }
 }

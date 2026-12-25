@@ -568,8 +568,8 @@ class _FusedShellMixin:
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
-        solver; no synchronisation)"""
-        dtv = torch.stack([dt, self._alpha_t(dt)])
+        solver; no synchronisation), or one increment per design in a block of a batch"""
+        dtv = torch.stack([dt, self._alpha_t(dt)], -1)
         u = s.u.contiguous()
         self._blk.forces_dev(s.X0.contiguous(), u, s.v.contiguous(), s.w.contiguous(), s.fint, s.mint, dtv)
         self._u_ref, self._u_ver = weakref.ref(s.u), s.u._version

@@ -895,7 +895,7 @@ class FusedHex8R(Hex8R):
         dt : 0-d tensor
             Time increment on the device, in the time unit of the model.
         """
-        dtv = torch.stack([dt, _alpha_dev(self.material, dt)])
+        dtv = torch.stack([dt, _alpha_dev(self.material, dt)], -1)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, dtv)
 
 
@@ -1079,7 +1079,7 @@ class FusedTShell8(TShell8):
         """
         h = getattr(self.material, 'h', None)
         al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
-        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
+        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al], -1))
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see
@@ -1185,8 +1185,8 @@ class FusedTet4(Tet4):
         """
         al = _alpha_dev(self.material, dt)
         if self.nodal_sum is not None:
-            return self._forces_parts(s, torch.stack([dt, al]))
-        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
+            return self._forces_parts(s, torch.stack([dt, al], -1))
+        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al], -1))
 
     def _forces_parts(self, s, dtv):
         r"""Forces with nodal pressure in a decomposed run: up to the averages at the nodes, their completion at
@@ -1294,7 +1294,7 @@ class _FusedPoint:
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
         h = getattr(_base(self.material), 'h', None)
         al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
-        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al]))
+        self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al], -1))
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see

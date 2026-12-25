@@ -6,6 +6,8 @@
 // -fopenmp, JIT on first use, cached in $FEX_BUILD_DIR/contact_cpu. Python class Type25Kernels(params) with
 //   add_pass(tensors, flags) -> int            register a pass (layout in fex_contact_bind.h)
 //   set_xcap(pass, xcap)                       largest gap extension of the 'shift' jump law
+//   set_designs(pass, des, xcap)               design of each secondary entity and gap extension of each
+//                                              design: dtv then has a row per design (batch)
 //   set_candidates(pass, cptr, cj, ci)         candidate lists of a pass (CSR, int32)
 //   set_gather(nptr, ent_a, ent_b)             node gather lists (int32)
 //   broad(pass, mode, X0, u, skeys, sidx, large, cnt, cptr, cj, lo, h, dims, margin, slack)
@@ -47,9 +49,11 @@ struct Type25Kernels : fexc::T25Base {
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                     torch::Tensor stifn, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 3 && dtv.is_contiguous(), "fex_contact: dtv");
+        check_table(dtv);
         const double* d = dtv.data_ptr<double>();
+        for (int p = 0; p < npass; p++) S.p[p].dtv = S.p[p].des ? d : nullptr;
         forces(X0, u, v, mass, f, stifn, d[0], d[1], d[2]);
+        for (int p = 0; p < npass; p++) S.p[p].dtv = nullptr;
     }
 };
 
@@ -59,6 +63,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<double>>())
         .def("add_pass", &Type25Kernels::add_pass)
         .def("set_xcap", &Type25Kernels::set_xcap)
+        .def("set_designs", &Type25Kernels::set_designs)
         .def("set_candidates", &Type25Kernels::set_candidates)
         .def("set_gather", &Type25Kernels::set_gather)
         .def("gather", &Type25Kernels::gather)

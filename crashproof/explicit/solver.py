@@ -440,6 +440,24 @@ class CrashSolver:
         partition counts"""
         return x
 
+    # hooks of a batch in the device-time mode (crashproof.explicit.batch_models), where every design has its own increment
+    def _nodal(self, x):
+        r"""A quantity of the increment as a factor of the nodal arrays (batch: the value of the design of each node)"""
+        return x
+
+    def _dt_dev(self):
+        r"""Time increment before the end-time truncation, device scalar"""
+        return self.__dict__['_dt']
+
+    def _device_loads(self):
+        r"""Loads and prescribed motions of the device-time mode"""
+        return DeviceLoads(self)
+
+    def _count_contacts(self):
+        r"""Increment counters of the contacts (part of ``pre_dev``), for an increment replayed from a CUDA graph"""
+        for c in self.model.contacts:
+            c.inc += 1
+
     # ---------------------------------------------------------------------------------------
     def _apply_prescribed(self, t0, dt):
         r"""Overwrite the half-step velocities of the prescribed dofs for the interval ``t0, t0 + dt``"""
@@ -710,7 +728,7 @@ class CrashSolver:
         self._pr_idx = torch.nonzero(self.presc[:, 3:].reshape(-1)).reshape(-1)
         self._ke_idx = torch.nonzero(self.ke_mask).reshape(-1)
         # loads and prescribed motions, evaluated from the device scalars of the time
-        self._devloads = DeviceLoads(self)
+        self._devloads = self._device_loads()
         for w in self.model.walls:
             w.start_dev(self)
         self._bad = torch.zeros((), dtype=torch.bool, device=self.dev)
@@ -722,7 +740,7 @@ class CrashSolver:
         for name in ('_ph_du', '_rf_old', '_rm_old', '_f_old', '_m_old'):
             D[name] = torch.zeros_like(D['u'])
         self._free = 0
-        self._t_host = float(D['_t'])
+        self._t_host = float(D['_t'].min())
         if self.cuda_graph:
             from crashproof.explicit.step_graph import StepGraph
             self._graph = StepGraph(self)
@@ -793,7 +811,7 @@ class CrashSolver:
         keep = None
         if dt is not None:
             if self.model.dt_min_target:           # the next increments use the constant one again
-                keep = self.dt
+                keep = self.__dict__['_dt'].clone()
             self.dt = float(dt)                    # fills the device scalar in place
         g = self.__dict__.get('_graph')
         if not checked and dt is None and g is not None:
@@ -804,9 +822,9 @@ class CrashSolver:
             run = (lambda f: f()) if g is None or not g.ready() else g.eager
             run(lambda: self._dev_dt(dt is None))
             if checked:
-                if not float(self._ph_dt) > 0.:
+                if not self._dev_advances():
                     if keep is not None:
-                        self.dt = keep
+                        self.__dict__['_dt'].copy_(keep)
                     return
             else:
                 self._free -= 1
@@ -816,12 +834,16 @@ class CrashSolver:
             self._dev_rebuild(self._flags_wait(ev))
             run(self._dev_b)
         if keep is not None:
-            self.dt = keep
+            self.__dict__['_dt'].copy_(keep)
         self.inc += 1
         self.__dict__['_E_cache'] = (-1, None)
         for x in self.model.monitors:
             x.after_step(self)
             self.stop |= bool(getattr(x, 'stop', False))
+
+    def _dev_advances(self):
+        r"""Whether the increment of :meth:`_dev_dt` is positive (one synchronisation, near the end time)"""
+        return float(self._ph_dt) > 0.
 
     def _dev_dt(self, new_dt=True):
         r"""Device-time phase 0: the time increment (:meth:`_next_dt_dev`, end-time truncation)"""
@@ -841,23 +863,22 @@ class CrashSolver:
         dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + D['_dtp'])
         # in place (the same operations as v + dtavg a etc.), so that the CUDA graphs need not
         # copy the new state back into the tensors they read
-        self.v.add_(dtavg * self.a)
-        self.w.add_(dtavg * self.wdot).mul_(self.rot[:, None])
+        nod = self._nodal
+        self.v.add_(nod(dtavg) * self.a)
+        self.w.add_(nod(dtavg) * self.wdot).mul_(self.rot[:, None])
         vp, wp = self.v.clone(), self.w.clone()
         # prescribed dofs: flat indices, no host synchronisation (the indexed assignment of the
         # default mode copies the dof index to the device)
         self._devloads.evaluate(t, dt)
         self._devloads.velocities(self, dt)
-        own = self._own
-        D['_wk'] = D['_wk'] + (own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
-                               + own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
+        self._dev_work_presc(vp, wp)
         for w in self.model.walls:
             w.update_velocity_dev(self, dtavg, dt)
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
-        du = torch.mul(dt, self.v, out=self._ph_du)
+        du = torch.mul(nod(dt), self.v, out=self._ph_du)
         self.u.add_(du)
-        self.th.add_(dt * self.w)
+        self.th.add_(nod(dt) * self.w)
         # the reactions and external forces of the start of the increment (for the work)
         self._rf_old.copy_(self.rf)
         self._rm_old.copy_(self.rm)
@@ -868,6 +889,12 @@ class CrashSolver:
         self._devloads.forces(self)
         for c in self.model.contacts:
             c.pre_dev(self)
+
+    def _dev_work_presc(self, vp, wp):
+        r"""Work of the overwrite of the prescribed velocities (``vp``, ``wp``: before it), as in :meth:`step`"""
+        D, own = self.__dict__, self._own
+        D['_wk'] = D['_wk'] + (own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
+                               + own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
 
     def _flags_async(self):
         r"""Start copying the rebuild flags of the contacts to the host (CUDA: pinned memory and
@@ -909,7 +936,7 @@ class CrashSolver:
         r"""Device-time phase 3: contact forces, accelerations, reactions, energies (no
         synchronisation)"""
         D = self.__dict__
-        dt, du = self._ph_dt, self._ph_du
+        dt = self._ph_dt
         for c in self.model.contacts:
             c.post_dev(self, dt)
         fnet = self.fext + self.fcont - self.fint
@@ -932,6 +959,14 @@ class CrashSolver:
             if hasattr(r, 'reactions'):
                 r.reactions(self)
         self.a, self.wdot = a, wd
+        self._dev_energies(dt, t1)
+        D['_dtp'] = dt
+        D['_t'] = t1
+
+    def _dev_energies(self, dt, t1):
+        r"""Energies and external work at the end ``t1`` of the increment (part of :meth:`_dev_b`)"""
+        D = self.__dict__
+        a, wd, du = self.a, self.wdot, self._ph_du
         # kinetic energy at n + 1 with the full-step velocity
         vbar, wbar = self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd
         k = self._ke_idx
@@ -952,5 +987,3 @@ class CrashSolver:
         Et['ALLDMD'] = _dissipated(self.model.blocks, 'damage', Et['ALLDMD'] * 0.)
         Et['ALLPD'] = _dissipated(self.model.blocks, 'plastic', Et['ALLPD'] * 0.)
         Et['ALLCD'] = _dissipated(self.model.blocks, 'creep', Et['ALLCD'] * 0.)
-        D['_dtp'] = dt
-        D['_t'] = t1

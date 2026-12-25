@@ -7,6 +7,7 @@
 //   forces(X0, u, v, w, fint, mint, dt, alpha)   element loop, then the node gather (adds to
 //                                                fint, mint)
 //   forces_dev(X0, u, v, w, fint, mint, dtv)    the same with dtv = [dt, alpha] in a tensor
+//   set_designs(des, n)                          design of each element: dtv then has a row per design
 //   dt(X0, u)                                    element time steps into dte
 // Each element writes only its own state and fe rows and each node sums in a fixed order,
 // so the result does not depend on the thread count.
@@ -35,8 +36,9 @@ struct ShellBlock : fexs::ShellBlockBase {
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor w, torch::Tensor fint,
                     torch::Tensor mint, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous(), "fex_shell: dtv");
+        fexb::check_table(dtv, A, nrow);
         const double* d = dtv.data_ptr<double>();
+        fexb::TableOfCall table(A, d);
         forces(X0, u, v, w, fint, mint, d[0], d[1]);
     }
     void dt(torch::Tensor X0, torch::Tensor u) {
@@ -53,5 +55,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &ShellBlock::forces)
         .def("forces_dev", &ShellBlock::forces_dev)
+        .def("set_designs", &ShellBlock::set_designs)
         .def("dt", &ShellBlock::dt);
 }

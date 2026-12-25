@@ -40,7 +40,8 @@ struct ShellBlock : fexs::ShellBlockBase {
     // forces with dtv = [dt, alpha] in device memory (device-time mode, CUDA graphs)
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor w, torch::Tensor fint,
                     torch::Tensor mint, torch::Tensor dtv) {
-        TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_shell: dtv");
+        TORCH_CHECK(dtv.is_cuda(), "fex_shell: dtv");
+        fexb::check_table(dtv, A, nrow);
         launch(with_nodes(X0, u, v, w, fint, mint), 0., 0., dtv.data_ptr<double>());
     }
     void dt(torch::Tensor X0, torch::Tensor u) {
@@ -58,6 +59,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &ShellBlock::forces)
         .def("forces_dev", &ShellBlock::forces_dev)
+        .def("set_designs", &ShellBlock::set_designs)
         .def("dt", &ShellBlock::dt)
         .def_readwrite("block_e", &ShellBlock::block_e)
         .def_readwrite("block_n", &ShellBlock::block_n);

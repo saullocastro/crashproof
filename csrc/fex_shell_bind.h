@@ -11,6 +11,7 @@
 #include <vector>
 #include "fex_shell.h"
 #include "fex_solid_ext.h"
+#include "fex_design_bind.h"
 
 namespace fexs {
 
@@ -197,6 +198,9 @@ struct ShellBlockBase {
     int lay = 0;
     ShellParams P;
     ShellArrays A;
+    torch::Tensor des;   // design of each element (set_designs), rows of the increment table
+    int nrow = 1;
+    void set_designs(torch::Tensor d, int64_t n) { fexb::set_rows(A, des, nrow, d, n, P.ne); }
     static ShellParams params_and_mats(const std::vector<double>& p, const torch::Tensor& like, torch::Tensor& mats,
                                        int& lay) {
         const size_t o = MAXPLY * (sizeof(PlyMat) + sizeof(CCF3DProps));   // offset of the ShellMat

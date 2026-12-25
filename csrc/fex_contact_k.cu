@@ -17,7 +17,8 @@ __global__ void k_secondary(fexc::T25Params P, fexc::PassArrays A, fexc::NodeArr
                             double dtK, const double* dtv) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < A.nsec) {
-        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha, d2 = dtv ? dtv[2] : dtK;
+        const double d0 = fexb::inc_of<3>(A, dtv, i, 0, dt), d1 = fexb::inc_of<3>(A, dtv, i, 1, alpha),
+                     d2 = fexb::inc_of<3>(A, dtv, i, 2, dtK);
         fexc::t25_secondary(P, A, N, i, d0, d1, d2);
     }
 }

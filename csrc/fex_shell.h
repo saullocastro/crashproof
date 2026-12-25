@@ -63,6 +63,7 @@
 #else
 #define FEX_HD
 #endif
+#include "fex_design.h"   // DesignRows: a time increment per design of a batch
 #include "ccf3d.cuh"   // CCF3DProps, ccf3d_init, ccf3d_vumat (CCF3DPlaneStress plies)
 
 namespace fexs {
@@ -199,7 +200,7 @@ struct ShellParams {
 };
 
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
-struct ShellArrays {
+struct ShellArrays : fexb::DesignRows {
     const double *X0, *u, *v, *w;
     double *fint, *mint;
     const int32_t* conn;

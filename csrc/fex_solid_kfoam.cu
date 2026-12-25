@@ -15,7 +15,7 @@ namespace {
 //   hex8r.py, Hex8R.forces; foam.py, TabulatedFoam.update, Honeycomb.update (torch reference).
 __global__ void k_hex_foam(fexv::HexParams P, fexv::HexArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
-    if (e < P.ne) fexv::hex_element<true>(P, S, e, dtv ? dtv[0] : dt, dtv ? dtv[1] : alpha);
+    if (e < P.ne) fexv::hex_element<true>(P, S, e, fexb::inc_of<2>(S, dtv, e, 0, dt), fexb::inc_of<2>(S, dtv, e, 1, alpha));
 }
 // k_tet_foam: kernel of tet_element<true> (Tet4, foam or honeycomb), one thread per element.
 // Parameters:
@@ -27,7 +27,7 @@ __global__ void k_hex_foam(fexv::HexParams P, fexv::HexArrays S, double dt, doub
 //   foam.py, TabulatedFoam.update, Honeycomb.update (torch reference).
 __global__ void k_tet_foam(fexv::TetParams P, fexv::TetArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
-    if (e < P.ne) fexv::tet_element<true>(P, S, e, dtv ? dtv[0] : dt, dtv ? dtv[1] : alpha);
+    if (e < P.ne) fexv::tet_element<true>(P, S, e, fexb::inc_of<2>(S, dtv, e, 0, dt), fexb::inc_of<2>(S, dtv, e, 1, alpha));
 }
 }  // namespace
 

@@ -7,22 +7,13 @@
 // (crashproof/explicit/fused_solid.py) from them. Needs torch/extension.h: host code only.
 // =======================================================================================
 #pragma once
-#ifdef FEX_TORCH_LIGHT
-// only the tensor class and its pybind11 caster (the CUDA binding: about half the compile time of
-// torch/extension.h, which pulls in all of ATen, autograd and torch::nn)
-#include <ATen/core/Tensor.h>
-#include <torch/csrc/utils/pybind.h>
-namespace torch {
-using at::Tensor;
-constexpr auto kFloat64 = at::kDouble;  // as in torch/types.h
-}  // namespace torch
-#else
-#include <torch/extension.h>
-#endif
+#include "fex_torch.h"
 #include <vector>
 #include "fex_solid_ext.h"
+#include "fex_design_bind.h"
 
 namespace fexv {
+using fexb::check_table;
 
 // Settings vector of the Hex8R block (FusedHex8R._params):
 //   0 ne 1 nsv 2 hg 3 su 4 grad 5 bvf 6 len 7 icpre 8 h 9 hq 10 hs 11 dn 12 b_lin 13 b_quad 14 cs
@@ -79,6 +70,9 @@ struct HexBlockBase {
     std::vector<torch::Tensor> T;
     HexParams P;
     HexArrays A;
+    torch::Tensor des;   // design of each element (set_designs), rows of the increment table
+    int nrow = 1;
+    void set_designs(torch::Tensor d, int64_t n) { fexb::set_rows(A, des, nrow, d, n, P.ne); }
     HexBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_hex_params(p)) {
         TORCH_CHECK((int)T.size() == NHEX_T, "fex_solid: expected ", NHEX_T, " Hex8R tensors");
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
@@ -209,6 +203,9 @@ struct TshBlockBase {
     std::vector<torch::Tensor> T;
     TshParams P;
     TshArrays A;
+    torch::Tensor des;   // design of each element (set_designs), rows of the increment table
+    int nrow = 1;
+    void set_designs(torch::Tensor d, int64_t n) { fexb::set_rows(A, des, nrow, d, n, P.ne); }
     TshBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_tsh_params(p)) {
         TORCH_CHECK((int)T.size() == NTSH_T, "fex_solid: expected ", NTSH_T, " TShell8 tensors");
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
@@ -276,6 +273,9 @@ struct TetBlockBase {
     std::vector<torch::Tensor> T;
     TetParams P;
     TetArrays A;
+    torch::Tensor des;   // design of each element (set_designs), rows of the increment table
+    int nrow = 1;
+    void set_designs(torch::Tensor d, int64_t n) { fexb::set_rows(A, des, nrow, d, n, P.ne); }
     TetBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_tet_params(p)) {
         TORCH_CHECK((int)T.size() == NTET_T, "fex_solid: expected ", NTET_T, " Tet4 tensors");
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
@@ -350,6 +350,9 @@ struct PtBlockBase {
     std::vector<torch::Tensor> T;
     PtParams P;
     PtArrays A;
+    torch::Tensor des;   // design of each element (set_designs), rows of the increment table
+    int nrow = 1;
+    void set_designs(torch::Tensor d, int64_t n) { fexb::set_rows(A, des, nrow, d, n, P.ne); }
     PtBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_pt_params(p)) {
         TORCH_CHECK((int)T.size() == NPT_T, "fex_solid: expected ", NPT_T, " point-solid tensors");
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");

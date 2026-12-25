@@ -12,7 +12,9 @@ void loop_broad(const PassArrays& A, const NodeArrays& N, const Grid& g, int mod
 void loop_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha,
                     double dtK) {
 #pragma omp parallel for schedule(dynamic, 64)
-    for (int i = 0; i < A.nsec; i++) t25_secondary(P, A, N, i, dt, alpha, dtK);
+    for (int i = 0; i < A.nsec; i++)
+        t25_secondary(P, A, N, i, fexb::inc_of<3>(A, A.dtv, i, 0, dt), fexb::inc_of<3>(A, A.dtv, i, 1, alpha),
+                      fexb::inc_of<3>(A, A.dtv, i, 2, dtK));
 }
 // t25_gather for all model nodes.
 void loop_gather(const GatherArrays& G, const PassArrays* ps, const NodeArrays& N) {

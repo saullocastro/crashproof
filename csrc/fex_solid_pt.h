@@ -43,7 +43,7 @@ struct PtParams {
     SolidMat m;
 };
 
-struct PtArrays {
+struct PtArrays : fexb::DesignRows {
     const double *X0, *u, *v;
     double* fint;
     const int32_t* conn;

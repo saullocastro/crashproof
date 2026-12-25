@@ -11,7 +11,8 @@ namespace fexv {
 template <int NEN, int NG>
 void loop_pt_kind(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase) {
 #pragma omp parallel for schedule(static)
-    for (int e = 0; e < P.ne; e++) pt_element<NEN, NG>(P, S, e, dt, alpha, phase);
+    for (int e = 0; e < P.ne; e++)
+        pt_element<NEN, NG>(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha), phase);
 }
 // loop_pt_kind_dt: CPU loop of pt_dt for one kind of point solid (NEN nodes, NG points).
 // Notes: Static OpenMP schedule; writes S.dte.

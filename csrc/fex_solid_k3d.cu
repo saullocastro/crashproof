@@ -22,7 +22,7 @@ namespace {
 __global__ void k_hex(fexv::HexParams P, fexv::HexArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) {
-        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha;
+        const double d0 = fexb::inc_of<2>(S, dtv, e, 0, dt), d1 = fexb::inc_of<2>(S, dtv, e, 1, alpha);
         fexv::hex_element(P, S, e, d0, d1);
     }
 }
@@ -86,7 +86,7 @@ __global__ void k_coh_dt(fexv::CohParams P, fexv::CohArrays S) {
 __global__ void k_tsh(fexv::TshParams P, fexv::TshArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) {
-        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha;
+        const double d0 = fexb::inc_of<2>(S, dtv, e, 0, dt), d1 = fexb::inc_of<2>(S, dtv, e, 1, alpha);
         fexv::tsh_element(P, S, e, d0, d1);
     }
 }
@@ -108,7 +108,7 @@ __global__ void k_tsh_dt(fexv::TshParams P, fexv::TshArrays S) {
 __global__ void k_tet(fexv::TetParams P, fexv::TetArrays S, double dt, double alpha, const double* dtv) {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e < P.ne) {
-        const double d0 = dtv ? dtv[0] : dt, d1 = dtv ? dtv[1] : alpha;
+        const double d0 = fexb::inc_of<2>(S, dtv, e, 0, dt), d1 = fexb::inc_of<2>(S, dtv, e, 1, alpha);
         fexv::tet_element(P, S, e, d0, d1);
     }
 }

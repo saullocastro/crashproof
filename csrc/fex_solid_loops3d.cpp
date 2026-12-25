@@ -8,7 +8,8 @@ namespace fexv {
 //   hex8r.py, Hex8R.forces (torch reference).
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
-    for (int e = 0; e < P.ne; e++) hex_element(P, S, e, dt, alpha);
+    for (int e = 0; e < P.ne; e++)
+        hex_element(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha));
 }
 // loop_hex_foam: CPU loop of hex_element<true> (Hex8R with a foam or honeycomb).
 // Notes: Static OpenMP schedule; each element writes only its own state and rows fe.
@@ -16,7 +17,8 @@ void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha) {
 //   hex8r.py, Hex8R.forces; foam.py, TabulatedFoam.update, Honeycomb.update (torch reference).
 void loop_hex_foam(const HexParams& P, const HexArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
-    for (int e = 0; e < P.ne; e++) hex_element<true>(P, S, e, dt, alpha);
+    for (int e = 0; e < P.ne; e++)
+        hex_element<true>(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha));
 }
 // loop_hex_dt: CPU loop of hex_dt (element time steps of Hex8R).
 // Notes: Static OpenMP schedule; writes S.dte.
@@ -32,7 +34,8 @@ void loop_hex_dt(const HexParams& P, const HexArrays& S) {
 //   tshell.py, TShell8.forces (torch reference).
 void loop_tsh(const TshParams& P, const TshArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
-    for (int e = 0; e < P.ne; e++) tsh_element(P, S, e, dt, alpha);
+    for (int e = 0; e < P.ne; e++)
+        tsh_element(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha));
 }
 // loop_tsh_dt: CPU loop of tsh_dt (element time steps of TShell8).
 // Notes: Static OpenMP schedule; writes S.dte.
@@ -48,7 +51,8 @@ void loop_tsh_dt(const TshParams& P, const TshArrays& S) {
 //   tetpenta.py, _PointSolid.forces (torch reference).
 void loop_tet(const TetParams& P, const TetArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
-    for (int e = 0; e < P.ne; e++) tet_element(P, S, e, dt, alpha);
+    for (int e = 0; e < P.ne; e++)
+        tet_element(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha));
 }
 // loop_tet_foam: CPU loop of tet_element<true> (Tet4 with a foam or honeycomb).
 // Notes: Static OpenMP schedule; each element writes only its own state and rows fe.
@@ -57,7 +61,8 @@ void loop_tet(const TetParams& P, const TetArrays& S, double dt, double alpha) {
 //   foam.py, TabulatedFoam.update, Honeycomb.update (torch reference).
 void loop_tet_foam(const TetParams& P, const TetArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
-    for (int e = 0; e < P.ne; e++) tet_element<true>(P, S, e, dt, alpha);
+    for (int e = 0; e < P.ne; e++)
+        tet_element<true>(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha));
 }
 // loop_tet_dt: CPU loop of tet_dt (element time steps of Tet4).
 // Notes: Static OpenMP schedule; writes S.dte.
