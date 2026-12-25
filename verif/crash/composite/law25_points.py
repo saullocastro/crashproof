@@ -10,7 +10,7 @@ rate factor, multiplier not limited to positive values) was determined on these 
 of one cycle follows from the OpenRadioss stresses of its two ends.
 
 Result (OpenRadioss latest-20260615; largest difference of F1, F2, F12 over the run, divided by the
-largest of them): 35 cases, 3e-6 or less; internal energy 2e-6 or less, 2e-4 or less in the
+largest of them): 35 cases, 3e-6 or less; internal energy 4e-6 or less, 2e-4 or less in the
 cases with failed points.
 
 Usage::
