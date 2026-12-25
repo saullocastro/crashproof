@@ -53,6 +53,7 @@ Overall layout
     ├── tests/                   # pytest unit tests, data in tests/data; test_doc_levels.py checks
     │                            #   the docstrings
     ├── tools/doc_audit.py       # audit of the documentation levels 1 and 2
+    ├── tools/docs_versions.py   # root files of the versioned documentation site
     ├── verif/                   # verification and benchmark scripts, job scripts
     │   └── crash/               #   verification of the general explicit solver
     ├── notebooks/               # worked examples (ex_*) and tutorials (tut_*) with stored outputs,
@@ -107,7 +108,9 @@ Key components
   outputs, through the symbolic link ``doc/source/notebooks``.
 * **Documentation site** - Sphinx with ``conf.py`` in ``doc/source/``, see
   :doc:`contributing_docs`. ``.github/workflows/auto_doc.yml`` builds it on every
-  push to ``main`` and on every tag, and stores the HTML as an artifact of the run.
+  push to ``main`` (folder ``dev/``) and on every release tag (folder ``X.Y.Z/``) into the
+  ``gh-pages`` branch, which keeps every version, and publishes it on GitHub Pages;
+  ``tools/docs_versions.py`` writes the version switcher list and the start page.
 * **Documentation audit** - ``tools/doc_audit.py`` compares the docstrings and the
   comments of ``csrc/`` with the rules of :doc:`documentation_levels`;
   ``tests/test_doc_levels.py`` applies its hard rules.

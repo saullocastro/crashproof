@@ -17,7 +17,18 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
 project = 'CrashProof'
 copyright = '2026, Saullo G. P. Castro'
 author = 'Saullo G. P. Castro'
-release = ''
+
+import crashproof  # noqa: E402
+
+release = crashproof.__version__
+version = release
+
+# NOTE the site keeps one folder per documented version: dev/ is built from the
+#      main branch, and every release tag X.Y.Z gets its own folder X.Y.Z/ (see
+#      .github/workflows/auto_doc.yml and tools/docs_versions.py). DOC_VERSION
+#      names the folder of this build; a local build is 'dev'.
+doc_version = os.environ.get('DOC_VERSION', 'dev')
+site_url = 'https://saullocastro.github.io/crashproof/'
 
 
 # -- General configuration ---------------------------------------------------
@@ -62,3 +73,16 @@ myst_dmath_double_inline = True
 
 html_theme = 'pydata_sphinx_theme'
 html_title = 'CrashProof: explicit finite element solver for crash and crush, on GPU and CPU'
+
+# NOTE the version switcher reads versions.json at the root of the site, which
+#      the workflow writes; the banner warns readers of dev/ and of old releases
+#      that they are not reading the latest release
+html_theme_options = {
+    'switcher': {
+        'json_url': site_url + 'versions.json',
+        'version_match': doc_version,
+    },
+    'navbar_end': ['version-switcher', 'theme-switcher', 'navbar-icon-links'],
+    'show_version_warning_banner': True,
+    'check_switcher': False,
+}

@@ -86,4 +86,24 @@ with the index of the CPU builds of torch.
 - The finished modules: `python -m pytest tests/test_doc_levels.py` (`pytest` is not in
   `requirements_doc.txt`).
 - The pages: the build above. On GitHub, `.github/workflows/auto_doc.yml` repeats it on every push to
-  `main` and on every tag, and stores the HTML as an artifact of the run.
+  `main` and on every release tag, and publishes it on the documentation site.
+
+## Versions of the site
+
+The site keeps the documentation of every release beside that of the main branch. Each
+version has its own folder, stored in the `gh-pages` branch:
+
+- `dev/` is rebuilt from every push to `main`, so it always matches the main branch;
+- `X.Y.Z/` is built once, when the release tag `X.Y.Z` is pushed, and is kept when later
+  versions are built.
+
+After each build, `tools/docs_versions.py` rewrites the files at the root of the site: the list
+of the version switcher in the navigation bar (`versions.json`), the start page, which opens the
+newest release (or `dev/` while there is none), and a 404 page that sends links of the earlier
+single-version site to `dev/`. A banner warns readers of `dev/` and of older releases that they
+are not reading the newest release. `DOC_VERSION` names the folder of a build; a local build
+is `dev`.
+
+To publish the documentation of a release, push its tag, for example `git tag 0.1.0` and
+`git push origin 0.1.0`; the tag must have the form `X.Y.Z`, optionally with a suffix such as
+`0.2.0rc1`, which is listed but never opened by default.

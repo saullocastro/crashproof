@@ -1,5 +1,12 @@
 name: auto-doc
 
+# The site keeps one folder per documented version, stored in the gh-pages
+# branch: dev/ is rebuilt from every push to main, and each release tag X.Y.Z
+# gets its own folder X.Y.Z/, kept when later versions are built.
+# tools/docs_versions.py rewrites the version switcher list, the start page
+# (newest release, or dev/ while there is none) and the 404 page. The whole
+# branch is then deployed to GitHub Pages.
+
 on:
   push:
     branches:
@@ -8,7 +15,12 @@ on:
       - '*.*.*'
 
 permissions:
-  contents: read
+  contents: write
+
+# NOTE builds update the same branch: one at a time, none cancelled
+concurrency:
+  group: docs-site
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -16,6 +28,14 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+    - name: Version folder
+      id: version
+      run: |
+        if [ "$GITHUB_REF_TYPE" = tag ]; then
+          echo "name=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+        else
+          echo "name=dev" >> "$GITHUB_OUTPUT"
+        fi
     - name: Set up Python
       uses: actions/setup-python@v7
       with:
@@ -26,11 +46,33 @@ jobs:
     - name: Building documentation
       # the API pages import crashproof from the repository, which compiles nothing;
       # the notebooks are rendered with their stored outputs
+      env:
+        DOC_VERSION: ${{ steps.version.outputs.name }}
       run: python -m sphinx -b html -W --keep-going doc/source build/html
+    - name: Adding the build to the site
+      env:
+        VERSION: ${{ steps.version.outputs.name }}
+      run: |
+        if git fetch --depth 1 origin gh-pages:gh-pages; then
+          git worktree add site gh-pages
+        else
+          git worktree add --orphan -b gh-pages site
+        fi
+        rm -rf "site/$VERSION"
+        cp -r build/html "site/$VERSION"
+        python tools/docs_versions.py site
+        cd site
+        git add -A
+        if ! git diff --cached --quiet; then
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m "docs: $VERSION from ${GITHUB_SHA::7}"
+          git push origin gh-pages
+        fi
     - name: Storing the html
       uses: actions/upload-pages-artifact@v5
       with:
-        path: build/html
+        path: site
 
   deploy:
     # needs Settings > Pages > Source set to "GitHub Actions"
