@@ -280,7 +280,9 @@ iterations.
     * - free strip, first bending mode, 20 elements
       - 0.987
 
-The error is that of the elements and of the lumped masses. It falls with the square of the element size.
+The error is that of the elements and of the lumped masses. On the plate it falls with the
+square of the element size. The strips also contain the shear deformation and rotary inertia that the Euler-Bernoulli
+reference leaves out.
 
 .. list-table:: Cost, plate of ShellQEPH elements, compiled blocks, 4 threads, 3 modes
     :header-rows: 1

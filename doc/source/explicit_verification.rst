@@ -1572,7 +1572,7 @@ Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_qu
     * - natural frequencies
       - cantilever strip, simply supported plate, axial stress up to beyond the Euler load, tip mass on a
         rigid body and on an RBE2, tied strips, resultant beams
-      - 0.05 % to 0.5 % on 20 to 40 elements, second order in the element size; negative eigenvalue
+      - 0.05 % to 0.5 % on 20 to 40 elements, second order in the element size on the plate; negative eigenvalue
         beyond the Euler load
     * - axial chain of hexahedra
       - exact frequencies of the lumped chain

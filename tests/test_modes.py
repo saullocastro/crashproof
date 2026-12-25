@@ -57,8 +57,8 @@ def beam_f1(L, h, k=1.8751040687):
 def test_cantilever_strip(cls):
     r"""First bending mode of a strip clamped at one end, 20 elements, against Euler-Bernoulli.
 
-    The error is that of the element and of the lumped mass, 0.12 % measured with
-    20 elements and 0.06 % with 40; the limit is 0.4 %. The first mode of a cantilever has the effective mass
+    0.12 % measured with 20 elements and 0.06 % with 40, from the element, the lumped mass, and the shear deformation and
+    rotary inertia that the reference leaves out; the limit is 0.4 %. The first mode of a cantilever has the effective mass
     0.613 m; the half element at the clamp, 1/40 of the mass, cannot move and is not in the reference mass."""
     m = lowest_modes(CrashSolver(cantilever(cls)), 2)
     assert m.frequency[0] == pytest.approx(beam_f1(100., 2.), rel=4e-3)
