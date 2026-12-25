@@ -72,7 +72,7 @@ def test_criteria_and_recommendations():
     assert q['faster_factor'] > 1. and q['slower_factor'] is None
     # kinetic energy: largest ratio after 20 % of the ramp is ke/0.04; factor sqrt(ratio/limit) with 10 % margin
     q = assess(curves=smooth, period=0.05, **histories(ke=0.04 * 0.45))
-    assert q['failed'] == ['kinetic_ratio'] and 3.3 <= q['slower_factor'] <= 3.31 and q['added_mass' if 0 else 'smooth_amplitude'] is False
+    assert q['failed'] == ['kinetic_ratio'] and 3.3 <= q['slower_factor'] <= 3.31 and q['smooth_amplitude'] is False
     q = assess(curves=smooth, period=0.05, **histories(res=0.1))
     assert q['failed'] == ['force_balance'] and 2.2 <= q['slower_factor'] <= 2.21
     q = assess(curves=smooth, period=0.2, **histories())

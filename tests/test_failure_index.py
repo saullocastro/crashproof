@@ -18,6 +18,7 @@ from crashproof.explicit.agent_output import AgentOutput
 from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
 from crashproof.explicit.failure_index import (MaxStrain, MaxStress, Rule, StrengthAssessment, TsaiWu, VonMises,
                                                margin_of_safety, material_strengths, reserve_factor)
+from crashproof.explicit.failure import FailureMaterial, TabulatedFailure
 from crashproof.explicit.fused_shell import fuse_model
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening
@@ -25,6 +26,7 @@ from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCrite
 from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.shell4fi import Shell4FI
 from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.truss import Truss
 
 torch.set_default_dtype(torch.float64)
 S = dict(XT=2200., XC=1200., YT=60., YC=150., SL=80.)
@@ -93,7 +95,7 @@ def test_hand_values():
 
 
 # ------------------------------------------------------------------------------------- laminates
-def plate(section, cls=ShellQEPH, t=None, n=2, u=None, th=None, T=1e-3, amp=None, part=None):
+def plate(section, cls=ShellQEPH, t=None, n=2, u=None, th=None, T=1e-4, amp=None, part=None):
     r"""Square of side 10 with the motion of all nodes prescribed: ``u(X)``, ``th(X)`` (nn, 3) at the end"""
     x, y = np.meshgrid(np.linspace(0, 10, n + 1), np.linspace(0, 10, n + 1), indexing='ij')
     X = np.stack([x.ravel(), y.ravel(), 0 * x.ravel()], 1)
@@ -181,7 +183,7 @@ def test_laminate_against_lamination_theory(cls, case, crit):
     assert np.allclose(env['rf'], 1. / ref.max(), rtol=1e-3)
     assert (env['ply'] == ply).all() and (env['point'] == ply).all()
     assert (row['ply'], row['criterion'], row['mode']) == (ply, crit, mode)
-    assert row['min_rf'] == pytest.approx(1. / ref.max(), rel=1e-3) and row['time'] == pytest.approx(1e-3)
+    assert row['min_rf'] == pytest.approx(1. / ref.max(), rel=1e-3) and row['time'] == pytest.approx(1e-4)
 
 
 def damaged_ply(**kw):
@@ -196,11 +198,11 @@ def test_damaged_ply_uses_the_effective_stress(fused):
     dropped below the strength and would give a factor above 1. The strain is measured in the shell (0.2 % finite-strain
     difference allowed)."""
     e0 = S['YT'] / E2
-    mod = plate(LayeredSection([Ply(0.5, 0., damaged_ply())]), u=lambda X: np.c_[0 * X[:, 0], 3 * e0 * X[:, 1], 0 * X[:, 0]], T=2e-3)
+    mod = plate(LayeredSection([Ply(0.5, 0., damaged_ply())]), u=lambda X: np.c_[0 * X[:, 0], 3 * e0 * X[:, 1], 0 * X[:, 0]], T=2e-4)
     if fused and not fuse_model(mod):
         pytest.skip('no compiled blocks')
     s = CrashSolver(mod)
-    a = StrengthAssessment(dt=1e-4)
+    a = StrengthAssessment(dt=1e-5)
     a.setup(s)
     s.model.monitors.append(a)
     s.run()
@@ -220,7 +222,7 @@ def test_envelope_over_time_and_metal():
     multiple of the interval; the evaluation comes at the first increment after it, less than 1 % of the ramp later."""
     E, nu, e = 70e3, 0.3, 1e-3
     met = J2JohnsonCookPlaneStress(E, nu, 2.7e-9, JohnsonCookHardening(200., 300., 0.5))
-    mod = plate(met, Shell4, t=1., u=lambda X: np.c_[e * X[:, 0], 0 * X[:, :2]], part=7,
+    mod = plate(met, Shell4, t=1., u=lambda X: np.c_[e * X[:, 0], 0 * X[:, :2]], part=7, T=1e-3,
                 amp=Amplitude('table', [0., 4e-4, 6e-4, 1e-3], [0., 1., 0., .7]))
     s = CrashSolver(mod)
     a = StrengthAssessment(Rule('von_mises'), dt=1e-4, required_rf=3.)
@@ -271,6 +273,41 @@ def test_own_strengths_of_a_damage_model(fused):
     a.evaluate()
     assert np.allclose(a.envelope(0)['rf'], S['YT'] / (E2 * 1e-3), rtol=2e-3)       # equal strain in all directions
     assert a.summary()['parts'][0]['criterion'] == 'hashin'
+
+
+def test_softening_metal_and_truss():
+    r"""Failure model with stress softening, and a truss.
+
+    The same motion is prescribed with and without the failure model: the reserve factor against the ultimate stress is equal
+    (same undamaged stress, 1e-12), although the nominal stress has dropped. Truss: `RF = \sigma_y/(E \ln(1 + \varepsilon))`,
+    exact up to the Poisson term of the area, below 1e-3 at this strain."""
+    E, e = 70e3, 0.05
+    rf, nominal = [], []
+    for soft in (False, True):
+        mat = J2JohnsonCookPlaneStress(E, 0.3, 2.7e-9, JohnsonCookHardening(200., 300., 0.5))
+        if soft:
+            mat = FailureMaterial(mat, [TabulatedFailure([([-1., 1.], [0.07, 0.07])], ecrit=0.02, fade_exp=1., dd=0.5)])
+        mod = plate(mat, Shell4, t=1., u=lambda X: np.c_[e * X[:, 0], 0 * X[:, :2]], T=1e-4)
+        s = CrashSolver(mod)
+        a = StrengthAssessment(Rule('von_mises', {'ultimate': 500.}))
+        a.setup(s)
+        s.run()
+        a.evaluate()
+        rf.append(a.envelope(0)['rf'])
+        nominal.append(float(s.model.blocks[0].sig[..., 0].max()))
+    assert np.allclose(rf[0], rf[1], rtol=1e-12) and nominal[1] < 0.9 * nominal[0]
+    e = 1e-3
+    X = np.array([[0., 0., 0.], [10., 0., 0.]])
+    b = Truss([[0, 1]], 2., E, 0.3, 2.7e-9, JohnsonCookHardening(200., 300., 0.5))
+    s = CrashSolver(CrashModel(X0=X, blocks=[b], T=1e-4, prescribed=[
+        Prescribed([0], (0, 1, 2)), Prescribed([1], (0, 1, 2), 'displacement', np.array([[10 * e, 0., 0.]]),
+                                               Amplitude('table', [0., 1e-4], [0., 1.]))]))
+    a = StrengthAssessment()
+    a.setup(s)
+    s.run()
+    a.evaluate()
+    p = a.summary()['parts'][0]
+    assert p['min_rf'] == pytest.approx(200. / (E * math.log(1 + e)), rel=1e-3) and p['mode'] == 'yield'
 
 
 # ------------------------------------------------------------------------------------- run folder

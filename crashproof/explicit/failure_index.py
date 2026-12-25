@@ -52,7 +52,7 @@ _PLY = ('XT', 'XC', 'YT', 'YC', 'SL')
 
 
 def reserve_factor(exposure):
-    r"""Reserve factor `RF = 1/f` of a stress exposure
+    r"""Reserve factor of a stress exposure: its inverse
 
     Parameters
     ----------
@@ -77,7 +77,7 @@ def reserve_factor(exposure):
 
 
 def margin_of_safety(rf):
-    r"""Margin of safety `MS = RF - 1`; negative when the criterion is exceeded
+    r"""Margin of safety: the reserve factor minus one, negative when the criterion is exceeded
 
     Parameters
     ----------
@@ -343,7 +343,7 @@ def material_strengths(material):
     Parameters
     ----------
     material : object
-        Point material of a block or ply.
+        Point material of a block or ply; a truss or fibre-beam block itself.
 
     Returns
     -------
@@ -362,6 +362,9 @@ def material_strengths(material):
     """
     m = _base(material)
     c = getattr(m, 'criterion', None)
+    if hasattr(m, 'mises'):                              # line block: it holds its hardening itself
+        h = getattr(m, 'hardening', None)
+        return {'yield': float(h.a)} if hasattr(h, 'a') else {}
     if c is not None and all(hasattr(c, k) for k in _PLY):
         out = {k: getattr(c, k) for k in _PLY}
         if hasattr(c, 'ST'):
@@ -500,6 +503,12 @@ class Rule(object):
         return _CRITERIA[k](**s)
 
 
+def _material(b):
+    r"""Material of a block; the block itself for trusses and fibre beams, which have no material object"""
+    m = getattr(b, 'material', None)
+    return b if m is None and hasattr(b, 'mises') else m
+
+
 def default_rules(model):
     r"""Rules made from the materials of a model that carry strengths
 
@@ -516,7 +525,7 @@ def default_rules(model):
     """
     out, seen = [], []
     for b in model.blocks:
-        mat = getattr(b, 'material', None)
+        mat = _material(b)
         for m in [p.material for p in mat.plies] if isinstance(mat, LayeredSection) else [mat]:
             if m is None or any(m is x for x in seen):
                 continue
@@ -655,7 +664,7 @@ class StrengthAssessment(object):
         dev, dt = solver.dev, solver.dtype
         for ib, b in enumerate(solver.model.blocks):
             ne = len(b.c if hasattr(b, 'c') else b.conn)
-            mat = getattr(b, 'material', None)
+            mat = _material(b)
             n0 = len(self._groups)
             sig = getattr(b, 'sig', None)
             tensor = isinstance(sig, torch.Tensor) and sig.shape[0] == ne and sig.shape[-1] in (3, 6)
@@ -684,7 +693,7 @@ class StrengthAssessment(object):
     def _assign(self, ib, b, m, slots, rules, used, ne, kind):
         checks = []
         for i, r in enumerate(rules):
-            if m is None and r.strengths is None and isinstance(r.criterion, str) or not r.selects(ib, b, m):
+            if not r.selects(ib, b, m):
                 continue
             c = r.build(m)
             if c is None:

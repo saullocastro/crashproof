@@ -292,8 +292,8 @@ def _recommend(val, lim, failed, missing, curves, period, T_load):
         f = None
     text = []
     if f is None:
-        text.append('ramp the load over at least %.3g (%g periods of the lowest mode)' % (lim['loading_time'] * period, lim['loading_time'])
-                    if period and lim['loading_time'] else 'ramp the load')
+        text.append('ramp the load over at least %.3g (%g periods of the lowest mode)' % (
+            lim['loading_time'] * period, lim['loading_time']) if period and lim['loading_time'] else 'ramp the load')
     slower = _up(f) if f is not None and f > 1. else None
     if slower:
         text.append('load %g times slower%s' % (slower, '' if T_load is None else ' (loading time %.3g instead of %.3g)' % (
@@ -307,7 +307,9 @@ def _recommend(val, lim, failed, missing, curves, period, T_load):
         text.append('or reduce the mass scaling, which lengthens the period of the lowest mode')
     faster = None
     if not failed and val['kinetic_ratio'] is not None:
-        room = [math.sqrt(lim['kinetic_ratio'] / val['kinetic_ratio'])] if val['kinetic_ratio'] > 0. and lim['kinetic_ratio'] else []
+        room = []
+        if val['kinetic_ratio'] > 0. and lim['kinetic_ratio']:
+            room.append(math.sqrt(lim['kinetic_ratio'] / val['kinetic_ratio']))
         if val['force_balance'] and lim['force_balance']:
             room.append(lim['force_balance'] / val['force_balance'])
         if val['loading_time'] and lim['loading_time']:

@@ -589,17 +589,19 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
     Solves `\boldsymbol K\boldsymbol\phi = \omega^2\boldsymbol M\boldsymbol\phi`, `f = \omega/2\pi`.
 
     **Stiffness.** :func:`tangent_matrix`, made symmetric. A matrix-free iteration (Lanczos or LOBPCG on
-    :meth:`TangentProduct.product`) needs no matrix, but the ratio of the largest to the lowest
-    eigenvalue of thin shells is `10^8` and more; the numbers of products are compared in the
-    documentation page on design checks.
+    :meth:`TangentProduct.product`) needs no matrix, but its number of products grows with the ratio of
+    the largest to the lowest eigenvalue. For the first mode of a simply supported plate of 40 x 40
+    :class:`~crashproof.explicit.shell4.ShellQEPH` elements, Lanczos needs 2341 products at a side of 100
+    thicknesses (ratio `2\cdot 10^6`) and 20971 at 400 thicknesses (ratio `4\cdot 10^7`), the matrix 56 in both cases.
 
     **Mass.** The lumped masses and isotropic nodal inertias of the solver, those of the explicit
     integration; a rigid body has its mass and inertia tensor at the main node.
 
     **Constraints.** Every prescribed degree of freedom is held, a driven one too. The dependent nodes of
-    rigid bodies, RBE2 and ties follow the independent ones, `\boldsymbol u = \boldsymbol T\boldsymbol q`, with the
-    matrices `\boldsymbol T^T\boldsymbol K\boldsymbol T` and `\boldsymbol T^T\boldsymbol M\boldsymbol T`. Contacts, rigid walls and damping are
-    left out and named in ``notes``.
+    rigid bodies, RBE2 and ties follow the independent ones, `\boldsymbol u = \boldsymbol T\boldsymbol q`,
+    with the matrices `\boldsymbol T^T\boldsymbol K\boldsymbol T` and
+    `\boldsymbol T^T\boldsymbol M\boldsymbol T`. Contacts, rigid walls and damping are left out and named in
+    ``notes``.
 
     **Eigenvalues.** Shift-invert Lanczos (ARPACK through scipy, Ericsson and Ruhe 1980) with a shift
     just below zero, `\sigma = -10^{-10}\,(2/\Delta t)^2`, so that free structures can be solved too.
