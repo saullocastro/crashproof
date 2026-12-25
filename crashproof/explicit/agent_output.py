@@ -326,6 +326,15 @@ class AgentOutput:
         Extra keys of ``manifest.json["run"]``.
     history_flush : float
         Wall seconds between flushes of the history file. Default 30.
+    strength : StrengthAssessment, optional
+        Reserve factors of plies and metals (:mod:`crashproof.explicit.failure_index`): element fields ``RF``,
+        ``RF_ply``, ``RF_point``, ``RF_ip``, ``RF_mode``, ``RF_time``, the key ``strength`` of the summary and the
+        check ``reserve_factor``. ``True``: the strengths of the materials. Evaluated at the history interval
+        unless the object has its own. Default ``None``: off.
+    quasi_static : QuasiStatic, optional
+        Quasi-static verdict (:mod:`crashproof.explicit.quasi_static`): histories ``QS_*``, the key
+        ``quasi_static`` of the summary and the check of the same name. ``True``: the default criteria.
+        Default ``None``: off.
 
     Notes
     -----
@@ -344,9 +353,20 @@ class AgentOutput:
                  fields_at_end=None, probes=(), units=None, inputs=None, status_every=10., arrays=True,
                  float32_fields=False, node_fields=('U', 'V', 'ROT'), element_fields=None, attach=True,
                  device_check_every=16, capture_warnings=True, handle_signals=True, energy_error_event=0.05,
-                 thresholds=None, overwrite=False, run_info=None, history_flush=30.):
+                 thresholds=None, overwrite=False, run_info=None, history_flush=30., strength=None, quasi_static=None):
         s = self.s = solver
         m = s.model
+        if strength or quasi_static:
+            if type(s).__module__.rsplit('.', 1)[-1] == 'distributed':       # also the gathered view of process 0
+                raise NotImplementedError('strength and quasi_static are not available in a distributed run')
+            from .failure_index import StrengthAssessment
+            from .quasi_static import QuasiStatic
+            strength = StrengthAssessment() if strength is True else strength
+            quasi_static = QuasiStatic() if quasi_static is True else quasi_static
+        self.strength, self.quasi_static = strength or None, quasi_static or None
+        if self.strength is not None:            # errors of the rules before the run folder is made
+            own = hist_dt is None and hist_every is None
+            self.strength.setup(s, hist_every, m.T / 200. if own else hist_dt)
         info = getattr(m, 'radioss', None)
         if units is None:
             units = radioss_units(info.deck) if info is not None else unit_system()
@@ -404,6 +424,9 @@ class AgentOutput:
         H.define('eroded_elements', 'count', 'elements eroded (inactive)')
         for p in self.probes:
             H.define(p.name, p.dimension, p.description, key=p.key, shape=p.shape)
+        if self.quasi_static is not None:
+            for k, d, desc, shape in self.quasi_static.HISTORIES:
+                H.define(k, d, desc, shape=shape)
 
     def _mesh(self):
         m = self.s.model
@@ -452,6 +475,9 @@ class AgentOutput:
         for k, d, desc in LINE_FIELDS:                       # beams and trusses
             if k in self._state_fields:
                 F.define('element', k, d, desc)
+        if self.strength is not None:
+            for k, d, desc in self.strength.FIELDS:
+                F.define('element', k, d, desc, dtype=None if k in ('RF', 'RF_time') else 'i4')
 
     def start(self):
         r"""Manifest, first status, ``run_start`` event, first history row and frame"""
@@ -465,6 +491,10 @@ class AgentOutput:
                                         fields_dt=self.fields_dt, fields_every=self.fields_every,
                                         probes=[p.name for p in self.probes], **self.run_info))
         self.mass_unscaled = _unscaled_mass(s)
+        if self.quasi_static is not None:
+            self.quasi_static.setup(s)
+        if self.strength is not None:
+            self.strength.evaluate()
         self.n_elem = man['model']['n_elements']
         self._define_history()
         self.dt0 = float(s.dt)
@@ -607,6 +637,8 @@ class AgentOutput:
             self.start()
             return
         inc = s.inc
+        if self.strength is not None:
+            self.strength.after_step(s)
         if not s.device_time:
             d = s.__dict__['_dt']        # stable increment, before the end-time truncation
             if d < self.dt_min:
@@ -678,6 +710,8 @@ class AgentOutput:
         row.update({k: E.get(k, 0.) for k in _ENERGY})
         for p in self.probes:
             row[p.name] = p.fn(s)
+        if self.quasi_static is not None:
+            row.update(self.quasi_static.row(s, E))
         if extra:
             row.update(extra)
         w.history.append(row)
@@ -718,6 +752,8 @@ class AgentOutput:
         keys = self.element_fields or (('active', 'thickness', 'S', 'Mises', 'PEEQ', 'EINT')
                                        + tuple(getattr(self, '_state_fields', ())))
         el = {k: (cd[k].astype(np.uint8) if k == 'active' else cd[k]) for k in keys}
+        if self.strength is not None:
+            el.update(self.strength.fields())
         F.write_frame(float(s.t), int(s.inc), node, el)
         self._last_frame_inc = int(s.inc)
         n_er = int((cd['active'] == 0).sum())
@@ -755,7 +791,16 @@ class AgentOutput:
                       fraction=self._eroded / self.n_elem if self.n_elem else None)
         dt = dict(initial=self.dt0, min=self.dt_min, max=self.dt_max, final=float(s.dt),
                   note='stable increments (before the end-time truncation)')
-        return dict(mass=mass, eroded=eroded, dt=dt)
+        out = dict(mass=mass, eroded=eroded, dt=dt)
+        design = {}
+        if self.strength is not None:
+            design['strength'] = self.strength.summary()
+        if self.quasi_static is not None and self.w.history.n:
+            design['quasi_static'] = self.quasi_static.result(self.w.history.array, float(s.t),
+                                                              None if s.model.ams is not None else added)
+        if design:
+            out['design'] = design
+        return out
 
     def _stop_reason(self, items=()):
         for x in list(self.s.model.monitors) + list(items):
@@ -792,6 +837,8 @@ class AgentOutput:
         try:
             if final_row and self._last_hist_inc != s.inc:
                 self.record_history()
+            if self.strength is not None and self.strength.last_increment != s.inc:
+                self.strength.evaluate()
             if self.w.fields is not None and self._last_frame_inc != s.inc and \
                     (self.fields_at_end or self.fields_dt or self.fields_every):
                 self.write_frame()

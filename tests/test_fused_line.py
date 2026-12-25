@@ -201,6 +201,42 @@ def test_run_equals_torch(name, device):
     assert (gone > 0) == (name in REMOVED), gone
 
 
+def _modes(s):
+    r"""Frequencies of the lowest modes, or the error of a refusal (a state that yields is not smooth)"""
+    from crashproof.explicit.modes import lowest_modes
+    try:
+        return np.asarray(lowest_modes(s, 4).frequency)
+    except (ValueError, NotImplementedError) as e:
+        return type(e)
+
+
+@pytest.mark.parametrize('name', ['t_el', 't_jc', 'b_el', 'b_rel', 'b_b31', 'b_pl', 'f_el', 'f_t18', 's4_lin', 's13_lin'])
+def test_modes_and_strength(name):
+    r"""The design checks read and put back the compiled state.
+
+    Natural frequencies after 40 increments equal those of the torch block to 1e-5; the run that continues after
+    ``lowest_modes`` is bitwise that without it; the reserve factors of blocks with a von Mises stress agree to 1e-8."""
+    from crashproof.explicit.failure_index import Rule, StrengthAssessment
+    s, ref = run(name, True, 40), run(name, False, 40)
+    f, g = _modes(s), _modes(ref)
+    if isinstance(g, type) or isinstance(f, type):
+        assert f is g and getattr(s.model.blocks[0], 'hardening', None) is not None, (f, g)
+    else:
+        assert g.min() > 0. and np.allclose(f, g, rtol=1e-5, atol=0.), (f, g)
+    for _ in range(40):
+        s.step()
+    a, b = state(run(name, True, 80)), state(s)
+    assert a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+    if hasattr(ref.model.blocks[0], 'mises'):
+        rf = []
+        for q in (s, run(name, False, 80)):
+            r = StrengthAssessment(Rule('von_mises', {'yield': 0.3}))
+            r.setup(q)
+            r.evaluate()
+            rf.append(r.envelope(0)['rf'])
+        assert np.isfinite(rf[1]).any() and np.allclose(rf[0], rf[1], rtol=1e-8, atol=0., equal_nan=True)
+
+
 @pytest.mark.parametrize('name', ['t_filter', 'b_pl', 'b_rel', 'f_t18', 's13_pl'])
 def test_threads(name):
     r"""The result does not depend on the number of threads, bit for bit"""

@@ -45,6 +45,9 @@ General explicit solver (`crashproof.explicit`)
   included; `fuse_model(model, lines=False)` keeps those in torch.
 - Decomposed runs on several processes or GPUs, for models that do not fit in the memory of one.
 - Run folders in JSON and HDF5 with quality checks, and VTK files.
+- Design checks: reserve factors with their envelope over time (maximum stress, maximum strain, Tsai-Wu, Hashin, Puck, von Mises;
+  `AgentOutput(strength=...)`), a verdict on whether a run is quasi-static (`AgentOutput(quasi_static=True)`), and the lowest natural
+  frequencies at the current state (`crashproof.explicit.modes.lowest_modes`). Not for decomposed runs.
 
 Coupon solver (`crashproof.solver`, `crashproof.fused`)
 

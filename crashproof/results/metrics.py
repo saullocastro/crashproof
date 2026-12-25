@@ -38,6 +38,8 @@ DEFAULT_CHECKS = {
     'dt_drop': ('>=', 0.01, 'warning'),
     'kinetic_ratio': ('<=', None, 'info'),
     'eroded_fraction': ('<=', None, 'info'),
+    'reserve_factor': ('>=', None, 'error'),
+    'quasi_static': ('==', True, 'warning'),
 }
 
 
@@ -209,7 +211,9 @@ def standard_checks(summary, histories_finite, thresholds=None):
     Parameters
     ----------
     summary : dict
-        With ``state``, ``energy_balance``, ``ratios``, ``mass``, ``dt``, ``eroded``.
+        With ``state``, ``energy_balance``, ``ratios``, ``mass``, ``dt``, ``eroded``, and ``strength``,
+        ``quasi_static`` when the run has them: these add the checks ``reserve_factor`` and
+        ``quasi_static``.
     histories_finite : bool
         All history values finite.
     thresholds : dict, optional
@@ -223,7 +227,7 @@ def standard_checks(summary, histories_finite, thresholds=None):
     dtr = None
     if dt.get('min') is not None and dt.get('initial'):
         dtr = dt['min'] / dt['initial']
-    return [
+    out = [
         check('completed', summary.get('state') == 'finished', thresholds,
               'the run reached its end time (state finished)'),
         check('finite', bool(histories_finite), thresholds, 'all history values finite'),
@@ -237,6 +241,25 @@ def standard_checks(summary, histories_finite, thresholds=None):
               'final ALLKE/ALLIE (small for quasi-static runs)'),
         check('eroded_fraction', er.get('fraction'), thresholds, 'eroded elements / elements'),
     ]
+    st = summary.get('strength')
+    if st:
+        c = check('reserve_factor', st.get('min_rf'), thresholds, 'smallest reserve factor of the strength assessment')
+        if c['threshold'] is None:
+            c['threshold'] = st.get('required_rf')
+        if c['threshold'] is not None:           # None: above the largest factor that is reported
+            c['passed'] = bool((c['value'] is None or c['value'] >= c['threshold']) and st.get('evaluations')
+                               and not st.get('n_eroded') and not st.get('n_nonfinite'))
+            if st.get('n_eroded') or st.get('n_nonfinite'):
+                c['description'] += '; %d elements eroded, %d with stresses that are not finite' % (
+                    st.get('n_eroded') or 0, st.get('n_nonfinite') or 0)
+        out.append(c)
+    qs = summary.get('quasi_static')
+    if qs:
+        c = check('quasi_static', qs.get('passed'), thresholds, 'the run can be read as a static analysis')
+        if qs.get('failed'):
+            c['description'] = 'not quasi-static: ' + ', '.join(qs['failed'])
+        out.append(c)
+    return out
 
 
 def checks_passed(checks):

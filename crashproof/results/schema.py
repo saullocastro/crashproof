@@ -130,6 +130,19 @@ SCHEMA = {
                 'checks': {'type': 'list', 'description': '[{name, value, comparison, threshold, passed '
                            '(true/false/null = informational), severity (error|warning|info), description}]'},
                 'checks_passed': {'type': 'bool', 'description': 'no error/warning check failed'},
+                'strength': {'type': 'dict', 'optional': True, 'description': 'strength assessment (AgentOutput(strength=...)): '
+                             'min_rf (smallest reserve factor RF = load factor at which a criterion is met under proportional '
+                             'stresses; null above 1000), min_ms (margin of safety RF - 1), required_rf, passed, n_eroded, '
+                             'n_nonfinite, evaluations, wall_s, ms_per_evaluation, labels (criterion and mode of each number in '
+                             'element/RF_mode), parts [{part, title, block, n_elements, min_rf, ms, element (row in the block), '
+                             'element_id, ply (0 at the bottom), point, ip, criterion, mode, time, n_below, n_eroded, '
+                             'n_nonfinite}] worst first, not_assessed [{block, part, material, n_elements, reason}], notes'},
+                'quasi_static': {'type': 'dict', 'optional': True, 'description': 'quasi-static assessment '
+                                 '(AgentOutput(quasi_static=...)): verdict (quasi-static | not quasi-static | not assessed), '
+                                 'passed, failed, not_evaluated, criteria [{name, value, comparison, limit, passed, '
+                                 'description}], recommendation (text), slower_factor and faster_factor (on the loading time), '
+                                 'smooth_amplitude, less_mass_scaling, loading_time, period (of the lowest mode), startup_time, '
+                                 'notes, modes (frequencies, when computed)'},
                 'events': {'type': 'dict'},
                 'files': {'type': 'dict', 'description': '{file: bytes}'},
                 'notes': {'type': 'list', 'optional': True, 'description': 'non-finite values written as null'},
@@ -167,6 +180,13 @@ SCHEMA = {
                 'energy_error': {'dimension': 'ratio', 'description': 'energy balance error (summary definition)'},
                 'eroded_elements': {'dimension': 'count'},
                 'mass': {'dimension': 'mass', 'description': 'total mass (with mass scaling)'},
+                'QS_KE': {'dimension': 'energy', 'description': 'kinetic energy without the rigid bodies (quasi_static)'},
+                'QS_applied': {'dimension': 'force', 'description': 'applied force: sum of the magnitudes of the nodal loads and '
+                                                                    'of the resultants of the driven groups (quasi_static)'},
+                'QS_reaction': {'dimension': 'force', 'description': 'resultant of supports and rigid walls, 3 components '
+                                                                     '(quasi_static)'},
+                'QS_resultant': {'dimension': 'force', 'description': 'sum of all external forces and reactions, 3 components; '
+                                                                      'zero in equilibrium (quasi_static)'},
                 'th/<title>': {'description': 'OpenRadioss th_to_csv columns (verif/crash/run_rad.py); attribute '
                                               'title = the CSV header; group attribute columns = the CSV order'},
             }},
@@ -187,6 +207,14 @@ SCHEMA = {
                 'element/Mises': {'dimension': 'stress', 'description': 'largest von Mises stress over the points'},
                 'element/PEEQ': {'dimension': 'strain', 'description': 'largest equivalent plastic strain'},
                 'element/EINT': {'dimension': 'energy', 'description': 'internal energy of the element'},
+                'element/RF': {'dimension': 'ratio', 'description': 'smallest reserve factor so far (strength assessment; at most '
+                                                                    '1000, nan: not checked)'},
+                'element/RF_ply': {'dimension': 'none', 'description': 'its ply (0 at the bottom, -1: no plies)'},
+                'element/RF_point': {'dimension': 'none', 'description': 'its point through the thickness (0 at the bottom)'},
+                'element/RF_ip': {'dimension': 'none', 'description': 'its in-plane integration point'},
+                'element/RF_mode': {'dimension': 'none', 'description': 'its criterion and mode: index in summary.json '
+                                                                        'strength.labels'},
+                'element/RF_time': {'dimension': _T, 'description': 'its time'},
             }},
         'schema.json': {'format': 'json', 'description': 'this schema'},
     },

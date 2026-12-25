@@ -104,6 +104,16 @@ def compact(run, n_events=3, all_metrics=False):
                                   else dict(units=m['units'], peak=[v['peak'] for v in m['values']],
                                             final=[v['final'] for v in m['values']]))
                               for k, m in mets.items()}
+        if sm.get('strength'):
+            x = sm['strength']
+            out['strength'] = dict({k: x.get(k) for k in ('min_rf', 'min_ms', 'required_rf', 'passed', 'n_eroded', 'n_nonfinite')},
+                                   parts=x['parts'][:5], n_parts=len(x['parts']), n_not_assessed=len(x['not_assessed']),
+                                   notes=x['notes'][:3])
+        if sm.get('quasi_static'):
+            x = sm['quasi_static']
+            out['quasi_static'] = dict({k: x.get(k) for k in ('verdict', 'failed', 'not_evaluated', 'recommendation', 'slower_factor',
+                                                              'faster_factor', 'loading_time', 'period')},
+                                       criteria={c['name']: c['value'] for c in x['criteria']}, notes=x['notes'][:3])
         ch = sm.get('checks') or []
         out['checks'] = dict(passed=sm.get('checks_passed'),
                              failed=[c['name'] for c in ch if c['passed'] is False],
@@ -206,6 +216,31 @@ def text(c):
                 L.append('  %-22s [%s] %s @ %s | %s' % (k, v['units'], _g(v['peak']), _g(v['t_peak']), _g(v['final'])))
         if len(items) > 14:
             L.append('  ... %d more in summary.json' % (len(items) - 14))
+    st = c.get('strength')
+    if st:
+        L.append('strength min RF %s (MS %s), required %s%s%s' % (
+            '> 1000' if st['min_rf'] is None else _g(st['min_rf']), _g(st['min_ms']), _g(st['required_rf']),
+            {True: ' PASS', False: ' FAIL', None: ''}[st['passed']],
+            ' | %d blocks or plies not assessed' % st['n_not_assessed'] if st['n_not_assessed'] else ''))
+        for p in st['parts']:
+            name = 'block %d' % p['block'] if p['part'] is None else 'part %s' % p['part']
+            if p['min_rf'] is None:
+                L.append('  %-10s RF > 1000' % name)
+                continue
+            L.append('  %-10s RF %s  element %s%s%s  %s %s  t %s  | %d of %d below %s' % (
+                name, _g(p['min_rf']), p['element'], '' if p['element_id'] is None else ' (id %s)' % p['element_id'],
+                '' if p['ply'] is None else ' ply %d' % p['ply'], p['criterion'], p['mode'], _g(p['time']), p['n_below'],
+                p['n_elements'], _g(st['required_rf'] or 1.)))
+        if st['n_parts'] > len(st['parts']):
+            L.append('  ... %d more in summary.json' % (st['n_parts'] - len(st['parts'])))
+        L += ['  note: ' + t[:200] for t in st['notes']]
+    qs = c.get('quasi_static')
+    if qs:
+        L.append('quasi-static assessment: %s%s | %s' % (
+            qs['verdict'].upper(), (' (%s)' % ', '.join(qs['failed'])) if qs['failed'] else '',
+            ', '.join('%s %s' % (k, _g(v, '%.3g')) for k, v in qs['criteria'].items())))
+        L.append('  recommendation: ' + qs['recommendation'])
+        L += ['  note: ' + t[:200] for t in qs['notes']]
     ch = c.get('checks')
     if ch:
         res = []

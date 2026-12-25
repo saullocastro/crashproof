@@ -45,6 +45,7 @@ crashproof/explicit/distributed_contact.py
 crashproof/explicit/distributed_hooks.py
 crashproof/explicit/ductile.py
 crashproof/explicit/failure.py
+crashproof/explicit/failure_index.py
 crashproof/explicit/fastener.py
 crashproof/explicit/fibre_beam.py
 crashproof/explicit/foam.py
@@ -63,12 +64,14 @@ crashproof/explicit/imperfection.py
 crashproof/explicit/initial_state.py
 crashproof/explicit/joints.py
 crashproof/explicit/model.py
+crashproof/explicit/modes.py
 crashproof/explicit/nodal_dt.py
 crashproof/explicit/plane_stress.py
 crashproof/explicit/ply_damage.py
 crashproof/explicit/pressure.py
 crashproof/explicit/pretension.py
 crashproof/explicit/quadratic_beam.py
+crashproof/explicit/quasi_static.py
 crashproof/explicit/rbe.py
 crashproof/explicit/restart.py
 crashproof/explicit/rigid.py
