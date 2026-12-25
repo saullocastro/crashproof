@@ -250,6 +250,27 @@ DAMPERS = {'mass': lambda n: RayleighDamping(n, alpha=100.), 'stiffness': lambda
            'both': lambda n: RayleighDamping(n, alpha=60., beta=3e-4), 'dyrel': lambda n: DynamicRelaxation(T=.02, nodes=n)}
 
 
+def test_kinetic_relaxation_restart_file_at_a_reset(tmp_path):
+    r"""A restart file written between a reset and the increment that starts from rest continues bit for bit"""
+    import check_distributed as cd
+    from crashproof.explicit.restart import load_restart, save_restart
+
+    def new():
+        m = cd.ties()
+        m.loads = []
+        return add_damping(m, KineticRelaxation())[0], CrashSolver(m)
+    (d, s), (e, q) = new(), new()
+    while not d.resets:
+        s.step()
+    assert d._restart
+    save_restart(s, str(tmp_path / 'r.pt'))
+    load_restart(q, str(tmp_path / 'r.pt'))
+    for _ in range(20):
+        s.step(), q.step()
+    assert torch.equal(s.u, q.u) and torch.equal(s.v, q.v) and torch.equal(s.w, q.w) and s.E == q.E
+    assert d.work == e.work and d.resets == e.resets
+
+
 def _constrained(kind, damper=None, nodes=None, fused=False, device='cpu', **kw):
     """Six point masses, free or with nodes 4 and 5 tied to the square or the element of ``kind`` on them"""
     from test_tied import PointMasses
