@@ -232,8 +232,8 @@ increment of the coupon solver:
 
 The modules are cached in ``$FEX_BUILD_DIR/cpu`` and ``$FEX_BUILD_DIR/cuda``
 (default ``~/.cache/crashproof_build``), those of the general explicit solver in
-``shell_cpu``, ``solid_cpu``, ``contact_cpu``, ``rigid_cpu`` and the same with
-``_cuda``. To build them before a run or a test job, with all its cores::
+``shell_cpu``, ``solid_cpu``, ``contact_cpu``, ``rigid_cpu``, ``line_cpu`` and the
+same with ``_cuda``. To build them before a run or a test job, with all its cores::
 
     python -m crashproof.ext_build --all
 

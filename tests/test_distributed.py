@@ -248,7 +248,7 @@ def test_run_folder(runs, mode, nprocs):
     ma, mb = (json.load(open(os.path.join(d, 'manifest.json'))) for d in (a, b))
     assert ma['model'] == mb['model']
     dd = mb['solver']['distributed']
-    whole = {k.__name__ for k in D.REPLICATED}                      # evaluated by every process
+    whole = {p + k.__name__ for k in D.REPLICATED for p in ('', 'Fused')}     # evaluated by every process
     assert dd['processes'] == nprocs
     assert sum(dd['elements']) == sum(q['n_elements'] for q in ma['model']['blocks'] if q['type'] not in whole)
     assert set(mb['solver']) == set(ma['solver']) | {'distributed'}

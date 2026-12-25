@@ -12,14 +12,14 @@ solver is created::
     from crashproof.explicit.fused_shell import fuse_model
 
     report = []
-    fuse_model(model, report=report)     # shells, solids and cohesive elements
+    fuse_model(model, report=report)     # shells, solids, cohesive and line elements
     fuse_contacts(model)                 # Type25
     fuse_rigid(model, report=report)     # rigid bodies and TYPE2 ties
     print('\n'.join(map(str, report)))   # what stays in torch, and why
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: beams, trusses, springs, joints, fasteners, the
+following have no compiled version: quadratic beams, joints, fasteners, the
 cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
 ``Type25``, rigid walls and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
@@ -261,3 +261,142 @@ force, displacement and stiffness of the last increment, so few tensors
 are rebound. The compiled tie
 (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.
+
+
+.. _explicit-compiled-lines:
+
+Compiled line blocks
+--------------------
+
+:mod:`~crashproof.explicit.fused_line` (``csrc/fex_line.h``, CPU and CUDA from one source) compiles the
+elements between two nodes. :func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the
+shells and solids; ``lines=False`` leaves them in torch.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 38 38
+
+    * - Block
+      - Compiled
+      - Stays in torch
+    * - ``Beam``
+      - every section and shear option (TYPE3 and Abaqus B31), plasticity, strain rate, Johnson-Cook
+        failure, ``twist_axial``; released ends of elastic beams
+      - released ends with plasticity or ``twist_axial``
+    * - ``FibreBeam``
+      - all options without released ends
+      - released ends
+    * - ``Truss``
+      - all options
+      - --
+    * - ``Spring4``, ``Spring13``
+      - all laws, with a mass
+      - springs without mass: their time step needs the time steps of the other blocks
+    * - ``QuadraticBeam``, ``KJoint2``
+      - --
+      - always
+
+The released ends left in torch are those that need an iteration over the element (Broyden's method,
+:meth:`Beam.set_release <crashproof.explicit.beam.Beam.set_release>`). ``why_not`` and the ``report`` of
+``fuse_model`` give the reason for each block.
+
+**One block in torch costs more than its own time.** The device-time mode and CUDA graphs need every
+block compiled, so 34 spot welds in torch kept a whole tube out of them. Compiled welds remove that limit.
+
+**Agreement.** ``tests/test_fused_line.py`` compares whole runs of 36 option sets with torch, in every state
+of the solver and of the block. The largest difference is 1e-8 of the largest entry, and most cases are
+below 1e-9. Laws with a strain-rate term but no filter amplify round-off: two torch runs of the case
+``t_rate`` that start `10^{-14}` apart differ by 5e-4 in the velocities after 300 increments, as much as the
+compiled run does. These cases are compared after 60 increments. The result does not depend on the number
+of threads, and a restarted run equals the uninterrupted one bit for bit.
+
+**Times** per increment on four CPU threads (hpc12, node shared with other jobs), of the whole solver
+and, in brackets, of the line block alone (``verif/crash/fused/time_lines.py``). The device-time
+column keeps the time increment as a tensor, here also on the CPU.
+
+.. list-table:: Frame of 10,080 beams or springs, or 11,244 trusses
+    :header-rows: 1
+    :widths: 36 22 22 20
+
+    * - Line block
+      - torch, ms
+      - compiled, ms
+      - device time, ms
+    * - ``Beam``, elastic
+      - 18.6 (15.0)
+      - 5.1 (1.2)
+      - 4.4
+    * - ``Beam``, plastic
+      - 22.9 (19.1)
+      - 5.7 (1.5)
+      - 5.0
+    * - ``Beam``, Abaqus B31
+      - 21.8 (17.9)
+      - 5.5 (1.3)
+      - 4.5
+    * - ``Beam``, elastic, 10 % with hinges
+      - 23.3 (19.4)
+      - 5.2 (1.4)
+      - 4.7
+    * - ``FibreBeam``, plastic, 9 points
+      - 35.5 (31.5)
+      - 9.6 (6.1)
+      - 9.0
+    * - ``Truss``, plastic
+      - 12.7 (11.0)
+      - 3.0 (1.4)
+      - 2.9
+    * - ``Truss``, elastic
+      - 3.7 (2.0)
+      - 2.0 (0.3)
+      - 1.9
+    * - ``Spring13``
+      - 18.3 (14.4)
+      - 4.9 (1.0)
+      - 4.3
+    * - ``Spring4``
+      - 3.5 (1.9)
+      - 2.0 (0.3)
+      - 1.8
+
+.. list-table:: Tube of 9,000 compiled shells with compiled contact and spot welds
+    :header-rows: 1
+    :widths: 36 22 22 20
+
+    * - Welds
+      - torch, ms
+      - compiled, ms
+      - device time, ms
+    * - none
+      - 13.2
+      - 12.2
+      - 11.3
+    * - 34 ``Beam``
+      - 16.6 (3.1)
+      - 11.2 (0.05)
+      - 11.4
+    * - 198 ``Beam``
+      - 16.5 (3.5)
+      - 12.3 (0.2)
+      - 11.7
+    * - 34 ``FibreBeam``
+      - 17.6 (3.9)
+      - 12.7 (0.05)
+      - 12.4
+    * - 198 ``FibreBeam``
+      - 18.3 (4.7)
+      - 12.4 (0.1)
+      - 12.7
+    * - 34 ``Spring13``
+      - 15.8 (2.6)
+      - 12.9 (0.05)
+      - 12.1
+    * - 198 ``Spring13``
+      - 16.6 (3.1)
+      - 13.6 (0.1)
+      - 12.3
+
+Without welds the first two columns are the same model, so their difference is the scatter of the timing.
+The torch blocks cost 2.6 to 3.9 ms per increment even with 34 elements. The compiled
+block costs 0.05 ms for 34 welds. The CUDA kernels compile with ``nvcc`` (CUDA 12.4), but they have not
+been run or timed on a GPU yet.

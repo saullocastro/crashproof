@@ -57,7 +57,8 @@ module takes 44 s instead of 455 s (job ``g3_gpu_2207896``).
 The shell, contact and rigid modules are split in the same way: bindings
 ``fex_shell_cuda.cpp``, ``fex_contact_cuda.cpp`` and ``fex_rigid_cuda.cpp``;
 kernels ``fex_shell_k0.cu`` to ``fex_shell_k3.cu`` (one per section kind,
-from ``fex_shell_k.cuh``), ``fex_contact_k.cu`` and ``fex_rigid_k.cu``;
+from ``fex_shell_k.cuh``), ``fex_contact_k.cu`` and ``fex_rigid_k.cu``
+(the line elements, added later, have ``fex_line_cuda.cpp`` and ``fex_line_k.cu``);
 launch functions in ``fex_*_launch.h``. Built from scratch on two CPU cores of
 the same DelftBlue GPU node, in one job (``bs_gpu_2208781``; the old modules
 were built last, with the torch headers partly in the file cache):
