@@ -202,6 +202,12 @@ from prescribed small motions, column by column
    bending factor `1 - e_2` for the twist (plastic plate 8e-4 against
    2e-3 to 9e-3, distorted plastic bending 5e-3 against 1e-2 to 5e-2,
    tube 9e-4 against 3e-3).
+   Single-element runs of OpenRadioss with ``Idrill = 1``
+   (``verif/crash/shell4/qeph_hourglass_probe.py``, group ``drill``) confirm the
+   factor for both and give two more rules: the shear and twist stresses enter
+   the yield criterion of the hourglass stresses (as `3\sum_\alpha S_\alpha^2`)
+   and the work that tells loading from unloading; see the Notes of
+   :class:`~crashproof.explicit.shell4.ShellQEPH`.
 5. **Hourglass damping** of the new terms: none (the free hourglass
    oscillations of a single element agree with OpenRadioss to 3e-6 in the
    displacements with none).
@@ -266,11 +272,11 @@ max |OR|``, internal energy / displacements; ours with
     * - plastic plate impulse
       - 3.1e-2 / 6.0e-2
       - 3.1e-2 / 6.0e-2
-      - 8.3e-4 / 8.4e-4
+      - 8.3e-4 / 2.5e-3
     * - small QEPH tube (IE / force history; mean force)
       - 1.7e-3 / 5.8e-3; -0.19 %
       - 1.7e-3 / 5.5e-3; -0.19 %
-      - 8.9e-4 / 9.1e-4; +0.12 %
+      - 1.8e-4 / 9.1e-4; +0.03 %
 
 The elastic cases agree to the output precision; the plastic ones keep the
 gap of the open choice 4. On the structural benchmarks of ``drill_bench.py``

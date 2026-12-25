@@ -213,8 +213,11 @@ def test_type11_default_gaps_and_card():
     assert (c['Stfac'], c['Fric'], c['Gap_min']) == (2., 0.3, 0.005)
     ct = Type11.from_card(c, beams)
     assert (ct.istf, ct.igap, ct.iform, ct.stfac, ct.fric, ct.vis_s) == (5, 0, 2, 2., 0.3, 0.05)
-    ct = Type11.from_card({'TYPE11_SCALE': 3., 'FRIC': 0.1, 'Istf': 4}, beams)
+    # a hand-written card: the names of the guide in any case; an unknown name is refused
+    ct = Type11.from_card({'STFAC': 3., 'Fric': 0.1, 'Istf': 4}, beams)
     assert (ct.stfac, ct.fric, ct.istf) == (3., 0.1, 4)
+    with pytest.raises(ValueError, match='unknown card field'):
+        Type11.from_card({'Stfak': 3.}, beams)
     with pytest.raises(NotImplementedError):
         Type11.from_card({'Ithe': 1}, beams)
     ln = read_line_block('/LINE/SEG/7', ['t', '         1        10        11'])

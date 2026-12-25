@@ -62,8 +62,12 @@ def run_or(path, ish3n=None, iplas=None):
     """Copy the QA deck to ``path`` (optionally with another ``Ish3n`` or ``Iplas``), run starter,
     engine and ``th_to_csv``"""
     os.makedirs(path, exist_ok=True)
-    for f in ('CT3AV4_0000.rad', 'CT3AV4_0001.rad', 'qadiags.inc'):
+    for f in ('CT3AV4_0000.rad', 'CT3AV4_0001.rad'):
         shutil.copy(os.path.join(QA, f), path)
+    # the starter deck includes this file; the one of the QA suite holds only a license header
+    with open(os.path.join(path, 'qadiags.inc'), 'w') as f:
+        f.write('# crashproof: empty include file.\n'
+                '# The deck that includes this file needs it to exist; it holds no input data.\n')
     if ish3n is not None:
         fn = os.path.join(path, NAME + '_0000.rad')
         txt = open(fn).read()

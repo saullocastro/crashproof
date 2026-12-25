@@ -22,15 +22,17 @@ from crashproof.explicit.tabulated import TabulatedJ2PlaneStress  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 TOL = 1e-10        # over the run: the round-off grows with the softening of the patch
-# q_ftab3_band: stresses in already deleted elements reach 1.07e-10 on Xeon E5 nodes (same digits on
-# 65f05b5 before cp_followups10/cp_fused_more3), 4.3e-11 on Xeon Gold 5218; round-off, not a kernel change.
-TOL_CASE = {'q_ftab3_band': 2e-10}
+# q_ftab3_band: stresses and states of already deleted elements are not reproducible: torch against torch with the
+# velocities perturbed by 1e-15 separates by up to 5e-4 there, and stays at 1e-15 in the live elements, the
+# displacements and the hourglass stresses. Only the live elements (sig_live, sv_live) are compared.
+LIVE_ONLY = ('q_ftab3_band',)
 NODEL = ('tab1', 'tab1_ip0', 'tab3', 'tab3_log_or', 'tab3_vp1', 'tab3_ip0', 'th', 'th_ip0', 'duc_keep')
 
 
 def _check(name, n=300, device='cpu', tol=TOL):
     d, k, _ = csf.run_pair(name, n, device)
-    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol}
+    skip = ('sig', 'sv') if name in LIVE_ONLY else ()
+    bad = {kk: v for kk, v in d.items() if not isinstance(v, str) and v > tol and kk not in skip}
     assert not bad, (name, bad)
     n0, n1 = (int(x) for x in d['deleted'].split('/'))
     assert n0 == n1, (name, d['deleted'])
@@ -45,7 +47,7 @@ def test_shell_fail(name):
     softening of the patch) and the same number of elements is deleted. Every case outside
     ``NODEL`` must delete at least one element."""
     # states (with the damage dissipation), forces, energies, time steps and deleted elements over the run
-    nd = _check(name, tol=TOL_CASE.get(name, TOL))
+    nd = _check(name)
     if name[2:] not in NODEL:
         assert nd > 0, (name, 'no element deleted')
 

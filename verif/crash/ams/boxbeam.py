@@ -34,7 +34,6 @@ identifiers for indices (2 of 945 nodes wrong); it gave 0.095 / 0.050 for the in
 which shows the sensitivity of the crushing to the contact definition.
 """
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -68,7 +67,9 @@ def prepare():
             e = e.replace('/DT/AMS\n0.67 1.5E-03\n', '')
         open(os.path.join(p, 'BOXBEAM_0000.rad'), 'w').write(s)
         open(os.path.join(p, 'BOXBEAM_0001.rad'), 'w').write(e)
-        shutil.copy(os.path.join(QA, 'qadiags.inc'), p)        # included by the starter
+        # the starter deck includes this file; the one of the QA suite holds only a license header
+        open(os.path.join(p, 'qadiags.inc'), 'w').write('# crashproof: empty include file.\n'
+            '# The deck that includes this file needs it to exist; it holds no input data.\n')
 
 
 def run_or(var):

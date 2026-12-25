@@ -133,7 +133,9 @@ def run_pair(c, n, device='cpu', opts=None):
         # round-off in in-plane cases)
         fl['tau'] = 1e-6 * E
         fl['w'] = vmax / float(blk.A0.abs().sqrt().min())
-        st = dict(sig=blk.sig, sv=blk.sv, thk=blk.thk, off=blk.off, tau=blk.tau,
+        # sig_live, sv_live: elements not deleted (the stresses of a deleted one act on nothing)
+        live = blk.active.double()[:, None, None]
+        st = dict(sig_live=blk.sig * live, sv_live=blk.sv * live, sig=blk.sig, sv=blk.sv, thk=blk.thk, off=blk.off, tau=blk.tau,
                   hg=blk.hgs if isinstance(blk, ShellQEPH) else blk.hgf,
                   act=blk.active.double(), drl=blk.mdr, dmd=blk.edmd,
                   hgd=blk.hgd if qe else torch.zeros(1, dtype=torch.float64))

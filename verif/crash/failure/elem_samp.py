@@ -16,10 +16,7 @@ compared with the OpenRadioss run in ``runs/elem_samp`` (see ``runs/elem_samp/or
 
 Result (OpenRadioss latest-20260615): external work 2.4e-4, plastic work 2.0e-4, internal
 energy within 4e-3 over 2.6 ms; failure of element 1 at 1.4798 ms (OpenRadioss 1.4796 ms) and
-of element 9 at 2.4249 ms (2.4255 ms); node displacements 1e-4. The QEPH block's
-``_plastic_factors`` is written for the Johnson-Cook hardening; it is replaced here by
-:func:`plastic_factors_tab` (the law-36 tangent ratio), which the block would need for
-``/MAT/PLAS_TAB``.
+of element 9 at 2.4249 ms (2.4255 ms); node displacements 1e-4.
 
 Usage::
 
@@ -76,25 +73,6 @@ def material(F, ifail_sh=2):
     crit = fl.TabulatedFailure([(x, 0.5 * y), (x, 1.0 * y)], rates=[1e-5, 0.5], dcrit=1.1, dd=0.999,
                                dn=1., ifail_sh=ifail_sh, size_fn=F[21], size_scale=1., el_ref=1.)
     return fl.FailureMaterial(m, [crit], npts=5)
-
-
-def plastic_factors_tab(self):
-    r"""``ShellQEPH._plastic_factors`` for any hardening with ``flow -> (sy, H)``: `E_t/E =
-    H/(H + E)` with `H = \max(0, H(\bar\varepsilon_p^n))` at the yielding points, the
-    value that matches this deck; the shell's own version is written for the
-    Johnson-Cook hardening (``h.b``, ``h.n``, ``h.icc``)"""
-    import torch
-    h = self.material.h
-    E = self.material.E
-    sv0, sv1 = self._sv_old, self.sv
-    ep0 = sv0[..., 0]
-    ly = getattr(self.material, 'last_yield', None)
-    yielded = ly.reshape(ep0.shape) if ly is not None and ly.numel() == ep0.numel() else sv1[..., 0] > ep0
-    q = h.rate_factor(sv1[..., 1].reshape(-1))
-    sy0, H = h.flow(ep0.reshape(-1), q)
-    sy0, H = sy0.reshape(ep0.shape), torch.clamp(H, min=0.).reshape(ep0.shape)
-    et_e = torch.where(yielded, H / (H + E), torch.ones_like(H))
-    return et_e.mean(1), et_e.min(1).values, sy0.mean(1)
 
 
 def compare(orc, fxc):
