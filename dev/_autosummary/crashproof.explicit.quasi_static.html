@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -1209,7 +1210,8 @@ difference <span class="math notranslate nohighlight">\(y = x - g\)</span> obeys
 <div class="math notranslate nohighlight">
 \[y(t) = -\mathrm{Re}\Big[e^{i\omega t}\Big(g(0) + \sum_{t_j \le t} \Delta s_j
        \frac{e^{-i\omega t_j}}{i\omega}\Big)\Big],\]</div>
-<p>and the function returns the largest magnitude of the bracket. A linear ramp of duration <span class="math notranslate nohighlight">\(T\)</span>
+<p>and the function returns the largest magnitude of the bracket. A jump <span class="math notranslate nohighlight">\(\Delta g_j\)</span>, given by two equal times,
+adds <span class="math notranslate nohighlight">\(\Delta g_j e^{-i\omega t_j}\)</span> to it. A linear ramp of duration <span class="math notranslate nohighlight">\(T\)</span>
 gives <span class="math notranslate nohighlight">\(1/(\omega T)\)</span> during the ramp.</p>
 </dd></dl>
 

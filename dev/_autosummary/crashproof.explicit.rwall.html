@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -1016,14 +1017,11 @@ increment (impulse divided by the averaged increment), force units.</p>
 <dt><strong>imp_n, imp_t</strong><span class="classifier">(3,) tensors</span></dt><dd><p>Cumulative normal and tangential impulses on the wall since <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code>; this is what
 OpenRadioss writes to the time-history file (<code class="docutils literal notranslate"><span class="pre">/TH/RWALL</span></code> FNX … FTZ).</p>
 </dd>
-<dt><strong>m_contact</strong><span class="classifier">float</span></dt><dd><p>Mass of the secondary nodes in contact in the last increment.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.m_contact" title="crashproof.explicit.rwall.RigidWallPlane.m_contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">m_contact</span></code></a><span class="classifier">float</span></dt><dd><p>Mass of the secondary nodes in contact in the last increment</p>
 </dd>
-<dt><strong>ncontact</strong><span class="classifier">int</span></dt><dd><p>Number of secondary nodes in contact in the last increment.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.ncontact" title="crashproof.explicit.rwall.RigidWallPlane.ncontact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ncontact</span></code></a><span class="classifier">int</span></dt><dd><p>Number of secondary nodes in contact in the last increment</p>
 </dd>
-<dt><strong>work</strong><span class="classifier">float</span></dt><dd><p>Cumulative work of the wall on the model: impulses on the secondary nodes times the
-mean of their velocities before the acceleration update (<span class="math notranslate nohighlight">\(v^{n-1/2}\)</span>) and after the
-correction, plus the work of the reaction on the wall node (trapezoidal rule).
-OpenRadioss counts the wall work in the external work.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.work" title="crashproof.explicit.rwall.RigidWallPlane.work"><code class="xref py py-obj docutils literal notranslate"><span class="pre">work</span></code></a><span class="classifier">float</span></dt><dd><p>Cumulative work of the wall on the model</p>
 </dd>
 <dt><a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.energy" title="crashproof.explicit.rwall.RigidWallPlane.energy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">energy</span></code></a><span class="classifier">float</span></dt><dd><p>Energy taken by the wall, <code class="docutils literal notranslate"><span class="pre">-work</span></code></p>
 </dd>
@@ -1072,6 +1070,11 @@ faster than it, and the total momentum grows by <code class="docutils literal no
 impact, of relative order <code class="docutils literal notranslate"><span class="pre">m</span> <span class="pre">/</span> <span class="pre">M_w</span></code> (OpenRadioss gives the same; see
 <code class="docutils literal notranslate"><span class="pre">tests/test_rwall.py</span></code>). The normal of a moving wall stays constant (translation only).
 Nodal thickness is ignored, as in OpenRadioss.</p>
+<p><strong>Device-time mode.</strong> <a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.update_velocity_dev" title="crashproof.explicit.rwall.RigidWallPlane.update_velocity_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_velocity_dev()</span></code></a> and <a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.update_acceleration_dev" title="crashproof.explicit.rwall.RigidWallPlane.update_acceleration_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_acceleration_dev()</span></code></a> do the same operations with the time
+increment, the work and the mass in contact as device scalars. For a plane that does not move the results are the same bit
+for bit on the CPU. The mass in contact is a sum over all secondary nodes, with zeros at those that do not touch the wall,
+where the default mode adds the masses of the others only; the order of the additions differs, so the acceleration of a
+moving wall can differ by round-off.</p>
 <p>The penalty formulation of recent OpenRadioss versions (<code class="docutils literal notranslate"><span class="pre">Iform</span> <span class="pre">=</span> <span class="pre">1</span></code>) is not implemented.</p>
 <p class="rubric">References</p>
 <p>Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/RWALL</span></code>.</p>
@@ -1119,10 +1122,36 @@ OpenRadioss time-history file); <code class="docutils literal notranslate"><span
 <dd><p>Rigid-body interface: 0 (the wall node is an ordinary node of the model)</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.m_contact">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">m_contact</span></span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.m_contact" title="Link to this definition">#</a></dt>
+<dd><p>Mass of the secondary nodes in contact in the last increment</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.ncontact">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ncontact</span></span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.ncontact" title="Link to this definition">#</a></dt>
+<dd><p>Number of secondary nodes in contact in the last increment</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.setup">
 <span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.setup" title="Link to this definition">#</a></dt>
 <dd><p>Select the secondary nodes, add the wall mass and velocity (once per solver)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Prepare the device-time mode: device scalars, and the secondary nodes that are masters of a rigid body</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1140,7 +1169,25 @@ OpenRadioss time-history file); <code class="docutils literal notranslate"><span
 <p><code class="docutils literal notranslate"><span class="pre">a[node]</span> <span class="pre">=</span> <span class="pre">(M</span> <span class="pre">a[node]</span> <span class="pre">+</span> <span class="pre">F)</span> <span class="pre">/</span> <span class="pre">(M</span> <span class="pre">+</span> <span class="pre">m_contact)</span></code> with <code class="docutils literal notranslate"><span class="pre">M</span></code> the wall-node mass and
 <code class="docutils literal notranslate"><span class="pre">F</span></code> the force of the last <a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.update_velocity" title="crashproof.explicit.rwall.RigidWallPlane.update_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_velocity()</span></code></a>; a wall node of zero total mass
 keeps its velocity. Modifies <code class="docutils literal notranslate"><span class="pre">a</span></code> in place (time <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code>) and adds the work of the
-reaction to <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> (trapezoidal rule over the increment).</p>
+reaction to <a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.work" title="crashproof.explicit.rwall.RigidWallPlane.work"><code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code></a> (trapezoidal rule over the increment).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Accelerations of the nodes, changed in place.</p>
+</dd>
+<dt><strong>wd</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Angular accelerations of the nodes, 1/time^2; not changed.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.update_acceleration_dev">
+<span class="sig-name descname"><span class="pre">update_acceleration_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.update_acceleration_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.update_acceleration" title="crashproof.explicit.rwall.RigidWallPlane.update_acceleration"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_acceleration()</span></code></a>, without synchronisation</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1175,6 +1222,34 @@ multiplied the accelerations.</p>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.update_velocity_dev">
+<span class="sig-name descname"><span class="pre">update_velocity_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.update_velocity_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.rwall.RigidWallPlane.update_velocity" title="crashproof.explicit.rwall.RigidWallPlane.update_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_velocity()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>dtavg, dt</strong><span class="classifier">0-d tensors</span></dt><dd><p>Averaged increment and increment, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.work">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">work</span></span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.work" title="Link to this definition">#</a></dt>
+<dd><p>Cumulative work of the wall on the model</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rwall.RigidWallPlane.work_t">
+<span class="sig-name descname"><span class="pre">work_t</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rwall.RigidWallPlane.work_t" title="Link to this definition">#</a></dt>
+<dd><p>The work as a device scalar (device-time mode)</p>
 </dd></dl>
 
 </dd></dl>
@@ -1271,9 +1346,16 @@ fixed wall <code class="docutils literal notranslate"><span class="pre">XM</span
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.forces"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.history"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.history()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.kinetic_energy"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.kinetic_energy()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.m_contact"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.m_contact</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.ncontact"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.ncontact</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.setup"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.start_dev"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.start_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.update_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.update_acceleration_dev"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.update_acceleration_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.update_velocity"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.update_velocity()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.update_velocity_dev"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.update_velocity_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.work"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.work</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.RigidWallPlane.work_t"><code class="docutils literal notranslate"><span class="pre">RigidWallPlane.work_t()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rwall.rwalls_from_deck"><code class="docutils literal notranslate"><span class="pre">rwalls_from_deck()</span></code></a></li>

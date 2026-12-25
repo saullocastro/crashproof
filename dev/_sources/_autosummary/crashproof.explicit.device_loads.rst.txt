@@ -1,0 +1,6 @@
+﻿crashproof.explicit.device\_loads
+=================================
+
+.. automodule:: crashproof.explicit.device_loads
+    :members:
+    :show-inheritance:

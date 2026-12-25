@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -1162,7 +1163,15 @@ inertia large enough for the rotations not to limit the time step.</p>
 L / (c \sqrt{s})\)</span> with <span class="math notranslate nohighlight">\(c = \sqrt{E/\rho}\)</span>, <span class="math notranslate nohighlight">\(\delta = \sqrt2 \max(d_m, d_f)\)</span> and
 <span class="math notranslate nohighlight">\(s = \max(1, L/(f + 1.2 E/G))\)</span> (<span class="math notranslate nohighlight">\(f\)</span> as above on the current length), the formula of the
 Radioss Theory Manual (beam elements, minimum time step; <span class="math notranslate nohighlight">\(s\)</span> has the units of a length
-there too).</p>
+there too). It assumes the rotary inertia <code class="docutils literal notranslate"><span class="pre">'radioss'</span></code>. With <code class="docutils literal notranslate"><span class="pre">'section'</span></code> the inertia <span class="math notranslate nohighlight">\(I_a = \rho L_0 \max(I_{xx}, I_{yy}, I_{zz})/2\)</span> is
+smaller and the rotations can limit the step. Then <span class="math notranslate nohighlight">\(\Delta t_e\)</span> is the smallest <span class="math notranslate nohighlight">\(2(\sqrt{1 + \xi^2} - \xi)/\omega\)</span> of the modes of the
+unsupported element with its lumped masses, whose largest frequency is not below that of the assembly:</p>
+<div class="math notranslate nohighlight">
+\[\omega^2 = \frac{2 E A}{L m_a}, \quad \frac{2 G I_{xx}}{L I_a}, \quad \frac{2 E I_{max}}{L I_a}, \quad
+\frac{S_y}{L}\Big(\frac{2}{m_a} + \frac{L^2}{2 I_a}\Big), \quad \frac{S_z}{L}\Big(\frac{2}{m_a} + \frac{L^2}{2 I_a}\Big)\]</div>
+<p>for the axial strain, the torsion, the bending and the two shears; <span class="math notranslate nohighlight">\(\xi = \omega c/2\)</span>, <span class="math notranslate nohighlight">\(c\)</span> the damping coefficient of the strain over its
+stiffness. The modes do not couple, because the strains act on orthogonal patterns of the nodal motions. The stiffness from the stresses and
+from large twist (<code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>) is left out.</p>
 <p><strong>Plastic work</strong> (<code class="docutils literal notranslate"><span class="pre">edis</span></code>): <span class="math notranslate nohighlight">\(L A \sigma_y \Delta\bar\varepsilon_p\)</span> per increment, with <span class="math notranslate nohighlight">\(\sigma_y\)</span> the hardening
 curve without <span class="math notranslate nohighlight">\(q\)</span>, times the factor <code class="docutils literal notranslate"><span class="pre">off</span></code> of the elements that are being removed.</p>
 <p>Limits: <code class="docutils literal notranslate"><span class="pre">Ismstr</span> <span class="pre">=</span> <span class="pre">4</span></code> only, no temperature.</p>

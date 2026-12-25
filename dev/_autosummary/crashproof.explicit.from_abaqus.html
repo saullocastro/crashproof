@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -1062,6 +1063,12 @@ its <code class="docutils literal notranslate"><span class="pre">t</span></code>
 <span class="math notranslate nohighlight">\(a_i + (a_{i+1} - a_i)\,\xi^3 (10 - 15\xi + 6\xi^2)\)</span>, with <span class="math notranslate nohighlight">\(\xi = (t - t_i)/(t_{i+1} - t_i)\)</span>.</p>
 <p class="rubric">References</p>
 <p>Abaqus Analysis User’s Guide, “Amplitude curves”, smooth step.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.SmoothStepAmplitude.points">
+<span class="sig-name descname"><span class="pre">points</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude.points" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Amplitude.points" title="crashproof.explicit.model.Amplitude.points"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Amplitude.points</span></code></a>: the points of the deck, smooth</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -1334,7 +1341,10 @@ stiffness (approximated).</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.AbaqusWarning"><code class="docutils literal notranslate"><span class="pre">AbaqusWarning</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude"><code class="docutils literal notranslate"><span class="pre">SmoothStepAmplitude</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude"><code class="docutils literal notranslate"><span class="pre">SmoothStepAmplitude</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude.points"><code class="docutils literal notranslate"><span class="pre">SmoothStepAmplitude.points()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.agent_output_from_abaqus"><code class="docutils literal notranslate"><span class="pre">agent_output_from_abaqus()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.check"><code class="docutils literal notranslate"><span class="pre">check()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.model_from_abaqus"><code class="docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a></li>

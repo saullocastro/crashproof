@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -1073,6 +1074,26 @@ element of every block in the order of <code class="docutils literal notranslate
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.vtk_out.connectivity">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.vtk_out.</span></span><span class="sig-name descname"><span class="pre">connectivity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">block</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.vtk_out.connectivity" title="Link to this definition">#</a></dt>
+<dd><p>Nodes of the elements of a block</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>block</strong><span class="classifier">object</span></dt><dd><p>Block of <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne, nen) int64 ndarray</dt><dd><p>Without rows for the helper blocks that have no elements: gravity, and the cap of the time increment of a deck.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.vtk_out.line_field_names">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.vtk_out.</span></span><span class="sig-name descname"><span class="pre">line_field_names</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">blocks</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.vtk_out.line_field_names" title="Link to this definition">#</a></dt>
 <dd><p>Names of <a class="reference internal" href="#crashproof.explicit.vtk_out.LINE_FIELDS" title="crashproof.explicit.vtk_out.LINE_FIELDS"><code class="xref py py-data docutils literal notranslate"><span class="pre">LINE_FIELDS</span></code></a> if a block is made of beams or trusses, else empty</p>
@@ -1290,6 +1311,7 @@ the model also <a class="reference internal" href="#crashproof.explicit.vtk_out.
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.vtk_out.VTK_SOLIDS"><code class="docutils literal notranslate"><span class="pre">VTK_SOLIDS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.vtk_out.cell_data"><code class="docutils literal notranslate"><span class="pre">cell_data()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.vtk_out.connectivity"><code class="docutils literal notranslate"><span class="pre">connectivity()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.vtk_out.line_field_names"><code class="docutils literal notranslate"><span class="pre">line_field_names()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.vtk_out.mesh_arrays"><code class="docutils literal notranslate"><span class="pre">mesh_arrays()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.vtk_out.read_pvd"><code class="docutils literal notranslate"><span class="pre">read_pvd()</span></code></a></li>

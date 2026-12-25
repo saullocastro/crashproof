@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -962,6 +963,9 @@ calls <a class="reference internal" href="#crashproof.explicit.pressure.Pressure
 initial accelerations) and <a class="reference internal" href="#crashproof.explicit.pressure.Pressure.add_fext" title="crashproof.explicit.pressure.Pressure.add_fext"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Pressure.add_fext()</span></code></a> with <code class="docutils literal notranslate"><span class="pre">t^{n+1}</span></code> at every increment, right
 after the concentrated loads. In <code class="docutils literal notranslate"><span class="pre">CrashModel.contacts</span></code> it also works (<a class="reference internal" href="#crashproof.explicit.pressure.Pressure.forces" title="crashproof.explicit.pressure.Pressure.forces"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Pressure.forces()</span></code></a>),
 with a contact energy of zero.</p>
+<p>In the device-time mode of the solver <a class="reference internal" href="#crashproof.explicit.pressure.Pressure.start_dev" title="crashproof.explicit.pressure.Pressure.start_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Pressure.start_dev()</span></code></a> prepares the load once and
+<a class="reference internal" href="#crashproof.explicit.pressure.Pressure.add_fext_dev" title="crashproof.explicit.pressure.Pressure.add_fext_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Pressure.add_fext_dev()</span></code></a> takes the place of <a class="reference internal" href="#crashproof.explicit.pressure.Pressure.add_fext" title="crashproof.explicit.pressure.Pressure.add_fext"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Pressure.add_fext()</span></code></a>
+(<a class="reference internal" href="crashproof.explicit.device_loads.html#module-crashproof.explicit.device_loads" title="crashproof.explicit.device_loads"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.device_loads</span></code></a>).</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure">
@@ -995,8 +999,7 @@ loaded when all its elements are deleted; 2 when one of them is.</p>
 <dd class="field-even"><dl class="simple">
 <dt><strong>f</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Nodal forces of the last evaluation.</p>
 </dd>
-<dt><strong>work</strong><span class="classifier">float</span></dt><dd><p>Work of the load since <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code> (trapezoidal rule on the displacement increments);
-the solver counts the same work in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.pressure.Pressure.work" title="crashproof.explicit.pressure.Pressure.work"><code class="xref py py-obj docutils literal notranslate"><span class="pre">work</span></code></a><span class="classifier">float</span></dt><dd><p>Work of the load since <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code></p>
 </dd>
 <dt><strong>force, area</strong><span class="classifier">float</span></dt><dd><p>Sum of the segment forces <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">A</span></code> and loaded area <code class="docutils literal notranslate"><span class="pre">sum</span> <span class="pre">A</span></code> of the last
 evaluation (current configuration).</p>
@@ -1014,13 +1017,16 @@ current coordinates <span class="math notranslate nohighlight">\(x\)</span> and 
 normal): the load follows the rotation and the change of area of the surface. The stiffness
 of this non-conservative load is not needed by the explicit scheme. The nodal sums are
 deterministic (sorted segmented sums).</p>
+<p>In the device-time mode the forces of the segments of a node are added in the same order through a fixed list, so the
+nodal forces and the work are the same bit for bit on the CPU. Only <a class="reference internal" href="#crashproof.explicit.pressure.Pressure.area" title="crashproof.explicit.pressure.Pressure.area"><code class="xref py py-attr docutils literal notranslate"><span class="pre">area</span></code></a> can differ by round-off when some
+segments are not loaded, because their zeros take part in the sum.</p>
 <p>Not supported: pinching pressure (<code class="docutils literal notranslate"><span class="pre">Ipinch</span></code>), abscissa types other than time
 (<code class="docutils literal notranslate"><span class="pre">Itypfun</span></code> 2, 3), 2D analyses.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.add_fext">
 <span class="sig-name descname"><span class="pre">add_fext</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.add_fext" title="Link to this definition">#</a></dt>
 <dd><p>Add the nodal forces at time <code class="docutils literal notranslate"><span class="pre">t</span></code> on the current configuration to <code class="docutils literal notranslate"><span class="pre">solver.fext</span></code></p>
-<p>Also updates <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> with the displacement increment since the previous call.
+<p>Also updates <a class="reference internal" href="#crashproof.explicit.pressure.Pressure.work" title="crashproof.explicit.pressure.Pressure.work"><code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code></a> with the displacement increment since the previous call.
 Called once per increment.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1035,9 +1041,37 @@ Called once per increment.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.add_fext_dev">
+<span class="sig-name descname"><span class="pre">add_fext_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amp</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.add_fext_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.pressure.Pressure.add_fext" title="crashproof.explicit.pressure.Pressure.add_fext"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_fext()</span></code></a>, with the value of the amplitude as a device scalar and without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>amp</strong><span class="classifier">0-d tensor</span></dt><dd><p>Value of the amplitude at the end of the increment.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.alive">
 <span class="sig-name descname"><span class="pre">alive</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.alive" title="Link to this definition">#</a></dt>
 <dd><p>Segments still loaded, (ns,) bool tensor (<code class="docutils literal notranslate"><span class="pre">idel</span></code>; all True for <code class="docutils literal notranslate"><span class="pre">idel</span> <span class="pre">=</span> <span class="pre">0</span></code>)</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.area">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">area</span></span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.area" title="Link to this definition">#</a></dt>
+<dd><p>Loaded area of the last evaluation</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.force">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">force</span></span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.force" title="Link to this definition">#</a></dt>
+<dd><p>Sum of the segment forces <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">A</span></code> of the last evaluation</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1102,6 +1136,27 @@ Called once per increment.</p>
 <dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.stable_dt">
 <span class="sig-name descname"><span class="pre">stable_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.stable_dt" title="Link to this definition">#</a></dt>
 <dd><p>No time-step limit, <code class="docutils literal notranslate"><span class="pre">inf</span></code></p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Prepare the device-time mode: tensors that are written in place, index tensors of the elements and the list of
+the segment forces of every node</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.pressure.Pressure.work">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">work</span></span><a class="headerlink" href="#crashproof.explicit.pressure.Pressure.work" title="Link to this definition">#</a></dt>
+<dd><p>Work of the load since <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code></p>
 </dd></dl>
 
 </dd></dl>
@@ -1228,12 +1283,17 @@ parallelogram and of linear ones on a triangle.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#follower-pressure-loads-crashproof-explicit-pressure">Follower pressure loads (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.pressure</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure"><code class="docutils literal notranslate"><span class="pre">Pressure</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.add_fext"><code class="docutils literal notranslate"><span class="pre">Pressure.add_fext()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.add_fext_dev"><code class="docutils literal notranslate"><span class="pre">Pressure.add_fext_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.alive"><code class="docutils literal notranslate"><span class="pre">Pressure.alive()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.area"><code class="docutils literal notranslate"><span class="pre">Pressure.area</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.force"><code class="docutils literal notranslate"><span class="pre">Pressure.force</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.forces"><code class="docutils literal notranslate"><span class="pre">Pressure.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.history"><code class="docutils literal notranslate"><span class="pre">Pressure.history()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.nodal_forces"><code class="docutils literal notranslate"><span class="pre">Pressure.nodal_forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.setup"><code class="docutils literal notranslate"><span class="pre">Pressure.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.stable_dt"><code class="docutils literal notranslate"><span class="pre">Pressure.stable_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.start_dev"><code class="docutils literal notranslate"><span class="pre">Pressure.start_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.Pressure.work"><code class="docutils literal notranslate"><span class="pre">Pressure.work</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.pressure.ploads_from_deck"><code class="docutils literal notranslate"><span class="pre">ploads_from_deck()</span></code></a></li>

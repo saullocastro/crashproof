@@ -21,9 +21,71 @@ solver is created::
 What is not covered stays in torch, and the two kinds work in one model. The
 following have no compiled version: quadratic beams, joints, fasteners, the
 cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
-``Type25``, rigid walls and selective mass scaling. The compiled code is always
+``Type25``, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
+
+
+.. _compiled-device-time:
+
+Device-time mode: loads, motions and walls
+------------------------------------------
+
+In the device-time mode the GPU finds the time increment itself and the host
+does not wait for it (:doc:`implementation`). CUDA graphs need this mode. The
+host then does not know the time, so everything that depends on the time is
+evaluated on the device too.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 34 46 20
+
+    * - Part of the model
+      - In the device-time mode
+      - Otherwise
+    * - Element blocks, contacts, rigid bodies, ties
+      - the compiled ones; contacts that act during the whole run
+      - default mode
+    * - :class:`~crashproof.explicit.model.Load`, gravity (``/GRAV``)
+      - all
+      -
+    * - :class:`~crashproof.explicit.model.Prescribed`
+      - all: supports, velocities, displacements, and the same for rotations
+      -
+    * - :class:`~crashproof.explicit.pressure.Pressure`
+      - all, with segments that leave with their elements
+      -
+    * - :class:`~crashproof.explicit.model.Amplitude`
+      - constant, table, smooth step, and the smooth steps of Abaqus decks
+      - switched by a sensor: default mode
+    * - :class:`~crashproof.explicit.rwall.RigidWallPlane`
+      - fixed and moving; sliding, tied, and friction with its filters
+      - cylinder, sphere and parallelogram: default mode
+    * - Mass scaling
+      - conventional (``dt_min_target``)
+      - selective (``/AMS``): default mode
+    * - Damping, pretension, hand-over of a preloaded state
+      - --
+      - default mode
+
+:meth:`~crashproof.explicit.solver.CrashSolver.device_time_support` names the first
+part that keeps a model in the default mode. A class of its own for an
+amplitude needs a method
+:meth:`~crashproof.explicit.model.Amplitude.points` besides ``__call__``.
+
+**Agreement.** On the CPU the two modes give the same increments, motion,
+reactions, stresses and energies bit for bit, with three exceptions of the
+size of round-off. A smooth amplitude takes `\xi^3` from a product, where the
+host uses the power function; the two can differ in the last bits. A plate that yields and
+folds amplifies such a difference: to at most 1e-8 of the displacements in the test cases (24
+shells, up to 500 increments), and to 4e-5 in a driven plate of 3,600 shells after 1,100
+increments. A change of the prescribed velocity by one unit in the last place, in the default
+mode alone, gives the same 4e-5. The masses in
+contact with a *moving* wall, and the loaded area reported by a pressure, are added in
+another order. On CUDA the default mode divides by the
+time increment as a number, which torch evaluates as a product with the
+reciprocal. The two modes can therefore differ by round-off there with every
+prescribed motion or wall.
 
 
 Compiled shell blocks
@@ -144,9 +206,8 @@ the extension, so the solver, the output and the restart files see the same
 blocks. Each element writes its nodal forces into its own rows of a work
 array; a second loop adds them node by node in the order of the torch
 ``index_add_``, without atomic operations, so a run is reproducible on the
-GPU as well. With every block, contact and rigid body compiled and only
-fixed supports, the solver runs in its device-time mode (no host
-synchronisation in the increment).
+GPU as well. With every block, contact and rigid body compiled, the solver
+can run in its device-time mode (:ref:`compiled-device-time`).
 
 ``fuse_model(model)`` (:func:`crashproof.explicit.fused_shell.fuse_model`)
 switches the eligible shell and solid blocks in place before the solver is
@@ -280,12 +341,12 @@ shells and solids; ``lines=False`` leaves them in torch.
       - Compiled
       - Stays in torch
     * - ``Beam``
-      - every section and shear stiffness option (TYPE3 and Abaqus B31), plasticity, strain rate, Johnson-Cook
-        failure, ``twist_axial``; released ends of elastic beams
-      - released ends with plasticity or ``twist_axial``; ``shear_axes='section'`` (Abaqus ``B31``)
+      - every section and shear stiffness option (TYPE3 and Abaqus B31), both ``shear_axes``, plasticity, strain
+        rate, Johnson-Cook failure, ``twist_axial``; released ends of elastic beams with ``shear_axes='chord'``
+      - released ends with plasticity, ``twist_axial`` or ``shear_axes='section'`` (``*RELEASE`` on Abaqus ``B31``)
     * - ``FibreBeam``
       - all options without released ends
-      - released ends; ``shear_axes='section'`` (Abaqus ``B31``, ``PIPE31``)
+      - released ends
     * - ``Truss``
       - all options
       - --
@@ -303,7 +364,7 @@ The released ends left in torch are those that need an iteration over the elemen
 **One block in torch costs more than its own time.** The device-time mode and CUDA graphs need every
 block compiled, so 34 spot welds in torch kept a whole tube out of them. Compiled welds remove that limit.
 
-**Agreement.** ``tests/test_fused_line.py`` compares whole runs of 36 option sets with torch, in every state
+**Agreement.** ``tests/test_fused_line.py`` compares whole runs of 43 option sets with torch, in every state
 of the solver and of the block. The largest difference is 1e-8 of the largest entry, and most cases are
 below 1e-9. Laws with a strain-rate term but no filter amplify round-off: two torch runs of the case
 ``t_rate`` that start `10^{-14}` apart differ by 5e-4 in the velocities after 300 increments, as much as the

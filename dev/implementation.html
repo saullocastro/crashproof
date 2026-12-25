@@ -872,8 +872,9 @@ increment and the energies stay on the GPU, and the host only queues work. It is
 on by default on CUDA when the model supports it, and off on the CPU;
 <a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.device_time_support" title="crashproof.explicit.solver.CrashSolver.device_time_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">device_time_support()</span></code></a> returns
 whether it does, and why not. The model must have all its blocks, contacts, rigid
-bodies and ties compiled, only fixed supports, and no mass scaling, walls, loads
-or prescribed motions.</p>
+bodies and ties compiled. Loads, prescribed motions, pressure loads, gravity,
+planar rigid walls and conventional mass scaling are evaluated on the device.
+<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a> lists what is covered and what is not.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code> the phases of the device-time increment are captured
 once as CUDA graphs and replayed (<a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_graph</span></code></a>). This
 reduces the launch cost, which matters for small models. It is off by default.

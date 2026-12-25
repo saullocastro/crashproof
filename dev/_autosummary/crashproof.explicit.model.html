@@ -774,6 +774,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -971,6 +972,30 @@ beyond the ends) or <code class="docutils literal notranslate"><span class="pre"
 </dl>
 </dd>
 </dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.model.Amplitude.points">
+<span class="sig-name descname"><span class="pre">points</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.model.Amplitude.points" title="Link to this definition">#</a></dt>
+<dd><p>The amplitude as points, for its evaluation on the device
+(<a class="reference internal" href="crashproof.explicit.device_loads.html#crashproof.explicit.device_loads.AmplitudeTable" title="crashproof.explicit.device_loads.AmplitudeTable"><code class="xref py py-class docutils literal notranslate"><span class="pre">AmplitudeTable</span></code></a>)</p>
+<p>A subclass with its own <code class="docutils literal notranslate"><span class="pre">__call__</span></code> needs its own <code class="docutils literal notranslate"><span class="pre">points</span></code> for the device-time mode of the solver.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>t, f</strong><span class="classifier">(m,) float arrays</span></dt><dd><p>Times, not decreasing, and values. The first value holds before and the last after the points.</p>
+</dd>
+<dt><strong>smooth</strong><span class="classifier">bool</span></dt><dd><p>Smooth steps between the points, otherwise straight lines.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>Unknown <code class="docutils literal notranslate"><span class="pre">kind</span></code>, or <code class="docutils literal notranslate"><span class="pre">'smooth'</span></code> without a duration.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -1009,7 +1034,8 @@ criteria, output: <a class="reference internal" href="crashproof.explicit.sensor
 <dt><strong>prescribed</strong><span class="classifier">list of Prescribed</span></dt><dd><p>Boundary conditions.</p>
 </dd>
 <dt><strong>loads</strong><span class="classifier">list of Load</span></dt><dd><p>Concentrated forces and moments (OpenRadioss /CLOAD), and follower loads with an
-<code class="docutils literal notranslate"><span class="pre">add_fext(solver,</span> <span class="pre">t)</span></code> method (/PLOAD: <a class="reference internal" href="crashproof.explicit.pressure.html#crashproof.explicit.pressure.Pressure" title="crashproof.explicit.pressure.Pressure"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.pressure.Pressure</span></code></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">add_fext(solver,</span> <span class="pre">t)</span></code> method (/PLOAD: <a class="reference internal" href="crashproof.explicit.pressure.html#crashproof.explicit.pressure.Pressure" title="crashproof.explicit.pressure.Pressure"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.pressure.Pressure</span></code></a>). The device-time mode of
+the solver reads the loads and prescribed motions once, at its first increment.</p>
 </dd>
 <dt><strong>v0, w0</strong><span class="classifier">(nn, 3) float arrays, optional</span></dt><dd><p>Initial translational and angular velocities (global axes).</p>
 </dd>
@@ -1048,7 +1074,7 @@ stiffness at the nodes, rigid bodies at their main nodes). Default <code class="
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>nodes</strong><span class="classifier">(n,) int array</span></dt><dd><p>Node indices (0-based).</p>
+<dt><strong>nodes</strong><span class="classifier">(n,) int array</span></dt><dd><p>Node indices (0-based), each once; the solver refuses repeats.</p>
 </dd>
 <dt><strong>dof</strong><span class="classifier">int</span></dt><dd><p>0-2 force components, 3-5 moment components.</p>
 </dd>
@@ -1135,7 +1161,10 @@ stiffness at the nodes, rigid bodies at their main nodes). Default <code class="
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#model-of-the-general-explicit-solver-crashproof-explicit-model">Model of the general explicit solver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.model</span></code>)</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.Amplitude"><code class="docutils literal notranslate"><span class="pre">Amplitude</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.Amplitude"><code class="docutils literal notranslate"><span class="pre">Amplitude</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.Amplitude.points"><code class="docutils literal notranslate"><span class="pre">Amplitude.points()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.CrashModel"><code class="docutils literal notranslate"><span class="pre">CrashModel</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.CrashModel.nn"><code class="docutils literal notranslate"><span class="pre">CrashModel.nn</span></code></a></li>
 </ul>

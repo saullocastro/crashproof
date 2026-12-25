@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="crashproof.explicit.nodal_dt" href="crashproof.explicit.nodal_dt.html" />
+    <link rel="next" title="crashproof.explicit.device_loads" href="crashproof.explicit.device_loads.html" />
     <link rel="prev" title="crashproof.explicit.model" href="crashproof.explicit.model.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -972,7 +973,9 @@ lumped-mass division, <code class="docutils literal notranslate"><span class="pr
 uses in addition <code class="docutils literal notranslate"><span class="pre">block.forces_dev(solver,</span> <span class="pre">dt)</span></code> (<code class="docutils literal notranslate"><span class="pre">dt</span></code> a device scalar), the contact phases
 <code class="docutils literal notranslate"><span class="pre">contact.pre_dev(solver)</span></code>, <code class="docutils literal notranslate"><span class="pre">need_rebuild_dev(flag)</span></code>, <code class="docutils literal notranslate"><span class="pre">rebuild_dev(solver,</span> <span class="pre">dt)</span></code>,
 <code class="docutils literal notranslate"><span class="pre">post_dev(solver,</span> <span class="pre">dt)</span></code> and <code class="docutils literal notranslate"><span class="pre">stable_dt_t()</span></code>, <code class="docutils literal notranslate"><span class="pre">energy_t()</span></code> (device scalars), and
-<code class="docutils literal notranslate"><span class="pre">rigid.kinetic_energy_t()</span></code>; compiled implementations: <a class="reference internal" href="crashproof.explicit.fused_shell.html#module-crashproof.explicit.fused_shell" title="crashproof.explicit.fused_shell"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_shell</span></code></a>,
+<code class="docutils literal notranslate"><span class="pre">rigid.kinetic_energy_t()</span></code>, for follower loads <code class="docutils literal notranslate"><span class="pre">start_dev(solver)</span></code> and <code class="docutils literal notranslate"><span class="pre">add_fext_dev(solver,</span> <span class="pre">amp)</span></code>, and for the hooks of
+<code class="docutils literal notranslate"><span class="pre">model.walls</span></code> <code class="docutils literal notranslate"><span class="pre">start_dev(solver)</span></code>, <code class="docutils literal notranslate"><span class="pre">update_velocity_dev</span></code>, <code class="docutils literal notranslate"><span class="pre">update_acceleration_dev</span></code> and <code class="docutils literal notranslate"><span class="pre">work_t()</span></code>
+(<a class="reference internal" href="crashproof.explicit.device_loads.html#module-crashproof.explicit.device_loads" title="crashproof.explicit.device_loads"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.device_loads</span></code></a>); compiled implementations: <a class="reference internal" href="crashproof.explicit.fused_shell.html#module-crashproof.explicit.fused_shell" title="crashproof.explicit.fused_shell"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_shell</span></code></a>,
 <a class="reference internal" href="crashproof.explicit.fused_contact.html#module-crashproof.explicit.fused_contact" title="crashproof.explicit.fused_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_contact</span></code></a>, <a class="reference internal" href="crashproof.explicit.fused_rigid.html#module-crashproof.explicit.fused_rigid" title="crashproof.explicit.fused_rigid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_rigid</span></code></a>,
 <a class="reference internal" href="crashproof.explicit.fused_tied.html#module-crashproof.explicit.fused_tied" title="crashproof.explicit.fused_tied"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_tied</span></code></a>. CUDA graphs of
 the increment: <a class="reference internal" href="crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_graph</span></code></a>.</p>
@@ -1062,9 +1065,11 @@ increment grows more than <code class="docutils literal notranslate"><span class
 that would start at <code class="docutils literal notranslate"><span class="pre">T</span></code> raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> at the next check. Requires: compiled
 element blocks (shells, solids), compiled TYPE25 contacts active over the whole run (not inside a
 <a class="reference internal" href="crashproof.explicit.sensors.html#crashproof.explicit.sensors.GatedContact" title="crashproof.explicit.sensors.GatedContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">GatedContact</span></code></a>), compiled rigid bodies and
-tied interfaces (<a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>),
-only <code class="docutils literal notranslate"><span class="pre">'fixed'</span></code> prescribed dofs, no loads, walls, selective or conventional mass scaling or
-added mass. <code class="docutils literal notranslate"><span class="pre">nodal_dt.dt_node</span></code> and <code class="docutils literal notranslate"><span class="pre">nodal_dt.node</span></code> are not updated in this mode.</p>
+tied interfaces (<a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>), no rigid walls other than planes
+(<a class="reference internal" href="crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a>) or other hooks in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code>, and no selective mass scaling.
+Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
+all kinds of <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a>, but none switched by a sensor
+(<a class="reference internal" href="crashproof.explicit.device_loads.html#module-crashproof.explicit.device_loads" title="crashproof.explicit.device_loads"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.device_loads</span></code></a>). <code class="docutils literal notranslate"><span class="pre">nodal_dt.dt_node</span></code> and <code class="docutils literal notranslate"><span class="pre">nodal_dt.node</span></code> are not updated in this mode.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.E">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">E</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.E" title="Link to this definition">#</a></dt>
@@ -1222,11 +1227,11 @@ Abaqus dissipates by viscoelasticity.</p>
       </div>
     </a>
     <a class="right-next"
-       href="crashproof.explicit.nodal_dt.html"
+       href="crashproof.explicit.device_loads.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">crashproof.explicit.nodal_dt</p>
+        <p class="prev-next-title">crashproof.explicit.device_loads</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

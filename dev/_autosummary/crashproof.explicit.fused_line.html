@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -963,16 +964,15 @@ results equal those of the torch blocks to round-off.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">Truss</span></code> with every option: area rules, gap, failure strains, Johnson-Cook or tabulated hardening
 with any rate definition and filter, heating;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code> with every option of the section, elastic and plastic: <code class="docutils literal notranslate"><span class="pre">ishear</span></code>, <code class="docutils literal notranslate"><span class="pre">shear_factors</span></code> and
-<code class="docutils literal notranslate"><span class="pre">scf</span></code> (Abaqus B31), <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>, strain rate, Johnson-Cook failure; released ends for elastic
-beams without <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>;</p></li>
+<code class="docutils literal notranslate"><span class="pre">scf</span></code> (Abaqus B31), <code class="docutils literal notranslate"><span class="pre">shear_axes</span></code>, <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>, strain rate, Johnson-Cook failure; released ends for
+elastic beams with <code class="docutils literal notranslate"><span class="pre">shear_axes='chord'</span></code> and without <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> without released ends, all other options;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code> and <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> with a mass, every law of <a class="reference internal" href="crashproof.explicit.spring.html#crashproof.explicit.spring.SpringLaw" title="crashproof.explicit.spring.SpringLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpringLaw</span></code></a>.</p></li>
 </ul>
-<p>Not supported: released ends of plastic beams, of beams with <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> and of <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, which are
-solved by an iteration over the element; beams with <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code>, the <code class="docutils literal notranslate"><span class="pre">B31</span></code> and <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> of
-Abaqus decks; springs without mass, whose time step needs the time steps of the
-other blocks; subclasses of the blocks and of their materials; other precisions
-than <code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
+<p>Not supported: released ends of plastic beams, of beams with <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> or <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (<code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> on
+the <code class="docutils literal notranslate"><span class="pre">B31</span></code> of Abaqus decks) and of <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, which are solved by an iteration over the element; springs without mass,
+whose time step needs the time steps of the other blocks; subclasses of the blocks and of their materials; other
+precisions than <code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
 <section id="notes">
 <h3>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h3>
 <p>Each call runs two loops. The element loop updates the state of the block in place and writes the nodal

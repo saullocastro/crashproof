@@ -776,6 +776,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -1289,8 +1290,36 @@ the walls.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rigid.RigidPredictor.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rigid.RigidPredictor.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Nothing to prepare (interface of the wall hooks)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>Not used.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.rigid.RigidPredictor.update_acceleration">
 <span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rigid.RigidPredictor.update_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Nothing to do (interface of the wall hooks)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver, a, wd</strong></dt><dd><p>Not used.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rigid.RigidPredictor.update_acceleration_dev">
+<span class="sig-name descname"><span class="pre">update_acceleration_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rigid.RigidPredictor.update_acceleration_dev" title="Link to this definition">#</a></dt>
 <dd><p>Nothing to do (interface of the wall hooks)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1319,6 +1348,31 @@ accelerations were multiplied.</p>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rigid.RigidPredictor.update_velocity_dev">
+<span class="sig-name descname"><span class="pre">update_velocity_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rigid.RigidPredictor.update_velocity_dev" title="Link to this definition">#</a></dt>
+<dd><p>First increment: <a class="reference internal" href="#crashproof.explicit.rigid.RigidBody.predict_master" title="crashproof.explicit.rigid.RigidBody.predict_master"><code class="xref py py-meth docutils literal notranslate"><span class="pre">RigidBody.predict_master()</span></code></a> of every body</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver; its half-step velocities <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> are changed in place.</p>
+</dd>
+<dt><strong>dtavg</strong><span class="classifier">float</span></dt><dd><p>Mean of the last two increments, in the time unit of the model, by which the
+accelerations were multiplied.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Time increment, in the time unit of the model. Not used.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rigid.RigidPredictor.work_t">
+<span class="sig-name descname"><span class="pre">work_t</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rigid.RigidPredictor.work_t" title="Link to this definition">#</a></dt>
+<dd><p>Work of the hook: 0</p>
 </dd></dl>
 
 </dd></dl>
@@ -1496,8 +1550,12 @@ is that of the body (in OpenRadioss the nodal mass of the master is the body mas
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor"><code class="docutils literal notranslate"><span class="pre">RigidPredictor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.setup"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.start_dev"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.start_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.update_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.update_acceleration_dev"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.update_acceleration_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.update_velocity"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.update_velocity()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.update_velocity_dev"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.update_velocity_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.RigidPredictor.work_t"><code class="docutils literal notranslate"><span class="pre">RigidPredictor.work_t()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rigid.contact_masses"><code class="docutils literal notranslate"><span class="pre">contact_masses()</span></code></a></li>

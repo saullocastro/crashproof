@@ -948,6 +948,25 @@ base modules are loaded in 1.4 s when they are current.</p>
 <span class="pre">--device</span> <span class="pre">cuda</span></code>, <code class="docutils literal notranslate"><span class="pre">bitwise_build.py</span> <span class="pre">--device</span> <span class="pre">cuda</span></code>). The kernel units take 2 to 8 s each; the rest is the binding. A module that is
 current is loaded in less than half a second (<a class="reference internal" href="implementation.html"><span class="doc">Torch reference and compiled code</span></a>).</p>
 </section>
+<section id="what-keeps-the-host-waiting">
+<h2>What keeps the host waiting<a class="headerlink" href="#what-keeps-the-host-waiting" title="Link to this heading">#</a></h2>
+<p>A GPU runs an increment fast only when the host does not wait for a result in
+between. Since the loads, prescribed motions, planar rigid walls and
+conventional mass scaling are evaluated on the device, a model with them can run
+in the device-time mode, which is the default on CUDA when the model
+supports it (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>). What still makes the host wait:</p>
+<ul class="simple">
+<li><p>a sensor, a stop criterion or another monitor that reads the time or the
+energies in every increment;</p></li>
+<li><p>output by time (<code class="docutils literal notranslate"><span class="pre">hist_dt</span></code>), which reads the time every
+<code class="docutils literal notranslate"><span class="pre">device_check_every</span></code> increments;</p></li>
+<li><p>the search of the contacts, once per increment, for its flags.</p></li>
+</ul>
+<p>All amplitudes of a model are evaluated together, so many loads with
+different amplitudes cost about as much as one. With CUDA graphs the
+operations are launched as one unit; <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_devloads.py</span></code> measures
+the three modes for each kind of load.</p>
+</section>
 <section id="full-a100-and-mig-slices">
 <h2>Full A100 and MIG slices<a class="headerlink" href="#full-a100-and-mig-slices" title="Link to this heading">#</a></h2>
 <p>A MIG slice <code class="docutils literal notranslate"><span class="pre">1g.10gb</span></code> has one seventh of the compute units of an A100.
@@ -1044,6 +1063,7 @@ been profiled.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#architecture-list-and-where-the-module-is-built">Architecture list and where the module is built</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#build-time-of-the-cuda-modules">Build time of the CUDA modules</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-keeps-the-host-waiting">What keeps the host waiting</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#full-a100-and-mig-slices">Full A100 and MIG slices</a></li>
 </ul>
   </nav></div>

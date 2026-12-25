@@ -842,7 +842,9 @@ there is no mapping.</p></li>
 <li><p><em>Compiled</em>: there is a compiled CPU and CUDA version of the object, or, for
 objects that only read or prescribe nodal quantities, it works beside
 compiled blocks. “No” means that it runs in torch, also in a model with
-compiled blocks. The limits are in <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>.</p></li>
+compiled blocks. The limits are in <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>. A “no” also keeps a
+model out of the device-time mode and of CUDA graphs, except for pressure loads
+and planar rigid walls (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>).</p></li>
 <li><p><em>Several GPUs</em>: accepted by the domain decomposition
 (<a class="reference internal" href="explicit_distributed.html"><span class="doc">Several GPUs: domain decomposition</span></a>). “Yes” alone means that the work is divided
 among the processes. “Yes, repeated” means that every process evaluates the
@@ -959,7 +961,7 @@ tests in <code class="docutils literal notranslate"><span class="pre">tests/</sp
 <td><p><code class="docutils literal notranslate"><span class="pre">/BEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">/PROP/BEAM</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a></p></td>
-<td><p>yes; not released ends with plasticity or <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>, nor the section axes of <code class="docutils literal notranslate"><span class="pre">B31</span></code></p></td>
+<td><p>yes; not released ends with plasticity, <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> or the section axes of <code class="docutils literal notranslate"><span class="pre">B31</span></code></p></td>
 <td><p>yes, repeated</p></td>
 <td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
@@ -967,7 +969,7 @@ tests in <code class="docutils literal notranslate"><span class="pre">tests/</sp
 <td><p><code class="docutils literal notranslate"><span class="pre">/BEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">SECTION</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a></p></td>
-<td><p>yes; not released ends, nor the section axes of <code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code></p></td>
+<td><p>yes; not released ends</p></td>
 <td><p>yes, repeated</p></td>
 <td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_fibre_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
@@ -1296,7 +1298,7 @@ beam, tabulated hardening.</p>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallCylinder" title="crashproof.explicit.rwall_shapes.RigidWallCylinder"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallCylinder</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallSphere" title="crashproof.explicit.rwall_shapes.RigidWallSphere"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallSphere</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallParallelogram" title="crashproof.explicit.rwall_shapes.RigidWallParallelogram"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallParallelogram</span></code></a></p></td>
 <td><p>no</p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rwall</span></code>, <code class="docutils literal notranslate"><span class="pre">test_rwall_shapes</span></code></p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rwall</span></code>, <code class="docutils literal notranslate"><span class="pre">test_rwall_shapes</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_loads</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Penalty contact, node to surface and self-contact</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE7</span></code></p></td>
@@ -1371,7 +1373,7 @@ beam, tabulated hardening.</p>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Prescribed" title="crashproof.explicit.model.Prescribed"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prescribed</span></code></a></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_explicit_framework</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_explicit_framework</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_loads</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Nodal loads</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/CLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">/GRAV</span></code></p></td>
@@ -1379,7 +1381,7 @@ beam, tabulated hardening.</p>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Load" title="crashproof.explicit.model.Load"><code class="xref py py-class docutils literal notranslate"><span class="pre">Load</span></code></a></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_explicit_framework</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_explicit_framework</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_loads</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Follower pressure</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/PLOAD</span></code></p></td>
@@ -1387,7 +1389,7 @@ beam, tabulated hardening.</p>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pressure.html#crashproof.explicit.pressure.Pressure" title="crashproof.explicit.pressure.Pressure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Pressure</span></code></a></p></td>
 <td><p>no</p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_pressure</span></code></p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_pressure</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_loads</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Added nodal mass</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/ADMAS</span></code></p></td>

@@ -851,9 +851,81 @@ solver is created:</p>
 <p>What is not covered stays in torch, and the two kinds work in one model. The
 following have no compiled version: quadratic beams, joints, fasteners, the
 cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
-<code class="docutils literal notranslate"><span class="pre">Type25</span></code>, rigid walls and selective mass scaling. The compiled code is always
+<code class="docutils literal notranslate"><span class="pre">Type25</span></code>, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. <a class="reference internal" href="performance.html#performance-compiled-inventory"><span class="std std-ref">What is compiled</span></a> has the same coverage as
 tables of blocks and materials, next to the timings.</p>
+<section id="device-time-mode-loads-motions-and-walls">
+<span id="compiled-device-time"></span><h2>Device-time mode: loads, motions and walls<a class="headerlink" href="#device-time-mode-loads-motions-and-walls" title="Link to this heading">#</a></h2>
+<p>In the device-time mode the GPU finds the time increment itself and the host
+does not wait for it (<a class="reference internal" href="implementation.html"><span class="doc">Torch reference and compiled code</span></a>). CUDA graphs need this mode. The
+host then does not know the time, so everything that depends on the time is
+evaluated on the device too.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 46.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Part of the model</p></th>
+<th class="head"><p>In the device-time mode</p></th>
+<th class="head"><p>Otherwise</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Element blocks, contacts, rigid bodies, ties</p></td>
+<td><p>the compiled ones; contacts that act during the whole run</p></td>
+<td><p>default mode</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Load" title="crashproof.explicit.model.Load"><code class="xref py py-class docutils literal notranslate"><span class="pre">Load</span></code></a>, gravity (<code class="docutils literal notranslate"><span class="pre">/GRAV</span></code>)</p></td>
+<td><p>all</p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Prescribed" title="crashproof.explicit.model.Prescribed"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prescribed</span></code></a></p></td>
+<td><p>all: supports, velocities, displacements, and the same for rotations</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pressure.html#crashproof.explicit.pressure.Pressure" title="crashproof.explicit.pressure.Pressure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Pressure</span></code></a></p></td>
+<td><p>all, with segments that leave with their elements</p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a></p></td>
+<td><p>constant, table, smooth step, and the smooth steps of Abaqus decks</p></td>
+<td><p>switched by a sensor: default mode</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a></p></td>
+<td><p>fixed and moving; sliding, tied, and friction with its filters</p></td>
+<td><p>cylinder, sphere and parallelogram: default mode</p></td>
+</tr>
+<tr class="row-even"><td><p>Mass scaling</p></td>
+<td><p>conventional (<code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>)</p></td>
+<td><p>selective (<code class="docutils literal notranslate"><span class="pre">/AMS</span></code>): default mode</p></td>
+</tr>
+<tr class="row-odd"><td><p>Damping, pretension, hand-over of a preloaded state</p></td>
+<td><p>–</p></td>
+<td><p>default mode</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.device_time_support" title="crashproof.explicit.solver.CrashSolver.device_time_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">device_time_support()</span></code></a> names the first
+part that keeps a model in the default mode. A class of its own for an
+amplitude needs a method
+<a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Amplitude.points" title="crashproof.explicit.model.Amplitude.points"><code class="xref py py-meth docutils literal notranslate"><span class="pre">points()</span></code></a> besides <code class="docutils literal notranslate"><span class="pre">__call__</span></code>.</p>
+<p><strong>Agreement.</strong> On the CPU the two modes give the same increments, motion,
+reactions, stresses and energies bit for bit, with three exceptions of the
+size of round-off. A smooth amplitude takes <span class="math notranslate nohighlight">\(\xi^3\)</span> from a product, where the
+host uses the power function; the two can differ in the last bits. A plate that yields and
+folds amplifies such a difference: to at most 1e-8 of the displacements in the test cases (24
+shells, up to 500 increments), and to 4e-5 in a driven plate of 3,600 shells after 1,100
+increments. A change of the prescribed velocity by one unit in the last place, in the default
+mode alone, gives the same 4e-5. The masses in
+contact with a <em>moving</em> wall, and the loaded area reported by a pressure, are added in
+another order. On CUDA the default mode divides by the
+time increment as a number, which torch evaluates as a product with the
+reciprocal. The two modes can therefore differ by round-off there with every
+prescribed motion or wall.</p>
+</section>
 <section id="compiled-shell-blocks">
 <h2>Compiled shell blocks<a class="headerlink" href="#compiled-shell-blocks" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>,
@@ -962,9 +1034,8 @@ the extension, so the solver, the output and the restart files see the same
 blocks. Each element writes its nodal forces into its own rows of a work
 array; a second loop adds them node by node in the order of the torch
 <code class="docutils literal notranslate"><span class="pre">index_add_</span></code>, without atomic operations, so a run is reproducible on the
-GPU as well. With every block, contact and rigid body compiled and only
-fixed supports, the solver runs in its device-time mode (no host
-synchronisation in the increment).</p>
+GPU as well. With every block, contact and rigid body compiled, the solver
+can run in its device-time mode (<a class="reference internal" href="#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">fuse_model(model)</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.fused_shell.fuse_model()</span></code></a>)
 switches the eligible shell and solid blocks in place before the solver is
 created (<code class="docutils literal notranslate"><span class="pre">solids=False</span></code> keeps the solids in torch); <code class="docutils literal notranslate"><span class="pre">report=[]</span></code> receives
@@ -1095,13 +1166,13 @@ shells and solids; <code class="docutils literal notranslate"><span class="pre">
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code></p></td>
-<td><p>every section and shear stiffness option (TYPE3 and Abaqus B31), plasticity, strain rate, Johnson-Cook
-failure, <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>; released ends of elastic beams</p></td>
-<td><p>released ends with plasticity or <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>; <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (Abaqus <code class="docutils literal notranslate"><span class="pre">B31</span></code>)</p></td>
+<td><p>every section and shear stiffness option (TYPE3 and Abaqus B31), both <code class="docutils literal notranslate"><span class="pre">shear_axes</span></code>, plasticity, strain
+rate, Johnson-Cook failure, <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>; released ends of elastic beams with <code class="docutils literal notranslate"><span class="pre">shear_axes='chord'</span></code></p></td>
+<td><p>released ends with plasticity, <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> or <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (<code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> on Abaqus <code class="docutils literal notranslate"><span class="pre">B31</span></code>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code></p></td>
 <td><p>all options without released ends</p></td>
-<td><p>released ends; <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (Abaqus <code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code>)</p></td>
+<td><p>released ends</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Truss</span></code></p></td>
 <td><p>all options</p></td>
@@ -1123,7 +1194,7 @@ failure, <code class="docutils literal notranslate"><span class="pre">twist_axia
 <code class="docutils literal notranslate"><span class="pre">fuse_model</span></code> give the reason for each block.</p>
 <p><strong>One block in torch costs more than its own time.</strong> The device-time mode and CUDA graphs need every
 block compiled, so 34 spot welds in torch kept a whole tube out of them. Compiled welds remove that limit.</p>
-<p><strong>Agreement.</strong> <code class="docutils literal notranslate"><span class="pre">tests/test_fused_line.py</span></code> compares whole runs of 36 option sets with torch, in every state
+<p><strong>Agreement.</strong> <code class="docutils literal notranslate"><span class="pre">tests/test_fused_line.py</span></code> compares whole runs of 43 option sets with torch, in every state
 of the solver and of the block. The largest difference is 1e-8 of the largest entry, and most cases are
 below 1e-9. Laws with a strain-rate term but no filter amplify round-off: two torch runs of the case
 <code class="docutils literal notranslate"><span class="pre">t_rate</span></code> that start <span class="math notranslate nohighlight">\(10^{-14}\)</span> apart differ by 5e-4 in the velocities after 300 increments, as much as the
@@ -1422,6 +1493,7 @@ mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#device-time-mode-loads-motions-and-walls">Device-time mode: loads, motions and walls</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-shell-blocks">Compiled shell blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-solid-blocks">Compiled solid blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-line-blocks">Compiled line blocks</a></li>
