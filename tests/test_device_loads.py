@@ -1,0 +1,159 @@
+r"""Loads, driven motions, pressure, rigid walls and mass scaling with the time on the device.
+
+The reference is the default mode of the same model on the same device. The cases are those of
+``verif/crash/fused/check_devloads.py``. On the CPU a run is equal bit for bit; for a smooth amplitude the reference takes the cube
+as a product, as the device does (``ProductSmooth`` there). On CUDA the default mode divides by the time increment as a number, which torch replaces by a product with
+its reciprocal, so the two modes agree to round-off only; a replay from CUDA graphs equals the increments without graphs bit for bit.
+"""
+import os
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
+
+import check_devloads as cd  # noqa: E402
+from crashproof.explicit.determinism import set_deterministic  # noqa: E402
+from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
+from crashproof.explicit.model import Amplitude, Load, Prescribed  # noqa: E402
+from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
+from crashproof.explicit.sensors import SensorAmplitude, TimeSensor  # noqa: E402
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+
+cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
+DEVICES = ['cpu', pytest.param('cuda', marks=cuda)]
+GRAPH = ['cpu', pytest.param('cuda', marks=cuda), pytest.param('graph', marks=cuda)]
+
+
+@pytest.fixture(autouse=True)
+def _deterministic():
+    r"""Reproducible sums on CUDA (no effect on the CPU)"""
+    prev = set_deterministic(True)
+    yield
+    set_deterministic(prev)
+
+
+def _mode(mode):
+    return dict(device='cpu' if mode == 'cpu' else 'cuda', device_time=True, cuda_graph=mode == 'graph')
+
+
+@pytest.mark.parametrize('device', DEVICES)
+@pytest.mark.parametrize('name', sorted(cd.AMPS))
+def test_amplitude_table(name, device):
+    r"""The table equals the amplitude called on the host at 2000 random times, at its points and beside them.
+
+    Bit for bit on the CPU for constant and linear amplitudes; otherwise to 4 units in the last place of the largest value."""
+    T = 2e-4
+    a = cd.AMPS[name](T)
+    p = a.points()[0]
+    t = np.concatenate((np.random.default_rng(1).uniform(-0.2 * T, 2.5 * T, 2000), p, np.nextafter(p, 1.), np.nextafter(p, -1.)))
+    q = AmplitudeTable(torch.device(device), torch.float64)
+    q.add(Amplitude('table', t=[0., 1.], f=[0., 1.]))
+    k = q.add(a)
+    assert q.add(a) == k == 1
+    q.build(len(t))
+    q.evaluate(list(torch.as_tensor(t, device=device)))
+    ref, val = np.array([a(x) for x in t]), q.A[k].cpu().numpy()
+    if device == 'cpu' and name not in ('smooth', 'steps'):
+        assert np.array_equal(val, ref)
+    assert np.abs(val - ref).max() <= 4. * np.finfo(float).eps * np.abs(ref).max()
+
+
+#: all amplitudes with the plastic shells, a jump and a smooth step with the others
+TESTED = [c for c in cd.CASES if c.split('/')[0] in ('bt', 'tube', 'impact') or c.split('/')[2] in ('table', 'steps')]
+
+
+def _equal(x, y, mode):
+    r"""Bit for bit on the CPU (the loaded area of a pressure to round-off); on CUDA the motion, the reactions and the energies
+    to 1e-6 of their largest value: a yielding shell can amplify a difference of 1e-16 in its load to 1e-8"""
+    bad, rel = cd.differ(x, y)
+    if mode == 'cpu':
+        assert all(k.endswith('.area') for k in bad) and rel < 1e-14, (rel, bad)
+        return
+    for k in ('u', 'v', 'rf', 'ALLWK', 'ALLIE', 'ALLKE'):
+        assert np.abs(x[k] - y[k]).max() <= 1e-6 * np.abs(x[k]).max(), k
+
+
+@pytest.mark.parametrize('mode', GRAPH)
+@pytest.mark.parametrize('name', TESTED)
+def test_equals_default_mode(name, mode):
+    r"""Complete run in both modes: the same number of increments, the end at ``T``, and the state, reactions and energies equal
+    (:func:`_equal`)"""
+    kw = _mode(mode)
+    r, x = cd.run(cd.build(name, product=True), device=kw['device'], device_time=False)
+    s, y = cd.run(cd.build(name), **kw)
+    assert s.device_time and not r.device_time and x['inc'] == y['inc'] > 40 and y['t'] == r.model.T
+    assert abs(x['ALLWK']) > 0. and np.abs(x['u']).max() > 1e-3
+    _equal(x, y, mode)
+    if mode == 'graph':
+        assert s._graph.replays > 20
+
+
+@cuda
+@pytest.mark.parametrize('name', [c for c in cd.CASES if c.split('/')[2] in ('table', 'smooth')])
+def test_graph_equals_eager_cuda(name):
+    r"""A run replayed from CUDA graphs is bitwise the device-time run without graphs"""
+    out = [cd.run(cd.build(name), device='cuda', device_time=True, cuda_graph=g)[1] for g in (False, True)]
+    assert cd.differ(*out)[0] == []
+
+
+@pytest.mark.parametrize('mode', GRAPH)
+@pytest.mark.parametrize('name', ['bt/mix/table', 'bt/displacement/smooth', 'rigid/velocity/jump', 'hex/mix/steps', 'qeph/pressure/table'])
+def test_restart_inside_an_amplitude(name, mode, tmp_path):
+    r"""A run continued from a restart file written halfway, inside the varying part of the amplitude, equals the uninterrupted
+    device-time run, continued in the device-time and in the default mode"""
+    kw = _mode(mode)
+    a, x = cd.run(cd.build(name), **kw)
+    b = CrashSolver(cd.build(name), **kw)
+    for _ in range(a.inc // 2):
+        b.step()
+    save_restart(b, str(tmp_path / 'r.rst'))
+    assert 0.2 * a.model.T < b.t < 0.8 * a.model.T
+    for q in (kw, dict(device=kw['device'], device_time=False)):
+        c = CrashSolver(cd.build(name, product=True), **q)
+        load_restart(c, str(tmp_path / 'r.rst'))
+        c.run()
+        assert c.inc == a.inc
+        _equal(x, cd.state(c), mode)
+
+
+@pytest.mark.parametrize('mode', GRAPH)
+def test_run_in_parts(mode):
+    r"""``run(T)`` to a time inside the step, then on: the default mode does the same increments"""
+    out = []
+    for kw in (dict(device=_mode(mode)['device'], device_time=False), _mode(mode)):
+        s = CrashSolver(cd.build('bt/mix/table'), **kw)
+        s.run(0.37 * s.model.T)
+        t = s.t
+        s.run()
+        out.append(dict(cd.state(s), t1=np.array(t)))
+    assert out[0]['t1'] == pytest.approx(float(out[1]['t1']), rel=1e-12) and out[1]['t1'] < 0.4 * s.model.T
+    _equal(*out, mode)
+
+
+def test_support():
+    r"""What stays in the default mode, with its reason"""
+    def why(change):
+        m = cd.build('bt/force/table')
+        change(m)
+        s = CrashSolver(m)
+        ok, text = s.device_time_support()
+        if not ok:
+            with pytest.raises(ValueError, match='not supported'):
+                CrashSolver(m, device_time=True)
+        return text
+
+    class Own(Amplitude):
+        def __call__(self, t):
+            return 2. * t
+
+    assert why(lambda m: None) == ''
+    sensor = SensorAmplitude(Amplitude(), TimeSensor(1e-5))
+    assert 'sensor' in why(lambda m: m.loads.append(Load([3], 0, 1., sensor)))
+    assert 'points' in why(lambda m: m.loads.append(Load([3], 0, 1., Own())))
+    assert 'points' in why(lambda m: m.prescribed.append(Prescribed([30], (1,), 'velocity', 1., lambda t: t)))
+    assert 'not decrease' in amplitude_why_not(Amplitude('table', t=[0., 2., 1.], f=[0., 1., 2.]))
+    assert 'duration' in amplitude_why_not(Amplitude('smooth'))

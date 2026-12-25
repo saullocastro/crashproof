@@ -1228,6 +1228,8 @@ class _Gravity:
     def forces(self, solver, dt):
         pass
 
+    forces_dev = forces                                        # device-time mode: the load is in model.loads
+
     # load
     @property
     def value(self):
