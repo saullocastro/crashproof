@@ -200,11 +200,11 @@ def test_dt_stop(mode):
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_run_folders(mode, tmp_path):
+@pytest.mark.parametrize('name', ['rigid/wall/friction', 'tube/velocity/smooth'])
+def test_run_folders(name, mode, tmp_path):
     r"""Each design has its run folder with its own times, equal to that of its own run: all rows of the histories, and the state at the
     end; a failed design has its error file and rows until then."""
     pytest.importorskip('h5py')
-    name = 'rigid/wall/friction'
 
     def new():
         ms = designs(name)
