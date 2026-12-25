@@ -95,8 +95,8 @@ element finds the rotation of the hinge itself and adds no unknown to the
 model; the time step stays that of the element (Notes of
 :meth:`~crashproof.explicit.beam.Beam.set_release`). The hinge axes turn with the element.
 
-Only the released elements pay for it. The table has the time per increment of a block of
-500 elements, all released at one end, over that of the same block without releases (one CPU core):
+Only the released elements pay for it. The table has the time of the element forces of blocks of 1 and of 500
+elements, all released at one end, over that of the same block without releases (one CPU core):
 
 .. list-table::
     :header-rows: 1
@@ -106,11 +106,11 @@ Only the released elements pay for it. The table has the time per increment of a
       - Elastic
       - In plastic flow
     * - ``Beam``
-      - 1.1 to 1.5
-      - 3.3 to 3.9
+      - 1.5 at most
+      - 3.3 to 4.0
     * - ``FibreBeam``
       - 1.7 to 2.1
-      - 4.3
+      - 4.1 to 4.4
 
 An elastic hinge has a closed form; a plastic one evaluates the section 4 to 5 times.
 
