@@ -16,6 +16,10 @@ Black-box comparisons with OpenRadioss (latest-20260615) and Abaqus/Explicit 202
 - `abqdecks32.py <dir>`, `compare_abq32.py <inp> <hist.csv>`: `B32`, elastic (`m32`: the column number of a bar is five motions
   x three nodes x three bars), plastic single elements (`p32`) and structures (`c32`), `results/abaqus_b32.txt`. In `LSECBZ` the
   Abaqus element buckles sideways at 1 ms; before that the moments agree to 1 % to 2 %.
+- `abqaxes.py`: axes of the shear forces of `B31`: 21 elements in combined motion, both options of `shear_axes`,
+  `results/abaqus_section_axes.txt`.
+- `abqinertia.py`: rotary inertia of `B32` and `B31` about each axis, time step, and frequencies of cantilevers with the exact and
+  the isotropic inertia, `results/abaqus_inertia.txt`.
 - `beamfail.py`: `/FAIL/JOHNSON` on `TYPE3` and `TYPE18` (decks `TRI`, `D1`, `RATE`: elements in blocks of six motions, `TYPE3`,
   rectangle, rectangle with `FAILIP = 4` in `TRI` or `EPS_p_max` in `D1`, I), `results/openradioss_failure.txt`; deck `TWIST`: OpenRadioss has no
   axial strain of twist; `*SHEAR FAILURE` and `*DAMAGE INITIATION` on `B31` and `B32`, `results/abaqus_failure.txt`.

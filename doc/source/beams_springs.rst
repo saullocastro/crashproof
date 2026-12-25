@@ -129,7 +129,7 @@ exact inertia of Abaqus:
       - 0 % to -0.7 %
       - 0 % to -0.3 %
     * - 10 x 20, in the depth of 10 mm
-      - -0.6 % to -0.7 %
+      - -0.6 % to -0.8 %
       - -3 % to -4 %
       - -3 %
     * - 2 x 20, in the depth of 20 mm
