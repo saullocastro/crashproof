@@ -287,7 +287,9 @@ def main():
         r, x = run(build(c, product=not a.power), device=a.device, device_time=False)
         s, y = run(build(c), device=a.device, device_time=True, cuda_graph=a.graph)
         bad, rel = differ(x, y)
-        print('%-28s inc %5d %5d  umax %.3e ALLWK %.4e  %s' % (c, r.inc, s.inc, np.abs(x['u']).max(), x['ALLWK'], 'equal' if not bad
+        um = np.abs(x['u']).max()
+        print('%-28s inc %5d %5d  umax %.3e du/umax %.1e ALLWK %.4e  %s' % (c, r.inc, s.inc, um, np.abs(x['u'] - y['u']).max()
+              / max(um, 1e-300), x['ALLWK'], 'equal' if not bad
               else 'DIFFER %.1e in %d: %s' % (rel, len(bad), ' '.join(bad[:6]))), flush=True)
 
 

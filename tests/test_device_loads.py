@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
-from crashproof.explicit import step_graph  # noqa: E402
+from crashproof.explicit import fused_rigid, step_graph  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
 from crashproof.explicit.model import Amplitude, Load, Prescribed  # noqa: E402
@@ -73,7 +73,8 @@ TESTED = [c for c in cd.CASES if c.split('/')[0] in ('bt', 'tube', 'impact') or 
 
 
 def _equal(x, y, mode, moving=False):
-    r"""Bit for bit on the CPU (the loaded area of a pressure to round-off, and a run with a moving wall to 1e-9); on CUDA the motion, the reactions and the energies
+    r"""Bit for bit on the CPU (the loaded area of a pressure to round-off, and a run with a moving wall, whose mass in contact is
+    added in another order, to 1e-9); on CUDA the motion, the reactions and the energies
     to 1e-6 of their largest value: a yielding shell can amplify a difference of 1e-16 in its load to 1e-8"""
     bad, rel = cd.differ(x, y)
     if mode == 'cpu':
@@ -101,18 +102,40 @@ def test_equals_default_mode(name, mode):
 
 
 class _Recorder(TorchDispatchMode):
-    r"""Records the tensor operations; a read of a tensor by the host is an error"""
+    r"""Records the tensor operations and the calls of compiled kernels (:class:`_Native`); a read of a tensor by the host is an
+    error"""
 
     def __init__(self):
         super().__init__()
         self.ops = []
+        self.native = False                                    # inside a compiled kernel
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
         name = func._schema.name
         assert name not in ('aten::_local_scalar_dense', 'aten::nonzero', 'aten::equal', 'aten::masked_select'), 'host read: ' + name
         out = func(*args, **(kwargs or {}))
-        self.ops.append((func, args, kwargs or {}, out))
+        if not self.native:
+            self.ops.append((func, args, kwargs or {}, out))
         return out
+
+
+class _Native:
+    r"""A compiled module or block whose calls are recorded: they write into their tensors without an operation that torch sees
+    (time step of the solids, rigid bodies)"""
+
+    def __init__(self, obj, rec):
+        self.obj, self.rec = obj, rec
+
+    def __getattr__(self, name):
+        fn, rec = getattr(self.obj, name), self.rec
+
+        def call(*args):
+            rec.native = True
+            out = fn(*args)
+            rec.native = False
+            assert out is None, name                           # all results are written in place
+            rec.ops.append((fn, args, {}, None))
+        return call
 
 
 class _Graph:
@@ -124,7 +147,7 @@ class _Graph:
     def replay(self):
         for func, args, kw, out in self.ops:
             new = func(*args, **kw)
-            if func.is_view or func._schema.name.startswith('aten::empty'):
+            if not isinstance(func, torch._ops.OpOverload) or func.is_view or func._schema.name.startswith('aten::empty'):
                 continue
             for a, b in zip(out if isinstance(out, (tuple, list)) else [out], new if isinstance(new, (tuple, list)) else [new]):
                 if a is not b and isinstance(a, torch.Tensor):
@@ -142,14 +165,26 @@ class _CpuGraph(StepGraph):
             return g
         old = [(t, t.clone()) for t in {id(x[3]): x[3] for x in step_graph._slots(self.s).values()}.values()]
         rec = _Recorder()
-        with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec):
+        ext = fused_rigid._ext
+        blocks = [(b, b._blk) for b in self.s.model.blocks if hasattr(b, '_blk')]
+        for b, x in blocks:
+            b._blk = _Native(x, rec)
+        with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
+                mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)):
             super()._capture(phase, pool)
+        for b, x in blocks:
+            b._blk = x
         for t, v in old:
             t.copy_(v)
         return _Graph(rec.ops)
 
 
-@pytest.mark.parametrize('name', [c for c in cd.CASES if c.startswith('bt/')] + ['hex/wall/moving', 'qeph/pressure/table', 'beam/mix/steps'])
+#: all cases of the plastic shells; the table amplitude and the walls with the others
+REPLAYED = [c for c in cd.CASES if c.startswith('bt/') or c.split('/')[0] in ('qeph', 'hex', 'beam', 'rigid')
+            and (c.endswith('/table') or '/wall/' in c)]
+
+
+@pytest.mark.parametrize('name', REPLAYED)
 def test_increment_can_be_replayed(name):
     r"""The increment recorded once and repeated to the end of the step equals the default run bit for bit, on the CPU
 
