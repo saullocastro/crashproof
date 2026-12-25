@@ -365,7 +365,8 @@ class AgentOutput:
             quasi_static = QuasiStatic() if quasi_static is True else quasi_static
         self.strength, self.quasi_static = strength or None, quasi_static or None
         if self.strength is not None:            # errors of the rules before the run folder is made
-            self.strength.setup(s)
+            own = hist_dt is None and hist_every is None
+            self.strength.setup(s, hist_every, m.T / 200. if own else hist_dt)
         info = getattr(m, 'radioss', None)
         if units is None:
             units = radioss_units(info.deck) if info is not None else unit_system()
@@ -493,8 +494,6 @@ class AgentOutput:
         if self.quasi_static is not None:
             self.quasi_static.setup(s)
         if self.strength is not None:
-            if not self.strength.every and not self.strength.dt:
-                self.strength.every, self.strength.dt = self.hist_every or None, self.hist_dt or None
             self.strength.evaluate()
         self.n_elem = man['model']['n_elements']
         self._define_history()

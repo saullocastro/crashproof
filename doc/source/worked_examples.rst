@@ -36,6 +36,9 @@ feature; ``tut_`` are longer tutorials.
     * - :doc:`notebooks/ex_abaqus_deck`
       - reading an Abaqus/Explicit deck; rigid cap on a steel plate
       - Abaqus/Explicit on the same deck
+    * - :doc:`notebooks/ex_design_checks`
+      - lowest modes, quasi-static verdict and reserve factors of a composite panel
+      - lamination theory
     * - :doc:`notebooks/tut_composite_coupon_failure`
       - layered shells with progressive ply damage, Hashin and Puck, damage
         maps

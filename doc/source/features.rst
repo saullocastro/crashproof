@@ -552,6 +552,27 @@ Loads, mass scaling, state and output
       - yes
       - yes, ``DistributedOutput``
       - Run folders; ``test_results``
+    * - Strength assessment, reserve factors
+      - --
+      - --
+      - :class:`~crashproof.explicit.failure_index.StrengthAssessment`
+      - yes
+      - no (refused)
+      - Design checks; ``test_failure_index``
+    * - Quasi-static assessment
+      - --
+      - --
+      - :class:`~crashproof.explicit.quasi_static.QuasiStatic`
+      - yes
+      - no (refused)
+      - Design checks; ``test_quasi_static``
+    * - Natural frequencies of the current state
+      - --
+      - --
+      - :func:`~crashproof.explicit.modes.lowest_modes`
+      - yes
+      - no (refused)
+      - Design checks; ``test_modes``
     * - VTK files
       - --
       - --

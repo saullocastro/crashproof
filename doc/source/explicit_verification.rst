@@ -1542,6 +1542,54 @@ Checks of :doc:`explicit_agent_output` (``tests/test_results.py``; scripts in
         use): 2.5 % and 1.5 % (time inside the output; A/B block pairs agree
         within their 0.5-1.7 % scatter)
 
+.. _explicit-verification-design-checks:
+
+Design checks
+-------------
+
+Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_quasi_static.py``,
+``tests/test_modes.py``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - reserve factor of Tsai-Wu
+      - 400 random plane stresses against the root of the polynomial by bisection
+      - equal to 1e-10
+    * - all criteria on the failure surface
+      - stress times its reserve factor, 400 stresses, 8 criteria
+      - exposure 1 to 1e-9
+    * - laminate [0/45/-45/90]
+      - membrane strain and curvature, three shells, four criteria, against lamination theory
+      - reserve factor to 1e-3 (finite strain 2e-4); same ply and mode
+    * - damaged ply
+      - transverse tension to three times the initiation strain, torch and compiled
+      - 1/3 within 2 %, although the nominal stress has dropped
+    * - natural frequencies
+      - cantilever strip, simply supported plate, axial stress up to beyond the Euler load, tip mass on a
+        rigid body and on an RBE2, tied strips, resultant beams
+      - 0.05 % to 0.5 % on 20 to 40 elements, second order in the element size; negative eigenvalue
+        beyond the Euler load
+    * - axial chain of hexahedra
+      - exact frequencies of the lumped chain
+      - equal to 1e-6
+    * - state after the modes
+      - plies with damage, yielding metal, torch and compiled, solids: the run continued afterwards
+      - bit for bit equal to the run without
+    * - vibration of a load curve
+      - ramp, step, smooth and table against closed forms and Runge-Kutta
+      - 1e-10; 2 %
+    * - three loading rates
+      - cantilever, 0.75, 3.25 and 12.25 periods, against the static deflection
+      - +21 %, -4.6 %, -1.1 %; only the last one is judged quasi-static
+    * - force balance
+      - resultant of all external forces against the sum of mass times acceleration; block on a rigid wall
+      - 1e-10 of the load; wall reaction within 5 %
+
 .. _explicit-distributed-verification:
 
 Domain decomposition

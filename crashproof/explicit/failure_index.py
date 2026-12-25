@@ -643,13 +643,16 @@ class StrengthAssessment(object):
         self.last_increment = -1
 
     # -----------------------------------------------------------------------------------------
-    def setup(self, solver):
+    def setup(self, solver, every=None, dt=None):
         r"""Assign the rules to the materials of the blocks and make the empty envelope
 
         Parameters
         ----------
         solver : CrashSolver
             The solver, after its set-up.
+        every, dt : int, float, optional
+            Interval to use when the assessment has none of its own: increments, or time in the time unit of the model.
+            Default ``None``: every increment.
 
         Raises
         ------
@@ -657,6 +660,8 @@ class StrengthAssessment(object):
             A rule applies to nothing, or its strengths are missing.
         """
         self.solver = solver
+        self.n_eval, self.wall_s, self.last_increment, self._next = 0, 0., -1, 0.
+        self._every, self._dt = (self.every, self.dt) if self.every or self.dt else (every, dt)
         rules = default_rules(solver.model) if self.rules is None else self.rules
         self._used = rules
         used = [False] * len(rules)
@@ -796,8 +801,8 @@ class StrengthAssessment(object):
                 env['time'] = torch.where(up, t, env['time'])
                 env['bad'] = env['bad'] | (bad & act)
         self.last_increment = s.inc
-        if self.dt:                                      # next multiple of dt
-            self._next = (math.floor(float(s.t) / self.dt * (1. + 1e-12)) + 1) * self.dt
+        if self._dt:                                     # next multiple of dt
+            self._next = (math.floor(float(s.t) / self._dt * (1. + 1e-12)) + 1) * self._dt
         self.n_eval += 1
         self.wall_s += _time.perf_counter() - t0
 
@@ -809,8 +814,8 @@ class StrengthAssessment(object):
         s : CrashSolver
             The solver, at the end of an increment.
         """
-        due = not self.dt and s.inc % (self.every or 1) == 0
-        if self.dt and (not s.device_time or s.inc % self.check_every == 0):
+        due = not self._dt and s.inc % (self._every or 1) == 0
+        if self._dt and (not s.device_time or s.inc % self.check_every == 0):
             t = float(s.t)
             due = t >= self._next * (1 - 1e-12)
         if due and s.inc != self.last_increment:
