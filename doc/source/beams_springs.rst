@@ -10,7 +10,7 @@ process evaluates all of them (:doc:`explicit_distributed`).
 Beams and trusses
 -----------------
 
-Three blocks of two-node elements:
+Four blocks of line elements:
 
 * :class:`~crashproof.explicit.beam.Beam`: resultant beam
   (``/PROP/BEAM`` type 3), corotational in the manner of Belytschko, Schwer
@@ -21,6 +21,9 @@ Three blocks of two-node elements:
   the section integrated over points (``/PROP/TYPE18``, Abaqus ``B31`` and
   ``PIPE31`` with ``*BEAM SECTION``). Plasticity spreads through the section and
   the points fail one by one. For profiles that form plastic hinges or break.
+* :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`: three-node beam (Abaqus
+  ``B32``), with a node in the middle, quadratic interpolation and the
+  integrated section at two points of its length. It may be curved.
 * :class:`~crashproof.explicit.truss.Truss`: bar (``/PROP/TRUSS``,
   Abaqus ``T3D2``), axial stress only, any hardening law of the shells with its
   rate term, area constant, following Poisson's ratio or of constant volume, a gap
@@ -64,6 +67,23 @@ A plastic hinge spreads over one element: its length sets the curvature, as in a
 beam with one integration station.
 
 
+Quadratic beam
+~~~~~~~~~~~~~~
+
+Abaqus/Explicit has one quadratic beam, ``B32``. It stops at ``PIPE32`` and
+``B32OS`` ("not available in Abaqus/Explicit"), and so does the reader.
+:class:`~crashproof.explicit.quadratic_beam.QuadraticBeam` has the equations of the
+two-node beam at two Gauss points, each with its own axes and
+section points. Two things were measured in Abaqus runs, because the guides do not give them: the nodes
+get 1/6, 2/3 and 1/6 of the mass and of the rotary inertia, and the inertia is that of the
+section, not scaled. crashproof uses the same shares, with one inertia at a node for all
+axes, that of the torsion.
+
+The element has no released ends and no state hand-over, and ``*RELEASE`` on it is an error. Its small end masses
+and unscaled inertia give a shorter time step than two ``B31`` of half the length. Two-node elements are the
+better choice for a new model; ``B32`` is there for existing decks.
+
+
 Released ends (hinges)
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -74,6 +94,25 @@ the first node, is then zero in every increment, also when the section yields an
 element finds the rotation of the hinge itself and adds no unknown to the
 model; the time step stays that of the element (Notes of
 :meth:`~crashproof.explicit.beam.Beam.set_release`). The hinge axes turn with the element.
+
+Only the released elements pay for it. The table has the time per increment of a block of
+500 elements, all released at one end, over that of the same block without releases (one CPU core):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 30 30
+
+    * - Block
+      - Elastic
+      - In plastic flow
+    * - ``Beam``
+      - 1.1 to 1.5
+      - 3.3 to 3.9
+    * - ``FibreBeam``
+      - 1.7 to 2.1
+      - 4.3
+
+An elastic hinge has a closed form; a plastic one evaluates the section 4 to 5 times.
 
 * OpenRadioss: the rotation code ``wX1 wY1 wZ1 wX2 wY2 wZ2`` of ``/PROP/BEAM`` and
   ``/PROP/TYPE18``.
@@ -122,8 +161,9 @@ elastic constants of a section.
 
 :class:`~crashproof.explicit.beam.Beam` takes the area, the two second moments of
 area and the torsion constant instead. ``*BEAM GENERAL SECTION`` becomes this
-block, turned to the principal axes; when the centroid or the shear centre lies off
-the line of the nodes it becomes an elastic ``FibreBeam``.
+block, with the mean axial strain of twist (`Large twist of open sections`_);
+with a product of inertia ``I12``, or when the centroid or the shear centre lies off
+the line of the nodes, it becomes an elastic ``FibreBeam``.
 
 
 Materials and failure
@@ -138,14 +178,17 @@ Materials and failure
       - Removal
     * - ``Beam``
       - elastic; Johnson-Cook hardening with the rate term, on the total strain rate
-      - at the plastic strain ``eps_max`` of the section
+      - at the plastic strain ``eps_max`` of the section, or at the damage 1 of ``failure``
     * - ``FibreBeam``
       - elastic; :class:`~crashproof.explicit.plane_stress.JohnsonCookHardening` or
         :class:`~crashproof.explicit.tabulated.TabulatedHardening`, both with their
         rate terms; the Johnson-Cook temperature term with adiabatic heating
       - points at the ``eps_max`` of the hardening, the element at ``fail_fraction``
         of the area; in a model read from an OpenRadioss deck with its first failed
-        point
+        point; points also by ``failure``, the element also after ``fail_points`` points
+    * - ``QuadraticBeam``
+      - as ``FibreBeam``
+      - when the section of one of its two integration points has failed
     * - ``Truss``
       - as ``FibreBeam``; read from an OpenRadioss deck without the rate term, which
         the Reference Guide does not apply to trusses
@@ -162,10 +205,50 @@ with ``/HEAT/MAT`` (Reference Guide, ``/MAT/LAW2``). Its runs confirm it: elemen
 the forces of elements without. On trusses it leaves out the rate
 and temperature terms. The reader does the same and notes each term.
 
-None of the blocks has damage or a failure criterion of :doc:`failure`. The readers
-report ``/FAIL`` on beams and trusses as an error.
+The beams take one failure criterion of :doc:`failure`,
+:class:`~crashproof.explicit.failure.JohnsonCookFailure`: a failure strain that depends on the triaxiality
+and the strain rate, summed as damage. ``FibreBeam`` evaluates it at each point,
+``Beam`` once with the resultants. A failed point loses its stress in one increment; there is
+no softening.
 
-The plastic work of all three is in ``ALLPD`` (part of ``ALLIE``).
+.. list-table::
+    :header-rows: 1
+    :widths: 34 33 33
+
+    * - Deck
+      - What the program does (runs of single elements)
+      - Reader
+    * - ``/FAIL/JOHNSON`` on ``TYPE3`` and ``TYPE18`` with ``LAW2``
+      - fades the force over 0.035 ms to 0.07 ms and removes the element
+      - ``failure``, with ``FAILIP`` as ``fail_points`` (decks of release 2025 or later; OpenRadioss
+        does not read it in older ones)
+    * - ``/FAIL/JOHNSON`` on elastic beams and on trusses
+      - nothing
+      - ignored, with a note
+    * - ``/FAIL/TENSSTRAIN``, ``/FAIL/BIQUAD``, ``/FAIL/COCKCROFT`` (the last on ``TYPE18`` only)
+      - removes the element; ``BIQUAD`` also lowers the stresses of ``TYPE18`` before
+      - error
+    * - ``/FAIL/ENERGY``
+      - the engine stops with a segmentation fault
+      - error
+    * - ``*SHEAR FAILURE``; ``*DAMAGE INITIATION`` with ``DUCTILE`` or ``JOHNSON COOK`` and a ``*DAMAGE EVOLUTION`` over a
+        very small displacement, on ``B31``
+      - each point loses its stress at the failure strain; the element goes when all points have failed
+      - ``failure``, ``fail_fraction = 1``
+    * - the same on ``B32``
+      - the element goes when all points of one of its two sections have failed
+      - the same
+    * - ``*DAMAGE EVOLUTION`` over a larger displacement
+      - the points soften linearly with the plastic displacement
+      - error above 10 % of failure strain times element length, a note below
+    * - a table of failure strains that is not constant, ``CRITERION=SHEAR``, ``TYPE=ENERGY``
+      - not run
+      - error
+
+The Reference Guide lists more criteria for ``TYPE18`` (``GENE1``, ``INIEVO``, ``LEMAITRE``, ``TAB2``,
+``VISUAL``); the reader reports them as errors.
+
+The plastic work of all blocks is in ``ALLPD`` (part of ``ALLIE``).
 
 
 Contact
@@ -226,6 +309,26 @@ are in :doc:`explicit_verification` and ``verif/crash/connectors/fibre``.
     * - ``FibreBeam``, twist of a solid rectangle by 0.3 rad in 50 mm: axial force; torque
       - Abaqus
       - 13 %; 3 %
+    * - ``Beam`` from a pipe and an asymmetric general section, elastic, combined motions: forces; moments
+      - Abaqus
+      - 1.9 %; 2.2 % (3.6 %; 4.2 % before the strain of twist and with the shear on principal axes)
+    * - ``QuadraticBeam``, plastic, one element: tension; bending; combined (rectangle and pipe)
+      - Abaqus
+      - 0.05 %; 1 % to 4 %; 1 % to 4 %
+    * - ``QuadraticBeam``, torsion by 0.3 rad in 50 mm: pipe; solid rectangle (torque, axial force)
+      - Abaqus
+      - 0.1 %; 3 %, 13 %
+    * - ``QuadraticBeam``, plastic cantilever and curved arch: internal energy; plastic work
+      - Abaqus
+      - 0.03 %; 0.07 %
+    * - Failure strain 0.05 in tension and in bending: time of failure
+      - Abaqus
+      - 0.29 ms and 1.23 ms, within the output interval (0.25 ms to 0.30 ms, 1.20 ms to 1.25 ms); stresses before
+        0.3 MPa, 7 MPa with ``*SHEAR FAILURE`` and its hardening table
+    * - ``/FAIL/JOHNSON`` in tension, compression, bending and torsion of an I: time of failure
+      - OpenRadioss
+      - 0.1 % of the time, one bending case 0.5 %; combined motions 1 % (``TYPE3``) and 1 % to 5 % (``TYPE18``); torsion of a
+        rectangle 18 %
     * - Frame with released ends, large deflection: displacements; forces; moments
       - Abaqus/Standard
       - 0.5 %; 0.1 %; 0.3 %
@@ -327,20 +430,19 @@ Abaqus/Standard. Where the twist of an open profile matters, model it with shell
 What is not done
 ~~~~~~~~~~~~~~~~
 
-* Restrained warping of open sections (``B31OS``), quadratic beams (``B32``), tapered and
-  nonlinear general sections, added beam inertia.
+* Restrained warping of open sections (``B31OS``), nonlinear general sections, added beam inertia.
+* Tapered sections. OpenRadioss has none, and Abaqus/Explicit stops at
+  ``*BEAM GENERAL SECTION, TAPER`` ("not supported in Abaqus/Explicit"); it is a parameter of Abaqus/Standard. The
+  reader refuses it too. Give each element its mean section instead.
 * The elastic moments of Abaqus at large twist (`Large twist of open sections`_).
-* The axial strain of twist in ``Beam``. Abaqus applies it to linear general sections too; ``Beam``
-  leaves it out, which contributes to the 3 % to 4 % found in combined motions.
 * A temperature in ``Beam``, and in the others temperatures given by ``/HEAT/MAT`` or a
   temperature field, heat conduction and thermal expansion.
-* Damage and the failure criteria of the shells.
+* Softening before failure, and the failure criteria of the shells other than Johnson-Cook.
 * A compiled version. On several processes or GPUs, beams, fibre beams and trusses
   run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
   not make them faster.
-* The state hand-over of :mod:`~crashproof.explicit.handover` carries all three. That of ``Beam`` holds
-  its section forces, plastic strain, axes and removal state; its length and mass follow from the
-  deformed nodes. Restart files carry everything.
+* The state hand-over of :mod:`~crashproof.explicit.handover` carries the two-node elements with their length before
+  the preload, not ``QuadraticBeam``. Restart files carry everything.
 
 
 Springs
@@ -380,6 +482,10 @@ References
   https://doi.org/10.1002/nme.1620110108
 - Dassault Systemes (2016). Abaqus Theory Guide, 3.5.2 "Beam element formulation";
   Abaqus Analysis User's Guide, 35.5.1 "Element end release".
+- Johnson, G. R. and Cook, W. H. (1985). Fracture characteristics of three metals
+  subjected to various strains, strain rates, temperatures and pressures.
+  Engineering Fracture Mechanics, 21(1), 31-48.
+  https://doi.org/10.1016/0013-7944(85)90052-9
 - Altair Engineering. Radioss Reference Guide, ``/PROP/TYPE3 (BEAM)``,
   ``/PROP/TYPE18 (INT_BEAM)``, ``/MAT/LAW2 (PLAS_JOHNS)``.
   https://help.altair.com/hwsolvers/rad/

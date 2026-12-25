@@ -22,7 +22,8 @@ Overall layout
     │   │   ├── model.py         #     CrashModel, prescribed motions, loads
     │   │   ├── solver.py        #     CrashSolver: the increment and its hooks (nodal_dt, ams)
     │   │   ├── shell4.py ...    #     elements (shell3, shell4fi, tshell, hex8r, tetpenta,
-    │   │   │                    #     cohesive, beam, fibre_beam, beam_sections, truss, spring, joints)
+    │   │   │                    #     cohesive, beam, fibre_beam, quadratic_beam, beam_sections, truss, spring,
+    │   │   │                    #     joints)
     │   │   ├── plane_stress.py ...  # materials (solid_materials, tabulated, anisotropic,
     │   │   │                    #     hyperelastic, foam, composite, ply_damage, failure, ductile)
     │   │   ├── rigid.py ...     #     constraints and walls (rbe, tied, tied_rupture, fastener,

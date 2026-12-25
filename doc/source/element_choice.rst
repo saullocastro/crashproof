@@ -58,6 +58,9 @@ joint must carry a moment, connect it with a rigid element
     * - thin-walled or solid profiles that form plastic hinges or break
       - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
       - yield and failure per section point; the section keeps its shape (no local buckling)
+    * - existing Abaqus decks with ``B32``
+      - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
+      - three nodes, may be curved; shorter time step than two ``B31`` of half the length
     * - bars, cables, tie rods
       - :class:`~crashproof.explicit.truss.Truss`
       - no bending; may buckle only as a chain of bars
