@@ -953,7 +953,6 @@ class SharedNodes(CrashSolver):
         solver.ke_mask = solver.ke_mask & self.ke_mask[self._lall]
         # a hook that changes masses or inertias during the run
         self._moves = m.ams is not None or any(getattr(r, 'rotc', False) or getattr(r, 'rupture', None) is not None for r in m.rigid)
-        self._resets = any(isinstance(w, KineticRelaxation) for w in m.walls)
         self._ghosts = any(isinstance(w, PretensionSection) for w in m.walls)
         idel = any(getattr(m.loads[i], 'idel', 0) for i in self.follow)
         self._rupture = any(getattr(r, 'rupture', None) is not None for r in m.rigid)
@@ -1070,6 +1069,41 @@ class SharedNodes(CrashSolver):
         self.a = self._a * (~self.presc[:, :3])
         self.wdot = self._wd * self.rot[:, None] * (~self.presc[:, 3:])
 
+    def start_dev(self):
+        r"""Prepare the device-time mode: flat indices of the prescribed degrees of freedom of the shared nodes"""
+        fv, fw = [], []
+        for nodes, dofs, _, _, _ in self._presc:
+            for d in dofs:
+                (fv if d < 3 else fw).append(nodes * 3 + d % 3)
+        cat = lambda x: torch.cat(x) if x else torch.zeros(0, dtype=torch.long, device=self.dev)
+        self._fix_v, self._fix_w = cat(fv), cat(fw)
+        # deletion flags of the contact surfaces, one after the other
+        self._nflags = sum(q.ne for q, _, _ in self._surf) if any(getattr(c, 'idel', 0) for c in self.model.contacts) else 0
+
+    def contacts_dev(self, solver, dt):
+        r"""Contact forces at the local nodes in the device-time mode (no synchronisation)
+
+        Parameters
+        ----------
+        solver : DistributedSolver
+            The solver of the process.
+        dt : 0-d tensor
+            Increment on the device, in the time unit of the model.
+        """
+        if self._nflags:                                       # deletion flags of this increment, without asking whether one changed
+            T = torch.zeros(self._nflags, dtype=torch.uint8, device=self.dev)
+            off = 0
+            for q, b, el in self._surf:
+                if b is not None and hasattr(b, 'active'):
+                    T[off:off + q.ne][el] = (~b.active).to(torch.uint8)
+                off += q.ne
+            T, off = self.reduce(T, dist.ReduceOp.MAX) == 0, 0
+            for q, _, _ in self._surf:
+                q.active.copy_(T[off:off + q.ne])
+                off += q.ne
+        self.contact.post_dev(dt)
+        solver.fcont[self._chere] = self.fcont[self._cpos]
+
     def velocity(self, solver, dtavg, dt):
         r"""Half-step velocities with the hooks, displacements
 
@@ -1077,16 +1111,22 @@ class SharedNodes(CrashSolver):
         ----------
         solver : DistributedSolver
             The solver of the process.
-        dtavg : float
+        dtavg : float or 0-d tensor
             Mean of the last and this increment, in the time unit of the model.
-        dt : float
+        dt : float or 0-d tensor
             Increment, in the time unit of the model.
         """
-        self.t, self.dt, self.dt_prev, self.inc, self._dt1 = solver.t, solver.dt, solver.dt_prev, solver.inc, dt
+        for k in ('_t', '_dt', '_dtp'):                        # floats, or device scalars in the device-time mode
+            self.__dict__[k] = solver.__dict__[k]
+        self.inc, self._dt1 = solver.inc, dt
         g = self._gshared
         self.v[g] = self.v[g] + dtavg * self.a[g]
         self.w[g] = (self.w[g] + dtavg * self.wdot[g]) * self._grot
-        self._apply_prescribed(self.t, dt)
+        if solver.device_time:                                 # 'fixed' dofs only
+            self.v.view(-1).index_fill_(0, self._fix_v, 0.)
+            self.w.view(-1).index_fill_(0, self._fix_w, 0.)
+        else:
+            self._apply_prescribed(self.t, dt)
         for h in self.model.walls:
             h.update_velocity(self, dtavg, dt)
         for h in self.model.rigid:
@@ -1160,7 +1200,7 @@ class SharedNodes(CrashSolver):
         a, wd : (n, 3) tensors
             Accelerations and angular accelerations of the local nodes, changed in place at the shared ones.
         """
-        t1, dt = self.t + self._dt1, self._dt1
+        t1, dt = self.__dict__['_t'] + self._dt1, self._dt1
         if self.follow:                                        # evaluated with the internal forces
             self._put(solver, ('fext', 'mext'))
         else:
@@ -1168,11 +1208,11 @@ class SharedNodes(CrashSolver):
         self._fnet, self._mnet, self._a, self._wd = self._free()
         acc = self._presc_accel(t1, dt)
         self._acc = acc[self._gshared]
+        if solver.device_time:
+            self._acc_presc = acc                              # read by the compiled rigid bodies
         if self.model.ams is not None:
             self._a, self._wd = self._mass_scaling(self._fnet, self._mnet, dt, acc)
         self._hooks_acceleration()
-        if self._resets:                                       # velocities set to zero
-            self._put(solver, ('v', 'w'))
         self._put_acc(a, wd)
 
     def _hooks_acceleration(self):
@@ -1342,13 +1382,20 @@ class _SharedBodies:
         self.shared.initial(solver, a, wd)
 
     def update_velocity(self, solver, dtavg, dt=None):
-        pass
+        if solver.device_time:                                 # its increment does not call the walls
+            self.shared.velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
-        pass
+        if solver.device_time:
+            self.shared.acceleration(solver, a, wd)
 
     def reactions(self, solver):
         self.shared.reactions(solver)
+
+    def kinetic_energy_t(self):
+        sh = self.shared
+        e = [r.kinetic_energy_t() for r in sh.model.rigid] if sh.rank == 0 else []
+        return sum(e) if e else torch.zeros((), dtype=sh.dtype, device=sh.dev)
 
     def kinetic_energy(self):
         return sum(r.kinetic_energy() for r in self.shared.model.rigid) if self.shared.rank == 0 else 0.
@@ -1372,6 +1419,32 @@ class _SharedContacts:
 
     def stable_dt(self):
         return self.shared.contact.stable_dt()
+
+    # -- device-time mode; the searches: DistributedSolver._dev_rebuild
+    @property
+    def inc(self):
+        return self.shared.contact.divided[0].inc
+
+    @inc.setter
+    def inc(self, value):                                      # increment replayed from CUDA graphs
+        for c in self.shared.contact.divided:
+            c.inc = value
+
+    @property
+    def buf_gen(self):
+        return self.shared.contact.buf_gen
+
+    def pre_dev(self, solver):
+        self.shared.contact.pre_dev(solver)
+
+    def post_dev(self, solver, dt):
+        self.shared.contacts_dev(solver, dt)
+
+    def stable_dt_t(self):
+        return self.shared.contact.stable_dt_t()
+
+    def energy_t(self):
+        return self.shared.contact.energy_t()
 
 
 class NodalDt:
@@ -1444,6 +1517,23 @@ class NodalDt:
         self.kin_here, self.kin_pos, self.kin_glo = ix(k), ix(np.searchsorted(nd, mine[k])), ix(mine[k])
         self.dt_node = np.inf
 
+    def min_t(self, solver, dte):
+        r"""Smallest nodal time step of the nodes that this process counts (device scalar, no synchronisation)
+
+        Parameters
+        ----------
+        solver : DistributedSolver
+            The solver of the process.
+        dte : list of (ne,) tensors
+            Element time steps of the blocks of ``blocks``, in the time unit of the model.
+
+        Returns
+        -------
+        0-d tensor
+            Before the safety factor, in the time unit of the model.
+        """
+        return torch.cat([x.reshape(-1) for x in self._candidates(solver, dte)]).min()
+
     def __call__(self, solver, dte):
         r"""Smallest nodal time step of the model (before the safety factor)
 
@@ -1459,6 +1549,11 @@ class NodalDt:
         float
             The same in every process, in the time unit of the model.
         """
+        self.dt_node = solver._min_all(self.min_t(solver, dte))
+        return self.dt_node
+
+    def _candidates(self, solver, dte):
+        r"""Nodal time steps of the nodes of the process and of the rigid bodies: list of tensors"""
         s, dt_ = solver, solver.dtype
         d = torch.cat([x.to(dt_) for x in dte]) if dte else self.coef
         w = torch.where(torch.isfinite(d) & (d > 0), self.coef / (d * d), torch.zeros_like(d))
@@ -1469,7 +1564,7 @@ class NodalDt:
             if hasattr(x, 'nodal_stiffness'):
                 c = x.nodal_stiffness().to(dt_)[self.rows]
                 k, kc = k + c, c if kc is None else kc + c
-        kin, out = self.kin, np.inf
+        kin, out = self.kin, []
         if len(kin.nodes):
             kk = torch.zeros(s.global_model.nn, dtype=dt_, device=s.dev)
             kk[kin.nodes] = sh.table([k], len(kin.nodes), self.kin_pos, self.kin_here)[:, 0]
@@ -1482,13 +1577,11 @@ class NodalDt:
                 kk = kk + dk
             k[self.kin_here] = kk[self.kin_glo]
             if kin.tab is not None:
-                out = float(kin.bodies(kb, dK).min())
+                out.append(kin.bodies(kb, dK))
         ok = self.check & (k > 0)
         dt = torch.where(ok, torch.sqrt(2. * s.mass[self.own] / torch.where(ok, k, torch.ones_like(k))),
                          torch.full_like(k, np.inf))
-        out = min(out, float(dt.min()) if len(dt) else np.inf)
-        self.dt_node = s._min_all(out)
-        return self.dt_node
+        return out + [dt, dt.new_full((1,), np.inf)]
 
 
 class DistributedSolver(CrashSolver):
@@ -1505,8 +1598,9 @@ class DistributedSolver(CrashSolver):
     device : str or torch.device
         Device of this process.
     dtype : torch.dtype
-    device_time : bool or None
-        As in :class:`~crashproof.explicit.solver.CrashSolver`; the processes agree on it.
+    device_time, cuda_graph : bool or None
+        As in :class:`~crashproof.explicit.solver.CrashSolver`; the processes agree on them. ``cuda_graph`` needs the backend
+        ``nccl``.
     fuse : bool or 'all'
         Switch the blocks to their compiled versions
         (:func:`~crashproof.explicit.fused_shell.fuse_model`); ``'all'``: also the contacts, rigid bodies and
@@ -1540,7 +1634,7 @@ class DistributedSolver(CrashSolver):
     """
 
     def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, fuse=False, weights=None,
-                 parts=None, exact_setup=True):
+                 parts=None, exact_setup=True, cuda_graph=None):
         if not dist.is_initialized():
             raise RuntimeError('torch.distributed is not initialised (init_process_group or distributed.spawn)')
         bad = why_not(model)
@@ -1548,6 +1642,8 @@ class DistributedSolver(CrashSolver):
             raise NotImplementedError('domain decomposition does not cover: ' + '; '.join(bad))
         self.rank, self.size = dist.get_rank(), dist.get_world_size()
         self.backend = dist.get_backend()
+        if cuda_graph and self.backend != 'nccl':
+            raise ValueError('cuda_graph of a decomposed run needs the backend nccl: %s exchanges through the host' % self.backend)
         dev = torch.device(device)
         if dev.type == 'cuda' and dev.index is not None:
             torch.cuda.set_device(dev)                         # the compiled kernels start on the current device
@@ -1595,7 +1691,9 @@ class DistributedSolver(CrashSolver):
         self.dev0, self.dtype0 = dev, dtype
         self._prepare_blocks(dev, dtype, exact_setup)
         self._nodal_pressure(ids)
-        super().__init__(self.loc.model, device=dev, dtype=dtype, device_time=device_time)
+        super().__init__(self.loc.model, device=dev, dtype=dtype, device_time=device_time, cuda_graph=cuda_graph)
+        if self.shared is not None and '_rigid_group' in self.shared.__dict__:
+            self._rigid_group = self.shared._rigid_group       # its convergence flags are read by the solver
         if gm.dt_nodal and not gm.dt_min_target and gm.ams is None:
             self.nodal_dt = NodalDt(self)
             dte = [b.stable_dt() for i, b in enumerate(self.model.blocks) if i in self.nodal_dt.blocks]
@@ -1752,11 +1850,6 @@ class DistributedSolver(CrashSolver):
         self._init = False
         return self._min_all(d)
 
-    def _min_dt_t(self, d):
-        x = d.reshape(1).cpu() if self._staged else d.reshape(1).clone()
-        dist.all_reduce(x, op=dist.ReduceOp.MIN)
-        return x.to(d.device).reshape(())
-
     def _any(self, flag):
         return self._min_all(0. if flag else 1.) == 0.
 
@@ -1768,11 +1861,62 @@ class DistributedSolver(CrashSolver):
         <crashproof.explicit.solver.CrashSolver.device_time_support>`, for all partitions (the first
         call, in the constructor, is collective)"""
         if self._support is None:
-            ok, why = super().device_time_support()
+            ok, why = super().device_time_support() if self.shared is None else self._shared_support()
             if self._any(not ok) and ok:
                 ok, why = False, 'not supported in another partition'
             self._support = ok, why
         return self._support
+
+    def _shared_support(self):
+        r"""As :meth:`device_time_support` of one process, for the whole model with the hooks and contacts of
+        :class:`SharedNodes`"""
+        sh, m = self.shared, copy.copy(self.global_model)
+        m.rigid, m.contacts = sh.model.rigid, sh.model.contacts
+        if any(sh.gates):
+            return False, 'a contact is switched by a sensor (GatedContact), which acts on the host'
+        ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))
+        if ok and sh.contact is not None and len(sh.contact.divided) < len(m.contacts):
+            return False, 'a contact is not divided among the processes'
+        return ok, why
+
+    # -- device-time mode ----------------------------------------------------------------------
+    def _to_device_time(self):
+        super()._to_device_time()
+        if self.shared is not None:
+            self.shared.start_dev()
+
+    def _next_dt_dev(self):
+        r"""As :meth:`CrashSolver._next_dt_dev`, then the minimum over the processes (one reduction)"""
+        dt = super()._next_dt_dev()                            # f min(d_r) = min(f d_r): the product with f > 0 is monotonic
+        x = all_reduce(torch.stack((self._dt_elem_t, dt)), self._staged, dist.ReduceOp.MIN)
+        self._dt_elem_t, self.__dict__['_dt'] = x[0].clone(), x[1].clone()
+        return self.__dict__['_dt']
+
+    def _flags_async(self):
+        c = None if self.shared is None else self.shared.contact
+        if c is None or self.dev.type != 'cuda':
+            return None
+        pin = self.__dict__.get('_pin')
+        if pin is None:
+            pin = self.__dict__['_pin'] = torch.zeros(len(c.divided), dtype=torch.bool, pin_memory=True)
+        pin.copy_(c.rb_flags, non_blocking=True)
+        ev = torch.cuda.Event()
+        ev.record()
+        return ev
+
+    def _dev_rebuild(self, flags=None):
+        if self.shared is not None and self.shared.contact is not None:
+            self.shared.contact.rebuild_dev(self, self._ph_dt, flags)
+
+    def _graph_objects(self):
+        r"""Further objects whose tensors belong to the state of the increment (:mod:`crashproof.explicit.step_graph`)"""
+        sh = self.shared
+        if sh is None:
+            return []
+        out = [sh] + ([sh.contact] if sh.contact is not None else [])
+        for c in sh.model.contacts:
+            out += [c] + list(c.passes)
+        return out + list(sh.model.rigid) + [b for b in sh.model.blocks if getattr(b, 'part', False)]
 
     # -- results of the whole model ------------------------------------------------------------
     def energies(self):
@@ -1966,9 +2110,9 @@ class DistributedOutput:
         v.E = E
         if s.shared is not None:                               # results of the bodies and walls
             for x, y in zip(v.model.rigid + v.model.walls, s.shared.model.rigid + s.shared.model.walls):
-                for k in _HOOK_RESULTS:
-                    if k in y.__dict__:
-                        q = y.__dict__[k]
+                for k in _HOOK_RESULTS:                        # compiled bodies keep them in their group
+                    if k in y.__dict__ or isinstance(getattr(type(y), k, None), property):
+                        q = getattr(y, k)
                         x.__dict__[k] = q.detach().cpu().clone() if isinstance(q, torch.Tensor) else q
         for k, x in (nd or {}).items():
             setattr(v, k, torch.as_tensor(x))

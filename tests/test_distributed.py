@@ -28,20 +28,22 @@ from crashproof.explicit.tied import TiedType2  # noqa: E402
 NPROCS = (2, 4)
 UNITS = ('t', 'mm', 's')
 #: run folders: time increment on the host with rows by increment, the same with rigid bodies and walls; device-time mode with rows by time;
-#: sensors, one of which stops the run; pretension
+#: sensors, one of which stops the run; pretension; device-time mode with compiled contacts, rigid bodies and ties
 OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
        'hooks': dict(hist_every=20, fields_every=100, units=UNITS),
        'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS),
-       'sensors': dict(hist_every=20, fields_every=100, units=UNITS), 'pretension': dict(hist_every=20, fields_every=100, units=UNITS)}
+       'sensors': dict(hist_every=20, fields_every=100, units=UNITS), 'pretension': dict(hist_every=20, fields_every=100, units=UNITS),
+       'tied25': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
+DEV = ('dev', 'tied25')
 
 
 #: compiled Shell3, anisotropic shells and foams (cases of verif/crash/fused)
 NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused', 'shell3:b_hill_fjc/fused', 'shell3:m_duc_two/fused',
        'foam:box_f4/fused', 'foam:box_cfail/fused', 'foam:t_c12/fused']
-CASES = cd.CASES + cd.CASES2 + cd.CASES3 + NEW
+CASES = cd.CASES + cd.CASES2 + cd.CASES3 + cd.CASES_DEV + NEW
 RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
            'bars/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
-           'pretension/fused', 'tetnodal/fused']
+           'pretension/fused', 'tetnodal/fused', 'contact25/alldev', 'tied25/alldev']
 
 
 def _probe(nn):
@@ -56,7 +58,7 @@ def _ping(rank):
 
 
 def _model_out(mode):
-    m = getattr(cd, mode)() if mode in ('hooks', 'sensors', 'pretension') else cd.mixed(loads=mode == 'host')
+    m = getattr(cd, mode)() if mode in ('hooks', 'sensors', 'pretension', 'tied25') else cd.mixed(loads=mode == 'host')
     m.T = 1e-4
     if mode == 'sensors':                  # the stop criterion ends the run before m.T
         late = TimeSensor(6e-5)
@@ -69,14 +71,14 @@ def _out(rank, tmp):
     n = torch.distributed.get_world_size()
     for mode, kw in OUT.items():
         m = _model_out(mode)
-        s = D.DistributedSolver(m, fuse=True, device_time=mode == 'dev')
+        s = D.DistributedSolver(m, fuse='all' if mode == 'tied25' else True, device_time=mode in DEV)
         summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%s_%d' % (mode, n)), probes=_probe(m.nn), **kw).run()
         assert (summ is None) == (rank > 0)
 
 
 def _ref_out(tmp):
     for mode, kw in OUT.items():
-        s = CrashSolver(cd._fuse(_model_out(mode)), device_time=mode == 'dev')
+        s = CrashSolver(cd._fuse(_model_out(mode), mode == 'tied25'), device_time=mode in DEV)
         AgentOutput(s, os.path.join(tmp, 'out_%s_1' % mode), probes=_probe(s.model.nn), **kw).run()
 
 
@@ -254,6 +256,8 @@ def test_contacts_and_ties_are_not_trivial(runs):
     gone = {c: sum(int((~x).sum()) for k, x in ref[c].items() if k.endswith(':active')) for c in cd.CASES2}
     for c in ('contact7/fused', 'contact11/fused', 'contact24/all', 'contact25/all', 'layers/fused'):
         assert gone[c] > 0, c
+    r = ref['tied25/alldev']                # both interfaces act, the ties hold, elements are deleted
+    assert all(np.abs(r[k]).max() > 0. for k in r if k.startswith('E:c')) and (~r['e:0:active']).any()
     # the partitions cut the contact surface
     m = cd.contact25()
     d = D.Decomposition(m, D.partition_elements(m, 2), 2)
@@ -332,8 +336,8 @@ def test_nodal_time_step_of_tied_nodes_is_not_trivial(runs):
         s.step()
         limit.add(s.nodal_dt.node)
     assert limit <= carry
-    H = runs[1]['tiesdt/fused']['H']
-    assert H.shape[1] == 3 and np.isfinite(H).all() and H.min() > 0.
+    H = runs[1]['tiesdt/fused']['Hn']
+    assert len(H) == len(runs[1]['tiesdt/fused']['H']) and np.isfinite(H).all() and H.min() > 0.
 
 
 def test_ordered_sum():

@@ -21,11 +21,21 @@ distance and candidates are then those of one process. The nodes of the candidat
 processes search in the same increment: the displacement test uses the largest displacement of all.
 
 **Sum of the forces.** One process adds the pair forces of a node in the order of the passes, secondary entities,
-pairs and nodes of the pair. A process sends the single terms `w_a \boldsymbol F` (compiled Type25: weight and force
-apart, multiplied and added by the kernel of one process) and the stiffness terms at the nodes that
+pairs and nodes of the pair. A process sends the single terms `w_a \boldsymbol F` and the stiffness terms at the nodes that
 another process holds, with the number of pass and secondary entity; the receiver sorts all terms of its nodes by this
 number and adds them in this order. A secondary entity belongs to one process, so the order is that of
 one process and the sum is equal bit for bit if the terms are.
+
+**Compiled Type25** (:class:`_Rows`). The compiled search gives every process the candidates of all secondary entities, the same
+lists everywhere. A process evaluates its own entities and sends the result of an entity (force, weights, stiffness and the
+position of the selected pair in the common list) to the processes that hold a node of one of its candidate pairs. Which
+entities these are is known to both sides from the common lists, so between two searches the messages have a fixed size and
+the host does not wait for any number. The gather kernel of one process then adds the rows over the common lists.
+
+**Device-time mode.** :meth:`DividedContacts.pre_dev`, :meth:`~DividedContacts.rebuild_dev` and
+:meth:`~DividedContacts.post_dev` are the phases of :class:`~crashproof.explicit.fused_contact.FusedType25` for all interfaces.
+The host waits only for the flags of the displacement test, as in one process. The index lists of the messages keep their
+memory (:class:`_List`), so that the messages can be part of a CUDA graph.
 
 **Scalars.** Energies, resultants and pair counts are sums over the processes (:meth:`DividedContacts.history`); the
 contact time step is the minimum.
@@ -37,7 +47,7 @@ import torch.distributed as dist
 
 from .contact import Type7, Type25, segmented_sum
 from .contact_extra import Type11, Type24
-from .fused_contact import FusedType25, _ext
+from .fused_contact import NOUT, FusedType25, _ext
 
 __all__ = ['DividedContacts', 'divisible', 'ordered_sum']
 
@@ -119,16 +129,6 @@ class _Divided:
         ip, jm = super()._broad(q, x, solver)
         return o[ip], jm
 
-    def _set_cand(self, p, cnt, cj, cptr=None):
-        if cptr is not None and len(cj):
-            i = torch.repeat_interleave(torch.arange(len(cnt), device=self.dev), cnt.long(), output_size=len(cj))
-            new = cj[p._own[i]]
-            cnt = cnt * p._own
-            cptr[1:] = torch.cumsum(cnt, 0)
-            cj = p._bufs['cj'][:len(new)]
-            cj.copy_(new)
-        super()._set_cand(p, cnt, cj, cptr)
-
     # -- pair forces
     def forces(self, solver, dt):
         self._on = self.tstart <= solver.t + dt <= self.tstop
@@ -148,29 +148,23 @@ class _Divided:
         key = (self._ipass * _BASE + g['isec'])[:, None].expand(w.shape).reshape(-1)
         return idx, torch.cat((val, kn.reshape(-1, 1)), 1), key
 
-    def _gather_terms(self, f, idx, val):
-        r"""Forces ``f`` and nodal stiffnesses of the terms ``val`` (F, w, k), in their order, by the sum of the compiled
-        kernel: on CUDA it adds `w \boldsymbol F` with fused multiply-adds, which torch does not offer"""
-        m, dev = len(idx), self.dev
-        order = torch.sort(idx, stable=True)[1]
-        out = torch.zeros(m, 22, dtype=torch.float64, device=dev)
-        out[:, :4], out[:, 9] = val[order, :4], val[order, 4]
-        e = torch.zeros(0, dtype=torch.float64, device=dev)
-        i32 = dict(dtype=torch.int32, device=dev)
-        nptr = torch.zeros(self.nn + 1, **i32)
-        nptr[1:] = torch.cumsum(torch.bincount(idx, minlength=self.nn), 0)
-        kz = _ext(dev).Type25Kernels(self._params())
-        T = [e] * 32                                           # one pass; each term one node with the weight 0
-        T[0], T[28], T[29] = torch.zeros(m, **i32), torch.zeros(m, **i32), out
-        kz.add_pass(T, [0, 0, 0, 0])
-        kz.set_gather(nptr, torch.arange(m, **i32), torch.zeros(m, **i32))
-        kz.gather(f, self.stifn)
-
-    def _sum(self, contribs, ncol=4):
+    def _sum(self, contribs):
         e = torch.zeros(0, dtype=torch.long, device=self.dev)
         idx, val, key = [torch.cat(x) for x in zip(*contribs)] if contribs else \
-            (e, torch.zeros(0, ncol, dtype=self.dtype, device=self.dev), e)
+            (e, torch.zeros(0, 4, dtype=self.dtype, device=self.dev), e)
         return self._div.share(idx, val, key)
+
+    def _stiffness_sum(self, idx, k, ip):
+        r"""Nodal sums of the stiffness terms ``k`` (m, 1) of the passes ``ip`` (m,), as
+        :func:`~crashproof.explicit.determinism.index_add` adds them in one process: one term after the other on the CPU, one
+        partial sum per pass on CUDA"""
+        if not k.is_cuda:
+            return ordered_sum(idx, k, self.nn)[:, 0]
+        out = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        for q in range(len(self.passes)):
+            i = torch.nonzero(ip == q).reshape(-1)
+            out += segmented_sum(idx[i], k[i], self.nn)[:, 0]
+        return out
 
     def _energy_inc(self, solver, f):
         o = self._div.count
@@ -179,34 +173,209 @@ class _Divided:
     def _assemble(self, solver, contribs, dt):
         f = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
         if self._on:
-            idx, val = self._sum(contribs)
+            idx, val, ip = self._sum(contribs)
             f = segmented_sum(idx, val[:, :3], self.nn)
-            self.stifn = ordered_sum(idx, val[:, 3:], self.nn)[:, 0]
+            self.stifn = self._stiffness_sum(idx, val[:, 3:], ip)
         solver.fcont += f
         self.energy -= float(self._energy_inc(solver, f))
         self.f_prev = f
         self.u_prev = solver.u.clone()
 
+
+class _DividedCompiled(_Divided):
+    r"""Mixin of a divided :class:`~crashproof.explicit.fused_contact.FusedType25`"""
+
+    def _set_cand(self, p, cnt, cj, cptr=None):
+        r"""Keep the candidates of all secondary entities (``p._full``) and give the kernel those of this process"""
+        n = len(p.sec)
+        if not self.__dict__.get('_restoring', False):
+            q = torch.zeros(n + 1, dtype=torch.int32, device=self.dev)
+            q[1:] = torch.cumsum(cnt, 0)
+            p._full = (q, cj.clone())
+        if cptr is not None and len(cj):
+            i = torch.repeat_interleave(torch.arange(n, device=self.dev), cnt.long(), output_size=len(cj))
+            new = cj[p._own[i]]
+            cnt = cnt * p._own
+            cptr[1:] = torch.cumsum(cnt, 0)
+            cj = p._bufs['cj'][:len(new)]
+            cj.copy_(new)
+        super()._set_cand(p, cnt, cj, cptr)
+
+    def _build_gather(self):
+        r"""The gather lists of all candidates, for the kernel of :class:`_Rows`; none for the kernel of the pairs"""
+        r = self.__dict__.get('_rows')
+        if r is None:
+            r = self._rows = _Rows(self)
+        own, kz = [p._cand32 for p in self.passes], self._kz
+        r.lists()
+        self._kz = r.kz
+        try:
+            super()._build_gather()
+        finally:
+            self._kz = kz
+            for p, c in zip(self.passes, own):
+                p._cand32 = c
+        none = torch.zeros(1, dtype=torch.int32, device=self.dev)
+        kz.set_gather(none, none[:0], none[:0])
+
+    def restored(self, solver):
+        self._restoring = True                                 # p._full is that of the file
+        try:
+            super().restored(solver)
+        finally:
+            del self._restoring
+
+    def pre_dev(self, solver):
+        nodes, self.nodes = self.nodes, self._near             # displacement test at the nodes of this process
+        try:
+            super().pre_dev(solver)
+        finally:
+            self.nodes = nodes
+
     def _assemble_fused(self, solver, f):
-        r"""Pair forces from the rows of the compiled kernel (layout in ``csrc/fex_contact.h``)"""
         if self._on:
-            contribs = []
-            for k, p in enumerate(self.passes):
-                i = torch.nonzero(p.sel >= 0).reshape(-1)
-                if not len(i):
-                    continue
-                o, mn = p.out[i], p.main[p._cand32[1][p.sel[i].long()].long()]
-                ns = 1 if p.kind == 'ns' else 2
-                nd = torch.cat((p.sec[i].reshape(len(i), ns), mn), 1)
-                w = torch.cat((o[:, 3:3 + ns], -o[:, 5:5 + mn.shape[1]]), 1)
-                m = w.shape[1]
-                val = torch.cat((o[:, None, :3].expand(-1, m, 3), w[:, :, None], o[:, None, 9:10].expand(-1, m, 1)), 2)
-                contribs.append((nd.reshape(-1), val.reshape(-1, 5), (k * _BASE + i)[:, None].expand(w.shape).reshape(-1)))
-            self._gather_terms(f, *self._sum(contribs, 5))
+            self._rows.gather(f, self.stifn)
         solver.fcont += f
         self.__dict__['_dv_energy'] = self.__dict__['_dv_energy'] - self._energy_inc(solver, f)
         self.f_prev.copy_(f)
         self.u_prev.copy_(solver.u)
+
+
+class _List:
+    r"""Index list in memory that stays where it is while the list fits
+
+    Attributes
+    ----------
+    idx : (cap,) long tensor
+        The list, its last entry repeated up to the end. A repeated entry sends or writes the same row again.
+    gen : int
+        Number of allocations.
+
+    Notes
+    -----
+    The two sides of a message set lists of the same length at the same time, so their sizes ``cap`` stay equal. An
+    empty list keeps the entries of the previous one: they are valid rows, sent and written without effect.
+    """
+
+    def __init__(self, dev):
+        self.idx, self.gen = torch.zeros(0, dtype=torch.long, device=dev), 0
+
+    def __len__(self):
+        return len(self.idx)
+
+    def set(self, new):
+        r"""Replace the entries
+
+        Parameters
+        ----------
+        new : (n,) long tensor
+        """
+        n = len(new)
+        if n > len(self.idx):
+            self.idx = torch.zeros(int(1.5 * n) + 16, dtype=torch.long, device=new.device)
+            self.gen += 1
+        if n:
+            self.idx[:n] = new
+            self.idx[n:] = new[-1]
+
+
+class _Rows:
+    r"""Results of all secondary entities at the nodes of this process, and their sum by the compiled gather
+
+    Parameters
+    ----------
+    contact : _DividedCompiled
+        After the start of the division.
+
+    Attributes
+    ----------
+    out : (n, 22) tensor
+        Result rows of the entities of all passes (layout in ``csrc/fex_contact.h``): own ones and received ones.
+    sel : (n,) int32 tensor
+        Selected pair of each, a position in the common candidate list of its pass; -1 without contact.
+    kz : object
+        A second object of the compiled extension, with ``out``, ``sel`` and the common lists. Its kernel for the pairs is not used.
+    """
+    #: made again from the candidates (:meth:`_DividedCompiled.restored`)
+    restart_state = False
+    NCOL = 10                                                  # columns of the force, the weights and the stiffness
+
+    def __init__(self, contact):
+        c = self.c = contact
+        n = sum(len(p.sec) for p in c.passes)
+        self.out = torch.zeros(n, NOUT, dtype=torch.float64, device=c.dev)
+        self.sel = torch.full((n,), -1, dtype=torch.int32, device=c.dev)
+        self.shift = torch.zeros(n, dtype=torch.int32, device=c.dev)
+        self.kz = _ext(c.dev).Type25Kernels(c._params())
+        self.send = [_List(c.dev) for _ in range(c._div.sh.size)]
+        self.recv = [_List(c.dev) for _ in range(c._div.sh.size)]
+        self.at, i = [], 0
+        for p in c.passes:
+            k = slice(i, i + len(p.sec))
+            i = k.stop
+            T = list(p._ftensors)
+            T[28], T[29] = self.sel[k], self.out[k]
+            self.kz.add_pass(T, [0 if p.kind == 'ns' else 1, 0, 0, 0])
+            self.at.append(k)
+
+    @property
+    def gen(self):
+        r"""Number of allocations of the message lists"""
+        return sum(q.gen for q in self.send + self.recv)
+
+    def lists(self):
+        r"""After a search: the common lists for the gather, and the entities to send and to receive"""
+        c, d = self.c, self.c._div
+        rank, size = d.sh.rank, d.sh.size
+        send, recv = [[] for _ in range(size)], [[] for _ in range(size)]
+        for p, k in zip(c.passes, self.at):
+            cptr, cj = p._full
+            n = len(p.sec)
+            self.shift[k] = cptr[:-1] - p._cand32[0][:-1]
+            ci = torch.repeat_interleave(torch.arange(n, dtype=torch.int32, device=c.dev), (cptr[1:] - cptr[:-1]).long(),
+                                         output_size=len(cj))
+            fp, fj, fi = c._buf(p, 'fptr', n + 1), c._buf(p, 'fj', len(cj)), c._buf(p, 'fi', len(cj))
+            fp.copy_(cptr)
+            fj.copy_(cj)
+            fi.copy_(ci)
+            self.kz.set_candidates(p._kidx, fp, p._bufs['fj'], p._bufs['fi'])
+            p._cand32 = (fp, fj, fi)                           # read by FusedType25._build_gather
+            sec, mn, cl = p.sec.reshape(n, -1), p.main[cj.long()], ci.long()
+            owner = d.owner[sec[:, 0]]
+            for q in range(size):                              # entities of which process q needs the result
+                hit = d.has[q][sec].any(1)
+                hit[cl[d.has[q][mn].any(1)]] = True
+                if q == rank:
+                    for r in range(size):
+                        recv[r].append(k.start + torch.nonzero(hit & (owner == r)).reshape(-1))
+                else:
+                    send[q].append(k.start + torch.nonzero(hit & (owner == rank)).reshape(-1))
+        for q in range(size):
+            if q != rank:
+                self.send[q].set(torch.cat(send[q]))
+                self.recv[q].set(torch.cat(recv[q]))
+
+    def gather(self, f, stifn):
+        r"""Exchange the rows and add them at the nodes
+
+        Parameters
+        ----------
+        f : (nn, 3) tensor
+            Contact forces, written; complete at the nodes of this process.
+        stifn : (nn,) tensor
+            Interface stiffness of the nodes, written.
+        """
+        m = self.NCOL
+        for p, k in zip(self.c.passes, self.at):
+            self.out[k] = p.out
+            self.sel[k] = torch.where(p.sel >= 0, p.sel + self.shift[k], p.sel)
+        send = [torch.cat((self.out[q.idx, :m], self.sel[q.idx, None].to(self.out.dtype)), 1) for q in self.send]
+        got = self.c._div._p2p(send, [len(q) for q in self.recv], m + 1)
+        for q, x in got.items():
+            i = self.recv[q].idx
+            self.out[i, :m] = x[:, :m]
+            self.sel[i] = x[:, m].to(torch.int32)
+        self.kz.gather(f, stifn)
 
 
 class DividedContacts:
@@ -225,11 +394,15 @@ class DividedContacts:
         Nodes received by this process between two searches.
     searches : int
         Candidate searches of the divided interfaces.
+    buf_gen : int
+        Device-time mode: changes in all processes when a list used by the increment got other memory in one of them
+        (:class:`~crashproof.explicit.step_graph.StepGraph` then captures again, in all processes at the same increment).
     """
 
     def __init__(self, shared, divided):
         self.sh, self.divided = shared, divided
         self.ghosts = self.searches = 0
+        self.buf_gen, self._gens = 0, None
 
     def start(self):
         r"""Division of the interfaces (when the shared nodes are known)"""
@@ -256,13 +429,15 @@ class DividedContacts:
         for c in cs:
             T = type(c)
             if T not in _CLASSES:
-                _CLASSES[T] = type('Divided' + T.__name__, (_Divided, T), {'__module__': __name__})
+                _CLASSES[T] = type('Divided' + T.__name__, (_DividedCompiled if T is FusedType25 else _Divided, T),
+                                   {'__module__': __name__})
             c.__class__ = _CLASSES[T]
             c._div, c._flag, c._on = self, True, True
             c._near = c.nodes[known[c.nodes]]                  # displacement test in this process
             for p in c.passes:
                 p._own = self.owner[p.sec.reshape(len(p.sec), -1)[:, 0]] == sh.rank
                 p._own_idx = torch.nonzero(p._own).reshape(-1)
+        self._gsend, self._grecv = [[_List(dev) for _ in range(sh.size)] for _ in range(2)]
         self._ghost_lists()
 
     # -- exchange ------------------------------------------------------------------------------
@@ -308,9 +483,24 @@ class DividedContacts:
         T[sh.rank] = need[self.nodes].to(torch.int32)
         T = sh.reduce(T) > 0
         own = self.owner[self.nodes]
-        self._gsend = [self.nodes[T[q] & (own == sh.rank)] for q in range(sh.size)]
-        self._grecv = [self.nodes[T[sh.rank] & (own == q)] for q in range(sh.size)]
+        for q in range(sh.size):
+            self._gsend[q].set(self.nodes[T[q] & (own == sh.rank)])
+            self._grecv[q].set(self.nodes[T[sh.rank] & (own == q)])
         self.ghosts = int(T[sh.rank].sum())
+
+    def _exchange_ghosts(self):
+        r"""Displacements and velocities of the ghosts, in the arrays of the shared nodes object"""
+        sh = self.sh
+        got = self._p2p([torch.cat((sh.u[k.idx], sh.v[k.idx]), 1) for k in self._gsend], [len(k) for k in self._grecv], 6)
+        for q, x in got.items():
+            i = self._grecv[q].idx
+            sh.u[i], sh.v[i] = x[:, :3], x[:, 3:]
+
+    def _all_motion(self, solver):
+        r"""Displacements and velocities of all contact nodes, for a search"""
+        sh = self.sh
+        T = sh.table([solver.u, solver.v], len(self.nodes), self._opos, self._ohere)
+        sh.u[self.nodes], sh.v[self.nodes] = T[:, :3], T[:, 3:]
 
     def share(self, idx, val, key):
         r"""All force terms at the nodes that this process holds, in the order of one process
@@ -326,6 +516,8 @@ class DividedContacts:
         Returns
         -------
         idx, val : tensors
+        ip : (n,) long tensor
+            Pass of each term.
         """
         sh = self.sh
         send = []
@@ -339,7 +531,7 @@ class DividedContacts:
         got = self._p2p(send, [int(n[q * sh.size + sh.rank]) for q in range(sh.size)], 2 + val.shape[1])
         x = torch.cat([send[sh.rank]] + list(got.values()))
         x = x[torch.sort(x[:, 0], stable=True)[1]]
-        return x[:, 1].long(), x[:, 2:]
+        return x[:, 1].long(), x[:, 2:], x[:, 0].long() // _BASE
 
     # -- increment -----------------------------------------------------------------------------
     def _state(self, solver):
@@ -359,12 +551,9 @@ class DividedContacts:
         for c, f in zip(self.divided, flags):
             c._flag = f > 0.
         if any(flags):
-            T = sh.table([solver.u, solver.v], len(self.nodes), self._opos, self._ohere)
-            sh.u[self.nodes], sh.v[self.nodes] = T[:, :3], T[:, 3:]
+            self._all_motion(solver)
             return True
-        got = self._p2p([torch.cat((sh.u[k], sh.v[k]), 1) for k in self._gsend], [len(k) for k in self._grecv], 6)
-        for q, x in got.items():
-            sh.u[self._grecv[q]], sh.v[self._grecv[q]] = x[:, :3], x[:, 3:]
+        self._exchange_ghosts()
         return False
 
     def forces(self, solver, dt):
@@ -386,6 +575,66 @@ class DividedContacts:
         if new:
             self.searches += 1
             self._ghost_lists()
+
+    # -- increment of the device-time mode ------------------------------------------------------------
+    def pre_dev(self, solver):
+        r"""Motion of the local nodes and the displacement tests of the interfaces, equal in all processes
+        (``rb_flags``; no synchronisation)
+
+        Parameters
+        ----------
+        solver : DistributedSolver
+            Solver of this process.
+        """
+        sh = self.sh
+        sh.u[self._lpos], sh.v[self._lpos] = solver.u[self._lhere], solver.v[self._lhere]
+        for c in self.divided:
+            c.pre_dev(sh)
+        self.rb_flags = sh.reduce(torch.stack([c._rb_flag for c in self.divided]).to(torch.int32), dist.ReduceOp.MAX) > 0
+
+    def rebuild_dev(self, solver, dt, flags=None):
+        r"""Candidate searches that are due, in all processes together (host)
+
+        Parameters
+        ----------
+        solver : DistributedSolver
+            Solver of this process.
+        dt : 0-d tensor
+            Time increment on the device, in the time unit of the model.
+        flags : list of bool, optional
+            ``rb_flags`` on the host. Default ``None``: read from the device.
+        """
+        flags = self.rb_flags.tolist() if flags is None else flags
+        due = [c for c, f in zip(self.divided, flags) if c.need_rebuild_dev(f)]
+        if due:
+            self._all_motion(solver)
+            for c in due:
+                c.rebuild_dev(self.sh, dt)
+            self.searches += 1
+            self._ghost_lists()
+            gens = [getattr(c, 'buf_gen', 0) + c._rows.gen for c in self.divided] + [q.gen for q in self._gsend + self._grecv]
+            self.buf_gen += int(self.sh.reduce_host([float(gens != self._gens)], dist.ReduceOp.MAX)[0])
+            self._gens = gens
+
+    def post_dev(self, dt):
+        r"""Contact forces of the increment, as :meth:`forces` (no synchronisation)
+
+        Parameters
+        ----------
+        dt : 0-d tensor
+            Time increment on the device, in the time unit of the model.
+        """
+        self._exchange_ghosts()
+        for c in self.divided:
+            c.post_dev(self.sh, dt)
+
+    def stable_dt_t(self):
+        r"""Smallest contact time step of this process (device scalar)"""
+        return torch.stack([c.stable_dt_t() for c in self.divided]).min()
+
+    def energy_t(self):
+        r"""Contact energy counted by this process (device scalar)"""
+        return sum(c.energy_t() for c in self.divided)
 
     # -- results -------------------------------------------------------------------------------
     def energy(self):

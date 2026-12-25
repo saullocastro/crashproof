@@ -7,10 +7,10 @@ yield within the timed increments. The one-process times are therefore not those
 
 ``--model mixed`` is the whole ``mixed_model`` (two ties, one TYPE25 contact, which closes after about 25 increments)
 and ``--model tube`` the crash tube of ``check_distributed.py`` (three rigid bodies, TYPE25, nodal time step), with
-compiled contacts, rigid bodies and ties. Decomposed, these two run in the ``host`` mode only.
+compiled contacts, rigid bodies and ties.
 
-Modes: ``host`` (time increment on the host), ``device`` (device-time mode), ``graph`` (CUDA graphs, one process
-only). Compiled blocks. Printed: ms per increment (mean of ``--repeat`` blocks of ``--steps`` increments, with the
+Modes: ``host`` (time increment on the host), ``device`` (device-time mode), ``graph`` (CUDA graphs; decomposed only
+with ``--backend nccl``). Compiled blocks. Printed: ms per increment (mean of ``--repeat`` blocks of ``--steps`` increments, with the
 smallest and largest), the time of the interface exchange alone (process 0), ALLIE and ALLPD at the end (equal to
 round-off for all numbers of processes).
 
@@ -59,20 +59,18 @@ def job(rank, a):
     torch.set_default_dtype(torch.float64)
     sync = torch.cuda.synchronize if cuda else (lambda: None)
     for mode in a.modes:
-        if mode == 'graph' and (size > 1 or not cuda):
-            continue
-        if mode == 'device' and size > 1 and a.model != 'bodies':
+        if mode == 'graph' and (not cuda or size > 1 and a.backend != 'nccl'):
             continue
         m = build(a)
         ne = sum(b.ne for b in m.blocks)
-        kw = dict(device=dev, device_time=mode != 'host')
+        kw = dict(device=dev, device_time=mode != 'host', cuda_graph=mode == 'graph')
         t0 = time.time()
         if size == 1:
             fuse_model(m)
             if a.model != 'bodies':
                 fuse_contacts(m)
                 fuse_rigid(m)
-            s = CrashSolver(m, cuda_graph=mode == 'graph', **kw)
+            s = CrashSolver(m, **kw)
         else:
             s = DistributedSolver(m, fuse='all', weights=a.weights, **kw)
         tset = time.time() - t0
