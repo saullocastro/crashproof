@@ -16,7 +16,7 @@ import math
 import numpy as np
 import torch
 
-from .beam import _BeamKinematics, check_failure, point_state
+from .beam import _BeamKinematics, check_axes, check_failure, point_state
 from .determinism import index_add
 
 __all__ = ['FibreBeam', 'j2_uniaxial_shear', 'beam_probes']
@@ -229,6 +229,8 @@ class FibreBeam(_BeamKinematics):
     fail_points : int, optional
         Number of failed points at which the element is removed, besides ``fail_fraction`` (``FAILIP`` of ``/FAIL``).
         Default ``None``: not used.
+    shear_axes : {'chord', 'section'}
+        Axes on which the shear forces and the moments act (:class:`~crashproof.explicit.beam.Beam`). Default ``'chord'``.
 
     Attributes
     ----------
@@ -246,6 +248,8 @@ class FibreBeam(_BeamKinematics):
     eint, edis, edamp : (ne,) tensors
         Internal energy, plastic dissipation (part of it), work of the damping forces.
     active : (ne,) bool tensor
+    gam : (ne, 2) tensor or None
+        Shear strains of the section axes (``shear_axes='section'`` only).
 
     Notes
     -----
@@ -328,7 +332,7 @@ class FibreBeam(_BeamKinematics):
 
     def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, shear='integrated', scf=None, dm=0., df=0.,
                  rotary_inertia='scaled', section_poisson=0., fail_fraction=1., flow='associated', twist_axial=False,
-                 thermal=None, release=None, failure=None, fail_points=None):
+                 thermal=None, release=None, failure=None, fail_points=None, shear_axes='chord'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
         self.ne = ne = len(self.conn)
         self.section = section
@@ -355,6 +359,7 @@ class FibreBeam(_BeamKinematics):
         if fail_points is not None and fail_points < 1:
             raise ValueError('fail_points must be at least 1')
         self.fail_points = fail_points
+        self.shear_axes = check_axes(shear_axes)
         self.set_release(release)
 
     # -----------------------------------------------------------------------------------------
@@ -408,6 +413,10 @@ class FibreBeam(_BeamKinematics):
                 r = kGA / (12. * E * I) if self.scf is None else self.scf * sec.area / (12. * I)
             out.append(kGA / (1. + r * L * L))
         return out
+
+    def _shear_yz(self, L):
+        r"""Stiffness of the shears along ``y`` and ``z``"""
+        return self._shear_stiffness(L)
 
     def _rotary(self, L):
         sec, rho, A = self.section, self.rho, self.section.area
@@ -590,10 +599,7 @@ class FibreBeam(_BeamKinematics):
         dt : float
             Increment, in the time unit of the model.
         """
-        Q, L, de, dgy, dgz, dk, act = self._kinematics(s, dt)
-        if act is None:
-            act = self._section_forces(L, de, dgy, dgz, dk, dt)
-        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
+        self._advance(s, dt)
 
     _state = ('F', 'M', 'Fel', 'Mel', 'twist', 'sigf', 'svf', 'temp', 'alive', 'eint', 'edis', 'off', 'active', 'damage')
 
