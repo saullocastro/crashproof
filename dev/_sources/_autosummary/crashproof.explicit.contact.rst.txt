@@ -1,0 +1,6 @@
+﻿crashproof.explicit.contact
+===========================
+
+.. automodule:: crashproof.explicit.contact
+    :members:
+    :show-inheritance:

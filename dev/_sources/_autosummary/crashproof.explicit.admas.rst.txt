@@ -1,0 +1,6 @@
+﻿crashproof.explicit.admas
+=========================
+
+.. automodule:: crashproof.explicit.admas
+    :members:
+    :show-inheritance:

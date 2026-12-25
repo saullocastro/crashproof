@@ -1,0 +1,6 @@
+﻿crashproof.explicit.plane\_stress
+=================================
+
+.. automodule:: crashproof.explicit.plane_stress
+    :members:
+    :show-inheritance:

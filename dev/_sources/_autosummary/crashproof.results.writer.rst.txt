@@ -1,0 +1,6 @@
+﻿crashproof.results.writer
+=========================
+
+.. automodule:: crashproof.results.writer
+    :members:
+    :show-inheritance:

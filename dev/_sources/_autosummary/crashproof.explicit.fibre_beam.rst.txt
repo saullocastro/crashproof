@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fibre\_beam
+===============================
+
+.. automodule:: crashproof.explicit.fibre_beam
+    :members:
+    :show-inheritance:

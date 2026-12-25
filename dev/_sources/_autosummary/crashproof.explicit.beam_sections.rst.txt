@@ -1,0 +1,6 @@
+﻿crashproof.explicit.beam\_sections
+==================================
+
+.. automodule:: crashproof.explicit.beam_sections
+    :members:
+    :show-inheritance:

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.nodal\_dt
+=============================
+
+.. automodule:: crashproof.explicit.nodal_dt
+    :members:
+    :show-inheritance:

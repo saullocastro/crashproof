@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Several GPUs: domain decomposition &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'explicit_distributed';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="GPU notes" href="gpu_notes.html" />
+    <link rel="prev" title="What runs compiled" href="compiled_blocks.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Several GPUs: domain decomposition</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="several-gpus-domain-decomposition">
+<h1>Several GPUs: domain decomposition<a class="headerlink" href="#several-gpus-domain-decomposition" title="Link to this heading">#</a></h1>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#module-crashproof.explicit.distributed" title="crashproof.explicit.distributed"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.distributed</span></code></a> runs one model of the general solver
+in several processes, one device each, through <code class="docutils literal notranslate"><span class="pre">torch.distributed</span></code>
+(<code class="docutils literal notranslate"><span class="pre">gloo</span></code> on the CPU, <code class="docutils literal notranslate"><span class="pre">nccl</span></code> on CUDA). It covers what a crash deck
+usually has: solid and shell blocks, supports, loads, follower pressure, mass
+scaling (conventional and selective), damping, rigid bodies
+and walls, ties, RBE2/RBE3, springs, beams, fasteners, bolt pretension, cohesive
+elements, the penalty contacts, the nodal time step, sensors, stop criteria and
+restart files. The parts listed under <a class="reference internal" href="#not-covered">Not covered</a> are refused.</p>
+<section id="when-to-use-it">
+<h2>When to use it<a class="headerlink" href="#when-to-use-it" title="Link to this heading">#</a></h2>
+<p><strong>Use one GPU per run, and decompose only a model that does not fit in the memory of one GPU.</strong>
+A second GPU does not make a run faster (<a class="reference internal" href="#time-per-increment">Time per increment</a>): with contacts and ties two
+A100s were slower than one in every case measured, also at 542,400 elements; without contacts
+and ties they were 1.3 times faster at 542,400 elements and slower at 84,400. For several runs,
+start one run on each GPU.</p>
+</section>
+<section id="use">
+<h2>Use<a class="headerlink" href="#use" title="Link to this heading">#</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.distributed</span><span class="w"> </span><span class="kn">import</span> <span class="n">DistributedOutput</span><span class="p">,</span> <span class="n">DistributedSolver</span><span class="p">,</span> <span class="n">spawn</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">job</span><span class="p">(</span><span class="n">rank</span><span class="p">):</span>                          <span class="c1"># module-level function</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">DistributedSolver</span><span class="p">(</span><span class="n">build_model</span><span class="p">(),</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cuda:</span><span class="si">%d</span><span class="s1">'</span> <span class="o">%</span> <span class="n">rank</span><span class="p">,</span> <span class="n">fuse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">DistributedOutput</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s1">'runs/tube'</span><span class="p">,</span> <span class="n">hist_dt</span><span class="o">=</span><span class="mf">1e-5</span><span class="p">,</span> <span class="n">fields_dt</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s1">'__main__'</span><span class="p">:</span>
+    <span class="n">spawn</span><span class="p">(</span><span class="n">job</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s1">'nccl'</span><span class="p">)</span>       <span class="c1"># 2 processes on this node</span>
+</pre></div>
+</div>
+<p>Every process builds the whole model and keeps its partition. <code class="docutils literal notranslate"><span class="pre">fuse=True</span></code>
+switches the blocks to their compiled versions, <code class="docutils literal notranslate"><span class="pre">fuse='all'</span></code> also the
+Type25 contacts, rigid bodies and ties. Under <code class="docutils literal notranslate"><span class="pre">torchrun</span></code> or Slurm
+call <code class="docutils literal notranslate"><span class="pre">torch.distributed.init_process_group</span></code> instead of <code class="docutils literal notranslate"><span class="pre">spawn</span></code>. Creating
+the solver, stepping it, and
+<a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver.energies" title="crashproof.explicit.distributed.DistributedSolver.energies"><code class="xref py py-meth docutils literal notranslate"><span class="pre">energies()</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver.gather_nodal" title="crashproof.explicit.distributed.DistributedSolver.gather_nodal"><code class="xref py py-meth docutils literal notranslate"><span class="pre">gather_nodal()</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver.gather_elements" title="crashproof.explicit.distributed.DistributedSolver.gather_elements"><code class="xref py py-meth docutils literal notranslate"><span class="pre">gather_elements()</span></code></a> are
+collective: all processes call them.</p>
+<p>For a restart, every process writes and reads its own file, after the same
+increment:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.restart</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_restart</span><span class="p">,</span> <span class="n">rank_path</span><span class="p">,</span> <span class="n">save_restart</span>
+
+<span class="n">save_restart</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">rank_path</span><span class="p">(</span><span class="s1">'tube.rst'</span><span class="p">))</span>  <span class="c1"># tube_r0of2.rst, tube_r1of2.rst</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">DistributedSolver</span><span class="p">(</span><span class="n">build_model</span><span class="p">(),</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cuda:</span><span class="si">%d</span><span class="s1">'</span> <span class="o">%</span> <span class="n">rank</span><span class="p">,</span> <span class="n">fuse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">load_restart</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">rank_path</span><span class="p">(</span><span class="s1">'tube.rst'</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>The new run needs the same number of processes and the same partition; a file
+of another partition is refused.</p>
+</section>
+<section id="design">
+<h2>Design<a class="headerlink" href="#design" title="Link to this heading">#</a></h2>
+<p><strong>Partition.</strong> The elements are divided by recursive coordinate bisection of
+their centroids, along the longest side of each part, with an optional cost
+per block. It needs no other package. The partition is fixed during the run.</p>
+<p><strong>Interface nodes.</strong> A node whose elements lie in several partitions is held
+by each of them once <em>per element corner</em> (a copy). The element kernels,
+which are unchanged, then leave the force of one element corner in <code class="docutils literal notranslate"><span class="pre">fint</span></code>
+at each copy. The partitions that share the node exchange these single terms
+and add all of them in the order of one process: blocks, then elements, then
+corners. Adding one partial sum per partition would send less but change the
+last bits, because floating-point addition is not associative. All copies get
+the same force, and with the same mass, supports and loads the same motion, so
+the kinematics are not exchanged. The nodal masses and inertias are summed
+once, at the start, in the same way.</p>
+<p><strong>Time step.</strong> The smallest element time step of all partitions
+(<code class="docutils literal notranslate"><span class="pre">all_reduce</span></code> with the minimum).</p>
+<p><strong>Increment.</strong> Velocities and displacements of the local nodes; element forces
+of the local elements; exchange and sum at the interface; accelerations. In the
+device-time mode the exchanges are queued on the GPU and the host does not wait
+for them.</p>
+<p><strong>Parts that join partitions.</strong> Rigid bodies, rigid walls, ties (also with
+rupture), RBE2/RBE3, springs, trusses, beams, joints, fasteners, cohesive elements and
+interfaces and penalty ties connect nodes of any partitions. Their nodes are <em>shared</em>
+(<a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.SharedNodes" title="crashproof.explicit.distributed.SharedNodes"><code class="xref py py-class docutils literal notranslate"><span class="pre">SharedNodes</span></code></a>): every process gets the
+element forces at them, runs the unchanged operations of one process, and so has the
+same bodies, ties and springs in the same state (<code class="docutils literal notranslate"><span class="pre">solver.shared.model</span></code>). The exchange
+is six numbers per shared node and increment (three without rotations). This work
+is repeated in every process and not divided: it does not get faster with more
+GPUs. Restrict the secondary nodes of a wall to those that can reach it.</p>
+<p><strong>Contacts.</strong> An interface is divided by its secondary entities (nodes or edges,
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.distributed_contact</span></code>), for Type7, Type11, Type24 and Type25:</p>
+<ul class="simple">
+<li><p><em>Ownership.</em> A secondary entity belongs to the process that counts its (first)
+node. This process finds its main segments, computes its pairs and keeps its friction and side.
+The main surface is not divided: each process searches the whole of it, so
+there are no search buckets to own and no pair is found twice or missed at a boundary.</p></li>
+<li><p><em>Halo.</em> At a search every process receives the motion of all contact nodes,
+so the search distance and the candidates are those of one process. Until the next search it
+receives only its <em>ghosts</em>: the nodes of its candidate pairs that it does not hold. All
+processes search in the same increment.</p></li>
+<li><p><em>Sum of the forces.</em> One process adds the pair forces at a node in the order pass,
+secondary entity, pair, node of the pair. The processes send the single terms, not
+partial sums, with the number of the secondary entity. The receiver sorts by it
+and adds in the order of one process.</p></li>
+</ul>
+<p>A contact coupled to a cohesive interface (<a class="reference internal" href="_autosummary/crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a>)
+is not divided but evaluated whole in every process.</p>
+<p><strong>Damping.</strong> Rayleigh damping and dynamic relaxation act node by node: every
+process damps its own nodes, and all processes damp the shared ones alike. Kinetic
+relaxation compares the kinetic energy of all its nodes with that of the previous
+increment, so all of them are shared.</p>
+<p><strong>Selective mass scaling.</strong> The conjugate gradient needs scalar products over all
+scaled nodes in every iteration. All these nodes are shared and every process solves
+the whole system. The result is that of one process bit for bit, but only
+the element forces are divided: do not expect a shorter run.</p>
+<p><strong>Follower pressure and pretension.</strong> The loaded nodes and the nodes of the
+pretension sections are shared, and every process evaluates the whole object. A
+pressure that stops with its elements (<code class="docutils literal notranslate"><span class="pre">idel</span></code>) gets their deletion flags from all processes.</p>
+<p><strong>Tet4 with nodal pressure.</strong> The compiled kernel runs in two halves. Between them the
+processes exchange the nodal volumes and pressure terms at the interface nodes, as single
+terms like the forces: a second exchange per increment.</p>
+<p><strong>Sensors and stop criteria.</strong> They stay in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code>. Every process evaluates them
+after every increment on a view of the whole model
+(<code class="xref py py-class docutils literal notranslate"><span class="pre">GlobalState</span></code>) that gathers only what they read, so
+they switch in the same increment in all processes. An energy sensor
+adds the energies of elements and nodes in the order of one process; this gathers one number per
+element or node in every increment. A distance or velocity sensor gathers its nodes only. The energy
+error of <a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a> adds one sum per process, which is that of
+one process to round-off: a run that stops exactly at the limit could stop one increment apart.</p>
+<p><strong>Nodal time step.</strong> The nodal stiffnesses of elements and contacts are
+summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in one process; the smallest step of all processes is used.</p>
+<p><strong>Device-time mode.</strong> The time step and the loop stay on the device (<code class="docutils literal notranslate"><span class="pre">device_time=True</span></code>) for the models that
+one process can run in this mode, if every contact is a compiled Type25 (<code class="docutils literal notranslate"><span class="pre">fuse='all'</span></code>). The host does not wait
+for the device within an increment: the smallest time step, the search tests and the deletion flags of the contact
+surfaces are reduced on the device. The lists of ghosts and of exchanged contact rows are filled up to a fixed
+length, so messages keep their size between two searches. The host waits only for a search, at the check points
+and for output. The results are those of the time step on the host, bit for bit.</p>
+<p><strong>CUDA graphs.</strong> With <code class="docutils literal notranslate"><span class="pre">nccl</span></code>, <code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code> records the increment, exchanges included, and replays it. After a
+search that needs longer lists in one process, all processes record the contact part again. With <code class="docutils literal notranslate"><span class="pre">gloo</span></code> the
+messages pass through the host, which a graph cannot record: the solver raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<p><strong>Energies and output.</strong> Each process sums its own elements and the nodes it
+counts (each interface node is counted once). Process 0 adds the parts when a
+history row is due, gathers the fields when a frame is due, and writes the
+JSON and HDF5 files of <a class="reference internal" href="explicit_agent_output.html"><span class="doc">Output for AI agents</span></a> in the numbering of the
+whole model.</p>
+</section>
+<section id="equality-with-one-process">
+<h2>Equality with one process<a class="headerlink" href="#equality-with-one-process" title="Link to this heading">#</a></h2>
+<p>Motion, reactions, stresses, state variables, element energies, deletion and
+time increments are equal bit for bit if an element gets the same result at any
+position in its block. The model energies are added in another order and
+agree to round-off; they do not act on the motion. See
+<a class="reference internal" href="explicit_verification.html#explicit-distributed-verification"><span class="std std-ref">Domain decomposition</span></a>.</p>
+<p>Three cases are equal to round-off only:</p>
+<ul class="simple">
+<li><p>interface nodes at the doubled corner of a triangle written as a quadrilateral;</p></li>
+<li><p>torch blocks, whose matrix products over the whole block round by the position
+of the element;</p></li>
+<li><p>a spring, beam, cohesive or penalty-tie block that comes before a solid or shell block
+with common nodes in <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code> (its forces are added last): put such blocks at the end.</p></li>
+</ul>
+<p>Type7 and Type24 contacts differed by up to 5e-13 in the accelerations on two full A100s with <code class="docutils literal notranslate"><span class="pre">nccl</span></code>. A matrix
+product in the projection onto the main segment rounded by the number of pairs in the batch
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/distributed/probe_batch.py</span></code>). On CUDA its terms are now added one by one. This is bit for bit on two
+MIG slices; the run on two full A100s has not been repeated yet.</p>
+<p>The initial element constants come from such torch expressions for compiled blocks too.
+They are therefore evaluated on the whole block and cut (<code class="docutils literal notranslate"><span class="pre">exact_setup=True</span></code>), which
+needs the memory of one whole block at a time during the set-up. <code class="docutils literal notranslate"><span class="pre">exact_setup=False</span></code>
+avoids this and gives equality to round-off.</p>
+</section>
+<section id="time-per-increment">
+<h2>Time per increment<a class="headerlink" href="#time-per-increment" title="Link to this heading">#</a></h2>
+<p><strong>Without contacts and ties.</strong> Mixed model of <code class="docutils literal notranslate"><span class="pre">verif/crash/distributed/time_distributed.py</span></code>
+(<code class="docutils literal notranslate"><span class="pre">--model</span> <span class="pre">bodies</span></code>; compiled blocks; ties and contact of the benchmark of
+<a class="reference internal" href="performance.html"><span class="doc">Performance</span></a> removed, so the times are not those of its tables), A100 80 GB PCIe,
+both GPUs in one node, <code class="docutils literal notranslate"><span class="pre">nccl</span></code>:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 28.0%" />
+<col style="width: 16.0%" />
+<col style="width: 16.0%" />
+<col style="width: 16.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Elements</p></th>
+<th class="head"><p>Mode</p></th>
+<th class="head"><p>1 GPU [ms]</p></th>
+<th class="head"><p>2 GPUs [ms]</p></th>
+<th class="head"><p>Exchange [ms]</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>84,400</p></td>
+<td><p>time increment on the host</p></td>
+<td><p>1.84-1.86</p></td>
+<td><p>2.01-2.03</p></td>
+<td><p>0.27</p></td>
+</tr>
+<tr class="row-odd"><td><p>84,400</p></td>
+<td><p>device-time</p></td>
+<td><p>1.40-1.43</p></td>
+<td><p>1.68-1.69</p></td>
+<td><p>0.27</p></td>
+</tr>
+<tr class="row-even"><td><p>84,400</p></td>
+<td><p>device-time, CUDA graphs</p></td>
+<td><p>1.23</p></td>
+<td><p>not timed</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>542,400</p></td>
+<td><p>device-time</p></td>
+<td><p>4.67</p></td>
+<td><p>3.57</p></td>
+<td><p>0.56</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Two GPUs are slower than one at 84,400 elements: without the exchange an increment
+takes about as long with half the elements (1.41 ms in device-time mode). Costs that do
+not depend on the number of elements probably dominate; this was not profiled. At
+542,400 elements two GPUs are 1.3 times faster. A model that does not fit on one GPU
+was not tried; it needs <code class="docutils literal notranslate"><span class="pre">exact_setup=False</span></code> if one block alone does not fit.</p>
+<p><strong>With contacts and ties.</strong> The mixed model with its Type25 contact and ties
+(<code class="docutils literal notranslate"><span class="pre">--model</span> <span class="pre">mixed</span></code>, <code class="docutils literal notranslate"><span class="pre">fuse='all'</span></code>), time increment on the host, ms per increment. The GPU
+rows are two MIG slices of A100s, each with a process of its own on one CPU core; the slices
+cannot use <code class="docutils literal notranslate"><span class="pre">nccl</span></code>, so the exchange passes through the host (<code class="docutils literal notranslate"><span class="pre">gloo</span></code>). They are not times of two full
+GPUs. CPU: one thread per process.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 16.0%" />
+<col style="width: 32.0%" />
+<col style="width: 17.0%" />
+<col style="width: 17.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Elements</p></th>
+<th class="head"><p>Device</p></th>
+<th class="head"><p>1 process</p></th>
+<th class="head"><p>2 processes</p></th>
+<th class="head"><p>4 processes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>14,700</p></td>
+<td><p>CPU</p></td>
+<td><p>42-48</p></td>
+<td><p>38-40</p></td>
+<td><p>30</p></td>
+</tr>
+<tr class="row-odd"><td><p>84,400</p></td>
+<td><p>CPU</p></td>
+<td><p>250</p></td>
+<td><p>186</p></td>
+<td><p>130</p></td>
+</tr>
+<tr class="row-even"><td><p>84,400</p></td>
+<td><p>MIG slices, <code class="docutils literal notranslate"><span class="pre">gloo</span></code></p></td>
+<td><p>6.69</p></td>
+<td><p>9.15</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>542,400</p></td>
+<td><p>MIG slices, <code class="docutils literal notranslate"><span class="pre">gloo</span></code></p></td>
+<td><p>36.3</p></td>
+<td><p>30.9</p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>On two full A100 80 GB PCIe GPUs of one node (linked through the system, no NVLink),
+<code class="docutils literal notranslate"><span class="pre">nccl</span></code>, same model and fusion, ms per increment:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 18.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Elements</p></th>
+<th class="head"><p>1 GPU, host</p></th>
+<th class="head"><p>1 GPU, device-time</p></th>
+<th class="head"><p>1 GPU, CUDA graphs</p></th>
+<th class="head"><p>2 GPUs, host (exchange)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mixed</p></td>
+<td><p>84,400</p></td>
+<td><p>3.01</p></td>
+<td><p>2.39</p></td>
+<td><p>1.82</p></td>
+<td><p>6.12 (0.27)</p></td>
+</tr>
+<tr class="row-odd"><td><p>mixed</p></td>
+<td><p>542,400</p></td>
+<td><p>6.80</p></td>
+<td><p>6.21</p></td>
+<td><p>5.93</p></td>
+<td><p>8.90 (0.54)</p></td>
+</tr>
+<tr class="row-even"><td><p>tube (<code class="docutils literal notranslate"><span class="pre">tube/all</span></code>)</p></td>
+<td><p>34,976</p></td>
+<td><p>3.22</p></td>
+<td><p>2.58</p></td>
+<td><p>1.53</p></td>
+<td><p>6.89 (0.19)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With contacts and ties two GPUs are slower than one in every case, also at 542,400
+elements. The exchange itself takes 0.2-0.5 ms; the rest is the fixed cost of two
+processes that run the increment from the host. <strong>Use one GPU per run</strong>, and divide a
+model only when it does not fit in the memory of one GPU. The device-time mode and CUDA
+graphs of a decomposed run have not been timed on two full GPUs yet.</p>
+<p>The exchange takes 2.0 ms and 5.3 ms of the two rows of the slices. The parts that are not divided
+(shared nodes, search of the whole main surface, loop on the host) make a second GPU
+useless for small models: at 84,400 elements it is slower.</p>
+</section>
+<section id="not-covered">
+<h2>Not covered<a class="headerlink" href="#not-covered" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.why_not" title="crashproof.explicit.distributed.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a> lists what stops a model, and
+<a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver" title="crashproof.explicit.distributed.DistributedSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">DistributedSolver</span></code></a> raises
+<code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> with that list:</p>
+<ul class="simple">
+<li><p>unknown hooks in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> or <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, which may read or change nodes of other partitions;</p></li>
+<li><p>contacts other than the penalty interfaces;</p></li>
+<li><p>section forces (<a class="reference internal" href="_autosummary/crashproof.explicit.sections.html#crashproof.explicit.sections.Section" title="crashproof.explicit.sections.Section"><code class="xref py py-class docutils literal notranslate"><span class="pre">Section</span></code></a>): a section adds the forces of single elements
+that lie in several partitions. Use the reaction of a support or the force of a rigid wall or body;</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.vtk_out.html#crashproof.explicit.vtk_out.VTKWriter" title="crashproof.explicit.vtk_out.VTKWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">VTKWriter</span></code></a>, which writes the solver of one process: use
+<a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedOutput" title="crashproof.explicit.distributed.DistributedOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">DistributedOutput</span></code></a>;</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.Controls" title="crashproof.explicit.sensors.Controls"><code class="xref py py-class docutils literal notranslate"><span class="pre">Controls</span></code></a>: put its items in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code> before the solver is
+created, and other monitors than sensors, <code class="docutils literal notranslate"><span class="pre">StopCriteria</span></code> and <code class="docutils literal notranslate"><span class="pre">RestartWriter</span></code>;</p></li>
+<li><p>selective mass scaling together with massless springs, fasteners or cohesive interfaces;</p></li>
+<li><p>follower loads other than <a class="reference internal" href="_autosummary/crashproof.explicit.pressure.html#crashproof.explicit.pressure.Pressure" title="crashproof.explicit.pressure.Pressure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Pressure</span></code></a>;</p></li>
+<li><p>a preloaded state (<a class="reference internal" href="_autosummary/crashproof.explicit.handover.html#crashproof.explicit.handover.apply_state" title="crashproof.explicit.handover.apply_state"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_state()</span></code></a>) and the initial state of a
+deck (<code class="docutils literal notranslate"><span class="pre">/INISHE</span></code>, <code class="docutils literal notranslate"><span class="pre">/INIBRI</span></code>, …): element states, contact offsets and the first accelerations
+are set on the whole model. Run the hand-over in one process;</p></li>
+<li><p>models without a solid or shell block.</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="compiled_blocks.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">What runs compiled</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="gpu_notes.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">GPU notes</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#when-to-use-it">When to use it</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#use">Use</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#design">Design</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#equality-with-one-process">Equality with one process</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-per-increment">Time per increment</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#not-covered">Not covered</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/explicit_distributed.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

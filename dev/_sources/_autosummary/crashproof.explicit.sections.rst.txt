@@ -1,0 +1,6 @@
+﻿crashproof.explicit.sections
+============================
+
+.. automodule:: crashproof.explicit.sections
+    :members:
+    :show-inheritance:

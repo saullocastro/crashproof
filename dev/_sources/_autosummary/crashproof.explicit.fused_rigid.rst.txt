@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_rigid
+================================
+
+.. automodule:: crashproof.explicit.fused_rigid
+    :members:
+    :show-inheritance:

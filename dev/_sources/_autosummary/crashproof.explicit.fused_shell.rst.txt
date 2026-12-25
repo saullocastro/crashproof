@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_shell
+================================
+
+.. automodule:: crashproof.explicit.fused_shell
+    :members:
+    :show-inheritance:

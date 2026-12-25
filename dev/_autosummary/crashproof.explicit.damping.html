@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.damping &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.damping';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.fused_shell" href="crashproof.explicit.fused_shell.html" />
+    <link rel="prev" title="crashproof.explicit.pressure" href="crashproof.explicit.pressure.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.damping</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.damping">
+<span id="crashproof-explicit-damping"></span><h1>crashproof.explicit.damping<a class="headerlink" href="#module-crashproof.explicit.damping" title="Link to this heading">#</a></h1>
+<section id="nodal-damping-and-relaxation-crashproof-explicit-damping">
+<h2>Nodal damping and relaxation (<a class="reference internal" href="#module-crashproof.explicit.damping" title="crashproof.explicit.damping"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.damping</span></code></a>)<a class="headerlink" href="#nodal-damping-and-relaxation-crashproof-explicit-damping" title="Link to this heading">#</a></h2>
+<p>Three ways of taking energy out of an explicit solution, as the OpenRadioss options of the same
+names:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/DAMP</span></code>): Rayleigh mass and stiffness damping <span class="math notranslate nohighlight">\(C = \alpha M +
+\beta K\)</span> on a group of nodes, for a damped dynamic response or a quasi-static preload;</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.damping.DynamicRelaxation" title="crashproof.explicit.damping.DynamicRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/DYREL</span></code>): critical-like damping of a period <span class="math notranslate nohighlight">\(T\)</span> to reach a
+static state;</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.damping.KineticRelaxation" title="crashproof.explicit.damping.KineticRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/KEREL</span></code>): all velocities set to zero at every maximum of the
+kinetic energy, from which the solution restarts from rest.</p></li>
+</ul>
+<p>They act on the accelerations after the nodal forces have been divided by the mass and before
+the rigid walls, rigid bodies and prescribed motions, through the interface of the rigid walls
+of <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> (<code class="docutils literal notranslate"><span class="pre">setup(solver)</span></code>, <code class="docutils literal notranslate"><span class="pre">update_velocity(solver,</span>
+<span class="pre">dtavg,</span> <span class="pre">dt)</span></code>, <code class="docutils literal notranslate"><span class="pre">update_acceleration(solver,</span> <span class="pre">a,</span> <span class="pre">wd)</span></code>, <code class="docutils literal notranslate"><span class="pre">work</span></code>): <a class="reference internal" href="#crashproof.explicit.damping.add_damping" title="crashproof.explicit.damping.add_damping"><code class="xref py py-func docutils literal notranslate"><span class="pre">add_damping()</span></code></a> puts them
+first in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code>. Their <code class="docutils literal notranslate"><span class="pre">work</span></code> (negative: the energy taken out) enters <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> as in
+OpenRadioss, which counts the damping work in the external work, so the energy balance
+<code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">=</span> <span class="pre">ALLWK</span></code> holds with damping. A dof with prescribed motion gets no damping force: its
+motion is given, and the reaction in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> does not contain one. Nodes of rigid bodies are damped as nodes; the
+rigid bodies then overwrite their velocities (as OpenRadioss, damping a node group with rigid
+body nodes has no effect on the bodies).</p>
+<p>Nodes of kinematic ties (<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>) and of the elements
+<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a> and <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a> are damped after
+these have moved their forces (<code class="docutils literal notranslate"><span class="pre">after_kinematics</span></code>, called by the solver after <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>): the
+damping force <span class="math notranslate nohighlight">\(-C v\)</span> of a main or independent node is part of its equation of motion, with the mass
+and inertia that include the shares of the secondary or dependent nodes. The dependent nodes then
+follow the damped accelerations. A tied secondary node, the reference node of an RBE3 and the
+coupled components of an RBE2 dependent node have no equation of motion of their own: damping them
+alone has no effect.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.DynamicRelaxation">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">DynamicRelaxation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">T</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beta</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">inf</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.DynamicRelaxation" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_NodalControl</span></code></p>
+<p>Dynamic relaxation (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/DYREL</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>T</strong><span class="classifier">float</span></dt><dd><p>Period to be damped (the period of the lowest mode of interest), in time units.</p>
+</dd>
+<dt><strong>beta</strong><span class="classifier">float</span></dt><dd><p>Relaxation factor. Default 1.</p>
+</dd>
+<dt><strong>nodes</strong><span class="classifier">(n,) int array, optional</span></dt><dd><p>Nodes. Default: all.</p>
+</dd>
+<dt><strong>tstart, tstop</strong><span class="classifier">float</span></dt><dd><p>Time window.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The accelerations become</p>
+<div class="math notranslate nohighlight">
+\[\tilde a = (1 - \omega)\, a - \frac{2\omega}{\Delta t}\, v^{n+1/2}, \qquad
+\omega = \frac{\beta\, \Delta t}{T},\]</div>
+<p>so that the next half-step velocity is <span class="math notranslate nohighlight">\(v^{n+3/2} = (1 - 2\omega)\, v^{n+1/2} + (1 -
+\omega)\, a\, \Delta t\)</span> with <span class="math notranslate nohighlight">\(\omega = \beta\Delta t/T\)</span> (Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DYREL</span></code>);
+the same for the angular velocities. The work of the forces <span class="math notranslate nohighlight">\(m (\tilde a
+- a)\)</span> goes to <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> as in <a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a>.</p>
+<p class="rubric">References</p>
+<p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DYREL</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.DynamicRelaxation.after_kinematics">
+<span class="sig-name descname"><span class="pre">after_kinematics</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.DynamicRelaxation.after_kinematics" title="Link to this definition">#</a></dt>
+<dd><p>Relaxation of the nodes of ties and RBE2/RBE3, as <a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping.after_kinematics" title="crashproof.explicit.damping.RayleighDamping.after_kinematics"><code class="xref py py-meth docutils literal notranslate"><span class="pre">RayleighDamping.after_kinematics()</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.DynamicRelaxation.update_acceleration">
+<span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.DynamicRelaxation.update_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Relax the accelerations of the nodes outside ties and RBE2/RBE3</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.KineticRelaxation">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">KineticRelaxation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">inf</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.KineticRelaxation" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_NodalControl</span></code></p>
+<p>Kinetic energy relaxation (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/KEREL</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>nodes</strong><span class="classifier">(n,) int array, optional</span></dt><dd><p>Nodes whose kinetic energy is watched and whose velocities are reset. Default: all.</p>
+</dd>
+<dt><strong>tstart, tstop</strong><span class="classifier">float</span></dt><dd><p>Time window.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>resets</strong><span class="classifier">list of float</span></dt><dd><p>Times at which the velocities were set to zero.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>At every increment the kinetic energy of the nodes with the half-step velocities,
+<span class="math notranslate nohighlight">\(K = \tfrac12 \sum m v^2 + \tfrac12 \sum I_r \omega^2\)</span>, is compared with that of the
+previous increment; when it has decreased (a maximum has been passed) all their velocities
+are set to zero (Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/KEREL</span></code>: “set all velocities to 0 each time
+the kinetic energy reaches a maximum”).</p>
+<p>The velocity that is set to zero is the full-step velocity <span class="math notranslate nohighlight">\(v^n\)</span> of the time <span class="math notranslate nohighlight">\(t^n\)</span> of the
+positions and forces. The half-step velocity that follows is that of a start from rest,</p>
+<div class="math notranslate nohighlight">
+\[v^{n+1/2} = \tfrac12 \Delta t^n\, a^n, \qquad \text{not} \quad \Delta t^n\, a^n ,\]</div>
+<p>which a zero <span class="math notranslate nohighlight">\(v^{n-1/2}\)</span> would give. For a linear mode <span class="math notranslate nohighlight">\(\omega\)</span> and a constant increment
+the first gives <span class="math notranslate nohighlight">\(u^{n+k} = u^n \cos k\theta\)</span>, <span class="math notranslate nohighlight">\(\sin\tfrac12\theta = \tfrac12\omega\Delta t\)</span>: the
+displacement never exceeds <span class="math notranslate nohighlight">\(u^n\)</span> up to the stability limit <span class="math notranslate nohighlight">\(\omega\Delta t = 2\)</span>. The second
+gives <span class="math notranslate nohighlight">\(u^{n+1} = (1 - \omega^2\Delta t^2)\, u^n\)</span>, which grows for <span class="math notranslate nohighlight">\(\omega\Delta t &gt; \sqrt 2\)</span>, so
+the resets would feed energy into the highest modes.</p>
+<p>The kinetic energy at <span class="math notranslate nohighlight">\(t^n\)</span> that the reset removes, as <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> counts it, goes to
+<code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> in the increment that starts at <span class="math notranslate nohighlight">\(t^n\)</span>. A rigid body or an RBE2 whose master or
+independent node is among the nodes starts from rest as a whole, spin included. Dofs with
+prescribed motion keep it.</p>
+<p class="rubric">References</p>
+<p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/KEREL</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.KineticRelaxation.update_acceleration">
+<span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.KineticRelaxation.update_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Mark a restart from rest when the kinetic energy of the nodes has decreased</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, with the half-step velocities <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> of the increment.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations. Not used.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.KineticRelaxation.update_velocity">
+<span class="sig-name descname"><span class="pre">update_velocity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.KineticRelaxation.update_velocity" title="Link to this definition">#</a></dt>
+<dd><p>Half-step velocities of a start from rest, in the increment after a maximum</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver; its velocities <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> are changed in place.</p>
+</dd>
+<dt><strong>dtavg</strong><span class="classifier">float</span></dt><dd><p>Mean of this and the previous increment, in the time unit of the model.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Time increment, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">RayleighDamping</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beta</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">inf</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_NodalControl</span></code></p>
+<p>Rayleigh mass and stiffness damping of a group of nodes (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/DAMP</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>nodes</strong><span class="classifier">(n,) int array, optional</span></dt><dd><p>Damped nodes. Default: all.</p>
+</dd>
+<dt><strong>alpha</strong><span class="classifier">float or (6,) array</span></dt><dd><p>Mass damping coefficient, 1/s (units of the model), for all six dofs or per dof (x, y,
+z, rx, ry, rz, global axes).</p>
+</dd>
+<dt><strong>beta</strong><span class="classifier">float or (6,) array</span></dt><dd><p>Stiffness damping coefficient, s; limited to the increment (see Notes).</p>
+</dd>
+<dt><strong>tstart, tstop</strong><span class="classifier">float</span></dt><dd><p>Time window. Default always.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>work</strong><span class="classifier">float</span></dt><dd><p>Work of the damping forces (negative), included in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The damping force <span class="math notranslate nohighlight">\(-C v\)</span> with <span class="math notranslate nohighlight">\(C = \alpha M + \beta K\)</span> (Rayleigh) is applied per dof with
+the lumped mass and, for the stiffness part, with the rate of the nodal forces in place of
+<span class="math notranslate nohighlight">\(K v\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[\tilde a_i^{n+1} = \frac{a_i^{n+1} - \alpha\, v_i^{n+1/2}
+      + \frac{\beta^*}{\Delta t}\,(a_i^{n+1} - a_i^{n})}{1 + \tfrac12\alpha\Delta t},
+\qquad \beta^* = \min(\beta, \Delta t)\]</div>
+<p>with <span class="math notranslate nohighlight">\(a_i = f_i / m_i\)</span> the undamped acceleration (<span class="math notranslate nohighlight">\(-K v \approx \dot f\)</span>, so the stiffness
+term is <span class="math notranslate nohighlight">\(-\beta K v / m\)</span>), <span class="math notranslate nohighlight">\(a^n\)</span> the undamped acceleration of the previous increment and
+the mass term implicit in the full-step velocity <span class="math notranslate nohighlight">\(v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\,
+\tilde a^{n+1}\)</span>. The Radioss Reference Guide (<code class="docutils literal notranslate"><span class="pre">/DAMP</span></code>) gives the damping <span class="math notranslate nohighlight">\(C = \alpha M +
+\beta K\)</span> and the limit <span class="math notranslate nohighlight">\(\beta^* \le \Delta t\)</span>; the discretisation reproduces the OpenRadioss
+runs of <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/tied/or_tied_damp.py</span></code>. The start accelerations <span class="math notranslate nohighlight">\(a^0\)</span> are
+damped in the same way, with a zero previous acceleration (as the cycle 0 of OpenRadioss), by
+correcting the first half-step velocity; the undamped <span class="math notranslate nohighlight">\(a^0\)</span> is the previous acceleration of the
+first increment. For a single dof with stiffness <span class="math notranslate nohighlight">\(k\)</span> and mass <span class="math notranslate nohighlight">\(m\)</span> the damping ratio is <span class="math notranslate nohighlight">\(\zeta =
+\alpha / (2\omega) + \beta\omega / 2\)</span>, <span class="math notranslate nohighlight">\(\omega = \sqrt{k/m}\)</span>. The work of the damping forces
+<span class="math notranslate nohighlight">\(f_d = m (\tilde a - a)\)</span> is added to <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> with the rule of the external work of the
+solver, <span class="math notranslate nohighlight">\(\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta t\, v^{n+1/2}\)</span>.</p>
+<p class="rubric">References</p>
+<p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DAMP</span></code>.</p>
+<p>Altair Engineering, Radioss Theory Manual, “Explicit Scheme Stability” (Rayleigh damping and the
+critical time step).
+<a class="reference external" href="https://help.altair.com/hwsolvers/rad/topics/solvers/rad/theory_dynamic_analysis_explicit_scheme_stability_r.htm">https://help.altair.com/hwsolvers/rad/topics/solvers/rad/theory_dynamic_analysis_explicit_scheme_stability_r.htm</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.after_kinematics">
+<span class="sig-name descname"><span class="pre">after_kinematics</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.after_kinematics" title="Link to this definition">#</a></dt>
+<dd><p>Damping of the nodes of ties and RBE2/RBE3</p>
+<p>Hook of the solver after <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>: the accelerations are now those of the constrained
+model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.limit_dt">
+<span class="sig-name descname"><span class="pre">limit_dt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.limit_dt" title="Link to this definition">#</a></dt>
+<dd><p>Increment reduced for the damping (hook of <code class="docutils literal notranslate"><span class="pre">CrashSolver.next_dt</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment of the solver (safety factor applied), in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float</dt><dd><p>The reduced increment (see Notes) while the damping is active, else <code class="docutils literal notranslate"><span class="pre">dt</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The increment is <span class="math notranslate nohighlight">\(\Delta t (\sqrt{1 + \xi^2} - \xi)\)</span> with <span class="math notranslate nohighlight">\(\xi = \tfrac12 \alpha_{max}
+\Delta t + \beta^*_{max} / \Delta t\)</span>, <span class="math notranslate nohighlight">\(\beta^* = \min(\beta, \Delta t)\)</span>; the stiffness
+term acts from the second increment on. The critical increment of central differences for
+a mode <span class="math notranslate nohighlight">\(\omega\)</span> with damping ratio <span class="math notranslate nohighlight">\(\zeta\)</span> is <span class="math notranslate nohighlight">\(\Delta t_{cr} = (2/\omega)(\sqrt{1+\zeta^2}
+- \zeta)\)</span> (stability of the damped single-dof recurrence; Radioss Theory Manual, “Explicit
+Scheme Stability”, with <span class="math notranslate nohighlight">\(c/m = 2\zeta\omega\)</span>). OpenRadioss shortens its increment under
+<code class="docutils literal notranslate"><span class="pre">/DAMP</span></code> by this factor with the <span class="math notranslate nohighlight">\(\xi\)</span> above, found on the runs of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/output/damp_or.py</span></code> (increments to 7 digits: 0.99393 for <span class="math notranslate nohighlight">\(\alpha = 14\)</span>/ms,
+0.79620 for <span class="math notranslate nohighlight">\(\beta = 2\cdot 10^{-4}\)</span> ms, 0.79149 for both, at <span class="math notranslate nohighlight">\(\Delta t = 8.70\cdot
+10^{-4}\)</span> ms; its first increment is reduced by the mass term only).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.setup" title="Link to this definition">#</a></dt>
+<dd><p>Masses and flags of the damped nodes, coefficients on the device of the solver</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.update_acceleration">
+<span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.update_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Add the damping to the accelerations of the nodes outside ties and RBE2/RBE3</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.update_velocity">
+<span class="sig-name descname"><span class="pre">update_velocity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.update_velocity" title="Link to this definition">#</a></dt>
+<dd><p>Store the increment; in the first one, damp the start accelerations</p>
+<p>The half-step velocities of the first increment are corrected in place.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>dtavg</strong><span class="classifier">float</span></dt><dd><p>Increment that multiplied the start accelerations, in the time unit of the model.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Time increment, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.add_damping">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">add_damping</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">items</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.add_damping" title="Link to this definition">#</a></dt>
+<dd><p>Put damping or relaxation objects in front of the rigid walls of a model</p>
+<p>They go after the hooks with <code class="docutils literal notranslate"><span class="pre">hook_first</span></code> (pretension sections,
+<a class="reference internal" href="crashproof.explicit.pretension.html#module-crashproof.explicit.pretension" title="crashproof.explicit.pretension"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.pretension</span></code></a>, and the hand-over hook,
+<a class="reference internal" href="crashproof.explicit.handover.html#module-crashproof.explicit.handover" title="crashproof.explicit.handover"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.handover</span></code></a>), which move forces between nodes and must act on the
+undamped accelerations.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>The model, before its solver is created.</p>
+</dd>
+<dt><strong>*items</strong><span class="classifier">RayleighDamping, DynamicRelaxation or KineticRelaxation</span></dt><dd></dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list</dt><dd><p><code class="docutils literal notranslate"><span class="pre">items</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.damping_from_radioss">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">damping_from_radioss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">add</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.damping_from_radioss" title="Link to this definition">#</a></dt>
+<dd><p>Rayleigh damping of the <code class="docutils literal notranslate"><span class="pre">/DAMP</span></code> cards of a deck read by <code class="docutils literal notranslate"><span class="pre">model_from_radioss</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>Built by <a class="reference internal" href="crashproof.explicit.from_radioss.html#crashproof.explicit.from_radioss.model_from_radioss" title="crashproof.explicit.from_radioss.model_from_radioss"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.from_radioss.model_from_radioss()</span></code></a>.</p>
+</dd>
+<dt><strong>strict</strong><span class="classifier">bool</span></dt><dd><p>Raise on a skew (<code class="docutils literal notranslate"><span class="pre">skew_ID</span></code>) or a <code class="docutils literal notranslate"><span class="pre">/DAMP</span></code> variant (<code class="docutils literal notranslate"><span class="pre">/DAMP/VREL</span></code>, <code class="docutils literal notranslate"><span class="pre">/DAMP/INTER</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/DAMP/FREQ_RANGE</span></code>); otherwise skip the card.</p>
+</dd>
+<dt><strong>add</strong><span class="classifier">bool</span></dt><dd><p>Put the objects in the model (<a class="reference internal" href="#crashproof.explicit.damping.add_damping" title="crashproof.explicit.damping.add_damping"><code class="xref py py-func docutils literal notranslate"><span class="pre">add_damping()</span></code></a>). Default True.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">{damp_ID:</span> <span class="pre">RayleighDamping}</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Card (Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DAMP</span></code>): <code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">beta</span> <span class="pre">grnod_ID</span> <span class="pre">skew_ID</span> <span class="pre">Tstart</span>
+<span class="pre">Tstop</span></code> (20, 20, 10, 10, 20, 20 characters), then optionally five lines <code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">beta</span></code> for
+the y, z, xx, yy, zz dofs (the first line then holds x). <code class="docutils literal notranslate"><span class="pre">Tstop</span> <span class="pre">=</span> <span class="pre">0</span></code> means no end.</p>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.pressure.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.pressure</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.fused_shell.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.fused_shell</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#nodal-damping-and-relaxation-crashproof-explicit-damping">Nodal damping and relaxation (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.damping</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation.after_kinematics"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation.after_kinematics()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation.update_acceleration"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation.update_acceleration()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation.update_acceleration"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation.update_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation.update_velocity"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation.update_velocity()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping"><code class="docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.after_kinematics"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.after_kinematics()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.limit_dt"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.limit_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.setup"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.update_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.update_velocity"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.update_velocity()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.add_damping"><code class="docutils literal notranslate"><span class="pre">add_damping()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.damping_from_radioss"><code class="docutils literal notranslate"><span class="pre">damping_from_radioss()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.damping.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

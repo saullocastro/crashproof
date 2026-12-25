@@ -1,0 +1,6 @@
+﻿crashproof.explicit.handover
+============================
+
+.. automodule:: crashproof.explicit.handover
+    :members:
+    :show-inheritance:

@@ -1,0 +1,6 @@
+﻿crashproof.batch
+================
+
+.. automodule:: crashproof.batch
+    :members:
+    :show-inheritance:

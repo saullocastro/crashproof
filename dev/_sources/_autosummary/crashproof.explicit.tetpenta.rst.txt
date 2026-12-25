@@ -1,0 +1,6 @@
+﻿crashproof.explicit.tetpenta
+============================
+
+.. automodule:: crashproof.explicit.tetpenta
+    :members:
+    :show-inheritance:

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.tabulated
+=============================
+
+.. automodule:: crashproof.explicit.tabulated
+    :members:
+    :show-inheritance:

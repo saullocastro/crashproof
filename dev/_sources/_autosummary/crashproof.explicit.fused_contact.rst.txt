@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_contact
+==================================
+
+.. automodule:: crashproof.explicit.fused_contact
+    :members:
+    :show-inheritance:

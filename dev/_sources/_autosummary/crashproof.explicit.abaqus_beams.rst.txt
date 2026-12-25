@@ -1,0 +1,6 @@
+﻿crashproof.explicit.abaqus\_beams
+=================================
+
+.. automodule:: crashproof.explicit.abaqus_beams
+    :members:
+    :show-inheritance:

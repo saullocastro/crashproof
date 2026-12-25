@@ -1,0 +1,6 @@
+﻿crashproof.explicit.composite
+=============================
+
+.. automodule:: crashproof.explicit.composite
+    :members:
+    :show-inheritance:

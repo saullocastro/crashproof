@@ -1,0 +1,6 @@
+﻿crashproof.explicit.imperfection
+================================
+
+.. automodule:: crashproof.explicit.imperfection
+    :members:
+    :show-inheritance:

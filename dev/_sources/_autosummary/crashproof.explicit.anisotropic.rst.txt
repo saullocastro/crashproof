@@ -1,0 +1,6 @@
+﻿crashproof.explicit.anisotropic
+===============================
+
+.. automodule:: crashproof.explicit.anisotropic
+    :members:
+    :show-inheritance:

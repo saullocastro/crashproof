@@ -1,0 +1,6 @@
+﻿crashproof.materials.ccf3d\_mat
+===============================
+
+.. automodule:: crashproof.materials.ccf3d_mat
+    :members:
+    :show-inheritance:

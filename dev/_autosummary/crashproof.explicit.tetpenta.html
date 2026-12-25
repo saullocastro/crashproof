@@ -1,0 +1,1635 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.tetpenta &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.tetpenta';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.cohesive" href="crashproof.explicit.cohesive.html" />
+    <link rel="prev" title="crashproof.explicit.hex8r" href="crashproof.explicit.hex8r.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.tetpenta</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.tetpenta">
+<span id="crashproof-explicit-tetpenta"></span><h1>crashproof.explicit.tetpenta<a class="headerlink" href="#module-crashproof.explicit.tetpenta" title="Link to this heading">#</a></h1>
+<section id="tetrahedra-and-pentahedra-of-the-general-explicit-solver-crashproof-explicit-tetpenta">
+<h2>Tetrahedra and pentahedra of the general explicit solver (<a class="reference internal" href="#module-crashproof.explicit.tetpenta" title="crashproof.explicit.tetpenta"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tetpenta</span></code></a>)<a class="headerlink" href="#tetrahedra-and-pentahedra-of-the-general-explicit-solver-crashproof-explicit-tetpenta" title="Link to this heading">#</a></h2>
+<p>Element blocks of <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.solver.CrashSolver</span></code></a> for meshes of tetrahedra and
+wedges, with the block interface of <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.hex8r.Hex8R</span></code></a> (<code class="docutils literal notranslate"><span class="pre">setup</span></code>,
+<code class="docutils literal notranslate"><span class="pre">masses</span></code>, <code class="docutils literal notranslate"><span class="pre">stable_dt</span></code>, <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code>, <code class="docutils literal notranslate"><span class="pre">forces</span></code>, <code class="docutils literal notranslate"><span class="pre">eint</span></code>, <code class="docutils literal notranslate"><span class="pre">active</span></code> …) and the
+material interface of <a class="reference internal" href="crashproof.explicit.solid_materials.html#module-crashproof.explicit.solid_materials" title="crashproof.explicit.solid_materials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.solid_materials</span></code></a> (elastic, J2/Johnson-Cook,
+tabulated, failure wrappers of <a class="reference internal" href="crashproof.explicit.failure.html#module-crashproof.explicit.failure" title="crashproof.explicit.failure"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.failure</span></code></a>):</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>: four-node linear tetrahedron, one point (constant strain; Abaqus C3D4,
+OpenRadioss <code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code> with <code class="docutils literal notranslate"><span class="pre">Itetra4</span> <span class="pre">=</span> <span class="pre">1000</span></code>), with the average nodal pressure option
+against volumetric locking (<code class="docutils literal notranslate"><span class="pre">pressure</span> <span class="pre">=</span> <span class="pre">'nodal'</span></code>; OpenRadioss <code class="docutils literal notranslate"><span class="pre">Itetra4</span> <span class="pre">=</span> <span class="pre">3</span></code>).</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>: ten-node <em>composite</em> tetrahedron of Thoutireddy, Molinari, Repetto and Ortiz
+(2002): twelve linear sub-tetrahedra, a linear strain field obtained by <span class="math notranslate nohighlight">\(L^2\)</span> projection,
+four points, positive lumped masses. A modified ten-node tetrahedron for explicit dynamics in
+the sense of Abaqus C3D10M, but <strong>not</strong> the Abaqus formulation, whose details are not
+published (see the Notes of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>).</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>: six-node wedge (Abaqus C3D6 node numbering), six points (three triangle
+points times two axial points) with the mean dilatation (B-bar) of
+Hughes (1980): no hourglass modes, no hourglass parameter.</p></li>
+</ul>
+<p><a class="reference internal" href="#crashproof.explicit.tetpenta.external_faces" title="crashproof.explicit.tetpenta.external_faces"><code class="xref py py-func docutils literal notranslate"><span class="pre">external_faces()</span></code></a> gives the outer faces of a block as contact segments
+(<a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Surface" title="crashproof.explicit.contact.Surface"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Surface</span></code></a>), <a class="reference internal" href="#crashproof.explicit.tetpenta.brick_to_tet_penta" title="crashproof.explicit.tetpenta.brick_to_tet_penta"><code class="xref py py-func docutils literal notranslate"><span class="pre">brick_to_tet_penta()</span></code></a> turns degenerated
+eight-node bricks into tetrahedra and wedges.</p>
+<p>Hyperelastic materials (<code class="docutils literal notranslate"><span class="pre">uses_F</span></code>, <a class="reference internal" href="crashproof.explicit.hyperelastic.html#module-crashproof.explicit.hyperelastic" title="crashproof.explicit.hyperelastic"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.hyperelastic</span></code></a>) get the
+deformation gradient of each point (<code class="xref py py-meth docutils literal notranslate"><span class="pre">_PointSolid.deformation_gradient()</span></code>; with the mean
+dilatation the <span class="math notranslate nohighlight">\(\bar{\boldsymbol F}\)</span>), and the time step on the current geometry follows their
+effective tangent modulus (<code class="docutils literal notranslate"><span class="pre">wave_modulus_points</span></code>).</p>
+<p>All blocks are vectorised over the elements in torch (<code class="docutils literal notranslate"><span class="pre">float64</span></code>, CPU or CUDA); compiled
+versions (C++/OpenMP and CUDA, equal to these to round-off) are
+<a class="reference internal" href="crashproof.explicit.fused_solid.html#crashproof.explicit.fused_solid.FusedTet4" title="crashproof.explicit.fused_solid.FusedTet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTet4</span></code></a>,
+<a class="reference internal" href="crashproof.explicit.fused_solid.html#crashproof.explicit.fused_solid.FusedTet10M" title="crashproof.explicit.fused_solid.FusedTet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTet10M</span></code></a> and
+<a class="reference internal" href="crashproof.explicit.fused_solid.html#crashproof.explicit.fused_solid.FusedPenta6" title="crashproof.explicit.fused_solid.FusedPenta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedPenta6</span></code></a> (<code class="docutils literal notranslate"><span class="pre">fuse_model</span></code>). Units are those of the
+model.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Penta6">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">Penta6</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">volumetric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'mean'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stress_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jaumann'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bulk_viscosity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.06,</span> <span class="pre">1.2)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_form</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'abaqus'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">erosion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'any'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Penta6" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_PointSolid</span></code></p>
+<p>Block of six-node wedges (pentahedra), six points with mean dilatation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 6) int array</span></dt><dd><p>Connectivity (0-based), Abaqus C3D6 order: triangle 1-2-3 (counter-clockwise seen from
+the second triangle), then 4-5-6 above nodes 1-3.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Material with the interface of <a class="reference internal" href="crashproof.explicit.solid_materials.html#module-crashproof.explicit.solid_materials" title="crashproof.explicit.solid_materials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.solid_materials</span></code></a>.</p>
+</dd>
+<dt><strong>volumetric</strong><span class="classifier">{‘mean’, ‘point’}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'mean'</span></code> (default): mean dilatation (B-bar) against volumetric locking; <code class="docutils literal notranslate"><span class="pre">'point'</span></code>:
+plain six-point integration.</p>
+</dd>
+<dt><strong>stress_update, bulk_viscosity, bv_form, erosion, bv_energy</strong><span class="classifier">str or tuple of float</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Interpolation</strong> <span class="math notranslate nohighlight">\(N_I = \lambda_i(g, h)(1 \pm r)/2\)</span> (Abaqus Theory Guide). <strong>Integration</strong>:
+six points, the three interior triangle points <span class="math notranslate nohighlight">\((g, h) = (1/6, 1/6), (2/3, 1/6), (1/6,
+2/3)\)</span> times the two Gauss points <span class="math notranslate nohighlight">\(r = \mp 1/\sqrt3\)</span>, weights <span class="math notranslate nohighlight">\(W_g = \tfrac16
+\det\boldsymbol J(\xi_g)\)</span>, which integrate the volume exactly; point gradient vectors
+<span class="math notranslate nohighlight">\(\boldsymbol B_{gI} = W_g \nabla N_I(\xi_g)\)</span>. The two-point rule on the axis (Abaqus/
+Standard C3D6) was tried and rejected: the axial torsion with opposite twists of the two
+triangles gives zero strain on the axis, a seventh zero-energy mode. The six points see
+all twelve deformation modes (no zero-energy mode besides the rigid motions), so no
+hourglass control and no
+hourglass parameter are needed. With <code class="docutils literal notranslate"><span class="pre">volumetric</span> <span class="pre">=</span> <span class="pre">'mean'</span></code> the strain increment of each
+point has the volumetric part of the element mean, <span class="math notranslate nohighlight">\(\bar{\boldsymbol H}_g = \boldsymbol
+H_g + \tfrac13(\operatorname{tr}\bar{\boldsymbol H} - \operatorname{tr}\boldsymbol H_g)
+\boldsymbol 1\)</span> with <span class="math notranslate nohighlight">\(\operatorname{tr}\bar{\boldsymbol H} = V^{-1} \sum_I \Delta\boldsymbol
+u_I \cdot \bar{\boldsymbol b}_I\)</span>, <span class="math notranslate nohighlight">\(\bar{\boldsymbol b}_I = \sum_g \boldsymbol B_{gI}\)</span>, and
+the forces are those of the power <span class="math notranslate nohighlight">\(\sum_g W_g \boldsymbol\sigma_g : \bar{\boldsymbol
+L}_g\)</span>: <span class="math notranslate nohighlight">\(\boldsymbol f_I = \sum_g \operatorname{dev}\boldsymbol\sigma_g \boldsymbol B_{gI}
++ \bar p \bar{\boldsymbol b}_I\)</span>, <span class="math notranslate nohighlight">\(\bar p = V^{-1}\sum_g W_g p_g\)</span> (Hughes 1980). As every
+fully integrated linear element, it is stiff in bending through the extrusion direction
+(parasitic shear).</p>
+<p><strong>Choice.</strong> Abaqus/Standard C3D6 is fully integrated (Abaqus Theory Guide);
+Abaqus/Explicit runs C3D6 as the reduced-integration C3D6R with hourglass control (Analysis
+User’s Guide, Solid elements: “When element types C3D6 … are used in Abaqus/Explicit
+analyses, they appear in the output database as C3D6R”), with coefficients that are not
+published; OpenRadioss has <code class="docutils literal notranslate"><span class="pre">/PENTA6</span></code> only as a thick shell (<code class="docutils literal notranslate"><span class="pre">Isolid</span> <span class="pre">15</span></code>) and meshes
+solid wedges as degenerated <code class="docutils literal notranslate"><span class="pre">/BRICK</span></code>. Full integration is chosen because it needs no
+calibrated hourglass coefficients and has no spurious modes; wedges are filler elements
+(Abaqus’ advice), for which robustness matters more than coarse-mesh bending accuracy.</p>
+<p><strong>Masses</strong> <span class="math notranslate nohighlight">\(m_I = \rho_0 \int N_I \, dV\)</span> (exact, six points: positive for any valid
+wedge; <span class="math notranslate nohighlight">\(V/6\)</span> for a right prism). <strong>Time step</strong> as <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>.</p>
+<p class="rubric">References</p>
+<ul class="simple">
+<li><p>Hughes, T. J. R., Generalization of selective integration procedures to anisotropic and
+nonlinear media, International Journal for Numerical Methods in Engineering, 15(9),
+1413-1418, 1980. <a class="reference external" href="https://doi.org/10.1002/nme.1620150914">https://doi.org/10.1002/nme.1620150914</a></p></li>
+<li><p>Dassault Systemes, Abaqus 2021 Theory Guide (Triangular, tetrahedral, and wedge
+elements) and Analysis User’s Guide (Solid (continuum) elements).</p></li>
+</ul>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Penta6.radioss">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">radioss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qa</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qb</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iframe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Penta6.radioss" title="Link to this definition">#</a></dt>
+<dd><p>Block with the bulk viscosity and frame of an OpenRadioss <code class="docutils literal notranslate"><span class="pre">/PROP/SOLID</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 6) int array</span></dt><dd><p>Connectivity (0-based), as <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Material of the points, as <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>.</p>
+</dd>
+<dt><strong>qa, qb</strong><span class="classifier">float</span></dt><dd><p>Quadratic and linear bulk viscosity coefficients. Defaults 1.1 and 0.05.</p>
+</dd>
+<dt><strong>iframe</strong><span class="classifier">{1, 2}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Iframe</span></code>: 1 (default), Jaumann stress update; 2, corotational.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Penta6</dt><dd><p>The block.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Penta6.shape">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">g</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">r</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Penta6.shape" title="Link to this definition">#</a></dt>
+<dd><p>The six shape functions at one point</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>g, h</strong><span class="classifier">float</span></dt><dd><p>Triangle coordinates (dimensionless), each and their sum between 0 and 1.</p>
+</dd>
+<dt><strong>r</strong><span class="classifier">float</span></dt><dd><p>Coordinate along the axis (dimensionless), between -1 and 1.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(6,) ndarray</dt><dd><p>Values of the shape functions.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Penta6.shape_derivatives">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape_derivatives</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">g</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">r</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Penta6.shape_derivatives" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">dN[a,</span> <span class="pre">j]</span></code> (6, 3), derivatives of the six shape functions with respect to
+<code class="docutils literal notranslate"><span class="pre">(g,</span> <span class="pre">h,</span> <span class="pre">r)</span></code> at one point</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>g, h</strong><span class="classifier">float</span></dt><dd><p>Triangle coordinates (dimensionless), each and their sum between 0 and 1.</p>
+</dd>
+<dt><strong>r</strong><span class="classifier">float</span></dt><dd><p>Coordinate along the axis (dimensionless), between -1 and 1.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(6, 3) ndarray</dt><dd><p>The derivatives.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.TET10_EDGES">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">TET10_EDGES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">array([[0,</span> <span class="pre">1],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[1,</span> <span class="pre">2],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[0,</span> <span class="pre">2],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[0,</span> <span class="pre">3],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[1,</span> <span class="pre">3],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[2,</span> <span class="pre">3]])</span></span><a class="headerlink" href="#crashproof.explicit.tetpenta.TET10_EDGES" title="Link to this definition">#</a></dt>
+<dd><p>Corner pairs of the mid-edge nodes 5-10 of the ten-node tetrahedron (0-based), the order of
+Abaqus C3D10/C3D10M (Abaqus Theory Guide, Triangular, tetrahedral, and wedge elements).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.TET10_SUBTETS">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">TET10_SUBTETS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">array([[</span> <span class="pre">0,</span>&#160; <span class="pre">4,</span>&#160; <span class="pre">6,</span>&#160; <span class="pre">7],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">1,</span>&#160; <span class="pre">5,</span>&#160; <span class="pre">4,</span>&#160; <span class="pre">8],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">2,</span>&#160; <span class="pre">6,</span>&#160; <span class="pre">5,</span>&#160; <span class="pre">9],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">3,</span>&#160; <span class="pre">8,</span>&#160; <span class="pre">7,</span>&#160; <span class="pre">9],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">4,</span>&#160; <span class="pre">6,</span>&#160; <span class="pre">7,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">4,</span>&#160; <span class="pre">8,</span>&#160; <span class="pre">5,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">6,</span>&#160; <span class="pre">5,</span>&#160; <span class="pre">9,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">7,</span>&#160; <span class="pre">9,</span>&#160; <span class="pre">8,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">4,</span>&#160; <span class="pre">5,</span>&#160; <span class="pre">6,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">4,</span>&#160; <span class="pre">7,</span>&#160; <span class="pre">8,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">6,</span>&#160; <span class="pre">9,</span>&#160; <span class="pre">7,</span> <span class="pre">10],</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">[</span> <span class="pre">5,</span>&#160; <span class="pre">8,</span>&#160; <span class="pre">9,</span> <span class="pre">10]])</span></span><a class="headerlink" href="#crashproof.explicit.tetpenta.TET10_SUBTETS" title="Link to this definition">#</a></dt>
+<dd><p>The twelve sub-tetrahedra of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> (node 10 is the centre node, the mean of the
+six mid-edge nodes): four corner tetrahedra, then the octahedron of the mid-edge nodes cut
+into eight tetrahedra with the centre node. Positively oriented for a positive parent.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet10M">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">Tet10M</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stress_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jaumann'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">volumetric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'point'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bulk_viscosity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.06,</span> <span class="pre">1.2)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_form</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'abaqus'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">erosion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'any'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet10M" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_PointSolid</span></code></p>
+<p>Block of ten-node composite tetrahedra (modified quadratic tetrahedron), four points</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 10) int array</span></dt><dd><p>Connectivity (0-based): corners 1-4 then the mid-edge nodes on the edges 1-2, 2-3, 3-1,
+1-4, 2-4, 3-4 (Abaqus C3D10/C3D10M; <a class="reference internal" href="#crashproof.explicit.tetpenta.TET10_EDGES" title="crashproof.explicit.tetpenta.TET10_EDGES"><code class="xref py py-data docutils literal notranslate"><span class="pre">TET10_EDGES</span></code></a>). The mid-edge nodes need not be
+at the middle of the edges.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Material with the interface of <a class="reference internal" href="crashproof.explicit.solid_materials.html#module-crashproof.explicit.solid_materials" title="crashproof.explicit.solid_materials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.solid_materials</span></code></a>.</p>
+</dd>
+<dt><strong>stress_update</strong><span class="classifier">{‘jaumann’, ‘corotational’}</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> (the corotational frame from the four corner nodes).</p>
+</dd>
+<dt><strong>volumetric</strong><span class="classifier">{‘point’, ‘mean’}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'point'</span></code> (default): the projected strain at each point; <code class="docutils literal notranslate"><span class="pre">'mean'</span></code>: the volumetric
+part replaced by its element mean (mean dilatation, Hughes 1980), see <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>.</p>
+</dd>
+<dt><strong>bulk_viscosity, bv_form</strong><span class="classifier">tuple of float, str</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>.</p>
+</dd>
+<dt><strong>erosion</strong><span class="classifier">{‘any’, ‘all’}</span></dt><dd><p>An element is deleted when the material flags any (default) or all of its points.</p>
+</dd>
+<dt><strong>bv_energy</strong><span class="classifier">{‘end’, ‘trapezoid’}</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>sig</strong><span class="classifier">(ne, 4, 6) tensor</span></dt><dd><p>Stress at the four points (global axes, without the bulk viscosity).</p>
+</dd>
+<dt><strong>sv</strong><span class="classifier">(ne, 4, nsv) tensor</span></dt><dd><p>State variables at the points. Other attributes as <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Composite element</strong> (Thoutireddy et al. 2002, after the composite triangle of Guo et al.
+2000). An eleventh node at the centroid of the mid-edge nodes, with the mean of their
+velocities, splits the element into twelve linear sub-tetrahedra (<a class="reference internal" href="#crashproof.explicit.tetpenta.TET10_SUBTETS" title="crashproof.explicit.tetpenta.TET10_SUBTETS"><code class="xref py py-data docutils literal notranslate"><span class="pre">TET10_SUBTETS</span></code></a>):
+four at the corners and eight filling the octahedron of the mid-edge nodes. In each
+sub-tetrahedron <span class="math notranslate nohighlight">\(s\)</span> the displacement increment is linear, with the constant gradient
+<span class="math notranslate nohighlight">\(\boldsymbol H_s = V_s^{-1} \sum_I \Delta\boldsymbol u_I \otimes \boldsymbol b^s_I\)</span>.
+This piecewise constant field is projected in <span class="math notranslate nohighlight">\(L^2\)</span> onto the fields linear in the
+barycentric coordinates <span class="math notranslate nohighlight">\(\lambda_a\)</span> of the parent element:</p>
+<div class="math notranslate nohighlight">
+\[\bar{\boldsymbol H}(\xi) = \sum_{a=1}^4 \lambda_a(\xi) \boldsymbol H_a, \qquad
+\sum_b M_{ab} \boldsymbol H_b = \sum_s V_s \langle\lambda_a\rangle_s \boldsymbol H_s,
+\qquad M_{ab} = \sum_s V_s \langle\lambda_a \lambda_b\rangle_s,\]</div>
+<p>with <span class="math notranslate nohighlight">\(\langle\cdot\rangle_s\)</span> the means over the sub-tetrahedra (exact, constant tables),
+and evaluated at the four points <span class="math notranslate nohighlight">\(\xi_g\)</span> of the degree-2 rule of the tetrahedron. The point
+weights are the metric-consistent ones, <span class="math notranslate nohighlight">\(\sum_g W_g \lambda_a(\xi_g) = \sum_b M_{ab}\)</span>
+(equal to <span class="math notranslate nohighlight">\(V/4\)</span> for straight edges and a centred centre node); with them <span class="math notranslate nohighlight">\(\sum_g
+\boldsymbol B_{gI} = \sum_s \boldsymbol b^s_I\)</span> exactly, so the patch test also holds on
+curved or distorted elements, whereas <span class="math notranslate nohighlight">\(W_g = V/4\)</span> fails it there. Hence the point gradient
+vectors <span class="math notranslate nohighlight">\(\boldsymbol B_{gI} = W_g \sum_s
+[\lambda(\xi_g)^T \boldsymbol M^{-1}]_a \langle\lambda_a\rangle_s \boldsymbol b^s_I\)</span> (the
+centre node’s share given to the mid-edge nodes, one sixth each), the strain increments and
+forces of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> at each point, <span class="math notranslate nohighlight">\(\boldsymbol f_I = \sum_g \boldsymbol\sigma_g
+\boldsymbol B_{gI}\)</span>, which are the derivatives of the power <span class="math notranslate nohighlight">\(\sum_g W_g
+\boldsymbol\sigma_g : \bar{\boldsymbol L}_g\)</span>. A uniform strain is reproduced exactly
+(patch test); the element has only the six rigid-body zero-energy modes (checked on
+distorted shapes), so it needs no hourglass control. All the projections are done on the
+mid-increment geometry (strains) and on the end geometry (forces).</p>
+<p><strong>Masses</strong>: each sub-tetrahedron gives a quarter of its mass to its vertices, the centre
+node’s mass going in equal sixths to the mid-edge nodes: for straight edges the corners
+carry <span class="math notranslate nohighlight">\(\rho V/32\)</span> each, the mid-edge nodes <span class="math notranslate nohighlight">\(7\rho V/48\)</span> each, all positive (row-sum lumping
+of the quadratic tetrahedron would give negative corner masses).</p>
+<p><strong>Time step</strong>: the bound of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>; on undistorted shapes 0.5-0.97 of the exact
+largest frequency of the element, i.e. conservative by up to a factor 2. For straight
+edges the exact stable step is about 0.64 of that of the four-node tetrahedron on the
+same corners.</p>
+<p><strong>What is not C3D10M.</strong> Abaqus describes C3D10M as a “modified second-order” tetrahedron
+with four points, lumped mass, minimal shear and volumetric locking, robustness in contact
+and, in Abaqus/Standard with the total stiffness approach, hourglass control of its
+internal degrees of freedom (Abaqus 2021 Analysis User’s Guide, Solid (continuum)
+elements; Section controls). Its interpolation is not published. The composite element
+shares these properties (piecewise linear interpolation with internal structure, four
+points, positive lumped masses, faces made of four flat triangles for contact) but it is
+a different element; agreement with C3D10M is to discretisation error, see
+<a class="reference internal" href="../explicit_verification.html"><span class="doc">Verification of the general solver</span></a>. Abaqus’ <code class="docutils literal notranslate"><span class="pre">Itetra10</span></code> counterpart in OpenRadioss is the
+standard quadratic tetrahedron (<code class="docutils literal notranslate"><span class="pre">/TETRA10</span></code>, four points), also not this element.</p>
+<p class="rubric">References</p>
+<ul class="simple">
+<li><p>Thoutireddy, P., Molinari, J. F., Repetto, E. A. and Ortiz, M., Tetrahedral composite
+finite elements, International Journal for Numerical Methods in Engineering, 53(6),
+1337-1351, 2002. <a class="reference external" href="https://doi.org/10.1002/nme.338">https://doi.org/10.1002/nme.338</a></p></li>
+<li><p>Guo, Y., Ortiz, M., Belytschko, T. and Repetto, E. A., Triangular composite finite elements,
+International Journal for Numerical Methods in Engineering, 47(1-3), 287-316, 2000.
+<a class="reference external" href="https://doi.org/10.1002/(SICI)1097-0207(20000110/30)47:1">https://doi.org/10.1002/(SICI)1097-0207(20000110/30)47:1</a>/3&lt;287::AID-NME772&gt;3.0.CO;2-I</p></li>
+<li><p>Hughes, T. J. R., Generalization of selective integration procedures to anisotropic and
+nonlinear media, International Journal for Numerical Methods in Engineering, 15(9),
+1413-1418, 1980. <a class="reference external" href="https://doi.org/10.1002/nme.1620150914">https://doi.org/10.1002/nme.1620150914</a></p></li>
+<li><p>Dassault Systemes, Abaqus 2021 Analysis User’s Guide, Solid (continuum) elements.</p></li>
+</ul>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet10M.faces">
+<span class="sig-name descname"><span class="pre">faces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X0</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet10M.faces" title="Link to this definition">#</a></dt>
+<dd><p>External faces as four flat triangles each (corner triangles and the middle one),
+see <a class="reference internal" href="#crashproof.explicit.tetpenta.external_faces" title="crashproof.explicit.tetpenta.external_faces"><code class="xref py py-func docutils literal notranslate"><span class="pre">external_faces()</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X0</strong><span class="classifier">(nn, 3) array, optional</span></dt><dd><p>Initial nodal coordinates, passed to <a class="reference internal" href="#crashproof.explicit.tetpenta.external_faces" title="crashproof.explicit.tetpenta.external_faces"><code class="xref py py-func docutils literal notranslate"><span class="pre">external_faces()</span></code></a>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple</dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.tetpenta.external_faces" title="crashproof.explicit.tetpenta.external_faces"><code class="xref py py-func docutils literal notranslate"><span class="pre">external_faces()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet10M.radioss">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">radioss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qa</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qb</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iframe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet10M.radioss" title="Link to this definition">#</a></dt>
+<dd><p>Block with the bulk viscosity and frame of an OpenRadioss <code class="docutils literal notranslate"><span class="pre">/PROP/SOLID</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 10) int array</span></dt><dd><p>Connectivity (0-based), as <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Material of the points, as <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>.</p>
+</dd>
+<dt><strong>qa, qb</strong><span class="classifier">float</span></dt><dd><p>Quadratic and linear bulk viscosity coefficients. Defaults 1.1 and 0.05.</p>
+</dd>
+<dt><strong>iframe</strong><span class="classifier">{1, 2}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Iframe</span></code>: 1 (default), Jaumann stress update; 2, corotational.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Tet10M</dt><dd><p>The block.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet4">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">Tet4</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pressure</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'element'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stress_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jaumann'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bulk_viscosity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.06,</span> <span class="pre">1.2)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_form</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'abaqus'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">erosion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'any'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet4" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_PointSolid</span></code></p>
+<p>Block of four-node linear tetrahedra, one point (constant strain)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 4) int array</span></dt><dd><p>Connectivity (0-based), Abaqus C3D4 / OpenRadioss <code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code> order; elements of
+negative volume are refused (reorder two nodes).</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Material with the interface of <a class="reference internal" href="crashproof.explicit.solid_materials.html#module-crashproof.explicit.solid_materials" title="crashproof.explicit.solid_materials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.solid_materials</span></code></a>.</p>
+</dd>
+<dt><strong>pressure</strong><span class="classifier">{‘element’, ‘nodal’}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'element'</span></code> (default): the stress of the point; <code class="docutils literal notranslate"><span class="pre">'nodal'</span></code>: average nodal pressure,
+see Notes (OpenRadioss <code class="docutils literal notranslate"><span class="pre">Itetra4</span> <span class="pre">=</span> <span class="pre">3</span></code>).</p>
+</dd>
+<dt><strong>stress_update</strong><span class="classifier">{‘jaumann’, ‘corotational’}</span></dt><dd><p>Objective stress update, as <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>; the corotational
+frame is the rotation of the polar decomposition of the element deformation gradient.
+Default <code class="docutils literal notranslate"><span class="pre">'jaumann'</span></code> (Abaqus/Explicit solids, OpenRadioss <code class="docutils literal notranslate"><span class="pre">Iframe</span> <span class="pre">=</span> <span class="pre">1</span></code>).</p>
+</dd>
+<dt><strong>bulk_viscosity</strong><span class="classifier">tuple of float</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">(b_lin,</span> <span class="pre">b_quad)</span></code>, default <code class="docutils literal notranslate"><span class="pre">(0.06,</span> <span class="pre">1.2)</span></code> (Abaqus/Explicit).</p>
+</dd>
+<dt><strong>bv_form</strong><span class="classifier">{‘abaqus’, ‘radioss’}</span></dt><dd><p>Form of the bulk viscosity pressure, as <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>.
+Default <code class="docutils literal notranslate"><span class="pre">'abaqus'</span></code>.</p>
+</dd>
+<dt><strong>erosion</strong><span class="classifier">{‘any’, ‘all’}</span></dt><dd><p>An element is deleted when the material flags any (default) or all of its points; the same
+with the one point of this element.</p>
+</dd>
+<dt><strong>bv_energy</strong><span class="classifier">{‘end’, ‘trapezoid’}</span></dt><dd><p>Integration of the bulk viscosity work, as <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>:
+<span class="math notranslate nohighlight">\(-q^{n+1}\dot\varepsilon_v\Delta t V\)</span> (default) or <span class="math notranslate nohighlight">\(-\tfrac12(q^n +
+q^{n+1})\dot\varepsilon_v\Delta t V\)</span>, the work of the nodal forces. Energies only.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>sig</strong><span class="classifier">(ne, 1, 6) tensor</span></dt><dd><p>Cauchy stress <code class="docutils literal notranslate"><span class="pre">11,</span> <span class="pre">22,</span> <span class="pre">33,</span> <span class="pre">12,</span> <span class="pre">23,</span> <span class="pre">13</span></code> (global axes) of the material at the point,
+without the bulk viscosity and before the pressure averaging.</p>
+</dd>
+<dt><strong>sv</strong><span class="classifier">(ne, 1, nsv) tensor</span></dt><dd><p>State variables. <code class="docutils literal notranslate"><span class="pre">eint</span></code>, <code class="docutils literal notranslate"><span class="pre">evd</span></code>, <code class="docutils literal notranslate"><span class="pre">edis</span></code>, <code class="docutils literal notranslate"><span class="pre">ehg</span></code> (zero), <code class="docutils literal notranslate"><span class="pre">V</span></code>, <code class="docutils literal notranslate"><span class="pre">active</span></code>: as
+<a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Kinematics.</strong> With the gradient vectors <span class="math notranslate nohighlight">\(\boldsymbol b_I = \partial V/\partial
+\boldsymbol x_I = V \nabla N_I\)</span> (exact; <span class="math notranslate nohighlight">\(\boldsymbol b_0 = -\sum_{I&gt;0}\boldsymbol b_I\)</span>) the
+strain increment is the symmetric part of <span class="math notranslate nohighlight">\(\boldsymbol H = V^{-1}\sum_I \Delta\boldsymbol
+u_I \otimes \boldsymbol b_I\)</span> on the mid-increment geometry and the internal forces
+<span class="math notranslate nohighlight">\(\boldsymbol f_I = \boldsymbol\sigma \boldsymbol b_I\)</span> on the end geometry, as in
+<a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a> (a rigid rotation gives no strain). The element
+has no hourglass modes; it is the constant strain tetrahedron of Abaqus C3D4 and
+OpenRadioss <code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code> (<code class="docutils literal notranslate"><span class="pre">Itetra4</span> <span class="pre">=</span> <span class="pre">1000</span></code>).</p>
+<p><strong>Average nodal pressure</strong> (<code class="docutils literal notranslate"><span class="pre">pressure</span> <span class="pre">=</span> <span class="pre">'nodal'</span></code>). The pressures <span class="math notranslate nohighlight">\(p_e\)</span> of the elements
+are averaged at the nodes with the current volumes, <span class="math notranslate nohighlight">\(p_a = \sum_{e \ni a} V_e p_e /
+\sum_{e \ni a} V_e\)</span>, and the forces use <span class="math notranslate nohighlight">\(\boldsymbol\sigma_e - p_e \boldsymbol 1 + \bar p_e
+\boldsymbol 1\)</span> with <span class="math notranslate nohighlight">\(\bar p_e = \tfrac14 \sum_{a \in e} p_a\)</span>. For a pressure linear in the
+volume this is the average nodal pressure tetrahedron of Bonet and Burton (1998), <span class="math notranslate nohighlight">\(p_a =
+K (V_a - V_a^0)/V_a^0\)</span> with the nodal volumes <span class="math notranslate nohighlight">\(V_a = \sum_e V_e / 4\)</span>, to first order: the
+incompressibility is imposed on the nodal volumes (about one constraint per node instead of
+about five per node), which removes the volumetric locking of the constant strain
+tetrahedron in plasticity and near-incompressible elasticity. The forces are those of the
+power <span class="math notranslate nohighlight">\(\sum_a p_a \dot V_a\)</span> plus the deviatoric power, so the scheme conserves energy;
+the element stress work <code class="docutils literal notranslate"><span class="pre">eint</span></code> is that of the stress used in the forces (its sum is the
+total stress work). The material keeps its own pressure history; its deviatoric response
+(and the plastic flow of J2 materials) is unchanged. Deleted elements leave the averages.
+The OpenRadioss <code class="docutils literal notranslate"><span class="pre">Itetra4</span> <span class="pre">=</span> <span class="pre">3</span></code> formulation is documented only as “average nodal pressure”
+(Radioss Reference Guide, /PROP/TYPE14); this implementation follows Bonet and Burton.</p>
+<p><strong>Masses</strong> <span class="math notranslate nohighlight">\(\rho_0 V_0/4\)</span> per node (Abaqus C3D4: “the total mass divided equally over the
+nodes”).</p>
+<p><strong>Time step.</strong> For any element of this module with point gradient vectors
+<span class="math notranslate nohighlight">\(\boldsymbol B_{gI}\)</span>, point volumes <span class="math notranslate nohighlight">\(W_g\)</span> and lumped masses <span class="math notranslate nohighlight">\(m_I\)</span>, the strain energy
+density satisfies <span class="math notranslate nohighlight">\(\boldsymbol\varepsilon : \mathbf D : \boldsymbol\varepsilon \le
+(\lambda + 2G) |\nabla \boldsymbol u|^2\)</span> and, by the Cauchy-Schwarz inequality, <span class="math notranslate nohighlight">\(|\nabla
+\boldsymbol u_g|^2 \le \sum_I |\boldsymbol u_I|^2 m_I \sum_I |\boldsymbol B_{gI}|^2/(W_g^2
+m_I)\)</span>, so that the largest frequency is bounded by</p>
+<div class="math notranslate nohighlight">
+\[\omega_{max}^2 \le c^2 \rho_0 \sum_g \sum_I \frac{|\boldsymbol B_{gI}|^2}{W_g m_I},
+\qquad \Delta t_e = \frac{2}{\omega_{bound}} = \frac{L}{c}, \quad
+L = 2 \Big(\rho_0 \sum_g \sum_I \frac{|\boldsymbol B_{gI}|^2}{W_g m_I}\Big)^{-1/2},\]</div>
+<p><span class="math notranslate nohighlight">\(c = \sqrt{(\lambda + 2G)/\rho_0}\)</span> (<code class="docutils literal notranslate"><span class="pre">material.wave_modulus</span></code>). For <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>, <span class="math notranslate nohighlight">\(L =
+(V V_0/\sum_I |\boldsymbol b_I|^2)^{1/2}\)</span>; the bound is within 0.65-1.0 of the exact
+largest eigenvalue of the element (sampled shapes, <span class="math notranslate nohighlight">\(\nu\)</span> from 0 to 0.49; 1.0 at <span class="math notranslate nohighlight">\(\nu
+\to 0.5\)</span>), while the often used minimum altitude <span class="math notranslate nohighlight">\(3V/A_{max}\)</span> exceeds the stable step by
+up to 35 % for this lumped mass. The step is reduced for the linear bulk viscosity,
+<span class="math notranslate nohighlight">\(\Delta t_e = (L/c)(\sqrt{1 + b_{lin}^2} - b_{lin})\)</span>, on the current geometry
+(<code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt_current()</span></code>). The same <span class="math notranslate nohighlight">\(L\)</span> is the length of the bulk viscosity.</p>
+<p><strong>Erosion</strong> as <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a> (material <code class="docutils literal notranslate"><span class="pre">delete_flag</span></code> or a
+non-positive volume).</p>
+<p><strong>Verification</strong> (<code class="docutils literal notranslate"><span class="pre">tests/test_tetpenta.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/tetpenta</span></code>): patch tests,
+energy conservation, Abaqus/Explicit C3D4 single elements and cantilevers, OpenRadioss
+<code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code> (see <a class="reference internal" href="../explicit_verification.html"><span class="doc">Verification of the general solver</span></a>).</p>
+<p class="rubric">References</p>
+<ul class="simple">
+<li><p>Bonet, J. and Burton, A. J., A simple average nodal pressure tetrahedral element for
+incompressible and nearly incompressible dynamic explicit applications, Communications in
+Numerical Methods in Engineering, 14(5), 437-449, 1998.
+<a class="reference external" href="https://doi.org/10.1002/(SICI)1099-0887(199805)14">https://doi.org/10.1002/(SICI)1099-0887(199805)14</a>:5&lt;437::AID-CNM162&gt;3.0.CO;2-W</p></li>
+<li><p>Dassault Systemes, Abaqus 2021 Theory Guide, Triangular, tetrahedral, and wedge elements.</p></li>
+<li><p>Altair Engineering, Radioss Reference Guide, /TETRA4 and /PROP/TYPE14 (SOLID), release 2026,
+<a class="reference external" href="https://help.altair.com/hwsolvers/rad/">https://help.altair.com/hwsolvers/rad/</a></p></li>
+</ul>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet4.nodal_sum">
+<span class="sig-name descname"><span class="pre">nodal_sum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet4.nodal_sum" title="Link to this definition">#</a></dt>
+<dd><p>domain decomposition: completes the nodal sums of <span class="math notranslate nohighlight">\(p V\)</span> and <span class="math notranslate nohighlight">\(V\)</span> over the partitions
+(<code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.distributed_hooks.NodalPressureSum</span></code>); <code class="docutils literal notranslate"><span class="pre">None</span></code> in one process</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet4.radioss">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">radioss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">itetra4</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qa</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qb</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iframe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet4.radioss" title="Link to this definition">#</a></dt>
+<dd><p>Block with the settings of an OpenRadioss <code class="docutils literal notranslate"><span class="pre">/PROP/SOLID</span></code> for <code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 4) int array</span></dt><dd><p>Connectivity (0-based), as <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Material of the points, as <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>.</p>
+</dd>
+<dt><strong>itetra4</strong><span class="classifier">{1000, 0, 3}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Itetra4</span></code>: 1000 (default) or 0, constant strain; 3, average nodal pressure.</p>
+</dd>
+<dt><strong>qa, qb</strong><span class="classifier">float</span></dt><dd><p>Quadratic and linear bulk viscosity coefficients. Defaults 1.1 and 0.05.</p>
+</dd>
+<dt><strong>iframe</strong><span class="classifier">{1, 2}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Iframe</span></code>: 1 (default), Jaumann stress update; 2, corotational.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Tet4</dt><dd><p>The block.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.box_mesh">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">box_mesh</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ny</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nz</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1.0,</span> <span class="pre">1.0,</span> <span class="pre">1.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tet4'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.box_mesh" title="Link to this definition">#</a></dt>
+<dd><p>Structured mesh of a box <span class="math notranslate nohighlight">\([0, a] \times [0, b] \times [0, c]\)</span> with tetrahedra or wedges</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>nx, ny, nz</strong><span class="classifier">int</span></dt><dd><p>Hexahedral cells along x, y, z.</p>
+</dd>
+<dt><strong>size</strong><span class="classifier">tuple of float</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code>.</p>
+</dd>
+<dt><strong>kind</strong><span class="classifier">{‘tet4’, ‘tet10’, ‘penta6’}</span></dt><dd><p>Six tetrahedra per cell (Kuhn split along the main diagonal, conforming), the same with
+mid-edge nodes (shared between elements, at the middle of the edges), or two wedges per
+cell (triangles in the x-y plane, extruded along z).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd></dd>
+<dt><strong>conn</strong><span class="classifier">(ne, nen) int64 array</span></dt><dd><p>Positively oriented connectivity of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>, <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> or <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.brick_to_tet_penta">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">brick_to_tet_penta</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">X</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.brick_to_tet_penta" title="Link to this definition">#</a></dt>
+<dd><p>Split degenerated eight-node bricks into hexahedra, wedges and tetrahedra</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 8) int array</span></dt><dd><p>Brick connectivity (<code class="docutils literal notranslate"><span class="pre">/BRICK</span></code> order, 0-based), some with repeated nodes.</p>
+</dd>
+<dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd><p>Coordinates (orientation of the results).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">'hex'</span></code>, <code class="docutils literal notranslate"><span class="pre">'penta'</span></code>, <code class="docutils literal notranslate"><span class="pre">'tet'</span></code>, <code class="docutils literal notranslate"><span class="pre">'other'</span></code>: <code class="docutils literal notranslate"><span class="pre">(rows,</span> <span class="pre">conn)</span></code> with the element rows of
+<code class="docutils literal notranslate"><span class="pre">conn</span></code> and the connectivity (8, 6, 4 nodes; <code class="docutils literal notranslate"><span class="pre">other</span></code> the bricks left as they are:
+five distinct nodes (pyramids) or collapse patterns that are not a wedge).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A brick with four distinct nodes is a tetrahedron; one with six distinct nodes and two
+parallel edges of one face collapsed (e.g. the usual <code class="docutils literal notranslate"><span class="pre">n3</span> <span class="pre">=</span> <span class="pre">n4</span></code>, <code class="docutils literal notranslate"><span class="pre">n7</span> <span class="pre">=</span> <span class="pre">n8</span></code>) is a wedge
+whose triangles are the two faces holding the collapsed edges. The nodes are reordered
+for a positive volume.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.external_faces">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">external_faces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">X</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.external_faces" title="Link to this definition">#</a></dt>
+<dd><p>External faces of a block of tetrahedra or wedges as contact segments</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, nen) int array</span></dt><dd><p>Connectivity of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> (4), <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a> (6) or <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> (10).</p>
+</dd>
+<dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd><p>Nodal coordinates (for the orientation check).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>segs</strong><span class="classifier">(ns, 4) int64 array</span></dt><dd><p>Segments for <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Surface" title="crashproof.explicit.contact.Surface"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Surface</span></code></a>: quadrilaterals, or triangles
+with the third node repeated, numbered so that <span class="math notranslate nohighlight">\((\boldsymbol x_3 - \boldsymbol x_1)
+\times (\boldsymbol x_4 - \boldsymbol x_2)\)</span> points out of the element.</p>
+</dd>
+<dt><strong>elem</strong><span class="classifier">(ns,) int64 array</span></dt><dd><p>Element of each segment (for the deletion of the segments of eroded elements).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A face is external when no other element of <code class="docutils literal notranslate"><span class="pre">conn</span></code> has a face with the same nodes.
+The ten-node faces are split into their four flat triangles (corners and middle), the faces
+of the composite element; the same split of OpenRadioss for <code class="docutils literal notranslate"><span class="pre">/TETRA10</span></code> surfaces (“four
+triangular segments are created for each tetra10 element face”, Radioss Reference Guide).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.face_stiffness">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tetpenta.</span></span><span class="sig-name descname"><span class="pre">face_stiffness</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">segs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elem</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">V</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nen</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.face_stiffness" title="Link to this definition">#</a></dt>
+<dd><p>Contact stiffness <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">S^2</span> <span class="pre">/</span> <span class="pre">V</span></code> of the outer faces of a block of solids</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>segs, elem</strong><span class="classifier">arrays</span></dt><dd><p>Output of <a class="reference internal" href="#crashproof.explicit.tetpenta.external_faces" title="crashproof.explicit.tetpenta.external_faces"><code class="xref py py-func docutils literal notranslate"><span class="pre">external_faces()</span></code></a>.</p>
+</dd>
+<dt><strong>X</strong><span class="classifier">(nn, 3) float array</span></dt><dd><p>Nodal coordinates.</p>
+</dd>
+<dt><strong>V</strong><span class="classifier">(ne,) float array</span></dt><dd><p>Element volumes.</p>
+</dd>
+<dt><strong>K</strong><span class="classifier">float</span></dt><dd><p>Bulk modulus.</p>
+</dd>
+<dt><strong>nen</strong><span class="classifier">int</span></dt><dd><p>Nodes per element (4, 6 or 10).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>kseg</strong><span class="classifier">(ns,) float array</span></dt><dd><p>Segment stiffness for <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Surface" title="crashproof.explicit.contact.Surface"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Surface</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(k = K S^2 / V\)</span> with the segment area <span class="math notranslate nohighlight">\(S\)</span> and the volume <span class="math notranslate nohighlight">\(V\)</span> of the element under it, the
+stiffness of the OpenRadioss interfaces for solids (<code class="docutils literal notranslate"><span class="pre">Stfac</span> <span class="pre">B</span> <span class="pre">S^2/V</span></code>, Radioss Reference
+Guide). The ten-node faces are split into four triangles of a quarter of the face area;
+the volume under each is that of the sub-tetrahedron, <span class="math notranslate nohighlight">\(V/8\)</span> for straight edges. Using the
+element volume there would make the penalty 16 times softer than that of the four-node
+tetrahedron on the same corners (in the ball impact of <code class="docutils literal notranslate"><span class="pre">verif/crash/tetpenta</span></code> most of the
+impact energy then went into the penalty).</p>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.hex8r.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.hex8r</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.cohesive.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.cohesive</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tetrahedra-and-pentahedra-of-the-general-explicit-solver-crashproof-explicit-tetpenta">Tetrahedra and pentahedra of the general explicit solver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tetpenta</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Penta6"><code class="docutils literal notranslate"><span class="pre">Penta6</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Penta6.radioss"><code class="docutils literal notranslate"><span class="pre">Penta6.radioss()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Penta6.shape"><code class="docutils literal notranslate"><span class="pre">Penta6.shape()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Penta6.shape_derivatives"><code class="docutils literal notranslate"><span class="pre">Penta6.shape_derivatives()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.TET10_EDGES"><code class="docutils literal notranslate"><span class="pre">TET10_EDGES</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.TET10_SUBTETS"><code class="docutils literal notranslate"><span class="pre">TET10_SUBTETS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M"><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M.faces"><code class="docutils literal notranslate"><span class="pre">Tet10M.faces()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M.radioss"><code class="docutils literal notranslate"><span class="pre">Tet10M.radioss()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet4"><code class="docutils literal notranslate"><span class="pre">Tet4</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet4.nodal_sum"><code class="docutils literal notranslate"><span class="pre">Tet4.nodal_sum</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet4.radioss"><code class="docutils literal notranslate"><span class="pre">Tet4.radioss()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.box_mesh"><code class="docutils literal notranslate"><span class="pre">box_mesh()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.brick_to_tet_penta"><code class="docutils literal notranslate"><span class="pre">brick_to_tet_penta()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.external_faces"><code class="docutils literal notranslate"><span class="pre">external_faces()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.face_stiffness"><code class="docutils literal notranslate"><span class="pre">face_stiffness()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.tetpenta.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

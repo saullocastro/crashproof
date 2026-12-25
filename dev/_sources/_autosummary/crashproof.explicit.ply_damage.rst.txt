@@ -1,0 +1,6 @@
+﻿crashproof.explicit.ply\_damage
+===============================
+
+.. automodule:: crashproof.explicit.ply_damage
+    :members:
+    :show-inheritance:

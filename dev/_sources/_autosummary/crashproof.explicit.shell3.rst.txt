@@ -1,0 +1,6 @@
+﻿crashproof.explicit.shell3
+==========================
+
+.. automodule:: crashproof.explicit.shell3
+    :members:
+    :show-inheritance:

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.rigid
+=========================
+
+.. automodule:: crashproof.explicit.rigid
+    :members:
+    :show-inheritance:

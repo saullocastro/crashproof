@@ -1,0 +1,6 @@
+﻿crashproof.coupon\_output
+=========================
+
+.. automodule:: crashproof.coupon_output
+    :members:
+    :show-inheritance:

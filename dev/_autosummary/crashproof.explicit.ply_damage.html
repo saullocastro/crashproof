@@ -1,0 +1,1776 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.ply_damage &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.ply_damage';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.failure" href="crashproof.explicit.failure.html" />
+    <link rel="prev" title="crashproof.explicit.composite" href="crashproof.explicit.composite.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.ply_damage</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.ply_damage">
+<span id="crashproof-explicit-ply-damage"></span><h1>crashproof.explicit.ply_damage<a class="headerlink" href="#module-crashproof.explicit.ply_damage" title="Link to this heading">#</a></h1>
+<section id="progressive-damage-of-composite-plies-in-plane-stress-crashproof-explicit-ply-damage">
+<h2>Progressive damage of composite plies in plane stress (<a class="reference internal" href="#module-crashproof.explicit.ply_damage" title="crashproof.explicit.ply_damage"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.ply_damage</span></code></a>)<a class="headerlink" href="#progressive-damage-of-composite-plies-in-plane-stress-crashproof-explicit-ply-damage" title="Link to this heading">#</a></h2>
+<p>One continuum damage model for the plies of layered shells
+(<a class="reference internal" href="crashproof.explicit.composite.html#crashproof.explicit.composite.LayeredSection" title="crashproof.explicit.composite.LayeredSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">LayeredSection</span></code></a>), with interchangeable damage
+initiation criteria:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a>: orthotropic plane-stress ply with four damage modes (fibre tension and
+compression, matrix tension and compression), the damaged stiffness of Matzenmiller, Lubliner
+and Taylor (1995) as used by Abaqus for fibre-reinforced composites, linear softening on an
+equivalent displacement per mode with the characteristic length of the element (crack band,
+energy regularisation), viscous regularisation, irreversibility, the failure of a material
+point at full fibre damage and the immediate element deletion of Abaqus/Explicit. The
+formulation is that of Lapczyk and Hurtado (2007), the Abaqus built-in model (“Damage and
+failure for fiber-reinforced composites” of the Abaqus Analysis User’s Guide).</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.ply_damage.HashinCriterion" title="crashproof.explicit.ply_damage.HashinCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">HashinCriterion</span></code></a>: the Hashin (1980) and Hashin-Rotem (1973) initiation criteria in
+the form of Abaqus (<code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">INITIATION,</span> <span class="pre">CRITERION=HASHIN</span></code>).</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.ply_damage.PuckCriterion" title="crashproof.explicit.ply_damage.PuckCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">PuckCriterion</span></code></a>: Puck’s fibre failure and inter-fibre failure (modes A, B and C on the
+action plane, Puck and Schuermann 1998, 2002; VDI 2014), with the closed-form plane-stress
+solution or a numerical search for the fracture angle.</p></li>
+</ul>
+<p>A criterion gives, for the effective stress <span class="math notranslate nohighlight">\(\hat{\boldsymbol\sigma}\)</span> of a point, the stress
+exposure <span class="math notranslate nohighlight">\(f_I\)</span> of each mode <span class="math notranslate nohighlight">\(I \in \{ft, fc, mt, mc\}\)</span>: a function homogeneous of degree one in
+the stress, equal to 1 on the failure surface, so that <span class="math notranslate nohighlight">\(\hat{\boldsymbol\sigma}/f_I\)</span> is the
+stress of initiation on a proportional path. The damage model uses only these four exposures;
+which damage variables evolve follows from the mode that reaches 1.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.HashinCriterion">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ply_damage.</span></span><span class="sig-name descname"><span class="pre">HashinCriterion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">XT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">XC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">SL</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ST</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.HashinCriterion" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Hashin damage initiation criteria in plane stress, the Abaqus form</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>XT, XC</strong><span class="classifier">float</span></dt><dd><p>Longitudinal tensile and compressive strengths, MPa (positive).</p>
+</dd>
+<dt><strong>YT, YC</strong><span class="classifier">float</span></dt><dd><p>Transverse tensile and compressive strengths, MPa (positive).</p>
+</dd>
+<dt><strong>SL</strong><span class="classifier">float</span></dt><dd><p>Longitudinal shear strength, MPa.</p>
+</dd>
+<dt><strong>ST</strong><span class="classifier">float, optional</span></dt><dd><p>Transverse shear strength, MPa. Default <span class="math notranslate nohighlight">\(Y_C/2\)</span> (Hashin and Rotem).</p>
+</dd>
+<dt><strong>alpha</strong><span class="classifier">float, optional</span></dt><dd><p>Contribution of the shear stress to the fibre tension criterion. Default 0 (Abaqus
+default; Hashin and Rotem 1973); 1 gives Hashin (1980).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>alpha_ft</strong><span class="classifier">float</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">alpha</span></code>, also used in the equivalent displacement of the fibre tension mode.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>With the effective stress <span class="math notranslate nohighlight">\(\hat{\boldsymbol\sigma}\)</span> in the ply axes (Abaqus Analysis User’s
+Guide, Damage initiation for fiber-reinforced composites; Lapczyk and Hurtado 2007,
+Eqs. (9)-(12)):</p>
+<ul class="simple">
+<li><p>fibre tension (<span class="math notranslate nohighlight">\(\hat\sigma_{11} \ge 0\)</span>): <span class="math notranslate nohighlight">\(F_{ft} = (\hat\sigma_{11}/X_T)^2 +
+\alpha(\hat\tau_{12}/S_L)^2\)</span>;</p></li>
+<li><p>fibre compression (<span class="math notranslate nohighlight">\(\hat\sigma_{11} &lt; 0\)</span>): <span class="math notranslate nohighlight">\(F_{fc} = (\hat\sigma_{11}/X_C)^2\)</span>;</p></li>
+<li><p>matrix tension (<span class="math notranslate nohighlight">\(\hat\sigma_{22} \ge 0\)</span>): <span class="math notranslate nohighlight">\(F_{mt} = (\hat\sigma_{22}/Y_T)^2 +
+(\hat\tau_{12}/S_L)^2\)</span>;</p></li>
+<li><p>matrix compression (<span class="math notranslate nohighlight">\(\hat\sigma_{22} &lt; 0\)</span>): <span class="math notranslate nohighlight">\(F_{mc} = (\hat\sigma_{22}/(2S_T))^2 +
+[(Y_C/(2S_T))^2 - 1]\hat\sigma_{22}/Y_C + (\hat\tau_{12}/S_L)^2\)</span>.</p></li>
+</ul>
+<p>The stress exposure is <span class="math notranslate nohighlight">\(f_I = \sqrt{F_I}\)</span> for the first three modes. <span class="math notranslate nohighlight">\(F_{mc}\)</span> has a linear
+term; its exposure is <span class="math notranslate nohighlight">\(f_{mc} = 1/\lambda\)</span> with <span class="math notranslate nohighlight">\(\lambda\)</span> the factor of the proportional
+path that makes <span class="math notranslate nohighlight">\(F_{mc}(\lambda\hat{\boldsymbol\sigma}) = 1\)</span>, <span class="math notranslate nohighlight">\(b\lambda^2 + c\lambda - 1 =
+0\)</span>, <span class="math notranslate nohighlight">\(b = (\hat\sigma_{22}/(2S_T))^2 + (\hat\tau_{12}/S_L)^2\)</span>, <span class="math notranslate nohighlight">\(c = [(Y_C/(2S_T))^2 - 1]
+\hat\sigma_{22}/Y_C\)</span>, written without cancellation as <span class="math notranslate nohighlight">\(f_{mc} = (c + \sqrt{c^2 + 4b})/2\)</span>.
+<span class="math notranslate nohighlight">\(1/f_I\)</span> are the scaling functions of Lapczyk and Hurtado (2007), Table 2. Inactive modes
+(sign condition not met) have <span class="math notranslate nohighlight">\(f_I = 0\)</span>.</p>
+<p class="rubric">References</p>
+<p>Z. Hashin, A. Rotem, A fatigue failure criterion for fiber reinforced materials, Journal of
+Composite Materials 7 (1973) 448-464. <a class="reference external" href="https://doi.org/10.1177/002199837300700404">https://doi.org/10.1177/002199837300700404</a></p>
+<p>Z. Hashin, Failure criteria for unidirectional fiber composites, Journal of Applied
+Mechanics 47 (1980) 329-334. <a class="reference external" href="https://doi.org/10.1115/1.3153664">https://doi.org/10.1115/1.3153664</a></p>
+<p>I. Lapczyk, J. A. Hurtado, Progressive damage modeling in fiber-reinforced materials,
+Composites Part A 38 (2007) 2333-2341. <a class="reference external" href="https://doi.org/10.1016/j.compositesa.2007.01.017">https://doi.org/10.1016/j.compositesa.2007.01.017</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.HashinCriterion.F">
+<span class="sig-name descname"><span class="pre">F</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.HashinCriterion.F" title="Link to this definition">#</a></dt>
+<dd><p>Abaqus criteria <span class="math notranslate nohighlight">\(F_I\)</span> (n, 4) of the effective stress <code class="docutils literal notranslate"><span class="pre">s</span></code> (n, 3), zero for the
+inactive modes (the quantities of the output HSNFTCRT, …, HSNMCCRT)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Effective stress 11, 22, 12 in the ply axes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n, 4) tensor</dt><dd><p>The criteria of the modes ft, fc, mt, mc.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.HashinCriterion.exposure">
+<span class="sig-name descname"><span class="pre">exposure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.HashinCriterion.exposure" title="Link to this definition">#</a></dt>
+<dd><p>Stress exposures <span class="math notranslate nohighlight">\(f_I\)</span> (n, 4) of the effective stress <code class="docutils literal notranslate"><span class="pre">s</span></code> (n, 3) and no extra
+output (<code class="docutils literal notranslate"><span class="pre">None</span></code>); see Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Effective stress 11, 22, 12 in the ply axes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n, 4) tensor</span></dt><dd><p>The exposures of the modes ft, fc, mt, mc.</p>
+</dd>
+<dt><strong>extra</strong><span class="classifier">None</span></dt><dd><p>No extra output.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ply_damage.</span></span><span class="sig-name descname"><span class="pre">PlyDamage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">E1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">G12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rho</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">criterion</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Gc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eta</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dmax</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lc</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'engineering'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">erosion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'immediate'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">G13</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">G23</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu13</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu23</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failure</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'fibre'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="crashproof.explicit.composite.html#crashproof.explicit.composite.OrthotropicPlaneStress" title="crashproof.explicit.composite.OrthotropicPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">OrthotropicPlaneStress</span></code></a></p>
+<p>Orthotropic ply in plane stress with progressive damage after a failure criterion</p>
+<dl class="field-list">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl>
+<dt><strong>E1, E2, nu12, G12</strong><span class="classifier">float</span></dt><dd><p>Elastic constants of the undamaged ply, MPa.</p>
+</dd>
+<dt><strong>rho</strong><span class="classifier">float</span></dt><dd><p>Density, tonne/mm^3.</p>
+</dd>
+<dt><strong>criterion</strong><span class="classifier"><a class="reference internal" href="#crashproof.explicit.ply_damage.HashinCriterion" title="crashproof.explicit.ply_damage.HashinCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">HashinCriterion</span></code></a> or <a class="reference internal" href="#crashproof.explicit.ply_damage.PuckCriterion" title="crashproof.explicit.ply_damage.PuckCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">PuckCriterion</span></code></a></span></dt><dd><p>Damage initiation criterion (any object with <code class="docutils literal notranslate"><span class="pre">exposure(s)</span></code> and <code class="docutils literal notranslate"><span class="pre">alpha_ft</span></code>).</p>
+</dd>
+<dt><strong>Gc</strong><span class="classifier">sequence of 4 float</span></dt><dd><p>Fracture energies <span class="math notranslate nohighlight">\(G_{ft}, G_{fc}, G_{mt}, G_{mc}\)</span>, mJ/mm^2 (N/mm); <code class="docutils literal notranslate"><span class="pre">inf</span></code> for a mode
+without softening (it stays undamaged).</p>
+</dd>
+<dt><strong>eta</strong><span class="classifier">float or sequence of 4 float, optional</span></dt><dd><p>Viscous regularisation coefficients (s) of the four modes. Default 0.</p>
+</dd>
+<dt><strong>dmax</strong><span class="classifier">float, optional</span></dt><dd><p>Upper bound of the damage variables and fibre damage of point failure. Default 1.</p>
+</dd>
+<dt><strong>lc</strong><span class="classifier">float, optional</span></dt><dd><p>Characteristic length, mm, when the element gives none (<code class="docutils literal notranslate"><span class="pre">charlen</span></code>). Default
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>shear</strong><span class="classifier">{‘engineering’, ‘tensor’}, optional</span></dt><dd><p>Shear strain <span class="math notranslate nohighlight">\(\gamma\)</span> of the equivalent displacements: <span class="math notranslate nohighlight">\(\gamma_{12}\)</span> (engineering,
+default) or <span class="math notranslate nohighlight">\(\varepsilon_{12} = \gamma_{12}/2\)</span>; see Notes.</p>
+</dd>
+<dt><strong>erosion</strong><span class="classifier">{‘immediate’, ‘progressive’}, optional</span></dt><dd><p>Element removal when all its points have failed: at once (<code class="docutils literal notranslate"><span class="pre">'immediate'</span></code>, default, as
+Abaqus/Explicit) or by the progressive removal of the shells (OpenRadioss).</p>
+</dd>
+<dt><strong>G13, G23, nu13, nu23</strong><span class="classifier">float, optional</span></dt><dd><p>Moduli, MPa, and Poisson’s ratios, as <a class="reference internal" href="crashproof.explicit.composite.html#crashproof.explicit.composite.OrthotropicPlaneStress" title="crashproof.explicit.composite.OrthotropicPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">OrthotropicPlaneStress</span></code></a>.</p>
+</dd>
+<dt><strong>failure</strong><span class="classifier">{‘fibre’, ‘fibre+matrix’}, optional</span></dt><dd><p>Point failure: when a regularised fibre damage reaches <code class="docutils literal notranslate"><span class="pre">dmax</span></code> (<code class="docutils literal notranslate"><span class="pre">'fibre'</span></code>, default,
+Abaqus/Explicit), or also when a regularised matrix damage <span class="math notranslate nohighlight">\(d^v_{mt}\)</span>, <span class="math notranslate nohighlight">\(d^v_{mc}\)</span> reaches
+<code class="docutils literal notranslate"><span class="pre">dmax</span></code> (<code class="docutils literal notranslate"><span class="pre">'fibre+matrix'</span></code>); see Notes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>nsv</strong><span class="classifier">int</span></dt><dd><p>27 state variables, see <a class="reference internal" href="#crashproof.explicit.ply_damage.SV" title="crashproof.explicit.ply_damage.SV"><code class="xref py py-data docutils literal notranslate"><span class="pre">SV</span></code></a>: 0-3 largest stress exposure <span class="math notranslate nohighlight">\(f_I\)</span> of each mode
+(Hashin: <span class="math notranslate nohighlight">\(\sqrt{F_I}\)</span> for ft, fc, mt); 4-7 <span class="math notranslate nohighlight">\(\delta^0_I\)</span>; 8-11 <span class="math notranslate nohighlight">\(\delta^f_I\)</span>, mm;
+12-15 damage <span class="math notranslate nohighlight">\(d_I\)</span> of the inviscid model; 16-19 regularised damage <span class="math notranslate nohighlight">\(d^v_I\)</span>; 20-22 total
+strain 11, 22, 12 (engineering) in the ply axes; 23 failed point (1.0); 24 fracture
+angle (rad) and 25 IFF mode (1, 2, 3) of the Puck criterion at matrix initiation; 26
+dissipated energy density, MPa. Mode order ft, fc, mt, mc.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Lapczyk and Hurtado (2007), the model of Abaqus for fibre-reinforced composites (Abaqus
+Analysis User’s Guide, “Damage initiation for fiber-reinforced composites” and “Damage
+evolution and element removal for fiber-reinforced composites”), written in the ply axes
+with the total strain <span class="math notranslate nohighlight">\(\boldsymbol\varepsilon = (\varepsilon_{11}, \varepsilon_{22},
+\gamma_{12})\)</span> (the sum of the strain increments of the shell in the corotational ply
+frame).</p>
+<p><em>Damaged stiffness</em> (Matzenmiller et al. 1995): <span class="math notranslate nohighlight">\(\boldsymbol\sigma =
+\boldsymbol{C}_d\boldsymbol\varepsilon\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\boldsymbol{C}_d = \frac{1}{D}\begin{bmatrix} (1-d_f)E_1 &amp; (1-d_f)(1-d_m)\nu_{21}E_1 &amp; 0
+\\ (1-d_f)(1-d_m)\nu_{12}E_2 &amp; (1-d_m)E_2 &amp; 0 \\ 0 &amp; 0 &amp; D(1-d_s)G_{12}\end{bmatrix},
+\quad D = 1 - (1-d_f)(1-d_m)\nu_{12}\nu_{21},\end{split}\]</div>
+<p><span class="math notranslate nohighlight">\(d_f = d_{ft}\)</span> if <span class="math notranslate nohighlight">\(\hat\sigma_{11} \ge 0\)</span> else <span class="math notranslate nohighlight">\(d_{fc}\)</span>, <span class="math notranslate nohighlight">\(d_m = d_{mt}\)</span> if
+<span class="math notranslate nohighlight">\(\hat\sigma_{22} \ge 0\)</span> else <span class="math notranslate nohighlight">\(d_{mc}\)</span>, <span class="math notranslate nohighlight">\(d_s = 1 - (1 - d_{ft})(1 - d_{fc})(1 - d_{mt})(1 -
+d_{mc})\)</span>, all with the regularised <span class="math notranslate nohighlight">\(d^v_I\)</span> and bounded by <code class="docutils literal notranslate"><span class="pre">dmax</span></code>. Effective stress
+<span class="math notranslate nohighlight">\(\hat{\boldsymbol\sigma} = \boldsymbol{M}\boldsymbol\sigma\)</span>, <span class="math notranslate nohighlight">\(\boldsymbol{M} =
+\operatorname{diag}(1/(1-d_f), 1/(1-d_m), 1/(1-d_s))\)</span>, evaluated without the division:
+<span class="math notranslate nohighlight">\(\hat\sigma_{11} = E_1(\varepsilon_{11} + (1-d_m)\nu_{21}\varepsilon_{22})/D\)</span>,
+<span class="math notranslate nohighlight">\(\hat\sigma_{22} = E_2((1-d_f)\nu_{12}\varepsilon_{11} + \varepsilon_{22})/D\)</span>,
+<span class="math notranslate nohighlight">\(\hat\tau_{12} = G_{12}\gamma_{12}\)</span>. The signs that select <span class="math notranslate nohighlight">\(d_f\)</span>, <span class="math notranslate nohighlight">\(d_m\)</span> are those of
+<span class="math notranslate nohighlight">\(\hat{\boldsymbol\sigma}\)</span> computed with the damage of the start of the increment and the
+selection made on the undamaged effective stress (one fixed-point pass; the signs depend on
+the selection only through the Poisson terms).</p>
+<p><em>Initiation.</em> Each increment the criterion gives the exposures <span class="math notranslate nohighlight">\(f_I\)</span> of the effective stress
+of the total strain with the damage of the start (Abaqus: initiation criteria in the
+effective stress). Mode <span class="math notranslate nohighlight">\(I\)</span> initiates when its sign condition holds and <span class="math notranslate nohighlight">\(f_I \ge 1\)</span> for the
+first time; then (Lapczyk and Hurtado 2007, Eqs. (16)-(18), “computed only once when the
+initiation criteria are first satisfied”) <span class="math notranslate nohighlight">\(\delta^0_I = \delta_I/f_I\)</span>, <span class="math notranslate nohighlight">\(\sigma^0_I =
+\sigma_I/f_I\)</span> and <span class="math notranslate nohighlight">\(\delta^f_I = 2G_I/\sigma^0_I\)</span> (<span class="math notranslate nohighlight">\(\delta^f_I = \delta^0_I\)</span>, brittle, if
+smaller), with the equivalent displacements and stresses (their Tables 1 and 2;
+<span class="math notranslate nohighlight">\(\langle x\rangle = \max(x, 0)\)</span>, <span class="math notranslate nohighlight">\(L_c\)</span> the characteristic length, <span class="math notranslate nohighlight">\(\gamma\)</span> the shear
+strain of <code class="docutils literal notranslate"><span class="pre">shear</span></code>, <span class="math notranslate nohighlight">\(\tau = \tau_{12}\)</span>):</p>
+<ul class="simple">
+<li><p>ft: <span class="math notranslate nohighlight">\(\delta = L_c\sqrt{\langle\varepsilon_{11}\rangle^2 + \alpha\gamma^2}\)</span>,
+<span class="math notranslate nohighlight">\(\sigma = L_c(\langle\sigma_{11}\rangle\langle\varepsilon_{11}\rangle +
+\alpha\tau\gamma)/\delta\)</span> (<span class="math notranslate nohighlight">\(\alpha\)</span> = <code class="docutils literal notranslate"><span class="pre">criterion.alpha_ft</span></code>);</p></li>
+<li><p>fc: <span class="math notranslate nohighlight">\(\delta = L_c\langle-\varepsilon_{11}\rangle\)</span>, <span class="math notranslate nohighlight">\(\sigma =
+L_c\langle-\sigma_{11}\rangle\langle-\varepsilon_{11}\rangle/\delta\)</span>;</p></li>
+<li><p>mt: <span class="math notranslate nohighlight">\(\delta = L_c\sqrt{\langle\varepsilon_{22}\rangle^2 + \gamma^2}\)</span>, <span class="math notranslate nohighlight">\(\sigma =
+L_c(\langle\sigma_{22}\rangle\langle\varepsilon_{22}\rangle + \tau\gamma)/\delta\)</span>;</p></li>
+<li><p>mc: <span class="math notranslate nohighlight">\(\delta = L_c\sqrt{\langle-\varepsilon_{22}\rangle^2 + \gamma^2}\)</span>, <span class="math notranslate nohighlight">\(\sigma =
+L_c(\langle-\sigma_{22}\rangle\langle-\varepsilon_{22}\rangle + \tau\gamma)/\delta\)</span>.</p></li>
+</ul>
+<p>The stress <span class="math notranslate nohighlight">\(\sigma\)</span> here is the nominal stress of the start damage.</p>
+<p><em>Evolution</em> (linear softening, their Eq. (15)): while the sign condition of an initiated
+mode holds, <span class="math notranslate nohighlight">\(d_I \leftarrow \max\big(d_I,\ \frac{\delta^f_I(\delta_I - \delta^0_I)}
+{\delta_I(\delta^f_I - \delta^0_I)}\big)\)</span>, bounded to <span class="math notranslate nohighlight">\([0, 1]\)</span>: irreversible, linear
+unloading to the origin (secant), and for a uniaxial path a linear softening branch whose
+area per unit volume is <span class="math notranslate nohighlight">\(G_I/L_c\)</span>, so that the energy per unit crack area is <span class="math notranslate nohighlight">\(G_I\)</span>
+(crack band, Bazant and Oh 1983).</p>
+<p><em>Viscous regularisation</em> (their Eq. (19), Abaqus <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">STABILIZATION</span></code>, also in
+Abaqus/Explicit): <span class="math notranslate nohighlight">\(\dot d^v_I = (d_I - d^v_I)/\eta_I\)</span>, integrated with the backward Euler
+step <span class="math notranslate nohighlight">\(d^v_I = (\eta_I d^{v}_{I,n} + \Delta t\, d_I)/(\eta_I + \Delta t)\)</span>; the stiffness
+uses <span class="math notranslate nohighlight">\(d^v_I\)</span>.</p>
+<p><em>Failure and deletion.</em> A point fails when the regularised fibre damage <span class="math notranslate nohighlight">\(d^v_{ft}\)</span> or
+<span class="math notranslate nohighlight">\(d^v_{fc}\)</span> reaches <code class="docutils literal notranslate"><span class="pre">dmax</span></code> (Abaqus/Explicit: “a material point is assumed to fail when
+either of the damage variables associated with fiber failure modes (tensile or compressive)
+reaches” <span class="math notranslate nohighlight">\(d_{max}\)</span>); with the default section rule of
+<a class="reference internal" href="crashproof.explicit.composite.html#crashproof.explicit.composite.LayeredSection" title="crashproof.explicit.composite.LayeredSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">LayeredSection</span></code></a> (all points) the element is deleted
+when all its points through the thickness have failed (Abaqus: “all through-the-thickness
+section points at any one integration location”), at once with <code class="docutils literal notranslate"><span class="pre">erosion</span> <span class="pre">=</span>
+<span class="pre">'immediate'</span></code>. Points with full matrix damage only do not fail (default <code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span>
+<span class="pre">'fibre'</span></code>).</p>
+<p>The comparison is <span class="math notranslate nohighlight">\(d^v \ge (1 - 10^{-12}) d_{max}\)</span>: with viscosity <span class="math notranslate nohighlight">\(d^v\)</span> approaches <span class="math notranslate nohighlight">\(d_{max}\)</span>
+from below and ends at it or one unit in the last place under it, by the rounding of the machine.</p>
+<p><em>Matrix failure option</em> (<code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span> <span class="pre">'fibre+matrix'</span></code>, off by default). With <code class="docutils literal notranslate"><span class="pre">dmax</span> <span class="pre">=</span> <span class="pre">1</span></code> a
+point whose matrix damage is complete has <span class="math notranslate nohighlight">\(d_m = d_s = 1\)</span> and keeps only the stiffness
+<span class="math notranslate nohighlight">\(E_1\)</span> along the fibres (<span class="math notranslate nohighlight">\(\boldsymbol{C}_d\)</span> above); a laminate whose plies are all in
+this state or failed has an in-plane stiffness with a zero eigenvalue, e.g. a
+[0/45/-45/90]s shell under axial compression with the 0 and ±45 plies failed in fibre
+compression and the 90 plies (hoop fibres, unloaded) at <span class="math notranslate nohighlight">\(d_{mc} = 1\)</span>: such a live element
+offers no resistance to being flattened and its time step (on the undamaged wave speed
+of the shells) goes to zero (<code class="docutils literal notranslate"><span class="pre">verif/crash/plydt</span></code>). With <code class="docutils literal notranslate"><span class="pre">'fibre+matrix'</span></code> a point also
+fails when <span class="math notranslate nohighlight">\(\max(d^v_{mt}, d^v_{mc}) \ge d_{max}\)</span>, so that the section rule deletes such
+elements. Abaqus/Standard fails a point “once all failure modes reach” <span class="math notranslate nohighlight">\(d_{max}\)</span>;
+Abaqus/Explicit only on the fibre modes (Abaqus Analysis User’s Guide, “Damage evolution
+and element removal for fiber-reinforced composites”); this option is neither, a
+crash-modelling choice.</p>
+<p><em>Dissipated energy</em> (<code class="docutils literal notranslate"><span class="pre">dener</span></code>, the <code class="docutils literal notranslate"><span class="pre">edis</span></code> of the shells and the <code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code> of the solver):
+the trapezoidal stress work of the increment minus the change of the elastic energy
+<span class="math notranslate nohighlight">\(\tfrac12\boldsymbol\sigma\cdot\boldsymbol\varepsilon\)</span>, i.e. the energy released by the
+damage (Abaqus ALLDMD) together with the part dissipated by the viscous regularisation.</p>
+<p><em>Shear strain of the equivalent displacements.</em> Lapczyk and Hurtado write <span class="math notranslate nohighlight">\(\varepsilon_{12}\)</span>
+and <span class="math notranslate nohighlight">\(\tau_{12}\varepsilon_{12}\)</span>; with the engineering shear the products
+<span class="math notranslate nohighlight">\(\sigma\cdot\delta/L_c^2\)</span> are twice the strain energy density and pure shear dissipates
+<span class="math notranslate nohighlight">\(G_{mt}\)</span> per unit area. <code class="docutils literal notranslate"><span class="pre">shear</span> <span class="pre">=</span> <span class="pre">'tensor'</span></code> uses <span class="math notranslate nohighlight">\(\gamma_{12}/2\)</span>; pure shear then
+dissipates <span class="math notranslate nohighlight">\(2G_{mt}\)</span>. The choice of Abaqus was determined on single elements (see the
+verification section of the documentation).</p>
+<p>Thickness strain: elastic, <span class="math notranslate nohighlight">\(\Delta\varepsilon_{33} = -\nu_{13}\Delta\sigma_{11}/E_1 -
+\nu_{23}\Delta\sigma_{22}/E_2\)</span>. The transverse shear stiffness of the section stays
+undamaged.</p>
+<p class="rubric">References</p>
+<p>I. Lapczyk, J. A. Hurtado, Progressive damage modeling in fiber-reinforced materials,
+Composites Part A 38 (2007) 2333-2341. <a class="reference external" href="https://doi.org/10.1016/j.compositesa.2007.01.017">https://doi.org/10.1016/j.compositesa.2007.01.017</a></p>
+<p>A. Matzenmiller, J. Lubliner, R. L. Taylor, A constitutive model for anisotropic damage in
+fiber-composites, Mechanics of Materials 20 (1995) 125-152.
+<a class="reference external" href="https://doi.org/10.1016/0167-6636(94)00053-0">https://doi.org/10.1016/0167-6636(94)00053-0</a></p>
+<p>Z. P. Bazant, B. H. Oh, Crack band theory for fracture of concrete, Materials and
+Structures 16 (1983) 155-177. <a class="reference external" href="https://doi.org/10.1007/BF02486267">https://doi.org/10.1007/BF02486267</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.delete_flag">
+<span class="sig-name descname"><span class="pre">delete_flag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sv</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.delete_flag" title="Link to this definition">#</a></dt>
+<dd><p>Failed points (n,) bool: fibre damage at <code class="docutils literal notranslate"><span class="pre">dmax</span></code> (also matrix damage with
+<code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span> <span class="pre">'fibre+matrix'</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>sv</strong><span class="classifier">(n, nsv) tensor</span></dt><dd><p>State variables of the points.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n,) bool tensor</dt><dd><p>True at the failed points.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.dissipation">
+<span class="sig-name descname"><span class="pre">dissipation</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'damage'</span></span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.dissipation" title="Link to this definition">#</a></dt>
+<dd><p>the dissipated energy <code class="docutils literal notranslate"><span class="pre">dener</span></code> is damage only (ALLDMD, see
+<a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.dissipation_kind" title="crashproof.explicit.solver.dissipation_kind"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.solver.dissipation_kind()</span></code></a>)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.equivalent">
+<span class="sig-name descname"><span class="pre">equivalent</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">e</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lc</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.equivalent" title="Link to this definition">#</a></dt>
+<dd><p>Equivalent displacements and stresses (n, 4) of the four modes; see Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>e</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Total strain 11, 22, 12 in the ply axes, engineering shear.</p>
+</dd>
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Effective stress 11, 22, 12, MPa.</p>
+</dd>
+<dt><strong>lc</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Characteristic length, mm.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>de</strong><span class="classifier">(n, 4) tensor</span></dt><dd><p>Equivalent displacements, mm.</p>
+</dd>
+<dt><strong>se</strong><span class="classifier">(n, 4) tensor</span></dt><dd><p>Equivalent stresses, MPa.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.signs">
+<span class="sig-name descname"><span class="pre">signs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">e</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">d</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.signs" title="Link to this definition">#</a></dt>
+<dd><p>Sign conditions <span class="math notranslate nohighlight">\(\hat\sigma_{11} \ge 0\)</span>, <span class="math notranslate nohighlight">\(\hat\sigma_{22} \ge 0\)</span> (n,) bool and the
+effective stress (n, 3) of the total strain <code class="docutils literal notranslate"><span class="pre">e</span></code> with the damage <code class="docutils literal notranslate"><span class="pre">d</span></code> (n, 4)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>e</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Total strain 11, 22, 12 in the ply axes, engineering shear.</p>
+</dd>
+<dt><strong>d</strong><span class="classifier">(n, 4) tensor</span></dt><dd><p>Damage variables of the modes ft, fc, mt, mc.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>t1, t2</strong><span class="classifier">(n,) bool tensors</span></dt><dd><p>Tension along the fibres and transverse to them.</p>
+</dd>
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Effective stress, MPa.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.stress">
+<span class="sig-name descname"><span class="pre">stress</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">e</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">df</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dm</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ds</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.stress" title="Link to this definition">#</a></dt>
+<dd><p>Nominal stress <span class="math notranslate nohighlight">\(\boldsymbol{C}_d\boldsymbol\varepsilon\)</span> (n, 3)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>e</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Total strain 11, 22, 12 in the ply axes, engineering shear.</p>
+</dd>
+<dt><strong>df, dm, ds</strong><span class="classifier">(n,) tensors</span></dt><dd><p>Fibre, matrix and shear damage in effect.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n, 3) tensor</dt><dd><p>Stress 11, 22, 12, MPa.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.sv0">
+<span class="sig-name descname"><span class="pre">sv0</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.sv0" title="Link to this definition">#</a></dt>
+<dd><p>Initial state variables (27,) or (n, 27): zeros</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>n</strong><span class="classifier">int, optional</span></dt><dd><p>Number of points. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: one point, without the leading axis.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nsv,) or (n, nsv) tensor</dt><dd><p>Initial state variables.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PlyDamage.update">
+<span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">deps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sig_old</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">epsd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charlen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PlyDamage.update" title="Link to this definition">#</a></dt>
+<dd><p>Stress update in the ply axes, see the material interface in
+<a class="reference internal" href="crashproof.explicit.plane_stress.html#module-crashproof.explicit.plane_stress" title="crashproof.explicit.plane_stress"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.plane_stress</span></code></a> and the class Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>deps</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Strain increment 11, 22, 12, engineering shear.</p>
+</dd>
+<dt><strong>sig_old</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Stress 11, 22, 12 at the start of the increment.</p>
+</dd>
+<dt><strong>sv</strong><span class="classifier">(n, nsv) tensor</span></dt><dd><p>State variables of the points.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Time increment, in the time unit of the model.</p>
+</dd>
+<dt><strong>epsd</strong><span class="classifier">(n,) tensor, optional</span></dt><dd><p>Equivalent total strain rate of the element, 1/time. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>charlen</strong><span class="classifier">(n,) tensor, optional</span></dt><dd><p>Characteristic length <span class="math notranslate nohighlight">\(L_c\)</span>, mm (the shells pass <span class="math notranslate nohighlight">\(\sqrt{A}\)</span>); <code class="docutils literal notranslate"><span class="pre">lc</span></code> if None.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>sig_new</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Stress 11, 22, 12 at the end of the increment.</p>
+</dd>
+<dt><strong>sv_new</strong><span class="classifier">(n, nsv) tensor</span></dt><dd><p>State variables at the end of the increment.</p>
+</dd>
+<dt><strong>dener</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Dissipated energy per unit volume of the increment.</p>
+</dd>
+<dt><strong>deps33</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Thickness strain increment.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ply_damage.</span></span><span class="sig-name descname"><span class="pre">PuckCriterion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">XT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">XC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">SL</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fibre</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'carbon'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">p_pl_t</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">p_pl_c</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">p_pp_c</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">p_pp_t</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">grid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">180</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">golden</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">40</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Puck’s failure criteria in plane stress: fibre failure and inter-fibre failure (IFF)
+modes A, B and C on the action plane</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>XT, XC</strong><span class="classifier">float</span></dt><dd><p><span class="math notranslate nohighlight">\(R_\parallel^{(+)}\)</span>, <span class="math notranslate nohighlight">\(R_\parallel^{(-)}\)</span>: longitudinal strengths, MPa (positive).</p>
+</dd>
+<dt><strong>YT, YC</strong><span class="classifier">float</span></dt><dd><p><span class="math notranslate nohighlight">\(R_\perp^{(+)}\)</span>, <span class="math notranslate nohighlight">\(R_\perp^{(-)}\)</span>: transverse strengths, MPa (positive).</p>
+</dd>
+<dt><strong>SL</strong><span class="classifier">float</span></dt><dd><p><span class="math notranslate nohighlight">\(R_{\perp\parallel}\)</span>: in-plane shear strength, MPa.</p>
+</dd>
+<dt><strong>fibre</strong><span class="classifier">{‘carbon’, ‘glass’}, optional</span></dt><dd><p>Selects the recommended <span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(+)}\)</span>, <span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(-)}\)</span> (carbon
+0.35, 0.30; glass 0.30, 0.25; Puck and Schuermann 2002, VDI 2014). Default <code class="docutils literal notranslate"><span class="pre">'carbon'</span></code>.</p>
+</dd>
+<dt><strong>p_pl_t, p_pl_c</strong><span class="classifier">float, optional</span></dt><dd><p><span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(+)}\)</span>, <span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(-)}\)</span>; override <code class="docutils literal notranslate"><span class="pre">fibre</span></code>.</p>
+</dd>
+<dt><strong>p_pp_c</strong><span class="classifier">float, optional</span></dt><dd><p><span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)}\)</span>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: the value coupled to <span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(-)}\)</span>,
+<span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)} = p_{\perp\parallel}^{(-)} R_{\perp\perp}^A/R_{\perp\parallel}\)</span>
+(Puck and Schuermann 2002), for which the closed-form plane-stress solution is exact.</p>
+</dd>
+<dt><strong>p_pp_t</strong><span class="classifier">float, optional</span></dt><dd><p><span class="math notranslate nohighlight">\(p_{\perp\perp}^{(+)}\)</span> (only used by the search for <span class="math notranslate nohighlight">\(\sigma_n \ge 0\)</span>). Default
+<span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)}\)</span>.</p>
+</dd>
+<dt><strong>method</strong><span class="classifier">{‘closed’, ‘search’}, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'closed'</span></code> (default when <span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)}\)</span> is coupled): the closed-form
+plane-stress modes A, B, C; <code class="docutils literal notranslate"><span class="pre">'search'</span></code>: the maximum of the action-plane exposure over
+the fracture angle by a grid and golden-section search (required when <code class="docutils literal notranslate"><span class="pre">p_pp_c</span></code> is
+given).</p>
+</dd>
+<dt><strong>grid</strong><span class="classifier">int, optional</span></dt><dd><p>Number of grid angles in <span class="math notranslate nohighlight">\([-90°, 90°)\)</span> of the search. Default 180 (1°).</p>
+</dd>
+<dt><strong>golden</strong><span class="classifier">int, optional</span></dt><dd><p>Golden-section iterations of the search. Default 40.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>RppA</strong><span class="classifier">float</span></dt><dd><p><span class="math notranslate nohighlight">\(R_{\perp\perp}^A\)</span>, MPa.</p>
+</dd>
+<dt><strong>tau21c</strong><span class="classifier">float</span></dt><dd><p><span class="math notranslate nohighlight">\(\tau_{21c} = R_{\perp\parallel}\sqrt{1 + 2p_{\perp\perp}^{(-)}}\)</span>, MPa.</p>
+</dd>
+<dt><strong>alpha_ft</strong><span class="classifier">float</span></dt><dd><p>0: the fibre tension equivalent displacement of <a class="reference internal" href="#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a> uses <span class="math notranslate nohighlight">\(\varepsilon_{11}\)</span>
+only, as the fibre criterion uses <span class="math notranslate nohighlight">\(\sigma_{11}\)</span> only.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Notation: <span class="math notranslate nohighlight">\(\sigma_2 = \hat\sigma_{22}\)</span>, <span class="math notranslate nohighlight">\(\tau_{21} = \hat\tau_{12}\)</span> (effective stress),
+<span class="math notranslate nohighlight">\(R_\perp^{(\pm)} = Y_{T,C}\)</span>, <span class="math notranslate nohighlight">\(R_{\perp\parallel} = S_L\)</span>.</p>
+<p><em>Fibre failure</em> (the simple form of Puck and Schuermann 2002, Eq. (2), without the
+fibre-matrix strain magnification term): <span class="math notranslate nohighlight">\(f_{ft} = \sigma_1/R_\parallel^{(+)}\)</span>
+(<span class="math notranslate nohighlight">\(\sigma_1 \ge 0\)</span>), <span class="math notranslate nohighlight">\(f_{fc} = -\sigma_1/R_\parallel^{(-)}\)</span> (<span class="math notranslate nohighlight">\(\sigma_1 &lt; 0\)</span>).</p>
+<p><em>Inter-fibre failure, action plane.</em> On a plane parallel to the fibres at the angle
+<span class="math notranslate nohighlight">\(\theta\)</span> from the ply plane, with <span class="math notranslate nohighlight">\(\sigma_3 = \tau_{23} = \tau_{31} = 0\)</span>:
+<span class="math notranslate nohighlight">\(\sigma_n = \sigma_2\cos^2\theta\)</span>, <span class="math notranslate nohighlight">\(\tau_{nt} = -\sigma_2\sin\theta\cos\theta\)</span>,
+<span class="math notranslate nohighlight">\(\tau_{n1} = \tau_{21}\cos\theta\)</span>, and the exposure (VDI 2014; Puck and Schuermann 2002)</p>
+<div class="math notranslate nohighlight">
+\[ \begin{align}\begin{aligned}f_E(\theta) = \sqrt{\Big[\Big(\frac{1}{R_\perp^{(+)}} - \frac{p_{\perp\psi}^{(+)}}
+{R_{\perp\psi}^A}\Big)\sigma_n\Big]^2 + \Big(\frac{\tau_{nt}}{R_{\perp\perp}^A}\Big)^2
++ \Big(\frac{\tau_{n1}}{R_{\perp\parallel}}\Big)^2} + \frac{p_{\perp\psi}^{(+)}}
+{R_{\perp\psi}^A}\sigma_n \quad (\sigma_n \ge 0),\\f_E(\theta) = \sqrt{\Big(\frac{\tau_{nt}}{R_{\perp\perp}^A}\Big)^2 +
+\Big(\frac{\tau_{n1}}{R_{\perp\parallel}}\Big)^2 + \Big(\frac{p_{\perp\psi}^{(-)}}
+{R_{\perp\psi}^A}\sigma_n\Big)^2} + \frac{p_{\perp\psi}^{(-)}}{R_{\perp\psi}^A}\sigma_n
+\quad (\sigma_n &lt; 0),\end{aligned}\end{align} \]</div>
+<p><span class="math notranslate nohighlight">\(p_{\perp\psi}/R_{\perp\psi}^A = (p_{\perp\perp}/R_{\perp\perp}^A)\cos^2\psi +
+(p_{\perp\parallel}/R_{\perp\parallel})\sin^2\psi\)</span>, <span class="math notranslate nohighlight">\(\cos^2\psi = \tau_{nt}^2/(\tau_{nt}^2
++ \tau_{n1}^2)\)</span>, <span class="math notranslate nohighlight">\(R_{\perp\perp}^A = R_\perp^{(-)}/(2(1 + p_{\perp\perp}^{(-)}))\)</span>. The IFF
+exposure is <span class="math notranslate nohighlight">\(\max_\theta f_E(\theta)\)</span> and the maximiser is the fracture angle
+<span class="math notranslate nohighlight">\(\theta_{fp}\)</span>.</p>
+<p><em>Closed form</em> (Puck and Schuermann 2002; VDI 2014), with <span class="math notranslate nohighlight">\(R_{\perp\perp}^A =
+\frac{R_{\perp\parallel}}{2p_{\perp\parallel}^{(-)}}\big(\sqrt{1 +
+2p_{\perp\parallel}^{(-)}R_\perp^{(-)}/R_{\perp\parallel}} - 1\big)\)</span> and the coupled
+<span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)}\)</span>:</p>
+<ul class="simple">
+<li><p>mode A (<span class="math notranslate nohighlight">\(\sigma_2 \ge 0\)</span>): <span class="math notranslate nohighlight">\(f = \sqrt{(\tau_{21}/R_{\perp\parallel})^2 + (1 -
+p_{\perp\parallel}^{(+)}R_\perp^{(+)}/R_{\perp\parallel})^2(\sigma_2/R_\perp^{(+)})^2}
++ p_{\perp\parallel}^{(+)}\sigma_2/R_{\perp\parallel}\)</span>, <span class="math notranslate nohighlight">\(\theta_{fp} = 0\)</span>;</p></li>
+<li><p>mode B (<span class="math notranslate nohighlight">\(\sigma_2 &lt; 0\)</span>, <span class="math notranslate nohighlight">\(|\sigma_2/\tau_{21}| \le R_{\perp\perp}^A/\tau_{21c}\)</span>):
+<span class="math notranslate nohighlight">\(f = [\sqrt{\tau_{21}^2 + (p_{\perp\parallel}^{(-)}\sigma_2)^2} +
+p_{\perp\parallel}^{(-)}\sigma_2]/R_{\perp\parallel}\)</span>, <span class="math notranslate nohighlight">\(\theta_{fp} = 0\)</span>;</p></li>
+<li><p>mode C (otherwise): <span class="math notranslate nohighlight">\(f = [(\tau_{21}/(2(1 + p_{\perp\perp}^{(-)})R_{\perp\parallel}))^2
++ (\sigma_2/R_\perp^{(-)})^2]\,R_\perp^{(-)}/(-\sigma_2)\)</span>, <span class="math notranslate nohighlight">\(\cos\theta_{fp} =
+\sqrt{[(R_{\perp\perp}^A\tau_{21}/(R_{\perp\parallel}\sigma_2))^2 + 1]/(2(1 +
+p_{\perp\perp}^{(-)}))}\)</span>.</p></li>
+</ul>
+<p>With the coupled <span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)}\)</span> the ratio <span class="math notranslate nohighlight">\(p_{\perp\psi}^{(-)}/R_{\perp\psi}^A\)</span> is
+independent of <span class="math notranslate nohighlight">\(\psi\)</span> and the closed form is the exact maximum of the action-plane
+exposure for <span class="math notranslate nohighlight">\(\sigma_2 &lt; 0\)</span>; for <span class="math notranslate nohighlight">\(\sigma_2 \ge 0\)</span> the maximum is at <span class="math notranslate nohighlight">\(\theta = 0\)</span> for the
+usual parameters. Both are checked against the search in <code class="docutils literal notranslate"><span class="pre">tests/test_ply_damage.py</span></code>.</p>
+<p><em>Search</em> (<code class="docutils literal notranslate"><span class="pre">method</span> <span class="pre">=</span> <span class="pre">'search'</span></code>): <span class="math notranslate nohighlight">\(f_E\)</span> on <code class="docutils literal notranslate"><span class="pre">grid</span></code> angles in <span class="math notranslate nohighlight">\([-90°, 90°)\)</span> (period
+<span class="math notranslate nohighlight">\(180°\)</span>), then <code class="docutils literal notranslate"><span class="pre">golden</span></code> golden-section steps in the bracket <span class="math notranslate nohighlight">\([\theta_k - h, \theta_k + h]\)</span>
+around the best grid angle <span class="math notranslate nohighlight">\(\theta_k\)</span> (<span class="math notranslate nohighlight">\(h\)</span> the grid step). The bracket shrinks by
+<span class="math notranslate nohighlight">\(0.618^{K}\)</span> (with the defaults to <span class="math notranslate nohighlight">\(2\cdot 0.618^{40}\cdot 1° \approx 10^{-8}\)</span> degrees); as
+<span class="math notranslate nohighlight">\(f_E\)</span> is flat at its maximum, round-off in <span class="math notranslate nohighlight">\(f_E\)</span> limits the angle to about <span class="math notranslate nohighlight">\(\sqrt{\epsilon}\)</span>:
+against the closed form, <span class="math notranslate nohighlight">\(f_E\)</span> agrees to <span class="math notranslate nohighlight">\(10^{-15}\)</span> and the angle to <span class="math notranslate nohighlight">\(2\cdot 10^{-5}\)</span>
+degrees (<code class="docutils literal notranslate"><span class="pre">verif/crash/composite_damage/puck.py</span></code>), provided the global maximum lies within one grid
+step of the best grid point (the exposure has at most two local maxima on the half period,
+Schirmaier et al. 2014; a 1° grid separates them for the usual parameters). All points are
+processed together (vectorised, fixed iteration count).</p>
+<p>The IFF exposure is assigned to the matrix tension mode for <span class="math notranslate nohighlight">\(\sigma_2 \ge 0\)</span> (mode A) and
+to the matrix compression mode for <span class="math notranslate nohighlight">\(\sigma_2 &lt; 0\)</span> (modes B and C); <code class="docutils literal notranslate"><span class="pre">exposure</span></code> also
+returns the fracture angle and the IFF mode (1, 2, 3 for A, B, C). Not implemented: the
+weakening of IFF by <span class="math notranslate nohighlight">\(\sigma_1\)</span> (<span class="math notranslate nohighlight">\(\eta_{w1}\)</span>), the fibre failure with the fibre properties
+(<span class="math notranslate nohighlight">\(E_{\parallel f}\)</span>, <span class="math notranslate nohighlight">\(\nu_{\perp\parallel f}\)</span>, <span class="math notranslate nohighlight">\(m_{\sigma f}\)</span>), the transverse shear
+stresses and <span class="math notranslate nohighlight">\(\sigma_3\)</span> (shells).</p>
+<p class="rubric">References</p>
+<p>A. Puck, H. Schuermann, Failure analysis of FRP laminates by means of physically based
+phenomenological models, Composites Science and Technology 58 (1998) 1045-1067.
+<a class="reference external" href="https://doi.org/10.1016/S0266-3538(96)00140-6">https://doi.org/10.1016/S0266-3538(96)00140-6</a></p>
+<p>A. Puck, H. Schuermann, Failure analysis of FRP laminates by means of physically based
+phenomenological models, Composites Science and Technology 62 (2002) 1633-1662.
+<a class="reference external" href="https://doi.org/10.1016/S0266-3538(01)00208-1">https://doi.org/10.1016/S0266-3538(01)00208-1</a></p>
+<p>A. Puck, J. Kopp, M. Knops, Guidelines for the determination of the parameters in Puck’s
+action plane strength criterion, Composites Science and Technology 62 (2002) 371-378.
+<a class="reference external" href="https://doi.org/10.1016/S0266-3538(01)00202-0">https://doi.org/10.1016/S0266-3538(01)00202-0</a></p>
+<p>VDI 2014 Blatt 3, Development of fibre-reinforced plastic components, analysis, Beuth,
+2006.</p>
+<p>J. Schirmaier, D. Kaerger, M. Seemann, Efficient and reliable fracture angle search for
+Puck’s 3D inter-fibre failure criterion, Composites Science and Technology 100 (2014)
+19-25. <a class="reference external" href="https://doi.org/10.1016/j.compscitech.2014.05.033">https://doi.org/10.1016/j.compscitech.2014.05.033</a></p>
+<p>C. G. Davila, P. P. Camanho, C. A. Rose, Failure criteria for FRP laminates, Journal of
+Composite Materials 39 (2005) 323-345. <a class="reference external" href="https://doi.org/10.1177/0021998305046452">https://doi.org/10.1177/0021998305046452</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion.action_plane">
+<span class="sig-name descname"><span class="pre">action_plane</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t21</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theta</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion.action_plane" title="Link to this definition">#</a></dt>
+<dd><p>Exposure <span class="math notranslate nohighlight">\(f_E(\theta)\)</span> on the action plane at <code class="docutils literal notranslate"><span class="pre">theta</span></code> (rad) for <span class="math notranslate nohighlight">\(\sigma_2\)</span>,
+<span class="math notranslate nohighlight">\(\tau_{21}\)</span> (broadcasting tensors); see Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s2</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Transverse stress.</p>
+</dd>
+<dt><strong>t21</strong><span class="classifier">(n,) tensor</span></dt><dd><p>In-plane shear stress.</p>
+</dd>
+<dt><strong>theta</strong><span class="classifier">tensor</span></dt><dd><p>Angle of the action plane, rad.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tensor</dt><dd><p>The exposure, of the broadcast shape.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion.exposure">
+<span class="sig-name descname"><span class="pre">exposure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion.exposure" title="Link to this definition">#</a></dt>
+<dd><p>Stress exposures <span class="math notranslate nohighlight">\(f_I\)</span> (n, 4) of the effective stress <code class="docutils literal notranslate"><span class="pre">s</span></code> (n, 3) and the extra
+output (n, 2): fracture angle (rad) and IFF mode (1, 2, 3)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Effective stress 11, 22, 12 in the ply axes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n, 4) tensor</span></dt><dd><p>The exposures of the modes ft, fc, mt, mc.</p>
+</dd>
+<dt><strong>extra</strong><span class="classifier">(n, 2) tensor</span></dt><dd><p>Fracture angle, rad, and mode.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion.from_radioss">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_radioss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Sigma1_T</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Sigma2_T</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Sigma_12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Sigma1_C</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Sigma2_C</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P12_plus</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P12_minus</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P22_minus</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion.from_radioss" title="Link to this definition">#</a></dt>
+<dd><p>Criterion from the strengths and inclinations of the OpenRadioss <code class="docutils literal notranslate"><span class="pre">/FAIL/PUCK</span></code></p>
+<p>The time relaxation <code class="docutils literal notranslate"><span class="pre">Tau_max</span></code>, <code class="docutils literal notranslate"><span class="pre">Ifail_sh</span></code> and <code class="docutils literal notranslate"><span class="pre">Fcut</span></code> of that keyword are not part of the
+criterion; see the Notes of <a class="reference internal" href="#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>Sigma1_T, Sigma2_T, Sigma_12, Sigma1_C, Sigma2_C</strong><span class="classifier">float</span></dt><dd><p>Strengths, MPa.</p>
+</dd>
+<dt><strong>P12_plus, P12_minus</strong><span class="classifier">float</span></dt><dd><p>Inclinations <span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(+)}\)</span> and <span class="math notranslate nohighlight">\(p_{\perp\parallel}^{(-)}\)</span>. Default 0.</p>
+</dd>
+<dt><strong>P22_minus</strong><span class="classifier">float</span></dt><dd><p>Inclination <span class="math notranslate nohighlight">\(p_{\perp\perp}^{(-)}\)</span>. Default 0: the coupled value.</p>
+</dd>
+<dt><strong>**kw</strong><span class="classifier">float or str</span></dt><dd><p>Further arguments of <a class="reference internal" href="#crashproof.explicit.ply_damage.PuckCriterion" title="crashproof.explicit.ply_damage.PuckCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">PuckCriterion</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>PuckCriterion</dt><dd><p>The criterion.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">References</p>
+<p>Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/FAIL/PUCK</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion.iff">
+<span class="sig-name descname"><span class="pre">iff</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t21</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion.iff" title="Link to this definition">#</a></dt>
+<dd><p>IFF exposure, fracture angle (rad) and mode (1, 2, 3 = A, B, C) by <code class="docutils literal notranslate"><span class="pre">method</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s2</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Transverse stress.</p>
+</dd>
+<dt><strong>t21</strong><span class="classifier">(n,) tensor</span></dt><dd><p>In-plane shear stress.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Inter-fibre failure exposure.</p>
+</dd>
+<dt><strong>theta</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Fracture angle, rad.</p>
+</dd>
+<dt><strong>mode</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Mode 1, 2, 3 (A, B, C).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion.iff_closed">
+<span class="sig-name descname"><span class="pre">iff_closed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t21</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion.iff_closed" title="Link to this definition">#</a></dt>
+<dd><p>Closed-form IFF exposure, fracture angle (rad) and mode (1, 2, 3 = A, B, C), (n,)
+tensors; see Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s2</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Transverse stress.</p>
+</dd>
+<dt><strong>t21</strong><span class="classifier">(n,) tensor</span></dt><dd><p>In-plane shear stress.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Inter-fibre failure exposure.</p>
+</dd>
+<dt><strong>theta</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Fracture angle, rad.</p>
+</dd>
+<dt><strong>mode</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Mode 1, 2, 3 (A, B, C).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.PuckCriterion.search">
+<span class="sig-name descname"><span class="pre">search</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t21</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ply_damage.PuckCriterion.search" title="Link to this definition">#</a></dt>
+<dd><p>Maximum of the action-plane exposure over the angle: <code class="docutils literal notranslate"><span class="pre">(f,</span> <span class="pre">theta)</span></code> (n,), see Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s2</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Transverse stress.</p>
+</dd>
+<dt><strong>t21</strong><span class="classifier">(n,) tensor</span></dt><dd><p>In-plane shear stress.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Largest exposure.</p>
+</dd>
+<dt><strong>theta</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Fracture angle, rad.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.ply_damage.SV">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ply_damage.</span></span><span class="sig-name descname"><span class="pre">SV</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'d':</span> <span class="pre">slice(12,</span> <span class="pre">16,</span> <span class="pre">None),</span> <span class="pre">'delta0':</span> <span class="pre">slice(4,</span> <span class="pre">8,</span> <span class="pre">None),</span> <span class="pre">'deltaf':</span> <span class="pre">slice(8,</span> <span class="pre">12,</span> <span class="pre">None),</span> <span class="pre">'dv':</span> <span class="pre">slice(16,</span> <span class="pre">20,</span> <span class="pre">None),</span> <span class="pre">'edis':</span> <span class="pre">26,</span> <span class="pre">'eps':</span> <span class="pre">slice(20,</span> <span class="pre">23,</span> <span class="pre">None),</span> <span class="pre">'f':</span> <span class="pre">slice(0,</span> <span class="pre">4,</span> <span class="pre">None),</span> <span class="pre">'failed':</span> <span class="pre">23,</span> <span class="pre">'iff_mode':</span> <span class="pre">25,</span> <span class="pre">'theta':</span> <span class="pre">24}</span></span><a class="headerlink" href="#crashproof.explicit.ply_damage.SV" title="Link to this definition">#</a></dt>
+<dd><p>Columns of the state variables of <a class="reference internal" href="#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a></p>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.composite.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.composite</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.failure.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.failure</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#progressive-damage-of-composite-plies-in-plane-stress-crashproof-explicit-ply-damage">Progressive damage of composite plies in plane stress (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.ply_damage</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.HashinCriterion"><code class="docutils literal notranslate"><span class="pre">HashinCriterion</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.HashinCriterion.F"><code class="docutils literal notranslate"><span class="pre">HashinCriterion.F()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.HashinCriterion.exposure"><code class="docutils literal notranslate"><span class="pre">HashinCriterion.exposure()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage"><code class="docutils literal notranslate"><span class="pre">PlyDamage</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.delete_flag"><code class="docutils literal notranslate"><span class="pre">PlyDamage.delete_flag()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.dissipation"><code class="docutils literal notranslate"><span class="pre">PlyDamage.dissipation</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.equivalent"><code class="docutils literal notranslate"><span class="pre">PlyDamage.equivalent()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.signs"><code class="docutils literal notranslate"><span class="pre">PlyDamage.signs()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.stress"><code class="docutils literal notranslate"><span class="pre">PlyDamage.stress()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.sv0"><code class="docutils literal notranslate"><span class="pre">PlyDamage.sv0()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PlyDamage.update"><code class="docutils literal notranslate"><span class="pre">PlyDamage.update()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion"><code class="docutils literal notranslate"><span class="pre">PuckCriterion</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion.action_plane"><code class="docutils literal notranslate"><span class="pre">PuckCriterion.action_plane()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion.exposure"><code class="docutils literal notranslate"><span class="pre">PuckCriterion.exposure()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion.from_radioss"><code class="docutils literal notranslate"><span class="pre">PuckCriterion.from_radioss()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion.iff"><code class="docutils literal notranslate"><span class="pre">PuckCriterion.iff()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion.iff_closed"><code class="docutils literal notranslate"><span class="pre">PuckCriterion.iff_closed()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.PuckCriterion.search"><code class="docutils literal notranslate"><span class="pre">PuckCriterion.search()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ply_damage.SV"><code class="docutils literal notranslate"><span class="pre">SV</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.ply_damage.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

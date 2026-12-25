@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Materials &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'materials';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Element deletion" href="element_deletion.html" />
+    <link rel="prev" title="Boundary conditions" href="boundary_conditions.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="c3d8_element.html">The C3D8 element</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kinematics_frames.html">Kinematics and material frames</a></li>
+<li class="toctree-l1"><a class="reference internal" href="bulk_viscosity.html">Bulk viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="element_deletion.html">Element deletion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="coupon_solver.html" class="nav-link">The coupon solver</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Materials</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="materials">
+<h1>Materials<a class="headerlink" href="#materials" title="Link to this heading">#</a></h1>
+<p>The coupons have two materials: the continuous-fibre layers, modelled with
+the damage model <code class="docutils literal notranslate"><span class="pre">ccf3d</span></code> as an Abaqus user material (VUMAT), and the nylon
+walls, isotropic elastic - perfectly plastic. Isotropic and orthotropic
+elasticity are available for tests and for blocks of the verification. This
+chapter describes the interface that every material implements, the three
+built-in materials of <a class="reference internal" href="_autosummary/crashproof.materials.basic.html#module-crashproof.materials.basic" title="crashproof.materials.basic"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.materials.basic</span></code></a>, and <code class="docutils literal notranslate"><span class="pre">ccf3d</span></code>.</p>
+<section id="material-interface">
+<h2>Material interface<a class="headerlink" href="#material-interface" title="Link to this heading">#</a></h2>
+<p>A material is an object with the attributes</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">rho</span></code>, the (unscaled) density;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">frame</span></code>, <code class="docutils literal notranslate"><span class="pre">'gn'</span></code> or <code class="docutils literal notranslate"><span class="pre">'jaumann'</span></code>, see <a class="reference internal" href="kinematics_frames.html"><span class="doc">Kinematics and material frames</span></a>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">nsdv</span></code>, the number of state variables per integration point, and
+<code class="docutils literal notranslate"><span class="pre">sdv0</span></code>, optional initial values;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">delete_sdv</span></code>, the zero-based index of the state variable that flags a
+deleted point, or <code class="docutils literal notranslate"><span class="pre">None</span></code>, see <a class="reference internal" href="element_deletion.html"><span class="doc">Element deletion</span></a>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">wave_modulus_max</span></code>, the largest modulus, which bounds the wave speed in
+the stable increment <a class="reference internal" href="explicit_integration.html#equation-ei-dt">(7)</a>, and <code class="docutils literal notranslate"><span class="pre">wave_modulus</span></code>, the modulus of
+the bulk viscosity and of the mass scaling, see <a class="reference internal" href="bulk_viscosity.html"><span class="doc">Bulk viscosity</span></a>;</p></li>
+</ul>
+<p>and the method <code class="docutils literal notranslate"><span class="pre">update(de,</span> <span class="pre">s0,</span> <span class="pre">sv,</span> <span class="pre">dt,</span> <span class="pre">charlen)</span> <span class="pre">-&gt;</span> <span class="pre">(s1,</span> <span class="pre">sv1,</span> <span class="pre">ener)</span></code>,
+vectorised over <span class="math notranslate nohighlight">\(n\)</span> points: the strain increment <code class="docutils literal notranslate"><span class="pre">de</span></code> and the old stress
+<code class="docutils literal notranslate"><span class="pre">s0</span></code> (<span class="math notranslate nohighlight">\(n\)</span> x 6, order 11, 22, 33, 12, 23, 31, tensor shear strains, in the
+material frame), the state <code class="docutils literal notranslate"><span class="pre">sv</span></code> (<span class="math notranslate nohighlight">\(n\)</span> x <code class="docutils literal notranslate"><span class="pre">nsdv</span></code>), the increment <code class="docutils literal notranslate"><span class="pre">dt</span></code>
+and the characteristic length <code class="docutils literal notranslate"><span class="pre">charlen</span></code> (<span class="math notranslate nohighlight">\(n\)</span>), see <a class="reference internal" href="c3d8_element.html"><span class="doc">The C3D8 element</span></a>.
+It returns the new stress, the new state and <code class="docutils literal notranslate"><span class="pre">ener</span></code>, the cumulative
+dissipated energy per unit reference volume, from which <code class="docutils literal notranslate"><span class="pre">ALLPD</span></code> (plastic
+materials) or <code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code> (damage materials, class attribute
+<code class="docutils literal notranslate"><span class="pre">dissipation</span> <span class="pre">=</span> <span class="pre">'damage'</span></code>, the <code class="docutils literal notranslate"><span class="pre">ccf3d</span></code> VUMAT) is summed, see
+<a class="reference internal" href="energies.html"><span class="doc">Energies</span></a>. The solver calls <code class="docutils literal notranslate"><span class="pre">update</span></code> once per material
+group with all the points of its elements.</p>
+<p>The fused increment does not call these objects: it implements the same
+four materials in C++ (<code class="docutils literal notranslate"><span class="pre">material</span></code> in <code class="docutils literal notranslate"><span class="pre">csrc/fex_core.h</span></code>) and reads their
+constants from the objects when it is built, see <a class="reference internal" href="implementation.html"><span class="doc">Torch reference and compiled code</span></a>.
+Other materials run only in the torch solver.</p>
+<p><a class="reference internal" href="_autosummary/crashproof.build.html#crashproof.build.make_material" title="crashproof.build.make_material"><code class="xref py py-func docutils literal notranslate"><span class="pre">make_material()</span></code></a> creates the built-in materials from the deck
+(<code class="docutils literal notranslate"><span class="pre">*Elastic</span></code>, <code class="docutils literal notranslate"><span class="pre">*Plastic</span></code>, <code class="docutils literal notranslate"><span class="pre">*Density</span></code>); a <code class="docutils literal notranslate"><span class="pre">*User</span> <span class="pre">Material</span></code> is created
+by the <code class="docutils literal notranslate"><span class="pre">user_factory</span></code> passed to <a class="reference internal" href="_autosummary/crashproof.build.html#crashproof.build.model_from_deck" title="crashproof.build.model_from_deck"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_deck()</span></code></a>.</p>
+</section>
+<section id="isotropic-and-orthotropic-elasticity">
+<h2>Isotropic and orthotropic elasticity<a class="headerlink" href="#isotropic-and-orthotropic-elasticity" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.materials.basic.html#crashproof.materials.basic.ElasticIso" title="crashproof.materials.basic.ElasticIso"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElasticIso</span></code></a> updates the stress with the Lamé constants of <span class="math notranslate nohighlight">\(E\)</span> and
+<span class="math notranslate nohighlight">\(\nu\)</span> (<a class="reference internal" href="_autosummary/crashproof.materials.basic.html#crashproof.materials.basic.lame" title="crashproof.materials.basic.lame"><code class="xref py py-func docutils literal notranslate"><span class="pre">lame()</span></code></a>),</p>
+<div class="math notranslate nohighlight" id="equation-mt-iso">
+<span class="eqno">(1)<a class="headerlink" href="#equation-mt-iso" title="Link to this equation">#</a></span>\[\boldsymbol{s}_1 = \boldsymbol{s}_0 + 2 \mu \Delta \boldsymbol{e}
++ \lambda \, \mathrm{tr}(\Delta \boldsymbol{e}) \boldsymbol{I},\]</div>
+<p>in the Jaumann frame. <a class="reference internal" href="_autosummary/crashproof.materials.basic.html#crashproof.materials.basic.ElasticOrtho" title="crashproof.materials.basic.ElasticOrtho"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElasticOrtho</span></code></a> updates
+<span class="math notranslate nohighlight">\(\boldsymbol{s}_1 = \boldsymbol{s}_0 + \boldsymbol{C} \Delta
+\boldsymbol{\gamma}\)</span>, with the stiffness <span class="math notranslate nohighlight">\(\boldsymbol{C}\)</span> the inverse of
+the compliance of the nine engineering constants of <code class="docutils literal notranslate"><span class="pre">*Elastic,</span>
+<span class="pre">type=ENGINEERING</span> <span class="pre">CONSTANTS</span></code> and <span class="math notranslate nohighlight">\(\Delta \boldsymbol{\gamma}\)</span> the increment
+with engineering shear strains, in the Green-Naghdi frame of the element
+orientation. Both are hypoelastic: the stress is the sum of the increments,
+which for large strains differs from a hyperelastic law. In simple shear of a
+single orthotropic element at 30 degrees to <span class="math notranslate nohighlight">\(\gamma = 0.5\)</span>, the stress of
+Abaqus/Explicit for its built-in orthotropic material differed by 0.85 %; it
+lies between the incremental form and a total logarithmic-strain form. The
+coupons do not use this material.</p>
+</section>
+<section id="elastic-perfectly-plastic-nylon">
+<h2>Elastic - perfectly plastic nylon<a class="headerlink" href="#elastic-perfectly-plastic-nylon" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.materials.basic.html#crashproof.materials.basic.J2PerfectPlastic" title="crashproof.materials.basic.J2PerfectPlastic"><code class="xref py py-class docutils literal notranslate"><span class="pre">J2PerfectPlastic</span></code></a> is isotropic elasticity with the von Mises yield
+condition at the yield stress <span class="math notranslate nohighlight">\(\sigma_y\)</span> and no hardening, the
+<code class="docutils literal notranslate"><span class="pre">*Plastic</span></code> table of the decks with a single row. The update is the radial
+return: with the elastic trial stress <span class="math notranslate nohighlight">\(\boldsymbol{s}^{tr}\)</span> of
+<a class="reference internal" href="#equation-mt-iso">(1)</a>, its mean stress <span class="math notranslate nohighlight">\(p\)</span>, deviator <span class="math notranslate nohighlight">\(\boldsymbol{s}'\)</span> and von Mises
+stress <span class="math notranslate nohighlight">\(q = \sqrt{3/2 \; \boldsymbol{s}' : \boldsymbol{s}'}\)</span>,</p>
+<div class="math notranslate nohighlight" id="equation-mt-j2">
+<span class="eqno">(2)<a class="headerlink" href="#equation-mt-j2" title="Link to this equation">#</a></span>\[\boldsymbol{s}_1 = p \boldsymbol{I} + \frac{\sigma_y}{q}
+\boldsymbol{s}', \qquad
+\Delta \bar{\varepsilon}^p = \frac{q - \sigma_y}{3 \mu}
+\qquad \text{if } q &gt; \sigma_y,\]</div>
+<p>and <span class="math notranslate nohighlight">\(\boldsymbol{s}_1 = \boldsymbol{s}^{tr}\)</span> otherwise. The state variables
+are the equivalent plastic strain (PEEQ) and the dissipated energy per unit
+volume, incremented by <span class="math notranslate nohighlight">\(\sigma_y \Delta \bar{\varepsilon}^p\)</span>. The material
+is updated in the Jaumann frame.</p>
+<p>The perfectly plastic nylon is the reason for two features of the solver:
+the mean dilatation of the element (<a class="reference internal" href="c3d8_element.html"><span class="doc">The C3D8 element</span></a>), because plastic
+flow is isochoric, and the deletion of inverted elements
+(<a class="reference internal" href="element_deletion.html"><span class="doc">Element deletion</span></a>), because a crushed nylon point can be compressed
+without limit.</p>
+</section>
+<section id="the-ccf3d-damage-model">
+<h2>The ccf3d damage model<a class="headerlink" href="#the-ccf3d-damage-model" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ccf3d</span></code> is the continuum damage model of the continuous-fibre layers, a
+material point routine <code class="docutils literal notranslate"><span class="pre">ccfcore</span></code> with an Abaqus/Explicit VUMAT wrapper,
+written in Fortran in the project that uses this solver. The solver contains
+two ports of it: <a class="reference internal" href="_autosummary/crashproof.materials.ccf3d.html#module-crashproof.materials.ccf3d" title="crashproof.materials.ccf3d"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.materials.ccf3d</span></code></a> in torch, vectorised over
+points, and <code class="docutils literal notranslate"><span class="pre">csrc/ccf3d.cuh</span></code> in scalar C++ for the host and the device.
+<a class="reference internal" href="_autosummary/crashproof.materials.ccf3d_mat.html#crashproof.materials.ccf3d_mat.CCF3D" title="crashproof.materials.ccf3d_mat.CCF3D"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.materials.ccf3d_mat.CCF3D</span></code></a> wraps the torch port as a solver
+material. Both ports keep the order of the floating-point operations of the
+Fortran. The description below follows the formulation of the user
+material; the equations and their sources are given with the functions of
+<a class="reference internal" href="_autosummary/crashproof.materials.ccf3d.html#module-crashproof.materials.ccf3d" title="crashproof.materials.ccf3d"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.materials.ccf3d</span></code></a>.</p>
+<p><strong>Constitutive law.</strong> The model extends the plane-stress damage model of
+Maimí et al. (2006) to solid elements, with the three-dimensional failure
+criteria of LaRC04 (Pinho et al., 2005). In the material axes (1 fibre, 2
+in-plane transverse, 3 through the thickness), the strain is related to the
+stress by a damaged compliance with damage variables on its diagonal only:
+<span class="math notranslate nohighlight">\(d_1\)</span> degrades <span class="math notranslate nohighlight">\(E_1\)</span>, <span class="math notranslate nohighlight">\(d_2\)</span> degrades <span class="math notranslate nohighlight">\(E_2\)</span>, <span class="math notranslate nohighlight">\(d_3\)</span> degrades <span class="math notranslate nohighlight">\(E_3\)</span>, and <span class="math notranslate nohighlight">\(d_6\)</span>
+degrades the three shear moduli. Each of <span class="math notranslate nohighlight">\(d_1\)</span>, <span class="math notranslate nohighlight">\(d_2\)</span>, <span class="math notranslate nohighlight">\(d_3\)</span> takes its
+tensile or compressive value according to the sign of the corresponding
+effective normal stress. The effective stress <span class="math notranslate nohighlight">\(\hat{\boldsymbol{\sigma}}\)</span>
+is computed from the strain at the end of the increment with the damage of
+the start of the increment in the Poisson coupling, and the stress is
+<span class="math notranslate nohighlight">\(\boldsymbol{\sigma} = \boldsymbol{D} \hat{\boldsymbol{\sigma}}\)</span>, with
+<span class="math notranslate nohighlight">\(\boldsymbol{D} = \mathrm{diag}(1 - d_1, 1 - d_2, 1 - d_3, 1 - d_6, 1 - d_6,
+1 - d_6)\)</span>. The update is explicit in the damage: no iteration.</p>
+<p><strong>Damage onset.</strong> Four loading functions, homogeneous of degree one in
+<span class="math notranslate nohighlight">\(\hat{\boldsymbol{\sigma}}\)</span>, are compared with their thresholds:</p>
+<ul class="simple">
+<li><p>fibre tension, <span class="math notranslate nohighlight">\(\phi_{1+} = \hat{\sigma}_{11} / X_T\)</span>;</p></li>
+<li><p>fibre kinking, for <span class="math notranslate nohighlight">\(\hat{\sigma}_{11} &lt; 0\)</span>: the stresses are rotated to
+the kink plane and to the misaligned frame of the angle <span class="math notranslate nohighlight">\(\varphi_C\)</span>, which
+follows from <span class="math notranslate nohighlight">\(X_C\)</span>, <span class="math notranslate nohighlight">\(S_L\)</span> and the friction coefficient <span class="math notranslate nohighlight">\(\eta_L\)</span>, and the
+kinking criterion is evaluated there; the kink plane is frozen once
+kinking has started;</p></li>
+<li><p>matrix cracking, <span class="math notranslate nohighlight">\(\phi_{2+}\)</span> or <span class="math notranslate nohighlight">\(\phi_{2-}\)</span>: the largest value over the
+planes containing the fibres, at the angle <span class="math notranslate nohighlight">\(\alpha \in [0, \pi)\)</span> from the
+2 axis, of a quadratic interaction of the tractions on the plane, with
+Mohr-Coulomb friction when the normal traction is compressive. The
+maximum is searched on a grid of 1 degree refined by a parabola, and the
+fracture angle in pure transverse compression <span class="math notranslate nohighlight">\(\alpha_0\)</span> is always
+tested; the search is skipped when an upper bound of <span class="math notranslate nohighlight">\(\phi_2\)</span> over all
+planes, from the Mohr circle of the 2-3 stresses, does not exceed the
+thresholds. The mode is tensile if the normal traction on the critical
+plane is non-negative.</p></li>
+</ul>
+<p><strong>Damage evolution.</strong> The thresholds <span class="math notranslate nohighlight">\(r_N\)</span> are the largest values reached by
+the loading functions (at least 1; compressive damage also raises the
+tensile thresholds), so damage is irreversible. Each damage variable
+follows the exponential law</p>
+<div class="math notranslate nohighlight" id="equation-mt-dlaw">
+<span class="eqno">(3)<a class="headerlink" href="#equation-mt-dlaw" title="Link to this equation">#</a></span>\[d_M = \min \left\{ 1 - \frac{1}{r_N} \exp \left[ A_M (1 - r_N) \right],
+\; d_{max} \right\},\]</div>
+<p>with <span class="math notranslate nohighlight">\(d_6\)</span> combining the shear damage of the matrix with the fibre tension
+damage, and the cap <span class="math notranslate nohighlight">\(d_{max}\)</span> (0.999 in the coupons) keeping the damaged
+stiffness positive.</p>
+<p><strong>Crack band regularisation.</strong> The energy dissipated per unit volume in
+each of the five modes (fibre tension and compression, matrix tension and
+compression, shear) is the fracture energy over the characteristic length
+<span class="math notranslate nohighlight">\(l\)</span>, which gives</p>
+<div class="math notranslate nohighlight" id="equation-mt-a">
+<span class="eqno">(4)<a class="headerlink" href="#equation-mt-a" title="Link to this equation">#</a></span>\[A_M = \frac{2 \, l \, X_M^2}{2 E_M G_M - l X_M^2},\]</div>
+<p>with the strength <span class="math notranslate nohighlight">\(X_M\)</span>, modulus <span class="math notranslate nohighlight">\(E_M\)</span> and fracture energy <span class="math notranslate nohighlight">\(G_M\)</span> of the
+mode. <span class="math notranslate nohighlight">\(l\)</span> is the characteristic length passed by the solver, <span class="math notranslate nohighlight">\(V^{1/3}\)</span> of
+the current element (<a class="reference internal" href="c3d8_element.html"><span class="doc">The C3D8 element</span></a>), unless the property <code class="docutils literal notranslate"><span class="pre">l</span></code> is
+non-zero. <span class="math notranslate nohighlight">\(A_M &gt; 0\)</span> requires <span class="math notranslate nohighlight">\(l \le 2 E_M G_M / X_M^2\)</span> (no snap-back of the
+local response); if the condition is violated, the routine uses an almost
+instantaneous drop of the stress and sets a flag in a state variable.</p>
+<p><strong>Interface.</strong> The 23 properties are, in order: <span class="math notranslate nohighlight">\(E_1, E_2, E_3, \nu_{12},
+\nu_{13}, \nu_{23}, G_{12}, G_{13}, G_{23}, X_T, X_C, Y_T, Y_C, S_L,
+G_{1+}, G_{1-}, G_{2+}, G_{2-}, G_6, \alpha_0\)</span> (degrees), the viscosity
+<span class="math notranslate nohighlight">\(\eta\)</span> of an optional viscous regularisation of the thresholds,
+<span class="math notranslate nohighlight">\(d_{max}\)</span> and the length override <span class="math notranslate nohighlight">\(l\)</span>. The routine <code class="docutils literal notranslate"><span class="pre">ccfcore</span></code> works in the
+order 11, 22, 33, 12, 13, 23 with engineering shear strains;
+<a class="reference internal" href="_autosummary/crashproof.materials.ccf3d_mat.html#crashproof.materials.ccf3d_mat.CCF3D" title="crashproof.materials.ccf3d_mat.CCF3D"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.materials.ccf3d_mat.CCF3D</span></code></a> converts from and to the order
+of the solver. The 31 state variables per point are:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 85.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>SDV</p></th>
+<th class="head"><p>Content</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1-4</p></td>
+<td><p>thresholds <span class="math notranslate nohighlight">\(r_{1+}, r_{1-}, r_{2+}, r_{2-}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>5-8</p></td>
+<td><p>active damage variables <span class="math notranslate nohighlight">\(d_1, d_2, d_3, d_6\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>9-12</p></td>
+<td><p><span class="math notranslate nohighlight">\(d_{1+}, d_{1-}, d_{2+}, d_{2-}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>13-15</p></td>
+<td><p>loading functions <span class="math notranslate nohighlight">\(\phi_{1+}, \phi_{1-}, \phi_2\)</span> (output)</p></td>
+</tr>
+<tr class="row-even"><td><p>16-17</p></td>
+<td><p>fracture plane angle <span class="math notranslate nohighlight">\(\alpha^*\)</span> and kink plane angle <span class="math notranslate nohighlight">\(\psi\)</span>, degrees</p></td>
+</tr>
+<tr class="row-odd"><td><p>18-19</p></td>
+<td><p>work and dissipated energy per unit volume</p></td>
+</tr>
+<tr class="row-even"><td><p>20</p></td>
+<td><p>characteristic length used</p></td>
+</tr>
+<tr class="row-odd"><td><p>21</p></td>
+<td><p>snap-back flag</p></td>
+</tr>
+<tr class="row-even"><td><p>22-23</p></td>
+<td><p>misalignment angles <span class="math notranslate nohighlight">\(\varphi_C\)</span> and <span class="math notranslate nohighlight">\(\varphi_0\)</span>, degrees (output)</p></td>
+</tr>
+<tr class="row-odd"><td><p>24</p></td>
+<td><p>fibre failure flag, 1 once <span class="math notranslate nohighlight">\(d_1 \ge 0.99\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>25-30</p></td>
+<td><p>total strain, the sum of the increments (<code class="docutils literal notranslate"><span class="pre">ccfcore</span></code> order,
+engineering shear), kept by the VUMAT wrapper</p></td>
+</tr>
+<tr class="row-odd"><td><p>31</p></td>
+<td><p>deletion flag: 1 active, 0 once SDV 24 <span class="math notranslate nohighlight">\(\ge 0.5\)</span></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>SDV 31 starts at 1, the value that the packaging call of Abaqus/Explicit
+writes before the first increment (<code class="docutils literal notranslate"><span class="pre">sdv0</span></code>). The dissipated energy SDV 19
+is the <code class="docutils literal notranslate"><span class="pre">ener</span></code> of the interface. For the stable increment, the
+<code class="docutils literal notranslate"><span class="pre">wave_modulus_max</span></code> of ccf3d is the largest eigenvalue of the undamaged
+stiffness in Mandel form; for the bulk viscosity and the mass scaling, the
+modulus is that of Abaqus, <code class="docutils literal notranslate"><span class="pre">ms_modulus</span></code>, see <a class="reference internal" href="explicit_integration.html"><span class="doc">The explicit increment</span></a>.</p>
+<p><strong>Search modes of the torch port.</strong> In the torch port, only the points whose
+bound exceeds the thresholds need the plane search. With
+<code class="docutils literal notranslate"><span class="pre">search='compact'</span></code> (default) they are gathered with <code class="docutils literal notranslate"><span class="pre">torch.nonzero</span></code>,
+which costs one synchronisation with the host per call on CUDA; with an
+integer capacity the gather is into a buffer of fixed size, without
+synchronisation, and an overflow flag tells whether some points were left
+out. The C++ port evaluates the plane search of each point inside the
+thread of its element and needs neither.</p>
+<p><strong>Agreement with the Fortran.</strong> On 28 recorded strain paths, the torch port
+gives the stresses of the gfortran build of the user material to 5.3e-16 and
+the state variables 1-24 to 1e-12, apart from output-only variables 13-17
+where a stress component is round-off noise. The C++ port is bit-identical
+to gfortran on the same paths on the host (no fast-math, no contraction into
+fused multiply-adds). <code class="docutils literal notranslate"><span class="pre">nvcc</span></code> contracts <span class="math notranslate nohighlight">\(a b + c\)</span> into fused multiply-adds
+by default, which changes the rounding; the environment variable
+<code class="docutils literal notranslate"><span class="pre">FEX_NOFMAD</span></code> builds the CUDA module with <code class="docutils literal notranslate"><span class="pre">-fmad=false</span></code>.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Maimí, P., Camanho, P. P., Mayugo, J. A., and Dávila, C. G. (2006). A
+thermodynamically consistent damage model for advanced composites.
+NASA/TM-2006-214282, NASA Langley Research Center.
+<a class="reference external" href="https://ntrs.nasa.gov/citations/20060008658">https://ntrs.nasa.gov/citations/20060008658</a></p></li>
+<li><p>Pinho, S. T., Dávila, C. G., Camanho, P. P., Iannucci, L., and Robinson,
+P. (2005). Failure models and criteria for FRP under in-plane or
+three-dimensional stress states including shear non-linearity.
+NASA/TM-2005-213530, NASA Langley Research Center.
+<a class="reference external" href="https://ntrs.nasa.gov/citations/20050110223">https://ntrs.nasa.gov/citations/20050110223</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="boundary_conditions.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Boundary conditions</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="element_deletion.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Element deletion</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#material-interface">Material interface</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#isotropic-and-orthotropic-elasticity">Isotropic and orthotropic elasticity</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#elastic-perfectly-plastic-nylon">Elastic - perfectly plastic nylon</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-ccf3d-damage-model">The ccf3d damage model</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/materials.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

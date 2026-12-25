@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.contact_extra &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.contact_extra';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.cohesive_contact" href="crashproof.explicit.cohesive_contact.html" />
+    <link rel="prev" title="crashproof.explicit.contact" href="crashproof.explicit.contact.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.contact_extra</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.contact_extra">
+<span id="crashproof-explicit-contact-extra"></span><h1>crashproof.explicit.contact_extra<a class="headerlink" href="#module-crashproof.explicit.contact_extra" title="Link to this heading">#</a></h1>
+<section id="edge-to-edge-and-general-penalty-contact-crashproof-explicit-contact-extra">
+<h2>Edge-to-edge and general penalty contact (<a class="reference internal" href="#module-crashproof.explicit.contact_extra" title="crashproof.explicit.contact_extra"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.contact_extra</span></code></a>)<a class="headerlink" href="#edge-to-edge-and-general-penalty-contact-crashproof-explicit-contact-extra" title="Link to this heading">#</a></h2>
+<p>Two further OpenRadioss interfaces for the general explicit solver, built on the kernels of
+<a class="reference internal" href="crashproof.explicit.contact.html#module-crashproof.explicit.contact" title="crashproof.explicit.contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.contact</span></code></a>:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#crashproof.explicit.contact_extra.Type11" title="crashproof.explicit.contact_extra.Type11"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type11</span></code></a>, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code>: edge-to-edge penalty contact between two line sets
+(<a class="reference internal" href="#crashproof.explicit.contact_extra.Lines" title="crashproof.explicit.contact_extra.Lines"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lines</span></code></a>: beam, truss and spring elements and shell edges; self-contact when both sets
+are the same), with the non-linear penalty of <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE7</span></code>;</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.contact_extra.Type24" title="crashproof.explicit.contact_extra.Type24"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type24</span></code></a>, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code>: general penalty contact (symmetric node-to-surface between
+two surfaces, self-contact of one surface or nodes against a surface, optional edge-to-edge
+contact), with a linear penalty, as <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Type25</span></code></a> with the gap,
+stiffness and penetration rules of TYPE24.</p></li>
+</ul>
+<p>Both have the interface of the contacts of <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.solver.CrashSolver</span></code></a>:
+<code class="docutils literal notranslate"><span class="pre">setup(solver)</span></code>, <code class="docutils literal notranslate"><span class="pre">forces(solver,</span> <span class="pre">dt)</span></code> (adds to <code class="docutils literal notranslate"><span class="pre">solver.fcont</span></code>), <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">efric</span></code>,
+<code class="docutils literal notranslate"><span class="pre">stable_dt()</span></code>, <code class="docutils literal notranslate"><span class="pre">history()</span></code>, and a <code class="docutils literal notranslate"><span class="pre">from_card</span></code> constructor from the card fields.
+<a class="reference internal" href="#crashproof.explicit.contact_extra.read_type11_card" title="crashproof.explicit.contact_extra.read_type11_card"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_type11_card()</span></code></a>, <a class="reference internal" href="#crashproof.explicit.contact_extra.read_type24_card" title="crashproof.explicit.contact_extra.read_type24_card"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_type24_card()</span></code></a> and <a class="reference internal" href="#crashproof.explicit.contact_extra.read_line_block" title="crashproof.explicit.contact_extra.read_line_block"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_line_block()</span></code></a> read the cards from
+the text blocks that <a class="reference internal" href="crashproof.radioss.html#crashproof.radioss.read_starter" title="crashproof.radioss.read_starter"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.radioss.read_starter()</span></code></a> keeps in <code class="docutils literal notranslate"><span class="pre">RadiossDeck.unknown</span></code>.</p>
+<p>As in <a class="reference internal" href="crashproof.explicit.contact.html#module-crashproof.explicit.contact" title="crashproof.explicit.contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.contact</span></code></a>, every step is vectorised over the candidate pairs: the
+broad phase is the sort-based spatial hash <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.box_candidates" title="crashproof.explicit.contact.box_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">box_candidates()</span></code></a>, the
+nodal forces are summed with the deterministic
+<a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.segmented_sum" title="crashproof.explicit.contact.segmented_sum"><code class="xref py py-func docutils literal notranslate"><span class="pre">segmented_sum()</span></code></a>.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_extra.</span></span><span class="sig-name descname"><span class="pre">Lines</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">edges</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'beam'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_ids</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Contact line set: 2-node lines with a section size, a stiffness and a kind per line</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>edges</strong><span class="classifier">(nl, 2) int array_like</span></dt><dd><p>Node indices (0-based) of the lines.</p>
+</dd>
+<dt><strong>size</strong><span class="classifier">float or (nl,) array_like, optional</span></dt><dd><p>Section size <code class="docutils literal notranslate"><span class="pre">DX</span></code> of each line (length): <code class="docutils literal notranslate"><span class="pre">sqrt(A)</span></code> for beams and trusses (<code class="docutils literal notranslate"><span class="pre">A</span></code> the
+cross-section area), the thickness <code class="docutils literal notranslate"><span class="pre">t</span></code> for shell edges, 0 for springs (unless a
+contact thickness is given). Half of it is the line gap of <code class="docutils literal notranslate"><span class="pre">Igap</span></code> 1 and 3. Default 0.</p>
+</dd>
+<dt><strong>kline</strong><span class="classifier">float or (nl,) array_like, optional</span></dt><dd><p>Line stiffness without the interface scale factor (force/length): <code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">sqrt(A)</span></code> for beams
+and trusses, <code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">t</span></code> for shell edges, the spring stiffness for springs; see
+<a class="reference internal" href="#crashproof.explicit.contact_extra.Lines.beam_stiffness" title="crashproof.explicit.contact_extra.Lines.beam_stiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">beam_stiffness()</span></code></a>. Default 0.</p>
+</dd>
+<dt><strong>kind</strong><span class="classifier">str or sequence of str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'beam'</span></code> (or <code class="docutils literal notranslate"><span class="pre">'truss'</span></code>), <code class="docutils literal notranslate"><span class="pre">'shell'</span></code> or <code class="docutils literal notranslate"><span class="pre">'spring'</span></code> per line; the default minimum
+gap counts the beam and truss lines only. Default <code class="docutils literal notranslate"><span class="pre">'beam'</span></code>.</p>
+</dd>
+<dt><strong>name</strong><span class="classifier">str, optional</span></dt><dd><p>Label.</p>
+</dd>
+<dt><strong>elements</strong><span class="classifier">list of (block, (k,) int array, (k,) int array), optional</span></dt><dd><p>Elements the lines come from, <code class="docutils literal notranslate"><span class="pre">(block,</span> <span class="pre">element</span> <span class="pre">indices,</span> <span class="pre">line</span> <span class="pre">indices)</span></code>, for the
+deletion of the lines of eroded elements (<code class="docutils literal notranslate"><span class="pre">Idel</span></code>); a line with several elements (a
+shell edge between two shells) is listed once per element. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>node_ids</strong><span class="classifier">(nn,) int array_like, optional</span></dt><dd><p>User identifiers of all the model nodes; the self-contact keeps each pair of lines once,
+chosen with the identifiers as OpenRadioss does. Default: the node indices.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>edges</strong><span class="classifier">(nl, 2) int64 tensor</span></dt><dd><p>Node indices of the lines (this and the following after <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines.setup" title="crashproof.explicit.contact_extra.Lines.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>).</p>
+</dd>
+<dt><strong>gap</strong><span class="classifier">(nl,) tensor</span></dt><dd><p>Line gap <code class="docutils literal notranslate"><span class="pre">DX</span> <span class="pre">/</span> <span class="pre">2</span></code>.</p>
+</dd>
+<dt><strong>k</strong><span class="classifier">(nl,) tensor</span></dt><dd><p>Line stiffness <code class="docutils literal notranslate"><span class="pre">kline</span></code>.</p>
+</dd>
+<dt><strong>length</strong><span class="classifier">(nl,) tensor</span></dt><dd><p>Initial length.</p>
+</dd>
+<dt><strong>lmin_adj</strong><span class="classifier">(nl,) tensor</span></dt><dd><p>Smallest initial length of the line and of the lines sharing one of its nodes (the
+element size of <code class="docutils literal notranslate"><span class="pre">Igap</span></code> 3).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A line is the axis of a beam, truss or spring or an edge of a shell; its gap is half of its
+section size. How the gap and the stiffness enter the penalty law is in the Notes of
+<a class="reference internal" href="#crashproof.explicit.contact_extra.Type11" title="crashproof.explicit.contact_extra.Type11"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type11</span></code></a>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.alive">
+<span class="sig-name descname"><span class="pre">alive</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">idel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.alive" title="Link to this definition">#</a></dt>
+<dd><p>Lines whose elements are alive, after <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines.setup" title="crashproof.explicit.contact_extra.Lines.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>idel</strong><span class="classifier">{1, 2}</span></dt><dd><p>1 (default): a line dies when all its elements are eroded; 2: when one of them is.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nl,) bool tensor</dt><dd><p>True at the alive lines; all True without <code class="xref py py-attr docutils literal notranslate"><span class="pre">elements</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.beam_stiffness">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">beam_stiffness</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">A</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.beam_stiffness" title="Link to this definition">#</a></dt>
+<dd><p>Line stiffness of a beam or truss, <code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">sqrt(A)</span></code> (Reference Guide /INTER/TYPE11)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>E</strong><span class="classifier">float or array_like</span></dt><dd><p>Young’s modulus, units of the model.</p>
+</dd>
+<dt><strong>A</strong><span class="classifier">float or array_like</span></dt><dd><p>Area of the cross-section, length^2 (units of the model).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ndarray</dt><dd><p>Stiffness, force per length.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.default_gap">
+<span class="sig-name descname"><span class="pre">default_gap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">igap</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_min</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.default_gap" title="Link to this definition">#</a></dt>
+<dd><p>Default minimum gap of the set (one side of the interface), see <a class="reference internal" href="#crashproof.explicit.contact_extra.Type11" title="crashproof.explicit.contact_extra.Type11"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type11</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>igap</strong><span class="classifier">int</span></dt><dd><p>Gap option <code class="docutils literal notranslate"><span class="pre">Igap</span></code> of the interface.</p>
+</dd>
+<dt><strong>gap_min</strong><span class="classifier">float</span></dt><dd><p>Minimum gap given by the user, in the length unit of the model. Default 0: computed.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float</dt><dd><p>The gap, in the length unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.from_beams">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_beams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">A</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_ids</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'beam'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.from_beams" title="Link to this definition">#</a></dt>
+<dd><p>Lines of beam or truss elements</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 2) int array_like</span></dt><dd><p>Nodes of the elements (0-based).</p>
+</dd>
+<dt><strong>A</strong><span class="classifier">float or (ne,) array_like</span></dt><dd><p>Area of the cross-sections, length^2 of the model.</p>
+</dd>
+<dt><strong>E</strong><span class="classifier">float or (ne,) array_like</span></dt><dd><p>Young’s modulus, units of the model.</p>
+</dd>
+<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Label. Default empty.</p>
+</dd>
+<dt><strong>elements</strong><span class="classifier">list, optional</span></dt><dd><p>Elements of the lines, as <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines" title="crashproof.explicit.contact_extra.Lines"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lines</span></code></a>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>node_ids</strong><span class="classifier">(nn,) int array_like, optional</span></dt><dd><p>User identifiers of the nodes, as <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines" title="crashproof.explicit.contact_extra.Lines"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lines</span></code></a>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>kind</strong><span class="classifier">str</span></dt><dd><p>Kind of the lines, as <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines" title="crashproof.explicit.contact_extra.Lines"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lines</span></code></a>. Default <code class="docutils literal notranslate"><span class="pre">'beam'</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Lines</dt><dd><p>The line set.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.from_shell_edges">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_shell_edges</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">segs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thick</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_ids</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.from_shell_edges" title="Link to this definition">#</a></dt>
+<dd><p>Lines of the edges of shell segments (<code class="docutils literal notranslate"><span class="pre">/LINE/SURF</span></code>, <code class="docutils literal notranslate"><span class="pre">/LINE/EDGE</span></code>)</p>
+<p>An edge shared by several segments takes their largest thickness and stiffness <code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">t</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>segs</strong><span class="classifier">(ns, 4) int array_like</span></dt><dd><p>Node indices of the segments (0-based); a triangle repeats its third node.</p>
+</dd>
+<dt><strong>thick</strong><span class="classifier">float or (ns,) array_like</span></dt><dd><p>Shell thickness of the segments, units of the model.</p>
+</dd>
+<dt><strong>E</strong><span class="classifier">float or (ns,) array_like</span></dt><dd><p>Young’s modulus of the segments, units of the model.</p>
+</dd>
+<dt><strong>free_only</strong><span class="classifier">bool</span></dt><dd><p>Keep the edges of one segment only (<code class="docutils literal notranslate"><span class="pre">/LINE/EDGE</span></code>). Default False.</p>
+</dd>
+<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Label. Default empty.</p>
+</dd>
+<dt><strong>node_ids</strong><span class="classifier">(nn,) int array_like, optional</span></dt><dd><p>User identifiers of the nodes, as <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines" title="crashproof.explicit.contact_extra.Lines"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lines</span></code></a>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Lines</dt><dd><p>The line set.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.nl">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">nl</span></span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.nl" title="Link to this definition">#</a></dt>
+<dd><p>Number of lines</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Lines.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Lines.setup" title="Link to this definition">#</a></dt>
+<dd><p>Move the line set to the device of <code class="docutils literal notranslate"><span class="pre">X0</span></code> (nn, 3) and compute the line data</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X0</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Initial nodal coordinates.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Type11">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_extra.</span></span><span class="sig-name descname"><span class="pre">Type11</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">istf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stmin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stmax</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">igap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_min</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">percent_mesh_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inacti</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vis_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vis_f</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">irem_gap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">idel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt_stiffness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rebuild_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">margin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE11'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Type11" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_Interface</span></code></p>
+<p>Edge-to-edge penalty contact between line sets (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>secondary</strong><span class="classifier">Lines</span></dt><dd><p>Secondary lines (<code class="docutils literal notranslate"><span class="pre">line_IDs</span></code>).</p>
+</dd>
+<dt><strong>main</strong><span class="classifier">Lines, optional</span></dt><dd><p>Main lines (<code class="docutils literal notranslate"><span class="pre">line_IDm</span></code>); <code class="docutils literal notranslate"><span class="pre">None</span></code> or the same object: self-contact of <code class="docutils literal notranslate"><span class="pre">secondary</span></code>.</p>
+</dd>
+<dt><strong>istf</strong><span class="classifier">int</span></dt><dd><p>Stiffness flag, with the line stiffnesses <code class="docutils literal notranslate"><span class="pre">Ks</span> <span class="pre">=</span> <span class="pre">Stfac</span> <span class="pre">ks</span></code>, <code class="docutils literal notranslate"><span class="pre">Km</span> <span class="pre">=</span> <span class="pre">Stfac</span> <span class="pre">km</span></code> of the two
+lines: 0 or 5 <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">=</span> <span class="pre">Ks</span> <span class="pre">Km</span> <span class="pre">/</span> <span class="pre">(Ks</span> <span class="pre">+</span> <span class="pre">Km)</span></code> (default); 1 <code class="docutils literal notranslate"><span class="pre">K</span></code> from <code class="docutils literal notranslate"><span class="pre">Ks</span> <span class="pre">=</span> <span class="pre">Km</span> <span class="pre">=</span> <span class="pre">Stfac</span></code>, in
+series, i.e. <code class="docutils literal notranslate"><span class="pre">Stfac</span> <span class="pre">/</span> <span class="pre">2</span></code> (as evaluated by OpenRadioss); 2 <code class="docutils literal notranslate"><span class="pre">(Ks</span> <span class="pre">+</span> <span class="pre">Km)</span> <span class="pre">/</span> <span class="pre">2</span></code>;
+3 <code class="docutils literal notranslate"><span class="pre">max</span></code>; 4 <code class="docutils literal notranslate"><span class="pre">min</span></code>. Bounded by <code class="docutils literal notranslate"><span class="pre">stmin</span></code>, <code class="docutils literal notranslate"><span class="pre">stmax</span></code> except for 1.</p>
+</dd>
+<dt><strong>stfac</strong><span class="classifier">float</span></dt><dd><p>Stiffness scale factor applied to the lines of both sides (0 means 1), or the stiffness
+for <code class="docutils literal notranslate"><span class="pre">istf</span></code> 1.</p>
+</dd>
+<dt><strong>stmin, stmax</strong><span class="classifier">float</span></dt><dd><p>Stiffness bounds (<code class="docutils literal notranslate"><span class="pre">stmax</span></code> 0 means none).</p>
+</dd>
+<dt><strong>igap</strong><span class="classifier">int</span></dt><dd><p>0 or 1000 constant gap <code class="docutils literal notranslate"><span class="pre">gap_min</span></code>; 1 <code class="docutils literal notranslate"><span class="pre">max(gap_min,</span> <span class="pre">gs</span> <span class="pre">+</span> <span class="pre">gm)</span></code> with the line gaps (half
+the section sizes); 3 as 1 with <code class="docutils literal notranslate"><span class="pre">gs</span> <span class="pre">+</span> <span class="pre">gm</span></code> bounded by
+<code class="docutils literal notranslate"><span class="pre">percent_mesh_size</span> <span class="pre">(ls</span> <span class="pre">+</span> <span class="pre">lm)</span></code>, <code class="docutils literal notranslate"><span class="pre">l</span></code> the smallest length of a line and its neighbours.</p>
+</dd>
+<dt><strong>gap_min</strong><span class="classifier">float</span></dt><dd><p>Minimum gap (0: default, see Notes).</p>
+</dd>
+<dt><strong>percent_mesh_size</strong><span class="classifier">float</span></dt><dd><p>Mesh-size fraction of <code class="docutils literal notranslate"><span class="pre">igap</span></code> 3 (0 means 0.4).</p>
+</dd>
+<dt><strong>fric</strong><span class="classifier">float</span></dt><dd><p>Coulomb friction coefficient.</p>
+</dd>
+<dt><strong>iform</strong><span class="classifier">int</span></dt><dd><p>Friction formulation: 0 or 1 viscous (total), 2 incremental (stiffness).</p>
+</dd>
+<dt><strong>inacti</strong><span class="classifier">int</span></dt><dd><p>Initial penetrations: 0 or 1000 no action; 1 deactivate the secondary lines that
+penetrate in the initial configuration; 2 deactivate the penetrated main lines.</p>
+</dd>
+<dt><strong>vis_s, vis_f</strong><span class="classifier">float, optional</span></dt><dd><p>Critical damping coefficients on the normal stiffness and on the friction (<code class="docutils literal notranslate"><span class="pre">None</span></code>:
+0.05 and 1). A blank card field is read as <code class="docutils literal notranslate"><span class="pre">None</span></code> by <a class="reference internal" href="#crashproof.explicit.contact_extra.Type11.from_card" title="crashproof.explicit.contact_extra.Type11.from_card"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_card()</span></code></a> (OpenRadioss
+cannot switch the normal damping off); 0 here switches it off.</p>
+</dd>
+<dt><strong>irem_gap</strong><span class="classifier">int</span></dt><dd><p>2: in self-contact, pairs of lines closer than twice their gap in the initial
+configuration are ignored. Default 0.</p>
+</dd>
+<dt><strong>idel</strong><span class="classifier">int</span></dt><dd><p>Deletion of the lines of eroded elements (<code class="docutils literal notranslate"><span class="pre">Idel</span></code>): 0 none, 1 when all the elements of a
+line are eroded, 2 when one of them is (the sign is ignored).</p>
+</dd>
+<dt><strong>dt_stiffness</strong><span class="classifier">bool</span></dt><dd><p>Include the penalty stability estimate in <code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt()</span></code> (OpenRadioss controls the
+time step of TYPE11 only through the gap-closure estimate). Default True.</p>
+</dd>
+<dt><strong>tstart, tstop, rebuild_every, margin, name</strong></dt><dd><p>As <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Type7</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>energy, efric, wfric, edamp, eelastic</strong><span class="classifier">float</span></dt><dd><p>As <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Type7</span></code></a>.</p>
+</dd>
+<dt><strong>gap_min</strong><span class="classifier">float</span></dt><dd><p>Minimum gap in use (after <a class="reference internal" href="#crashproof.explicit.contact_extra.Type11.setup" title="crashproof.explicit.contact_extra.Type11.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Pairs.</strong> Each secondary line <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">b</span></code> and each main line <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">d</span></code> not sharing a node form a
+pair; the closest points <code class="docutils literal notranslate"><span class="pre">x_s</span> <span class="pre">=</span> <span class="pre">a</span> <span class="pre">+</span> <span class="pre">s</span> <span class="pre">(b</span> <span class="pre">-</span> <span class="pre">a)</span></code>, <code class="docutils literal notranslate"><span class="pre">x_m</span> <span class="pre">=</span> <span class="pre">c</span> <span class="pre">+</span> <span class="pre">t</span> <span class="pre">(d</span> <span class="pre">-</span> <span class="pre">c)</span></code> with <code class="docutils literal notranslate"><span class="pre">s,</span> <span class="pre">t</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code> (<a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.closest_points_edges" title="crashproof.explicit.contact.closest_points_edges"><code class="xref py py-func docutils literal notranslate"><span class="pre">closest_points_edges()</span></code></a>) are at the distance
+<code class="docutils literal notranslate"><span class="pre">d</span></code>; the pair is in contact when <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">&lt;</span> <span class="pre">g</span></code>. Every pair in contact acts, including pairs
+whose closest points are line ends, so that a contact at a node shared by two lines acts
+twice, as in OpenRadioss. In self-contact each unordered pair is used once (the pair is
+kept when the identifier of the first node of the main line is not smaller than that of the
+secondary line, as OpenRadioss sorts them).</p>
+<p><strong>Gap.</strong> The default minimum gap is the mean of the two sides’ values
+<code class="docutils literal notranslate"><span class="pre">g_1</span> <span class="pre">=</span> <span class="pre">min(l_min</span> <span class="pre">/</span> <span class="pre">2,</span> <span class="pre">mean(DX))</span></code> (<code class="docutils literal notranslate"><span class="pre">igap</span></code> 0/1000) or <code class="docutils literal notranslate"><span class="pre">min(l_min</span> <span class="pre">/</span> <span class="pre">2,</span> <span class="pre">min(DX))</span></code>
+(<code class="docutils literal notranslate"><span class="pre">igap</span></code> 1/3) over the beam and truss lines of the side, and <code class="docutils literal notranslate"><span class="pre">l_min</span> <span class="pre">/</span> <span class="pre">10</span></code> for a side
+without beams or trusses (<code class="docutils literal notranslate"><span class="pre">l_min</span></code> the shortest line of the side, <code class="docutils literal notranslate"><span class="pre">DX</span></code> the section
+sizes); Reference Guide /INTER/TYPE11 comment 5. The mean of the two sides and the rule for
+shell edges match OpenRadioss (<code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>).</p>
+<p><strong>Normal force</strong> (Radioss Theory Manual, the non-linear penalty of TYPE7): with <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">=</span> <span class="pre">g</span> <span class="pre">-</span> <span class="pre">d</span></code>,
+the reduced gap <code class="docutils literal notranslate"><span class="pre">g'</span> <span class="pre">=</span> <span class="pre">0.9</span> <span class="pre">g</span></code> (as measured on OpenRadioss, <code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">s</span> <span class="pre">=</span> <span class="pre">(g'</span> <span class="pre">-</span> <span class="pre">p)</span> <span class="pre">/</span> <span class="pre">g'</span></code>,</p>
+<div class="math notranslate nohighlight">
+\[F_n = \max\left(\frac{K}{2}\,\frac{p}{s} - c\,v_n,\ 0\right), \qquad
+E_{el} = \frac{K}{2}\,g'^2 \left(s - 1 - \ln s\right),\]</div>
+<p><code class="docutils literal notranslate"><span class="pre">v_n</span></code> the normal relative velocity of the closest points (negative when approaching),
+<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">vis_s</span> <span class="pre">sqrt(2</span> <span class="pre">k_s</span> <span class="pre">m</span> <span class="pre">/</span> <span class="pre">s_a)</span> <span class="pre">+</span> <span class="pre">0.32</span> <span class="pre">m</span> <span class="pre">max(0,</span> <span class="pre">-v_n)</span> <span class="pre">/</span> <span class="pre">(g'</span> <span class="pre">-</span> <span class="pre">p)</span></code> with the secant stiffness
+<code class="docutils literal notranslate"><span class="pre">k_s</span> <span class="pre">=</span> <span class="pre">K</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">s)</span></code>, <code class="docutils literal notranslate"><span class="pre">m</span> <span class="pre">=</span> <span class="pre">min(m_s,</span> <span class="pre">m_m)</span></code> the smaller of the interpolated masses of the
+two closest points and <code class="docutils literal notranslate"><span class="pre">s_a</span> <span class="pre">=</span> <span class="pre">s</span></code> when approaching, 1 otherwise (as measured on OpenRadioss
+with its default options, <code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>). The damping cannot make the force
+attractive. A pair reaching <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">&gt;=</span> <span class="pre">g'</span></code> switches its secondary line off, as OpenRadioss does.
+The force acts along <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">(x_s</span> <span class="pre">-</span> <span class="pre">x_m)</span> <span class="pre">/</span> <span class="pre">d</span></code> and is distributed to the four nodes with the
+weights <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">s,</span> <span class="pre">s)</span></code> and <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">t,</span> <span class="pre">t)</span></code>, so that forces and moments balance.</p>
+<p><strong>Friction</strong> (Reference Guide /INTER/TYPE11, <code class="docutils literal notranslate"><span class="pre">Iform</span></code>): viscous formulation
+<code class="docutils literal notranslate"><span class="pre">|F_t|</span> <span class="pre">=</span> <span class="pre">min(mu</span> <span class="pre">F_n,</span> <span class="pre">C</span> <span class="pre">|v_t|)</span></code>, <code class="docutils literal notranslate"><span class="pre">C</span> <span class="pre">=</span> <span class="pre">vis_f</span> <span class="pre">sqrt(2</span> <span class="pre">k_s</span> <span class="pre">m</span> <span class="pre">/</span> <span class="pre">s_a)</span></code>, opposite to the sliding
+velocity; incremental formulation: elastic predictor <code class="docutils literal notranslate"><span class="pre">F_t^{old}</span> <span class="pre">-</span> <span class="pre">k_t</span> <span class="pre">v_t</span> <span class="pre">dt</span></code> with
+<code class="docutils literal notranslate"><span class="pre">k_t</span> <span class="pre">=</span> <span class="pre">K</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">s^2)</span> <span class="pre">+</span> <span class="pre">c</span> <span class="pre">/</span> <span class="pre">dt</span></code> (the tangent normal stiffness plus the damping, as
+OpenRadioss), returned to <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">F_n</span></code>; the tangential force of each pair is kept between
+increments.</p>
+<p>Against OpenRadioss reruns (<code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>: truss lines and free shell
+edges, with friction) the node histories and the interface impulses agree within 0.5 %.</p>
+<p><strong>Not supported</strong> (<code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>): heat transfer (<code class="docutils literal notranslate"><span class="pre">Ithe</span></code>), boundary-condition
+deactivation (<code class="docutils literal notranslate"><span class="pre">IBC</span></code>), sensors, <code class="docutils literal notranslate"><span class="pre">fric_ID</span></code>, <code class="docutils literal notranslate"><span class="pre">dtmin</span></code>, <code class="docutils literal notranslate"><span class="pre">Inacti</span></code> 3, 5, 6, <code class="docutils literal notranslate"><span class="pre">Igap</span></code> 2,
+lines of solid elements.</p>
+<p class="rubric">References</p>
+<p>Wriggers, P. and Zavarise, G. (1997). On contact between three-dimensional beams undergoing
+large deflections. Communications in Numerical Methods in Engineering, 13, 429-438.
+<a class="reference external" href="https://doi.org/10.1002/(sici)1099-0887(199706)13">https://doi.org/10.1002/(sici)1099-0887(199706)13</a>:6&lt;429::aid-cnm70&gt;3.0.co;2-x</p>
+<p>Hallquist, J. O., Goudreau, G. L. and Benson, D. J. (1985). Sliding interfaces with
+contact-impact in large-scale Lagrangian computations. Computer Methods in Applied Mechanics
+and Engineering, 51, 107-137. <a class="reference external" href="https://doi.org/10.1016/0045-7825(85)90030-1">https://doi.org/10.1016/0045-7825(85)90030-1</a></p>
+<p>Lumelsky, V. J. (1985). On fast computation of distance between line segments. Information
+Processing Letters, 21, 55-61. <a class="reference external" href="https://doi.org/10.1016/0020-0190(85)90032-8">https://doi.org/10.1016/0020-0190(85)90032-8</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Type11.from_card">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_card</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">card</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Type11.from_card" title="Link to this definition">#</a></dt>
+<dd><p>Interface from the fields of an <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code> card</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>card</strong><span class="classifier">dict</span></dt><dd><p>Fields under the names of <a class="reference internal" href="#crashproof.explicit.contact_extra.read_type11_card" title="crashproof.explicit.contact_extra.read_type11_card"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_type11_card()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">Istf</span></code>, <code class="docutils literal notranslate"><span class="pre">Igap</span></code>, <code class="docutils literal notranslate"><span class="pre">Stfac</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Fric</span></code>, <code class="docutils literal notranslate"><span class="pre">Gap_min</span></code>, <code class="docutils literal notranslate"><span class="pre">VIS_S</span></code> …), in any case. Blank (0) and missing fields take
+the OpenRadioss defaults.</p>
+</dd>
+<dt><strong>secondary, main</strong><span class="classifier">Lines</span></dt><dd><p>Line sets of <code class="docutils literal notranslate"><span class="pre">line_IDs</span></code> and <code class="docutils literal notranslate"><span class="pre">line_IDm</span></code> (the same object for self-contact).</p>
+</dd>
+<dt><strong>**kw</strong></dt><dd><p>Further constructor arguments (override the card).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">card</span></code> has a field name that the card does not have.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Type11.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Type11.setup" title="Link to this definition">#</a></dt>
+<dd><p>Build the device data, the gaps and the initial state</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Type24">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_extra.</span></span><span class="sig-name descname"><span class="pre">Type24</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">surf1</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf2</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_surface</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ks_nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">istf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stmin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stmax</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac_mdt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_max_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_max_m</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">igap0</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iedge</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">edge_angle</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">135.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ifric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">C</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ifiltr</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xfreq</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inacti</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vis_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ipen0</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ipen_max</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ipstif</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rebuild_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">margin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE24'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">idel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Type24" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a></p>
+<p>General penalty contact (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>surf1</strong><span class="classifier">Surface, optional</span></dt><dd><p>First surface (<code class="docutils literal notranslate"><span class="pre">surf_ID1</span></code>).</p>
+</dd>
+<dt><strong>surf2</strong><span class="classifier">Surface, optional</span></dt><dd><p>Second surface (<code class="docutils literal notranslate"><span class="pre">surf_ID2</span></code>). Modes (Reference Guide, comment 1): <code class="docutils literal notranslate"><span class="pre">surf1</span></code> only (or
+<code class="docutils literal notranslate"><span class="pre">surf2</span></code> the same object) self-contact of <code class="docutils literal notranslate"><span class="pre">surf1</span></code>; both surfaces: symmetric contact,
+the nodes of each surface against the segments of the other; <code class="docutils literal notranslate"><span class="pre">surf1</span> <span class="pre">=</span> <span class="pre">None</span></code>, <code class="docutils literal notranslate"><span class="pre">surf2</span></code>
+and <code class="docutils literal notranslate"><span class="pre">nodes</span></code>: the nodes against <code class="docutils literal notranslate"><span class="pre">surf2</span></code>.</p>
+</dd>
+<dt><strong>nodes</strong><span class="classifier">(n,) int array_like, optional</span></dt><dd><p>Secondary nodes <code class="docutils literal notranslate"><span class="pre">grnd_IDs</span></code> (0-based); with <code class="docutils literal notranslate"><span class="pre">surf1</span></code> they are added as further
+secondary nodes against <code class="docutils literal notranslate"><span class="pre">surf2</span></code> (or <code class="docutils literal notranslate"><span class="pre">surf1</span></code> in self-contact).</p>
+</dd>
+<dt><strong>node_surface</strong><span class="classifier">Surface, optional</span></dt><dd><p>Surface of <code class="docutils literal notranslate"><span class="pre">nodes</span></code> for their gap (half the largest shell thickness), stiffness and area;
+<code class="docutils literal notranslate"><span class="pre">None</span></code>: zero gap and area, stiffness <code class="docutils literal notranslate"><span class="pre">ks_nodes</span></code>.</p>
+</dd>
+<dt><strong>ks_nodes</strong><span class="classifier">float or array_like</span></dt><dd><p>Secondary stiffness of <code class="docutils literal notranslate"><span class="pre">nodes</span></code> without <code class="docutils literal notranslate"><span class="pre">node_surface</span></code> (<code class="docutils literal notranslate"><span class="pre">Istf</span></code> 2-5).</p>
+</dd>
+<dt><strong>istf</strong><span class="classifier">int</span></dt><dd><p>0 or 1000 <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">=</span> <span class="pre">Stfac</span> <span class="pre">Km</span></code> (default); 1 <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">=</span> <span class="pre">2</span> <span class="pre">Stfac</span></code> so that the penalty <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">/</span> <span class="pre">2</span></code> is
+<code class="docutils literal notranslate"><span class="pre">Stfac</span></code> (OpenRadioss uses <code class="docutils literal notranslate"><span class="pre">Stfac</span></code> directly as the penalty); 2-5 as
+<a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> with <code class="docutils literal notranslate"><span class="pre">Ks</span> <span class="pre">=</span> <span class="pre">Stfac</span> <span class="pre">E</span> <span class="pre">t</span></code>; 7 stability based
+(<code class="docutils literal notranslate"><span class="pre">stfac_mdt</span></code>).</p>
+</dd>
+<dt><strong>stfac, stmin, stmax, stfac_mdt</strong><span class="classifier">float</span></dt><dd><p>As <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>.</p>
+</dd>
+<dt><strong>gap_max_s, gap_max_m</strong><span class="classifier">float</span></dt><dd><p>Bounds of the secondary and main gaps, length unit of the model (0: none).</p>
+</dd>
+<dt><strong>igap0</strong><span class="classifier">int</span></dt><dd><p>1: zero gap at secondary shell nodes on a free edge. Default 1000.</p>
+</dd>
+<dt><strong>iedge</strong><span class="classifier">int</span></dt><dd><p>0 or 1000 no edge-to-edge contact; any other value: the free (border) edges and the sharp
+edges (<code class="docutils literal notranslate"><span class="pre">edge_angle</span></code>) of the shell segments, against each other, with a round gap of
+half the thicknesses (not in the nodes-to-surface mode, as OpenRadioss).</p>
+</dd>
+<dt><strong>edge_angle</strong><span class="classifier">float</span></dt><dd><p>Angle below which an edge between two segments is sharp (0 means 135 degrees).</p>
+</dd>
+<dt><strong>fric, ifric, C, ifiltr, xfreq</strong></dt><dd><p>Friction, as <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> (incremental formulation).</p>
+</dd>
+<dt><strong>inacti</strong><span class="classifier">int</span></dt><dd><p>0, 1000 or 5 (any positive value is read as 5): an
+initial penetration <code class="docutils literal notranslate"><span class="pre">P0</span></code> is subtracted from the penetration and reduced as the
+penetration decreases, so that no force acts at time zero.</p>
+</dd>
+<dt><strong>vis_s</strong><span class="classifier">float, optional</span></dt><dd><p>Critical damping coefficient (<code class="docutils literal notranslate"><span class="pre">None</span></code>: 0.05; 0 none).</p>
+</dd>
+<dt><strong>ipen0, ipen_max, ipstif</strong></dt><dd><p>Must be 0 / 1000, 0 and 0 (see Notes).</p>
+</dd>
+<dt><strong>tstart, tstop, rebuild_every, margin, name, idel</strong></dt><dd><p>As <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Same search, normal force (linear penalty <code class="docutils literal notranslate"><span class="pre">F_n</span> <span class="pre">=</span> <span class="pre">k</span> <span class="pre">p</span> <span class="pre">-</span> <span class="pre">c</span> <span class="pre">v_n</span></code> with <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">=</span> <span class="pre">K</span> <span class="pre">/</span> <span class="pre">2</span></code>, the
+stiffness blend of a penetration jump), damping (<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">vis_s</span> <span class="pre">sqrt(2</span> <span class="pre">k</span> <span class="pre">m_s</span> <span class="pre">m_m</span> <span class="pre">/</span> <span class="pre">(m_s</span> <span class="pre">+</span>
+<span class="pre">m_m))</span></code>) and incremental friction as <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>, whose
+principles the Radioss Reference Guide gives for both interfaces
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>). The TYPE24 rules (Reference Guide /INTER/TYPE24):</p>
+<ul class="simple">
+<li><p><strong>Stiffness</strong> (comment 2): <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">=</span> <span class="pre">max(Stmin,</span> <span class="pre">min(Stmax,</span> <span class="pre">Kn))</span> <span class="pre">/</span> <span class="pre">2</span></code>; <code class="docutils literal notranslate"><span class="pre">Km</span> <span class="pre">=</span> <span class="pre">Stfac</span> <span class="pre">E</span> <span class="pre">t</span></code>
+(shells), <code class="docutils literal notranslate"><span class="pre">Stfac</span> <span class="pre">B</span> <span class="pre">S^2</span> <span class="pre">/</span> <span class="pre">V</span></code> (solids); <code class="docutils literal notranslate"><span class="pre">Ks</span> <span class="pre">=</span> <span class="pre">Stfac</span> <span class="pre">E</span> <span class="pre">t</span></code> at shell nodes. Solid nodes take
+the largest stiffness of their faces in <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Surface" title="crashproof.explicit.contact.Surface"><code class="xref py py-class docutils literal notranslate"><span class="pre">Surface</span></code></a>, not
+<code class="docutils literal notranslate"><span class="pre">Stfac</span> <span class="pre">B</span> <span class="pre">V^{1/3}</span></code>: only <code class="docutils literal notranslate"><span class="pre">Istf</span></code> 2-5 see the difference.</p></li>
+<li><p><strong>Gap</strong> (comment 4): <code class="docutils literal notranslate"><span class="pre">g</span> <span class="pre">=</span> <span class="pre">min(gs,</span> <span class="pre">Gap_max_s)</span> <span class="pre">+</span> <span class="pre">min(gm,</span> <span class="pre">Gap_max_m)</span></code>, <code class="docutils literal notranslate"><span class="pre">gm</span></code> half the
+main shell thickness, 0 for solid faces, <code class="docutils literal notranslate"><span class="pre">gs</span></code> half the largest shell thickness at the
+secondary node, 0 for nodes of solids only. Shells: the gap acts on both sides of the
+mid-surface and a node that crossed it is pushed back to its side; solid faces are one
+sided.</p></li>
+<li><p><strong>Penetration depth of solids.</strong> A node starts a contact with a solid face only within the
+depth <code class="docutils literal notranslate"><span class="pre">l</span> <span class="pre">/</span> <span class="pre">2</span></code> behind it (<code class="docutils literal notranslate"><span class="pre">l</span></code> the square root of the face area); a node in contact with
+a face stays in contact with it at any depth while it is behind it, and that face has
+priority over closer faces, standing in for the contact history of OpenRadioss (each
+secondary node keeps its impacted segment). In both cases the face must be in front of the
+node, as for <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>
+(<a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.in_front" title="crashproof.explicit.contact.in_front"><code class="xref py py-func docutils literal notranslate"><span class="pre">in_front()</span></code></a>): a node beside the border of the surface by
+more than <code class="docutils literal notranslate"><span class="pre">0.01</span> <span class="pre">l</span></code> is not in contact, and the penetration is the depth below the plane.
+A node deeper than <code class="docutils literal notranslate"><span class="pre">l</span> <span class="pre">/</span> <span class="pre">2</span></code> that slides past an edge shared with a neighbour keeps the
+remembered face, since the neighbour does not start a contact at that depth. (Until 2026-12
+a node up to <code class="docutils literal notranslate"><span class="pre">l</span> <span class="pre">/</span> <span class="pre">2</span></code> beside a face counted as penetrating by its distance to the border,
+and a remembered face held its node at any distance beside it.)</p></li>
+</ul>
+<p>Against OpenRadioss (<code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>) the node-to-surface contact of a brick on
+a shell plate agrees within 0.15 % (displacements, velocities, impulses). For two crossing
+free shell edges with <code class="docutils literal notranslate"><span class="pre">Iedge</span></code> 1, the OpenRadioss release used finds no contact, whereas
+this class applies the edge-to-edge rule of TYPE25: the edge-to-edge contact is not verified.
+<code class="docutils literal notranslate"><span class="pre">efric</span></code> is the dissipation of the Coulomb return (as TYPE25); <code class="docutils literal notranslate"><span class="pre">wfric</span></code> is the friction
+work <code class="docutils literal notranslate"><span class="pre">-sum</span> <span class="pre">F_t</span> <span class="pre">.</span> <span class="pre">v_t</span> <span class="pre">dt</span></code> (the tangential force times the relative velocity) that OpenRadioss
+books as frictional contact energy in the runs of <code class="docutils literal notranslate"><span class="pre">verif/crash/extras/contact</span></code>.</p>
+<p><strong>Not supported</strong> (<code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>): <code class="docutils literal notranslate"><span class="pre">Inacti</span></code> -1, -2 (press fit), <code class="docutils literal notranslate"><span class="pre">Ipen0</span></code> 1,
+<code class="docutils literal notranslate"><span class="pre">Ipen_max</span></code>, <code class="docutils literal notranslate"><span class="pre">Ipstif</span></code>, Nitsche <code class="docutils literal notranslate"><span class="pre">Istf</span></code> 12-14, heat transfer, <code class="docutils literal notranslate"><span class="pre">IBC</span></code>, sensors,
+<code class="docutils literal notranslate"><span class="pre">fric_ID</span></code>; edge-to-edge contact of solid edges (zero gap).</p>
+<p class="rubric">References</p>
+<p>Benson, D. J. and Hallquist, J. O. (1990). A single surface contact algorithm for the
+post-buckling analysis of shell structures. Computer Methods in Applied Mechanics and
+Engineering, 78, 141-163. <a class="reference external" href="https://doi.org/10.1016/0045-7825(90)90098-7">https://doi.org/10.1016/0045-7825(90)90098-7</a></p>
+<p>Belytschko, T. and Neal, M. O. (1991). Contact-impact by the pinball algorithm with penalty
+and Lagrangian methods. International Journal for Numerical Methods in Engineering, 31,
+547-572. <a class="reference external" href="https://doi.org/10.1002/nme.1620310309">https://doi.org/10.1002/nme.1620310309</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Type24.from_card">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_card</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">card</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf1</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf2</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Type24.from_card" title="Link to this definition">#</a></dt>
+<dd><p>Interface from the fields of an <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code> card</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>card</strong><span class="classifier">dict</span></dt><dd><p>Fields under the names of <a class="reference internal" href="#crashproof.explicit.contact_extra.read_type24_card" title="crashproof.explicit.contact_extra.read_type24_card"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_type24_card()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">Istf</span></code>, <code class="docutils literal notranslate"><span class="pre">Stfac</span></code>, <code class="docutils literal notranslate"><span class="pre">Fric</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Gap_max_s</span></code>, <code class="docutils literal notranslate"><span class="pre">Iedge</span></code>, <code class="docutils literal notranslate"><span class="pre">VIS_S</span></code> …), in any case. Blank (0) and missing fields take
+the defaults.</p>
+</dd>
+<dt><strong>surf1, surf2</strong><span class="classifier">Surface, optional</span></dt><dd><p>Surfaces of <code class="docutils literal notranslate"><span class="pre">surf_ID1</span></code> and <code class="docutils literal notranslate"><span class="pre">surf_ID2</span></code>.</p>
+</dd>
+<dt><strong>nodes</strong><span class="classifier">(n,) int array_like, optional</span></dt><dd><p>Nodes of <code class="docutils literal notranslate"><span class="pre">grnd_IDs</span></code> (0-based).</p>
+</dd>
+<dt><strong>**kw</strong></dt><dd><p>Further constructor arguments (<code class="docutils literal notranslate"><span class="pre">node_surface</span></code>, <code class="docutils literal notranslate"><span class="pre">ks_nodes</span></code>, …).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">card</span></code> has a field name that the card does not have.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.Type24.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.Type24.setup" title="Link to this definition">#</a></dt>
+<dd><p>Build the passes (node-to-surface, edge-to-edge) and the initial state</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.read_line_block">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_extra.</span></span><span class="sig-name descname"><span class="pre">read_line_block</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">keyword</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.read_line_block" title="Link to this definition">#</a></dt>
+<dd><p>Content of a <code class="docutils literal notranslate"><span class="pre">/LINE</span></code> block</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>keyword</strong><span class="classifier">str</span></dt><dd><p>Keyword line, e.g. <code class="docutils literal notranslate"><span class="pre">'/LINE/PART/3'</span></code> or <code class="docutils literal notranslate"><span class="pre">'/LINE/SEG/1'</span></code>.</p>
+</dd>
+<dt><strong>data</strong><span class="classifier">list of str</span></dt><dd><p>Lines of the block after the keyword line, comments removed; the title first.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code> (<code class="docutils literal notranslate"><span class="pre">PART</span></code>, <code class="docutils literal notranslate"><span class="pre">SEG</span></code>, <code class="docutils literal notranslate"><span class="pre">EDGE</span></code>, <code class="docutils literal notranslate"><span class="pre">SURF</span></code>, <code class="docutils literal notranslate"><span class="pre">GRBEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">GRTRUS</span></code>,
+<code class="docutils literal notranslate"><span class="pre">GRSPRI</span></code>, …), <code class="docutils literal notranslate"><span class="pre">title</span></code> and either <code class="docutils literal notranslate"><span class="pre">segments</span></code> ((n, 3) int array: segment
+identifier and the two node identifiers, for <code class="docutils literal notranslate"><span class="pre">SEG</span></code>) or <code class="docutils literal notranslate"><span class="pre">ids</span></code> (the listed
+identifiers, 10-character fields).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Meaning of the types (Reference Guide, <code class="docutils literal notranslate"><span class="pre">/LINE</span></code>): <code class="docutils literal notranslate"><span class="pre">PART</span></code> the 1-D elements (beams,
+trusses, springs) of the parts; <code class="docutils literal notranslate"><span class="pre">GRBEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">GRTRUS</span></code>, <code class="docutils literal notranslate"><span class="pre">GRSPRI</span></code> those of element groups;
+<code class="docutils literal notranslate"><span class="pre">SURF</span></code> all the edges of the segments of surfaces; <code class="docutils literal notranslate"><span class="pre">EDGE</span></code> the free (border) edges of
+surfaces; <code class="docutils literal notranslate"><span class="pre">SEG</span></code> node pairs. The conversion to a <a class="reference internal" href="#crashproof.explicit.contact_extra.Lines" title="crashproof.explicit.contact_extra.Lines"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lines</span></code></a> object needs the elements
+and is left to the model builder.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.read_type11_card">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_extra.</span></span><span class="sig-name descname"><span class="pre">read_type11_card</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2018</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.read_type11_card" title="Link to this definition">#</a></dt>
+<dd><p>Fields of an <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code> block (input formats 2018 and later, or before 110)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>data</strong><span class="classifier">list of str</span></dt><dd><p>Lines of the block after the keyword line, comments removed (the <code class="docutils literal notranslate"><span class="pre">lines</span></code> of an entry
+of <code class="docutils literal notranslate"><span class="pre">RadiossDeck.unknown</span></code>): the title, then the cards.</p>
+</dd>
+<dt><strong>version</strong><span class="classifier">int, optional</span></dt><dd><p>Input version of the deck (<code class="docutils literal notranslate"><span class="pre">/BEGIN</span></code> or <code class="docutils literal notranslate"><span class="pre">/VERS</span></code>): 2018 and later (default), or
+below 110 (three cards: <code class="docutils literal notranslate"><span class="pre">line_IDs</span> <span class="pre">line_IDm</span> <span class="pre">Istf</span> <span class="pre">Igap</span> <span class="pre">Multimp</span> <span class="pre">Idel</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Stfac</span> <span class="pre">Fric</span> <span class="pre">Gap_min</span> <span class="pre">Tstart</span> <span class="pre">Tstop</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC</span> <span class="pre">Inacti</span> <span class="pre">VIS_S</span> <span class="pre">VIS_F</span> <span class="pre">Bumult</span></code>). The formats
+110 to 2017 raise <code class="xref py py-class docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">title</span></code> and the fields under the names of the card comment lines: <code class="docutils literal notranslate"><span class="pre">line_IDs</span></code>,
+<code class="docutils literal notranslate"><span class="pre">line_IDm</span></code>, <code class="docutils literal notranslate"><span class="pre">Istf</span></code>, <code class="docutils literal notranslate"><span class="pre">Ithe</span></code>, <code class="docutils literal notranslate"><span class="pre">Igap</span></code>, <code class="docutils literal notranslate"><span class="pre">Irem_gap</span></code>, <code class="docutils literal notranslate"><span class="pre">Idel</span></code>, <code class="docutils literal notranslate"><span class="pre">Stmin</span></code>, <code class="docutils literal notranslate"><span class="pre">Stmax</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Percent_mesh_size</span></code>, <code class="docutils literal notranslate"><span class="pre">dtmin</span></code>, <code class="docutils literal notranslate"><span class="pre">Iform</span></code>, <code class="docutils literal notranslate"><span class="pre">sens_ID</span></code>, <code class="docutils literal notranslate"><span class="pre">Stfac</span></code>, <code class="docutils literal notranslate"><span class="pre">Fric</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Gap_min</span></code>, <code class="docutils literal notranslate"><span class="pre">Tstart</span></code>, <code class="docutils literal notranslate"><span class="pre">Tstop</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC_x</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC_y</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC_z</span></code>, <code class="docutils literal notranslate"><span class="pre">Inacti</span></code>,
+<code class="docutils literal notranslate"><span class="pre">VIS_S</span></code>, <code class="docutils literal notranslate"><span class="pre">VIS_F</span></code>, <code class="docutils literal notranslate"><span class="pre">Bumult</span></code>, <code class="docutils literal notranslate"><span class="pre">fric_ID</span></code> (and the heat-transfer fields if
+<code class="docutils literal notranslate"><span class="pre">Ithe</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>). Blank fields are 0.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Card layout of the Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code> (input versions from 2018; the
+2018 format has a blank field where <code class="docutils literal notranslate"><span class="pre">Irem_gap</span></code> was added).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_extra.read_type24_card">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_extra.</span></span><span class="sig-name descname"><span class="pre">read_type24_card</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_extra.read_type24_card" title="Link to this definition">#</a></dt>
+<dd><p>Fields of an <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code> block (input format 2023)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>data</strong><span class="classifier">list of str</span></dt><dd><p>Lines of the block after the keyword line, comments removed; the title first.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">title</span></code> and the fields <code class="docutils literal notranslate"><span class="pre">surf_ID1</span></code>, <code class="docutils literal notranslate"><span class="pre">surf_ID2</span></code>, <code class="docutils literal notranslate"><span class="pre">Istf</span></code>, <code class="docutils literal notranslate"><span class="pre">Irem_i2</span></code>, <code class="docutils literal notranslate"><span class="pre">Idel</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Ipstif</span></code>, <code class="docutils literal notranslate"><span class="pre">grnd_IDs</span></code>, <code class="docutils literal notranslate"><span class="pre">Iedge</span></code>, <code class="docutils literal notranslate"><span class="pre">Edge_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">Gap_max_s</span></code>, <code class="docutils literal notranslate"><span class="pre">Gap_max_m</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Stmin</span></code>, <code class="docutils literal notranslate"><span class="pre">Stmax</span></code>, <code class="docutils literal notranslate"><span class="pre">Igap0</span></code>, <code class="docutils literal notranslate"><span class="pre">Ipen0</span></code>, <code class="docutils literal notranslate"><span class="pre">Ipen_max</span></code>, <code class="docutils literal notranslate"><span class="pre">Stfac_mdt</span></code>, <code class="docutils literal notranslate"><span class="pre">Stfac</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Fric</span></code>, <code class="docutils literal notranslate"><span class="pre">Tstart</span></code>, <code class="docutils literal notranslate"><span class="pre">Tstop</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC_x</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC_y</span></code>, <code class="docutils literal notranslate"><span class="pre">IBC_z</span></code>, <code class="docutils literal notranslate"><span class="pre">Inacti</span></code>, <code class="docutils literal notranslate"><span class="pre">VIS_S</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Tpressfit</span></code>, <code class="docutils literal notranslate"><span class="pre">Ifric</span></code>, <code class="docutils literal notranslate"><span class="pre">Ifiltr</span></code>, <code class="docutils literal notranslate"><span class="pre">Xfreq</span></code>, <code class="docutils literal notranslate"><span class="pre">sens_ID</span></code>, <code class="docutils literal notranslate"><span class="pre">DTSTIF</span></code>, <code class="docutils literal notranslate"><span class="pre">fric_ID</span></code>,
+<code class="docutils literal notranslate"><span class="pre">C1</span></code> … <code class="docutils literal notranslate"><span class="pre">C6</span></code>. Blank fields are 0.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Card layout of the Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code>.</p>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.contact.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.contact</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.cohesive_contact.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.cohesive_contact</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#edge-to-edge-and-general-penalty-contact-crashproof-explicit-contact-extra">Edge-to-edge and general penalty contact (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.contact_extra</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines"><code class="docutils literal notranslate"><span class="pre">Lines</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.alive"><code class="docutils literal notranslate"><span class="pre">Lines.alive()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.beam_stiffness"><code class="docutils literal notranslate"><span class="pre">Lines.beam_stiffness()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.default_gap"><code class="docutils literal notranslate"><span class="pre">Lines.default_gap()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.from_beams"><code class="docutils literal notranslate"><span class="pre">Lines.from_beams()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.from_shell_edges"><code class="docutils literal notranslate"><span class="pre">Lines.from_shell_edges()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.nl"><code class="docutils literal notranslate"><span class="pre">Lines.nl</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Lines.setup"><code class="docutils literal notranslate"><span class="pre">Lines.setup()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Type11"><code class="docutils literal notranslate"><span class="pre">Type11</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Type11.from_card"><code class="docutils literal notranslate"><span class="pre">Type11.from_card()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Type11.setup"><code class="docutils literal notranslate"><span class="pre">Type11.setup()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Type24"><code class="docutils literal notranslate"><span class="pre">Type24</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Type24.from_card"><code class="docutils literal notranslate"><span class="pre">Type24.from_card()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.Type24.setup"><code class="docutils literal notranslate"><span class="pre">Type24.setup()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.read_line_block"><code class="docutils literal notranslate"><span class="pre">read_line_block()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.read_type11_card"><code class="docutils literal notranslate"><span class="pre">read_type11_card()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_extra.read_type24_card"><code class="docutils literal notranslate"><span class="pre">read_type24_card()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.contact_extra.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

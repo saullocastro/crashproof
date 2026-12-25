@@ -1,0 +1,6 @@
+﻿crashproof.explicit.solid\_materials
+====================================
+
+.. automodule:: crashproof.explicit.solid_materials
+    :members:
+    :show-inheritance:

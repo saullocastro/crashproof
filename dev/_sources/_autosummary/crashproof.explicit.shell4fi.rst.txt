@@ -1,0 +1,6 @@
+﻿crashproof.explicit.shell4fi
+============================
+
+.. automodule:: crashproof.explicit.shell4fi
+    :members:
+    :show-inheritance:

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.quadratic\_beam
+===================================
+
+.. automodule:: crashproof.explicit.quadratic_beam
+    :members:
+    :show-inheritance:

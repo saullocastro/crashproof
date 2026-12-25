@@ -1,0 +1,6 @@
+﻿crashproof.explicit.failure
+===========================
+
+.. automodule:: crashproof.explicit.failure
+    :members:
+    :show-inheritance:

@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Tutorial: double cantilever beam with cohesive elements &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'notebooks/tut_cohesive_dcb';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Tutorial: impact on a plate with contact and a tied doubler" href="tut_contact_and_ties.html" />
+    <link rel="prev" title="Tutorial: tension failure of a laminated coupon with progressive ply damage" href="tut_composite_coupon_failure.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="ex_single_hex_tension.html">One hexahedron in tension: Johnson-Cook plasticity against the closed form</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_taylor_bar.html">Taylor bar: impact of an OFHC copper cylinder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_cantilever_shell_dynamic.html">Shell cantilever under a suddenly applied tip load</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_composite_coupon_failure.html">Tutorial: tension failure of a laminated coupon with progressive ply damage</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Tutorial: double cantilever beam with cohesive elements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_contact_and_ties.html">Tutorial: impact on a plate with contact and a tied doubler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_gpu_and_compiled.html">Tutorial: torch, compiled CPU and CUDA runs of one model</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../worked_examples.html" class="nav-link">Worked examples</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Tutorial: double cantilever beam with cohesive elements</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="tutorial-double-cantilever-beam-with-cohesive-elements">
+<h1>Tutorial: double cantilever beam with cohesive elements<a class="headerlink" href="#tutorial-double-cantilever-beam-with-cohesive-elements" title="Link to this heading">#</a></h1>
+<p>Mode I delamination of a double cantilever beam (DCB): two elastic arms of shells joined by zero-thickness
+cohesive elements <a class="reference internal" href="../explicit_elements.html"><span class="std std-doc">Cohesive8</span></a> with the bilinear traction-separation law. The ends of the
+arms are pulled apart slowly; the crack starts at <span class="math notranslate nohighlight">\(a_0\)</span> and grows. The load - opening curve is compared with
+simple beam theory and linear elastic fracture mechanics (LEFM).</p>
+<p>With one arm of bending stiffness <span class="math notranslate nohighlight">\(EI\)</span>, <span class="math notranslate nohighlight">\(I = b h^3/12\)</span>, opening <span class="math notranslate nohighlight">\(\Delta\)</span> and load <span class="math notranslate nohighlight">\(P\)</span>:</p>
+<ul class="simple">
+<li><p>constant crack length <span class="math notranslate nohighlight">\(a\)</span>: <span class="math notranslate nohighlight">\(\Delta = \dfrac{2 P a^3}{3 E I}\)</span>;</p></li>
+<li><p>energy release rate: <span class="math notranslate nohighlight">\(G = \dfrac{P^2}{2b}\dfrac{d(\Delta/P)}{da} = \dfrac{P^2 a^2}{b E I}\)</span>;</p></li>
+<li><p>growth, <span class="math notranslate nohighlight">\(G = G_{Ic}\)</span>; eliminating <span class="math notranslate nohighlight">\(a\)</span>: <span class="math notranslate nohighlight">\(P = \left[\dfrac{2}{3}\,\dfrac{(b\,G_{Ic})^{3/2}(EI)^{1/2}}{\Delta}\right]^{1/2}\)</span>.</p></li>
+</ul>
+<p>The first formula takes the arms as clamped at the crack tip. The cohesive layer is an elastic foundation
+before it fails, so the real arm is longer: an elastic foundation of
+stiffness <span class="math notranslate nohighlight">\(k = 2 K_n b\)</span> per arm (each arm moves half of the separation) gives, for <span class="math notranslate nohighlight">\(x &gt; a\)</span>,
+a decay length <span class="math notranslate nohighlight">\(1/\lambda\)</span>, <span class="math notranslate nohighlight">\(\lambda = (k / 4EI)^{1/4}\)</span>, and the opening</p>
+<div class="math notranslate nohighlight">
+\[\Delta = \frac{2P}{3EI}\left[a^3 + \frac{3a^2}{\lambda} + \frac{3a}{\lambda^2} + \frac{3}{2\lambda^3}\right]\]</div>
+<p>(a semi-infinite beam on an elastic foundation loaded by the force <span class="math notranslate nohighlight">\(P\)</span> and the moment <span class="math notranslate nohighlight">\(Pa\)</span> at its end). Here <span class="math notranslate nohighlight">\(1/\lambda\)</span> is shorter than the
+thickness of the arm, so its transverse shear is not negligible. With the shear stiffness <span class="math notranslate nohighlight">\(S = \tfrac56 G b h\)</span>, the deflection <span class="math notranslate nohighlight">\(w\)</span> and
+the rotation <span class="math notranslate nohighlight">\(\theta\)</span> on the foundation follow</p>
+<div class="math notranslate nohighlight">
+\[S\,(w'' - \theta') = k\,w, \qquad EI\,\theta'' + S\,(w' - \theta) = 0,\]</div>
+<p>solved below with its two decaying exponentials; the free arm adds <span class="math notranslate nohighlight">\(Pa/S\)</span>. This solution is
+the reference before growth; it needs no fitted constant.</p>
+<p>Units: mm, ms, kg, kN, GPa, J. Run time: about eleven minutes with 4 threads.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="o">%</span><span class="k">matplotlib</span> inline
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+
+<span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="s1">'..'</span><span class="p">))</span>  <span class="c1"># the repository root</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.cohesive</span><span class="w"> </span><span class="kn">import</span> <span class="n">BilinearTractionSeparation</span><span class="p">,</span> <span class="n">Cohesive8</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.fused_shell</span><span class="w"> </span><span class="kn">import</span> <span class="n">fuse_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Amplitude</span><span class="p">,</span> <span class="n">CrashModel</span><span class="p">,</span> <span class="n">Prescribed</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.plane_stress</span><span class="w"> </span><span class="kn">import</span> <span class="n">ElasticPlaneStress</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.shell4</span><span class="w"> </span><span class="kn">import</span> <span class="n">Shell4</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashSolver</span>
+
+<span class="n">E</span><span class="p">,</span> <span class="n">RHO</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">L</span><span class="p">,</span> <span class="n">a0</span> <span class="o">=</span> <span class="mf">70.</span><span class="p">,</span> <span class="mf">2.7e-6</span><span class="p">,</span> <span class="mf">3.</span><span class="p">,</span> <span class="mf">5.</span><span class="p">,</span> <span class="mf">100.</span><span class="p">,</span> <span class="mf">30.</span>     <span class="c1"># aluminium arms, h thick, b wide</span>
+<span class="n">KN</span><span class="p">,</span> <span class="n">TN</span><span class="p">,</span> <span class="n">GIC</span> <span class="o">=</span> <span class="mf">100.</span><span class="p">,</span> <span class="mf">0.03</span><span class="p">,</span> <span class="mf">0.5e-3</span>                         <span class="c1"># GPa/mm, GPa, J/mm^2 (0.5 N/mm)</span>
+<span class="n">EI</span> <span class="o">=</span> <span class="n">E</span> <span class="o">*</span> <span class="n">b</span> <span class="o">*</span> <span class="n">h</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">/</span> <span class="mi">12</span>
+<span class="n">wall0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+
+<span class="n">P_growth</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">D</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="mi">3</span> <span class="o">*</span> <span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="n">GIC</span><span class="p">)</span> <span class="o">**</span> <span class="mf">1.5</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">**</span> <span class="mf">0.5</span> <span class="o">/</span> <span class="n">D</span><span class="p">)</span>
+<span class="n">Pc</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">*</span> <span class="n">GIC</span><span class="p">)</span> <span class="o">/</span> <span class="n">a0</span>
+<span class="n">Dc</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">Pc</span> <span class="o">*</span> <span class="n">a0</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">EI</span><span class="p">)</span>
+<span class="n">lam</span> <span class="o">=</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">KN</span> <span class="o">*</span> <span class="n">b</span> <span class="o">/</span> <span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">EI</span><span class="p">))</span> <span class="o">**</span> <span class="mf">0.25</span>
+<span class="n">C_bend</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">EI</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">a0</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">+</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">a0</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="n">lam</span> <span class="o">+</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">a0</span> <span class="o">/</span> <span class="n">lam</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="mf">1.5</span> <span class="o">/</span> <span class="n">lam</span> <span class="o">**</span> <span class="mi">3</span><span class="p">)</span>    <span class="c1"># without shear</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">foundation</span><span class="p">(</span><span class="n">S</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Opening and crack-tip separation per unit load; arms with shear stiffness S on the elastic foundation"""</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">KN</span> <span class="o">*</span> <span class="n">b</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">roots</span><span class="p">([</span><span class="n">EI</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="o">-</span><span class="n">k</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">/</span> <span class="n">S</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">k</span><span class="p">])</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">real</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>                                          <span class="c1"># decaying: w = sum c exp(r x), theta = sum c g exp(r x)</span>
+    <span class="n">g</span> <span class="o">=</span> <span class="p">(</span><span class="n">r</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">-</span> <span class="n">k</span> <span class="o">/</span> <span class="n">S</span><span class="p">)</span> <span class="o">/</span> <span class="n">r</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">([</span><span class="n">S</span> <span class="o">*</span> <span class="p">(</span><span class="n">r</span> <span class="o">-</span> <span class="n">g</span><span class="p">),</span> <span class="n">EI</span> <span class="o">*</span> <span class="n">g</span> <span class="o">*</span> <span class="n">r</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">1.</span><span class="p">,</span> <span class="n">a0</span><span class="p">])</span>  <span class="c1"># shear force -P and moment P a0 at the crack tip</span>
+    <span class="n">w</span><span class="p">,</span> <span class="n">th</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">g</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">real</span>
+    <span class="k">return</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">w</span> <span class="o">-</span> <span class="n">th</span> <span class="o">*</span> <span class="n">a0</span> <span class="o">+</span> <span class="n">a0</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">EI</span><span class="p">)</span> <span class="o">+</span> <span class="n">a0</span> <span class="o">/</span> <span class="n">S</span><span class="p">),</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">w</span>
+
+
+<span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">foundation</span><span class="p">(</span><span class="mf">1e9</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">C_bend</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-4</span>             <span class="c1"># large S: the formula above</span>
+<span class="n">C_found</span><span class="p">,</span> <span class="n">sep_tip</span> <span class="o">=</span> <span class="n">foundation</span><span class="p">(</span><span class="mi">5</span> <span class="o">/</span> <span class="mi">6</span> <span class="o">*</span> <span class="n">E</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span>           <span class="c1"># G = E / 2, Poisson's ratio 0</span>
+<span class="n">l_cz</span> <span class="o">=</span> <span class="n">E</span> <span class="o">*</span> <span class="n">GIC</span> <span class="o">/</span> <span class="n">TN</span> <span class="o">**</span> <span class="mi">2</span>
+<span class="n">P_soft</span> <span class="o">=</span> <span class="n">TN</span> <span class="o">/</span> <span class="n">KN</span> <span class="o">/</span> <span class="n">sep_tip</span>                                      <span class="c1"># separation TN / KN at the crack tip</span>
+<span class="n">D_soft</span> <span class="o">=</span> <span class="n">C_found</span> <span class="o">*</span> <span class="n">P_soft</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'LEFM: onset at P = </span><span class="si">%.2f</span><span class="s1"> N, opening </span><span class="si">%.3f</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="p">(</span><span class="mf">1e3</span> <span class="o">*</span> <span class="n">Pc</span><span class="p">,</span> <span class="n">Dc</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'foundation: decay length 1/lambda = </span><span class="si">%.3f</span><span class="s1"> mm, compliance </span><span class="si">%.3f</span><span class="s1"> of beam theory (</span><span class="si">%.3f</span><span class="s1"> without shear)'</span> <span class="o">%</span> <span class="p">(</span>
+    <span class="mi">1</span> <span class="o">/</span> <span class="n">lam</span><span class="p">,</span> <span class="n">C_found</span> <span class="o">/</span> <span class="p">(</span><span class="n">Dc</span> <span class="o">/</span> <span class="n">Pc</span><span class="p">),</span> <span class="n">C_bend</span> <span class="o">/</span> <span class="p">(</span><span class="n">Dc</span> <span class="o">/</span> <span class="n">Pc</span><span class="p">)))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'separation at initiation </span><span class="si">%.1e</span><span class="s1"> mm, at failure </span><span class="si">%.3f</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="p">(</span><span class="n">TN</span> <span class="o">/</span> <span class="n">KN</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">GIC</span> <span class="o">/</span> <span class="n">TN</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'softening starts at the crack tip at P = </span><span class="si">%.2f</span><span class="s1"> N, opening </span><span class="si">%.3f</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="p">(</span><span class="mf">1e3</span> <span class="o">*</span> <span class="n">P_soft</span><span class="p">,</span> <span class="n">D_soft</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'characteristic length E GIc / tn^2 = </span><span class="si">%.0f</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="n">l_cz</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>LEFM: onset at P = 46.77 N, opening 1.069 mm
+foundation: decay length 1/lambda = 1.332 mm, compliance 1.201 of beam theory (1.139 without shear)
+separation at initiation 3.0e-04 mm, at failure 0.033 mm
+softening starts at the crack tip at P = 4.17 N, opening 0.115 mm
+characteristic length E GIc / tn^2 = 39 mm
+</pre></div>
+</div>
+</div>
+</div>
+<section id="model">
+<h2>Model<a class="headerlink" href="#model" title="Link to this heading">#</a></h2>
+<p>The mid-surfaces of the arms lie at <span class="math notranslate nohighlight">\(z = \pm h/2\)</span>; the cohesive elements use the same nodes, so the geometric distance
+<span class="math notranslate nohighlight">\(h\)</span> between their faces is not a separation. The model is one element wide with the plane-beam
+conditions (<code class="docutils literal notranslate"><span class="pre">uy</span></code>, rotations about x and z held). The opening follows a smooth step of duration <code class="docutils literal notranslate"><span class="pre">T</span></code>,
+long against the first period of the arms.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">dcb</span><span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="n">dmax</span><span class="o">=</span><span class="mf">5.</span><span class="p">):</span>
+    <span class="n">nx</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">L</span> <span class="o">/</span> <span class="n">dx</span><span class="p">))</span>
+    <span class="n">xs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="n">L</span><span class="p">,</span> <span class="n">nx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="k">for</span> <span class="n">z</span> <span class="ow">in</span> <span class="p">(</span><span class="o">-</span><span class="n">h</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">h</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="k">for</span> <span class="n">y</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">xs</span><span class="p">])</span>
+    <span class="n">nid</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">arm</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">arm</span> <span class="o">+</span> <span class="n">j</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">nx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="n">i</span>
+    <span class="n">shells</span> <span class="o">=</span> <span class="p">[[</span><span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">i</span><span class="p">)]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nx</span><span class="p">)]</span>
+    <span class="n">face</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">m</span><span class="p">,</span> <span class="n">i</span><span class="p">:</span> <span class="p">[</span><span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">i</span><span class="p">)]</span>
+    <span class="n">coh</span> <span class="o">=</span> <span class="p">[</span><span class="n">face</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="o">+</span> <span class="n">face</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nx</span><span class="p">)</span> <span class="k">if</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">a0</span> <span class="o">-</span> <span class="mf">1e-9</span><span class="p">]</span>
+    <span class="n">law</span> <span class="o">=</span> <span class="n">BilinearTractionSeparation</span><span class="p">(</span><span class="n">EN</span><span class="o">=</span><span class="n">KN</span><span class="p">,</span> <span class="n">TN</span><span class="o">=</span><span class="n">TN</span><span class="p">,</span> <span class="n">TS</span><span class="o">=</span><span class="n">TN</span><span class="p">,</span> <span class="n">GIC</span><span class="o">=</span><span class="n">GIC</span><span class="p">,</span> <span class="n">GIIC</span><span class="o">=</span><span class="n">GIC</span><span class="p">)</span>
+    <span class="n">up</span><span class="p">,</span> <span class="n">lo</span> <span class="o">=</span> <span class="p">[</span><span class="n">nid</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)],</span> <span class="p">[</span><span class="n">nid</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="p">[</span><span class="n">nid</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">nx</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
+    <span class="n">amp</span> <span class="o">=</span> <span class="n">Amplitude</span><span class="p">(</span><span class="s1">'smooth'</span><span class="p">,</span> <span class="n">T</span><span class="o">=</span><span class="n">T</span><span class="p">)</span>
+    <span class="n">model</span> <span class="o">=</span> <span class="n">CrashModel</span><span class="p">(</span>
+        <span class="n">X0</span><span class="o">=</span><span class="n">X</span><span class="p">,</span> <span class="n">rot</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">),</span> <span class="nb">bool</span><span class="p">),</span> <span class="n">T</span><span class="o">=</span><span class="n">T</span><span class="p">,</span>
+        <span class="n">blocks</span><span class="o">=</span><span class="p">[</span><span class="n">Shell4</span><span class="p">(</span><span class="n">shells</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">ElasticPlaneStress</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">RHO</span><span class="p">),</span> <span class="n">N</span><span class="o">=</span><span class="mi">3</span><span class="p">),</span> <span class="n">Cohesive8</span><span class="p">(</span><span class="n">coh</span><span class="p">,</span> <span class="n">law</span><span class="p">)],</span>
+        <span class="n">prescribed</span><span class="o">=</span><span class="p">[</span><span class="n">Prescribed</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">)),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">)),</span> <span class="n">Prescribed</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">end</span><span class="p">),</span> <span class="nb">range</span><span class="p">(</span><span class="mi">6</span><span class="p">)),</span>
+                    <span class="n">Prescribed</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">up</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,),</span> <span class="s1">'displacement'</span><span class="p">,</span> <span class="n">dmax</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">amp</span><span class="p">),</span>
+                    <span class="n">Prescribed</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">lo</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,),</span> <span class="s1">'displacement'</span><span class="p">,</span> <span class="o">-</span><span class="n">dmax</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">amp</span><span class="p">)])</span>
+    <span class="n">fuse_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+    <span class="n">co</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">blocks</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">xe</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nx</span><span class="p">)</span> <span class="k">if</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">a0</span> <span class="o">-</span> <span class="mf">1e-9</span><span class="p">])</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="n">s</span><span class="p">):</span>
+        <span class="n">dead</span> <span class="o">=</span> <span class="o">~</span><span class="n">co</span><span class="o">.</span><span class="n">active</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">a0</span> <span class="o">+</span> <span class="n">dx</span> <span class="o">*</span> <span class="nb">int</span><span class="p">(</span><span class="n">dead</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+        <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">s</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="n">up</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="o">-</span> <span class="n">s</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="n">lo</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span> <span class="nb">float</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">rf</span><span class="p">[</span><span class="n">up</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span> <span class="n">a</span><span class="p">,</span>
+                     <span class="nb">float</span><span class="p">(</span><span class="n">co</span><span class="o">.</span><span class="n">edis</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLKE'</span><span class="p">],</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLIE'</span><span class="p">],</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLWK'</span><span class="p">]))</span>
+    <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">callback</span><span class="o">=</span><span class="n">record</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">((</span><span class="s1">'t'</span><span class="p">,</span> <span class="s1">'D'</span><span class="p">,</span> <span class="s1">'P'</span><span class="p">,</span> <span class="s1">'a'</span><span class="p">,</span> <span class="s1">'Gdis'</span><span class="p">,</span> <span class="s1">'KE'</span><span class="p">,</span> <span class="s1">'IE'</span><span class="p">,</span> <span class="s1">'WK'</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">T</span><span class="p">))</span>
+    <span class="n">D</span> <span class="o">=</span> <span class="n">co</span><span class="o">.</span><span class="n">D</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>
+    <span class="n">out</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">inc</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">inc</span><span class="p">,</span> <span class="n">wall</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">t0</span><span class="p">,</span> <span class="n">xe</span><span class="o">=</span><span class="n">xe</span><span class="p">,</span> <span class="n">damage</span><span class="o">=</span><span class="n">D</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="n">X</span> <span class="o">+</span> <span class="n">s</span><span class="o">.</span><span class="n">u</span><span class="o">.</span><span class="n">numpy</span><span class="p">(),</span> <span class="n">nx</span><span class="o">=</span><span class="n">nx</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="n">runs</span> <span class="o">=</span> <span class="p">{(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">):</span> <span class="n">dcb</span><span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span> <span class="k">for</span> <span class="n">dx</span><span class="p">,</span> <span class="n">T</span> <span class="ow">in</span> <span class="p">((</span><span class="mf">2.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">20.</span><span class="p">))}</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="load-opening-curve">
+<h2>Load - opening curve<a class="headerlink" href="#load-opening-curve" title="Link to this heading">#</a></h2>
+<p>Compared quantities:</p>
+<ul class="simple">
+<li><p>the initial stiffness, against the beam on an elastic foundation, from an opening of 0.02 mm to 90 % of the opening at which the
+cohesive law starts to soften at the crack tip;</p></li>
+<li><p>the load while the crack grows, against LEFM, from 1.5 times the LEFM onset opening to 98 % of the final opening;</p></li>
+<li><p>the energy dissipated by the cohesive elements, against <span class="math notranslate nohighlight">\(G_{Ic}\)</span> times the cracked area. A cohesive zone exists ahead of the
+crack, whose partial damage is part of the dissipation, so the comparison uses the damaged energy of all elements.</p></li>
+</ul>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%5s</span><span class="s1"> </span><span class="si">%4s</span><span class="s1"> </span><span class="si">%8s</span><span class="s1"> </span><span class="si">%6s</span><span class="s1"> | </span><span class="si">%10s</span><span class="s1"> </span><span class="si">%8s</span><span class="s1"> | </span><span class="si">%9s</span><span class="s1"> </span><span class="si">%9s</span><span class="s1"> | </span><span class="si">%8s</span><span class="s1"> | </span><span class="si">%9s</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="s1">'dx'</span><span class="p">,</span> <span class="s1">'T'</span><span class="p">,</span> <span class="s1">'inc'</span><span class="p">,</span> <span class="s1">'wall'</span><span class="p">,</span> <span class="s1">'stiffness'</span><span class="p">,</span> <span class="s1">'/beam th.'</span><span class="p">,</span>
+                                                      <span class="s1">'growth'</span><span class="p">,</span> <span class="s1">'growth'</span><span class="p">,</span> <span class="s1">'P max'</span><span class="p">,</span> <span class="s1">'KE/IE'</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%5s</span><span class="s1"> </span><span class="si">%4s</span><span class="s1"> </span><span class="si">%8s</span><span class="s1"> </span><span class="si">%6s</span><span class="s1"> | </span><span class="si">%10s</span><span class="s1"> </span><span class="si">%8s</span><span class="s1"> | </span><span class="si">%9s</span><span class="s1"> </span><span class="si">%9s</span><span class="s1"> | </span><span class="si">%8s</span><span class="s1"> | </span><span class="si">%9s</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="s1">'mm'</span><span class="p">,</span> <span class="s1">'ms'</span><span class="p">,</span> <span class="s1">''</span><span class="p">,</span> <span class="s1">'s'</span><span class="p">,</span> <span class="s1">'/foundat.'</span><span class="p">,</span> <span class="s1">''</span><span class="p">,</span> <span class="s1">'mean dP'</span><span class="p">,</span> <span class="s1">'rms dP'</span><span class="p">,</span> <span class="s1">'N'</span><span class="p">,</span> <span class="s1">'max'</span><span class="p">))</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">),</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.02</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">0.9</span> <span class="o">*</span> <span class="n">D_soft</span><span class="p">)</span>
+    <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'P'</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">*</span> <span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">][</span><span class="n">k</span><span class="p">])</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="n">g</span> <span class="o">=</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">1.5</span> <span class="o">*</span> <span class="n">Dc</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">0.98</span> <span class="o">*</span> <span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+    <span class="n">e</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'P'</span><span class="p">][</span><span class="n">g</span><span class="p">]</span> <span class="o">/</span> <span class="n">P_growth</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">][</span><span class="n">g</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%5g</span><span class="s1"> </span><span class="si">%4g</span><span class="s1"> </span><span class="si">%8d</span><span class="s1"> </span><span class="si">%6.0f</span><span class="s1"> | </span><span class="si">%10.3f</span><span class="s1"> </span><span class="si">%8.3f</span><span class="s1"> | </span><span class="si">%+8.2f%%</span><span class="s1"> </span><span class="si">%8.2f%%</span><span class="s1"> | </span><span class="si">%8.2f</span><span class="s1"> | </span><span class="si">%9.1e</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span>
+        <span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="n">r</span><span class="p">[</span><span class="s1">'inc'</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s1">'wall'</span><span class="p">],</span> <span class="n">K</span> <span class="o">*</span> <span class="n">C_found</span><span class="p">,</span> <span class="n">K</span> <span class="o">*</span> <span class="n">Dc</span> <span class="o">/</span> <span class="n">Pc</span><span class="p">,</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">e</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">((</span><span class="n">e</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span>
+        <span class="mf">1e3</span> <span class="o">*</span> <span class="n">r</span><span class="p">[</span><span class="s1">'P'</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'KE'</span><span class="p">][</span><span class="n">g</span><span class="p">]</span> <span class="o">/</span> <span class="n">r</span><span class="p">[</span><span class="s1">'IE'</span><span class="p">][</span><span class="n">g</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">()))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>   dx    T      inc   wall |  stiffness /beam th. |    growth    growth |    P max |     KE/IE
+   mm   ms               s |  /foundat.          |   mean dP    rms dP |        N |       max
+    2   10    49949     56 |      1.038    0.864 |    -0.40%     9.36% |    43.92 |   7.8e-03
+    1   10    87781    102 |      1.024    0.852 |    -0.13%     4.39% |    42.04 |   3.8e-03
+  0.5   10   169014    226 |      1.017    0.847 |    -0.14%     2.61% |    41.50 |   3.3e-03
+    1   20   175569    203 |      1.012    0.843 |    +0.02%     2.41% |    41.34 |   1.4e-03
+</pre></div>
+</div>
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mf">3.8</span><span class="p">))</span>
+<span class="n">D</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.75</span> <span class="o">*</span> <span class="n">Dc</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">200</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">P_growth</span><span class="p">(</span><span class="n">D</span><span class="p">),</span> <span class="s1">'k-'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'LEFM, growth'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="n">Dc</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">Pc</span><span class="p">],</span> <span class="s1">'k--'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'beam theory, $a = a_0$'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="n">C_found</span> <span class="o">*</span> <span class="n">Pc</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">Pc</span><span class="p">],</span> <span class="s1">'k:'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'beam on elastic foundation'</span><span class="p">)</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">),</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(((</span><span class="mf">2.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">10.</span><span class="p">)),</span> <span class="p">(</span><span class="s1">'C2'</span><span class="p">,</span> <span class="s1">'C0'</span><span class="p">,</span> <span class="s1">'C1'</span><span class="p">)):</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">]</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">],</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">r</span><span class="p">[</span><span class="s1">'P'</span><span class="p">],</span> <span class="n">c</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'dx = </span><span class="si">%g</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="n">dx</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'opening (mm)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'load (N)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">60</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">r</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">10.</span><span class="p">]</span>
+<span class="n">a_lefm</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">Dc</span><span class="p">,</span> <span class="n">a0</span><span class="p">,</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">*</span> <span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">*</span> <span class="n">GIC</span><span class="p">)))</span> <span class="o">**</span> <span class="mf">0.5</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">],</span> <span class="n">a_lefm</span><span class="p">,</span> <span class="s1">'k-'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'LEFM'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s1">'a'</span><span class="p">],</span> <span class="s1">'C1'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'failed elements, dx = 0.5 mm'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'opening (mm)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'crack length (mm)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/4a751b6a6e55d59d84046dad6ad628b0464022336257c9c25e7773386e286cd3.png" src="../_images/4a751b6a6e55d59d84046dad6ad628b0464022336257c9c25e7773386e286cd3.png" />
+</div>
+</div>
+<p>The crack length of LEFM follows from <span class="math notranslate nohighlight">\(P a = \sqrt{b E I G_{Ic}}\)</span> and the opening. The numerical crack, the first element that has not failed
+completely, lies behind it: the LEFM formula takes the arms as clamped at the crack tip and puts all their flexibility into the crack
+length, and part of the cohesive zone still carries load. The <em>load</em> during growth does not depend on this and agrees in the mean. The jagged
+part of the load comes from the failure of one element after another and decreases with the element size. The peak lies below the
+intersection of the two LEFM lines, because the cohesive zone forms gradually and softens the beam before the crack grows.</p>
+</section>
+<section id="cohesive-zone-and-deformed-shape">
+<h2>Cohesive zone and deformed shape<a class="headerlink" href="#cohesive-zone-and-deformed-shape" title="Link to this heading">#</a></h2>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">),</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(((</span><span class="mf">2.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">10.</span><span class="p">)),</span> <span class="p">(</span><span class="s1">'C2'</span><span class="p">,</span> <span class="s1">'C0'</span><span class="p">,</span> <span class="s1">'C1'</span><span class="p">)):</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">]</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'xe'</span><span class="p">]</span> <span class="o">+</span> <span class="n">dx</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">r</span><span class="p">[</span><span class="s1">'damage'</span><span class="p">],</span> <span class="n">c</span> <span class="o">+</span> <span class="s1">'.-'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'dx = </span><span class="si">%g</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="n">dx</span><span class="p">)</span>
+    <span class="n">zone</span> <span class="o">=</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'damage'</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'damage'</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'dx = </span><span class="si">%-4g</span><span class="s1"> cohesive zone (0 &lt; damage &lt; 1): </span><span class="si">%d</span><span class="s1"> elements, </span><span class="si">%.0f</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">zone</span><span class="o">.</span><span class="n">sum</span><span class="p">(),</span> <span class="n">zone</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">*</span> <span class="n">dx</span><span class="p">))</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'x (mm)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'damage'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">r</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">]</span>
+<span class="n">n</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'nx'</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="s1">'C0'</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="s1">'C3'</span><span class="p">)):</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'x'</span><span class="p">][</span><span class="mi">2</span> <span class="o">*</span> <span class="n">m</span> <span class="o">*</span> <span class="n">n</span><span class="p">:</span><span class="mi">2</span> <span class="o">*</span> <span class="n">m</span> <span class="o">*</span> <span class="n">n</span> <span class="o">+</span> <span class="n">n</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s1">'x'</span><span class="p">][</span><span class="mi">2</span> <span class="o">*</span> <span class="n">m</span> <span class="o">*</span> <span class="n">n</span><span class="p">:</span><span class="mi">2</span> <span class="o">*</span> <span class="n">m</span> <span class="o">*</span> <span class="n">n</span> <span class="o">+</span> <span class="n">n</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">c</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'x (mm)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'z (mm)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'deformed arms (to scale of each axis)'</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>dx = 2    cohesive zone (0 &lt; damage &lt; 1): 3 elements, 6 mm
+dx = 1    cohesive zone (0 &lt; damage &lt; 1): 5 elements, 5 mm
+dx = 0.5  cohesive zone (0 &lt; damage &lt; 1): 8 elements, 4 mm
+</pre></div>
+</div>
+<img alt="../_images/22cd725abf504dd31a5e591a5024ece9ddf94e19a6b37fdf3a48b00f0f359d49.png" src="../_images/22cd725abf504dd31a5e591a5024ece9ddf94e19a6b37fdf3a48b00f0f359d49.png" />
+</div>
+</div>
+</section>
+<section id="energies">
+<h2>Energies<a class="headerlink" href="#energies" title="Link to this heading">#</a></h2>
+<p>The work of the grips becomes strain energy of the arms and fracture energy. The dissipated energy is divided by <span class="math notranslate nohighlight">\(G_{Ic}\)</span> and two areas: the
+growth given by the LEFM crack length, which is too long (see above), and the area of the elements that have failed completely, which leaves
+out the damage in the cohesive zone. The true value 1 lies between the two.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%5s</span><span class="s1"> </span><span class="si">%4s</span><span class="s1"> </span><span class="si">%14s</span><span class="s1"> </span><span class="si">%16s</span><span class="s1"> </span><span class="si">%16s</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="s1">'dx'</span><span class="p">,</span> <span class="s1">'T'</span><span class="p">,</span> <span class="s1">'balance / work'</span><span class="p">,</span> <span class="s1">'G from LEFM area'</span><span class="p">,</span> <span class="s1">'G failed area'</span><span class="p">))</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">),</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">a_end</span> <span class="o">=</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">*</span> <span class="n">r</span><span class="p">[</span><span class="s1">'D'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="n">EI</span> <span class="o">*</span> <span class="n">GIC</span><span class="p">)))</span> <span class="o">**</span> <span class="mf">0.5</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%5g</span><span class="s1"> </span><span class="si">%4g</span><span class="s1"> </span><span class="si">%14.1e</span><span class="s1"> </span><span class="si">%15.3f</span><span class="s1"> </span><span class="si">%16.3f</span><span class="s1">   (x GIc)'</span> <span class="o">%</span> <span class="p">(</span>
+        <span class="n">dx</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'KE'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">r</span><span class="p">[</span><span class="s1">'IE'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">r</span><span class="p">[</span><span class="s1">'WK'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="o">/</span> <span class="n">r</span><span class="p">[</span><span class="s1">'WK'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+        <span class="n">r</span><span class="p">[</span><span class="s1">'Gdis'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="p">(</span><span class="n">a_end</span> <span class="o">-</span> <span class="n">a0</span><span class="p">))</span> <span class="o">/</span> <span class="n">GIC</span><span class="p">,</span> <span class="n">r</span><span class="p">[</span><span class="s1">'Gdis'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'a'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">a0</span><span class="p">))</span> <span class="o">/</span> <span class="n">GIC</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'run time of the notebook: </span><span class="si">%.0f</span><span class="s1"> s, </span><span class="si">%d</span><span class="s1"> threads'</span> <span class="o">%</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">wall0</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">get_num_threads</span><span class="p">()))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>   dx    T balance / work G from LEFM area    G failed area
+    2   10        2.9e-08           0.922            1.072   (x GIc)
+    1   10        1.6e-09           0.914            1.063   (x GIc)
+  0.5   10       -6.1e-10           0.915            1.047   (x GIc)
+    1   20       -4.9e-10           0.914            1.062   (x GIc)
+run time of the notebook: 590 s, 4 threads
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<p>P. P. Camanho, C. G. Dávila and M. F. de Moura, Numerical simulation of mixed-mode progressive delamination in composite
+materials, Journal of Composite Materials 37 (2003) 1415-1438, https://doi.org/10.1177/0021998303034505 (the bilinear
+law and its application to the DCB).</p>
+<p>M. Hetényi, Beams on Elastic Foundation, University of Michigan Press, Ann Arbor, 1946 (semi-infinite beam with an end load and moment).</p>
+<p>The LEFM curves are derived above from the beam compliance.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="tut_composite_coupon_failure.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Tutorial: tension failure of a laminated coupon with progressive ply damage</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="tut_contact_and_ties.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Tutorial: impact on a plate with contact and a tied doubler</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#model">Model</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#load-opening-curve">Load - opening curve</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cohesive-zone-and-deformed-shape">Cohesive zone and deformed shape</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#energies">Energies</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/notebooks/tut_cohesive_dcb.ipynb.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

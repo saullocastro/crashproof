@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Output for AI agents &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'explicit_agent_output';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Torch reference and compiled code" href="implementation.html" />
+    <link rel="prev" title="Output and control of a run" href="explicit_output_control.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Output for AI agents</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="output-for-ai-agents">
+<span id="explicit-agent-output"></span><h1>Output for AI agents<a class="headerlink" href="#output-for-ai-agents" title="Link to this heading">#</a></h1>
+<p>A run of crashproof is often started, watched and judged by a program, an AI
+agent or a script, not by a person in front of ParaView. Such a reader needs
+four things, each at the smallest cost in tokens and parsing:</p>
+<ol class="loweralpha simple">
+<li><p>whether the run is alive and how far it is;</p></li>
+<li><p>what model was run, with which code and settings;</p></li>
+<li><p>the key results and quality checks, in a few hundred tokens;</p></li>
+<li><p>any history or field array, loaded directly, without parsing text.</p></li>
+</ol>
+<p>Every run can therefore write a <em>run folder</em> (<a class="reference internal" href="_autosummary/crashproof.results.html#module-crashproof.results" title="crashproof.results"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results</span></code></a>):
+small structured things in JSON, arrays in HDF5, a schema that describes both,
+a reader API and a command line summary. The VTK series
+(<a class="reference internal" href="_autosummary/crashproof.explicit.vtk_out.html#module-crashproof.explicit.vtk_out" title="crashproof.explicit.vtk_out"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.vtk_out</span></code></a>) and the CSV histories stay as they were;
+the run folder is written in addition.</p>
+<section id="layout">
+<h2>Layout<a class="headerlink" href="#layout" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 22.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>File</p></th>
+<th class="head"><p>Written</p></th>
+<th class="head"><p>Contents</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">manifest.json</span></code></p></td>
+<td><p>once, at the start</p></td>
+<td><p>schema version; crashproof version, path, git commit and dirty flag;
+host, process, batch job id, library versions, command line; input
+files with sha256 and size; unit system; model summary (nodes,
+elements per element type, blocks, parts and materials with their
+deck identifiers, rigid bodies, contacts, walls, loads, monitors);
+solver settings (device and its name, precision, device-time mode,
+CUDA graphs, <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>, initial and element increments, mass
+scaling kind and target, booking of the viscous hourglass work
+<code class="docutils literal notranslate"><span class="pre">hg_visc_energy</span></code>, compiled blocks/contacts/rigid bodies)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">status.json</span></code></p></td>
+<td><p>every <code class="docutils literal notranslate"><span class="pre">status_every</span></code> s (10), atomically, and at the end</p></td>
+<td><p>state (<code class="docutils literal notranslate"><span class="pre">starting</span></code>, <code class="docutils literal notranslate"><span class="pre">running</span></code>, <code class="docutils literal notranslate"><span class="pre">finished</span></code>, <code class="docutils literal notranslate"><span class="pre">stopped</span></code>,
+<code class="docutils literal notranslate"><span class="pre">failed</span></code>, <code class="docutils literal notranslate"><span class="pre">killed</span></code>), time, end time, progress, increment, dt,
+wall time, ms per increment (mean and since the last status), ETA,
+energies, energy error, eroded elements, contact rebuilds, counts of
+events, the last five warnings, rows and frames written, pid, host,
+job id, <code class="docutils literal notranslate"><span class="pre">updated_at</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">events.jsonl</span></code></p></td>
+<td><p>appended as they happen</p></td>
+<td><p>one JSON object per line: <code class="docutils literal notranslate"><span class="pre">run_start</span></code>, <code class="docutils literal notranslate"><span class="pre">warning</span></code> (Python
+warnings of the run), <code class="docutils literal notranslate"><span class="pre">erosion</span></code>, <code class="docutils literal notranslate"><span class="pre">sensor</span></code>, <code class="docutils literal notranslate"><span class="pre">contact_rebuilds</span></code>,
+<code class="docutils literal notranslate"><span class="pre">dt_drop</span></code>, <code class="docutils literal notranslate"><span class="pre">energy_error</span></code>, <code class="docutils literal notranslate"><span class="pre">nonfinite</span></code>, <code class="docutils literal notranslate"><span class="pre">field_frame</span></code>,
+<code class="docutils literal notranslate"><span class="pre">checkpoint</span></code>, <code class="docutils literal notranslate"><span class="pre">stop</span></code>, <code class="docutils literal notranslate"><span class="pre">error</span></code>, <code class="docutils literal notranslate"><span class="pre">run_end</span></code>; each with wall time,
+UTC time, level, message, model time, increment and data</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">summary.json</span></code></p></td>
+<td><p>at the end (also after a failure)</p></td>
+<td><p>state and stop reason; time reached; increments, wall time, ms per
+increment; dt (initial, min, max, final); mass (total, unscaled,
+added %); eroded elements; per energy group: final energies, energy
+balance error (final, largest), ALLHG/ALLIE and ALLKE/ALLIE (largest,
+final); metrics of the key histories (final, min, max, peak with its
+sign, time of the peak); quality checks; files with sizes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">error.json</span></code></p></td>
+<td><p>on failure only</p></td>
+<td><p>exception type, module, message, traceback, context (time,
+increment, dt, wall time, last warnings)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">history.h5</span></code></p></td>
+<td><p>flushed every 30 s and at the end</p></td>
+<td><p>one dataset per quantity, rows in time; gzip and shuffle, chunked;
+attributes <code class="docutils literal notranslate"><span class="pre">units</span></code>, <code class="docutils literal notranslate"><span class="pre">dimension</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, <code class="docutils literal notranslate"><span class="pre">key</span></code>,
+<code class="docutils literal notranslate"><span class="pre">title</span></code>; file attributes <code class="docutils literal notranslate"><span class="pre">n_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">complete</span></code>, <code class="docutils literal notranslate"><span class="pre">columns</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fields.h5</span></code></p></td>
+<td><p>one frame at a time</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mesh/</span></code> once (<code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">conn</span></code> padded with -1, <code class="docutils literal notranslate"><span class="pre">nen</span></code>,
+<code class="docutils literal notranslate"><span class="pre">element_type</span></code>, <code class="docutils literal notranslate"><span class="pre">block</span></code>, <code class="docutils literal notranslate"><span class="pre">part</span></code>, <code class="docutils literal notranslate"><span class="pre">material</span></code>, <code class="docutils literal notranslate"><span class="pre">element_id</span></code>,
+<code class="docutils literal notranslate"><span class="pre">node_id</span></code>), <code class="docutils literal notranslate"><span class="pre">frames/time</span></code>, <code class="docutils literal notranslate"><span class="pre">frames/increment</span></code>, <code class="docutils literal notranslate"><span class="pre">node/&lt;name&gt;</span></code>
+(U, V, ROT; nf x nn x 3), <code class="docutils literal notranslate"><span class="pre">element/&lt;name&gt;</span></code> (active, thickness, S,
+Mises, PEEQ, EINT; nf x ne [x k]); float64 or float32</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema.json</span></code></p></td>
+<td><p>at the start</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">SCHEMA</span></code> in <a class="reference internal" href="_autosummary/crashproof.results.schema.html#module-crashproof.results.schema" title="crashproof.results.schema"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results.schema</span></code></a>: every file and key with its
+type, dimension and meaning</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Rules that a reader can rely on:</p>
+<ul class="simple">
+<li><p><strong>Stable keys.</strong> Key names change only with the major schema version
+(<code class="docutils literal notranslate"><span class="pre">schema_version</span></code>, now <code class="docutils literal notranslate"><span class="pre">1.0</span></code>); new keys may be added.</p></li>
+<li><p><strong>No NaN in JSON.</strong> A non-finite float is written as <code class="docutils literal notranslate"><span class="pre">null</span></code> and its key
+path is listed in the <code class="docutils literal notranslate"><span class="pre">notes</span></code> of the file (the JSON is strict, it parses
+in every language).</p></li>
+<li><p><strong>Units.</strong> Every quantity has a <em>dimension</em> (<code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">force</span></code>, …) and
+the unit this dimension has in the unit system of the run,
+<code class="docutils literal notranslate"><span class="pre">manifest.json[&quot;units&quot;]</span></code>, derived from the mass, length and time units
+(OpenRadioss <code class="docutils literal notranslate"><span class="pre">/BEGIN</span></code>: g, mm, ms give N, mJ, MPa; kg, mm, ms give kN, J,
+GPa; the coupon decks, tonne, mm, s, give N, mJ, MPa). A run without
+declared units writes <code class="docutils literal notranslate"><span class="pre">&quot;model&quot;</span></code>.</p></li>
+<li><p><strong>Atomic files.</strong> <code class="docutils literal notranslate"><span class="pre">manifest.json</span></code>, <code class="docutils literal notranslate"><span class="pre">status.json</span></code> and <code class="docutils literal notranslate"><span class="pre">summary.json</span></code>
+are written to a temporary file in the folder and renamed over the old one:
+a reader never sees a partial file. The HDF5 files are opened, appended to
+and closed at each flush, without HDF5 file locking (which fails on NFS and
+Lustre); the reader retries the rare open that meets a flush.</p></li>
+<li><p><strong>Dead runs.</strong> A run killed with SIGKILL, out of memory or by a node failure
+cannot write its end. Its <code class="docutils literal notranslate"><span class="pre">status.json</span></code> stays <code class="docutils literal notranslate"><span class="pre">running</span></code> while its
+<code class="docutils literal notranslate"><span class="pre">updated_at</span></code> grows old; the reader reports the state <code class="docutils literal notranslate"><span class="pre">stale</span></code> when the
+status is older than three update intervals plus a minute. SIGTERM (the
+batch walltime) and Ctrl-C are caught: <code class="docutils literal notranslate"><span class="pre">error.json</span></code> and a summary with
+state <code class="docutils literal notranslate"><span class="pre">killed</span></code> are written before the process ends. Under Slurm,
+<code class="docutils literal notranslate"><span class="pre">scancel</span></code> and the walltime send SIGTERM to job steps and to the batch
+shell only, not to a program the batch script started directly; that
+program is killed with SIGKILL after <code class="docutils literal notranslate"><span class="pre">KillWait</span></code> (120 s on DelftBlue) and
+its folder stays <code class="docutils literal notranslate"><span class="pre">running</span></code> (<code class="docutils literal notranslate"><span class="pre">stale</span></code> later). Start the run as a job
+step, <code class="docutils literal notranslate"><span class="pre">srun</span> <span class="pre">python</span> <span class="pre">run.py</span></code>, (or <code class="docutils literal notranslate"><span class="pre">exec</span> <span class="pre">python</span> <span class="pre">run.py</span></code>) so that it gets
+the SIGTERM (verif/crash/plydt/sigterm_gpu.slurm: without <code class="docutils literal notranslate"><span class="pre">srun</span></code> the
+folder stayed <code class="docutils literal notranslate"><span class="pre">running</span></code>; with <code class="docutils literal notranslate"><span class="pre">srun</span></code> it was <code class="docutils literal notranslate"><span class="pre">killed</span></code> 0.7 s after the
+signal).</p></li>
+<li><p><strong>One folder per run.</strong> A folder that holds a run is not overwritten unless
+asked (<code class="docutils literal notranslate"><span class="pre">overwrite=True</span></code>, <code class="docutils literal notranslate"><span class="pre">--overwrite</span></code>), and then only the files of the
+layout are removed.</p></li>
+</ul>
+</section>
+<section id="quality-checks">
+<h2>Quality checks<a class="headerlink" href="#quality-checks" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">summary.json[&quot;checks&quot;]</span></code> lists each check with its value, comparison,
+threshold, result (<code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code>, or <code class="docutils literal notranslate"><span class="pre">null</span></code> when informational or not
+applicable) and severity; <code class="docutils literal notranslate"><span class="pre">checks_passed</span></code> is false when a check of severity
+<code class="docutils literal notranslate"><span class="pre">error</span></code> or <code class="docutils literal notranslate"><span class="pre">warning</span></code> failed. Defaults
+(<a class="reference internal" href="_autosummary/crashproof.results.metrics.html#crashproof.results.metrics.DEFAULT_CHECKS" title="crashproof.results.metrics.DEFAULT_CHECKS"><code class="xref py py-data docutils literal notranslate"><span class="pre">crashproof.results.metrics.DEFAULT_CHECKS</span></code></a>; <code class="docutils literal notranslate"><span class="pre">thresholds=</span></code> replaces
+them):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 48.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Check</p></th>
+<th class="head"><p>Value</p></th>
+<th class="head"><p>Threshold</p></th>
+<th class="head"><p>Severity</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">completed</span></code></p></td>
+<td><p>the run reached its end time</p></td>
+<td><p>true</p></td>
+<td><p>error</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finite</span></code></p></td>
+<td><p>all history values finite (quantities declared <code class="docutils literal notranslate"><span class="pre">allow_nan</span></code>, e.g.
+the <code class="docutils literal notranslate"><span class="pre">th/</span></code> columns not computed, excluded)</p></td>
+<td><p>true</p></td>
+<td><p>error</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_balance</span></code></p></td>
+<td><p>largest <span class="math notranslate nohighlight">\(|e|\)</span>, see below</p></td>
+<td><p>0.05</p></td>
+<td><p>error</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hourglass_ratio</span></code></p></td>
+<td><p>largest ALLHG/ALLIE over the rows with ALLIE above 1 % of its maximum</p></td>
+<td><p>0.10</p></td>
+<td><p>warning</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">added_mass</span></code></p></td>
+<td><p>mass added by mass scaling, % of the unscaled mass</p></td>
+<td><p>5</p></td>
+<td><p>warning</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dt_drop</span></code></p></td>
+<td><p>smallest stable increment / initial increment</p></td>
+<td><p>0.01 (at least)</p></td>
+<td><p>warning</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kinetic_ratio</span></code></p></td>
+<td><p>final ALLKE/ALLIE (small in a quasi-static run)</p></td>
+<td><p>none</p></td>
+<td><p>info</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">eroded_fraction</span></code></p></td>
+<td><p>eroded elements / elements</p></td>
+<td><p>none</p></td>
+<td><p>info</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Energy balance error, as defined by the OpenRadioss Reference Guide for
+<code class="docutils literal notranslate"><span class="pre">/STOP</span></code> (and <a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a>):</p>
+<div class="math notranslate nohighlight">
+\[e = \frac{E_k + E_i + E_c + E_v}{E_{k,0} + E_{i,0} + E_{c,0} + E_{v,0} + W - W_0} - 1\]</div>
+<p>with <span class="math notranslate nohighlight">\(E_k\)</span> ALLKE, <span class="math notranslate nohighlight">\(E_i\)</span> ALLIE (incl. hourglass), <span class="math notranslate nohighlight">\(E_c\)</span> ALLCT, <span class="math notranslate nohighlight">\(E_v\)</span> ALLVD (the
+viscous dissipation the coupon solver reports apart, as Abaqus in ETOTAL), <span class="math notranslate nohighlight">\(W\)</span>
+ALLWK and index 0 the first history row. Rows whose denominator is below
+<code class="docutils literal notranslate"><span class="pre">1e-3</span></code> of its largest magnitude are skipped (a run that starts from rest has
+<span class="math notranslate nohighlight">\(0/0\)</span> there). The summary computes every metric from the histories of
+<code class="docutils literal notranslate"><span class="pre">history.h5</span></code> (<a class="reference internal" href="_autosummary/crashproof.results.metrics.html#module-crashproof.results.metrics" title="crashproof.results.metrics"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results.metrics</span></code></a>), so a reader recomputes
+them from the file with the same functions.</p>
+</section>
+<section id="writing-a-run-folder">
+<h2>Writing a run folder<a class="headerlink" href="#writing-a-run-folder" title="Link to this heading">#</a></h2>
+<p>General solver (<a class="reference internal" href="_autosummary/crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a>, a
+monitor; history rows at the first increment at or after each multiple of
+<code class="docutils literal notranslate"><span class="pre">hist_dt</span></code>, as <code class="docutils literal notranslate"><span class="pre">/TFILE</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.from_radioss</span><span class="w"> </span><span class="kn">import</span> <span class="n">model_from_radioss</span><span class="p">,</span> <span class="n">solver_from_radioss</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.agent_output</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentOutput</span><span class="p">,</span> <span class="n">node_probe</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">model_from_radioss</span><span class="p">(</span><span class="s1">'tube_crash_0000.rad'</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">solver_from_radioss</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+<span class="n">out</span> <span class="o">=</span> <span class="n">AgentOutput</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s1">'runs/tube'</span><span class="p">,</span> <span class="n">hist_dt</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">fields_dt</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+                  <span class="n">probes</span><span class="o">=</span><span class="p">[</span><span class="n">node_probe</span><span class="p">(</span><span class="s1">'impactor_U3'</span><span class="p">,</span> <span class="n">nodes</span><span class="o">=</span><span class="p">[</span><span class="mi">17</span><span class="p">],</span> <span class="n">what</span><span class="o">=</span><span class="s1">'U'</span><span class="p">,</span> <span class="n">comp</span><span class="o">=</span><span class="mi">2</span><span class="p">)])</span>
+<span class="n">summary</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>          <span class="c1"># s.run() with the output; error.json on an exception</span>
+</pre></div>
+</div>
+<p>With <a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.Controls" title="crashproof.explicit.sensors.Controls"><code class="xref py py-class docutils literal notranslate"><span class="pre">Controls</span></code></a>: <code class="docutils literal notranslate"><span class="pre">out.run(controls=c)</span></code>.
+Used as a context manager (<code class="docutils literal notranslate"><span class="pre">with</span> <span class="pre">AgentOutput(...)</span> <span class="pre">as</span> <span class="pre">out:</span> <span class="pre">...</span></code>) it writes
+the failure files when the block raises.</p>
+<p>OpenRadioss decks (<code class="docutils literal notranslate"><span class="pre">verif/crash/run_rad.py</span></code>): <code class="docutils literal notranslate"><span class="pre">--run-dir</span> <span class="pre">DIR</span></code> writes the
+run folder besides the CSV in the <code class="docutils literal notranslate"><span class="pre">th_to_csv</span></code> layout; every CSV column is a
+dataset <code class="docutils literal notranslate"><span class="pre">th/&lt;column&gt;</span></code> (attribute <code class="docutils literal notranslate"><span class="pre">title</span></code>: the CSV header, dimension from
+the group type and variable), with the same values in full precision.
+<code class="docutils literal notranslate"><span class="pre">--fields-dt</span></code> adds frames, <code class="docutils literal notranslate"><span class="pre">--float32-fields</span></code> stores them in float32:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">~/</span><span class="nb">bin</span><span class="o">/</span><span class="n">pyfex</span> <span class="n">verif</span><span class="o">/</span><span class="n">crash</span><span class="o">/</span><span class="n">run_rad</span><span class="o">.</span><span class="n">py</span> <span class="n">tube_crash_0000</span><span class="o">.</span><span class="n">rad</span> <span class="o">--</span><span class="n">run</span><span class="o">-</span><span class="nb">dir</span> <span class="n">runs</span><span class="o">/</span><span class="n">tube</span> <span class="o">--</span><span class="n">fields</span><span class="o">-</span><span class="n">dt</span> <span class="mf">0.5</span>
+</pre></div>
+</div>
+<p>Coupons (<code class="docutils literal notranslate"><span class="pre">verif/run_coupon.py</span></code>, <a class="reference internal" href="_autosummary/crashproof.coupon_output.html#module-crashproof.coupon_output" title="crashproof.coupon_output"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.coupon_output</span></code></a>):
+<code class="docutils literal notranslate"><span class="pre">--run-dir</span> <span class="pre">DIR</span></code> writes one folder for the run (one coupon or a batch): the
+<code class="docutils literal notranslate"><span class="pre">_fd.csv</span></code> columns (<code class="docutils literal notranslate"><span class="pre">u</span></code>, <code class="docutils literal notranslate"><span class="pre">F</span></code>, energies) and the deleted elements per
+coupon (a batch prefixes them with <code class="docutils literal notranslate"><span class="pre">&lt;coupon&gt;/</span></code> and gives one energy group per
+coupon), the frames of the <code class="docutils literal notranslate"><span class="pre">_fields.npz</span></code> in float64 (one <code class="docutils literal notranslate"><span class="pre">fields.h5</span></code> group
+per coupon of a batch) and the node displacements. The status is written from
+the last history row, so the fused solver is not synchronised for it.</p>
+<p>Any other driver can use <a class="reference internal" href="_autosummary/crashproof.results.writer.html#crashproof.results.writer.RunWriter" title="crashproof.results.writer.RunWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">RunWriter</span></code></a>
+directly (<code class="docutils literal notranslate"><span class="pre">write_manifest</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">event</span></code>, <code class="docutils literal notranslate"><span class="pre">history.append</span></code>,
+<code class="docutils literal notranslate"><span class="pre">open_fields</span></code>, <code class="docutils literal notranslate"><span class="pre">finish</span></code>, <code class="docutils literal notranslate"><span class="pre">fail</span></code>).</p>
+</section>
+<section id="reading-a-run-folder">
+<h2>Reading a run folder<a class="headerlink" href="#reading-a-run-folder" title="Link to this heading">#</a></h2>
+<p>Command line (at most about 40 lines; <code class="docutils literal notranslate"><span class="pre">--json</span></code> gives the same content as
+one JSON object, <code class="docutils literal notranslate"><span class="pre">--validate</span></code> checks the folder against the schema,
+<code class="docutils literal notranslate"><span class="pre">--find</span></code> summarises every run folder below a directory,
+<code class="docutils literal notranslate"><span class="pre">--all-metrics</span></code> adds the metrics of every history):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ python -m crashproof.results runs/alm
+run runs/alm  state FINISHED (end time reached)
+code crashproof 0.1.0.dev0 git 5692000a03 (dirty) | host hpc12 pid 46176
+input AL_MEMBRANE_0000.rad (sha256 d64be67faf96), AL_MEMBRANE_0001.rad (sha256 0239c0fea616) | units kg mm ms (force kN, energy J, stress GPa)
+model AL_MEMBRANE: nodes 8, elements 1 (hex8 1) | parts 1, materials 1
+solver CrashSolver cpu fp64 | dt0 0.0001449 (factor 0.9) | mass scaling none
+progress t 0.1 / 0.1 (100.0 %) | inc 693 | dt 7.714e-05 | wall 3.7 s | 5.33 ms/inc | eta 0 s
+energies [J] ALLKE 0.0003351 ALLIE 0.6083 ALLWK 0.6087 ALLHG 0 ALLCT 0
+quality energy error final 1.47e-05 %, max 0.00198 % | HG/IE max 0 % | KE/IE final 0.0551 % | added mass 0 % | eroded 0 / 1
+key results (peak @ t_peak | final):
+  ALLKE                  [J] 0.0003568 @ 0.0336 | 0.0003351
+  ALLIE                  [J] 0.6083 @ 0.09964 | 0.6083
+  ...
+checks PASSED: completed PASS; finite PASS; energy_balance 1.98e-05 &lt;= 0.05 PASS; hourglass_ratio 0 &lt;= 0.1 PASS
+       added_mass 0 &lt;= 5 PASS; dt_drop 0.992 &gt;= 0.01 PASS; kinetic_ratio 0.000551 (info); eroded_fraction 0 (info)
+events 0 warnings, 0 errors, 4 total
+files events.jsonl 702 B, fields.h5 61.3 kB, history.h5 578.7 kB, manifest.json 3.6 kB, ...
+</pre></div>
+</div>
+<p>Python (<a class="reference internal" href="_autosummary/crashproof.results.html#crashproof.results.open_run" title="crashproof.results.open_run"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.results.open_run()</span></code></a>; the JSON parts need no h5py):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.results</span><span class="w"> </span><span class="kn">import</span> <span class="n">open_run</span>
+<span class="n">r</span> <span class="o">=</span> <span class="n">open_run</span><span class="p">(</span><span class="s1">'runs/tube'</span><span class="p">)</span>
+<span class="n">r</span><span class="o">.</span><span class="n">state</span>                                   <span class="c1"># 'running', 'finished', 'failed', 'stale', ...</span>
+<span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="p">[</span><span class="s1">'progress'</span><span class="p">],</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="p">[</span><span class="s1">'eta_s'</span><span class="p">]</span>
+<span class="n">r</span><span class="o">.</span><span class="n">summary</span><span class="p">[</span><span class="s1">'checks_passed'</span><span class="p">],</span> <span class="n">r</span><span class="o">.</span><span class="n">summary</span><span class="p">[</span><span class="s1">'energy_balance'</span><span class="p">]</span>
+<span class="n">r</span><span class="o">.</span><span class="n">events</span><span class="p">(</span><span class="n">level</span><span class="o">=</span><span class="s1">'warning'</span><span class="p">,</span> <span class="n">last</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+<span class="n">r</span><span class="o">.</span><span class="n">quantities</span><span class="p">()</span>                            <span class="c1"># {name: {units, dimension, description, key, shape}}</span>
+<span class="n">t</span><span class="p">,</span> <span class="n">ie</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="s1">'time'</span><span class="p">),</span> <span class="n">r</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="s1">'ALLIE'</span><span class="p">)</span>
+<span class="n">H</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">histories</span><span class="p">(</span><span class="s1">'time'</span><span class="p">,</span> <span class="s1">'th/RWALL_1_FNX'</span><span class="p">)</span>  <span class="c1"># several at once</span>
+<span class="n">r</span><span class="o">.</span><span class="n">metrics</span><span class="p">(</span><span class="s1">'ALLKE'</span><span class="p">)</span>                        <span class="c1"># peak, time of peak, final, ...</span>
+<span class="n">r</span><span class="o">.</span><span class="n">frames</span><span class="p">()</span>                                <span class="c1"># frame times and increments</span>
+<span class="n">U</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">field</span><span class="p">(</span><span class="s1">'node/U'</span><span class="p">,</span> <span class="n">frame</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>           <span class="c1"># (nn, 3) at the last frame</span>
+<span class="n">peeq</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">field</span><span class="p">(</span><span class="s1">'element/PEEQ'</span><span class="p">,</span> <span class="n">frame</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>  <span class="c1"># (nf, ne), all frames</span>
+<span class="n">mesh</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">mesh</span><span class="p">()</span>                           <span class="c1"># X0, conn, part, material, ...</span>
+</pre></div>
+</div>
+<p>Plain <code class="docutils literal notranslate"><span class="pre">json</span></code> and <code class="docutils literal notranslate"><span class="pre">h5py</span></code> (no crashproof needed):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span><span class="o">,</span><span class="w"> </span><span class="nn">h5py</span>
+<span class="n">st</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="s1">'runs/tube/status.json'</span><span class="p">))</span>
+<span class="n">sm</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="s1">'runs/tube/summary.json'</span><span class="p">))</span>
+<span class="k">with</span> <span class="n">h5py</span><span class="o">.</span><span class="n">File</span><span class="p">(</span><span class="s1">'runs/tube/history.h5'</span><span class="p">,</span> <span class="s1">'r'</span><span class="p">,</span> <span class="n">locking</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">cols</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s1">'columns'</span><span class="p">])</span>
+    <span class="n">t</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="s1">'time'</span><span class="p">][:]</span>
+    <span class="n">ie</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="s1">'ALLIE'</span><span class="p">][:];</span> <span class="n">unit</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="s1">'ALLIE'</span><span class="p">]</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s1">'units'</span><span class="p">]</span>
+<span class="k">with</span> <span class="n">h5py</span><span class="o">.</span><span class="n">File</span><span class="p">(</span><span class="s1">'runs/tube/fields.h5'</span><span class="p">,</span> <span class="s1">'r'</span><span class="p">,</span> <span class="n">locking</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">U_last</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="s1">'node/U'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>              <span class="c1"># one frame read, not the whole dataset</span>
+    <span class="n">conn</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="s1">'mesh/conn'</span><span class="p">][:]</span>
+</pre></div>
+</div>
+<p>A worked example that runs a small model, reads its folder through the three
+routes above and shows the failure files of a run that raises is
+<code class="docutils literal notranslate"><span class="pre">verif/crash/output/agent_output_example.py</span></code>.</p>
+</section>
+<section id="cost">
+<h2>Cost<a class="headerlink" href="#cost" title="Link to this heading">#</a></h2>
+<p>The output does per increment only what is due: a comparison of the increment
+or the time with the next output mark and one clock read for the status. A
+history row reads the energies and the probes and appends them to lists in
+memory; the HDF5 file is written every 30 s. On the GPU, in the device-time
+mode of the solver, the time is read (a host synchronisation) only every
+<code class="docutils literal notranslate"><span class="pre">device_check_every</span></code> increments (16), and the energies only for a history
+row, so the output adds no synchronisation per increment beyond what the
+history output needs (<code class="docutils literal notranslate"><span class="pre">tests/test_results.py::test_device_time_reads</span></code>).
+Measured on the CPU (<code class="docutils literal notranslate"><span class="pre">verif/crash/output/agent_output_overhead.py</span></code>, 4
+threads), the time spent in the output per increment is 0.18 % of the
+increment with history rows at the <code class="docutils literal notranslate"><span class="pre">/TFILE</span></code> interval and 0.55 % with a row
+every increment on the QA deck CRA2AV4 (768 shells, TYPE7 contact, 25 ms per
+increment); see <a class="reference internal" href="explicit_verification.html#explicit-verification-output"><span class="std std-ref">Abaqus decks read by the reader</span></a>.</p>
+</section>
+<section id="limits">
+<h2>Limits<a class="headerlink" href="#limits" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>The HDF5 files are not written in SWMR mode (it needs a POSIX file system,
+which network file systems are not): a reader opening them during a flush
+retries; <code class="docutils literal notranslate"><span class="pre">history.h5</span></code> holds the rows up to the last flush (<code class="docutils literal notranslate"><span class="pre">n_rows</span></code>),
+<code class="docutils literal notranslate"><span class="pre">status.json</span></code> gives the rows recorded so far.</p></li>
+<li><p>Beams, trusses and springs are lines in the frames and in the VTK files. Beams and trusses fill
+<code class="docutils literal notranslate"><span class="pre">SF</span></code> (axial force, shear forces), <code class="docutils literal notranslate"><span class="pre">SM</span></code> (torque, bending moments) in the local axes, <code class="docutils literal notranslate"><span class="pre">LE</span></code>
+(logarithmic axial strain), <code class="docutils literal notranslate"><span class="pre">PEEQ</span></code> and <code class="docutils literal notranslate"><span class="pre">Mises</span></code> (largest of the section points; no <code class="docutils literal notranslate"><span class="pre">Mises</span></code> for the resultant beam), <code class="docutils literal notranslate"><span class="pre">FAILED</span></code> (failed fraction
+of the section); other elements have zeros there. <code class="docutils literal notranslate"><span class="pre">history.h5</span></code> has the same as probes, named
+<code class="docutils literal notranslate"><span class="pre">beam&lt;block&gt;_force</span></code>, <code class="docutils literal notranslate"><span class="pre">truss&lt;block&gt;_peeq</span></code> and so on</p></li>
+<li><p>The general solver’s frames have the element data of the VTK output
+(stresses averaged over the integration points); per-point data are not
+written.</p></li>
+<li><p>Contact rebuilds are counted per status interval, not reported one by one.</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="explicit_output_control.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Output and control of a run</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="implementation.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Torch reference and compiled code</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layout">Layout</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#quality-checks">Quality checks</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#writing-a-run-folder">Writing a run folder</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-a-run-folder">Reading a run folder</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cost">Cost</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#limits">Limits</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/explicit_agent_output.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

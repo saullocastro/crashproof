@@ -1,0 +1,6 @@
+﻿crashproof.explicit.pretension
+==============================
+
+.. automodule:: crashproof.explicit.pretension
+    :members:
+    :show-inheritance:

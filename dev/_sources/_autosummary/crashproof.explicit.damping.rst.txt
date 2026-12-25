@@ -1,0 +1,6 @@
+﻿crashproof.explicit.damping
+===========================
+
+.. automodule:: crashproof.explicit.damping
+    :members:
+    :show-inheritance:

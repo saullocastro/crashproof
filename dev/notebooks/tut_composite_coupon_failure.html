@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Tutorial: tension failure of a laminated coupon with progressive ply damage &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'notebooks/tut_composite_coupon_failure';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Tutorial: double cantilever beam with cohesive elements" href="tut_cohesive_dcb.html" />
+    <link rel="prev" title="An Abaqus/Explicit deck: rigid cap on a steel plate" href="ex_abaqus_deck.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="ex_single_hex_tension.html">One hexahedron in tension: Johnson-Cook plasticity against the closed form</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_taylor_bar.html">Taylor bar: impact of an OFHC copper cylinder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_cantilever_shell_dynamic.html">Shell cantilever under a suddenly applied tip load</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Tutorial: tension failure of a laminated coupon with progressive ply damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_cohesive_dcb.html">Tutorial: double cantilever beam with cohesive elements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_contact_and_ties.html">Tutorial: impact on a plate with contact and a tied doubler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_gpu_and_compiled.html">Tutorial: torch, compiled CPU and CUDA runs of one model</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../worked_examples.html" class="nav-link">Worked examples</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Tutorial: tension failure of a laminated coupon with progressive ply damage</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="tutorial-tension-failure-of-a-laminated-coupon-with-progressive-ply-damage">
+<h1>Tutorial: tension failure of a laminated coupon with progressive ply damage<a class="headerlink" href="#tutorial-tension-failure-of-a-laminated-coupon-with-progressive-ply-damage" title="Link to this heading">#</a></h1>
+<p>A quasi-isotropic carbon/epoxy coupon, [0/45/-45/90]s, is stretched to failure. The shells carry
+a <a class="reference internal" href="../explicit_materials.html"><span class="std std-doc">LayeredSection</span></a> of eight plies with the damage model <code class="docutils literal notranslate"><span class="pre">PlyDamage</span></code> (Lapczyk
+and Hurtado 2007: failure criterion, then linear softening with a fracture energy per mode). Two initiation
+criteria are compared, Hashin and Puck.</p>
+<p>References, both from classical lamination theory (CLT), computed in the notebook:</p>
+<ul class="simple">
+<li><p><em>first-ply failure</em>: the average stress <span class="math notranslate nohighlight">\(N_x/t\)</span> at which the criterion reaches 1 in the first ply (the 90° plies,
+in transverse tension);</p></li>
+<li><p><em>fibre failure</em>: the average stress at which the 0° plies reach <span class="math notranslate nohighlight">\(X_T\)</span>, between two bounds: matrix intact, and
+matrix fully damaged in the off-axis plies (ply discount, <span class="math notranslate nohighlight">\(E_2 = G_{12} = \nu_{12} = 0\)</span>).</p></li>
+</ul>
+<p>The material values are typical of a carbon/epoxy ply of 0.125 mm; they are chosen for the example and are
+not those of a particular test. Units: mm, tonne, s, N, MPa. Run time: about three minutes with 4 threads.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="o">%</span><span class="k">matplotlib</span> inline
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+
+<span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="s1">'..'</span><span class="p">))</span>  <span class="c1"># the repository root</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.composite</span><span class="w"> </span><span class="kn">import</span> <span class="n">LayeredSection</span><span class="p">,</span> <span class="n">Ply</span><span class="p">,</span> <span class="n">reduced_stiffness</span><span class="p">,</span> <span class="n">transformed_stiffness</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.fused_shell</span><span class="w"> </span><span class="kn">import</span> <span class="n">fuse_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Amplitude</span><span class="p">,</span> <span class="n">CrashModel</span><span class="p">,</span> <span class="n">Prescribed</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.ply_damage</span><span class="w"> </span><span class="kn">import</span> <span class="n">SV</span><span class="p">,</span> <span class="n">HashinCriterion</span><span class="p">,</span> <span class="n">PlyDamage</span><span class="p">,</span> <span class="n">PuckCriterion</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.shell4</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShellQEPH</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashSolver</span>
+
+<span class="n">E1</span><span class="p">,</span> <span class="n">E2</span><span class="p">,</span> <span class="n">NU12</span><span class="p">,</span> <span class="n">G12</span><span class="p">,</span> <span class="n">RHO</span> <span class="o">=</span> <span class="mf">135000.</span><span class="p">,</span> <span class="mf">9000.</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">5000.</span><span class="p">,</span> <span class="mf">1.6e-9</span>
+<span class="n">XT</span><span class="p">,</span> <span class="n">XC</span><span class="p">,</span> <span class="n">YT</span><span class="p">,</span> <span class="n">YC</span><span class="p">,</span> <span class="n">SL</span> <span class="o">=</span> <span class="mf">2000.</span><span class="p">,</span> <span class="mf">1200.</span><span class="p">,</span> <span class="mf">60.</span><span class="p">,</span> <span class="mf">200.</span><span class="p">,</span> <span class="mf">90.</span>
+<span class="n">GC</span> <span class="o">=</span> <span class="p">(</span><span class="mf">80.</span><span class="p">,</span> <span class="mf">80.</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>                       <span class="c1"># N/mm: fibre tension, compression, matrix tension, compression</span>
+<span class="n">ANGLES</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">45.</span><span class="p">,</span> <span class="o">-</span><span class="mf">45.</span><span class="p">,</span> <span class="mf">90.</span><span class="p">,</span> <span class="mf">90.</span><span class="p">,</span> <span class="o">-</span><span class="mf">45.</span><span class="p">,</span> <span class="mf">45.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">]</span>
+<span class="n">TP</span> <span class="o">=</span> <span class="mf">0.125</span>
+<span class="n">CRITERIA</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'Hashin'</span><span class="p">:</span> <span class="n">HashinCriterion</span><span class="p">(</span><span class="n">XT</span><span class="p">,</span> <span class="n">XC</span><span class="p">,</span> <span class="n">YT</span><span class="p">,</span> <span class="n">YC</span><span class="p">,</span> <span class="n">SL</span><span class="p">),</span> <span class="s1">'Puck'</span><span class="p">:</span> <span class="n">PuckCriterion</span><span class="p">(</span><span class="n">XT</span><span class="p">,</span> <span class="n">XC</span><span class="p">,</span> <span class="n">YT</span><span class="p">,</span> <span class="n">YC</span><span class="p">,</span> <span class="n">SL</span><span class="p">)}</span>
+<span class="n">wall0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<section id="classical-lamination-theory">
+<h2>Classical lamination theory<a class="headerlink" href="#classical-lamination-theory" title="Link to this heading">#</a></h2>
+<p>The laminate is symmetric and loaded by <span class="math notranslate nohighlight">\(N_x\)</span> alone (free edges): <span class="math notranslate nohighlight">\(\varepsilon^0 = A^{-1} N\)</span>, the ply stresses follow from the
+reduced stiffness in the ply axes. The exposure of a ply is evaluated with the criterion objects of the
+package; for proportional loading it is linear in the load for Hashin’s tensile modes and for the
+uniaxial fibre mode, and the failure load is found by bisection in general.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">clt</span><span class="p">(</span><span class="n">stiffness</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Laminate stiffness (N/mm) and ply stress function for a list of (Q, angle)"""</span>
+    <span class="n">Am</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">TP</span> <span class="o">*</span> <span class="n">transformed_stiffness</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">a</span><span class="p">))</span> <span class="k">for</span> <span class="n">Q</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">stiffness</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">ply</span><span class="p">(</span><span class="n">sx</span><span class="p">):</span>
+        <span class="n">eps</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">Am</span><span class="p">),</span> <span class="p">[</span><span class="n">sx</span> <span class="o">*</span> <span class="n">TP</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">ANGLES</span><span class="p">),</span> <span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">])</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">Q</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">stiffness</span><span class="p">:</span>
+            <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">a</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">a</span><span class="p">))</span>
+            <span class="n">e</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">c</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">s</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">s</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span>
+                          <span class="n">s</span> <span class="o">*</span> <span class="n">s</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">c</span> <span class="o">*</span> <span class="n">s</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span>
+                          <span class="mi">2</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">s</span> <span class="o">*</span> <span class="p">(</span><span class="n">eps</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">eps</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">+</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">c</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="n">s</span><span class="p">)</span> <span class="o">*</span> <span class="n">eps</span><span class="p">[</span><span class="mi">2</span><span class="p">]])</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">Q</span><span class="p">)</span> <span class="o">@</span> <span class="n">e</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">out</span><span class="p">),</span> <span class="n">eps</span>
+    <span class="k">return</span> <span class="n">Am</span><span class="p">,</span> <span class="n">ply</span>
+
+
+<span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">reduced_stiffness</span><span class="p">(</span><span class="n">E1</span><span class="p">,</span> <span class="n">E2</span><span class="p">,</span> <span class="n">NU12</span><span class="p">,</span> <span class="n">G12</span><span class="p">))</span>
+<span class="n">A</span><span class="p">,</span> <span class="n">ply</span> <span class="o">=</span> <span class="n">clt</span><span class="p">([(</span><span class="n">Q</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">ANGLES</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">exposure</span><span class="p">(</span><span class="n">crit</span><span class="p">,</span> <span class="n">sx</span><span class="p">):</span>
+    <span class="n">f</span> <span class="o">=</span> <span class="n">crit</span><span class="o">.</span><span class="n">exposure</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">ply</span><span class="p">(</span><span class="n">sx</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">))</span>
+    <span class="n">f</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="k">else</span> <span class="n">f</span>
+    <span class="k">return</span> <span class="n">f</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>                           <span class="c1"># (plies, modes ft fc mt mc)</span>
+
+
+<span class="n">fpf</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">crit</span> <span class="ow">in</span> <span class="n">CRITERIA</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="mf">1.</span><span class="p">,</span> <span class="mf">2000.</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span>
+        <span class="n">mid</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">lo</span> <span class="o">+</span> <span class="n">hi</span><span class="p">)</span>
+        <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">mid</span><span class="p">)</span> <span class="k">if</span> <span class="n">exposure</span><span class="p">(</span><span class="n">crit</span><span class="p">,</span> <span class="n">mid</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&gt;=</span> <span class="mi">1</span> <span class="k">else</span> <span class="p">(</span><span class="n">mid</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+    <span class="n">f</span> <span class="o">=</span> <span class="n">exposure</span><span class="p">(</span><span class="n">crit</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+    <span class="n">k</span><span class="p">,</span> <span class="n">m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unravel_index</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">argmax</span><span class="p">(),</span> <span class="n">f</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+    <span class="n">fpf</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">hi</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-7s</span><span class="s1"> first-ply failure at </span><span class="si">%.1f</span><span class="s1"> MPa, strain </span><span class="si">%.3f</span><span class="s1"> </span><span class="si">%%</span><span class="s1">: ply </span><span class="si">%g</span><span class="s1"> deg, mode </span><span class="si">%s</span><span class="s1">; +-45 plies at exposure </span><span class="si">%.2f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span>
+        <span class="n">name</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">ply</span><span class="p">(</span><span class="n">hi</span><span class="p">)[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">ANGLES</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="p">(</span><span class="s1">'ft'</span><span class="p">,</span> <span class="s1">'fc'</span><span class="p">,</span> <span class="s1">'mt'</span><span class="p">,</span> <span class="s1">'mc'</span><span class="p">)[</span><span class="n">m</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">()))</span>
+<span class="n">Ex</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">A</span><span class="p">))[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="n">TP</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">ANGLES</span><span class="p">))</span>
+<span class="n">s0</span> <span class="o">=</span> <span class="n">XT</span> <span class="o">/</span> <span class="n">ply</span><span class="p">(</span><span class="mf">1.</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+<span class="n">Qd</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="n">E1</span><span class="p">,</span> <span class="mf">1e-6</span> <span class="o">*</span> <span class="n">E2</span><span class="p">,</span> <span class="mf">1e-6</span> <span class="o">*</span> <span class="n">G12</span><span class="p">])</span>
+<span class="n">_</span><span class="p">,</span> <span class="n">plyd</span> <span class="o">=</span> <span class="n">clt</span><span class="p">([(</span><span class="n">Q</span> <span class="k">if</span> <span class="n">a</span> <span class="o">==</span> <span class="mf">0.</span> <span class="k">else</span> <span class="n">Qd</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">ANGLES</span><span class="p">])</span>
+<span class="n">s1</span> <span class="o">=</span> <span class="n">XT</span> <span class="o">/</span> <span class="n">plyd</span><span class="p">(</span><span class="mf">1.</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'laminate modulus Ex = </span><span class="si">%.0f</span><span class="s1"> MPa'</span> <span class="o">%</span> <span class="n">Ex</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'fibre failure of the 0 deg plies: </span><span class="si">%.0f</span><span class="s1"> MPa (matrix intact), </span><span class="si">%.0f</span><span class="s1"> MPa (off-axis matrix discounted)'</span> <span class="o">%</span> <span class="p">(</span><span class="n">s0</span><span class="p">,</span> <span class="n">s1</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Hashin  first-ply failure at 380.2 MPa, strain 0.730 %: ply 90 deg, mode mt; +-45 plies at exposure 0.73
+Puck    first-ply failure at 380.2 MPa, strain 0.730 %: ply 90 deg, mode mt; +-45 plies at exposure 0.77
+laminate modulus Ex = 52090 MPa
+fibre failure of the 0 deg plies: 772 MPa (matrix intact), 667 MPa (off-axis matrix discounted)
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="finite-element-model">
+<h2>Finite element model<a class="headerlink" href="#finite-element-model" title="Link to this heading">#</a></h2>
+<p>A strip of 40 x 12 mm with 1 mm shells, one point per ply. The left end is held and the right end pulled by a
+smooth step, both without lateral motion, as in grips. The grips disturb the uniform stress over about one width, so the
+first-ply failure is read in the middle of the coupon, and the damage maps show what the grips do.</p>
+<p>The displacement of 1.0 mm (2.5 %) is applied in 4 ms, slow against the 13 µs that a wave needs
+to cross the coupon and return. The matrix damage has a small viscous regularisation (<code class="docutils literal notranslate"><span class="pre">eta</span></code> = 1 µs).</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">LEN</span><span class="p">,</span> <span class="n">WID</span><span class="p">,</span> <span class="n">H</span> <span class="o">=</span> <span class="mf">40.</span><span class="p">,</span> <span class="mf">12.</span><span class="p">,</span> <span class="n">TP</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">ANGLES</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">coupon</span><span class="p">(</span><span class="n">crit</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">T</span><span class="o">=</span><span class="mf">4e-3</span><span class="p">,</span> <span class="n">umax</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+    <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">LEN</span> <span class="o">/</span> <span class="n">size</span><span class="p">)),</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">WID</span> <span class="o">/</span> <span class="n">size</span><span class="p">))</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="mf">0.</span><span class="p">)</span> <span class="k">for</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">WID</span><span class="p">,</span> <span class="n">ny</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">LEN</span><span class="p">,</span> <span class="n">nx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">:</span> <span class="n">j</span> <span class="o">*</span> <span class="p">(</span><span class="n">nx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="n">i</span>
+    <span class="n">conn</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">n</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">),</span> <span class="n">n</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">j</span><span class="p">),</span> <span class="n">n</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">n</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">ny</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nx</span><span class="p">)])</span>
+    <span class="n">mat</span> <span class="o">=</span> <span class="n">PlyDamage</span><span class="p">(</span><span class="n">E1</span><span class="p">,</span> <span class="n">E2</span><span class="p">,</span> <span class="n">NU12</span><span class="p">,</span> <span class="n">G12</span><span class="p">,</span> <span class="n">RHO</span><span class="p">,</span> <span class="n">crit</span><span class="p">,</span> <span class="n">GC</span><span class="p">,</span> <span class="n">eta</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
+    <span class="n">shell</span> <span class="o">=</span> <span class="n">ShellQEPH</span><span class="p">(</span><span class="n">conn</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">LayeredSection</span><span class="p">([</span><span class="n">Ply</span><span class="p">(</span><span class="n">TP</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">mat</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">ANGLES</span><span class="p">]))</span>
+    <span class="n">left</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mf">0.</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">LEN</span><span class="p">)</span>
+    <span class="n">model</span> <span class="o">=</span> <span class="n">CrashModel</span><span class="p">(</span><span class="n">X0</span><span class="o">=</span><span class="n">X</span><span class="p">,</span> <span class="n">rot</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">),</span> <span class="nb">bool</span><span class="p">),</span> <span class="n">blocks</span><span class="o">=</span><span class="p">[</span><span class="n">shell</span><span class="p">],</span> <span class="n">T</span><span class="o">=</span><span class="n">T</span><span class="p">,</span> <span class="n">prescribed</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Prescribed</span><span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="mi">6</span><span class="p">)),</span> <span class="n">Prescribed</span><span class="p">(</span><span class="n">right</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">)),</span>
+        <span class="n">Prescribed</span><span class="p">(</span><span class="n">right</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,),</span> <span class="s1">'displacement'</span><span class="p">,</span> <span class="n">umax</span><span class="p">,</span> <span class="n">Amplitude</span><span class="p">(</span><span class="s1">'smooth'</span><span class="p">,</span> <span class="n">T</span><span class="o">=</span><span class="n">T</span><span class="p">))])</span>
+    <span class="n">fuse_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+    <span class="n">xc</span> <span class="o">=</span> <span class="n">X</span><span class="p">[</span><span class="n">conn</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">mid</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">((</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">xc</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">LEN</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">3.</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">xc</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">WID</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">3.</span><span class="p">)))</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">rows</span><span class="o">=</span><span class="p">[],</span> <span class="n">maps</span><span class="o">=</span><span class="p">[],</span> <span class="n">xc</span><span class="o">=</span><span class="n">xc</span><span class="p">,</span> <span class="n">X</span><span class="o">=</span><span class="n">X</span><span class="p">,</span> <span class="n">conn</span><span class="o">=</span><span class="n">conn</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="n">s</span><span class="p">):</span>
+        <span class="n">sv</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">sv</span>
+        <span class="n">f</span> <span class="o">=</span> <span class="n">sv</span><span class="p">[</span><span class="n">mid</span><span class="p">][:,</span> <span class="p">:,</span> <span class="n">SV</span><span class="p">[</span><span class="s1">'f'</span><span class="p">]]</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>               <span class="c1"># (points, modes), middle of the coupon</span>
+        <span class="n">F</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">rf</span><span class="p">[</span><span class="n">right</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+        <span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">s</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="n">right</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span> <span class="n">F</span> <span class="o">/</span> <span class="p">(</span><span class="n">WID</span> <span class="o">*</span> <span class="n">H</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">5</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">()),</span> <span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">()),</span>
+                          <span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]),</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLIE'</span><span class="p">],</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLKE'</span><span class="p">],</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLWK'</span><span class="p">],</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLDMD'</span><span class="p">],</span>
+                          <span class="nb">float</span><span class="p">((</span><span class="o">~</span><span class="n">shell</span><span class="o">.</span><span class="n">active</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span> <span class="nb">float</span><span class="p">(</span><span class="n">sv</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">SV</span><span class="p">[</span><span class="s1">'f'</span><span class="p">]][:,</span> <span class="mi">3</span><span class="p">:</span><span class="mi">5</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">())))</span>
+        <span class="n">r</span><span class="p">[</span><span class="s1">'maps'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="nb">float</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="n">right</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span> <span class="n">sv</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">SV</span><span class="p">[</span><span class="s1">'dv'</span><span class="p">]]</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s1">'f4'</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span>
+                          <span class="n">shell</span><span class="o">.</span><span class="n">active</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span><span class="o">.</span><span class="n">copy</span><span class="p">()))</span>
+    <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">callback</span><span class="o">=</span><span class="n">record</span><span class="p">)</span>
+    <span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">((</span><span class="s1">'t'</span><span class="p">,</span> <span class="s1">'u'</span><span class="p">,</span> <span class="s1">'S'</span><span class="p">,</span> <span class="s1">'f90'</span><span class="p">,</span> <span class="s1">'f45'</span><span class="p">,</span> <span class="s1">'f0'</span><span class="p">,</span> <span class="s1">'IE'</span><span class="p">,</span> <span class="s1">'KE'</span><span class="p">,</span> <span class="s1">'WK'</span><span class="p">,</span> <span class="s1">'DMD'</span><span class="p">,</span> <span class="s1">'ndel'</span><span class="p">,</span> <span class="s1">'f90max'</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">])</span><span class="o">.</span><span class="n">T</span><span class="p">))</span>
+    <span class="n">r</span><span class="p">[</span><span class="s1">'inc'</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s1">'wall'</span><span class="p">]</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">inc</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">t0</span>
+    <span class="k">return</span> <span class="n">r</span>
+
+
+<span class="n">runs</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">coupon</span><span class="p">(</span><span class="n">crit</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">crit</span> <span class="ow">in</span> <span class="n">CRITERIA</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-7s</span><span class="s1"> </span><span class="si">%d</span><span class="s1"> increments, </span><span class="si">%.0f</span><span class="s1"> s'</span> <span class="o">%</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">r</span><span class="p">[</span><span class="s1">'inc'</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s1">'wall'</span><span class="p">]))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Hashin  46482 increments, 69 s
+Puck    46477 increments, 71 s
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="failure-loads">
+<h2>Failure loads<a class="headerlink" href="#failure-loads" title="Link to this heading">#</a></h2>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">crossing</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">1.</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""x at which y first reaches the level (linear interpolation)"""</span>
+    <span class="n">i</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">y</span> <span class="o">&gt;=</span> <span class="n">level</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">x</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="n">level</span> <span class="o">-</span> <span class="n">y</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span> <span class="o">/</span> <span class="p">(</span><span class="n">y</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">y</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span> <span class="o">*</span> <span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
+
+
+<span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-8s</span><span class="s1"> | </span><span class="si">%-32s</span><span class="s1"> | </span><span class="si">%-14s</span><span class="s1"> | </span><span class="si">%s</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'first-ply failure, middle (MPa)'</span><span class="p">,</span> <span class="s1">'at the grips'</span><span class="p">,</span> <span class="s1">'peak stress (MPa)'</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-8s</span><span class="s1"> | </span><span class="si">%9s</span><span class="s1"> </span><span class="si">%9s</span><span class="s1"> </span><span class="si">%10s</span><span class="s1"> | </span><span class="si">%14s</span><span class="s1"> | </span><span class="si">%8s</span><span class="s1">   CLT bounds'</span> <span class="o">%</span> <span class="p">(</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'FE'</span><span class="p">,</span> <span class="s1">'CLT'</span><span class="p">,</span> <span class="s1">'diff'</span><span class="p">,</span> <span class="s1">'FE (MPa)'</span><span class="p">,</span> <span class="s1">'FE'</span><span class="p">))</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">]</span>
+    <span class="n">s90</span> <span class="o">=</span> <span class="n">crossing</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">],</span> <span class="n">h</span><span class="p">[</span><span class="s1">'f90'</span><span class="p">])</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-8s</span><span class="s1"> | </span><span class="si">%9.1f</span><span class="s1"> </span><span class="si">%9.1f</span><span class="s1"> </span><span class="si">%+9.2f%%</span><span class="s1"> | </span><span class="si">%14.1f</span><span class="s1"> | </span><span class="si">%8.0f</span><span class="s1">   </span><span class="si">%.0f</span><span class="s1"> - </span><span class="si">%.0f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span>
+        <span class="n">name</span><span class="p">,</span> <span class="n">s90</span><span class="p">,</span> <span class="n">fpf</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="mi">100</span> <span class="o">*</span> <span class="p">(</span><span class="n">s90</span> <span class="o">/</span> <span class="n">fpf</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">),</span> <span class="n">crossing</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">],</span> <span class="n">h</span><span class="p">[</span><span class="s1">'f90max'</span><span class="p">]),</span> <span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="nb">min</span><span class="p">(</span><span class="n">s0</span><span class="p">,</span> <span class="n">s1</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">s0</span><span class="p">,</span> <span class="n">s1</span><span class="p">)))</span>
+<span class="n">h</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="s1">'Hashin'</span><span class="p">][</span><span class="s1">'rows'</span><span class="p">]</span>
+<span class="n">k</span> <span class="o">=</span> <span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">20</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">100</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'f90max'</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'stiffness: sigma/(u/L) = </span><span class="si">%.0f</span><span class="s1"> MPa, CLT Ex = </span><span class="si">%.0f</span><span class="s1"> MPa (the grips prevent the Poisson contraction)'</span> <span class="o">%</span> <span class="p">(</span>
+    <span class="n">np</span><span class="o">.</span><span class="n">polyfit</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'u'</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">/</span> <span class="n">LEN</span><span class="p">,</span> <span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">][</span><span class="n">k</span><span class="p">],</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="n">Ex</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>         | first-ply failure, middle (MPa)  | at the grips   | peak stress (MPa)
+         |        FE       CLT       diff |       FE (MPa) |       FE   CLT bounds
+Hashin   |     379.0     380.2     -0.30% |          321.3 |      686   667 - 772
+Puck     |     379.5     380.2     -0.18% |          319.9 |      686   667 - 772
+stiffness: sigma/(u/L) = 52440 MPa, CLT Ex = 52090 MPa (the grips prevent the Poisson contraction)
+</pre></div>
+</div>
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mf">3.7</span><span class="p">))</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">r</span><span class="p">),</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="p">(</span><span class="s1">'C0'</span><span class="p">,</span> <span class="s1">'C1'</span><span class="p">)):</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">]</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="n">h</span><span class="p">[</span><span class="s1">'u'</span><span class="p">]</span> <span class="o">/</span> <span class="n">LEN</span><span class="p">,</span> <span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">],</span> <span class="n">c</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="n">fpf</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">ls</span><span class="o">=</span><span class="s1">':'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">][:</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">])],</span> <span class="n">h</span><span class="p">[</span><span class="s1">'f90'</span><span class="p">][:</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">])],</span> <span class="n">c</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span> <span class="o">+</span> <span class="s1">', 90° plies'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">][:</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">])],</span> <span class="n">h</span><span class="p">[</span><span class="s1">'f45'</span><span class="p">][:</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">])],</span> <span class="n">c</span> <span class="o">+</span> <span class="s1">'--'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span> <span class="o">+</span> <span class="s1">', ±45° plies'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">axhspan</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">s0</span><span class="p">,</span> <span class="n">s1</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">s0</span><span class="p">,</span> <span class="n">s1</span><span class="p">),</span> <span class="n">color</span><span class="o">=</span><span class="s1">'0.85'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'fibre failure, CLT bounds'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.012</span> <span class="o">*</span> <span class="n">Ex</span><span class="p">],</span> <span class="s1">'k--'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'CLT, undamaged'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'nominal strain (%)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'average stress (MPa)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">CRITERIA</span><span class="p">,</span> <span class="p">(</span><span class="s1">'C0'</span><span class="p">,</span> <span class="s1">'C1'</span><span class="p">)):</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">fpf</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="mi">1</span><span class="p">,</span> <span class="n">c</span> <span class="o">+</span> <span class="s1">'o'</span><span class="p">,</span> <span class="n">mfc</span><span class="o">=</span><span class="s1">'none'</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'k'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">0.6</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'average stress (MPa)'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'largest matrix exposure, middle'</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/4e79e85b25f4c1275fc81cd1fda6805b641d1235759151a28e0f4cbac4c9bb0a.png" src="../_images/4e79e85b25f4c1275fc81cd1fda6805b641d1235759151a28e0f4cbac4c9bb0a.png" />
+</div>
+</div>
+<p>Circles: first-ply failure of CLT. The recorded exposure is that of the <em>effective</em> stress and the largest so far, so it keeps growing
+after initiation.</p>
+</section>
+<section id="damage-maps">
+<h2>Damage maps<a class="headerlink" href="#damage-maps" title="Link to this heading">#</a></h2>
+<p>Regularised damage variables of the Hashin run at four stages: matrix tension in the 90° and 45° plies, fibre tension in the
+0° plies. White: deleted elements.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">maps</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">]</span>
+    <span class="n">ipk</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">]))</span>
+    <span class="n">i1</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mf">1.15</span> <span class="o">*</span> <span class="n">fpf</span><span class="p">[</span><span class="n">name</span><span class="p">]))</span>
+    <span class="n">stages</span> <span class="o">=</span> <span class="p">[</span><span class="n">i1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'u'</span><span class="p">]</span> <span class="o">/</span> <span class="n">LEN</span> <span class="o">&gt;=</span> <span class="mf">0.012</span><span class="p">)),</span> <span class="n">ipk</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span>
+    <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">stages</span><span class="p">),</span> <span class="mi">3</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mf">1.35</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">stages</span><span class="p">)),</span> <span class="n">sharex</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">nx</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">LEN</span><span class="p">));</span> <span class="n">ny</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">WID</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">ax</span><span class="p">,</span> <span class="n">stages</span><span class="p">):</span>
+        <span class="n">u</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">act</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'maps'</span><span class="p">][</span><span class="n">i</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">q</span><span class="p">,</span> <span class="p">(</span><span class="n">pt</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="n">lab</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="s1">'90°, matrix'</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="s1">'45°, matrix'</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'0°, fibre'</span><span class="p">))):</span>
+            <span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">act</span><span class="p">,</span> <span class="n">d</span><span class="p">[:,</span> <span class="n">pt</span><span class="p">,</span> <span class="n">mode</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">ny</span><span class="p">,</span> <span class="n">nx</span><span class="p">)</span>
+            <span class="n">im</span> <span class="o">=</span> <span class="n">q</span><span class="o">.</span><span class="n">imshow</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="s1">'lower'</span><span class="p">,</span> <span class="n">extent</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">LEN</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">WID</span><span class="p">),</span> <span class="n">vmin</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'viridis'</span><span class="p">)</span>
+            <span class="n">q</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'</span><span class="si">%s</span><span class="s1">, </span><span class="si">%.0f</span><span class="s1"> MPa, </span><span class="si">%.2f</span><span class="s1"> </span><span class="si">%%</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">lab</span><span class="p">,</span> <span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">][</span><span class="n">i</span><span class="p">],</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">u</span> <span class="o">/</span> <span class="n">LEN</span><span class="p">),</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">colorbar</span><span class="p">(</span><span class="n">im</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span> <span class="n">shrink</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'damage'</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+
+
+<span class="n">maps</span><span class="p">(</span><span class="s1">'Hashin'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/7910e2cd5da8b037100b914df724fde61f4f4e804fe1f1848a69e319b693ab06.png" src="../_images/7910e2cd5da8b037100b914df724fde61f4f4e804fe1f1848a69e319b693ab06.png" />
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">maps</span><span class="p">(</span><span class="s1">'Puck'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/d392dc7123def58fe39451557572c8c1df8d43a3faa13d74c54875dd59f7aac4.png" src="../_images/d392dc7123def58fe39451557572c8c1df8d43a3faa13d74c54875dd59f7aac4.png" />
+</div>
+</div>
+<p>The 90° plies crack first, at the corners of the grips and then along the whole coupon, and the ±45° plies follow. The laminate
+still carries more load until the 0° fibres reach their strength. The stress is almost uniform, so the fibre damage then starts in many
+rows of elements at once. The stress stays near its peak until one or two rows take all the further stretch, and the coupon breaks there.</p>
+</section>
+<section id="energy-balance-and-mesh-check">
+<h2>Energy balance and mesh check<a class="headerlink" href="#energy-balance-and-mesh-check" title="Link to this heading">#</a></h2>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">c2</span> <span class="o">=</span> <span class="n">coupon</span><span class="p">(</span><span class="n">CRITERIA</span><span class="p">[</span><span class="s1">'Hashin'</span><span class="p">],</span> <span class="n">size</span><span class="o">=</span><span class="mf">2.</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-18s</span><span class="s1"> </span><span class="si">%10s</span><span class="s1"> </span><span class="si">%12s</span><span class="s1"> </span><span class="si">%12s</span><span class="s1"> </span><span class="si">%14s</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="s1">''</span><span class="p">,</span> <span class="s1">'FPF (MPa)'</span><span class="p">,</span> <span class="s1">'peak (MPa)'</span><span class="p">,</span> <span class="s1">'ALLDMD (mJ)'</span><span class="p">,</span> <span class="s1">'balance/work'</span><span class="p">))</span>
+<span class="k">for</span> <span class="n">lab</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="p">((</span><span class="s1">'Hashin, 1 mm'</span><span class="p">,</span> <span class="n">runs</span><span class="p">[</span><span class="s1">'Hashin'</span><span class="p">]),</span> <span class="p">(</span><span class="s1">'Hashin, 2 mm'</span><span class="p">,</span> <span class="n">c2</span><span class="p">),</span> <span class="p">(</span><span class="s1">'Puck, 1 mm'</span><span class="p">,</span> <span class="n">runs</span><span class="p">[</span><span class="s1">'Puck'</span><span class="p">])):</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="n">r</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">]</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%-18s</span><span class="s1"> </span><span class="si">%10.1f</span><span class="s1"> </span><span class="si">%12.0f</span><span class="s1"> </span><span class="si">%12.0f</span><span class="s1"> </span><span class="si">%13.1e</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">lab</span><span class="p">,</span> <span class="n">crossing</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">],</span> <span class="n">h</span><span class="p">[</span><span class="s1">'f90'</span><span class="p">]),</span> <span class="n">h</span><span class="p">[</span><span class="s1">'S'</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="n">h</span><span class="p">[</span><span class="s1">'DMD'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+                                               <span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="s1">'IE'</span><span class="p">]</span> <span class="o">+</span> <span class="n">h</span><span class="p">[</span><span class="s1">'KE'</span><span class="p">]</span> <span class="o">-</span> <span class="n">h</span><span class="p">[</span><span class="s1">'WK'</span><span class="p">])[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">h</span><span class="p">[</span><span class="s1">'WK'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'dissipation, 1 mm / 2 mm: </span><span class="si">%.2f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">runs</span><span class="p">[</span><span class="s1">'Hashin'</span><span class="p">][</span><span class="s1">'rows'</span><span class="p">][</span><span class="s1">'DMD'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">c2</span><span class="p">[</span><span class="s1">'rows'</span><span class="p">][</span><span class="s1">'DMD'</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'run time of the notebook: </span><span class="si">%.0f</span><span class="s1"> s, </span><span class="si">%d</span><span class="s1"> threads'</span> <span class="o">%</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">wall0</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">get_num_threads</span><span class="p">()))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>                    FPF (MPa)   peak (MPa)  ALLDMD (mJ)   balance/work
+Hashin, 1 mm            379.0          686         4929       2.7e-04
+Hashin, 2 mm            375.2          662         2570       5.4e-05
+Puck, 1 mm              379.5          686         4936       6.9e-04
+dissipation, 1 mm / 2 mm: 1.92
+run time of the notebook: 167 s, 4 threads
+</pre></div>
+</div>
+</div>
+</div>
+<p>The first-ply failure and the peak stress change by 1 % and 4 % between the two meshes. The dissipated energy does not converge: it is about twice as
+large with elements of half the size. The fracture energy <code class="docutils literal notranslate"><span class="pre">GC</span></code> is divided by the element size, which makes the energy per <em>row</em> of
+elements independent of the mesh. The total is mesh independent only if the damage stays in one row, as at a notch. Here all the rows
+are damaged before one breaks, so the total grows with the number of rows. Use the initiation and peak stresses of such a uniform
+coupon, not its dissipated energy.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<p>I. Lapczyk and J. A. Hurtado, Progressive damage modeling in fiber-reinforced materials, Composites Part A 38 (2007) 2333-2341,
+https://doi.org/10.1016/j.compositesa.2007.01.017.</p>
+<p>The criteria and their sources are in the documentation of <code class="docutils literal notranslate"><span class="pre">HashinCriterion</span></code> and <code class="docutils literal notranslate"><span class="pre">PuckCriterion</span></code>
+(<a class="reference internal" href="../api.html"><span class="std std-doc">API</span></a>). CLT is standard; its equations are written out in the first cells.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="ex_abaqus_deck.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">An Abaqus/Explicit deck: rigid cap on a steel plate</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="tut_cohesive_dcb.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Tutorial: double cantilever beam with cohesive elements</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#classical-lamination-theory">Classical lamination theory</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#finite-element-model">Finite element model</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#failure-loads">Failure loads</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#damage-maps">Damage maps</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#energy-balance-and-mesh-check">Energy balance and mesh check</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/notebooks/tut_composite_coupon_failure.ipynb.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

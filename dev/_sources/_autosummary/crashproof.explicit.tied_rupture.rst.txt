@@ -1,0 +1,6 @@
+﻿crashproof.explicit.tied\_rupture
+=================================
+
+.. automodule:: crashproof.explicit.tied_rupture
+    :members:
+    :show-inheritance:

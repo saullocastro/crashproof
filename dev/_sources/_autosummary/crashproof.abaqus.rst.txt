@@ -1,0 +1,6 @@
+﻿crashproof.abaqus
+=================
+
+.. automodule:: crashproof.abaqus
+    :members:
+    :show-inheritance:

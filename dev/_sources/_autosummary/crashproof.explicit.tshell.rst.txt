@@ -1,0 +1,6 @@
+﻿crashproof.explicit.tshell
+==========================
+
+.. automodule:: crashproof.explicit.tshell
+    :members:
+    :show-inheritance:

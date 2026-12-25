@@ -1,0 +1,313 @@
+Reading Abaqus/Explicit decks
+=============================
+
+Abaqus/Explicit is the reference of the coupon work and of most composite
+checks of the general solver. :func:`crashproof.explicit.from_abaqus.model_from_abaqus`
+runs an Abaqus/Explicit input deck (``.inp``, written by Abaqus/CAE or by
+hand) unchanged in the general solver, for the features crashproof has, and
+says exactly what it did with every keyword of the deck.
+
+
+Two layers: parser and builder
+------------------------------
+
+:class:`crashproof.abaqus.AbaqusInput` knows the keyword language, not the
+mechanics: ``*INCLUDE``, comment lines, keyword and element continuation
+lines, keywords, parameters and names in any case, quoted names, flat decks
+and part/assembly decks (``*PART``, ``*ASSEMBLY``, ``*INSTANCE`` with its
+translation and rotation, mesh data inside instances, assembly nodes and
+elements), ``*NODE``, ``*ELEMENT``, ``*NSET``/``*ELSET`` (lists, set names,
+``GENERATE``, ``ELSET=``, ``INSTANCE=``), instance-qualified names
+(``INSTANCE.NAME`` for a set or surface of a part, ``INSTANCE.label`` for a
+node or element), ``*SURFACE`` (element faces ``S1``-``S6``, ``SPOS``,
+``SNEG``; ``S1``-``S4`` of tetrahedra and ``S1``-``S5`` of wedges, numbered so
+that the normal points out of the element, a face of a ten-node tetrahedron
+split into its four flat triangles as for :class:`~crashproof.explicit.tetpenta.Tet10M`;
+node-based surfaces) and ``*ORIENTATION``. The instance
+transformation follows the Abaqus Keywords Reference Guide: the translation
+first, then the rotation by the angle given about the axis through the points
+`a` and `b` (right-handed about `b - a`), in global coordinates; Abaqus/Explicit
+writes the same node coordinates (``impact_steel`` below, 9 digits). It keeps
+materials, interactions, sections, constraints and steps as
+:class:`~crashproof.abaqus.Keyword` objects, each with the options that
+belong to it.
+
+:func:`~crashproof.explicit.from_abaqus.model_from_abaqus` maps them onto a
+:class:`~crashproof.explicit.model.CrashModel` with the blocks, materials and
+constraints of the general solver, as
+:func:`~crashproof.explicit.from_radioss.model_from_radioss` does for OpenRadioss
+decks. Its Notes are the authoritative list of the mapping. A run::
+
+    from crashproof.explicit.from_abaqus import model_from_abaqus, agent_output_from_abaqus
+    from crashproof.explicit.solver import CrashSolver
+
+    model = model_from_abaqus('plate.inp')               # raises if something is not reproduced
+    solver = CrashSolver(model, device='cuda')
+    out = agent_output_from_abaqus(solver, 'run_plate')  # *OUTPUT requests -> run folder
+    solver.run()
+
+The coupon solver can use the same parser:
+``crashproof.build.model_from_deck(path, reader='input')`` builds the coupon
+model through :func:`crashproof.abaqus.coupon_deck`; the coupon decks give the
+same model and the same run, bitwise, as with :class:`crashproof.deck.AbaqusDeck`.
+
+
+Report of unsupported keywords
+------------------------------
+
+Every keyword of the deck ends with one or more actions in
+``model.abaqus.report``: ``mapped``, ``approximated`` (a warning
+:class:`~crashproof.explicit.from_abaqus.AbaqusWarning`: the keyword is used
+with a documented difference, e.g. Gauss integration through the shell
+thickness replaced by equally spaced points), ``ignored`` (a warning, for keywords without effect on the
+mechanics: ``*HEADING``, ``*PREPRINT``, ``*RESTART``, output variables that
+are not written) or ``error`` (not reproduced). A keyword that no rule
+handles, and every parameter that its rule does not know, is an error: nothing
+is dropped silently. With ``strict=True`` (default) errors raise
+:class:`NotImplementedError` listing them; ``strict=False`` builds the model
+without them. Each entry has ``keyword``, ``file``, ``line``, ``parameters``,
+``action`` and ``message``; ``model.abaqus.to_json(path, all_keywords=True)``
+writes all of them.
+
+From the command line::
+
+    python -m crashproof.explicit.from_abaqus deck.inp --check [--json report.json]
+
+prints the counts and the non-mapped entries and exits with status 1 if the
+deck has errors (2 if it cannot be read).
+
+
+Supported keywords
+------------------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 32 68
+
+    * - Keyword
+      - Mapping
+    * - ``*SHELL SECTION`` on ``S4R``, ``S4RS``
+      - :class:`~crashproof.explicit.shell4.Shell4` (Belytschko-Tsay), drill
+        penalty 1 (S4R), thickness update (``ithick``), booking of the
+        viscous hourglass work by ``hg_visc_energy`` of the reader; homogeneous: ``n``
+        (odd, at most 15) equally spaced points with Simpson weights, as
+        Abaqus (``thickness_rule='simpson'``; ``'trapezoid'`` of the reader
+        gives the crashproof default weights, approximated; ``SECTION
+        INTEGRATION=GAUSS``: equally spaced points, approximated); ``COMPOSITE``: :class:`~crashproof.explicit.composite.LayeredSection`,
+        ``(n + 1) // 2`` Gauss points per ply of ``n`` Abaqus points (1:
+        midpoint), ply angles about the local 1 axis of ``ORIENTATION``
+        (default the projection of global X)
+    * - ``S4``, ``S3R``, ``S3``
+      - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
+        :class:`~crashproof.explicit.shell3.Shell3` (approximated)
+    * - ``*SHELL SECTION`` on ``SC8R``
+      - :class:`~crashproof.explicit.tshell.TShell8`, homogeneous only
+    * - ``*SOLID SECTION`` on ``C3D8R``
+      - :class:`~crashproof.explicit.hex8r.Hex8R`, Jaumann rate, Abaqus bulk
+        viscosity; ``HOURGLASS=ENHANCED`` -> physical stabilisation; relax
+        stiffness (default), stiffness, combined -> ``'stiffness'``
+        (approximated); viscous -> ``'viscous'``
+    * - ``C3D8``
+      - :class:`~crashproof.explicit.hex8r.Hex8R` with physical stabilisation
+        (approximated; ``c3d8='error'`` refuses it)
+    * - ``*SOLID SECTION`` on ``C3D4``
+      - :class:`~crashproof.explicit.tetpenta.Tet4` (constant strain, as C3D4)
+    * - ``C3D10M``
+      - :class:`~crashproof.explicit.tetpenta.Tet10M` (approximated: the
+        composite tetrahedron of Thoutireddy et al. 2002, not the unpublished
+        C3D10M formulation; stiffer in coarse bending, see
+        :doc:`solids`); ``HOURGLASS`` of the section controls not
+        used
+    * - ``C3D6``
+      - :class:`~crashproof.explicit.tetpenta.Penta6` (approximated: six points
+        with mean dilatation; Abaqus/Explicit runs C3D6 as the one-point C3D6R)
+    * - ``C3D10``
+      - error by default; ``c3d10='tet10m'`` runs it as
+        :class:`~crashproof.explicit.tetpenta.Tet10M` (approximated)
+    * - ``*COHESIVE SECTION`` on ``COH3D8``
+      - :class:`~crashproof.explicit.cohesive.Cohesive8`, ``RESPONSE=TRACTION
+        SEPARATION``, constitutive thickness `T_0` (stiffness `E/T_0`)
+    * - ``R3D4``, ``R3D3``, ``*RIGID BODY`` (``REF NODE``, ``ELSET``,
+        ``PIN NSET``, ``TIE NSET``), ``MASS``/``*MASS``,
+        ``ROTARYI``/``*ROTARY INERTIA``
+      - :class:`~crashproof.explicit.rigid.RigidBody` (inertia as computed,
+        reference node moved to the centre of mass), deformable elements of
+        the body lumped to its nodes; point masses. A point mass on the
+        reference node stays there (the contact gives the massless nodes of
+        the body a share of its mass,
+        :func:`~crashproof.explicit.rigid.contact_masses`); without
+        ``*ROTARY INERTIA`` such a body gets the inertia of its mass spread
+        over its nodes (approximated; it matters only for free rotations)
+    * - ``*SPRING`` / ``*DASHPOT`` on ``SPRINGA``, ``DASHPOTA`` (linear;
+        ``NONLINEAR`` springs)
+      - massless :class:`~crashproof.explicit.spring.Spring4` (axial, along the
+        current line of the nodes); time step from the masses of the nodes
+        (:func:`~crashproof.explicit.spring.massless_dt`, the effective-mass
+        bound of the fasteners). Nonlinear tables are extrapolated linearly
+        (approximated); errors: ``SPRING1``, ``SPRING2``, ``DASHPOT1``,
+        ``DASHPOT2`` (Abaqus/Standard only), dependencies, nonlinear dashpots
+    * - ``*DENSITY``, ``*ELASTIC`` (``ISOTROPIC``, ``LAMINA``,
+        ``ENGINEERING CONSTANTS`` on shells, ``TRACTION``)
+      - plane-stress, solid, orthotropic ply and cohesive materials
+    * - ``*HYPERELASTIC`` (``NEO HOOKE``, ``MOONEY-RIVLIN``, ``POLYNOMIAL``
+        ``N`` <= 2, ``REDUCED POLYNOMIAL``, ``YEOH``, ``OGDEN``,
+        ``ARRUDA-BOYCE``; coefficients given, ``MODULI``),
+        ``*VISCOELASTIC, TIME=PRONY``, ``*MULLINS EFFECT``
+      - :mod:`crashproof.explicit.hyperelastic` on solid elements;
+        ``D1 = 0``: `K_0 = 20\mu_0` (approximated); test data (fitting),
+        ``MARLOW``, ``VAN DER WAALS``, frequency-domain data: errors
+    * - ``*PLASTIC`` (tabular, rate column; ``HARDENING=JOHNSON COOK``),
+        ``*RATE DEPENDENT, TYPE=JOHNSON COOK``
+      - J2 plasticity, held flat after the last point; rate term with the
+        plastic strain rate of the previous increment (approximated);
+        Johnson-Cook temperature term (``m``, melting and transition
+        temperatures)
+    * - ``*SPECIFIC HEAT``, ``*INELASTIC HEAT FRACTION``, ``*DYNAMIC,
+        EXPLICIT, ADIABATIC`` (or ``*ADIABATIC``), ``*INITIAL CONDITIONS,
+        TYPE=TEMPERATURE``
+      - :class:`~crashproof.explicit.plane_stress.AdiabaticHeating` of the
+        Johnson-Cook materials (uniform initial temperature; the mean of a
+        non-uniform one, approximated)
+    * - ``*DAMAGE INITIATION, CRITERION=DUCTILE``, ``SHEAR`` (``KS``),
+        ``JOHNSON COOK`` + ``*DAMAGE EVOLUTION, TYPE=DISPLACEMENT`` or
+        ``ENERGY``, ``SOFTENING=LINEAR`` or ``EXPONENTIAL``, ``DEGRADATION``,
+        ``MAX DEGRADATION``, ``ELEMENT DELETION`` of ``*SECTION CONTROLS``
+      - :class:`~crashproof.explicit.ductile.DuctileDamage` on isotropic
+        plastic shells and solids (not in composite sections);
+        ``*DAMAGE STABILIZATION`` ignored, as Abaqus/Explicit does (it gives
+        the same history with and without it)
+    * - ``*DAMAGE INITIATION, CRITERION=HASHIN``, ``*DAMAGE EVOLUTION,
+        TYPE=ENERGY``, ``*DAMAGE STABILIZATION``, ``MAX DEGRADATION``
+      - :class:`~crashproof.explicit.ply_damage.PlyDamage`
+    * - ``*DAMAGE INITIATION, CRITERION=QUADS`` + ``*DAMAGE EVOLUTION``
+        (``BK``, ``POWER LAW``, mode independent)
+      - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
+    * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
+        SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
+      - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``), bulk viscosity of
+        the solids, ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
+        increment
+    * - ``*BOUNDARY`` (dofs, ``ENCASTRE``, ``PINNED``, ``X/Y/ZSYMM``,
+        ``X/Y/ZASYMM``; ``TYPE=DISPLACEMENT``, ``VELOCITY``), ``*AMPLITUDE``
+        (``TABULAR``, ``SMOOTH STEP``)
+      - :class:`~crashproof.explicit.model.Prescribed`; a displacement
+        without amplitude is held (Abaqus/Explicit ignores the jump, with a
+        warning; checked)
+    * - ``*INITIAL CONDITIONS`` (``VELOCITY``, ``ROTATING VELOCITY``),
+        ``*CLOAD``, ``*DSLOAD``/``*DLOAD`` ``P``
+      - ``v0``, ``w0``, :class:`~crashproof.explicit.model.Load`,
+        :class:`~crashproof.explicit.pressure.Pressure`
+    * - ``*COUPLING`` + ``*KINEMATIC`` / ``*DISTRIBUTING``, ``*MPC`` (``BEAM``,
+        ``TIE``), ``*TIE``
+      - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
+        :class:`~crashproof.explicit.tied.TiedType2`
+    * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
+        ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
+      - :class:`~crashproof.explicit.fibre_beam.FibreBeam` with the default
+        section points of Abaqus/Explicit or the numbers of the last data line
+    * - ``*BEAM GENERAL SECTION`` on ``B31`` (``GENERAL`` and the shapes above;
+        linear)
+      - :class:`~crashproof.explicit.beam.Beam` with the mean axial strain of twist; an elastic
+        :class:`~crashproof.explicit.fibre_beam.FibreBeam` with ``I12``, or when centroid or
+        shear centre lie off the line of the nodes
+    * - ``*BEAM SECTION`` and ``*BEAM GENERAL SECTION`` on ``B32``
+      - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
+    * - ``*SHEAR FAILURE`` (constant or Johnson-Cook), ``*DAMAGE INITIATION`` (``JOHNSON COOK``, or
+        ``DUCTILE`` with one failure strain) with a small displacement at failure, on beams
+      - ``failure`` of the beam: the points fail at once (:doc:`beams_springs`)
+    * - ``*SOLID SECTION`` on ``T3D2``
+      - :class:`~crashproof.explicit.truss.Truss`, area `A_0 L_0/L`
+    * - ``*FASTENER`` (``ELSET`` of ``CONN3D2`` connectors or ``REFERENCE NODE
+        SET``, listed surfaces, ``RADIUS OF INFLUENCE``, ``WEIGHTING METHOD``,
+        ``UNSORTED``), ``*FASTENER PROPERTY``, ``*CONNECTOR SECTION``
+        (``CARTESIAN`` [+ ``CARDAN``/``ROTATION``/``EULER``], ``BUSHING``
+        approximated), ``*CONNECTOR BEHAVIOR`` with ``*CONNECTOR ELASTICITY``
+        (linear), ``*CONNECTOR DAMAGE INITIATION`` (``FORCE``, uncoupled or with
+        ``*CONNECTOR POTENTIAL``, components 1-6), ``*CONNECTOR DAMAGE EVOLUTION``
+        (``MOTION`` ``LINEAR``/``EXPONENTIAL``, ``ENERGY``; ``AFFECTED
+        COMPONENTS``, default the components of the initiation)
+      - :class:`~crashproof.explicit.fastener.Fasteners`,
+        :class:`~crashproof.explicit.fastener.FastenerLaw`
+        (:doc:`fasteners`); the connector nodes stay as
+        free massless nodes
+    * - ``*PRE-TENSION SECTION`` (Abaqus/Standard only)
+      - error with the routes: :class:`~crashproof.explicit.pretension.PretensionSection`
+        or a Standard preload handed over by :mod:`crashproof.explicit.handover`
+        (:doc:`explicit_initial_state`)
+    * - ``*CONTACT`` (``ALL EXTERIOR`` or surface pairs, ``*CONTACT PROPERTY
+        ASSIGNMENT``), ``*CONTACT PAIR``, ``*SURFACE INTERACTION``,
+        ``*FRICTION``, ``*COHESIVE BEHAVIOR``
+      - :class:`~crashproof.explicit.contact.Type25`,
+        :class:`~crashproof.explicit.contact.Type7`,
+        :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
+        (penalty contact for Abaqus' kinematic or penalty contact:
+        approximated); ``*FRICTION`` on a contact pair with the incremental
+        (stick/slip) friction ``iform=2``, as Abaqus' elastic-slip penalty
+        friction: the default viscous form cannot hold a tangential load at
+        rest and halved the slip load of the bolted joint
+    * - ``*OUTPUT`` with ``*NODE OUTPUT``, ``*ENERGY OUTPUT``, ``*ELEMENT
+        OUTPUT`` (fields)
+      - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:
+        history interval, node probes (``U``, ``V``, ``RF`` per node set),
+        field interval
+
+
+Limits
+------
+
+Errors (not reproduced): user materials (``*USER MATERIAL``; the coupon
+solver runs ccf3d), anisotropic or orthotropic solid materials, composite
+``SC8R`` sections, ``*SHEAR FAILURE`` on shells and solids, damage initiation criteria other than
+those above (``FLD``, ``MSFLD``, ``MK``, ...), damage tables with temperature
+or field columns, tabular softening, ``MAXS`` cohesive initiation, viscous
+regularisation of cohesive laws, analytical rigid surfaces, ``*CONTACT
+EXCLUSIONS``, cohesive behaviour without stiffnesses, more than one step,
+temperature-dependent elastic or plastic data (first line used,
+approximated), thermal expansion, ``*TRANSFORM``,
+``*PARAMETER``, ``SPRING1``, ``SPRING2``, ``DASHPOT1`` and ``DASHPOT2``,
+nonlinear dashpots, beams other than
+``B31``, ``PIPE31`` and ``B32`` (``B31OS``, ``B32OS``, ``PIPE32``), ``SECTION=ELBOW``,
+``THICK PIPE``, nonlinear and tapered general sections, damage evolution of beams over larger displacements, added beam inertia, connector elements outside
+``*FASTENER`` and the connector options other than those above (plasticity,
+friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
+initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
+``c3d10='tet10m'``), and every keyword not listed above.
+
+``*RELEASE``, an Abaqus/Standard keyword that Abaqus/Explicit refuses, is read as released ends of
+``B31`` and ``PIPE31`` elements (:doc:`beams_springs`).
+
+Beams and trusses take no part in the general contact (Abaqus includes their
+edges): reported as an approximation.
+
+Contact on tetrahedra and wedges: general contact (``ALL EXTERIOR``) takes
+their exterior faces, and element-based surfaces their listed faces, with the
+penalty stiffness `K S^2/V` of the face and its element; each of the four
+triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
+sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
+
+Approximations to keep in mind when comparing with Abaqus: the hourglass
+controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
+coefficients), Gauss integration through the thickness of homogeneous
+sections and the Gauss rule of the plies of composite sections, penalty contact
+instead of the kinematic contact pairs and the Abaqus penalty stiffness of
+general contact, the increment (element-by-element estimate times 0.9, not
+Abaqus' estimate), the per-element form of the mass scaling, the rate term
+of Johnson-Cook (previous increment's plastic strain rate), shell bulk
+viscosity (none in crashproof), the contact thickness of shells in general
+contact (Abaqus scales it back where it is large compared with the facet, to
+20-60 % of the facet edge or diagonal lengths depending on the element; the
+reader caps quadrilateral facets at 0.3 times the shorter diagonal, the factor
+Abaqus reported on square facets, and leaves triangles alone).
+
+Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
+codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with
+Abaqus within 4e-2 on forces and 7e-3 on energies; the cantilevers and the
+cohesive and Hashin elements of the earlier verifications within 2e-2; the
+rigid-cap impacts within 2.4e-2 (steel, Simpson rule; the plastic
+dissipation was 0.13 high with trapezoidal weights) and 7e-2 (composite with
+damage) on the impactor and the energies; the DCB within 1e-2 on the
+energies and 3e-3 on the peak force; three columns of C3D4, C3D10M and C3D6
+struck by rigid plates with their mass on the reference node within 4.2e-2
+on the displacements and 1.6e-2 on the energies
+(``verif/crash/abaqus_followup``). The coupon decks
+give the same model through both readers, bit for bit over 20 increments.

@@ -1,0 +1,6 @@
+﻿crashproof.fused
+================
+
+.. automodule:: crashproof.fused
+    :members:
+    :show-inheritance:

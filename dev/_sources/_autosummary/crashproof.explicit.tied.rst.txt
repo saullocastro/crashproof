@@ -1,0 +1,6 @@
+﻿crashproof.explicit.tied
+========================
+
+.. automodule:: crashproof.explicit.tied
+    :members:
+    :show-inheritance:

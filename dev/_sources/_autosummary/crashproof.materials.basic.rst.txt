@@ -1,0 +1,6 @@
+﻿crashproof.materials.basic
+==========================
+
+.. automodule:: crashproof.materials.basic
+    :members:
+    :show-inheritance:

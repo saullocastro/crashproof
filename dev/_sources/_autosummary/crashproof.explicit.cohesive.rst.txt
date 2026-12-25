@@ -1,0 +1,6 @@
+﻿crashproof.explicit.cohesive
+============================
+
+.. automodule:: crashproof.explicit.cohesive
+    :members:
+    :show-inheritance:

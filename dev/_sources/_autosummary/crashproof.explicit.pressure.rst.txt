@@ -1,0 +1,6 @@
+﻿crashproof.explicit.pressure
+============================
+
+.. automodule:: crashproof.explicit.pressure
+    :members:
+    :show-inheritance:

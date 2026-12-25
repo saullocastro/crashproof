@@ -1,0 +1,6 @@
+﻿crashproof.explicit.joints
+==========================
+
+.. automodule:: crashproof.explicit.joints
+    :members:
+    :show-inheritance:

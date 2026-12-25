@@ -1,0 +1,6 @@
+﻿crashproof.explicit.ams
+=======================
+
+.. automodule:: crashproof.explicit.ams
+    :members:
+    :show-inheritance:

@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.rbe &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.rbe';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.tied" href="crashproof.explicit.tied.html" />
+    <link rel="prev" title="crashproof.explicit.rigid" href="crashproof.explicit.rigid.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.rbe</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.rbe">
+<span id="crashproof-explicit-rbe"></span><h1>crashproof.explicit.rbe<a class="headerlink" href="#module-crashproof.explicit.rbe" title="Link to this heading">#</a></h1>
+<section id="rigid-and-interpolation-elements-of-the-general-explicit-solver-crashproof-explicit-rbe">
+<h2>Rigid and interpolation elements of the general explicit solver (<a class="reference internal" href="#module-crashproof.explicit.rbe" title="crashproof.explicit.rbe"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.rbe</span></code></a>)<a class="headerlink" href="#rigid-and-interpolation-elements-of-the-general-explicit-solver-crashproof-explicit-rbe" title="Link to this heading">#</a></h2>
+<p>Two kinematic constraint elements in the sense of the OpenRadioss keywords <code class="docutils literal notranslate"><span class="pre">/RBE2</span></code> and
+<code class="docutils literal notranslate"><span class="pre">/RBE3</span></code>:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>: rigid element. A set of dependent nodes follows the motion of one independent
+node as a rigid body, in a chosen subset of the degrees of freedom; the masses and the
+inertias of the dependent nodes are added to the independent node, whose acceleration comes
+from the forces of all the nodes of the element.</p></li>
+<li><p><a class="reference internal" href="#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a>: interpolation element. The motion of a reference (dependent) node is the
+weighted least-squares rigid motion of a set of independent nodes; a force and moment at the
+reference node are distributed to the independent nodes with the same weights. The element
+adds no stiffness.</p></li>
+</ul>
+<p>Both plug into <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.solver.CrashSolver</span></code></a> as kinematic hooks in
+<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code> (the interface of <a class="reference internal" href="crashproof.explicit.rigid.html#module-crashproof.explicit.rigid" title="crashproof.explicit.rigid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.rigid</span></code></a>): <code class="docutils literal notranslate"><span class="pre">setup</span></code>,
+<code class="docutils literal notranslate"><span class="pre">update_velocity</span></code>, <code class="docutils literal notranslate"><span class="pre">update_acceleration</span></code>, <code class="docutils literal notranslate"><span class="pre">reactions</span></code> and <code class="docutils literal notranslate"><span class="pre">kinetic_energy</span></code>. No change of
+the solver is needed.</p>
+<p>Limits common to both: the nodes of an element may not belong to a rigid body
+(<a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a>), be secondary nodes of a tied interface
+(<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>; main nodes are allowed, see <a class="reference internal" href="#crashproof.explicit.rbe.link_ties" title="crashproof.explicit.rbe.link_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">link_ties()</span></code></a>) or, as
+dependent nodes, belong to another element of this module (the OpenRadioss hierarchy <code class="docutils literal notranslate"><span class="pre">/RBODY</span> <span class="pre">&gt;</span> <span class="pre">/RBE3</span> <span class="pre">&gt;</span> <span class="pre">/RBE2</span> <span class="pre">&gt;</span> <span class="pre">/INTER/TYPE2</span></code> is not reproduced:
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>); they are not combined with selective mass scaling
+(<code class="docutils literal notranslate"><span class="pre">model.ams</span></code>, <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>).</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.rbe.</span></span><span class="sig-name descname"><span class="pre">RBE2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">independent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dependents</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trarot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'111111'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skew</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'lumped'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'RBE2'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_NoAMS</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">_Ties</span></code></p>
+<p>Rigid element (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/RBE2</span></code>, <code class="docutils literal notranslate"><span class="pre">Iflag</span></code> 0)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>independent</strong><span class="classifier">int</span></dt><dd><p>Independent node (0-based). <a class="reference internal" href="#crashproof.explicit.rbe.RBE2.setup" title="crashproof.explicit.rbe.RBE2.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a> gives it rotational degrees of freedom.</p>
+</dd>
+<dt><strong>dependents</strong><span class="classifier">(ns,) int array_like</span></dt><dd><p>Dependent nodes. The independent node is removed from the list if it appears in it.</p>
+</dd>
+<dt><strong>trarot</strong><span class="classifier">str or sequence of 6 int, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Trarotref</span></code>: the degrees of freedom of the dependent nodes tied to the independent
+node (TX, TY, TZ, RX, RY, RZ; in the axes of <code class="docutils literal notranslate"><span class="pre">skew</span></code>). Default <code class="docutils literal notranslate"><span class="pre">'111111'</span></code>. A blank or
+all-zero code means all (the OpenRadioss convention).</p>
+</dd>
+<dt><strong>skew</strong><span class="classifier">(3, 3) array_like, optional</span></dt><dd><p>Frame of <code class="docutils literal notranslate"><span class="pre">trarot</span></code>: its columns are the unit axes in global axes. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>:
+global axes.</p>
+</dd>
+<dt><strong>iflag</strong><span class="classifier">int, optional</span></dt><dd><p>0 (default): rigid-body formulation. 1 (the rigid-link formulation of releases before
+10.0.5) raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p>
+</dd>
+<dt><strong>energy</strong><span class="classifier">str, optional</span></dt><dd><p>Which kinetic energy <a class="reference internal" href="#crashproof.explicit.rbe.RBE2.kinetic_energy" title="crashproof.explicit.rbe.RBE2.kinetic_energy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">kinetic_energy()</span></code></a> reports (energy unit of the model):
+<code class="docutils literal notranslate"><span class="pre">'lumped'</span></code> (default) the energy of the lumped dynamics, <code class="docutils literal notranslate"><span class="pre">'radioss'</span></code> the OpenRadioss
+convention (see Notes).</p>
+</dd>
+<dt><strong>name</strong><span class="classifier">str, optional</span></dt><dd><p>Label used in messages.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>M, I</strong><span class="classifier">float</span></dt><dd><p>Mass and scalar rotary inertia of the independent node after the transfer.</p>
+</dd>
+<dt><strong>F, Mo</strong><span class="classifier">(3,) tensors</span></dt><dd><p>Sum of the transferred forces on the independent node and their moment about it (with
+its own force and moment), time <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p>
+</dd>
+<dt><strong>A, WD</strong><span class="classifier">(3,) tensors</span></dt><dd><p>Acceleration and angular acceleration of the independent node, time <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p>
+</dd>
+<dt><strong>rf, rm</strong><span class="classifier">(3,) tensors</span></dt><dd><p>Reaction force and moment at the prescribed degrees of freedom of the independent node.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>With the projectors <span class="math notranslate nohighlight">\(P_t = Q\,\mathrm{diag}(j_t)\,Q^T\)</span> and <span class="math notranslate nohighlight">\(P_r = Q\,\mathrm{diag}(j_r)\,Q^T\)</span>
+of the selected translations and rotations (<span class="math notranslate nohighlight">\(Q\)</span> the skew), the offsets
+<span class="math notranslate nohighlight">\(r_s = x_s - x_m\)</span> (current geometry) and the independent node <span class="math notranslate nohighlight">\(m\)</span>, the kinematics of the
+Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/RBE2</span></code>, rigid-body formulation, are</p>
+<div class="math notranslate nohighlight">
+\[P_t \dot u_s = P_t\left(\dot u_m + \dot\theta_m \times r_s\right), \qquad
+P_r \dot\theta_s = P_r \dot\theta_m ,\]</div>
+<p>the complementary components of the dependent nodes staying free. In the central-difference
+scheme the half-step velocities of the dependent nodes are set after the velocity update of
+the independent node, with the chord velocity of the offset
+<span class="math notranslate nohighlight">\((\exp(\Delta t\,\hat\omega_m) - I)\, r_s / \Delta t\)</span> in place of <span class="math notranslate nohighlight">\(\omega_m \times r_s\)</span>
+(Rodrigues formula; exact for a rigid rotation over the increment, so the offsets keep
+their length), as in <a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>.</p>
+<p>Forces (before the accelerations, at <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code>): the net forces <span class="math notranslate nohighlight">\(f_s\)</span> and moments <span class="math notranslate nohighlight">\(m_s\)</span> of
+the dependent nodes in the selected components go to the independent node,</p>
+<div class="math notranslate nohighlight">
+\[F = f_m + \sum_s P_t f_s, \qquad
+M = m_m + \sum_s \left(P_r m_s + r_s \times P_t f_s\right),\]</div>
+<p>with the mass and the scalar inertia</p>
+<div class="math notranslate nohighlight">
+\[M_m = m_m + \sum_s m_s, \qquad
+I_m = I_{r,m} + \sum_s \left([j_r \ne 0]\, I_{r,s} + 2\, m_s |r^0_s|^2\right),\]</div>
+<p>computed once from the initial offsets <span class="math notranslate nohighlight">\(r^0_s\)</span>. These are the conventions of OpenRadioss
+(Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/RBE2</span></code>: a scalar inertia as <code class="docutils literal notranslate"><span class="pre">/RBODY</span></code> with <code class="docutils literal notranslate"><span class="pre">Ispher</span> <span class="pre">=</span> <span class="pre">1</span></code>; runs
+of latest-20260615 with <code class="docutils literal notranslate"><span class="pre">/IOFLAG</span></code> <code class="docutils literal notranslate"><span class="pre">Ipri</span></code> 5, which prints the new mass and inertia of the
+independent node, and <code class="docutils literal notranslate"><span class="pre">verif/crash/kinematics/or_kin_compare.py</span></code>): the whole
+mass of the dependent nodes is added whatever the selected components, the inertia is a
+scalar (“spheric”) inertia equal to the trace of the inertia tensor of the dependent
+masses about the independent node, <span class="math notranslate nohighlight">\(\sum_s m_s(3|r_s|^2 - |r_s|^2)\)</span>, and the moment
+<span class="math notranslate nohighlight">\(r_s \times P_t f_s\)</span> is transferred also when no rotation is selected. The independent
+node is then integrated as a free node, <span class="math notranslate nohighlight">\(A = F / M_m\)</span>, <span class="math notranslate nohighlight">\(\dot\omega = M / I_m\)</span> (no coupling
+between translation and rotation, no gyroscopic term): a lumped approximation of the
+rigid-body dynamics, exact for translation, approximate for rotation. The dependent nodes
+keep their own mass for their free components. The kinetic energy of the element is that
+of the lumped dynamics, <span class="math notranslate nohighlight">\(\tfrac12 M_m |V|^2 + \tfrac12 I_m |\omega|^2\)</span> plus the free
+components of the dependent nodes with their own masses (<code class="docutils literal notranslate"><span class="pre">energy='lumped'</span></code>, the energy
+that the lumped dynamics exchanges with the work of the forces). OpenRadioss reports less
+(<code class="docutils literal notranslate"><span class="pre">energy='radioss'</span></code>, found on a cantilever plate bent and twisted through the element,
+with all and with translational dofs only, by splitting our energies node by node): the
+translational energy <span class="math notranslate nohighlight">\(\tfrac12 M_m |V|^2\)</span> of the independent node only, neither its
+rotational energy nor any energy of the dependent nodes (their free rotations included).
+Their
+accelerations in the selected components are
+<span class="math notranslate nohighlight">\(A + \dot\omega\times r_s + \omega\times(\omega\times r_s)\)</span> (output only).</p>
+<p>Prescribed motion of the independent node acts through the solver; its reaction is
+<span class="math notranslate nohighlight">\(M_m A - F\)</span> (and <span class="math notranslate nohighlight">\(I_m \dot\omega - M\)</span>) at the prescribed components. Dependent nodes may
+not have prescribed degrees of freedom. In the first increment the free components of the
+half-step velocity of the independent node are recomputed with the mass <span class="math notranslate nohighlight">\(M_m\)</span> and the
+forces at <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code> of the whole element, as for <a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a>.</p>
+<p class="rubric">References</p>
+<p>Altair Engineering (2026). Radioss Reference Guide, Starter input <code class="docutils literal notranslate"><span class="pre">/RBE2</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.all_nodes">
+<span class="sig-name descname"><span class="pre">all_nodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.all_nodes" title="Link to this definition">#</a></dt>
+<dd><p>Dependent nodes and independent node, (ns + 1,) int array</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.follow_acceleration">
+<span class="sig-name descname"><span class="pre">follow_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.follow_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Take over a changed acceleration of the independent node (damping)</p>
+<p>The dependent nodes, the kinetic energy and the ties follow; prescribed components stay.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.kinetic_energy">
+<span class="sig-name descname"><span class="pre">kinetic_energy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.kinetic_energy" title="Link to this definition">#</a></dt>
+<dd><p>Kinetic energy of the element at the current time, full-step velocities</p>
+<p>The solver excludes the nodes of the element from its own sum.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>float</dt><dd><p>Kinetic energy, in the energy unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><code class="docutils literal notranslate"><span class="pre">energy='lumped'</span></code>: <span class="math notranslate nohighlight">\(\tfrac12 M_m |V|^2 + \tfrac12 I_m |\omega|^2\)</span> of the independent node plus
+the free components of the dependent nodes with their own masses (the energy of the lumped
+dynamics); <code class="docutils literal notranslate"><span class="pre">'radioss'</span></code>: <span class="math notranslate nohighlight">\(\tfrac12 M_m |V|^2\)</span> only.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.reactions">
+<span class="sig-name descname"><span class="pre">reactions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.reactions" title="Link to this definition">#</a></dt>
+<dd><p>Reactions of the element at the prescribed dofs of the independent node</p>
+<p>Replaces the solver’s <code class="docutils literal notranslate"><span class="pre">m</span> <span class="pre">a</span> <span class="pre">-</span> <span class="pre">f</span></code> of the independent node (nodal mass and force only)
+by <code class="xref py py-attr docutils literal notranslate"><span class="pre">rf</span></code>, <code class="xref py py-attr docutils literal notranslate"><span class="pre">rm</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver; <code class="docutils literal notranslate"><span class="pre">rf</span></code> and <code class="docutils literal notranslate"><span class="pre">rm</span></code> of the independent node are replaced.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.setup" title="Link to this definition">#</a></dt>
+<dd><p>Projectors, mass transfer, initial velocities of the dependent nodes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>Read: <code class="docutils literal notranslate"><span class="pre">mass</span></code>, <code class="docutils literal notranslate"><span class="pre">Ir</span></code>, <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code>, <code class="docutils literal notranslate"><span class="pre">presc</span></code>. Changed: <code class="docutils literal notranslate"><span class="pre">rot</span></code> of
+the independent node (set), <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> of the dependent nodes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a dependent node has prescribed dofs or is already a node of an element of this
+module, or if the independent node is a dependent node of another one.</p>
+</dd>
+<dt>NotImplementedError</dt><dd><p>With selective mass scaling.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.start_velocity">
+<span class="sig-name descname"><span class="pre">start_velocity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.start_velocity" title="Link to this definition">#</a></dt>
+<dd><p>First increment: start accelerations and half-step velocity of the independent node</p>
+<p>They follow from the forces of the whole element. A damping hook calls this before it corrects
+the velocity, else <a class="reference internal" href="#crashproof.explicit.rbe.RBE2.update_velocity" title="crashproof.explicit.rbe.RBE2.update_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_velocity()</span></code></a> does.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver; <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code>, <code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">wdot</span></code> of the independent node are changed.</p>
+</dd>
+<dt><strong>dtavg</strong><span class="classifier">float</span></dt><dd><p>Increment that multiplies the start accelerations, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.update_acceleration">
+<span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.update_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Transfer the forces of the dependent nodes; accelerations of the element</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>Forces and moments at <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code>, positions, prescribed dofs of the independent node.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations, changed in place at the independent node
+and in the selected components of the dependent nodes.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2.update_velocity">
+<span class="sig-name descname"><span class="pre">update_velocity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2.update_velocity" title="Link to this definition">#</a></dt>
+<dd><p>Half-step velocities of the dependent nodes from the independent node</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> of the independent node read; selected components of <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> of
+the dependent nodes overwritten.</p>
+</dd>
+<dt><strong>dtavg</strong><span class="classifier">float</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">(dt^n</span> <span class="pre">+</span> <span class="pre">dt^{n-1})</span> <span class="pre">/</span> <span class="pre">2</span></code>, in s.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Increment <code class="docutils literal notranslate"><span class="pre">dt^n</span></code>, in s. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: the solver’s <code class="docutils literal notranslate"><span class="pre">dt</span></code> shortened to end at
+<code class="docutils literal notranslate"><span class="pre">model.T</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.rbe.</span></span><span class="sig-name descname"><span class="pre">RBE3</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reference</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sets</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trarot_ref</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'111111'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">imodif</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'RBE3'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_NoAMS</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">_Ties</span></code></p>
+<p>Interpolation element (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/RBE3</span></code>, kinematic formulation)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>reference</strong><span class="classifier">int</span></dt><dd><p>Reference (dependent) node (0-based).</p>
+</dd>
+<dt><strong>sets</strong><span class="classifier">sequence of tuples</span></dt><dd><p>Independent node sets <code class="docutils literal notranslate"><span class="pre">(weight,</span> <span class="pre">nodes)</span></code>, <code class="docutils literal notranslate"><span class="pre">(weight,</span> <span class="pre">nodes,</span> <span class="pre">trarot)</span></code> or
+<code class="docutils literal notranslate"><span class="pre">(weight,</span> <span class="pre">nodes,</span> <span class="pre">trarot,</span> <span class="pre">skew)</span></code>: weighting factor <code class="docutils literal notranslate"><span class="pre">WT_i</span></code>, node indices, the degrees
+of freedom of the nodes used in the interpolation (<code class="docutils literal notranslate"><span class="pre">Trarot_Mi</span></code>, default <code class="docutils literal notranslate"><span class="pre">'111000'</span></code>;
+blank or all zero means all six) and the frame of <code class="docutils literal notranslate"><span class="pre">trarot</span></code> (columns are the unit axes
+in global axes; default global axes). A node may appear in several sets (its weights
+add).</p>
+</dd>
+<dt><strong>trarot_ref</strong><span class="classifier">str or sequence of 6 int, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Trarot_ref</span></code>: degrees of freedom of the reference node set by the element (default
+<code class="docutils literal notranslate"><span class="pre">'111111'</span></code>; blank or all zero means all). The three translations must be selected;
+the rotations all or none (other codes raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>). Rotations of the
+reference node need rotational dofs there: <a class="reference internal" href="#crashproof.explicit.rbe.RBE3.setup" title="crashproof.explicit.rbe.RBE3.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a> gives them.</p>
+</dd>
+<dt><strong>imodif</strong><span class="classifier">int, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">I_modif</span></code>: 3 sets all weights to 1; 0, 1 and 2 keep the weights (the automatic weight
+modification of OpenRadioss for quasi-collinear independent nodes, <code class="docutils literal notranslate"><span class="pre">I_modif</span></code> 1, is not
+reproduced: a singular element raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead). Default 1.</p>
+</dd>
+<dt><strong>iform</strong><span class="classifier">int, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Iform</span></code>: 0, 1, 2: kinematic formulation (the automatic switch to penalty of <code class="docutils literal notranslate"><span class="pre">Iform</span></code>
+1 for over-constrained reference nodes is replaced by <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>); 3 (penalty)
+raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>. Default 1.</p>
+</dd>
+<dt><strong>name</strong><span class="classifier">str, optional</span></dt><dd><p>Label used in messages.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>nodes</strong><span class="classifier">(n,) long tensor</span></dt><dd><p>Independent nodes, one entry per (set, node).</p>
+</dd>
+<dt><strong>Fr</strong><span class="classifier">(6,) tensor</span></dt><dd><p>Net force and moment at the reference node distributed at time <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p>
+</dd>
+<dt><strong>p</strong><span class="classifier">(n, 6) tensor</span></dt><dd><p>Forces and moments on the independent nodes from the reference node, time <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p>
+</dd>
+<dt><strong>A</strong><span class="classifier">(6, 6) tensor</span></dt><dd><p>Weighted normal matrix of the last update (current geometry).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Rigid-motion least-squares form of the interpolation element of the Radioss Reference
+Guide, <code class="docutils literal notranslate"><span class="pre">/RBE3</span></code>, and of the Nastran element it follows. With <span class="math notranslate nohighlight">\(r_i = x_i - x_r\)</span> (current
+geometry), the matrix of rigid transport from the reference node to node <span class="math notranslate nohighlight">\(i\)</span></p>
+<div class="math notranslate nohighlight">
+\[\begin{split}G_i = \begin{bmatrix} I &amp; -\hat r_i \\ 0 &amp; I \end{bmatrix}, \qquad
+G_i \begin{bmatrix} \dot u_r \\ \dot\theta_r \end{bmatrix}
+= \begin{bmatrix} \dot u_r + \dot\theta_r\times r_i \\ \dot\theta_r \end{bmatrix},\end{split}\]</div>
+<p>and the weight matrices <span class="math notranslate nohighlight">\(W_i = \mathrm{diag}(WT_i\,Q_i J^t_i Q_i^T,\
+WT_i\,\bar L^2\, Q_i J^r_i Q_i^T)\)</span> (<span class="math notranslate nohighlight">\(J^t_i, J^r_i\)</span> the 0/1 diagonal matrices of
+<code class="docutils literal notranslate"><span class="pre">Trarot_Mi</span></code>, <span class="math notranslate nohighlight">\(Q_i\)</span> its skew, <span class="math notranslate nohighlight">\(\bar L\)</span> the mean distance of the independent nodes from
+the reference node, which makes the rotational weights unit-consistent as in Nastran),
+the motion of the reference node is the rigid motion that fits the independent motions
+<span class="math notranslate nohighlight">\(d_i = (\dot u_i, \dot\theta_i)\)</span> best in the weighted least-squares sense:</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{bmatrix} \dot u_r \\ \dot\theta_r \end{bmatrix} = A^{-1} \sum_i G_i^T W_i d_i,
+\qquad A = \sum_i G_i^T W_i G_i ,\end{split}\]</div>
+<p>and a force and moment <span class="math notranslate nohighlight">\(P = (F_r, M_r)\)</span> at the reference node go to the independent nodes
+as the transpose,</p>
+<div class="math notranslate nohighlight">
+\[p_i = W_i G_i A^{-1} P , \qquad \sum_i G_i^T p_i = P ,\]</div>
+<p>i.e. the distributed forces are statically equivalent to <span class="math notranslate nohighlight">\(P\)</span> (their resultant is <span class="math notranslate nohighlight">\(F_r\)</span> and
+their moment about the reference node <span class="math notranslate nohighlight">\(M_r\)</span>), and they are the minimum-norm forces in the
+metric <span class="math notranslate nohighlight">\(W^{-1}\)</span>: for translational weights only, <span class="math notranslate nohighlight">\(f_i = WT_i (a + b \times (x_i - c))\)</span>
+with <span class="math notranslate nohighlight">\(c\)</span> the weighted centroid. This is the weighted average of the Radioss Reference Guide
+(<code class="docutils literal notranslate"><span class="pre">/RBE3</span></code>); the weights, the scaling <span class="math notranslate nohighlight">\(\bar L^2\)</span> and the update on the current geometry match
+the OpenRadioss case <code class="docutils literal notranslate"><span class="pre">rbe3_bend</span></code> of <code class="docutils literal notranslate"><span class="pre">verif/crash/kinematics/or_kin_compare.py</span></code>. It is the
+unique statically equivalent distribution in the span of <span class="math notranslate nohighlight">\(W_i G_i\)</span>. The power of <span class="math notranslate nohighlight">\(P\)</span> on the
+reference velocity equals the power of the <span class="math notranslate nohighlight">\(p_i\)</span> on the independent velocities, so the
+element does no work, and it adds no stiffness: the reference node has no mass of its
+own in the dynamics and its motion is a weighted average.</p>
+<p>In the solver the reference velocities are set after the velocity update of the
+independent nodes (positions at time <code class="docutils literal notranslate"><span class="pre">n</span></code>), and the net force and moment of the reference
+node at <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code> (external + contact - internal) are distributed before the accelerations;
+its acceleration (output) is the fit of the independent accelerations. A mass of the
+reference node is moved to the independent nodes in proportion to their translational
+weights, its rotary inertia likewise to those with rotational dofs (OpenRadioss distributes
+it with the force-distribution factors instead; the reference node usually has no mass).
+Unselected rotations of the reference node keep their own dynamics.</p>
+<p>The accelerations of <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code>, from which the first half step starts, include the distributed
+force: the starting procedure takes <span class="math notranslate nohighlight">\(a^0\)</span> from the equations of motion (Radioss Theory Manual,
+“Numerical Starting Procedure”), where the element is part of the system.</p>
+<p>Independent nodes may have prescribed dofs (the solver overwrites their accelerations; the
+transferred forces enter their reactions); the reference node may not. The element needs
+at least three non-collinear independent nodes, or rotational weights (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+otherwise, from the conditioning of <span class="math notranslate nohighlight">\(A\)</span>).</p>
+<p class="rubric">References</p>
+<p>Altair Engineering (2026). Radioss Reference Guide, Starter input <code class="docutils literal notranslate"><span class="pre">/RBE3</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.all_nodes">
+<span class="sig-name descname"><span class="pre">all_nodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.all_nodes" title="Link to this definition">#</a></dt>
+<dd><p>Independent nodes and reference node, int array</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.follow_acceleration">
+<span class="sig-name descname"><span class="pre">follow_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.follow_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Fit of the independent accelerations at the reference node, then its ties</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.initial_acceleration">
+<span class="sig-name descname"><span class="pre">initial_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.initial_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Distribute the force of <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code> (called by the solver for its initial accelerations)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
+changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.kinetic_energy">
+<span class="sig-name descname"><span class="pre">kinetic_energy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.kinetic_energy" title="Link to this definition">#</a></dt>
+<dd><p>Kinetic energy of the element: 0, the mass of the reference node is on the independent nodes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>float</dt><dd><ol class="arabic simple" start="0">
+<li></li>
+</ol>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.reactions">
+<span class="sig-name descname"><span class="pre">reactions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.reactions" title="Link to this definition">#</a></dt>
+<dd><p>Add the distributed forces to the reactions of prescribed independent nodes</p>
+<p>The solver computes <code class="docutils literal notranslate"><span class="pre">rf</span> <span class="pre">=</span> <span class="pre">m</span> <span class="pre">a</span> <span class="pre">-</span> <span class="pre">f_net</span></code> without the forces received from the reference
+node; this subtracts them at the prescribed components.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver; <code class="docutils literal notranslate"><span class="pre">rf</span></code> and <code class="docutils literal notranslate"><span class="pre">rm</span></code> are changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.setup" title="Link to this definition">#</a></dt>
+<dd><p>Weights, mass transfer of the reference node; check the element</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the reference node has prescribed dofs or is already a node of an element of
+this module, if an independent node is a dependent node of one, if an independent
+node with a translational weight has no mass, or if the element is singular.</p>
+</dd>
+<dt>NotImplementedError</dt><dd><p>With selective mass scaling.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.update_acceleration">
+<span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.update_acceleration" title="Link to this definition">#</a></dt>
+<dd><p>Distribute the force (and moment) of the reference node to the independent nodes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>Forces and moments at <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code>; the matrices of <a class="reference internal" href="#crashproof.explicit.rbe.RBE3.update_velocity" title="crashproof.explicit.rbe.RBE3.update_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_velocity()</span></code></a> (positions
+at <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code> are used: they are recomputed here).</p>
+</dd>
+<dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations, changed in place at the independent nodes
+and at the reference node (fit of the independent accelerations).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE3.update_velocity">
+<span class="sig-name descname"><span class="pre">update_velocity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtavg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE3.update_velocity" title="Link to this definition">#</a></dt>
+<dd><p>Half-step velocity (and angular velocity) of the reference node</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code> of the independent nodes and positions at time <code class="docutils literal notranslate"><span class="pre">n</span></code> read; <code class="docutils literal notranslate"><span class="pre">v</span></code> (and,
+with rotations selected, <code class="docutils literal notranslate"><span class="pre">w</span></code>) of the reference node overwritten.</p>
+</dd>
+<dt><strong>dtavg, dt</strong><span class="classifier">float</span></dt><dd><p>Increments, in the time unit of the model, passed to the ties of the element; the
+element does not use them.</p>
+</dd>
+<dt><strong>check</strong><span class="classifier">bool, optional</span></dt><dd><p>Look for nodes shared with other constraints in the first call and update the ties of
+the element. False in <a class="reference internal" href="#crashproof.explicit.rbe.RBE3.setup" title="crashproof.explicit.rbe.RBE3.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>. Default True.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.link_ties">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.rbe.</span></span><span class="sig-name descname"><span class="pre">link_ties</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.link_ties" title="Link to this definition">#</a></dt>
+<dd><p>Prepare the kinematic ties whose main segments contain nodes of an <a class="reference internal" href="#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a> or <a class="reference internal" href="#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a></p>
+<p>Called by <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> before the set-up of <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">model.rigid</span></code> is replaced by a list with the ties in question first when one of them stands
+after its element (otherwise it is left as it is); each element gets the indices of its ties.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A tie moves the force <span class="math notranslate nohighlight">\(f_s\)</span> of a secondary node to the main nodes <span class="math notranslate nohighlight">\(j\)</span>, <span class="math notranslate nohighlight">\(F_j = \sum_s H_j f_s\)</span> and
+<span class="math notranslate nohighlight">\(M_j = \sum_s H_j (m_s + d \times f_s)\)</span>; an element of this module moves the force of its dependent
+nodes to the independent ones. Both start from the nodal forces of the elements, contacts and
+loads, so a force that has to pass through both was lost at the dependent node. The elements
+therefore add <span class="math notranslate nohighlight">\(F_j\)</span>, <span class="math notranslate nohighlight">\(M_j\)</span> of their ties to the net forces of their nodes. The order of the
+operations of an increment is then fixed by the load path, secondary -&gt; dependent -&gt; independent
+node, whatever the order in <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>:</p>
+<ul class="simple">
+<li><p>set-up: the ties first, so that the masses and inertias of the elements include the shares of
+the secondary nodes;</p></li>
+<li><p>forces and reactions: the ties first;</p></li>
+<li><p>velocities: the elements first; each element updates its ties again after its own nodes (the
+update of a tie is an interpolation, repeating it changes nothing else).</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.parse_trarot">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.rbe.</span></span><span class="sig-name descname"><span class="pre">parse_trarot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">code</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.parse_trarot" title="Link to this definition">#</a></dt>
+<dd><p>Six degree-of-freedom flags from an OpenRadioss <code class="docutils literal notranslate"><span class="pre">Trarot</span></code> code</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>code</strong><span class="classifier">str or sequence of 6 int</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'111111'</span></code> style string (blanks ignored, <code class="docutils literal notranslate"><span class="pre">'111</span> <span class="pre">111'</span></code> accepted) or six 0/1 values,
+in the order TX, TY, TZ, RX, RY, RZ.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(6,) bool ndarray</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.rigid.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.rigid</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.tied.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.tied</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rigid-and-interpolation-elements-of-the-general-explicit-solver-crashproof-explicit-rbe">Rigid and interpolation elements of the general explicit solver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.rbe</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2"><code class="docutils literal notranslate"><span class="pre">RBE2</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.all_nodes"><code class="docutils literal notranslate"><span class="pre">RBE2.all_nodes()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.follow_acceleration"><code class="docutils literal notranslate"><span class="pre">RBE2.follow_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.kinetic_energy"><code class="docutils literal notranslate"><span class="pre">RBE2.kinetic_energy()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.reactions"><code class="docutils literal notranslate"><span class="pre">RBE2.reactions()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.setup"><code class="docutils literal notranslate"><span class="pre">RBE2.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.start_velocity"><code class="docutils literal notranslate"><span class="pre">RBE2.start_velocity()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RBE2.update_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.update_velocity"><code class="docutils literal notranslate"><span class="pre">RBE2.update_velocity()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3"><code class="docutils literal notranslate"><span class="pre">RBE3</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.all_nodes"><code class="docutils literal notranslate"><span class="pre">RBE3.all_nodes()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.follow_acceleration"><code class="docutils literal notranslate"><span class="pre">RBE3.follow_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.initial_acceleration"><code class="docutils literal notranslate"><span class="pre">RBE3.initial_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.kinetic_energy"><code class="docutils literal notranslate"><span class="pre">RBE3.kinetic_energy()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.reactions"><code class="docutils literal notranslate"><span class="pre">RBE3.reactions()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.setup"><code class="docutils literal notranslate"><span class="pre">RBE3.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RBE3.update_acceleration()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE3.update_velocity"><code class="docutils literal notranslate"><span class="pre">RBE3.update_velocity()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.link_ties"><code class="docutils literal notranslate"><span class="pre">link_ties()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.parse_trarot"><code class="docutils literal notranslate"><span class="pre">parse_trarot()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.rbe.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

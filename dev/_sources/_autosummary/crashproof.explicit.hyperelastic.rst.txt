@@ -1,0 +1,6 @@
+﻿crashproof.explicit.hyperelastic
+================================
+
+.. automodule:: crashproof.explicit.hyperelastic
+    :members:
+    :show-inheritance:

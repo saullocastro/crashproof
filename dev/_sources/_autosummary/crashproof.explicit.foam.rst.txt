@@ -1,0 +1,6 @@
+﻿crashproof.explicit.foam
+========================
+
+.. automodule:: crashproof.explicit.foam
+    :members:
+    :show-inheritance:

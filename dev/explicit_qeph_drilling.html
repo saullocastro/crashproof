@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>QEPH drilling rotations &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'explicit_qeph_drilling';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Solids and solid-shells" href="solids.html" />
+    <link rel="prev" title="Shells" href="shells.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="shells.html">Shells</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">QEPH drilling rotations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="solids.html">Solids and solid-shells</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cohesive_zone.html">Cohesive elements and cohesive contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="beams_springs.html">Beams, trusses, springs and joints</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="explicit_elements.html" class="nav-link">Elements of the general solver</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">QEPH drilling rotations</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="qeph-drilling-rotations">
+<span id="explicit-qeph-drilling"></span><h1>QEPH drilling rotations<a class="headerlink" href="#qeph-drilling-rotations" title="Link to this heading">#</a></h1>
+<p>This page specifies the drilling rotations of the one-point QEPH shell,
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> with <code class="docutils literal notranslate"><span class="pre">drilling_model='zhu'</span></code>
+(or <code class="docutils literal notranslate"><span class="pre">idrill=1</span></code>), the formulation behind <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code> of OpenRadioss for
+<code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">24</span></code>. It follows Zhu and Zacharia (1996), whose equation numbers
+are quoted as (Z.n). Where the paper leaves a choice open, the choice is
+settled by black-box measurements of OpenRadioss latest-20260615 on single
+elements and small cases; the OpenRadioss source was not read (it is
+AGPL-3.0), and no convention below was taken from it.</p>
+<p>The QEPH element itself (Zeng and Combescure 1998, with the transverse shear
+and the projection of Belytschko and Leviathan 1994) is described in the
+docstring of <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>; the drilling
+option adds terms to it and changes nothing else (in particular not the time
+step).</p>
+<section id="why-drilling-rotations">
+<h2>Why drilling rotations<a class="headerlink" href="#why-drilling-rotations" title="Link to this heading">#</a></h2>
+<p>Without them the rotation of a node about the shell normal has no stiffness:
+it is a free degree of freedom that only beams, rigid bodies or kinks in the
+surface load. The penalty of Abaqus/Explicit (<code class="docutils literal notranslate"><span class="pre">drilling=s</span></code>) ties the nodal
+rotation to the rotation of the element, which is cheap but over-stiffens the
+in-plane bending of a one-point element. Its stiffness is evaluated on the
+initial area and thickness of the element (<code class="docutils literal notranslate"><span class="pre">drill_geometry='initial'</span></code>, the
+default since 2026-12): on the current geometry, as before, the rate-form
+spring creates energy when an element is crushed (Notes of
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>). Zhu and Zacharia instead make the
+drilling rotation a variable of the in-plane displacement field (Allman’s
+interpolation), so that it carries in-plane bending, and determine it by the
+skew-symmetric part of the velocity gradient (Hughes and Brezzi). In a
+one-point element almost all of this lives in the hourglass (non-constant)
+part of the strain field.</p>
+</section>
+<section id="interpolation-and-drilling-strain">
+<h2>Interpolation and drilling strain<a class="headerlink" href="#interpolation-and-drilling-strain" title="Link to this heading">#</a></h2>
+<p>In the element (corotational) axes the in-plane velocity of the mid-surface
+is the bilinear interpolation plus the Allman terms of the nodal drilling
+rates <span class="math notranslate nohighlight">\(\omega_{zI}\)</span> (Z.9, Z.11):</p>
+<div class="math notranslate nohighlight">
+\[\hat v_x \mathrel{+}= N_{xI}\,\omega_{zI}, \quad
+\hat v_y \mathrel{+}= N_{yI}\,\omega_{zI}, \qquad
+N_{xI} = \tfrac1{16}\big[\hat y_{IJ}(1+\xi_I\xi)(1-\eta^2)
+    + \hat y_{IL}(1-\xi^2)(1+\eta_I\eta)\big],\]</div>
+<p><span class="math notranslate nohighlight">\(N_{yI}\)</span> the same with <span class="math notranslate nohighlight">\(-\hat x\)</span>, <span class="math notranslate nohighlight">\(J\)</span> the neighbour of node <span class="math notranslate nohighlight">\(I\)</span> on the edge
+<span class="math notranslate nohighlight">\(\xi = \xi_I\)</span> and <span class="math notranslate nohighlight">\(L\)</span> the one on the edge <span class="math notranslate nohighlight">\(\eta = \eta_I\)</span> (Z.12). The
+rotation about the normal is interpolated independently,
+<span class="math notranslate nohighlight">\(\hat\omega_z = N_I \omega_{zI}\)</span> (Z.10), and the drilling strain rate is the
+difference between the rotation of the material and that of the nodes (Z.23,
+Z.76):</p>
+<div class="math notranslate nohighlight">
+\[\dot d = \tfrac12\Big(\frac{\partial\hat v_y}{\partial\hat x}
+    - \frac{\partial\hat v_x}{\partial\hat y}\Big) - \hat\omega_z ,
+\qquad \dot\sigma_{rz} = \gamma\,\dot d, \quad \gamma = k\,G\]</div>
+<p>(Hughes-Brezzi constitutive law, Z.15, Z.20). The derivatives of the Allman
+functions are expanded about the centre to first order in <span class="math notranslate nohighlight">\(\xi, \eta\)</span>
+(Z.63-Z.66), with the Jacobian of the bilinear map linear in <span class="math notranslate nohighlight">\(\xi, \eta\)</span>
+and its determinant taken at the centre, <span class="math notranslate nohighlight">\(J_0 = A/4\)</span>.</p>
+<p>The generalised strain rates of the one-point element are split into a
+constant part and the parts linear in <span class="math notranslate nohighlight">\(\xi\)</span> and <span class="math notranslate nohighlight">\(\eta\)</span> (Z.67-Z.77). The
+drilling option adds to QEPH, per element:</p>
+<ul class="simple">
+<li><p>the Allman parts of the membrane hourglass strains: the <span class="math notranslate nohighlight">\(\omega_z\)</span>
+columns of <span class="math notranslate nohighlight">\((\hat B^m)^\xi\)</span> and <span class="math notranslate nohighlight">\((\hat B^m)^\eta\)</span> (Z.68b, c) in the normal
+rows, added to the QEPH coefficients <span class="math notranslate nohighlight">\(h^x q_1\)</span>, <span class="math notranslate nohighlight">\(h^y q_2\)</span> of the
+hourglass strains <span class="math notranslate nohighlight">\(\varepsilon_{xx}\)</span>, <span class="math notranslate nohighlight">\(\varepsilon_{yy}\)</span>;</p></li>
+<li><p>the in-plane shear hourglass: the shear rows of (Z.68b, c), translations
+(<span class="math notranslate nohighlight">\(b_{y\xi}\gamma_I v_{xI} + b_{x\xi}\gamma_I v_{yI}\)</span>, and the warping
+term of QEPH’s <span class="math notranslate nohighlight">\(q_1, q_2\)</span>) and the Allman <span class="math notranslate nohighlight">\(\omega_z\)</span> terms, as two rates
+<span class="math notranslate nohighlight">\(\dot s_\xi, \dot s_\eta\)</span>;</p></li>
+<li><p>the twisting hourglass: the shear rows of the bending hourglass (Z.68e, f),
+<span class="math notranslate nohighlight">\(\dot k_\alpha = b_{y\alpha}\,\gamma\cdot\omega_y - b_{x\alpha}\,
+\gamma\cdot\omega_x\)</span> (<span class="math notranslate nohighlight">\(\alpha = \xi, \eta\)</span>);</p></li>
+<li><p>the drilling strain rates: constant (Z.77a) and linear (Z.77b, c);</p></li>
+<li><p>with <code class="docutils literal notranslate"><span class="pre">drill_coupling='radioss'</span></code>, the drilling rotations in the constant
+membrane strain rates (see the open choice 1 below).</p></li>
+</ul>
+<p>QEPH by itself keeps only the normal rows of its membrane and bending
+hourglass strains (in-plane shear and twist hourglass dropped against
+locking); the drilling rotations release that constraint (Z, Section 2.2),
+and with them the shear and twisting rows are restored.</p>
+</section>
+<section id="stabilisation-and-stress-update">
+<h2>Stabilisation and stress update<a class="headerlink" href="#stabilisation-and-stress-update" title="Link to this heading">#</a></h2>
+<p>As in QEPH and in (Z.82-Z.86), the hourglass stresses are stored at the
+mid-surface in the corotational axes and updated incrementally,
+<span class="math notranslate nohighlight">\(\Delta S = \hat C(0)\,\dot q\,\Delta t\)</span>, and the nodal forces are
+<span class="math notranslate nohighlight">\(B^T\)</span> times the generalised forces (Z.93), with
+<span class="math notranslate nohighlight">\(\int\xi^2\,dA = \int\eta^2\,dA = A/3\)</span>:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>rate</p></th>
+<th class="head"><p>stress increment</p></th>
+<th class="head"><p>generalised force</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>membrane hourglass (with Allman part)</p></td>
+<td><p>QEPH, <span class="math notranslate nohighlight">\(A_{11}\)</span>, <span class="math notranslate nohighlight">\(A_{12}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\,\tfrac A3\,S\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>in-plane shear hourglass <span class="math notranslate nohighlight">\(s_\alpha\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((1 - e_1)\,G\,\Delta s_\alpha\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\,\tfrac A3\,S\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>twisting hourglass <span class="math notranslate nohighlight">\(k_\alpha\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((1 - e_1)\,G\,\Delta k_\alpha\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\tfrac{t^3}{12}\tfrac A3\,S\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>drilling, linear <span class="math notranslate nohighlight">\(d_\alpha\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(k G\,\Delta d_\alpha\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\,\tfrac A3\,S\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>drilling, constant <span class="math notranslate nohighlight">\(d_0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(k G\,\Delta d_0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t A\,\sigma_{rz}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><span class="math notranslate nohighlight">\(e_1\)</span> is the factor by which QEPH reduces the increments of its membrane
+hourglass stresses in plasticity (0 while elastic; see
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>, Hourglass stresses); the
+Allman parts are increments of the membrane hourglass stresses and are
+reduced with them. The rates are evaluated with the velocities of the increment in
+the element axes at the end of the increment (in-plane velocities turned
+back by half the element rotation, as in QEPH), so a rigid motion gives no
+drilling strain; the elastic energy of all hourglass and drilling stresses
+is accumulated by the trapezoidal rule (<code class="docutils literal notranslate"><span class="pre">estab</span></code>, part of <code class="docutils literal notranslate"><span class="pre">eint</span></code>; the
+drilling stresses alone in <code class="docutils literal notranslate"><span class="pre">edrill</span></code>). The block attribute <code class="docutils literal notranslate"><span class="pre">hgd</span></code> holds
+the seven new stresses (shear <span class="math notranslate nohighlight">\(\xi, \eta\)</span>, drilling <span class="math notranslate nohighlight">\(\xi, \eta\)</span>, constant
+drilling, twist <span class="math notranslate nohighlight">\(\xi, \eta\)</span>).</p>
+<p>Warped elements: the projection of the velocities and forces removes only
+the three rigid rotations (Z.48-Z.51), and the nodal rotations are mapped by
+the drilling projection (Z.46): the components about the nodal
+pseudo-normals become the drilling rates, the rest the bending rotations.
+Without drilling, QEPH also removes the four nodal drilling rotations.</p>
+</section>
+<section id="parameters">
+<h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">drilling_model='zhu'</span></code> (or <code class="docutils literal notranslate"><span class="pre">idrill=1</span></code>) switches the option on;
+<code class="docutils literal notranslate"><span class="pre">kdrill</span></code> is the factor <span class="math notranslate nohighlight">\(k\)</span> of <span class="math notranslate nohighlight">\(\gamma = kG\)</span>, default <code class="docutils literal notranslate"><span class="pre">1e-3</span></code> (see below);
+<code class="docutils literal notranslate"><span class="pre">drill_coupling</span></code> is <code class="docutils literal notranslate"><span class="pre">'none'</span></code> (default, passes the patch test) or
+<code class="docutils literal notranslate"><span class="pre">'radioss'</span></code> (the constant-strain term of OpenRadioss, open choice 1); the
+Abaqus penalty <code class="docutils literal notranslate"><span class="pre">drilling</span></code> and <code class="docutils literal notranslate"><span class="pre">drilling_model='zhu'</span></code> exclude each
+other. <a class="reference internal" href="_autosummary/crashproof.explicit.from_radioss.html#crashproof.explicit.from_radioss.model_from_radioss" title="crashproof.explicit.from_radioss.model_from_radioss"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_radioss()</span></code></a> maps
+<code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code> on QEPH parts to <code class="docutils literal notranslate"><span class="pre">drilling_model='zhu'</span></code> by default, with
+<code class="docutils literal notranslate"><span class="pre">drill_coupling='radioss'</span></code> under <code class="docutils literal notranslate"><span class="pre">radioss_conventions</span></code> (its default)
+(<code class="docutils literal notranslate"><span class="pre">drilling=s</span></code> selects the Abaqus penalty, <code class="docutils literal notranslate"><span class="pre">drilling='off'</span></code> none).
+The compiled block (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#module-crashproof.explicit.fused_shell" title="crashproof.explicit.fused_shell"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_shell</span></code></a>,
+<code class="docutils literal notranslate"><span class="pre">csrc/fex_shell.h</span></code>) has the same option and agrees with the torch block
+to round-off.</p>
+</section>
+<section id="open-choices-and-how-they-are-settled">
+<h2>Open choices and how they are settled<a class="headerlink" href="#open-choices-and-how-they-are-settled" title="Link to this heading">#</a></h2>
+<p>The paper describes an implicit code (LAGAMINE) and leaves the following
+open, or chooses differently from OpenRadioss. Each was measured on single
+elements: the in-plane and out-of-plane stiffness of one element (square,
+rectangle, parallelogram, trapezoid-like quadrilateral; <code class="docutils literal notranslate"><span class="pre">Idrill</span></code> 0 and 1)
+from prescribed small motions, column by column
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/drill_zhu_probe.py</span></code>), and the dynamic cases of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/drill_gap.py</span></code>.</p>
+<ol class="arabic simple">
+<li><p><strong>Drilling rotations in the constant membrane strain</strong> (Z.68a,
+<span class="math notranslate nohighlight">\(N^0_{xI,\hat x}\)</span> etc.). The paper keeps them. For a rectangle they are
+the alternating pattern <span class="math notranslate nohighlight">\(h_I\)</span>, and with them the alternating drilling mode
+combined with a uniform stretch is a zero-energy mechanism of the single
+element (it changes only the strain at the centre, which the uniform
+stretch cancels, and its strain field is quadratic, which no hourglass
+term sees). OpenRadioss has no such coupling for parallelograms; for
+other shapes its coupling is exactly
+<span class="math notranslate nohighlight">\(-(J_1 N^\xi + J_2 N^\eta)/(3J_0)\)</span>, minus the mean over the element of
+the linear Allman strain field (<span class="math notranslate nohighlight">\(J = J_0 + J_1\xi + J_2\eta\)</span>; measured
+on a distorted quadrilateral and a trapezoid to 6e-5). With it, a uniform
+stress gives drilling moments at the interior nodes of an irregular patch
+(the membrane patch test with the rotations prescribed fails in the
+moments, 0.3 % of the nodal forces times the element size), and Cook’s
+membrane is stiffer (2 x 2: 19.37, against 21.05 without, reference
+25.17). Both are implemented: <code class="docutils literal notranslate"><span class="pre">drill_coupling='none'</span></code> (default of the
+block; no drilling term in the constant strains, passes the patch test)
+and <code class="docutils literal notranslate"><span class="pre">'radioss'</span></code> (the OpenRadioss term; default of the deck reader for
+one-to-one comparisons). In both the alternating drilling mode of a
+parallelogram is free (one more zero-energy mode than the six rigid ones;
+without drilling all four drilling rotations are free), as in
+OpenRadioss.</p></li>
+<li><p><strong>Drilling modulus</strong> <span class="math notranslate nohighlight">\(\gamma = kG\)</span>. The paper uses <span class="math notranslate nohighlight">\(k = 1\)</span> and reports
+little sensitivity over <span class="math notranslate nohighlight">\(0.01G\)</span>-<span class="math notranslate nohighlight">\(100G\)</span>. OpenRadioss uses
+<span class="math notranslate nohighlight">\(k = 10^{-3}\)</span> (moment <span class="math notranslate nohighlight">\(G t A\,\theta/4000\)</span> per node for an element
+rotation <span class="math notranslate nohighlight">\(\theta\)</span> with fixed nodal rotations, independent of <span class="math notranslate nohighlight">\(t\)</span> and
+<span class="math notranslate nohighlight">\(A\)</span>): default <code class="docutils literal notranslate"><span class="pre">kdrill</span> <span class="pre">=</span> <span class="pre">1e-3</span></code>.</p></li>
+<li><p><strong>Shear and twisting hourglass.</strong> The paper’s <span class="math notranslate nohighlight">\(\hat B^\xi, \hat B^\eta\)</span>
+have full rows; QEPH drops the shear rows. OpenRadioss with <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code>
+adds both, with the translational parts of Zhu and Belytschko-Leviathan,
+modulus <span class="math notranslate nohighlight">\(G\)</span> and weights <span class="math notranslate nohighlight">\(tA/3\)</span>, <span class="math notranslate nohighlight">\(t^3/12 \cdot A/3\)</span> (measured stiffness
+equal to 2e-5 relative). Implemented so.</p></li>
+<li><p><strong>The tangent</strong> <span class="math notranslate nohighlight">\(\hat C(0)\)</span> <strong>of the hourglass stresses in plasticity</strong>
+(Z.85: the tangent at the mid-surface). The increments of the shear and
+twisting hourglass stresses are reduced by the factor <span class="math notranslate nohighlight">\(1 - e_1\)</span> of the
+QEPH membrane hourglass (the Allman parts are membrane hourglass stresses
+and follow it anyway). This gave the smallest gap to OpenRadioss on the
+plastic cases among the candidates tried: no reduction, the mean or the
+smallest tangent ratio <span class="math notranslate nohighlight">\(\lambda_m\)</span>, <span class="math notranslate nohighlight">\(\lambda_b\)</span> of the points, the QEPH
+bending factor <span class="math notranslate nohighlight">\(1 - e_2\)</span> for the twist (plastic plate 8e-4 against
+2e-3 to 9e-3, distorted plastic bending 5e-3 against 1e-2 to 5e-2,
+tube 9e-4 against 3e-3).
+Single-element runs of OpenRadioss with <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code>
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/qeph_hourglass_probe.py</span></code>, group <code class="docutils literal notranslate"><span class="pre">drill</span></code>) confirm the
+factor for both and give two more rules: the shear and twist stresses enter
+the yield criterion of the hourglass stresses (as <span class="math notranslate nohighlight">\(3\sum_\alpha S_\alpha^2\)</span>)
+and the work that tells loading from unloading; see the Notes of
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>.</p></li>
+<li><p><strong>Hourglass damping</strong> of the new terms: none (the free hourglass
+oscillations of a single element agree with OpenRadioss to 3e-6 in the
+displacements with none).</p></li>
+<li><p><strong>Time step</strong>: unchanged (OpenRadioss gives the same time step with
+<code class="docutils literal notranslate"><span class="pre">Idrill</span></code> 0 and 1; the highest frequency of an element changes by less
+than 0.2 %).</p></li>
+<li><p><strong>The Jacobian</strong> in (Z.66): the expansion keeps the linear terms of the
+Jacobian matrix and its determinant at the centre, <span class="math notranslate nohighlight">\(J_0\)</span>; this reproduces
+the measured stiffness of the distorted elements (keeping <span class="math notranslate nohighlight">\(J\)</span> linear, or
+dropping the linear terms of the matrix, does not).</p></li>
+<li><p><strong>Warped elements</strong>: the projection (Z.46, Z.48) is used as written; not
+measured on a single warped element. On the twisted beam of MacNeal and
+Harder (warped elements) OpenRadioss changes the tip deflection with
+<code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code> by -7.8e-4 and -4.9e-4, this implementation by -8e-5 and
+0; the remaining gap (7e-4) suggests a different treatment of warping
+that the paper does not settle.</p></li>
+</ol>
+</section>
+<section id="verification">
+<h2>Verification<a class="headerlink" href="#verification" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">tests/test_qeph_drilling.py</span></code>: the stiffness that <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code> adds,
+against OpenRadioss (square, rectangle, distorted quadrilateral, to 1e-4); zero-energy modes and
+symmetry of the tangent; the stable time step; the membrane patch test of
+MacNeal and Harder with free rotations (exact, rotations equal to the
+rotation of the field, no drilling or hourglass stress); rigid rotation
+(drilling stresses vanish with the rotation increment); the energy balance
+of a free vibration; the compiled block against the torch block
+(<code class="docutils literal notranslate"><span class="pre">tests/test_fused_shell.py</span></code>).</p>
+<p>Against OpenRadioss <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code> (<code class="docutils literal notranslate"><span class="pre">drill_gap.py</span></code>; <code class="docutils literal notranslate"><span class="pre">max</span> <span class="pre">|ours</span> <span class="pre">-</span> <span class="pre">OR|</span> <span class="pre">/</span>
+<span class="pre">max</span> <span class="pre">|OR|</span></code>, internal energy / displacements; ours with
+<code class="docutils literal notranslate"><span class="pre">drill_coupling='radioss'</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>case</p></th>
+<th class="head"><p>OpenRadioss Idrill 0</p></th>
+<th class="head"><p>ours, no drilling</p></th>
+<th class="head"><p>ours, Zhu</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>free hourglass element</p></td>
+<td><p>0.65 / 0.25</p></td>
+<td><p>0.65 / 0.25</p></td>
+<td><p>6.4e-4 / 3.0e-6</p></td>
+</tr>
+<tr class="row-odd"><td><p>free hourglass element, distorted</p></td>
+<td><p>0.67 / 0.094</p></td>
+<td><p>0.67 / 0.094</p></td>
+<td><p>2.1e-4 / 5.0e-6</p></td>
+</tr>
+<tr class="row-even"><td><p>distorted elastic plate</p></td>
+<td><p>4.7e-2 / 3.4e-2</p></td>
+<td><p>4.7e-2 / 3.4e-2</p></td>
+<td><p>5.7e-7 / 3.8e-7</p></td>
+</tr>
+<tr class="row-odd"><td><p>distorted elastic bending</p></td>
+<td><p>1.1e-2 / 1.5e-7</p></td>
+<td><p>1.1e-2 / 5.5e-7</p></td>
+<td><p>4.8e-7 / 5.5e-7</p></td>
+</tr>
+<tr class="row-even"><td><p>distorted plastic bending</p></td>
+<td><p>5.6e-2 / 1.2e-3</p></td>
+<td><p>5.6e-2 / 1.2e-3</p></td>
+<td><p>5.0e-3 / 1.6e-3</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic plate impulse</p></td>
+<td><p>3.1e-2 / 6.0e-2</p></td>
+<td><p>3.1e-2 / 6.0e-2</p></td>
+<td><p>8.3e-4 / 2.5e-3</p></td>
+</tr>
+<tr class="row-even"><td><p>small QEPH tube (IE / force history; mean force)</p></td>
+<td><p>1.7e-3 / 5.8e-3; -0.19 %</p></td>
+<td><p>1.7e-3 / 5.5e-3; -0.19 %</p></td>
+<td><p>1.8e-4 / 9.1e-4; +0.03 %</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The elastic cases agree to the output precision; the plastic ones keep the
+gap of the open choice 4. On the structural benchmarks of <code class="docutils literal notranslate"><span class="pre">drill_bench.py</span></code>
+(MacNeal-Harder straight cantilever regular, trapezoidal and parallelogram
+meshes, Cook’s membrane 2 x 2 to 16 x 16, Raasch hook, folded angle) the
+results equal those of OpenRadioss <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">1</span></code> to 4e-6; on the twisted
+beam (warped) to 7e-4. The structural benchmarks (MacNeal-Harder, Cook,
+twisted beam, Raasch hook, folded angle, and the examples of Zhu and
+Zacharia) are in <code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/drill_bench.py</span></code> and
+<code class="docutils literal notranslate"><span class="pre">drill_zhu_cases.py</span></code>.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Zhu, Y. and Zacharia, T., A new one-point quadrature, quadrilateral shell
+element with drilling degrees of freedom, Computer Methods in Applied
+Mechanics and Engineering, 136(1-2), 165-203, 1996.
+<a class="reference external" href="https://doi.org/10.1016/0045-7825(96)01059-6">https://doi.org/10.1016/0045-7825(96)01059-6</a></p></li>
+<li><p>Allman, D. J., A compatible triangular element including vertex rotations
+for plane elasticity analysis, Computers &amp; Structures, 19(1-2), 1-8, 1984.</p></li>
+<li><p>Hughes, T. J. R. and Brezzi, F., On drilling degrees of freedom, Computer
+Methods in Applied Mechanics and Engineering, 72(1), 105-121, 1989.</p></li>
+<li><p>Belytschko, T. and Leviathan, I., Physical stabilization of the 4-node
+shell element with one point quadrature, Computer Methods in Applied
+Mechanics and Engineering, 113(3-4), 321-350, 1994.</p></li>
+<li><p>Zeng, Q. and Combescure, A., A new one-point quadrature, general
+non-linear quadrilateral shell element with physical stabilization,
+International Journal for Numerical Methods in Engineering, 42(7),
+1307-1338, 1998.</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="shells.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Shells</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="solids.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Solids and solid-shells</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#why-drilling-rotations">Why drilling rotations</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#interpolation-and-drilling-strain">Interpolation and drilling strain</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#stabilisation-and-stress-update">Stabilisation and stress update</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#parameters">Parameters</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#open-choices-and-how-they-are-settled">Open choices and how they are settled</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#verification">Verification</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/explicit_qeph_drilling.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

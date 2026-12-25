@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fastener
+============================
+
+.. automodule:: crashproof.explicit.fastener
+    :members:
+    :show-inheritance:

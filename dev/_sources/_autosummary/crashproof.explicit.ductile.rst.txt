@@ -1,0 +1,6 @@
+﻿crashproof.explicit.ductile
+===========================
+
+.. automodule:: crashproof.explicit.ductile
+    :members:
+    :show-inheritance:

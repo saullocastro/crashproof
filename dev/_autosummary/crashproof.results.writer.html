@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.results.writer &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.results.writer';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.results.schema" href="crashproof.results.schema.html" />
+    <link rel="prev" title="crashproof.results" href="crashproof.results.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.results.writer</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.results.writer">
+<span id="crashproof-results-writer"></span><h1>crashproof.results.writer<a class="headerlink" href="#module-crashproof.results.writer" title="Link to this heading">#</a></h1>
+<section id="writers-of-the-run-folder-crashproof-results-writer">
+<h2>Writers of the run folder (<a class="reference internal" href="#module-crashproof.results.writer" title="crashproof.results.writer"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results.writer</span></code></a>)<a class="headerlink" href="#writers-of-the-run-folder-crashproof-results-writer" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="#crashproof.results.writer.RunWriter" title="crashproof.results.writer.RunWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">RunWriter</span></code></a> keeps the run folder of one run (layout and keys in
+<a class="reference internal" href="crashproof.results.schema.html#module-crashproof.results.schema" title="crashproof.results.schema"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results.schema</span></code></a>): <code class="docutils literal notranslate"><span class="pre">manifest.json</span></code> (what was run), <code class="docutils literal notranslate"><span class="pre">status.json</span></code> (rewritten
+atomically at most every <code class="docutils literal notranslate"><span class="pre">status_every</span></code> seconds), <code class="docutils literal notranslate"><span class="pre">events.jsonl</span></code> (append-only),
+<code class="docutils literal notranslate"><span class="pre">summary.json</span></code> (end of the run), <code class="docutils literal notranslate"><span class="pre">error.json</span></code> (failure), <code class="docutils literal notranslate"><span class="pre">history.h5</span></code>
+(<a class="reference internal" href="#crashproof.results.writer.HistoryWriter" title="crashproof.results.writer.HistoryWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">HistoryWriter</span></code></a>) and <code class="docutils literal notranslate"><span class="pre">fields.h5</span></code> (<a class="reference internal" href="#crashproof.results.writer.FieldsWriter" title="crashproof.results.writer.FieldsWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">FieldsWriter</span></code></a>). It does not know the solver:
+the solver adapters (<a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.agent_output.AgentOutput</span></code></a> for the general
+solver, <a class="reference internal" href="crashproof.coupon_output.html#module-crashproof.coupon_output" title="crashproof.coupon_output"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.coupon_output</span></code></a> for the coupon solver) pass it the state.</p>
+<p>JSON files are written with <code class="docutils literal notranslate"><span class="pre">allow_nan=False</span></code>: a non-finite float becomes <code class="docutils literal notranslate"><span class="pre">null</span></code> and the
+key path is listed in the <code class="docutils literal notranslate"><span class="pre">notes</span></code> of the file (<a class="reference internal" href="#crashproof.results.writer.json_safe" title="crashproof.results.writer.json_safe"><code class="xref py py-func docutils literal notranslate"><span class="pre">json_safe()</span></code></a>). <code class="docutils literal notranslate"><span class="pre">status.json</span></code>,
+<code class="docutils literal notranslate"><span class="pre">summary.json</span></code> and <code class="docutils literal notranslate"><span class="pre">manifest.json</span></code> are written to a temporary file in the folder and
+renamed over the old one (<code class="docutils literal notranslate"><span class="pre">os.replace</span></code>), so a reader never sees a partial file.</p>
+<p>HDF5 files are opened, appended to and closed at each flush (no file stays open between
+flushes; HDF5 file locking is off, as on NFS and Lustre it fails or blocks readers): a reader
+opens them read-only at any time, and retries on the rare read during a flush
+(<code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.results.open_h5()</span></code>).</p>
+</section>
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.results.writer.ELEMENT_TYPES">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">ELEMENT_TYPES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">['line2',</span> <span class="pre">'tria3',</span> <span class="pre">'quad4',</span> <span class="pre">'hex8',</span> <span class="pre">'other',</span> <span class="pre">'tet4',</span> <span class="pre">'tet10',</span> <span class="pre">'wedge6',</span> <span class="pre">'line3']</span></span><a class="headerlink" href="#crashproof.results.writer.ELEMENT_TYPES" title="Link to this definition">#</a></dt>
+<dd><p>element type names of fields.h5 (<code class="docutils literal notranslate"><span class="pre">mesh/element_type</span></code> indexes this list)</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.results.writer.FieldsWriter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">FieldsWriter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">float32</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compression</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'gzip'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compression_opts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.FieldsWriter" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Frames of node and element fields in <code class="docutils literal notranslate"><span class="pre">fields.h5</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd></dd>
+<dt><strong>units</strong><span class="classifier">dict</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{dimension:</span> <span class="pre">unit}</span></code> of the run.</p>
+</dd>
+<dt><strong>float32</strong><span class="classifier">bool</span></dt><dd><p>Store the floating-point fields as float32 (half the size). The largest relative
+rounding error of the stored values, <span class="math notranslate nohighlight">\(\max |x_{32} - x| / |x|\)</span> over the non-zero finite
+values, is kept per dataset in the attribute <code class="docutils literal notranslate"><span class="pre">float32_max_rel_error</span></code> (at most
+<span class="math notranslate nohighlight">\(2^{-24} \approx 6\cdot10^{-8}\)</span> unless values leave the float32 range, counted in
+<code class="docutils literal notranslate"><span class="pre">float32_overflow</span></code>).</p>
+</dd>
+<dt><strong>compression</strong><span class="classifier">str or None</span></dt><dd><p>Filter of the datasets. Default <code class="docutils literal notranslate"><span class="pre">'gzip'</span></code>.</p>
+</dd>
+<dt><strong>compression_opts</strong><span class="classifier">int</span></dt><dd><p>Level of the gzip compression. Default 4.</p>
+</dd>
+<dt><strong>group</strong><span class="classifier">str</span></dt><dd><p>Group of the file that holds the layout (a coupon of a batch). Default <code class="docutils literal notranslate"><span class="pre">''</span></code>, the root.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Layout: <code class="docutils literal notranslate"><span class="pre">mesh/</span></code> (written once by <a class="reference internal" href="#crashproof.results.writer.FieldsWriter.write_mesh" title="crashproof.results.writer.FieldsWriter.write_mesh"><code class="xref py py-meth docutils literal notranslate"><span class="pre">write_mesh()</span></code></a>: <code class="docutils literal notranslate"><span class="pre">X0</span></code> (nn, 3), <code class="docutils literal notranslate"><span class="pre">conn</span></code> (ne, 8),
+or (ne, 10) with ten-node tetrahedra, node indices padded with -1, <code class="docutils literal notranslate"><span class="pre">nen</span></code> nodes per element, <code class="docutils literal notranslate"><span class="pre">element_type</span></code> (index into the
+file attribute <code class="docutils literal notranslate"><span class="pre">element_types</span></code>), <code class="docutils literal notranslate"><span class="pre">block</span></code>, <code class="docutils literal notranslate"><span class="pre">part</span></code>, <code class="docutils literal notranslate"><span class="pre">material</span></code> (ids, -1 unknown),
+<code class="docutils literal notranslate"><span class="pre">element_id</span></code>, <code class="docutils literal notranslate"><span class="pre">node_id</span></code> (deck identifiers when known)), <code class="docutils literal notranslate"><span class="pre">frames/time</span></code> and
+<code class="docutils literal notranslate"><span class="pre">frames/increment</span></code> (nf,), <code class="docutils literal notranslate"><span class="pre">node/&lt;name&gt;</span></code> (nf, nn[, k]) and <code class="docutils literal notranslate"><span class="pre">element/&lt;name&gt;</span></code>
+(nf, ne[, k]), chunked one frame at a time, gzip and shuffle.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.FieldsWriter.define">
+<span class="sig-name descname"><span class="pre">define</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dimension</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">description</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.FieldsWriter.define" title="Link to this definition">#</a></dt>
+<dd><p>Declare a field (<code class="docutils literal notranslate"><span class="pre">location</span></code> <code class="docutils literal notranslate"><span class="pre">'node'</span></code> or <code class="docutils literal notranslate"><span class="pre">'element'</span></code>) before the first frame</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>location</strong><span class="classifier">{‘node’, ‘element’}</span></dt><dd><p>Where the field lives.</p>
+</dd>
+<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Name of the field.</p>
+</dd>
+<dt><strong>dimension</strong><span class="classifier">str</span></dt><dd><p>Physical dimension, a key of the units. Default <code class="docutils literal notranslate"><span class="pre">'none'</span></code>.</p>
+</dd>
+<dt><strong>description</strong><span class="classifier">str</span></dt><dd><p>Description stored with the dataset. Default empty.</p>
+</dd>
+<dt><strong>dtype</strong><span class="classifier">str, optional</span></dt><dd><p>Type in the file. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: that of the data.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.FieldsWriter.write_frame">
+<span class="sig-name descname"><span class="pre">write_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">element</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.FieldsWriter.write_frame" title="Link to this definition">#</a></dt>
+<dd><p>Append one frame: <code class="docutils literal notranslate"><span class="pre">node</span></code> and <code class="docutils literal notranslate"><span class="pre">element</span></code> are <code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">array</span> <span class="pre">(n[,</span> <span class="pre">k])}</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>t</strong><span class="classifier">float</span></dt><dd><p>Time, in the time unit of the run.</p>
+</dd>
+<dt><strong>inc</strong><span class="classifier">int</span></dt><dd><p>Increment.</p>
+</dd>
+<dt><strong>node</strong><span class="classifier">dict, optional</span></dt><dd><p>Nodal fields by name. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>element</strong><span class="classifier">dict, optional</span></dt><dd><p>Element fields by name. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>RuntimeError</dt><dd><p>The mesh was not written.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.FieldsWriter.write_mesh">
+<span class="sig-name descname"><span class="pre">write_mesh</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nen</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">element_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">block</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">part</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">element_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attrs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'w'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.FieldsWriter.write_mesh" title="Link to this definition">#</a></dt>
+<dd><p>Write the mesh (once): see the class Notes. With a <code class="docutils literal notranslate"><span class="pre">group</span></code> (one mesh per coupon of a
+batch) the layout is below <code class="docutils literal notranslate"><span class="pre">/&lt;group&gt;/</span></code> and <code class="docutils literal notranslate"><span class="pre">mode='a'</span></code> adds it to an existing file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X0</strong><span class="classifier">(nn, 3) array_like</span></dt><dd><p>Initial nodal coordinates, in the length unit of the run.</p>
+</dd>
+<dt><strong>conn</strong><span class="classifier">(ne, k) int array_like</span></dt><dd><p>Node indices (0-based) of the elements, padded with -1.</p>
+</dd>
+<dt><strong>nen</strong><span class="classifier">(ne,) int array_like</span></dt><dd><p>Number of nodes of each element.</p>
+</dd>
+<dt><strong>element_type</strong><span class="classifier">(ne,) int array_like</span></dt><dd><p>Index of the type in the file attribute <code class="docutils literal notranslate"><span class="pre">element_types</span></code>.</p>
+</dd>
+<dt><strong>block, part, material</strong><span class="classifier">(ne,) int array_like, optional</span></dt><dd><p>Block, part and material identifiers. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: unknown.</p>
+</dd>
+<dt><strong>element_id</strong><span class="classifier">(ne,) int array_like, optional</span></dt><dd><p>Element identifiers of the deck. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: unknown.</p>
+</dd>
+<dt><strong>node_id</strong><span class="classifier">(nn,) int array_like, optional</span></dt><dd><p>Node identifiers of the deck. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: unknown.</p>
+</dd>
+<dt><strong>attrs</strong><span class="classifier">dict, optional</span></dt><dd><p>Further attributes. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>mode</strong><span class="classifier">{‘w’, ‘a’}</span></dt><dd><p>Create the file (default) or add to it.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">HistoryWriter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compression</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'gzip'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compression_opts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flush_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Time histories, one HDF5 dataset per quantity, written in chunks during the run</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str or None</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">history.h5</span></code>; <code class="docutils literal notranslate"><span class="pre">None</span></code> keeps the histories in memory only (no h5py needed).</p>
+</dd>
+<dt><strong>units</strong><span class="classifier">dict</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{dimension:</span> <span class="pre">unit}</span></code> of the run (<a class="reference internal" href="crashproof.results.units.html#crashproof.results.units.unit_system" title="crashproof.results.units.unit_system"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.results.units.unit_system()</span></code></a>).</p>
+</dd>
+<dt><strong>compression</strong><span class="classifier">str or None</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'gzip'</span></code> (default, level <code class="docutils literal notranslate"><span class="pre">compression_opts</span></code>) with the shuffle filter.</p>
+</dd>
+<dt><strong>compression_opts</strong><span class="classifier">int</span></dt><dd><p>Level of the gzip compression. Default 4.</p>
+</dd>
+<dt><strong>flush_s</strong><span class="classifier">float</span></dt><dd><p>Wall-clock seconds between flushes to the file.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Rows are kept in memory and appended to the file at most every <code class="docutils literal notranslate"><span class="pre">flush_s</span></code> seconds; the
+last row stays in memory until the next flush (it can still be changed by
+<a class="reference internal" href="#crashproof.results.writer.HistoryWriter.update_last" title="crashproof.results.writer.HistoryWriter.update_last"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_last()</span></code></a>, for quantities known one increment later) and is written by
+<a class="reference internal" href="#crashproof.results.writer.HistoryWriter.close" title="crashproof.results.writer.HistoryWriter.close"><code class="xref py py-meth docutils literal notranslate"><span class="pre">close()</span></code></a>. Datasets: shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code> or <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">k)</span></code>, chunked along the rows, resizable;
+attributes <code class="docutils literal notranslate"><span class="pre">units</span></code>, <code class="docutils literal notranslate"><span class="pre">dimension</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, <code class="docutils literal notranslate"><span class="pre">key</span></code> (1 for the quantities in
+the summary), <code class="docutils literal notranslate"><span class="pre">title</span></code> (original column title, e.g. of <code class="docutils literal notranslate"><span class="pre">th_to_csv</span></code>). File attributes:
+<code class="docutils literal notranslate"><span class="pre">schema_version</span></code>, <code class="docutils literal notranslate"><span class="pre">n_rows</span></code> (rows written), <code class="docutils literal notranslate"><span class="pre">complete</span></code> (1 after <a class="reference internal" href="#crashproof.results.writer.HistoryWriter.close" title="crashproof.results.writer.HistoryWriter.close"><code class="xref py py-meth docutils literal notranslate"><span class="pre">close()</span></code></a>),
+<code class="docutils literal notranslate"><span class="pre">columns</span></code> (JSON list of the dataset paths in order).</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.append">
+<span class="sig-name descname"><span class="pre">append</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.append" title="Link to this definition">#</a></dt>
+<dd><p>Add a row: <code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">value}</span></code>; undeclared names are declared (dimension <code class="docutils literal notranslate"><span class="pre">'none'</span></code>),
+missing ones get <code class="docutils literal notranslate"><span class="pre">nan</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>values</strong><span class="classifier">dict</span></dt><dd><p>Values by name.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.array">
+<span class="sig-name descname"><span class="pre">array</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.array" title="Link to this definition">#</a></dt>
+<dd><p>All rows of a quantity (numpy)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Name of the quantity.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n,) or (n, k) ndarray</dt><dd><p>The rows.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.arrays">
+<span class="sig-name descname"><span class="pre">arrays</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.arrays" title="Link to this definition">#</a></dt>
+<dd><p>All rows of all quantities</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>dict</dt><dd><p>The arrays by name.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.close">
+<span class="sig-name descname"><span class="pre">close</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.close" title="Link to this definition">#</a></dt>
+<dd><p>Write the remaining rows; further calls do nothing</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.define">
+<span class="sig-name descname"><span class="pre">define</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dimension</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">description</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shape</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'f8'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_nan</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.define" title="Link to this definition">#</a></dt>
+<dd><p>Declare a quantity (before or after rows exist; earlier rows get <code class="docutils literal notranslate"><span class="pre">nan</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Name of the dataset.</p>
+</dd>
+<dt><strong>dimension</strong><span class="classifier">str</span></dt><dd><p>Physical dimension, a key of the units (<a class="reference internal" href="crashproof.results.units.html#crashproof.results.units.DIMENSIONS" title="crashproof.results.units.DIMENSIONS"><code class="xref py py-data docutils literal notranslate"><span class="pre">crashproof.results.units.DIMENSIONS</span></code></a>).
+Default <code class="docutils literal notranslate"><span class="pre">'none'</span></code>.</p>
+</dd>
+<dt><strong>description</strong><span class="classifier">str</span></dt><dd><p>Description stored with the dataset. Default empty.</p>
+</dd>
+<dt><strong>key</strong><span class="classifier">bool</span></dt><dd><p>The quantity has metrics in the summary. Default False.</p>
+</dd>
+<dt><strong>shape</strong><span class="classifier">tuple of int</span></dt><dd><p>Shape of one row. Default <code class="docutils literal notranslate"><span class="pre">()</span></code>, a scalar.</p>
+</dd>
+<dt><strong>dtype</strong><span class="classifier">str</span></dt><dd><p>Type in the file. Default <code class="docutils literal notranslate"><span class="pre">'f8'</span></code>.</p>
+</dd>
+<dt><strong>title</strong><span class="classifier">str, optional</span></dt><dd><p>Original title. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p>
+</dd>
+<dt><strong>allow_nan</strong><span class="classifier">bool</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">nan</span></code> is a regular value of this quantity (undefined or not computed), not counted
+by the <code class="docutils literal notranslate"><span class="pre">finite</span></code> check. Default False.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>The dimension is unknown.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.flush">
+<span class="sig-name descname"><span class="pre">flush</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">final</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.flush" title="Link to this definition">#</a></dt>
+<dd><p>Append the rows not yet in the file (all but the last one unless <code class="docutils literal notranslate"><span class="pre">final</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>final</strong><span class="classifier">bool</span></dt><dd><p>Write the last row too. Default False.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.update_last">
+<span class="sig-name descname"><span class="pre">update_last</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.update_last" title="Link to this definition">#</a></dt>
+<dd><p>Change values of the last row (not yet written to the file)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>values</strong><span class="classifier">dict</span></dt><dd><p>New values by name.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>RuntimeError</dt><dd><p>The last row is already in the file, or there is none.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">RunWriter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">float32_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">history_flush</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thresholds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The run folder of one run (solver-independent; see the module docstring)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>run_dir</strong><span class="classifier">str</span></dt><dd><p>Folder (created). A folder that already holds a <code class="docutils literal notranslate"><span class="pre">manifest.json</span></code> raises
+<code class="xref py py-class docutils literal notranslate"><span class="pre">FileExistsError</span></code> unless <code class="docutils literal notranslate"><span class="pre">overwrite</span></code>, which deletes the files of the layout
+(only those).</p>
+</dd>
+<dt><strong>units</strong><span class="classifier">dict, optional</span></dt><dd><p><a class="reference internal" href="crashproof.results.units.html#crashproof.results.units.unit_system" title="crashproof.results.units.unit_system"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.results.units.unit_system()</span></code></a> of the run (default: undeclared).</p>
+</dd>
+<dt><strong>status_every</strong><span class="classifier">float</span></dt><dd><p>Seconds between rewrites of <code class="docutils literal notranslate"><span class="pre">status.json</span></code> (default 10).</p>
+</dd>
+<dt><strong>arrays</strong><span class="classifier">bool</span></dt><dd><p>Write <code class="docutils literal notranslate"><span class="pre">history.h5</span></code> (and allow <code class="docutils literal notranslate"><span class="pre">fields.h5</span></code>); needs h5py. <code class="docutils literal notranslate"><span class="pre">False</span></code>: JSON files only
+(the histories are kept in memory for the summary).</p>
+</dd>
+<dt><strong>float32_fields</strong><span class="classifier">bool</span></dt><dd><p>Store the field frames as float32 (<a class="reference internal" href="#crashproof.results.writer.FieldsWriter" title="crashproof.results.writer.FieldsWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">FieldsWriter</span></code></a>).</p>
+</dd>
+<dt><strong>history_flush</strong><span class="classifier">float</span></dt><dd><p>Seconds between flushes of <code class="docutils literal notranslate"><span class="pre">history.h5</span></code> (default 30).</p>
+</dd>
+<dt><strong>overwrite</strong><span class="classifier">bool</span></dt><dd><p>Replace the run that the folder holds. Default False.</p>
+</dd>
+<dt><strong>thresholds</strong><span class="classifier">dict, optional</span></dt><dd><p>Thresholds of the quality checks replacing <a class="reference internal" href="crashproof.results.metrics.html#crashproof.results.metrics.DEFAULT_CHECKS" title="crashproof.results.metrics.DEFAULT_CHECKS"><code class="xref py py-data docutils literal notranslate"><span class="pre">crashproof.results.metrics.DEFAULT_CHECKS</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>history</strong><span class="classifier">HistoryWriter</span></dt><dd></dd>
+<dt><strong>fields</strong><span class="classifier">FieldsWriter or None</span></dt><dd><p>Created by <a class="reference internal" href="#crashproof.results.writer.RunWriter.open_fields" title="crashproof.results.writer.RunWriter.open_fields"><code class="xref py py-meth docutils literal notranslate"><span class="pre">open_fields()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.build_summary">
+<span class="sig-name descname"><span class="pre">build_summary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stop_reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_end</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">increment</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eroded</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_groups</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.build_summary" title="Link to this definition">#</a></dt>
+<dd><p>Summary dictionary from the histories in memory (see <a class="reference internal" href="crashproof.results.metrics.html#module-crashproof.results.metrics" title="crashproof.results.metrics"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results.metrics</span></code></a>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>state</strong><span class="classifier">str</span></dt><dd><p>Final state of the run.</p>
+</dd>
+<dt><strong>stop_reason</strong><span class="classifier">str, optional</span></dt><dd><p>Reason of the end.</p>
+</dd>
+<dt><strong>time, t_end</strong><span class="classifier">float, optional</span></dt><dd><p>Last and end time, in the time unit of the run.</p>
+</dd>
+<dt><strong>increment</strong><span class="classifier">int, optional</span></dt><dd><p>Last increment.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">dict, optional</span></dt><dd><p>Time-increment data (initial, smallest, largest), in the time unit of the run.</p>
+</dd>
+<dt><strong>mass</strong><span class="classifier">dict, optional</span></dt><dd><p>Masses, in the mass unit of the run.</p>
+</dd>
+<dt><strong>eroded</strong><span class="classifier">dict, optional</span></dt><dd><p>Numbers of deleted elements.</p>
+</dd>
+<dt><strong>energy_groups</strong><span class="classifier">dict, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{label:</span> <span class="pre">prefix}</span></code>: energy histories <code class="docutils literal notranslate"><span class="pre">prefix</span> <span class="pre">+</span> <span class="pre">'ALLKE'</span></code> etc. Default <code class="docutils literal notranslate"><span class="pre">{'model':</span>
+<span class="pre">''}</span></code>; groups without <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> are skipped.</p>
+</dd>
+<dt><strong>key</strong><span class="classifier">list of str, optional</span></dt><dd><p>Quantities with metrics in the summary (default: those declared <code class="docutils literal notranslate"><span class="pre">key</span></code>).</p>
+</dd>
+<dt><strong>extra</strong><span class="classifier">dict, optional</span></dt><dd><p>Further entries.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p>The summary.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.event">
+<span class="sig-name descname"><span class="pre">event</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'info'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">increment</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.event" title="Link to this definition">#</a></dt>
+<dd><p>Append one line to <code class="docutils literal notranslate"><span class="pre">events.jsonl</span></code>: <code class="docutils literal notranslate"><span class="pre">{wall_s,</span> <span class="pre">at,</span> <span class="pre">type,</span> <span class="pre">level,</span> <span class="pre">message,</span> <span class="pre">time,</span>
+<span class="pre">increment,</span> <span class="pre">data}</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>type</strong><span class="classifier">str</span></dt><dd><p>Type of the event.</p>
+</dd>
+<dt><strong>message</strong><span class="classifier">str</span></dt><dd><p>Text. Default empty.</p>
+</dd>
+<dt><strong>level</strong><span class="classifier">{‘info’, ‘warning’, ‘error’}</span></dt><dd><p>Level. Default <code class="docutils literal notranslate"><span class="pre">'info'</span></code>.</p>
+</dd>
+<dt><strong>time</strong><span class="classifier">float, optional</span></dt><dd><p>Time of the run, in its time unit. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>increment</strong><span class="classifier">int, optional</span></dt><dd><p>Increment of the run. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>**data</strong><span class="classifier">object</span></dt><dd><p>Further values, stored under <code class="docutils literal notranslate"><span class="pre">data</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.fail">
+<span class="sig-name descname"><span class="pre">fail</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'failed'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.fail" title="Link to this definition">#</a></dt>
+<dd><p>Failure: <code class="docutils literal notranslate"><span class="pre">error.json</span></code> (exception, traceback, context), then <a class="reference internal" href="#crashproof.results.writer.RunWriter.finish" title="crashproof.results.writer.RunWriter.finish"><code class="xref py py-meth docutils literal notranslate"><span class="pre">finish()</span></code></a> with
+<code class="docutils literal notranslate"><span class="pre">state</span></code> (<code class="docutils literal notranslate"><span class="pre">'failed'</span></code> or <code class="docutils literal notranslate"><span class="pre">'killed'</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>exc</strong><span class="classifier">BaseException</span></dt><dd><p>The exception that ended the run.</p>
+</dd>
+<dt><strong>state</strong><span class="classifier">{‘failed’, ‘killed’}</span></dt><dd><p>Final state. Default <code class="docutils literal notranslate"><span class="pre">'failed'</span></code>.</p>
+</dd>
+<dt><strong>status</strong><span class="classifier">dict, optional</span></dt><dd><p>Arguments of the last <a class="reference internal" href="#crashproof.results.writer.RunWriter.status" title="crashproof.results.writer.RunWriter.status"><code class="xref py py-meth docutils literal notranslate"><span class="pre">status()</span></code></a> call.</p>
+</dd>
+<dt><strong>context</strong><span class="classifier">dict, optional</span></dt><dd><p>Further entries of the context in <code class="docutils literal notranslate"><span class="pre">error.json</span></code>.</p>
+</dd>
+<dt><strong>**kw</strong><span class="classifier">object</span></dt><dd><p>Further arguments of <a class="reference internal" href="#crashproof.results.writer.RunWriter.finish" title="crashproof.results.writer.RunWriter.finish"><code class="xref py py-meth docutils literal notranslate"><span class="pre">finish()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p>The summary; <code class="docutils literal notranslate"><span class="pre">None</span></code> when it could not be written.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.files">
+<span class="sig-name descname"><span class="pre">files</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.files" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">{file:</span> <span class="pre">bytes}</span></code> of the run folder</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.finish">
+<span class="sig-name descname"><span class="pre">finish</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'finished'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stop_reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.finish" title="Link to this definition">#</a></dt>
+<dd><p>End of the run: flush the arrays, write <code class="docutils literal notranslate"><span class="pre">summary.json</span></code> and the final <code class="docutils literal notranslate"><span class="pre">status.json</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>state</strong><span class="classifier">str</span></dt><dd><p>Final state. Default <code class="docutils literal notranslate"><span class="pre">'finished'</span></code>.</p>
+</dd>
+<dt><strong>stop_reason</strong><span class="classifier">str, optional</span></dt><dd><p>Reason of the end.</p>
+</dd>
+<dt><strong>status</strong><span class="classifier">dict, optional</span></dt><dd><p>Arguments of the last <a class="reference internal" href="#crashproof.results.writer.RunWriter.status" title="crashproof.results.writer.RunWriter.status"><code class="xref py py-meth docutils literal notranslate"><span class="pre">status()</span></code></a> call (time, increment, …).</p>
+</dd>
+<dt><strong>**kw</strong><span class="classifier">object</span></dt><dd><p>Further arguments of <a class="reference internal" href="#crashproof.results.writer.RunWriter.build_summary" title="crashproof.results.writer.RunWriter.build_summary"><code class="xref py py-meth docutils literal notranslate"><span class="pre">build_summary()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p>The summary.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.open_fields">
+<span class="sig-name descname"><span class="pre">open_fields</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.open_fields" title="Link to this definition">#</a></dt>
+<dd><p>Create the <a class="reference internal" href="#crashproof.results.writer.FieldsWriter" title="crashproof.results.writer.FieldsWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">FieldsWriter</span></code></a> of <code class="docutils literal notranslate"><span class="pre">fields.h5</span></code> (once)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.p">
+<span class="sig-name descname"><span class="pre">p</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.p" title="Link to this definition">#</a></dt>
+<dd><p>Path of a file of the run folder</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Name of the file.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd><p>The path.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.status">
+<span class="sig-name descname"><span class="pre">status</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_end</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">increment</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energies</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">extra</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.status" title="Link to this definition">#</a></dt>
+<dd><p>Rewrite <code class="docutils literal notranslate"><span class="pre">status.json</span></code> (if due or <code class="docutils literal notranslate"><span class="pre">force</span></code>); returns True when written</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>state</strong><span class="classifier">str, optional</span></dt><dd><p>New state of the run. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: unchanged.</p>
+</dd>
+<dt><strong>time, t_end</strong><span class="classifier">float, optional</span></dt><dd><p>Current and end time, in the time unit of the run.</p>
+</dd>
+<dt><strong>increment</strong><span class="classifier">int, optional</span></dt><dd><p>Increment.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Time increment, in the time unit of the run.</p>
+</dd>
+<dt><strong>energies</strong><span class="classifier">dict, optional</span></dt><dd><p>Energies by name, in the energy unit of the run.</p>
+</dd>
+<dt><strong>force</strong><span class="classifier">bool</span></dt><dd><p>Write also when it is not due. Default False.</p>
+</dd>
+<dt><strong>**extra</strong><span class="classifier">object</span></dt><dd><p>Further entries.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p>The file was written.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.status_due">
+<span class="sig-name descname"><span class="pre">status_due</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.status_due" title="Link to this definition">#</a></dt>
+<dd><p>True when <code class="docutils literal notranslate"><span class="pre">status_every</span></code> seconds have passed since the last <code class="docutils literal notranslate"><span class="pre">status.json</span></code></p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.wall">
+<span class="sig-name descname"><span class="pre">wall</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.wall" title="Link to this definition">#</a></dt>
+<dd><p>Wall-clock seconds since the start of the run</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>float</dt><dd><p>The time, s.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.results.writer.RunWriter.write_manifest">
+<span class="sig-name descname"><span class="pre">write_manifest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">solver</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">extra</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.RunWriter.write_manifest" title="Link to this definition">#</a></dt>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">manifest.json</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model, solver</strong><span class="classifier">dict, optional</span></dt><dd><p>Model summary and solver settings (see the schema).</p>
+</dd>
+<dt><strong>inputs</strong><span class="classifier">sequence of str</span></dt><dd><p>Input deck files (path, sha256 and size are recorded).</p>
+</dd>
+<dt><strong>run</strong><span class="classifier">dict, optional</span></dt><dd><p>Run settings (see the schema).</p>
+</dd>
+<dt><strong>**extra</strong><span class="classifier">object</span></dt><dd><p>Further entries of the manifest.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.code_info">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">code_info</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.code_info" title="Link to this definition">#</a></dt>
+<dd><p>Version of crashproof: <code class="docutils literal notranslate"><span class="pre">{version,</span> <span class="pre">path,</span> <span class="pre">git_commit,</span> <span class="pre">git_branch,</span> <span class="pre">git_dirty}</span></code> (cached)</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.dumps">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">dumps</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.dumps" title="Link to this definition">#</a></dt>
+<dd><p>JSON text of <a class="reference internal" href="#crashproof.results.writer.json_safe" title="crashproof.results.writer.json_safe"><code class="xref py py-func docutils literal notranslate"><span class="pre">json_safe()</span></code></a> of <code class="docutils literal notranslate"><span class="pre">obj</span></code> (strict JSON: no NaN or Infinity)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>obj</strong><span class="classifier">object</span></dt><dd><p>Object to convert.</p>
+</dd>
+<dt><strong>indent</strong><span class="classifier">int, optional</span></dt><dd><p>Indentation. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: one line.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd><p>The text.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.environment_info">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">environment_info</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.environment_info" title="Link to this definition">#</a></dt>
+<dd><p>Host, process, batch job and library versions</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.file_sha256">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">file_sha256</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">block</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1048576</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.file_sha256" title="Link to this definition">#</a></dt>
+<dd><p>SHA-256 of a file (hex)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd><p>Name of the file.</p>
+</dd>
+<dt><strong>block</strong><span class="classifier">int</span></dt><dd><p>Number of bytes read at a time. Default 1 MiB.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd><p>The digest.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.h5_file">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">h5_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.h5_file" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">h5py.File</span></code> without HDF5 file locking (unsupported on many network file systems)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd><p>Name of the file.</p>
+</dd>
+<dt><strong>mode</strong><span class="classifier">str</span></dt><dd><p>Mode of <code class="docutils literal notranslate"><span class="pre">h5py.File</span></code>: <code class="docutils literal notranslate"><span class="pre">'r'</span></code>, <code class="docutils literal notranslate"><span class="pre">'a'</span></code>, <code class="docutils literal notranslate"><span class="pre">'w'</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>h5py.File</dt><dd><p>The open file.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.input_files">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">input_files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">paths</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.input_files" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">[{path,</span> <span class="pre">sha256,</span> <span class="pre">bytes}]</span></code> of the input files (<code class="docutils literal notranslate"><span class="pre">None</span></code> entries skipped)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>paths</strong><span class="classifier">iterable of str or None</span></dt><dd><p>Names of the files.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p>One entry per file.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.json_safe">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">json_safe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">notes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.json_safe" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">obj</span></code> with numpy/torch values as Python ones and non-finite floats as <code class="docutils literal notranslate"><span class="pre">None</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>obj</strong><span class="classifier">object</span></dt><dd><p>Nested dicts, lists, tuples, numbers, strings, numpy arrays and scalars, 0-d torch tensors.</p>
+</dd>
+<dt><strong>notes</strong><span class="classifier">list, optional</span></dt><dd><p>Receives <code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;:</span> <span class="pre">nan</span> <span class="pre">-&gt;</span> <span class="pre">null'</span></code> for each replaced non-finite float.</p>
+</dd>
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd><p>Path of <code class="docutils literal notranslate"><span class="pre">obj</span></code> in the outermost object, used in <code class="docutils literal notranslate"><span class="pre">notes</span></code>. Default empty.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>object</dt><dd><p>The converted object.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.now_iso">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">now_iso</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.now_iso" title="Link to this definition">#</a></dt>
+<dd><p>Current UTC time, ISO 8601 with seconds</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.require_h5py">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">require_h5py</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.require_h5py" title="Link to this definition">#</a></dt>
+<dd><p>Import h5py or raise <code class="xref py py-class docutils literal notranslate"><span class="pre">ImportError</span></code> with the message <code class="xref py py-data docutils literal notranslate"><span class="pre">H5_MISSING</span></code></p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.results.writer.write_json_atomic">
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.writer.</span></span><span class="sig-name descname"><span class="pre">write_json_atomic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">obj</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fsync</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.write_json_atomic" title="Link to this definition">#</a></dt>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">obj</span></code> (made safe, non-finite floats noted in <code class="docutils literal notranslate"><span class="pre">obj['notes']</span></code>) atomically</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd><p>File to write; it is replaced in one step, so a reader never sees a part of it.</p>
+</dd>
+<dt><strong>obj</strong><span class="classifier">object</span></dt><dd><p>Object to write.</p>
+</dd>
+<dt><strong>indent</strong><span class="classifier">int, optional</span></dt><dd><p>Indentation. Default 1.</p>
+</dd>
+<dt><strong>fsync</strong><span class="classifier">bool</span></dt><dd><p>Force the file to the disk before it is renamed. Default False.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>object</dt><dd><p>The object as written.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.results.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.results</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.results.schema.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.results.schema</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#writers-of-the-run-folder-crashproof-results-writer">Writers of the run folder (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results.writer</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.ELEMENT_TYPES"><code class="docutils literal notranslate"><span class="pre">ELEMENT_TYPES</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.FieldsWriter"><code class="docutils literal notranslate"><span class="pre">FieldsWriter</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.FieldsWriter.define"><code class="docutils literal notranslate"><span class="pre">FieldsWriter.define()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.FieldsWriter.write_frame"><code class="docutils literal notranslate"><span class="pre">FieldsWriter.write_frame()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.FieldsWriter.write_mesh"><code class="docutils literal notranslate"><span class="pre">FieldsWriter.write_mesh()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter"><code class="docutils literal notranslate"><span class="pre">HistoryWriter</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.append"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.append()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.array"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.array()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.arrays"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.arrays()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.close"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.close()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.define"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.define()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.flush"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.flush()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.HistoryWriter.update_last"><code class="docutils literal notranslate"><span class="pre">HistoryWriter.update_last()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter"><code class="docutils literal notranslate"><span class="pre">RunWriter</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.build_summary"><code class="docutils literal notranslate"><span class="pre">RunWriter.build_summary()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.event"><code class="docutils literal notranslate"><span class="pre">RunWriter.event()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.fail"><code class="docutils literal notranslate"><span class="pre">RunWriter.fail()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.files"><code class="docutils literal notranslate"><span class="pre">RunWriter.files()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.finish"><code class="docutils literal notranslate"><span class="pre">RunWriter.finish()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.open_fields"><code class="docutils literal notranslate"><span class="pre">RunWriter.open_fields()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.p"><code class="docutils literal notranslate"><span class="pre">RunWriter.p()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.status"><code class="docutils literal notranslate"><span class="pre">RunWriter.status()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.status_due"><code class="docutils literal notranslate"><span class="pre">RunWriter.status_due()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.wall"><code class="docutils literal notranslate"><span class="pre">RunWriter.wall()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.RunWriter.write_manifest"><code class="docutils literal notranslate"><span class="pre">RunWriter.write_manifest()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.code_info"><code class="docutils literal notranslate"><span class="pre">code_info()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.dumps"><code class="docutils literal notranslate"><span class="pre">dumps()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.environment_info"><code class="docutils literal notranslate"><span class="pre">environment_info()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.file_sha256"><code class="docutils literal notranslate"><span class="pre">file_sha256()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.h5_file"><code class="docutils literal notranslate"><span class="pre">h5_file()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.input_files"><code class="docutils literal notranslate"><span class="pre">input_files()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.json_safe"><code class="docutils literal notranslate"><span class="pre">json_safe()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.now_iso"><code class="docutils literal notranslate"><span class="pre">now_iso()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.require_h5py"><code class="docutils literal notranslate"><span class="pre">require_h5py()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.results.writer.write_json_atomic"><code class="docutils literal notranslate"><span class="pre">write_json_atomic()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.results.writer.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.beam
+========================
+
+.. automodule:: crashproof.explicit.beam
+    :members:
+    :show-inheritance:

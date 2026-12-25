@@ -1,0 +1,6 @@
+﻿crashproof.explicit.shell4
+==========================
+
+.. automodule:: crashproof.explicit.shell4
+    :members:
+    :show-inheritance:

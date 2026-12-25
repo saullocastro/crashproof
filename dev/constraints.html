@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Rigid bodies, constraints, ties and rigid walls &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'constraints';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Fasteners and bolt pretension" href="fasteners.html" />
+    <link rel="prev" title="Constraints, rigid walls and contact" href="explicit_constraints_contact.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Rigid bodies, constraints, ties and rigid walls</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fasteners.html">Fasteners and bolt pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contact.html">Penalty contact</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="explicit_constraints_contact.html" class="nav-link">Constraints, rigid walls and contact</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Rigid bodies, constraints, ties and rigid walls</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="rigid-bodies-constraints-ties-and-rigid-walls">
+<h1>Rigid bodies, constraints, ties and rigid walls<a class="headerlink" href="#rigid-bodies-constraints-ties-and-rigid-walls" title="Link to this heading">#</a></h1>
+<section id="rigid-bodies">
+<h2>Rigid bodies<a class="headerlink" href="#rigid-bodies" title="Link to this heading">#</a></h2>
+<p>A <a class="reference internal" href="_autosummary/crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/RBODY</span></code>) moves a group of
+slave nodes as one body carried by a master node. Mass, centre and inertia
+tensor come from the slave nodes plus the mass and inertia of the card
+(the <code class="docutils literal notranslate"><span class="pre">ICoG</span></code> and <code class="docutils literal notranslate"><span class="pre">Ispher</span></code> options of OpenRadioss). At every increment the
+body collects the forces and moments of its nodes, its translation is
+integrated with central differences like any node, and its rotation with an
+energy-momentum scheme in the form of Simo and Wong (1991) written on the
+staggered grid of the central-difference method: without external moments
+the angular momentum is constant exactly and the kinetic energy is conserved
+for any increment, so free tumbling, including the unstable spin about the
+intermediate axis, is reproduced without drift. The slave velocities are
+chord velocities of the rotation, so the body stays exactly rigid.
+Boundary conditions and initial velocities act on the master; conditions on
+slave nodes are dropped, as OpenRadioss does.</p>
+<p>Rigid bodies are the usual way to model impactors, clamps and the plates of
+a crush test, and to apply a mass with an initial velocity to a structure.</p>
+</section>
+<section id="rbe2-rbe3-and-tied-interfaces">
+<h2>RBE2, RBE3 and tied interfaces<a class="headerlink" href="#rbe2-rbe3-and-tied-interfaces" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a> makes dependent nodes follow an
+independent node rigidly in a chosen subset of the degrees of freedom, with
+their masses and inertias added to the independent node.
+<a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a> is an interpolation element: the motion
+of a reference node is the weighted least-squares rigid motion of a set of
+independent nodes, and a load on the reference node is distributed with the
+same weights; it adds no stiffness. Use RBE3 to apply a load or measure a
+motion without stiffening the structure, RBE2 for a rigid connection of part
+of a mesh.</p>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>, kinematic
+formulations) ties secondary nodes to their closest main segment, found once
+at time 0: their motion is interpolated from the segment nodes and their
+force, mass and inertia are transferred to them. It joins non-matching
+meshes and models spot welds. With <code class="docutils literal notranslate"><span class="pre">rupture=TieRupture(...)</span></code> a tie breaks
+when the force it carries meets the normal/shear criterion of spot welds,
+<span class="math notranslate nohighlight">\((\langle F_n\rangle/F_{n,max})^a + (F_s/F_{s,max})^b \ge 1\)</span> (normal
+side from the initial offset, so compression does not break it; optional
+exponential filter of the tie forces): the secondary node gets its mass and
+inertia back and moves freely. The release is brittle, because a kinematic
+tie has no separation on which a softening law could act; joints that soften
+are the fasteners (<a class="reference internal" href="fasteners.html"><span class="doc">Fasteners and bolt pretension</span></a>) and the cohesive contact
+(<a class="reference internal" href="cohesive_zone.html"><span class="doc">Cohesive elements and cohesive contact</span></a>). The penalty formulations of
+TYPE2 (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 25-28) are not implemented. The OpenRadioss reader maps
+<code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code> with <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0, 2, 4, 5 to <code class="docutils literal notranslate"><span class="pre">TiedType2</span></code> (in
+<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>); 1, 25, 27, 28, 30 are reported and read as the standard tie.
+<code class="docutils literal notranslate"><span class="pre">TieRupture</span></code> has no TYPE2 counterpart; set it on the tie after reading
+(<code class="docutils literal notranslate"><span class="pre">model.radioss.ties[id].rupture</span></code>) when the force criterion is wanted.</p>
+<p>Chained ties are refused when the solver is built, with the node numbers of
+the deck: a node may not be tied to a segment whose nodes are secondary nodes
+of another tie. Each tie hands the forces of its secondary nodes to its main
+nodes once per increment, so the force that arrives at a node tied itself
+would be lost. Tie both to the same main surface, or exchange the main and
+the secondary side of one tie. This holds for <code class="docutils literal notranslate"><span class="pre">*TIE</span></code> and <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>
+of the readers and for the compiled ties.</p>
+<p>Several ties may have main nodes in common. Their forces, moments, masses and
+inertias add up, as with one tie that has all the secondary nodes. (Before
+2026-12-24 the last tie overwrote the angular acceleration and the inertia of the
+common nodes, and the moments of the others were lost.)</p>
+<p>A tie may not share nodes with a rigid body either, whichever of the two is set
+up first: the body sums the element and contact forces of its nodes, so the
+force that a tie hands to a segment on the body would be lost, and a secondary
+node on the body would give its force twice. Add the secondary nodes to the slave
+nodes of the body (the same connection), or use the penalty tie below, whose
+forces the body collects.</p>
+<p>A tie may sit on the nodes of an RBE2 or RBE3 (main side). The force
+<span class="math notranslate nohighlight">\(f_s\)</span> and the moment <span class="math notranslate nohighlight">\(m_s + d \times f_s\)</span> that it hands to these nodes
+enter the sums of the element, which passes them on: to the independent node of
+an RBE2, to the weighted independent nodes for the reference node of an RBE3
+(<a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.link_ties" title="crashproof.explicit.rbe.link_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">link_ties()</span></code></a>). The solver then sets up and
+transfers the ties before the elements, whatever their order in
+<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, so that the elements also include the tied masses. The tied
+(secondary) nodes themselves may not be nodes of such an element. (Before
+2026-12-24 the force of such a tie was lost at the dependent nodes.)</p>
+<p><strong>TYPE2 with rupture</strong> (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 20-22, glue and spot welds with
+failure): <a class="reference internal" href="_autosummary/crashproof.explicit.tied_rupture.html#crashproof.explicit.tied_rupture.TiedType2Rupture" title="crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a>, a block
+of penalty ties between each secondary node and its projection, with the law
+of the Reference Guide: the normal and tangential stresses of the tie force
+over the area of the node (the quarter areas of its shells) are limited by
+<span class="math notranslate nohighlight">\(\sigma_{N,max} = F_{scale}(\dot\sigma) f_{sn}(\delta_N)\)</span> and
+<span class="math notranslate nohighlight">\(\sigma_{T,max} = F_{scale}(\dot\sigma) f_{st}(\delta_T)\)</span> through the
+reduction <span class="math notranslate nohighlight">\(Fac = \min(\sigma_{max}^2/\sigma^2, 1)\)</span>, and the tie breaks
+at <code class="docutils literal notranslate"><span class="pre">Max_N_Dist</span></code>/<code class="docutils literal notranslate"><span class="pre">Max_T_Dist</span></code> (<code class="docutils literal notranslate"><span class="pre">Rupt</span></code> 2) or their quadratic interaction
+(<code class="docutils literal notranslate"><span class="pre">Rupt</span></code> 1); <code class="docutils literal notranslate"><span class="pre">Isym</span></code> 1 limits and breaks only in separation; <code class="docutils literal notranslate"><span class="pre">Ifiltr</span></code>
+filters the stresses. The Reference Guide does not say how the tie force is
+built nor its stiffness: here an incremental penalty force with the
+reduction on the trial stress, stiffness a tenth of the mean nodal stiffness
+<span class="math notranslate nohighlight">\(E t\)</span> of the two sides (<code class="docutils literal notranslate"><span class="pre">from_radioss.TYPE2_RUPTURE_STFAC</span></code>). On a lap
+joint (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/tied/or_type2_rupture.py</span></code>) OpenRadioss holds
+the force at exactly <span class="math notranslate nohighlight">\(\sigma_{max} A\)</span> and so does this tie (within
+2.5-9 %, the overshoot of the trial force at a small limit); a stiffer tie
+transmits less than <span class="math notranslate nohighlight">\(\sigma_{max} A\)</span>, depending on the time step.
+Brick-face areas (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 22) are not computed (the <code class="docutils literal notranslate"><span class="pre">Area</span></code> of the card is
+used) and the ties carry no moments.
+The tie books in its <code class="docutils literal notranslate"><span class="pre">eint</span></code> exactly the work of its forces (elastic energy,
+limited sliding; the elastic energy at rupture stays in <code class="docutils literal notranslate"><span class="pre">eint</span></code>). In the
+lap-joint runs the energy balance misses 2-5 % of <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> at 1 ms with the
+reader’s default <code class="docutils literal notranslate"><span class="pre">hg_energy='radioss'</span></code> of the shells: that convention
+integrates the elastic membrane hourglass work with the end-of-increment
+force, as OpenRadioss reports it, which adds <span class="math notranslate nohighlight">\(\tfrac12 K\Delta q^2\)</span> per
+increment once the rupture sets the plates ringing; with
+<code class="docutils literal notranslate"><span class="pre">hg_energy='trapezoid'</span></code> the same motion closes the balance to 0.3 %
+(<code class="docutils literal notranslate"><span class="pre">tests/test_tied_rupture2.py::test_lap_joint_energy_balance</span></code>).
+Read from the decks that OpenRadioss runs (lap joints with <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0 and
+4 and with a search distance, an edge joint; <code class="docutils literal notranslate"><span class="pre">or_tied_compare.py</span>
+<span class="pre">--reader</span></code>), displacements, reactions and energies agree with OpenRadioss to
+3e-7 to 2.4e-5, closer than the hand-built models of the same joints (2.6e-4 for the lap
+joint; the cause of that difference was not traced).</p>
+<p>A tie without rupture also has a compiled version,
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_tied.h</span></code>,
+in the rigid-body extension, CPU and CUDA), switched on by
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#crashproof.explicit.fused_rigid.fuse_rigid" title="crashproof.explicit.fused_rigid.fuse_rigid"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_rigid()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">ties=True</span></code>, the
+default) or <a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.fuse_ties" title="crashproof.explicit.fused_tied.fuse_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_ties()</span></code></a>. Its increment
+does the operations of the torch tie in the same order (one thread per
+secondary node for the velocities and the net forces, one per main node for
+the transferred force, moment and inertia, summed over the entries of the
+node in the order of <code class="docutils literal notranslate"><span class="pre">index_add_</span></code>) without host synchronisation and with the
+increment in device memory, so tied models (<code class="docutils literal notranslate"><span class="pre">*TIE</span></code> of
+<a class="reference internal" href="_autosummary/crashproof.explicit.from_abaqus.html#crashproof.explicit.from_abaqus.model_from_abaqus" title="crashproof.explicit.from_abaqus.model_from_abaqus"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a>, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code> of the
+OpenRadioss reader) run in the device-time mode of the solver and its CUDA
+graphs when everything else is compiled. Only the interface output sums
+(<code class="docutils literal notranslate"><span class="pre">force</span></code> and the <code class="docutils literal notranslate"><span class="pre">/TH/INTER</span></code> impulses) are summed in a different, fixed
+order. A tie with <code class="docutils literal notranslate"><span class="pre">rupture</span></code> stays in torch (the reason is reported by
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.why_not" title="crashproof.explicit.fused_tied.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a> and by
+<code class="docutils literal notranslate"><span class="pre">CrashSolver.device_time_support</span></code>) and keeps the model in the default mode.</p>
+<p>These objects use the interface of the rigid bodies, so they need no change
+of the solver; a node may belong to only one of them (the OpenRadioss
+hierarchy of constraints is not reproduced and is reported as an error), and
+the RBE elements are not combined with selective mass scaling. Joints
+between rigid bodies are element blocks
+(<a class="reference internal" href="_autosummary/crashproof.explicit.joints.html#crashproof.explicit.joints.KJoint2" title="crashproof.explicit.joints.KJoint2"><code class="xref py py-class docutils literal notranslate"><span class="pre">KJoint2</span></code></a>, <a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>).</p>
+</section>
+<section id="rigid-walls">
+<h2>Rigid walls<a class="headerlink" href="#rigid-walls" title="Link to this heading">#</a></h2>
+<p>A rigid wall is a kinematic condition on the half-step velocities of its
+secondary nodes, not a penalty force: a node whose predicted position is
+behind the wall, and that is not moving away from it, loses its normal
+velocity relative to the wall (sliding), takes the wall velocity (tied), or
+loses in addition a tangential impulse up to the Coulomb limit (friction).
+The wall force is the impulse of these velocity changes over the increment.
+The wall is fixed or moves with a wall node of given mass and initial
+velocity, which then collects the reaction. Walls act before the rigid
+bodies, as in OpenRadioss, and their work enters the external work.</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a>: infinite plane
+(<code class="docutils literal notranslate"><span class="pre">/RWALL/PLANE</span></code>);</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallCylinder" title="crashproof.explicit.rwall_shapes.RigidWallCylinder"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallCylinder</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallSphere" title="crashproof.explicit.rwall_shapes.RigidWallSphere"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallSphere</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallParallelogram" title="crashproof.explicit.rwall_shapes.RigidWallParallelogram"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallParallelogram</span></code></a>: infinite
+cylinder, sphere and finite plane (<code class="docutils literal notranslate"><span class="pre">/RWALL/CYL</span></code>, <code class="docutils literal notranslate"><span class="pre">/RWALL/SPHER</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/RWALL/PARAL</span></code>). The finite plane also moves a node that it catches
+behind its surface back onto it.</p></li>
+</ul>
+<p>A rigid wall is the cheapest and most robust contact with a rigid
+obstacle: it adds no stiffness and so does not limit the time step.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Simo, J. C. and Wong, K. K. (1991). Unconditionally stable algorithms for
+rigid body dynamics that exactly preserve energy and momentum.
+International Journal for Numerical Methods in Engineering, 31(1), 19-52.
+<a class="reference external" href="https://doi.org/10.1002/nme.1620310103">https://doi.org/10.1002/nme.1620310103</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="explicit_constraints_contact.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Constraints, rigid walls and contact</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="fasteners.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Fasteners and bolt pretension</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rigid-bodies">Rigid bodies</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rbe2-rbe3-and-tied-interfaces">RBE2, RBE3 and tied interfaces</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rigid-walls">Rigid walls</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/constraints.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

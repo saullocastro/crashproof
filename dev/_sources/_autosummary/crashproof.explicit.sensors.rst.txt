@@ -1,0 +1,6 @@
+﻿crashproof.explicit.sensors
+===========================
+
+.. automodule:: crashproof.explicit.sensors
+    :members:
+    :show-inheritance:

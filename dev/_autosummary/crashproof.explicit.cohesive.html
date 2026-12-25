@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.cohesive &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.cohesive';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.beam" href="crashproof.explicit.beam.html" />
+    <link rel="prev" title="crashproof.explicit.tetpenta" href="crashproof.explicit.tetpenta.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.cohesive</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.cohesive">
+<span id="crashproof-explicit-cohesive"></span><h1>crashproof.explicit.cohesive<a class="headerlink" href="#module-crashproof.explicit.cohesive" title="Link to this heading">#</a></h1>
+<section id="eight-node-cohesive-elements-crashproof-explicit-cohesive">
+<h2>Eight-node cohesive elements (<a class="reference internal" href="#module-crashproof.explicit.cohesive" title="crashproof.explicit.cohesive"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.cohesive</span></code></a>)<a class="headerlink" href="#eight-node-cohesive-elements-crashproof-explicit-cohesive" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8" title="crashproof.explicit.cohesive.Cohesive8"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cohesive8</span></code></a> is an element block of the general explicit solver
+(<a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.solver.CrashSolver</span></code></a>): eight-node cohesive elements of zero or finite
+thickness for adhesive joints and delamination, with the bilinear mixed-mode traction-separation
+law <a class="reference internal" href="#crashproof.explicit.cohesive.BilinearTractionSeparation" title="crashproof.explicit.cohesive.BilinearTractionSeparation"><code class="xref py py-class docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code></a> (quadratic nominal-stress initiation, linear softening,
+mixed-mode fracture energy of Benzeggagh and Kenane, 1996, or the power law). It corresponds to the
+OpenRadioss cohesive brick (<code class="docutils literal notranslate"><span class="pre">/BRICK</span></code> with <code class="docutils literal notranslate"><span class="pre">/PROP/CONNECT</span></code> and <code class="docutils literal notranslate"><span class="pre">/MAT/LAW117</span></code>) and to the
+Abaqus element COH3D8 with <code class="docutils literal notranslate"><span class="pre">*Cohesive</span> <span class="pre">Behavior</span></code>, <code class="docutils literal notranslate"><span class="pre">*Damage</span> <span class="pre">Initiation,</span> <span class="pre">criterion=QUADS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">*Damage</span> <span class="pre">Evolution,</span> <span class="pre">type=ENERGY,</span> <span class="pre">softening=LINEAR,</span> <span class="pre">mixed</span> <span class="pre">mode</span> <span class="pre">behavior=BK</span></code>.</p>
+<p>Vectorised over the elements in torch (<code class="docutils literal notranslate"><span class="pre">float64</span></code>, CPU or CUDA). Units are those of the model:
+the penalty stiffnesses are tractions per unit separation (stress / length), the fracture
+energies are energies per unit area (force / length).</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.BilinearTractionSeparation">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.cohesive.</span></span><span class="sig-name descname"><span class="pre">BilinearTractionSeparation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">EN</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">TN</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">TS</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">GIC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">GIIC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ES</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mixed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'bk'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eta</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.BilinearTractionSeparation" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Bilinear mixed-mode traction-separation law with damage</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>EN</strong><span class="classifier">float</span></dt><dd><p>Penalty stiffness in the normal direction (traction per unit separation).</p>
+</dd>
+<dt><strong>TN, TS</strong><span class="classifier">float</span></dt><dd><p>Peak tractions (strengths) in pure mode I and pure shear.</p>
+</dd>
+<dt><strong>GIC, GIIC</strong><span class="classifier">float</span></dt><dd><p>Fracture energies in mode I and mode II (energy per unit area); the shear modes II and
+III share <code class="docutils literal notranslate"><span class="pre">GIIC</span></code>.</p>
+</dd>
+<dt><strong>ES</strong><span class="classifier">float, optional</span></dt><dd><p>Penalty stiffness in the shear directions (traction per unit separation). Default
+<code class="docutils literal notranslate"><span class="pre">None</span></code>: <code class="docutils literal notranslate"><span class="pre">EN</span></code>.</p>
+</dd>
+<dt><strong>mixed</strong><span class="classifier">str</span></dt><dd><p>Mixed-mode fracture energy: <code class="docutils literal notranslate"><span class="pre">'bk'</span></code> (Benzeggagh-Kenane, default) or <code class="docutils literal notranslate"><span class="pre">'power'</span></code>
+(power law); see Notes.</p>
+</dd>
+<dt><strong>eta</strong><span class="classifier">float</span></dt><dd><p>Exponent of the Benzeggagh-Kenane law. Default 1.</p>
+</dd>
+<dt><strong>alpha</strong><span class="classifier">float</span></dt><dd><p>Exponent of the power law. Default 2.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a fracture energy is smaller than the elastic energy at initiation,
+<code class="docutils literal notranslate"><span class="pre">GIC</span> <span class="pre">&lt;</span> <span class="pre">TN**2</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">EN)</span></code> or <code class="docutils literal notranslate"><span class="pre">GIIC</span> <span class="pre">&lt;</span> <span class="pre">TS**2</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">ES)</span></code>, or an option is unknown.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Separations and tractions.</strong> At a point of the mid-surface the separation in the local
+axes is <span class="math notranslate nohighlight">\(\boldsymbol\delta = (\delta_1, \delta_2, \delta_n)\)</span>, two shear components and the
+normal opening, and the traction is</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}t_1 = (1 - D) E_S \delta_1, \quad t_2 = (1 - D) E_S \delta_2, \quad
+t_n = \begin{cases} (1 - D) E_N \delta_n &amp; \delta_n \ge 0 \\ E_N \delta_n &amp;
+\delta_n &lt; 0 \end{cases}\end{split}\]</div>
+<p>with the scalar damage <span class="math notranslate nohighlight">\(D\)</span> (no damage in compression: interpenetration is resisted by the
+undamaged penalty stiffness).</p>
+<p><strong>Mode mixity.</strong> With <span class="math notranslate nohighlight">\(\langle\delta_n\rangle = \max(\delta_n, 0)\)</span>, the shear separation
+<span class="math notranslate nohighlight">\(\delta_s = (\delta_1^2 + \delta_2^2)^{1/2}\)</span> and the effective separation
+<span class="math notranslate nohighlight">\(\delta_m = (\langle\delta_n\rangle^2 + \delta_s^2)^{1/2}\)</span>, the direction cosines are
+<span class="math notranslate nohighlight">\(c = \langle\delta_n\rangle / \delta_m\)</span>, <span class="math notranslate nohighlight">\(s = \delta_s / \delta_m\)</span> and the shear fraction of
+the energy is</p>
+<div class="math notranslate nohighlight">
+\[B = \frac{G_{shear}}{G_T} = \frac{E_S s^2}{E_N c^2 + E_S s^2}.\]</div>
+<p><strong>Initiation (quadratic nominal stress, QUADS).</strong> Damage starts when
+<span class="math notranslate nohighlight">\((\langle t_n\rangle / T_N)^2 + (t_s / T_S)^2 = 1\)</span>. For a separation of the current
+direction this happens at the effective separation</p>
+<div class="math notranslate nohighlight">
+\[\delta_m^0 = \left[ \left(\frac{c}{\delta_n^0}\right)^2
+             + \left(\frac{s}{\delta_s^0}\right)^2 \right]^{-1/2}, \qquad
+\delta_n^0 = T_N / E_N, \quad \delta_s^0 = T_S / E_S\]</div>
+<p>(Camanho, Davila and de Moura, 2003, written there with the mode ratio
+<span class="math notranslate nohighlight">\(\beta = \delta_s / \delta_n\)</span>).</p>
+<p><strong>Propagation.</strong> The mixed-mode fracture energy is, for <code class="docutils literal notranslate"><span class="pre">mixed</span> <span class="pre">=</span> <span class="pre">'bk'</span></code> (Benzeggagh and
+Kenane, 1996) and <code class="docutils literal notranslate"><span class="pre">mixed</span> <span class="pre">=</span> <span class="pre">'power'</span></code>,</p>
+<div class="math notranslate nohighlight">
+\[G_c = G_{IC} + (G_{IIC} - G_{IC}) B^{\eta}, \qquad
+G_c = \left[\left(\frac{1 - B}{G_{IC}}\right)^{\alpha}
+      + \left(\frac{B}{G_{IIC}}\right)^{\alpha}\right]^{-1/\alpha}.\]</div>
+<p>The effective stiffness of the current direction is <span class="math notranslate nohighlight">\(K_m = E_N c^2 + E_S s^2\)</span>, the effective
+peak traction <span class="math notranslate nohighlight">\(T_m = K_m \delta_m^0\)</span> and the final separation is
+<span class="math notranslate nohighlight">\(\delta_m^f = 2 G_c / T_m\)</span> (Camanho, Davila and de Moura, 2003; the OpenRadioss
+<code class="docutils literal notranslate"><span class="pre">/MAT/LAW117</span></code> and Abaqus/Explicit give the same tractions, checked on single elements with
+<span class="math notranslate nohighlight">\(E_N \ne E_S\)</span>): under proportional loading the work of the tractions per unit
+area from zero to complete decohesion is then exactly <span class="math notranslate nohighlight">\(G_c\)</span>, since
+<span class="math notranslate nohighlight">\(\boldsymbol t \cdot d\boldsymbol\delta = (1 - D) K_m \delta_m \, d\delta_m\)</span>.</p>
+<p><strong>Damage.</strong> With the largest effective separation reached so far,
+<span class="math notranslate nohighlight">\(\kappa = \max_{\tau \le t} \delta_m(\tau)\)</span>, linear softening gives</p>
+<div class="math notranslate nohighlight">
+\[D = \frac{\delta_m^f (\kappa - \delta_m^0)}{\kappa (\delta_m^f - \delta_m^0)},
+\qquad 0 \le D \le 1,\]</div>
+<p>and <span class="math notranslate nohighlight">\(D\)</span> is never decreased (it is the maximum of this value and the previous one, so that a
+change of the mode mixity cannot heal the interface). A point has failed when
+<span class="math notranslate nohighlight">\(\kappa \ge \delta_m^f\)</span> (<span class="math notranslate nohighlight">\(D = 1\)</span>). Unloading and reloading follow the secant line through
+the origin.</p>
+<p class="rubric">References</p>
+<p>M. L. Benzeggagh and M. Kenane (1996). Measurement of mixed-mode delamination fracture
+toughness of unidirectional glass/epoxy composites with mixed-mode bending apparatus.
+Composites Science and Technology 56(4), 439-449. doi:10.1016/0266-3538(96)00005-x</p>
+<p>P. P. Camanho, C. G. Davila and M. F. de Moura (2003). Numerical simulation of mixed-mode
+progressive delamination in composite materials. Journal of Composite Materials 37(16),
+1415-1438. doi:10.1177/0021998303034505</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.BilinearTractionSeparation.closed_form">
+<span class="sig-name descname"><span class="pre">closed_form</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dm</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.closed_form" title="Link to this definition">#</a></dt>
+<dd><p>Effective traction of the bilinear law along a proportional path (numpy reference)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>dm</strong><span class="classifier">array_like</span></dt><dd><p>Effective separations (monotonic loading).</p>
+</dd>
+<dt><strong>c, s</strong><span class="classifier">float</span></dt><dd><p>Direction cosines of the path, <span class="math notranslate nohighlight">\(c^2 + s^2 = 1\)</span>, normal opening <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">&gt;=</span> <span class="pre">0</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>T</strong><span class="classifier">ndarray</span></dt><dd><p>Energy-conjugate effective traction <span class="math notranslate nohighlight">\((1 - D) K_m \delta_m\)</span>, the work per unit area
+being <span class="math notranslate nohighlight">\(\int T \, d\delta_m\)</span>.</p>
+</dd>
+<dt><strong>d0, df, Gc</strong><span class="classifier">float</span></dt><dd><p>Initiation and final effective separations and the mixed-mode fracture energy.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.BilinearTractionSeparation.dissipation">
+<span class="sig-name descname"><span class="pre">dissipation</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'damage'</span></span><a class="headerlink" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.dissipation" title="Link to this definition">#</a></dt>
+<dd><p>the dissipated energy is damage only (ALLDMD, see
+<a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.dissipation_kind" title="crashproof.explicit.solver.dissipation_kind"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.solver.dissipation_kind()</span></code></a>)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.BilinearTractionSeparation.fracture_energy">
+<span class="sig-name descname"><span class="pre">fracture_energy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">B</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.fracture_energy" title="Link to this definition">#</a></dt>
+<dd><p>Mixed-mode fracture energy <span class="math notranslate nohighlight">\(G_c\)</span> for the shear fraction <code class="docutils literal notranslate"><span class="pre">B</span></code> (tensor); see Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>B</strong><span class="classifier">tensor</span></dt><dd><p>Shear fraction of the energy release rate, between 0 and 1.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tensor</dt><dd><p>Fracture energy, energy per area (shape of <code class="docutils literal notranslate"><span class="pre">B</span></code>).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.BilinearTractionSeparation.kmax">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kmax</span></span><a class="headerlink" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.kmax" title="Link to this definition">#</a></dt>
+<dd><p>Largest penalty stiffness, <code class="docutils literal notranslate"><span class="pre">max(EN,</span> <span class="pre">ES)</span></code> (time step)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.BilinearTractionSeparation.update">
+<span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kappa</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">D</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.update" title="Link to this definition">#</a></dt>
+<dd><p>Tractions and damage for the separations <code class="docutils literal notranslate"><span class="pre">d</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>d</strong><span class="classifier">(…, 3) tensor</span></dt><dd><p>Separations <code class="docutils literal notranslate"><span class="pre">[d1,</span> <span class="pre">d2,</span> <span class="pre">dn]</span></code> (local axes; shear, shear, normal).</p>
+</dd>
+<dt><strong>kappa</strong><span class="classifier">(…) tensor</span></dt><dd><p>Largest effective separation reached before this increment.</p>
+</dd>
+<dt><strong>D</strong><span class="classifier">(…) tensor</span></dt><dd><p>Damage before this increment.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>t</strong><span class="classifier">(…, 3) tensor</span></dt><dd><p>Tractions <code class="docutils literal notranslate"><span class="pre">[t1,</span> <span class="pre">t2,</span> <span class="pre">tn]</span></code>.</p>
+</dd>
+<dt><strong>kappa, D</strong><span class="classifier">(…) tensors</span></dt><dd><p>Updated history variables.</p>
+</dd>
+<dt><strong>failed</strong><span class="classifier">(…) bool tensor</span></dt><dd><p>Points with <span class="math notranslate nohighlight">\(\kappa \ge \delta_m^f\)</span> (complete decohesion, <code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">=</span> <span class="pre">1</span></code>).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.cohesive.</span></span><span class="sig-name descname"><span class="pre">Cohesive8</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rho</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mass_thickness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ndel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">area</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'current'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frame_terms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Block of eight-node cohesive elements (zero or finite thickness)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>conn</strong><span class="classifier">(ne, 8) int array</span></dt><dd><p>Connectivity (0-based): nodes 1-4 on the bottom face, counter-clockwise when seen from
+the top face, nodes 5-8 on the top face above nodes 1-4 (the <code class="docutils literal notranslate"><span class="pre">/BRICK</span></code> and COH3D8
+order). The normal of the element points from the bottom to the top face. Bottom and top
+nodes may coincide in the initial configuration (zero thickness) but must be distinct
+nodes.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">BilinearTractionSeparation</span></dt><dd><p>Traction-separation law (or an object with <code class="docutils literal notranslate"><span class="pre">update(d,</span> <span class="pre">kappa,</span> <span class="pre">D)</span></code> and <code class="docutils literal notranslate"><span class="pre">kmax</span></code>).</p>
+</dd>
+<dt><strong>rho</strong><span class="classifier">float</span></dt><dd><p>Density, units of the model. Default 0 (the cohesive layer adds no mass).</p>
+</dd>
+<dt><strong>mass_thickness</strong><span class="classifier">float</span></dt><dd><p>Thickness <span class="math notranslate nohighlight">\(h_m\)</span> multiplying <code class="docutils literal notranslate"><span class="pre">rho</span></code> and the mid-surface area in the element mass
+<span class="math notranslate nohighlight">\(m_e = \rho h_m A_0\)</span>. Default 1: the mass of the OpenRadioss <code class="docutils literal notranslate"><span class="pre">/MAT/LAW117</span></code> with
+<code class="docutils literal notranslate"><span class="pre">Imass</span> <span class="pre">=</span> <span class="pre">1</span></code> (density times the area); give the geometric thickness for <code class="docutils literal notranslate"><span class="pre">Imass</span> <span class="pre">=</span> <span class="pre">2</span></code>.</p>
+</dd>
+<dt><strong>ndel</strong><span class="classifier">int</span></dt><dd><p>Number of failed integration points (1 to 4) at which the element is deleted. Default 4
+(all points). OpenRadioss <code class="docutils literal notranslate"><span class="pre">Idel</span></code> (default 1 there).</p>
+</dd>
+<dt><strong>area</strong><span class="classifier">str</span></dt><dd><p>Area of the tractions: <code class="docutils literal notranslate"><span class="pre">'current'</span></code> (default; mid-surface of the current
+configuration, as OpenRadioss recomputes it every cycle) or <code class="docutils literal notranslate"><span class="pre">'initial'</span></code>.</p>
+</dd>
+<dt><strong>frame_terms</strong><span class="classifier">bool</span></dt><dd><p>Include the forces of the rotation of the element axes in the internal forces (the exact
+gradient of the work; see Notes). Default <code class="docutils literal notranslate"><span class="pre">True</span></code>; without them the moment equilibrium
+of an element whose faces are apart is not satisfied.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>delta, trac</strong><span class="classifier">(ne, 4, 3) tensors</span></dt><dd><p>Separations and tractions <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">2,</span> <span class="pre">n]</span></code> at the integration points, local axes.</p>
+</dd>
+<dt><strong>kappa, D</strong><span class="classifier">(ne, 4) tensors</span></dt><dd><p>Largest effective separation and damage at the integration points.</p>
+</dd>
+<dt><strong>failed</strong><span class="classifier">(ne, 4) bool tensor</span></dt><dd><p>Integration points with complete decohesion.</p>
+</dd>
+<dt><strong>active</strong><span class="classifier">(ne,) bool tensor</span></dt><dd><p>Elements not deleted.</p>
+</dd>
+<dt><strong>eint</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Cumulative internal energy (work of the tractions on the separations): elastic energy
+plus dissipated energy.</p>
+</dd>
+<dt><strong>ese, edis</strong><span class="classifier">(ne,) tensors</span></dt><dd><p>Recoverable elastic energy (<code class="docutils literal notranslate"><span class="pre">ALLSE</span></code> share) and dissipated energy
+<code class="docutils literal notranslate"><span class="pre">eint</span> <span class="pre">-</span> <span class="pre">ese</span></code> (<code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code> share) of each element.</p>
+</dd>
+<dt><strong>ehg</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Zero (no hourglass control is needed with the 2 x 2 rule).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Kinematics.</strong> With the current nodal positions <span class="math notranslate nohighlight">\(\boldsymbol x_a\)</span> and the bilinear shape
+functions <span class="math notranslate nohighlight">\(N_a(\xi, \eta)\)</span> of the bottom face, the mid-surface is
+<span class="math notranslate nohighlight">\(\bar{\boldsymbol x} = \sum_a N_a \tfrac12 (\boldsymbol x_a + \boldsymbol x_{a+4})\)</span> and the
+gap is <span class="math notranslate nohighlight">\(\boldsymbol\Delta = \sum_a N_a (\boldsymbol x_{a+4} - \boldsymbol x_a)\)</span>. The element
+axes <span class="math notranslate nohighlight">\(\boldsymbol R = [\boldsymbol e_1, \boldsymbol e_2, \boldsymbol e_3]^T\)</span> are built on
+the current mid-surface: <span class="math notranslate nohighlight">\(\boldsymbol e_3\)</span> along <span class="math notranslate nohighlight">\(\boldsymbol d_{13} \times
+\boldsymbol d_{24}\)</span> (diagonals of the mid-surface), <span class="math notranslate nohighlight">\(\boldsymbol e_1\)</span> along the projection
+of <span class="math notranslate nohighlight">\(\partial\bar{\boldsymbol x} / \partial\xi\)</span>. The separation at an integration point is</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol\delta = \boldsymbol R \boldsymbol\Delta - \boldsymbol R_0 \boldsymbol\Delta_0\]</div>
+<p>(total form; <span class="math notranslate nohighlight">\(\boldsymbol R_0 \boldsymbol\Delta_0\)</span> is the initial gap, zero for a
+zero-thickness element), which is invariant under rigid motions of the element of any
+size. The integration points are the 2 x 2 Gauss points of the mid-surface, with the area
+weights <span class="math notranslate nohighlight">\(A_g = |\partial_\xi \bar{\boldsymbol x} \times \partial_\eta \bar{\boldsymbol x}|\)</span>
+(current or initial configuration), the rule of the OpenRadioss cohesive brick (Abaqus
+COH3D8 also has four integration points).</p>
+<p><strong>Forces.</strong> With the tractions <span class="math notranslate nohighlight">\(\boldsymbol t_g\)</span> of the law, the internal forces are the
+gradient of the work <span class="math notranslate nohighlight">\(\sum_g A_g \boldsymbol t_g \cdot \boldsymbol\delta_g\)</span> with the axes
+held fixed,</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol f_{a+4} = -\boldsymbol f_a = \sum_g A_g N_a(\xi_g, \eta_g)
+\boldsymbol R^T \boldsymbol t_g, \qquad a = 1 \dots 4.\]</div>
+<p>They sum to zero, but their moment does not vanish when the top and bottom faces are
+apart (finite thickness, or a large shear separation): the tractions of the two faces form a
+couple. The axes depend on the nodal positions too; with <code class="docutils literal notranslate"><span class="pre">frame_terms</span></code> their variation is
+included, which gives the exact gradient of the work. A variation of the axes is a rotation
+<span class="math notranslate nohighlight">\(d\boldsymbol\varphi\)</span> (<span class="math notranslate nohighlight">\(d\boldsymbol e_i = d\boldsymbol\varphi \times \boldsymbol e_i\)</span>), for
+which <span class="math notranslate nohighlight">\(d\boldsymbol\delta_g = \boldsymbol R (d\boldsymbol\varphi \times)^T \boldsymbol
+\Delta_g\)</span>, so that the work changes by <span class="math notranslate nohighlight">\(d\boldsymbol\varphi \cdot \boldsymbol m\)</span> with</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol m = \sum_g A_g \, \boldsymbol\tau_g \times \boldsymbol\Delta_g, \qquad
+\boldsymbol\tau_g = \boldsymbol R^T \boldsymbol t_g .\]</div>
+<p>With <span class="math notranslate nohighlight">\(\boldsymbol n = \boldsymbol e_3\)</span>, the out-of-plane part of the rotation is
+<span class="math notranslate nohighlight">\(\boldsymbol n \times d\boldsymbol n\)</span>, <span class="math notranslate nohighlight">\(d\boldsymbol n = (\boldsymbol I - \boldsymbol n
+\boldsymbol n^T)(d\boldsymbol d_{13} \times \boldsymbol d_{24} + \boldsymbol d_{13} \times
+d\boldsymbol d_{24}) / |\boldsymbol d_{13} \times \boldsymbol d_{24}|\)</span>, and the drilling part
+is <span class="math notranslate nohighlight">\(d\boldsymbol e_1 \cdot \boldsymbol e_2 = (\boldsymbol e_2 \cdot d\boldsymbol a -
+(\boldsymbol e_2 \cdot d\boldsymbol n)(\boldsymbol n \cdot \boldsymbol a)) / |\boldsymbol a
+- (\boldsymbol a \cdot \boldsymbol n)\boldsymbol n|\)</span> with <span class="math notranslate nohighlight">\(\boldsymbol a =
+\partial\bar{\boldsymbol x}/\partial\xi\)</span> (times 4). Collecting the coefficients of the nodal
+variations gives the additional forces (<code class="xref py py-meth docutils literal notranslate"><span class="pre">_frame_forces()</span></code>); the resultant and the moment
+of the total forces then vanish, as the work is invariant under rigid rotations. The
+variation of the area weights is neglected (it is exact with <code class="docutils literal notranslate"><span class="pre">area</span> <span class="pre">=</span> <span class="pre">'initial'</span></code>).
+OpenRadioss restores the moment equilibrium of its cohesive brick with a correction of its
+own; the exact gradient used here keeps the stiffness symmetric, which a correction that is
+not derived from the work does not, and an unsymmetric stiffness can make the central
+difference scheme unstable.</p>
+<p><strong>Energies.</strong> The internal energy increment is the trapezoidal work
+<span class="math notranslate nohighlight">\(\sum_g A_g \tfrac12 (\boldsymbol t_g^n + \boldsymbol t_g^{n+1}) \cdot
+(\boldsymbol\delta_g^{n+1} - \boldsymbol\delta_g^n)\)</span>; the elastic energy is
+<span class="math notranslate nohighlight">\(\sum_g A_g \tfrac12 \boldsymbol t_g \cdot \boldsymbol\delta_g\)</span> and the dissipated energy
+their difference.</p>
+<p><strong>Mass and time step.</strong> The element mass <span class="math notranslate nohighlight">\(\rho h_m A_0\)</span> is lumped equally to the eight
+nodes (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/PROP/CONNECT</span></code>). For the time step, the cohesive stiffness matrix
+<span class="math notranslate nohighlight">\(\boldsymbol K_e = k \int \boldsymbol N^T \boldsymbol N \, dA\)</span> acting on the relative
+displacement of the two faces (<span class="math notranslate nohighlight">\(k = \max(E_N, E_S)\)</span>, undamaged) has the absolute row sums
+<span class="math notranslate nohighlight">\(2 k \int N_a \, dA\)</span> at each node. With <code class="docutils literal notranslate"><span class="pre">frame_terms</span></code> the rotation of the axes adds the
+stiffness of a lever: a rotation <span class="math notranslate nohighlight">\(\varphi\)</span> of the axes changes the shear separation by
+<span class="math notranslate nohighlight">\(\varphi |\boldsymbol\Delta|\)</span>, and the largest eigenvalue of the element grows by the factor
+<span class="math notranslate nohighlight">\(1 + |\boldsymbol\Delta|^2 / l^2\)</span> (<span class="math notranslate nohighlight">\(l\)</span> the shortest side of the mid-surface; checked
+against the eigenvalues of the finite-difference stiffness of single elements), which
+multiplies the row sums. Summing them over the elements of a node <span class="math notranslate nohighlight">\(I\)</span> gives
+<span class="math notranslate nohighlight">\(S_I\)</span>, and Gershgorin’s theorem bounds the largest frequency of the mass-stiffness system by
+<span class="math notranslate nohighlight">\(\omega^2 \le \max_I S_I / m_I\)</span>. The element time step is the smallest nodal value
+<span class="math notranslate nohighlight">\(2 \sqrt{m_I / S_I}\)</span> of its nodes, with the nodal masses of the model
+(<a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8.stable_dt_current" title="crashproof.explicit.cohesive.Cohesive8.stable_dt_current"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt_current()</span></code></a>) or of the block alone (<a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8.stable_dt" title="crashproof.explicit.cohesive.Cohesive8.stable_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt()</span></code></a>). For one free element
+with <span class="math notranslate nohighlight">\(\rho h_m A\)</span> lumped to its nodes this is <span class="math notranslate nohighlight">\(\sqrt{\rho h_m / k}\)</span>, the exact critical step
+of its opening mode.</p>
+<p><strong>Deletion.</strong> An element whose number of failed integration points reaches <code class="docutils literal notranslate"><span class="pre">ndel</span></code> is
+deleted: it gives no force afterwards and its energies are frozen.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.edis">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">edis</span></span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.edis" title="Link to this definition">#</a></dt>
+<dd><p>Dissipated energy of each element, <code class="docutils literal notranslate"><span class="pre">eint</span> <span class="pre">-</span> <span class="pre">ese</span></code></p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.forces">
+<span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.forces" title="Link to this definition">#</a></dt>
+<dd><p>Internal forces at the end of the increment</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>Solver: reads <code class="docutils literal notranslate"><span class="pre">X0</span></code> and <code class="docutils literal notranslate"><span class="pre">u</span></code> (time <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code>), adds to <code class="docutils literal notranslate"><span class="pre">fint</span></code>.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Time increment, in the time unit of the model (not used: the law is rate-independent
+and the separations are total).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Updates the separations, the tractions, the damage, the deletion flags and the energies;
+see the Notes of <a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8" title="crashproof.explicit.cohesive.Cohesive8"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cohesive8</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.geometry">
+<span class="sig-name descname"><span class="pre">geometry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xe</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.geometry" title="Link to this definition">#</a></dt>
+<dd><p>Element axes, gaps and area weights of the nodal positions <code class="docutils literal notranslate"><span class="pre">xe</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>xe</strong><span class="classifier">(ne, 8, 3) tensor</span></dt><dd><p>Nodal positions.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>R</strong><span class="classifier">(ne, 3, 3) tensor</span></dt><dd><p>Rows <span class="math notranslate nohighlight">\(\boldsymbol e_1, \boldsymbol e_2, \boldsymbol e_3\)</span>, see the Notes of
+<a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8" title="crashproof.explicit.cohesive.Cohesive8"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cohesive8</span></code></a>.</p>
+</dd>
+<dt><strong>gap</strong><span class="classifier">(ne, 4, 3) tensor</span></dt><dd><p>Gap <span class="math notranslate nohighlight">\(\boldsymbol\Delta\)</span> (top minus bottom) at the integration points, global axes.</p>
+</dd>
+<dt><strong>A</strong><span class="classifier">(ne, 4) tensor</span></dt><dd><p>Area weights of the integration points.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.masses">
+<span class="sig-name descname"><span class="pre">masses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">scale</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.masses" title="Link to this definition">#</a></dt>
+<dd><p>Lumped masses of the nodes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>scale</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Mass factor of each element (conventional mass scaling; 1 = none).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>m, Ir</strong><span class="classifier">(nn,) tensors</span></dt><dd><p>One eighth of <span class="math notranslate nohighlight">\(\rho h_m A_0\)</span> times <code class="docutils literal notranslate"><span class="pre">scale</span></code> at each node; no rotary inertia.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.setup" title="Link to this definition">#</a></dt>
+<dd><p>Create the state tensors on the device of <code class="docutils literal notranslate"><span class="pre">solver</span></code> (<code class="docutils literal notranslate"><span class="pre">solver.dev</span></code>, <code class="docutils literal notranslate"><span class="pre">solver.dtype</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.stable_dt">
+<span class="sig-name descname"><span class="pre">stable_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.stable_dt" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps with the masses of the block alone (before the safety factor)</p>
+<p>Elements of zero density give <span class="math notranslate nohighlight">\(+\infty\)</span>; see the Notes of <a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8" title="crashproof.explicit.cohesive.Cohesive8"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cohesive8</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.Cohesive8.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.Cohesive8.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps <span class="math notranslate nohighlight">\(\min_I 2 \sqrt{m_I / S_I}\)</span> with the nodal masses of the model
+(<code class="docutils literal notranslate"><span class="pre">solver.mass</span></code>, all blocks); deleted elements give <span class="math notranslate nohighlight">\(+\infty\)</span>. Before the safety
+factor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Time steps before the safety factor, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive.frame_forces">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.cohesive.</span></span><span class="sig-name descname"><span class="pre">frame_forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">P</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">R</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive.frame_forces" title="Link to this definition">#</a></dt>
+<dd><p>Forces on the four corners of a quadrilateral from the rotation of its axes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>P</strong><span class="classifier">(n, 4, 3) tensor</span></dt><dd><p>Corner positions (a triangle repeats its third corner).</p>
+</dd>
+<dt><strong>R</strong><span class="classifier">(n, 3, 3) tensor</span></dt><dd><p>Axes built on <code class="docutils literal notranslate"><span class="pre">P</span></code> as in <a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8.geometry" title="crashproof.explicit.cohesive.Cohesive8.geometry"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Cohesive8.geometry()</span></code></a>: <span class="math notranslate nohighlight">\(\boldsymbol e_3\)</span> along
+<span class="math notranslate nohighlight">\((\boldsymbol P_3 - \boldsymbol P_1) \times (\boldsymbol P_4 - \boldsymbol P_2)\)</span>,
+<span class="math notranslate nohighlight">\(\boldsymbol e_1\)</span> along the projection of <span class="math notranslate nohighlight">\(\boldsymbol P_2 + \boldsymbol P_3 -
+\boldsymbol P_1 - \boldsymbol P_4\)</span>.</p>
+</dd>
+<dt><strong>m</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Moment <span class="math notranslate nohighlight">\(\boldsymbol m\)</span> conjugate to a rotation of the axes: the work changes by
+<span class="math notranslate nohighlight">\(d\boldsymbol\varphi \cdot \boldsymbol m\)</span> (see the Notes of <a class="reference internal" href="#crashproof.explicit.cohesive.Cohesive8" title="crashproof.explicit.cohesive.Cohesive8"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cohesive8</span></code></a>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n, 4, 3) tensor</dt><dd><p><span class="math notranslate nohighlight">\(\partial W / \partial \boldsymbol P_a\)</span>: the forces of the corners (internal-force
+sign), whose resultant is zero and whose moment about any point is <span class="math notranslate nohighlight">\(\boldsymbol m\)</span>
+minus its component that the corners cannot carry.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.tetpenta.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.tetpenta</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.beam.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.beam</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eight-node-cohesive-elements-crashproof-explicit-cohesive">Eight-node cohesive elements (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.cohesive</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.BilinearTractionSeparation"><code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.closed_form"><code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation.closed_form()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.dissipation"><code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation.dissipation</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.fracture_energy"><code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation.fracture_energy()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.kmax"><code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation.kmax</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.BilinearTractionSeparation.update"><code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation.update()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8"><code class="docutils literal notranslate"><span class="pre">Cohesive8</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.edis"><code class="docutils literal notranslate"><span class="pre">Cohesive8.edis</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.forces"><code class="docutils literal notranslate"><span class="pre">Cohesive8.forces()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.geometry"><code class="docutils literal notranslate"><span class="pre">Cohesive8.geometry()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.masses"><code class="docutils literal notranslate"><span class="pre">Cohesive8.masses()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.setup"><code class="docutils literal notranslate"><span class="pre">Cohesive8.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.stable_dt"><code class="docutils literal notranslate"><span class="pre">Cohesive8.stable_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.Cohesive8.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">Cohesive8.stable_dt_current()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive.frame_forces"><code class="docutils literal notranslate"><span class="pre">frame_forces()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.cohesive.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Failure, ductile damage and erosion &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'failure';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Composites: layered shells and ply damage" href="composites.html" />
+    <link rel="prev" title="Metal plasticity" href="metals.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="metals.html">Metal plasticity</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Failure, ductile damage and erosion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="composites.html">Composites: layered shells and ply damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hyperelastic.html">Hyperelastic and viscoelastic solids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="foams.html">Foams and honeycombs</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="explicit_materials.html" class="nav-link">Materials of the general solver</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Failure, ductile damage and erosion</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="failure-ductile-damage-and-erosion">
+<h1>Failure, ductile damage and erosion<a class="headerlink" href="#failure-ductile-damage-and-erosion" title="Link to this heading">#</a></h1>
+<section id="failure-and-erosion">
+<h2>Failure and erosion<a class="headerlink" href="#failure-and-erosion" title="Link to this heading">#</a></h2>
+<p>Failure is a wrapper around a material,
+<a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.FailureMaterial" title="crashproof.explicit.failure.FailureMaterial"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureMaterial</span></code></a>, in the manner of the
+OpenRadioss <code class="docutils literal notranslate"><span class="pre">/FAIL</span></code> options, which are attached to a material rather than
+being part of it. The wrapper accumulates the damage of each criterion at
+every point, sets the stress of a failed point to zero and deletes the
+element by the <code class="docutils literal notranslate"><span class="pre">P_thickfail</span></code> rule of the shells (a failed fraction of the
+thickness or of the points). The criteria are</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.JohnsonCookFailure" title="crashproof.explicit.failure.JohnsonCookFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">JohnsonCookFailure</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/FAIL/JOHNSON</span></code>):
+failure strain as a function of the stress triaxiality and the strain
+rate (Johnson and Cook, 1985), damage accumulated linearly;</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.TabulatedFailure" title="crashproof.explicit.failure.TabulatedFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">TabulatedFailure</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/FAIL/TAB1</span></code>, to
+which OpenRadioss converts <code class="docutils literal notranslate"><span class="pre">/FAIL/TAB</span></code>): tabulated failure strain in
+triaxiality, one curve per strain rate, with a damage exponent, a fading
+threshold and an element size regularisation;</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.BiquadFailure" title="crashproof.explicit.failure.BiquadFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">BiquadFailure</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/FAIL/BIQUAD</span></code>): two
+parabolas of the failure strain in triaxiality through five calibration
+points (compression, shear, tension, plane strain, equibiaxial);</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.CockcroftLathamFailure" title="crashproof.explicit.failure.CockcroftLathamFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">CockcroftLathamFailure</span></code></a>
+(<code class="docutils literal notranslate"><span class="pre">/FAIL/COCKCROFT</span></code>): the integral of the largest positive principal
+stress over the equivalent strain;</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.FLDFailure" title="crashproof.explicit.failure.FLDFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">FLDFailure</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/FAIL/FLD</span></code>): a forming
+limit curve in the principal in-plane strains (shells).</p></li>
+</ul>
+<p>The size-regularised criteria take as element size the length of the
+element time step (OpenRadioss <code class="docutils literal notranslate"><span class="pre">ALDT</span></code>) on shells, and <span class="math notranslate nohighlight">\(V^{1/3}\)</span> on solids
+(Hex8R, Tet4, Penta6; <code class="docutils literal notranslate"><span class="pre">charlen_source='volume'</span></code>, as for the ductile damage;
+until 2026-12 the solids passed no length, so a <code class="docutils literal notranslate"><span class="pre">/FAIL/TAB1</span></code> or
+<code class="docutils literal notranslate"><span class="pre">/FAIL/BIQUAD</span></code> size function on solids was read at zero size).
+<a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.TimeStepErosion" title="crashproof.explicit.failure.TimeStepErosion"><code class="xref py py-class docutils literal notranslate"><span class="pre">TimeStepErosion</span></code></a> deletes elements whose
+time step falls below a limit (<code class="docutils literal notranslate"><span class="pre">/DT/SHELL/DEL</span></code>, <code class="docutils literal notranslate"><span class="pre">/DT/BRICK/DEL</span></code>), which
+keeps a run with a few collapsing elements from stalling. Erosion by
+<code class="docutils literal notranslate"><span class="pre">eps_max</span></code> of the Johnson-Cook law is the simplest rule and the one of the
+crash-tube decks.</p>
+</section>
+<section id="ductile-damage-of-metals">
+<h2>Ductile damage of metals<a class="headerlink" href="#ductile-damage-of-metals" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#module-crashproof.explicit.ductile" title="crashproof.explicit.ductile"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.ductile</span></code></a> is the damage model of the Abaqus
+Analysis User’s Guide, “Damage and failure for ductile metals”, for the J2
+materials of <a class="reference internal" href="metals.html"><span class="doc">Metal plasticity</span></a> (shells and solids, with or without temperature). It is a
+criterion of <a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.FailureMaterial" title="crashproof.explicit.failure.FailureMaterial"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureMaterial</span></code></a>
+(<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.DuctileDamage" title="crashproof.explicit.ductile.DuctileDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">DuctileDamage</span></code></a>, built with
+<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.ductile_material" title="crashproof.explicit.ductile.ductile_material"><code class="xref py py-func docutils literal notranslate"><span class="pre">ductile_material()</span></code></a>), so the material keeps
+integrating the effective (undamaged) stress <span class="math notranslate nohighlight">\(\bar{\boldsymbol\sigma}\)</span> and
+the element sees <span class="math notranslate nohighlight">\(\boldsymbol\sigma = (1 - D)\bar{\boldsymbol\sigma}\)</span>.</p>
+<p><em>Initiation.</em> Each mechanism accumulates <span class="math notranslate nohighlight">\(\omega = \int
+d\bar\varepsilon^{pl}/\bar\varepsilon^{pl}_0\)</span> and initiates at <span class="math notranslate nohighlight">\(\omega =
+1\)</span>, with</p>
+<ul class="simple">
+<li><p>the ductile criterion (<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.DuctileInitiation" title="crashproof.explicit.ductile.DuctileInitiation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DuctileInitiation</span></code></a>):
+<span class="math notranslate nohighlight">\(\bar\varepsilon^{pl}_D(\eta, \dot{\bar\varepsilon}^{pl})\)</span> tabulated in the
+triaxiality <span class="math notranslate nohighlight">\(\eta = \sigma_m/\bar\sigma\)</span> (Hooputra et al., 2004);</p></li>
+<li><p>the shear criterion (<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.ShearInitiation" title="crashproof.explicit.ductile.ShearInitiation"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShearInitiation</span></code></a>):
+<span class="math notranslate nohighlight">\(\bar\varepsilon^{pl}_S(\theta_s, \dot{\bar\varepsilon}^{pl})\)</span> in the shear
+stress ratio <span class="math notranslate nohighlight">\(\theta_s = (q + k_s p)/\tau_{max}\)</span>;</p></li>
+<li><p>the Johnson-Cook criterion
+(<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.JohnsonCookInitiation" title="crashproof.explicit.ductile.JohnsonCookInitiation"><code class="xref py py-class docutils literal notranslate"><span class="pre">JohnsonCookInitiation</span></code></a>):
+<span class="math notranslate nohighlight">\([d_1 + d_2 e^{-d_3\eta}][1 + d_4\ln(\dot{\bar\varepsilon}^{pl}/
+\dot\varepsilon_0)](1 + d_5\hat T)\)</span>, the temperature from the material.</p></li>
+</ul>
+<p>Tables are linear in their stress measure and in the logarithm of the plastic
+strain rate, and constant beyond their end points. The sign of <span class="math notranslate nohighlight">\(d_3\)</span> and the
+logarithmic rate interpolation are those of Abaqus/Explicit, found by the
+single-element comparisons below (Johnson and Cook write <span class="math notranslate nohighlight">\(\exp(D_3\sigma^*)\)</span>,
+as <a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.JohnsonCookFailure" title="crashproof.explicit.failure.JohnsonCookFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">JohnsonCookFailure</span></code></a> for
+<code class="docutils literal notranslate"><span class="pre">/FAIL/JOHNSON</span></code>).</p>
+<p><em>Evolution.</em> After initiation the effective plastic displacement grows as
+<span class="math notranslate nohighlight">\(\dot{\bar u}^{pl} = L\dot{\bar\varepsilon}^{pl}\)</span> with the characteristic
+length <span class="math notranslate nohighlight">\(L\)</span> of the element (Hillerborg et al., 1976): <span class="math notranslate nohighlight">\(V^{1/3}\)</span> of a solid,
+<span class="math notranslate nohighlight">\(\sqrt{A}\)</span> of a shell, of the current configuration (as Abaqus: <span class="math notranslate nohighlight">\(L\)</span>
+reproduces the deletion strain of 1, 2 mm cubes and of a 1 x 1 x 3 mm
+element, and the damage rate of a stretched shell follows its current
+area). The damage
+<span class="math notranslate nohighlight">\(d\)</span> is linear or exponential in <span class="math notranslate nohighlight">\(\bar u^{pl}/\bar u^{pl}_f\)</span>
+(<code class="docutils literal notranslate"><span class="pre">TYPE=DISPLACEMENT</span></code>), or follows from the fracture energy <span class="math notranslate nohighlight">\(G_f\)</span>
+(<code class="docutils literal notranslate"><span class="pre">TYPE=ENERGY</span></code>: linear with <span class="math notranslate nohighlight">\(\bar u^{pl}_f = 2G_f/\sigma_{y0}\)</span>, exponential
+<span class="math notranslate nohighlight">\(d = 1 - \exp(-\int\bar\sigma_y d\bar u^{pl}/G_f)\)</span>),
+<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.DamageEvolution" title="crashproof.explicit.ductile.DamageEvolution"><code class="xref py py-class docutils literal notranslate"><span class="pre">DamageEvolution</span></code></a>. Several mechanisms
+combine by the maximum (default) or multiplicatively; an optional viscous
+regularisation <span class="math notranslate nohighlight">\(\dot D_v = (D - D_v)/\eta_v\)</span> lags the damage (an API option:
+Abaqus/Explicit, and so the Abaqus reader, ignore <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">STABILIZATION</span></code> for
+ductile damage).</p>
+<p><em>Deletion and energy.</em> <span class="math notranslate nohighlight">\(D\)</span> is bounded by <span class="math notranslate nohighlight">\(D_{max}\)</span> (<code class="docutils literal notranslate"><span class="pre">MAX</span> <span class="pre">DEGRADATION</span></code>); at
+<span class="math notranslate nohighlight">\(D_{max}\)</span> the point fails and the element is deleted at once (solids: at the
+point; shells: when all the points through the thickness have failed). The
+stress work splits into the recoverable <span class="math notranslate nohighlight">\((1 - D)Y\)</span>, the plastic dissipation
+<span class="math notranslate nohighlight">\((1 - D)\bar{\boldsymbol\sigma}:d\boldsymbol\varepsilon^p\)</span> (<code class="docutils literal notranslate"><span class="pre">ALLPD</span></code>) and the
+damage dissipation <span class="math notranslate nohighlight">\(Y\,dD\)</span>, <span class="math notranslate nohighlight">\(Y = \tfrac12\bar{\boldsymbol\sigma}:\boldsymbol
+C^{-1}:\bar{\boldsymbol\sigma}\)</span> (<code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code>, the block attribute <code class="docutils literal notranslate"><span class="pre">edmd</span></code>);
+this is the split of Abaqus (<code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code> = <span class="math notranslate nohighlight">\(\sigma^2/2E\)</span> per unit volume for
+a bar broken in tension, matched to four digits). The damage (<code class="docutils literal notranslate"><span class="pre">SDEG</span></code>) and
+the temperature (<code class="docutils literal notranslate"><span class="pre">TEMP</span></code>) are element fields of the agent output
+(<a class="reference internal" href="explicit_agent_output.html"><span class="doc">Output for AI agents</span></a>) and of the VTK files when a block has them.</p>
+<p>All the state is in flat per-point arrays (four variables per mechanism, the
+damage and the damage energy), as in the other point materials. The model
+runs in the torch blocks and, with one <code class="docutils literal notranslate"><span class="pre">DuctileDamage</span></code> per material, in the
+compiled four-node shells and solids, see <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>.</p>
+</section>
+<section id="time-step-deletion-of-shells">
+<h2>Time-step deletion of shells<a class="headerlink" href="#time-step-deletion-of-shells" title="Link to this heading">#</a></h2>
+<p>This deletion is off by default.
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.set_dt_delete" title="crashproof.explicit.shell4.set_dt_delete"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_dt_delete()</span></code></a> gives the <code class="docutils literal notranslate"><span class="pre">Shell4</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code> blocks (torch and compiled) a threshold <span class="math notranslate nohighlight">\(\Delta t_{del} =
+\max(\Delta t_{abs}, r \min_e \Delta t^0_e)\)</span>: a live element whose time step
+on the current geometry (before the safety factor) falls below it is deleted
+at the end of the increment and no longer limits the time step. It is the
+distortion-based deletion of Abaqus/Explicit on the stable time increment
+(<code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS,</span> <span class="pre">DELETE</span> <span class="pre">DISTORTED</span> <span class="pre">ELEMENT</span></code>) and the minimum shell time
+step with deletion of OpenRadioss (<code class="docutils literal notranslate"><span class="pre">/DT/SHELL/DEL</span></code>, Radioss Reference
+Guide). By default the ratio applies to the smallest initial time step of
+the block; with <code class="docutils literal notranslate"><span class="pre">per_element=True</span></code> each element is compared with its own
+initial time step, <span class="math notranslate nohighlight">\(\Delta t_{del,e} = \max(\Delta t_{abs}, r\,\Delta
+t^0_e)\)</span>, as Abaqus does: its deletion criteria are “the ratio of the
+deletion measure over the original value of the element” (Abaqus Analysis
+User’s Guide 2021, “Controlling distortion-based element deletion in
+Abaqus/Explicit”; the first data line of <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">DISTORTED</span> <span class="pre">ELEMENT</span></code> is the
+stable time increment ratio). <code class="docutils literal notranslate"><span class="pre">Shell3</span></code> (torch and compiled) and <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>
+(torch) carry both variants, and in torch the time step on the damaged moduli
+(<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.set_dt_damaged" title="crashproof.explicit.shell4.set_dt_damaged"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_dt_damaged()</span></code></a>, see
+<a class="reference internal" href="composites.html"><span class="doc">Composites: layered shells and ply damage</span></a>). Both manuals warn that it can
+remove elements that carry load; it is meant for elements that have lost
+their stiffness, e.g. crushed composite shells (<a class="reference internal" href="composites.html"><span class="doc">Composites: layered shells and ply damage</span></a>).</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Johnson, G. R. and Cook, W. H. (1985). Fracture characteristics of three
+metals subjected to various strains, strain rates, temperatures and
+pressures. Engineering Fracture Mechanics, 21(1), 31-48.
+<a class="reference external" href="https://doi.org/10.1016/0013-7944(85)90052-9">https://doi.org/10.1016/0013-7944(85)90052-9</a></p></li>
+<li><p>Hooputra, H., Gese, H., Dell, H. and Werner, H. (2004). A comprehensive
+failure model for crashworthiness simulation of aluminium extrusions.
+International Journal of Crashworthiness, 9(5), 449-464.
+<a class="reference external" href="https://doi.org/10.1533/ijcr.2004.0289">https://doi.org/10.1533/ijcr.2004.0289</a></p></li>
+<li><p>Hillerborg, A., Modeer, M. and Petersson, P.-E. (1976). Analysis of crack
+formation and crack growth in concrete by means of fracture mechanics and
+finite elements. Cement and Concrete Research, 6(6), 773-781.
+<a class="reference external" href="https://doi.org/10.1016/0008-8846(76)90007-7">https://doi.org/10.1016/0008-8846(76)90007-7</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="metals.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Metal plasticity</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="composites.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Composites: layered shells and ply damage</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#failure-and-erosion">Failure and erosion</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ductile-damage-of-metals">Ductile damage of metals</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-step-deletion-of-shells">Time-step deletion of shells</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/failure.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

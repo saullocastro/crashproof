@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page not found - CrashProof documentation</title>
+<script>
+var prefix = "/crashproof/";
+var versions = ["dev"];
+var path = window.location.pathname;
+if (path.indexOf(prefix) === 0) {
+  var rest = path.slice(prefix.length);
+  var first = rest.split("/")[0];
+  if (versions.indexOf(first) < 0 && versions.indexOf("dev") >= 0) {
+    window.location.replace(prefix + "dev/" + rest + window.location.hash);
+  }
+}
+</script>
+</head>
+<body>
+<p>Page not found. See the <a href="https://saullocastro.github.io/crashproof/">CrashProof documentation</a>.</p>
+</body>
+</html>

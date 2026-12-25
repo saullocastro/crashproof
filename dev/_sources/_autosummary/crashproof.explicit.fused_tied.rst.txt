@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_tied
+===============================
+
+.. automodule:: crashproof.explicit.fused_tied
+    :members:
+    :show-inheritance:

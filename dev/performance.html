@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Performance &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'performance';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Worked examples" href="worked_examples.html" />
+    <link rel="prev" title="Verification" href="verification.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Performance</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="performance">
+<h1>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h1>
+<p>All times are wall-clock times of complete runs or of measured increments.
+Abaqus/Explicit ran with 8 threads on one CPU node; the solver with the fused
+CUDA increment on one A100 80GB, see <a class="reference internal" href="gpu_notes.html"><span class="doc">GPU notes</span></a> for MIG slices.</p>
+<section id="full-coupons-against-abaqus-explicit">
+<h2>Full coupons against Abaqus/Explicit<a class="headerlink" href="#full-coupons-against-abaqus-explicit" title="Link to this heading">#</a></h2>
+<p>The coupons of <a class="reference internal" href="verification.html"><span class="doc">Verification</span></a>, the whole step including damage:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Coupon</p></th>
+<th class="head"><p>Elements</p></th>
+<th class="head"><p>Abaqus/Explicit, 8 threads</p></th>
+<th class="head"><p>Solver, one A100</p></th>
+<th class="head"><p>Increments of the solver</p></th>
+<th class="head"><p>Time per increment</p></th>
+<th class="head"><p>Ratio</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>UNC</p></td>
+<td><p>44,160</p></td>
+<td><p>23,174 s</p></td>
+<td><p>483 s</p></td>
+<td><p>203,662</p></td>
+<td><p>2.37 ms</p></td>
+<td><p>48</p></td>
+</tr>
+<tr class="row-odd"><td><p>OHC</p></td>
+<td><p>45,780</p></td>
+<td><p>20,406 s</p></td>
+<td><p>851 s</p></td>
+<td><p>367,053</p></td>
+<td><p>2.32 ms</p></td>
+<td><p>24</p></td>
+</tr>
+<tr class="row-even"><td><p>NC</p></td>
+<td><p>47,200</p></td>
+<td><p>29,429 s</p></td>
+<td><p>912 s</p></td>
+<td><p>366,433</p></td>
+<td><p>2.49 ms</p></td>
+<td><p>32</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The run of UNC in this table became non-finite at 87 % of its step and
+continued to the end with non-finite values, so its time is not that of a
+valid analysis. The runs repeated with the deletion of inverted elements
+(<a class="reference internal" href="verification.html"><span class="doc">Verification</span></a>) took 856 s (OHC) and 919 s (NC) on a full A100 80GB,
+the same as before: the check costs nothing measurable. The valid UNC run
+took 1594 s on a MIG slice (one seventh) of an A100, 14.5 times faster than
+Abaqus/Explicit on 8 threads. The solver ran with a smaller increment than its UNC run
+on the two other coupons, hence their larger number of increments; Abaqus
+chooses its own increment, so the ratio compares the analyses, not the
+cost of one increment.</p>
+</section>
+<section id="time-per-increment-and-batching">
+<h2>Time per increment and batching<a class="headerlink" href="#time-per-increment-and-batching" title="Link to this heading">#</a></h2>
+<p>On the open-hole coupon of the design study (45,780 elements, 52,250
+nodes), the first 2000 increments, before damage:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Solver</p></th>
+<th class="head"><p>Time per increment</p></th>
+<th class="head"><p>Time for 203,663 increments</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>torch reference, A100 80GB</p></td>
+<td><p>85 ms</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>fused, A100 80GB</p></td>
+<td><p>0.96 ms</p></td>
+<td><p>3.25 min</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The fused solver needs 203,663 increments for this coupon at its stable
+increment. Abaqus/Explicit, with 8 threads, ran the whole analysis of the same
+deck in 235,668 increments of its own and 20,068 s, 85 ms per increment.</p>
+<p>Batches of <span class="math notranslate nohighlight">\(B\)</span> copies of the same coupon concatenated into one model
+(<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>), fused solver on one A100 80GB, time per increment per
+coupon:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(B\)</span></p></th>
+<th class="head"><p>1</p></th>
+<th class="head"><p>2</p></th>
+<th class="head"><p>4</p></th>
+<th class="head"><p>8</p></th>
+<th class="head"><p>16</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ms per increment per coupon</p></td>
+<td><p>0.96</p></td>
+<td><p>0.79</p></td>
+<td><p>0.77</p></td>
+<td><p>0.75</p></td>
+<td><p>0.74</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>At <span class="math notranslate nohighlight">\(B = 16\)</span> a coupon costs 2.5 minutes before damage, about 30 % more
+throughput than one coupon at a time.</p>
+<p>On the CPU, the torch reference took 5.4 ms per increment on the block of
+256 elements and 0.82 s per increment on a coupon, on one core; the CPU path
+is meant for tests and development.</p>
+</section>
+<section id="crash-solver-device-time-and-cuda-graphs">
+<h2>Crash solver: device time and CUDA graphs<a class="headerlink" href="#crash-solver-device-time-and-cuda-graphs" title="Link to this heading">#</a></h2>
+<p>Milliseconds per increment of the general explicit solver
+(<a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a>) on the mixed model of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_mixed.py</span></code> (hexahedra, shells, tied interfaces and
+TYPE25 contact, with plastic flow and contact during the timed increments),
+with reproducible sums (<code class="docutils literal notranslate"><span class="pre">set_deterministic</span></code>). <em>Default</em> is the mode with the
+time increment on the host, <em>device time</em> keeps it on the GPU, and <em>graphs</em>
+replays the device-time increment from CUDA graphs
+(<a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-mod docutils literal notranslate"><span class="pre">step_graph</span></code></a>).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Increments timed</p></th>
+<th class="head"><p>Precision</p></th>
+<th class="head"><p>Device</p></th>
+<th class="head"><p>torch</p></th>
+<th class="head"><p>Compiled, torch ties</p></th>
+<th class="head"><p>Compiled, default</p></th>
+<th class="head"><p>Compiled, device time (graphs off)</p></th>
+<th class="head"><p>Compiled, graphs on</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mixed, 14,700 elements</p></td>
+<td><p>50 to 150</p></td>
+<td><p>fp64</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>49.4</p></td>
+<td><p>5.75</p></td>
+<td><p>2.93</p></td>
+<td><p>2.36</p></td>
+<td><p>1.67</p></td>
+</tr>
+<tr class="row-odd"><td><p>mixed, 84,400 elements</p></td>
+<td><p>50 to 150</p></td>
+<td><p>fp64</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>114</p></td>
+<td><p>9.57</p></td>
+<td><p>6.65</p></td>
+<td><p>6.07</p></td>
+<td><p>5.80</p></td>
+</tr>
+<tr class="row-even"><td><p>mixed, 84,400 elements</p></td>
+<td><p>150 to 350</p></td>
+<td><p>fp64</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>116</p></td>
+<td><p>9.44</p></td>
+<td><p>6.42</p></td>
+<td><p>5.83</p></td>
+<td><p>5.56</p></td>
+</tr>
+<tr class="row-odd"><td><p>mixed, 14,700 elements</p></td>
+<td><p>50 to 150</p></td>
+<td><p>fp64</p></td>
+<td><p>A100 80GB, full</p></td>
+<td><p>49.9</p></td>
+<td><p>5.83</p></td>
+<td><p>2.76</p></td>
+<td><p>2.44</p></td>
+<td><p>1.29</p></td>
+</tr>
+<tr class="row-even"><td><p>mixed, 84,400 elements</p></td>
+<td><p>50 to 150</p></td>
+<td><p>fp64</p></td>
+<td><p>A100 80GB, full</p></td>
+<td><p>53.7</p></td>
+<td><p>6.34</p></td>
+<td><p>3.18</p></td>
+<td><p>2.49</p></td>
+<td><p>1.89</p></td>
+</tr>
+<tr class="row-odd"><td><p>mixed, 84,400 elements</p></td>
+<td><p>150 to 350</p></td>
+<td><p>fp64</p></td>
+<td><p>A100 80GB, full</p></td>
+<td><p>53.8</p></td>
+<td><p>6.26</p></td>
+<td><p>3.15</p></td>
+<td><p>2.53</p></td>
+<td><p>1.84</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Means of two runs in one job (torch and torch ties: one run), which differ by
+less than 1 % on the slice and by up to 2 % on the full GPU. The compiled
+contact exists in fp64 only. On the full A100 the small model is limited by
+the kernel launches from Python, so the graphs nearly halve its increment; on
+the slice the large model is limited by the kernels, and the graphs save 5 %.</p>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType25" title="crashproof.explicit.fused_contact.FusedType25"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType25</span></code></a> updates its nodal
+arrays in place, which leaves the graphs 5.2 MB per increment less to copy
+back at 84,400 elements. The effect on the time is small. With graphs, the
+version before took (rows in the order of the table) 1.68, 5.83 and 5.58 ms
+on the slice and 1.29, 1.87 and 1.83 ms on the full GPU: a gain of at most
+0.03 ms on the slice and none that can be measured on the full GPU.</p>
+<p>The open-hole coupon of the previous section with the fused solver
+(<a class="reference internal" href="_autosummary/crashproof.fused.html#crashproof.fused.FusedSolver" title="crashproof.fused.FusedSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedSolver</span></code></a>, <code class="docutils literal notranslate"><span class="pre">verif/bench_fused.py</span></code>, 2000
+increments before damage). Its increment is one compiled call, so there are no
+CUDA graphs to switch on:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Precision</p></th>
+<th class="head"><p>A100, MIG 1g.10gb</p></th>
+<th class="head"><p>A100 80GB, full</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>coupon, 45,780 elements</p></td>
+<td><p>fp64</p></td>
+<td><p>4.60 ms</p></td>
+<td><p>0.76 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>coupon, 45,780 elements</p></td>
+<td><p>fp32</p></td>
+<td><p>3.23 ms</p></td>
+<td><p>0.61 ms</p></td>
+</tr>
+<tr class="row-even"><td><p>coupon, 45,780 elements</p></td>
+<td><p>mixed</p></td>
+<td><p>3.62 ms</p></td>
+<td><p>0.64 ms</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>These are the current code; the 0.96 ms (full) and 5.3 ms (slice) quoted
+elsewhere are from an earlier version.</p>
+<section id="shells-with-failure">
+<h3>Shells with failure<a class="headerlink" href="#shells-with-failure" title="Link to this heading">#</a></h3>
+<p>Tensile strip with a central hole (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_shell_fail.py</span></code>;
+100 x 40 mm, QEPH, 5 points), yielding during the timed increments, before
+any element is deleted. <em>TAB1</em>: tabulated hardening with three rate
+curves and <a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.TabulatedFailure" title="crashproof.explicit.failure.TabulatedFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">TabulatedFailure</span></code></a> (three
+curves, element-size factor, fading). <em>Ductile</em>: Johnson-Cook hardening with
+<a class="reference internal" href="_autosummary/crashproof.explicit.ductile.html#crashproof.explicit.ductile.DuctileDamage" title="crashproof.explicit.ductile.DuctileDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">DuctileDamage</span></code></a>. Milliseconds per
+increment of the whole solver, fp64; before, these materials ran in torch only:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Material</p></th>
+<th class="head"><p>Shells</p></th>
+<th class="head"><p>Device</p></th>
+<th class="head"><p>torch</p></th>
+<th class="head"><p>Compiled</p></th>
+<th class="head"><p>Ratio</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>TAB1</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>117</p></td>
+<td><p>11.1</p></td>
+<td><p>10.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>TAB1</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>96.7</p></td>
+<td><p>4.84</p></td>
+<td><p>20.0</p></td>
+</tr>
+<tr class="row-even"><td><p>Ductile</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>59.9</p></td>
+<td><p>8.56</p></td>
+<td><p>7.0</p></td>
+</tr>
+<tr class="row-odd"><td><p>TAB1</p></td>
+<td><p>8,828</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>21.0</p></td>
+<td><p>1.74</p></td>
+<td><p>12.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Ductile</p></td>
+<td><p>8,828</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>15.3</p></td>
+<td><p>1.77</p></td>
+<td><p>8.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>TAB1</p></td>
+<td><p>35,284</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>49.2</p></td>
+<td><p>3.20</p></td>
+<td><p>15.4</p></td>
+</tr>
+<tr class="row-even"><td><p>Ductile</p></td>
+<td><p>35,284</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>39.4</p></td>
+<td><p>3.33</p></td>
+<td><p>11.8</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>CPU: Xeon Gold 5218 (a node shared with other jobs), increments 60 to 100. GPU:
+increments 60 to 120, reproducible sums off, without CUDA graphs. One run each.</p>
+</section>
+<section id="triangles-anisotropic-sheets-foams-and-honeycombs">
+<h3>Triangles, anisotropic sheets, foams and honeycombs<a class="headerlink" href="#triangles-anisotropic-sheets-foams-and-honeycombs" title="Link to this heading">#</a></h3>
+<p>The same script for the paths compiled next: the strip in <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code> with anisotropic yield
+(<a class="reference internal" href="_autosummary/crashproof.explicit.anisotropic.html#crashproof.explicit.anisotropic.AnisotropicPlaneStress" title="crashproof.explicit.anisotropic.AnisotropicPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">AnisotropicPlaneStress</span></code></a>) and in
+<code class="docutils literal notranslate"><span class="pre">Shell3</span></code> (<code class="docutils literal notranslate"><span class="pre">--tri</span></code>, two per quadrilateral), and a block pressed at one end
+with <a class="reference internal" href="_autosummary/crashproof.explicit.foam.html#crashproof.explicit.foam.TabulatedFoam" title="crashproof.explicit.foam.TabulatedFoam"><code class="xref py py-class docutils literal notranslate"><span class="pre">TabulatedFoam</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.foam.html#crashproof.explicit.foam.Honeycomb" title="crashproof.explicit.foam.Honeycomb"><code class="xref py py-class docutils literal notranslate"><span class="pre">Honeycomb</span></code></a> (<code class="docutils literal notranslate"><span class="pre">--foam</span></code>). Milliseconds per increment of the
+whole solver, fp64 (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_fused_more3.txt</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Block, material</p></th>
+<th class="head"><p>Elements</p></th>
+<th class="head"><p>Device</p></th>
+<th class="head"><p>torch</p></th>
+<th class="head"><p>Compiled</p></th>
+<th class="head"><p>Ratio</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ShellQEPH, Hill, Swift hardening</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>58.5</p></td>
+<td><p>18.4</p></td>
+<td><p>3.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>ShellQEPH, Hill, Swift hardening</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>52</p></td>
+<td><p>7.82</p></td>
+<td><p>6.6</p></td>
+</tr>
+<tr class="row-even"><td><p>ShellQEPH, Hill, Swift hardening</p></td>
+<td><p>8,828</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>13.3</p></td>
+<td><p>1.75</p></td>
+<td><p>7.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>ShellQEPH, Hill, Swift hardening</p></td>
+<td><p>35,284</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>26.9</p></td>
+<td><p>3.08</p></td>
+<td><p>8.7</p></td>
+</tr>
+<tr class="row-even"><td><p>ShellQEPH, Yld2000-2d, Swift-Voce hardening</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>259</p></td>
+<td><p>59.8</p></td>
+<td><p>4.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>ShellQEPH, Yld2000-2d, Swift-Voce hardening</p></td>
+<td><p>3,920</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>248</p></td>
+<td><p>20.7</p></td>
+<td><p>12</p></td>
+</tr>
+<tr class="row-even"><td><p>ShellQEPH, Yld2000-2d, Swift-Voce hardening</p></td>
+<td><p>8,828</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>80.1</p></td>
+<td><p>2.41</p></td>
+<td><p>33.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>ShellQEPH, Yld2000-2d, Swift-Voce hardening</p></td>
+<td><p>35,284</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>156</p></td>
+<td><p>5.58</p></td>
+<td><p>27.9</p></td>
+</tr>
+<tr class="row-even"><td><p>Shell3, Johnson-Cook</p></td>
+<td><p>7,840</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>53.6</p></td>
+<td><p>31.5</p></td>
+<td><p>1.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shell3, Johnson-Cook</p></td>
+<td><p>7,840</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>37.2</p></td>
+<td><p>9.57</p></td>
+<td><p>3.9</p></td>
+</tr>
+<tr class="row-even"><td><p>Shell3, Johnson-Cook</p></td>
+<td><p>17,656</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>12.9</p></td>
+<td><p>1.6</p></td>
+<td><p>8</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shell3, Johnson-Cook</p></td>
+<td><p>70,568</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>47.4</p></td>
+<td><p>2.78</p></td>
+<td><p>17.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Shell3, TAB1 (tabulated hardening and failure)</p></td>
+<td><p>7,840</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>146</p></td>
+<td><p>17</p></td>
+<td><p>8.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shell3, TAB1 (tabulated hardening and failure)</p></td>
+<td><p>7,840</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>78.1</p></td>
+<td><p>5.84</p></td>
+<td><p>13.4</p></td>
+</tr>
+<tr class="row-even"><td><p>Shell3, TAB1 (tabulated hardening and failure)</p></td>
+<td><p>17,656</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>20</p></td>
+<td><p>1.88</p></td>
+<td><p>10.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shell3, TAB1 (tabulated hardening and failure)</p></td>
+<td><p>70,568</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>69.6</p></td>
+<td><p>3.87</p></td>
+<td><p>18</p></td>
+</tr>
+<tr class="row-even"><td><p>Hex8RAxes, foam, three rate curves</p></td>
+<td><p>2,000</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>47.3</p></td>
+<td><p>19.4</p></td>
+<td><p>2.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hex8RAxes, foam, three rate curves</p></td>
+<td><p>2,000</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>34.6</p></td>
+<td><p>7.37</p></td>
+<td><p>4.7</p></td>
+</tr>
+<tr class="row-even"><td><p>Hex8RAxes, foam, three rate curves</p></td>
+<td><p>6,750</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>14.1</p></td>
+<td><p>1.36</p></td>
+<td><p>10.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hex8RAxes, foam, three rate curves</p></td>
+<td><p>54,000</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>88.1</p></td>
+<td><p>3.76</p></td>
+<td><p>23.4</p></td>
+</tr>
+<tr class="row-even"><td><p>Hex8RAxes, honeycomb, six curves</p></td>
+<td><p>2,000</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>41.1</p></td>
+<td><p>14.5</p></td>
+<td><p>2.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hex8RAxes, honeycomb, six curves</p></td>
+<td><p>2,000</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>36.4</p></td>
+<td><p>5</p></td>
+<td><p>7.3</p></td>
+</tr>
+<tr class="row-even"><td><p>Hex8RAxes, honeycomb, six curves</p></td>
+<td><p>6,750</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>14.4</p></td>
+<td><p>1.36</p></td>
+<td><p>10.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hex8RAxes, honeycomb, six curves</p></td>
+<td><p>54,000</p></td>
+<td><p>A100, MIG 1g.10gb</p></td>
+<td><p>87.3</p></td>
+<td><p>3.7</p></td>
+<td><p>23.6</p></td>
+</tr>
+<tr class="row-even"><td><p>Tet4, foam, three rate curves</p></td>
+<td><p>12,000</p></td>
+<td><p>CPU, 1 thread</p></td>
+<td><p>65.4</p></td>
+<td><p>7.48</p></td>
+<td><p>8.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tet4, foam, three rate curves</p></td>
+<td><p>12,000</p></td>
+<td><p>CPU, 4 threads</p></td>
+<td><p>32.6</p></td>
+<td><p>3.36</p></td>
+<td><p>9.7</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>CPU: Xeon Gold 5218 (a node shared with other jobs), 20 increments (shells) or 40 (solids) after 60.
+GPU: 40 (anisotropic) or 60 increments after 60, reproducible sums off, without CUDA graphs. One run each.
+Yield functions with an iterative return gain most: torch iterates on batches of
+unconverged points.</p>
+</section>
+</section>
+<section id="what-is-compiled">
+<span id="performance-compiled-inventory"></span><h2>What is compiled<a class="headerlink" href="#what-is-compiled" title="Link to this heading">#</a></h2>
+<p>The compiled versions (C++ on the CPU, CUDA on the GPU: one source, the same
+coverage) of the blocks of the crash solver. A block is switched as a whole by
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a>; what it cannot take
+stays in torch, with the reason in the report of <code class="docutils literal notranslate"><span class="pre">fuse_model</span></code> and from
+<code class="docutils literal notranslate"><span class="pre">why_not</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#module-crashproof.explicit.fused_shell" title="crashproof.explicit.fused_shell"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_shell</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_solid.html#module-crashproof.explicit.fused_solid" title="crashproof.explicit.fused_solid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_solid</span></code></a>.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id1">
+<caption><span class="caption-text">Element blocks</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 66.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Compiled</p></th>
+<th class="head"><p>Torch only</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Shell4</span></code>, <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code>, <code class="docutils literal notranslate"><span class="pre">Shell3</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>; <code class="docutils literal notranslate"><span class="pre">Shell3</span></code> with the time step on the damaged moduli</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, <code class="docutils literal notranslate"><span class="pre">Hex8RAxes</span></code>, <code class="docutils literal notranslate"><span class="pre">TShell8</span></code>, <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>, <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code>, <code class="docutils literal notranslate"><span class="pre">Penta6</span></code></p></td>
+<td><p>subclasses of them</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Cohesive8</span></code></p></td>
+<td><p>traction-separation laws other than <code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="pst-scrollable-table-container"><table class="table" id="id2">
+<caption><span class="caption-text">Materials and failure</span><a class="headerlink" href="#id2" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Material or failure model</p></th>
+<th class="head"><p>Solid blocks</p></th>
+<th class="head"><p>Shell blocks</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Elastic</p></td>
+<td><p>compiled</p></td>
+<td><p>compiled</p></td>
+</tr>
+<tr class="row-odd"><td><p>J2 Johnson-Cook, with or without adiabatic heating</p></td>
+<td><p>compiled</p></td>
+<td><p>compiled</p></td>
+</tr>
+<tr class="row-even"><td><p>J2 with tabulated hardening (up to 16 rate curves)</p></td>
+<td><p>compiled</p></td>
+<td><p>compiled, with tension failure</p></td>
+</tr>
+<tr class="row-odd"><td><p>Anisotropic: Hill, Barlat 1989, Yld2000-2d</p></td>
+<td><p>no such solid material</p></td>
+<td><p>compiled, alone or in a FailureMaterial</p></td>
+</tr>
+<tr class="row-even"><td><p>FailureMaterial with Johnson-Cook, <code class="docutils literal notranslate"><span class="pre">TAB1</span></code>, Biquad, Cockcroft-Latham
+criteria</p></td>
+<td><p>compiled on J2, one to six criteria</p></td>
+<td><p>compiled on J2 and anisotropic, one to six criteria</p></td>
+</tr>
+<tr class="row-odd"><td><p>Forming limit (<code class="docutils literal notranslate"><span class="pre">FLDFailure</span></code>)</p></td>
+<td><p>a shell criterion</p></td>
+<td><p>compiled, alone or with others</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">DuctileDamage</span></code></p></td>
+<td><p>compiled, one per material</p></td>
+<td><p>compiled, one per material</p></td>
+</tr>
+<tr class="row-odd"><td><p>Two or more <code class="docutils literal notranslate"><span class="pre">DuctileDamage</span></code>, more than six criteria</p></td>
+<td><p>torch</p></td>
+<td><p>torch</p></td>
+</tr>
+<tr class="row-even"><td><p>FailureMaterial on hyperelastic, viscoelastic, foam or layered materials</p></td>
+<td><p>torch</p></td>
+<td><p>torch</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hyperelastic (polynomial, Ogden, Arruda-Boyce), Prony series, Mullins</p></td>
+<td><p>compiled, not on <code class="docutils literal notranslate"><span class="pre">TShell8</span></code>; up to 10 terms (6 <span class="math notranslate nohighlight">\(D_i\)</span>)</p></td>
+<td><p>no plane-stress version</p></td>
+</tr>
+<tr class="row-even"><td><p>Tabulated foam, honeycomb (with material axes on <code class="docutils literal notranslate"><span class="pre">Hex8RAxes</span></code>)</p></td>
+<td><p>compiled on <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, <code class="docutils literal notranslate"><span class="pre">Hex8RAxes</span></code> and <code class="docutils literal notranslate"><span class="pre">Tet4</span></code> with
+<code class="docutils literal notranslate"><span class="pre">pressure='element'</span></code></p></td>
+<td><p>no such shell material</p></td>
+</tr>
+<tr class="row-odd"><td><p>Layered sections: orthotropic, Tsai-Wu, PlyDamage, ccf3d plies</p></td>
+<td><p>no such solid material</p></td>
+<td><p>compiled, up to 32 points and four ply materials; Puck with
+<code class="docutils literal notranslate"><span class="pre">method='search'</span></code> in torch</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="verification.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Verification</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="worked_examples.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Worked examples</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#full-coupons-against-abaqus-explicit">Full coupons against Abaqus/Explicit</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-per-increment-and-batching">Time per increment and batching</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crash-solver-device-time-and-cuda-graphs">Crash solver: device time and CUDA graphs</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#shells-with-failure">Shells with failure</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#triangles-anisotropic-sheets-foams-and-honeycombs">Triangles, anisotropic sheets, foams and honeycombs</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-compiled">What is compiled</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/performance.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

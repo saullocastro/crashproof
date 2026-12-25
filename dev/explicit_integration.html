@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>The explicit increment &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'explicit_integration';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Mass scaling" href="explicit_mass_scaling.html" />
+    <link rel="prev" title="Repository structure" href="repository_structure.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">The explicit increment</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="the-explicit-increment">
+<h1>The explicit increment<a class="headerlink" href="#the-explicit-increment" title="Link to this heading">#</a></h1>
+<p>Both solvers integrate the semi-discrete equations of motion with central
+differences. For a model with prescribed motions and no loads they read</p>
+<div class="math notranslate nohighlight" id="equation-ov-motion">
+<span class="eqno">(1)<a class="headerlink" href="#equation-ov-motion" title="Link to this equation">#</a></span>\[\boldsymbol{M} \boldsymbol{a} = -\boldsymbol{f}_{int}(\boldsymbol{u})
+\quad \text{(free degrees of freedom)}, \qquad
+\boldsymbol{u} = \bar{\boldsymbol{u}}(t)
+\quad \text{(prescribed degrees of freedom)},\]</div>
+<p>with a diagonal (lumped) mass matrix <span class="math notranslate nohighlight">\(\boldsymbol{M}\)</span> and the internal force
+<span class="math notranslate nohighlight">\(\boldsymbol{f}_{int}\)</span> of the current stresses. The general solver adds the
+external and the contact forces on the right-hand side, and the same equation
+for the rotations with the lumped rotary inertia. The analysis is always
+geometrically non-linear.</p>
+<p>With a lumped mass every increment is explicit: no system of equations is
+solved, and the cost is that of one evaluation of the forces. This chapter
+gives the update, which is common to both solvers, then the order of one
+increment and the choice of its size in the general solver, and last what is
+particular to the coupon solver.</p>
+<section id="central-differences-with-half-step-velocities">
+<h2>Central differences with half-step velocities<a class="headerlink" href="#central-differences-with-half-step-velocities" title="Link to this heading">#</a></h2>
+<p>With the increments <span class="math notranslate nohighlight">\(\Delta t_{n+1} = t_{n+1} - t_n\)</span> (<code class="docutils literal notranslate"><span class="pre">dt</span></code>) and
+<span class="math notranslate nohighlight">\(\Delta t_n\)</span> (<code class="docutils literal notranslate"><span class="pre">dt_prev</span></code>), one increment of the free degrees of freedom
+reads</p>
+<div class="math notranslate nohighlight" id="equation-ei-cd">
+<span class="eqno">(2)<a class="headerlink" href="#equation-ei-cd" title="Link to this equation">#</a></span>\[\begin{split}\boldsymbol{v}_{n+1/2} &amp;= \boldsymbol{v}_{n-1/2}
+    + \frac{\Delta t_{n+1} + \Delta t_n}{2} \, \boldsymbol{a}_n \\
+\Delta \boldsymbol{u} &amp;= \Delta t_{n+1} \boldsymbol{v}_{n+1/2}, \qquad
+\boldsymbol{u}_{n+1} = \boldsymbol{u}_n + \Delta \boldsymbol{u} \\
+\boldsymbol{a}_{n+1} &amp;= -\boldsymbol{M}^{-1}
+    \boldsymbol{f}_{int}(\boldsymbol{u}_{n+1})\end{split}\]</div>
+<p>In the coupon solver there are no other forces. The internal force
+<span class="math notranslate nohighlight">\(\boldsymbol{f}_{int}\)</span> is computed from the stresses updated with the displacement increment <span class="math notranslate nohighlight">\(\Delta \boldsymbol{u}\)</span> (<code class="docutils literal notranslate"><span class="pre">du</span></code>),
+see <a class="reference internal" href="c3d8_element.html"><span class="doc">The C3D8 element</span></a> and <a class="reference internal" href="kinematics_frames.html"><span class="doc">Kinematics and material frames</span></a>. Its first increment
+starts from rest, <span class="math notranslate nohighlight">\(\boldsymbol{v}_{-1/2} = \boldsymbol{a}_0 = \boldsymbol{0}\)</span>,
+with <span class="math notranslate nohighlight">\(\Delta t_0 = 0\)</span>. It keeps <span class="math notranslate nohighlight">\(\Delta t\)</span> fixed during the
+analysis, except for the last increment, which is shortened to end at the
+step time <code class="docutils literal notranslate"><span class="pre">T</span></code>.</p>
+<p>The mass matrix is the row-sum lumped mass: the mass of node <span class="math notranslate nohighlight">\(a\)</span> is</p>
+<div class="math notranslate nohighlight" id="equation-ei-mass">
+<span class="eqno">(3)<a class="headerlink" href="#equation-ei-mass" title="Link to this equation">#</a></span>\[m_a = \sum_e \sum_{g=1}^{8} N_a(\boldsymbol{\xi}_g) \,
+      \rho_e^s \, \det \boldsymbol{J}_{0,g},\]</div>
+<p>where <span class="math notranslate nohighlight">\(\boldsymbol{\xi}_g\)</span> are the eight Gauss points of unit weight,
+<span class="math notranslate nohighlight">\(\det \boldsymbol{J}_{0,g}\)</span> the Jacobian determinant of the reference
+configuration and <span class="math notranslate nohighlight">\(\rho_e^s\)</span> the density of the element after mass scaling.
+A node without mass raises an error when the solver is built.</p>
+<p>The general solver lumps the mass of each block with the rule of the element
+(<code class="docutils literal notranslate"><span class="pre">masses()</span></code>) and adds a lumped isotropic rotary inertia at the nodes with
+rotations.</p>
+</section>
+<section id="one-increment-of-the-general-solver">
+<h2>One increment of the general solver<a class="headerlink" href="#one-increment-of-the-general-solver" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.step" title="crashproof.explicit.solver.CrashSolver.step"><code class="xref py py-meth docutils literal notranslate"><span class="pre">step()</span></code></a> advances the solution by
+one increment <span class="math notranslate nohighlight">\(\Delta t^n\)</span>. The objects of the model enter at fixed places,
+always in the same order, so that every feature is a hook and the loop
+itself does not change when a feature is added:</p>
+<ol class="arabic simple">
+<li><p><strong>Velocities.</strong> <span class="math notranslate nohighlight">\(v^{n+1/2} = v^{n-1/2} + \tfrac12(\Delta t^n +
+\Delta t^{n-1}) a^n\)</span>, and the same for the angular velocities at the
+nodes with rotations.</p></li>
+<li><p><strong>Prescribed motions</strong> overwrite the half-step velocities of their
+degrees of freedom; the work of the overwrite (the impulse of a jump in a
+prescribed velocity) is added to the external work.</p></li>
+<li><p><strong>Walls</strong> (<code class="docutils literal notranslate"><span class="pre">model.walls</span></code>: rigid walls and damping) act on the
+half-step velocities of their secondary nodes, before the rigid bodies,
+as in OpenRadioss.</p></li>
+<li><p><strong>Rigid bodies and constraints</strong> (<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>) set the velocities of
+their dependent nodes from their master.</p></li>
+<li><p><strong>Displacements</strong> <span class="math notranslate nohighlight">\(u^{n+1} = u^n + \Delta t^n v^{n+1/2}\)</span>.</p></li>
+<li><p><strong>Forces at</strong> <span class="math notranslate nohighlight">\(t^{n+1}\)</span>: external loads (concentrated loads with their
+amplitude, follower loads on the current geometry), then the internal
+forces and moments of every element block (<code class="docutils literal notranslate"><span class="pre">block.forces</span></code>), then the
+contact forces (<code class="docutils literal notranslate"><span class="pre">contact.forces</span></code>).</p></li>
+<li><p><strong>Accelerations</strong> from the net force <span class="math notranslate nohighlight">\(f_{ext} + f_{cont} - f_{int}\)</span>:
+division by the lumped mass and rotary inertia, or the solution of the
+scaled mass system of selective mass scaling (<code class="docutils literal notranslate"><span class="pre">model.ams</span></code>).</p></li>
+<li><p><strong>Walls and rigid bodies again</strong>: the walls collect their reactions, the
+rigid bodies and constraints sum the forces of their nodes and integrate
+their master; the prescribed accelerations overwrite theirs.</p></li>
+<li><p><strong>Reactions</strong> at the prescribed degrees of freedom,
+<span class="math notranslate nohighlight">\(r = m a - f\)</span> (with selective mass scaling <span class="math notranslate nohighlight">\(\hat M a - f\)</span>).</p></li>
+<li><p><strong>Energies</strong> (<a class="reference internal" href="energies.html"><span class="doc">Energies</span></a>), then the <strong>monitors</strong> (<code class="docutils literal notranslate"><span class="pre">after_step</span></code>); a monitor
+with <code class="docutils literal notranslate"><span class="pre">stop</span></code> set ends <a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.run" title="crashproof.explicit.solver.CrashSolver.run"><code class="xref py py-meth docutils literal notranslate"><span class="pre">run()</span></code></a>.</p></li>
+</ol>
+<p>The start differs from a plain increment in one point: the initial
+accelerations come from the loads at <span class="math notranslate nohighlight">\(t = 0\)</span> and from the internal forces of
+a cycle with a zero increment, in which the strain increments vanish and
+only the viscous forces of the initial velocities remain (hourglass and
+membrane damping, bulk viscosity), as the cycle 0 of OpenRadioss. The first
+half step is <span class="math notranslate nohighlight">\(v^{1/2} = v^0 + \tfrac12 \Delta t\, a^0\)</span>, with <span class="math notranslate nohighlight">\(a^0\)</span> from the
+equations of motion of the constrained model (Radioss Theory Manual, “Numerical
+Starting Procedure”): the forces of <span class="math notranslate nohighlight">\(t = 0\)</span> on the nodes of rigid bodies and RBE2, on
+tied nodes and on RBE3 reference nodes act on the nodes that carry them.</p>
+<p>The loads and the prescribed motions are functions of
+time through an <a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a>: constant,
+piecewise linear or smooth step.</p>
+</section>
+<section id="time-increment-of-the-general-solver">
+<h2>Time increment of the general solver<a class="headerlink" href="#time-increment-of-the-general-solver" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.next_dt" title="crashproof.explicit.solver.CrashSolver.next_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">next_dt()</span></code></a> recomputes the
+increment before every step, as OpenRadioss does: <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code> times the
+smallest of the element time steps and the contact time steps. The element
+time step of a shell is its characteristic length over the plane-stress
+wave speed, evaluated on the current geometry for the blocks that provide
+<code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code>; the contact time step limits the increment where the
+penalty stiffness of a node exceeds what its mass can carry. Four things
+change this:</p>
+<ul class="simple">
+<li><p>the nodal time step (<code class="docutils literal notranslate"><span class="pre">dt_nodal='interface'</span></code>, below) may be smaller than
+that of the elements;</p></li>
+<li><p>conventional mass scaling to a target (<code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>) fixes the
+increment and adds mass to the elements that would need a smaller one;</p></li>
+<li><p>selective mass scaling sets the increment itself
+(<code class="docutils literal notranslate"><span class="pre">model.ams.next_dt</span></code>), by default without the contact time steps, as
+OpenRadioss under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code>;</p></li>
+<li><p>objects of <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> with a <code class="docutils literal notranslate"><span class="pre">limit_dt</span></code> method may shorten it last
+(Rayleigh damping shortens the increment as OpenRadioss does).</p></li>
+</ul>
+<p>The increment is also shortened to end exactly at <code class="docutils literal notranslate"><span class="pre">model.T</span></code>.
+<a class="reference internal" href="explicit_mass_scaling.html"><span class="doc">Mass scaling</span></a> explains when to use which mass scaling.</p>
+<p><strong>Nodal time step.</strong> With a stiffness-based contact interface and no other
+time-step option, OpenRadioss uses the smaller of the element time step and a
+nodal time step <span class="math notranslate nohighlight">\(\min_i \sqrt{2 m_i / k_i}\)</span>, where <span class="math notranslate nohighlight">\(k_i\)</span> sums the stiffness of
+the elements and of the contacts at the node. The model does the same with
+<code class="docutils literal notranslate"><span class="pre">dt_nodal='interface'</span></code>
+(<a class="reference internal" href="_autosummary/crashproof.explicit.nodal_dt.html#crashproof.explicit.nodal_dt.NodalTimeStep" title="crashproof.explicit.nodal_dt.NodalTimeStep"><code class="xref py py-class docutils literal notranslate"><span class="pre">NodalTimeStep</span></code></a>), and the OpenRadioss
+reader sets it for such decks. A rigid body is checked at its main node with
+its whole mass, an RBE2 at its independent node. The stiffness of the secondary nodes
+of a tie and of the reference node of an RBE3 goes to the nodes that carry their mass
+(<a class="reference internal" href="_autosummary/crashproof.explicit.nodal_dt.html#crashproof.explicit.nodal_dt.KinematicNodes" title="crashproof.explicit.nodal_dt.KinematicNodes"><code class="xref py py-class docutils literal notranslate"><span class="pre">KinematicNodes</span></code></a>; derived and checked by bisection of the largest stable
+increment, not measured on OpenRadioss). The rule and what was measured on OpenRadioss to complete it
+are in <a class="reference internal" href="_autosummary/crashproof.explicit.nodal_dt.html#module-crashproof.explicit.nodal_dt" title="crashproof.explicit.nodal_dt"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.nodal_dt</span></code></a>. It is not used together with mass
+scaling.</p>
+</section>
+<section id="prescribed-motion-in-the-coupon-solver">
+<h2>Prescribed motion in the coupon solver<a class="headerlink" href="#prescribed-motion-in-the-coupon-solver" title="Link to this heading">#</a></h2>
+<p>A prescribed degree of freedom follows
+<span class="math notranslate nohighlight">\(\bar{u}(t) = A(t) \, \bar{u}_1\)</span>, with the value at amplitude one,
+<code class="docutils literal notranslate"><span class="pre">presc_val</span></code> (<span class="math notranslate nohighlight">\(\bar{u}_1\)</span>), and the amplitude <span class="math notranslate nohighlight">\(A(t)\)</span>. Instead of
+integrating its acceleration, its half-step velocity is chosen so that the
+displacement at the end of the increment is exact:</p>
+<div class="math notranslate nohighlight" id="equation-ei-presc">
+<span class="eqno">(4)<a class="headerlink" href="#equation-ei-presc" title="Link to this equation">#</a></span>\[v_{n+1/2} = \frac{A(t_{n+1}) \, \bar{u}_1 - u_n}{\Delta t_{n+1}},
+\qquad u_{n+1} = A(t_{n+1}) \, \bar{u}_1 .\]</div>
+<p>Its acceleration is the second derivative of the prescribed motion,
+<span class="math notranslate nohighlight">\(\bar{a}_{n+1} = \ddot{A}(t_{n+1}) \, \bar{u}_1\)</span>, and its reaction is the
+force needed to impose that motion on the node,</p>
+<div class="math notranslate nohighlight" id="equation-ei-reaction">
+<span class="eqno">(5)<a class="headerlink" href="#equation-ei-reaction" title="Link to this equation">#</a></span>\[r_{n+1} = f_{int, n+1} + m \, \bar{a}_{n+1} .\]</div>
+<p>The reactions of the nodes of a group are summed in
+<a class="reference internal" href="_autosummary/crashproof.solver.html#crashproof.solver.Solver.history" title="crashproof.solver.Solver.history"><code class="xref py py-meth docutils literal notranslate"><span class="pre">crashproof.solver.Solver.history()</span></code></a>, e.g. the force of a grip, see
+<a class="reference internal" href="boundary_conditions.html"><span class="doc">Boundary conditions</span></a>. Including the inertial term <span class="math notranslate nohighlight">\(m \bar{a}\)</span>, and not
+only <span class="math notranslate nohighlight">\(f_{int}\)</span>, matters early in the step, where the grip accelerates.</p>
+</section>
+<section id="smooth-step-amplitude">
+<h2>Smooth-step amplitude<a class="headerlink" href="#smooth-step-amplitude" title="Link to this heading">#</a></h2>
+<p>The coupon decks load the grips with the Abaqus <code class="docutils literal notranslate"><span class="pre">SMOOTH</span> <span class="pre">STEP</span></code> amplitude
+from <span class="math notranslate nohighlight">\((0, 0)\)</span> to <span class="math notranslate nohighlight">\((T_A, 1)\)</span>, <a class="reference internal" href="_autosummary/crashproof.solver.html#crashproof.solver.smooth_step" title="crashproof.solver.smooth_step"><code class="xref py py-func docutils literal notranslate"><span class="pre">smooth_step()</span></code></a>: with <span class="math notranslate nohighlight">\(s = t / T_A\)</span>,</p>
+<div class="math notranslate nohighlight" id="equation-ei-smooth">
+<span class="eqno">(6)<a class="headerlink" href="#equation-ei-smooth" title="Link to this equation">#</a></span>\[A = s^3 (10 - 15 s + 6 s^2), \qquad
+\ddot{A} = \frac{60 s - 180 s^2 + 120 s^3}{T_A^2},
+\qquad 0 &lt; s &lt; 1,\]</div>
+<p>and <span class="math notranslate nohighlight">\(A = 0\)</span> before, <span class="math notranslate nohighlight">\(A = 1\)</span> after. The amplitude has zero velocity and
+zero acceleration at both ends, so the grip starts and stops without a jump
+of the inertial forces. The amplitude time <code class="docutils literal notranslate"><span class="pre">T_amp</span></code> is read from the deck;
+it defaults to the step time. The general solver has the same amplitude
+(<code class="docutils literal notranslate"><span class="pre">Amplitude('smooth')</span></code>).</p>
+</section>
+<section id="stable-increment-of-the-coupon-solver">
+<h2>Stable increment of the coupon solver<a class="headerlink" href="#stable-increment-of-the-coupon-solver" title="Link to this heading">#</a></h2>
+<p>Central differences are conditionally stable. The increment is taken from
+the element bound of the stable increment on the reference geometry,
+<a class="reference internal" href="_autosummary/crashproof.solver.html#crashproof.solver.Solver.stable_dt" title="crashproof.solver.Solver.stable_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">crashproof.solver.Solver.stable_dt()</span></code></a>:</p>
+<div class="math notranslate nohighlight" id="equation-ei-dt">
+<span class="eqno">(7)<a class="headerlink" href="#equation-ei-dt" title="Link to this equation">#</a></span>\[\Delta t = \beta \left( \sqrt{1 + b_1^2} - b_1 \right)
+\min_e \frac{L_e^{FB}}{c_e^{max}}, \qquad
+c_e^{max} = \sqrt{\frac{M_e^{max}}{\rho_e^s}},\]</div>
+<p>with the factor <span class="math notranslate nohighlight">\(\beta\)</span> (<code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>, 0.9 by default), the linear bulk
+viscosity parameter <span class="math notranslate nohighlight">\(b_1\)</span> (<a class="reference internal" href="bulk_viscosity.html"><span class="doc">Bulk viscosity</span></a>), whose damping lowers the
+stability limit by the factor in brackets, the Flanagan-Belytschko length
+<span class="math notranslate nohighlight">\(L_e^{FB}\)</span> of the element (<a class="reference internal" href="c3d8_element.html"><span class="doc">The C3D8 element</span></a>), and the largest wave
+modulus <span class="math notranslate nohighlight">\(M_e^{max}\)</span> of its material (<code class="docutils literal notranslate"><span class="pre">wave_modulus_max</span></code>): <span class="math notranslate nohighlight">\(\lambda + 2
+\mu\)</span> for the isotropic materials, the largest diagonal stiffness for the
+orthotropic material, and the largest eigenvalue of the undamaged stiffness
+in Mandel form for <code class="docutils literal notranslate"><span class="pre">ccf3d</span></code>, see <a class="reference internal" href="materials.html"><span class="doc">Materials</span></a>. The increment is
+computed once, when the solver is built, and kept for the whole analysis.</p>
+<p>The increment need not equal that of Abaqus/Explicit: what has to agree is
+the model, i.e. the mass, the stiffness, the bulk viscosity and the loading
+rate. Abaqus estimates the wave speed of the user material with a modulus
+far below the fibre-direction modulus of the layers
+(<a class="reference internal" href="explicit_mass_scaling.html"><span class="doc">Mass scaling</span></a>), while the
+solver bounds it with the largest one; on an open-hole coupon deck, Abaqus
+ran with its global estimator at about 5.4e-8 s and the solver at 4.1e-8 s.
+The coupons of <a class="reference internal" href="verification.html"><span class="doc">Verification</span></a> ran with <span class="math notranslate nohighlight">\(\Delta t\)</span> between 2.27e-8 s
+and 4.09e-8 s.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Flanagan, D. P., and Belytschko, T. (1981). A uniform strain hexahedron
+and quadrilateral with orthogonal hourglass control. <em>International
+Journal for Numerical Methods in Engineering</em>, 17(5), 679-706.
+<a class="reference external" href="https://doi.org/10.1002/nme.1620170504">https://doi.org/10.1002/nme.1620170504</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="repository_structure.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Repository structure</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="explicit_mass_scaling.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Mass scaling</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#central-differences-with-half-step-velocities">Central differences with half-step velocities</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#one-increment-of-the-general-solver">One increment of the general solver</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-increment-of-the-general-solver">Time increment of the general solver</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#prescribed-motion-in-the-coupon-solver">Prescribed motion in the coupon solver</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#smooth-step-amplitude">Smooth-step amplitude</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#stable-increment-of-the-coupon-solver">Stable increment of the coupon solver</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/explicit_integration.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

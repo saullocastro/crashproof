@@ -1,0 +1,6 @@
+﻿crashproof.explicit.cohesive\_contact
+=====================================
+
+.. automodule:: crashproof.explicit.cohesive_contact
+    :members:
+    :show-inheritance:

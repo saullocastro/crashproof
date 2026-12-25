@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Beams, trusses, springs and joints &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'beams_springs';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Materials of the general solver" href="explicit_materials.html" />
+    <link rel="prev" title="Cohesive elements and cohesive contact" href="cohesive_zone.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="shells.html">Shells</a></li>
+<li class="toctree-l1"><a class="reference internal" href="explicit_qeph_drilling.html">QEPH drilling rotations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="solids.html">Solids and solid-shells</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cohesive_zone.html">Cohesive elements and cohesive contact</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Beams, trusses, springs and joints</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="explicit_elements.html" class="nav-link">Elements of the general solver</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Beams, trusses, springs and joints</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="beams-trusses-springs-and-joints">
+<h1>Beams, trusses, springs and joints<a class="headerlink" href="#beams-trusses-springs-and-joints" title="Link to this heading">#</a></h1>
+<p>Beams, trusses, springs and joints are element blocks like shells and solids, so
+the rigid bodies that own their nodes collect their forces like any other element
+force. They run in torch: there is no compiled version, and in a decomposed run every
+process evaluates all of them (<a class="reference internal" href="explicit_distributed.html"><span class="doc">Several GPUs: domain decomposition</span></a>).</p>
+<section id="beams-and-trusses">
+<h2>Beams and trusses<a class="headerlink" href="#beams-and-trusses" title="Link to this heading">#</a></h2>
+<p>Four blocks of line elements:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>: resultant beam
+(<code class="docutils literal notranslate"><span class="pre">/PROP/BEAM</span></code> type 3), corotational in the manner of Belytschko, Schwer
+and Klein (1977), Timoshenko shear, elastic or Johnson-Cook plasticity in
+the force and moment resultants (global plasticity), with the strain-rate
+term. For frames, stiffeners and reduced models.</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>: the same kinematics with
+the section integrated over points (<code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span></code>, Abaqus <code class="docutils literal notranslate"><span class="pre">B31</span></code> and
+<code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">SECTION</span></code>). Plasticity spreads through the section and
+the points fail one by one. For profiles that form plastic hinges or break.</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a>: three-node beam (Abaqus
+<code class="docutils literal notranslate"><span class="pre">B32</span></code>), with a node in the middle, quadratic interpolation and the
+integrated section at two points of its length. It may be curved.</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a>: bar (<code class="docutils literal notranslate"><span class="pre">/PROP/TRUSS</span></code>,
+Abaqus <code class="docutils literal notranslate"><span class="pre">T3D2</span></code>), axial stress only, any hardening law of the shells with its
+rate term, area constant, following Poisson’s ratio or of constant volume, a gap
+before it takes compression, removal at a plastic strain or at a strain
+in tension or compression. It adds no rotations.</p></li>
+</ul>
+<p>The section of a beam keeps its shape: a tube wall that buckles locally needs
+shells.</p>
+<section id="integrated-beam">
+<h3>Integrated beam<a class="headerlink" href="#integrated-beam" title="Link to this heading">#</a></h3>
+<p>The strains of a point <span class="math notranslate nohighlight">\((y, z)\)</span> of the section follow from
+the generalized strains of the element at its middle:</p>
+<div class="math notranslate nohighlight">
+\[\varepsilon = \varepsilon_0 + z\,\kappa_y - y\,\kappa_z, \qquad
+\gamma_{xy} = \gamma_y - z\,\kappa_x, \qquad
+\gamma_{xz} = \gamma_z + y\,\kappa_x\]</div>
+<p>(the terms <span class="math notranslate nohighlight">\(-z\)</span> and <span class="math notranslate nohighlight">\(y\)</span> of the twist give way to the Saint-Venant shear field
+of the section where <a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#module-crashproof.explicit.beam_sections" title="crashproof.explicit.beam_sections"><code class="xref py py-mod docutils literal notranslate"><span class="pre">beam_sections</span></code></a> knows it). Each
+point has one normal stress and the shear stresses with the yield condition
+<span class="math notranslate nohighlight">\(\sigma^2 + 3\tau^2 = \sigma_y^2(\varepsilon_p, \dot\varepsilon_p)\)</span>; the
+other stresses are zero. <code class="docutils literal notranslate"><span class="pre">flow='associated'</span></code> solves the return mapping of
+this condition, <code class="docutils literal notranslate"><span class="pre">'radial'</span></code> scales the trial stresses (the choice for OpenRadioss decks).
+A point that reaches the failure strain of its material drops out, and the
+element is removed when the failed fraction of the area exceeds
+<code class="docutils literal notranslate"><span class="pre">fail_fraction</span></code>. The sections come from
+<a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.abaqus_section" title="crashproof.explicit.beam_sections.abaqus_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">abaqus_section()</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.radioss_section" title="crashproof.explicit.beam_sections.radioss_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">radioss_section()</span></code></a> or
+<a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.points_section" title="crashproof.explicit.beam_sections.points_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">points_section()</span></code></a>; centroid and shear centre may
+lie off the line of the nodes. <code class="docutils literal notranslate"><span class="pre">shear='elastic'</span></code> keeps the transverse shear
+forces elastic and out of the yield condition, as Abaqus does, and
+<code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> adds the axial strain of large twist, <span class="math notranslate nohighlight">\((y^2+z^2)\kappa_x^2/2\)</span> at each
+point or its mean over the section (<a class="reference internal" href="#large-twist-of-open-sections">Large twist of open sections</a>).
+Warping of open sections is free (no warping degree of freedom, so no <code class="docutils literal notranslate"><span class="pre">B31OS</span></code>).
+A plastic hinge spreads over one element: its length sets the curvature, as in any
+beam with one integration station.</p>
+</section>
+<section id="quadratic-beam">
+<h3>Quadratic beam<a class="headerlink" href="#quadratic-beam" title="Link to this heading">#</a></h3>
+<p>Abaqus/Explicit has one quadratic beam, <code class="docutils literal notranslate"><span class="pre">B32</span></code>. It stops at <code class="docutils literal notranslate"><span class="pre">PIPE32</span></code> and
+<code class="docutils literal notranslate"><span class="pre">B32OS</span></code> (“not available in Abaqus/Explicit”), and so does the reader.
+<a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a> has the equations of the
+two-node beam at two Gauss points, each with its own axes and
+section points. Two things were measured in Abaqus runs, because the guides do not give them: the nodes
+get 1/6, 2/3 and 1/6 of the mass and of the rotary inertia, and the inertia is that of the
+section, not scaled. crashproof uses the same shares, with one inertia at a node for all
+axes, that of the torsion.</p>
+<p>The element has no released ends and no state hand-over, and <code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> on it is an error. Its small end masses
+and unscaled inertia give a shorter time step than two <code class="docutils literal notranslate"><span class="pre">B31</span></code> of half the length. Two-node elements are the
+better choice for a new model; <code class="docutils literal notranslate"><span class="pre">B32</span></code> is there for existing decks.</p>
+</section>
+<section id="released-ends-hinges">
+<h3>Released ends (hinges)<a class="headerlink" href="#released-ends-hinges" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Beam</span></code> and <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> take <code class="docutils literal notranslate"><span class="pre">release</span></code>, a flag for each rotation about the local
+axes <span class="math notranslate nohighlight">\(x, y, z\)</span> at each end: a hinge between the element and its node. The nodal
+moment at a released rotation, <span class="math notranslate nohighlight">\(-M_y + \tfrac L2 V_z\)</span> for the rotation about <span class="math notranslate nohighlight">\(y\)</span> at
+the first node, is then zero in every increment, also when the section yields and with damping. The
+element finds the rotation of the hinge itself and adds no unknown to the
+model; the time step stays that of the element (Notes of
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">set_release()</span></code>). The hinge axes turn with the element.</p>
+<p>Only the released elements pay for it. The table has the time of the element forces of blocks of 1 and of 500
+elements, all released at one end, over that of the same block without releases (one CPU core):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Block</p></th>
+<th class="head"><p>Elastic</p></th>
+<th class="head"><p>In plastic flow</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code></p></td>
+<td><p>1.5 at most</p></td>
+<td><p>3.3 to 4.0</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code></p></td>
+<td><p>1.7 to 2.1</p></td>
+<td><p>4.1 to 4.4</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>An elastic hinge has a closed form; a plastic one evaluates the section 4 to 5 times.</p>
+<ul class="simple">
+<li><p>OpenRadioss: the rotation code <code class="docutils literal notranslate"><span class="pre">wX1</span> <span class="pre">wY1</span> <span class="pre">wZ1</span> <span class="pre">wX2</span> <span class="pre">wY2</span> <span class="pre">wZ2</span></code> of <code class="docutils literal notranslate"><span class="pre">/PROP/BEAM</span></code> and
+<code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span></code>.</p></li>
+<li><p>Abaqus: <code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> with <code class="docutils literal notranslate"><span class="pre">M1</span></code> (local <span class="math notranslate nohighlight">\(y\)</span>), <code class="docutils literal notranslate"><span class="pre">M2</span></code> (<span class="math notranslate nohighlight">\(z\)</span>), <code class="docutils literal notranslate"><span class="pre">T</span></code> (<span class="math notranslate nohighlight">\(x\)</span>) and their
+combinations. This is a keyword of Abaqus/Standard; Abaqus/Explicit stops at it. The reader
+accepts it, so that a frame can be moved from one program to the other.</p></li>
+</ul>
+<p>Neither program releases translations at the end of a beam, and neither does
+crashproof: a sliding connection is a <a class="reference internal" href="_autosummary/crashproof.explicit.joints.html#crashproof.explicit.joints.KJoint2" title="crashproof.explicit.joints.KJoint2"><code class="xref py py-class docutils literal notranslate"><span class="pre">KJoint2</span></code></a> or a
+<a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a>.</p>
+<p>A short beam with a released bending rotation differs from OpenRadioss. There the
+measured shear force of an element released at one end is exactly a quarter of that of
+the unreleased element, the factor of a beam without shear deformation, and it
+stays elastic when the section yields, so that the end moment is not zero.
+crashproof condenses the element with its shear
+stiffness, which gives the deflections of Timoshenko beam theory and zero moment at the hinge. The largest differences
+in the runs were 5 % of the moments for an elastic <code class="docutils literal notranslate"><span class="pre">TYPE3</span></code> element of
+slenderness 5 to 8, and 36 % of the forces for an elastic <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> box of
+slenderness 2. Elements released in torsion, or in bending at both ends, agree.</p>
+</section>
+<section id="sections">
+<h3>Sections<a class="headerlink" href="#sections" title="Link to this heading">#</a></h3>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#module-crashproof.explicit.beam_sections" title="crashproof.explicit.beam_sections"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.beam_sections</span></code></a> gives the points, their areas and the
+elastic constants of a section.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 40.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Function</p></th>
+<th class="head"><p>Sections</p></th>
+<th class="head"><p>Not available</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.radioss_section" title="crashproof.explicit.beam_sections.radioss_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">radioss_section()</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Isect</span></code> 1 to 5 and 10 to 31, with <code class="docutils literal notranslate"><span class="pre">NITR</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Isect</span></code> 21, whose arms the manual does not dimension</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.points_section" title="crashproof.explicit.beam_sections.points_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">points_section()</span></code></a></p></td>
+<td><p>points and areas given one by one (<code class="docutils literal notranslate"><span class="pre">Isect</span></code> 0)</p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.abaqus_section" title="crashproof.explicit.beam_sections.abaqus_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">abaqus_section()</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RECT</span></code>, <code class="docutils literal notranslate"><span class="pre">CIRC</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE</span></code>, <code class="docutils literal notranslate"><span class="pre">BOX</span></code>, <code class="docutils literal notranslate"><span class="pre">I</span></code>, <code class="docutils literal notranslate"><span class="pre">L</span></code>, <code class="docutils literal notranslate"><span class="pre">TRAPEZOID</span></code>,
+<code class="docutils literal notranslate"><span class="pre">HEX</span></code>, <code class="docutils literal notranslate"><span class="pre">ARBITRARY</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ELBOW</span></code>, <code class="docutils literal notranslate"><span class="pre">THICK</span> <span class="pre">PIPE</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a> takes the area, the two second moments of
+area and the torsion constant instead. <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION</span></code> becomes this
+block, with the mean axial strain of twist (<a class="reference internal" href="#large-twist-of-open-sections">Large twist of open sections</a>);
+with a product of inertia <code class="docutils literal notranslate"><span class="pre">I12</span></code>, or when the centroid or the shear centre lies off
+the line of the nodes, it becomes an elastic <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>.</p>
+</section>
+<section id="materials-and-failure">
+<h3>Materials and failure<a class="headerlink" href="#materials-and-failure" title="Link to this heading">#</a></h3>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 40.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Block</p></th>
+<th class="head"><p>Material</p></th>
+<th class="head"><p>Removal</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code></p></td>
+<td><p>elastic; Johnson-Cook hardening with the rate term, on the total strain rate</p></td>
+<td><p>at the plastic strain <code class="docutils literal notranslate"><span class="pre">eps_max</span></code> of the section, or at the damage 1 of <code class="docutils literal notranslate"><span class="pre">failure</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code></p></td>
+<td><p>elastic; <a class="reference internal" href="_autosummary/crashproof.explicit.plane_stress.html#crashproof.explicit.plane_stress.JohnsonCookHardening" title="crashproof.explicit.plane_stress.JohnsonCookHardening"><code class="xref py py-class docutils literal notranslate"><span class="pre">JohnsonCookHardening</span></code></a> or
+<a class="reference internal" href="_autosummary/crashproof.explicit.tabulated.html#crashproof.explicit.tabulated.TabulatedHardening" title="crashproof.explicit.tabulated.TabulatedHardening"><code class="xref py py-class docutils literal notranslate"><span class="pre">TabulatedHardening</span></code></a>, both with their
+rate terms; the Johnson-Cook temperature term with adiabatic heating</p></td>
+<td><p>points at the <code class="docutils literal notranslate"><span class="pre">eps_max</span></code> of the hardening, the element at <code class="docutils literal notranslate"><span class="pre">fail_fraction</span></code>
+of the area; in a model read from an OpenRadioss deck with its first failed
+point; points also by <code class="docutils literal notranslate"><span class="pre">failure</span></code>, the element also after <code class="docutils literal notranslate"><span class="pre">fail_points</span></code> points</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></p></td>
+<td><p>as <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code></p></td>
+<td><p>when the section of one of its two integration points has failed</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Truss</span></code></p></td>
+<td><p>as <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>; read from an OpenRadioss deck without the rate term, which
+the Reference Guide does not apply to trusses</p></td>
+<td><p>at <code class="docutils literal notranslate"><span class="pre">eps_max</span></code>, or at the strains <code class="docutils literal notranslate"><span class="pre">eps_t</span></code> and <code class="docutils literal notranslate"><span class="pre">eps_c</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> and <code class="docutils literal notranslate"><span class="pre">Truss</span></code> take <code class="docutils literal notranslate"><span class="pre">thermal</span></code>
+(<a class="reference internal" href="_autosummary/crashproof.explicit.plane_stress.html#crashproof.explicit.plane_stress.AdiabaticHeating" title="crashproof.explicit.plane_stress.AdiabaticHeating"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdiabaticHeating</span></code></a>), as the shells and solids do: the
+plastic work heats each point, points do not exchange heat, and the
+temperature lowers the flow stress. The reader of Abaqus decks uses it in an <code class="docutils literal notranslate"><span class="pre">ADIABATIC</span></code> step, or at the constant
+initial temperature otherwise.</p>
+<p>OpenRadioss applies the temperature term of <code class="docutils literal notranslate"><span class="pre">PLAS_JOHNS</span></code> to beams only together
+with <code class="docutils literal notranslate"><span class="pre">/HEAT/MAT</span></code> (Reference Guide, <code class="docutils literal notranslate"><span class="pre">/MAT/LAW2</span></code>). Its runs confirm it: elements with <code class="docutils literal notranslate"><span class="pre">m</span></code> and <code class="docutils literal notranslate"><span class="pre">rhoC_p</span></code> have
+the forces of elements without. On trusses it leaves out the rate
+and temperature terms. The reader does the same and notes each term.</p>
+<p>The beams take one failure criterion of <a class="reference internal" href="failure.html"><span class="doc">Failure, ductile damage and erosion</span></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.JohnsonCookFailure" title="crashproof.explicit.failure.JohnsonCookFailure"><code class="xref py py-class docutils literal notranslate"><span class="pre">JohnsonCookFailure</span></code></a>: a failure strain that depends on the triaxiality
+and the strain rate, summed as damage. <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> evaluates it at each point,
+<code class="docutils literal notranslate"><span class="pre">Beam</span></code> once with the resultants. A failed point loses its stress in one increment; there is
+no softening.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 33.0%" />
+<col style="width: 33.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Deck</p></th>
+<th class="head"><p>What the program does (runs of single elements)</p></th>
+<th class="head"><p>Reader</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/FAIL/JOHNSON</span></code> on <code class="docutils literal notranslate"><span class="pre">TYPE3</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> with <code class="docutils literal notranslate"><span class="pre">LAW2</span></code></p></td>
+<td><p>fades the force over 0.035 ms to 0.07 ms and removes the element</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">failure</span></code>, with <code class="docutils literal notranslate"><span class="pre">FAILIP</span></code> as <code class="docutils literal notranslate"><span class="pre">fail_points</span></code> (decks of release 2025 or later; OpenRadioss
+does not read it in older ones)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/FAIL/JOHNSON</span></code> on elastic beams and on trusses</p></td>
+<td><p>nothing</p></td>
+<td><p>ignored, with a note</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/FAIL/TENSSTRAIN</span></code>, <code class="docutils literal notranslate"><span class="pre">/FAIL/BIQUAD</span></code>, <code class="docutils literal notranslate"><span class="pre">/FAIL/COCKCROFT</span></code> (the last on <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> only)</p></td>
+<td><p>removes the element; <code class="docutils literal notranslate"><span class="pre">BIQUAD</span></code> also lowers the stresses of <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> before</p></td>
+<td><p>error</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/FAIL/ENERGY</span></code></p></td>
+<td><p>the engine stops with a segmentation fault</p></td>
+<td><p>error</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*SHEAR</span> <span class="pre">FAILURE</span></code>; <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">INITIATION</span></code> with <code class="docutils literal notranslate"><span class="pre">DUCTILE</span></code> or <code class="docutils literal notranslate"><span class="pre">JOHNSON</span> <span class="pre">COOK</span></code> and a <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">EVOLUTION</span></code> over a
+very small displacement, on <code class="docutils literal notranslate"><span class="pre">B31</span></code></p></td>
+<td><p>each point loses its stress at the failure strain; the element goes when all points have failed</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">failure</span></code>, <code class="docutils literal notranslate"><span class="pre">fail_fraction</span> <span class="pre">=</span> <span class="pre">1</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>the same on <code class="docutils literal notranslate"><span class="pre">B32</span></code></p></td>
+<td><p>the element goes when all points of one of its two sections have failed</p></td>
+<td><p>the same</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">EVOLUTION</span></code> over a larger displacement</p></td>
+<td><p>the points soften linearly with the plastic displacement</p></td>
+<td><p>error above 10 % of failure strain times element length, a note below</p></td>
+</tr>
+<tr class="row-odd"><td><p>a table of failure strains that is not constant, <code class="docutils literal notranslate"><span class="pre">CRITERION=SHEAR</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE=ENERGY</span></code></p></td>
+<td><p>not run</p></td>
+<td><p>error</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The Reference Guide lists more criteria for <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> (<code class="docutils literal notranslate"><span class="pre">GENE1</span></code>, <code class="docutils literal notranslate"><span class="pre">INIEVO</span></code>, <code class="docutils literal notranslate"><span class="pre">LEMAITRE</span></code>, <code class="docutils literal notranslate"><span class="pre">TAB2</span></code>,
+<code class="docutils literal notranslate"><span class="pre">VISUAL</span></code>); the reader reports them as errors.</p>
+<p>The plastic work of all blocks is in <code class="docutils literal notranslate"><span class="pre">ALLPD</span></code> (part of <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code>).</p>
+</section>
+<section id="contact">
+<h3>Contact<a class="headerlink" href="#contact" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type11" title="crashproof.explicit.contact_extra.Type11"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type11</span></code></a> takes the elements as lines, with
+the section size <span class="math notranslate nohighlight">\(\sqrt{A}\)</span> and the stiffness <span class="math notranslate nohighlight">\(E\sqrt{A}\)</span>.</p></li>
+<li><p>As secondary nodes of <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE7</span></code> and <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code> their nodes get the
+gap <span class="math notranslate nohighlight">\(\sqrt{A}/2\)</span> and the stiffness <span class="math notranslate nohighlight">\(E\sqrt{A}\)</span>.</p></li>
+<li><p>They take no part in the general contact of an Abaqus deck, which in Abaqus
+includes their edges. The reader reports it as an approximation.</p></li>
+</ul>
+</section>
+<section id="output">
+<h3>Output<a class="headerlink" href="#output" title="Link to this heading">#</a></h3>
+<p>The elements are lines in the frames of the run folder and in the VTK files. The
+fields are <code class="docutils literal notranslate"><span class="pre">SF</span></code> (axial and shear forces), <code class="docutils literal notranslate"><span class="pre">SM</span></code> (torque and bending moments),
+<code class="docutils literal notranslate"><span class="pre">LE</span></code> (logarithmic axial strain), <code class="docutils literal notranslate"><span class="pre">PEEQ</span></code> (the largest of the section points),
+<code class="docutils literal notranslate"><span class="pre">Mises</span></code> (as <code class="docutils literal notranslate"><span class="pre">PEEQ</span></code>, not for <code class="docutils literal notranslate"><span class="pre">Beam</span></code>) and <code class="docutils literal notranslate"><span class="pre">FAILED</span></code> (failed fraction of the section); the histories have the same
+quantities per element (<a class="reference internal" href="explicit_agent_output.html"><span class="doc">Output for AI agents</span></a>). Forces and moments are in the
+element axes and refer to the line of the nodes, those of Abaqus (<code class="docutils literal notranslate"><span class="pre">SM</span></code>) to the
+centroid. The stresses of single points are in memory only (<code class="docutils literal notranslate"><span class="pre">sigf</span></code>, <code class="docutils literal notranslate"><span class="pre">svf</span></code>).</p>
+</section>
+<section id="comparison-with-openradioss-and-abaqus">
+<h3>Comparison with OpenRadioss and Abaqus<a class="headerlink" href="#comparison-with-openradioss-and-abaqus" title="Link to this heading">#</a></h3>
+<p>The largest differences over the history, relative to the largest value. All cases
+are in <a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a> and <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 25.0%" />
+<col style="width: 25.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Against</p></th>
+<th class="head"><p>Difference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code>, rate term, single motions</p></td>
+<td><p>OpenRadioss</p></td>
+<td><p>3e-7 to 5e-5; 2 % to 8 % with <code class="docutils literal notranslate"><span class="pre">VP</span> <span class="pre">=</span> <span class="pre">1</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, plastic, single motions: force; moment</p></td>
+<td><p>OpenRadioss</p></td>
+<td><p>0.4 % to 1.2 %; 0.5 % to 1.7 %</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, plastic torsion of rectangles</p></td>
+<td><p>OpenRadioss</p></td>
+<td><p>17 %</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, plastic tension and bending</p></td>
+<td><p>Abaqus</p></td>
+<td><p>1.1e-3 to 7e-3</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, combined motions</p></td>
+<td><p>Abaqus</p></td>
+<td><p>3 % to 5 %</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, twist of open sections (I, L) by 0.3 rad in 50 mm: axial force;
+torque; end bending moments</p></td>
+<td><p>Abaqus</p></td>
+<td><p>0.05 %; 6 % and 22 %; 21 % and 34 %</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, twist of a solid rectangle by 0.3 rad in 50 mm: axial force; torque</p></td>
+<td><p>Abaqus</p></td>
+<td><p>13 %; 3 %</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code> from a pipe and an asymmetric general section, elastic, combined motions: forces; moments</p></td>
+<td><p>Abaqus</p></td>
+<td><p>1.9 %; 2.2 % (3.6 %; 4.2 % before the strain of twist and with the shear on principal axes)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>, plastic, one element: tension; bending; combined (rectangle and pipe)</p></td>
+<td><p>Abaqus</p></td>
+<td><p>0.05 %; 1 % to 4 %; 1 % to 4 %</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>, torsion by 0.3 rad in 50 mm: pipe; solid rectangle (torque, axial force)</p></td>
+<td><p>Abaqus</p></td>
+<td><p>0.1 %; 3 %, 13 %</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>, plastic cantilever and curved arch: internal energy; plastic work</p></td>
+<td><p>Abaqus</p></td>
+<td><p>0.03 %; 0.07 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>Failure strain 0.05 in tension and in bending: time of failure</p></td>
+<td><p>Abaqus</p></td>
+<td><p>0.29 ms and 1.23 ms, within the output interval (0.25 ms to 0.30 ms, 1.20 ms to 1.25 ms); stresses before
+0.3 MPa, 7 MPa with <code class="docutils literal notranslate"><span class="pre">*SHEAR</span> <span class="pre">FAILURE</span></code> and its hardening table</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/FAIL/JOHNSON</span></code> in tension, compression, bending and torsion of an I: time of failure</p></td>
+<td><p>OpenRadioss</p></td>
+<td><p>0.1 % of the time, one bending case 0.5 %; combined motions 1 % (<code class="docutils literal notranslate"><span class="pre">TYPE3</span></code>) and 1 % to 5 % (<code class="docutils literal notranslate"><span class="pre">TYPE18</span></code>); torsion of a
+rectangle 18 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>Frame with released ends, large deflection: displacements; forces; moments</p></td>
+<td><p>Abaqus/Standard</p></td>
+<td><p>0.5 %; 0.1 %; 0.3 %</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> and <code class="docutils literal notranslate"><span class="pre">Truss</span></code>, adiabatic: temperature rise; end loads</p></td>
+<td><p>Abaqus</p></td>
+<td><p>0.2 %; 0.5 % (transverse force 1.3 %)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Truss</span></code>, plastic, at yield; at the end</p></td>
+<td><p>OpenRadioss</p></td>
+<td><p>1.4 % to 2.2 %; 0.2 %</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Truss</span></code> with rate term</p></td>
+<td><p>Abaqus</p></td>
+<td><p>2e-3</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With shear and torsion together <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> beams differ from OpenRadioss, by 40 % to
+70 % in the moments, because the sign of the twist shear strain differs;
+<a class="reference internal" href="explicit_radioss_decks.html"><span class="doc">Reading OpenRadioss decks</span></a> lists this and the other known differences.</p>
+</section>
+<section id="large-twist-of-open-sections">
+<h3>Large twist of open sections<a class="headerlink" href="#large-twist-of-open-sections" title="Link to this heading">#</a></h3>
+<p>A bar twisted by <span class="math notranslate nohighlight">\(\kappa_x\)</span> per length lengthens its fibres by <span class="math notranslate nohighlight">\(\tfrac12 r^2 \kappa_x^2\)</span>,
+<span class="math notranslate nohighlight">\(r^2 = y^2 + z^2\)</span>. In an I or an L section the fibres far from the axis stretch
+most, and this strain soon exceeds the yield strain. Abaqus does not use it point by point: “we consider only the
+average axial strain due to the second-order twist term” (Theory Guide, 3.5.2),</p>
+<div class="math notranslate nohighlight">
+\[\bar\varepsilon = \tfrac12 \bar r^2 \kappa_x^2, \qquad \bar r^2 = \frac1A \int_A (y^2 + z^2)\,\mathrm dA .\]</div>
+<p>Its runs show this strain to five digits in 22 elements, with the same stress at every point of an
+open section. <code class="docutils literal notranslate"><span class="pre">twist_axial='average'</span></code>, the choice for Abaqus decks, does the
+same; earlier versions used the strain of each point, which gave axial forces up
+to 39 % off. <code class="docutils literal notranslate"><span class="pre">twist_axial=True</span></code> keeps the strain of each point. It is the better description of a real open
+section, because the tension of the outer fibres is what stiffens it.</p>
+<p>The torque and the end bending moments still differ from Abaqus, and the difference grows with
+the twist:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.4%" />
+<col style="width: 13.3%" />
+<col style="width: 13.3%" />
+<col style="width: 13.3%" />
+<col style="width: 13.3%" />
+<col style="width: 13.3%" />
+<col style="width: 13.3%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Twist in 50 mm (rad)</p></th>
+<th class="head"><p>I: axial force</p></th>
+<th class="head"><p>I: torque</p></th>
+<th class="head"><p>I: end bending</p></th>
+<th class="head"><p>L: axial force</p></th>
+<th class="head"><p>L: torque</p></th>
+<th class="head"><p>L: end bending</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>0.057</p></td>
+<td><p>0.5 %</p></td>
+<td><p>0.5 %</p></td>
+<td><p>4 %</p></td>
+<td><p>0.5 %</p></td>
+<td><p>1.5 %</p></td>
+<td><p>17 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.117</p></td>
+<td><p>0.2 %</p></td>
+<td><p>1.2 %</p></td>
+<td><p>8 %</p></td>
+<td><p>0.2 %</p></td>
+<td><p>5 %</p></td>
+<td><p>16 %</p></td>
+</tr>
+<tr class="row-even"><td><p>0.177</p></td>
+<td><p>0.2 %</p></td>
+<td><p>2.5 %</p></td>
+<td><p>11 %</p></td>
+<td><p>0.1 %</p></td>
+<td><p>9 %</p></td>
+<td><p>16 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.237</p></td>
+<td><p>0.05 %</p></td>
+<td><p>4 %</p></td>
+<td><p>15 %</p></td>
+<td><p>0.05 %</p></td>
+<td><p>16 %</p></td>
+<td><p>25 %</p></td>
+</tr>
+<tr class="row-even"><td><p>0.297</p></td>
+<td><p>0.03 %</p></td>
+<td><p>6 %</p></td>
+<td><p>21 %</p></td>
+<td><p>0.04 %</p></td>
+<td><p>22 %</p></td>
+<td><p>34 %</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The sections are an I of 30 mm by 20/16 mm and an L of 20 mm by 30 mm, walls of 1.5 mm to 3 mm, yield stress 300 MPa
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre/twist_error.py</span></code>). <code class="docutils literal notranslate"><span class="pre">test_large_twist_of_open_sections</span></code> fails when a difference grows.</p>
+<p>The rest comes from a term that Abaqus adds to the nodal moments but does not show in its section
+forces or describe in its guides. For sections with two axes of symmetry the runs give the
+torque <span class="math notranslate nohighlight">\(G \kappa_x^3 (\int r^4\,\mathrm dA - A \bar r^4)\)</span>, to about 1 % or better. For unsymmetric sections it also has bending parts, for
+which no rule was found. The term stays elastic when the section yields, so it
+overtakes the plastic torque at large twist. crashproof leaves it out. Warping is not
+the cause: <code class="docutils literal notranslate"><span class="pre">B31</span></code> has no warping degree of freedom, and <code class="docutils literal notranslate"><span class="pre">B31OS</span></code>, which has one, exists only in
+Abaqus/Standard. Where the twist of an open profile matters, model it with shells.</p>
+</section>
+<section id="what-is-not-done">
+<h3>What is not done<a class="headerlink" href="#what-is-not-done" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Restrained warping of open sections (<code class="docutils literal notranslate"><span class="pre">B31OS</span></code>), nonlinear general sections, added beam inertia.</p></li>
+<li><p>Tapered sections. OpenRadioss has none, and Abaqus/Explicit stops at
+<code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION,</span> <span class="pre">TAPER</span></code> (“not supported in Abaqus/Explicit”); it is a parameter of Abaqus/Standard. The
+reader refuses it too. Give each element its mean section instead.</p></li>
+<li><p>The elastic moments of Abaqus at large twist (<a class="reference internal" href="#large-twist-of-open-sections">Large twist of open sections</a>).</p></li>
+<li><p>A temperature in <code class="docutils literal notranslate"><span class="pre">Beam</span></code>, and in the others temperatures given by <code class="docutils literal notranslate"><span class="pre">/HEAT/MAT</span></code> or a
+temperature field, heat conduction and thermal expansion.</p></li>
+<li><p>Softening before failure, and the failure criteria of the shells other than Johnson-Cook.</p></li>
+<li><p>A compiled version. On several processes or GPUs, beams, fibre beams and trusses
+run whole on every process (“yes, repeated” in <a class="reference internal" href="features.html"><span class="doc">Features at a glance</span></a>), so more GPUs do
+not make them faster.</p></li>
+<li><p>The state hand-over of <a class="reference internal" href="_autosummary/crashproof.explicit.handover.html#module-crashproof.explicit.handover" title="crashproof.explicit.handover"><code class="xref py py-mod docutils literal notranslate"><span class="pre">handover</span></code></a> carries the two-node elements with their length before
+the preload, not <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>. Restart files carry everything.</p></li>
+</ul>
+</section>
+</section>
+<section id="springs">
+<h2>Springs<a class="headerlink" href="#springs" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring4" title="crashproof.explicit.spring.Spring4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring4</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/PROP/SPRING</span></code>, axial) and
+<a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/PROP/SPR_BEAM</span></code>, six
+uncoupled laws in a corotational frame), each degree of freedom with a
+<a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.SpringLaw" title="crashproof.explicit.spring.SpringLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpringLaw</span></code></a>: linear, or a curve with the
+OpenRadioss hardening flags, rate factors and failure. For connectors,
+bolts and lumped devices. With zero mass a <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> is massless (Abaqus
+<code class="docutils literal notranslate"><span class="pre">SPRINGA</span></code>/<code class="docutils literal notranslate"><span class="pre">DASHPOTA</span></code>, OpenRadioss <code class="docutils literal notranslate"><span class="pre">/PROP/SPRING</span></code> with mass 0), and
+so is a <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> with zero mass and zero inertia; the time step is
+that of the relative coordinate of the nodes it connects,
+<a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.massless_dt" title="crashproof.explicit.spring.massless_dt"><code class="xref py py-func docutils literal notranslate"><span class="pre">massless_dt()</span></code></a> (as for the massless
+fasteners), for <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> the smaller of the translational bound (nodal
+masses) and the rotational one (nodal rotary inertias, rotational
+stiffness plus <span class="math notranslate nohighlight">\(L^2\)</span> times the shear stiffness).</p>
+</section>
+<section id="joints">
+<h2>Joints<a class="headerlink" href="#joints" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.joints.html#crashproof.explicit.joints.KJoint2" title="crashproof.explicit.joints.KJoint2"><code class="xref py py-class docutils literal notranslate"><span class="pre">KJoint2</span></code></a> (<code class="docutils literal notranslate"><span class="pre">/PROP/KJOINT2</span></code>): penalty
+joints between two nodes, usually of two rigid bodies: spherical,
+revolute, cylindrical, planar, translational, Oldham, fixed and free
+(the universal joint is not implemented). A spherical joint of two separate
+nodes uses the global axes, the other types the line between the nodes.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Belytschko, T., Schwer, L. and Klein, M. J. (1977). Large displacement,
+transient analysis of space frames. International Journal for Numerical
+Methods in Engineering, 11(1), 65-84.
+<a class="reference external" href="https://doi.org/10.1002/nme.1620110108">https://doi.org/10.1002/nme.1620110108</a></p></li>
+<li><p>Dassault Systemes (2016). Abaqus Theory Guide, 3.5.2 “Beam element formulation”;
+Abaqus Analysis User’s Guide, 35.5.1 “Element end release”.</p></li>
+<li><p>Johnson, G. R. and Cook, W. H. (1985). Fracture characteristics of three metals
+subjected to various strains, strain rates, temperatures and pressures.
+Engineering Fracture Mechanics, 21(1), 31-48.
+<a class="reference external" href="https://doi.org/10.1016/0013-7944(85)90052-9">https://doi.org/10.1016/0013-7944(85)90052-9</a></p></li>
+<li><p>Altair Engineering. Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/PROP/TYPE3</span> <span class="pre">(BEAM)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span> <span class="pre">(INT_BEAM)</span></code>, <code class="docutils literal notranslate"><span class="pre">/MAT/LAW2</span> <span class="pre">(PLAS_JOHNS)</span></code>.
+<a class="reference external" href="https://help.altair.com/hwsolvers/rad/">https://help.altair.com/hwsolvers/rad/</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="cohesive_zone.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Cohesive elements and cohesive contact</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="explicit_materials.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Materials of the general solver</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#beams-and-trusses">Beams and trusses</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#integrated-beam">Integrated beam</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#quadratic-beam">Quadratic beam</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#released-ends-hinges">Released ends (hinges)</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sections">Sections</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#materials-and-failure">Materials and failure</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#contact">Contact</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#output">Output</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#comparison-with-openradioss-and-abaqus">Comparison with OpenRadioss and Abaqus</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#large-twist-of-open-sections">Large twist of open sections</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-not-done">What is not done</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#springs">Springs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#joints">Joints</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/beams_springs.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

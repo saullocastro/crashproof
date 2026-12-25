@@ -1,0 +1,6 @@
+﻿crashproof.results.cli
+======================
+
+.. automodule:: crashproof.results.cli
+    :members:
+    :show-inheritance:

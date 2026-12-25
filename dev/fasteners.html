@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Fasteners and bolt pretension &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'fasteners';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Penalty contact" href="contact.html" />
+    <link rel="prev" title="Rigid bodies, constraints, ties and rigid walls" href="constraints.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="constraints.html">Rigid bodies, constraints, ties and rigid walls</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Fasteners and bolt pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contact.html">Penalty contact</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="explicit_constraints_contact.html" class="nav-link">Constraints, rigid walls and contact</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Fasteners and bolt pretension</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="fasteners-and-bolt-pretension">
+<h1>Fasteners and bolt pretension<a class="headerlink" href="#fasteners-and-bolt-pretension" title="Link to this heading">#</a></h1>
+<section id="point-fasteners-spot-welds-and-rivets-with-failure">
+<h2>Point fasteners: spot welds and rivets with failure<a class="headerlink" href="#point-fasteners-spot-welds-and-rivets-with-failure" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a> joins two or more surfaces
+(shell sheets) at points given by coordinates, independent of the meshes, as
+the mesh-independent fasteners of Abaqus (<code class="docutils literal notranslate"><span class="pre">*FASTENER</span></code> with connector
+elements). For each fastener the positioning point is projected on the
+closest surface (closest point, fastener normal <span class="math notranslate nohighlight">\(n\)</span> = normal of that
+facet) and the line along <span class="math notranslate nohighlight">\(n\)</span> gives the fastening points on the other
+surfaces, sorted along <span class="math notranslate nohighlight">\(n\)</span> (or in the order given, Abaqus <code class="docutils literal notranslate"><span class="pre">UNSORTED</span></code>).
+Each fastening point is attached to the nodes of its surface near it by a
+distributing coupling, with the weights of the Abaqus surface-based coupling:
+per facet a participation factor 1 (all nodes inside the radius of
+influence), 0 (none inside) or <span class="math notranslate nohighlight">\((r_{infl} - r_{min})/(r_{max} -
+r_{min})\)</span>, times the tributary nodal area of the facet, times the radial
+factor of the weighting method (uniform, linear, quadratic, cubic). The point
+follows the weighted centre of its cloud and the finite rotation of the cloud,
+updated with the mid-increment spin and the Hughes-Winget formula; a force and
+moment at the point go to the cloud nodes as the bolt-pattern distribution
+<span class="math notranslate nohighlight">\(F_n = \hat w_n (F + (T^{-1}\hat M)\times r_n)\)</span> of the Abaqus Theory
+Manual. Consecutive fastening points are joined by a connector (one per
+layer), a <code class="docutils literal notranslate"><span class="pre">CARTESIAN</span></code> connection whose frame turns with the first point:
+<span class="math notranslate nohighlight">\(u = E(x_b - x_a) - E_0(x_{b0} - x_{a0})\)</span>, local 3 the normal.</p>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#crashproof.explicit.fastener.FastenerLaw" title="crashproof.explicit.fastener.FastenerLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerLaw</span></code></a> gives the connector the
+stiffness <span class="math notranslate nohighlight">\(k_s, k_s, k_n\)</span> (and optionally <span class="math notranslate nohighlight">\(k_r, k_r, k_t\)</span> on the
+relative rotation) and force-based failure: damage starts when
+<span class="math notranslate nohighlight">\((\langle F_n\rangle/F_{n,max})^a + (F_s/F_{s,max})^b \ge 1\)</span> on the
+effective forces (the Abaqus coupled force criterion with a
+<code class="docutils literal notranslate"><span class="pre">*CONNECTOR</span> <span class="pre">POTENTIAL</span></code>, and the usual spot-weld criterion). After that the
+equivalent force <span class="math notranslate nohighlight">\(\bar F\)</span> decays with the equivalent motion
+<span class="math notranslate nohighlight">\(\bar u = |u|\)</span> from its value at initiation: linearly to zero over
+<span class="math notranslate nohighlight">\(\Delta u_f\)</span>, along the exponential law of Abaqus, or linearly over
+<span class="math notranslate nohighlight">\(2G/\bar F_0\)</span> (energy form: area <span class="math notranslate nohighlight">\(G\)</span> under the softening branch).
+These are the responses that Abaqus/Explicit 2023 computes for an elastic
+connector with <code class="docutils literal notranslate"><span class="pre">SOFTENING=LINEAR</span></code>, <code class="docutils literal notranslate"><span class="pre">EXPONENTIAL</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE=ENERGY</span></code>; they
+were measured on single connectors because the User’s Guide describes the
+exponential and energy forms differently (<code class="docutils literal notranslate"><span class="pre">verif/crash/fastener</span></code>).</p>
+<p>Damage can also start on the moments (<code class="docutils literal notranslate"><span class="pre">mr_max</span></code> on the bending moment
+magnitude, <code class="docutils literal notranslate"><span class="pre">mt_max</span></code> on the torsion moment) and evolve on any set of the six
+relative motions (<code class="docutils literal notranslate"><span class="pre">motion</span></code>, e.g. the rotation of component 4 for a
+moment-based initiation), with the same softening forms. Only the
+<code class="docutils literal notranslate"><span class="pre">affected</span></code> components are degraded; as in Abaqus (<code class="docutils literal notranslate"><span class="pre">AFFECTED</span>
+<span class="pre">COMPONENTS</span></code>, default: the components of the initiation criterion, which is
+what the reader passes), the others stay elastic, so a fastener that fails in
+tension keeps its bending stiffness. At <span class="math notranslate nohighlight">\(d = 1\)</span> the connector is removed
+when all its components with a stiffness are affected (the <code class="docutils literal notranslate"><span class="pre">FastenerLaw</span></code>
+default <code class="docutils literal notranslate"><span class="pre">affected='all'</span></code>). Checked on single <code class="docutils literal notranslate"><span class="pre">CARTESIAN,</span> <span class="pre">ROTATION</span></code>
+connectors against Abaqus/Explicit (moment or force initiation, linear,
+exponential and energy softening on the rotation, default and listed affected
+components; <code class="docutils literal notranslate"><span class="pre">verif/crash/fastener/compare_rot.py</span></code>). The energy released by
+damage (of the affected components) goes to <code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code>; the work of the connector to <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code>; the run folder gets the
+force, damage and failure of each connector.</p>
+<p>The fastener has no mass, so it cannot limit the time step through a
+fictitious mass. Its time step uses the effective masses of the coupled nodes
+seen by a force (<span class="math notranslate nohighlight">\((\sum \hat w_n^2/m_n)^{-1}\)</span>) and by a moment (largest
+eigenvalue of the rotational compliance of the cloud), with the lever arm of
+the fastening points, plus by default the element eigenvalue bound of the
+shells at those nodes: it bounds the exact critical step of the connector and
+does not collapse when the sheets are refined, as the step of a spring with
+its own small mass would. A spot weld therefore gets the stiffness one would
+give an Abaqus connector.</p>
+<p>The Abaqus reader maps <code class="docutils literal notranslate"><span class="pre">*FASTENER</span></code> with its <code class="docutils literal notranslate"><span class="pre">*FASTENER</span> <span class="pre">PROPERTY</span></code>,
+<code class="docutils literal notranslate"><span class="pre">*CONNECTOR</span> <span class="pre">SECTION</span></code> and <code class="docutils literal notranslate"><span class="pre">*CONNECTOR</span> <span class="pre">BEHAVIOR</span></code> (elasticity, damage
+initiation and evolution) to these blocks (<a class="reference internal" href="explicit_abaqus_decks.html"><span class="doc">Reading Abaqus/Explicit decks</span></a>).
+Not reproduced: <code class="docutils literal notranslate"><span class="pre">ATTACHMENT</span> <span class="pre">METHOD</span></code> other than face to face, structural
+coupling (cloud rotations in the coupling), search-zone fasteners without
+listed surfaces, <code class="docutils literal notranslate"><span class="pre">BEAM</span></code> MPC fasteners, connector plasticity, friction and
+damping, and the internally computed default radius of influence of Abaqus
+(crashproof takes the largest of the fastener radius and the distance to the
+farthest node of the projection facet: give the radius explicitly).</p>
+</section>
+<section id="bolt-pretension">
+<h2>Bolt pretension<a class="headerlink" href="#bolt-pretension" title="Link to this heading">#</a></h2>
+<p>A <a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.PretensionSection" title="crashproof.explicit.pretension.PretensionSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">PretensionSection</span></code></a> preloads a bolt
+and then hands it over to the crash phase, as the prescribed assembly loads
+of Abaqus/Standard (Analysis User’s Guide 34.5.1, <code class="docutils literal notranslate"><span class="pre">*PRE-TENSION</span> <span class="pre">SECTION</span></code>).
+The section cuts the fastener into two parts and gives the cut one degree of
+freedom, the tightening adjustment <span class="math notranslate nohighlight">\(\delta\)</span> (shortening positive):</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.ElementCut" title="crashproof.explicit.pretension.ElementCut"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElementCut</span></code></a>: beams, trusses and
+springs, the section at the last node of the element, normal from the first to the last
+node (the Abaqus convention for truss and beam elements);</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.SurfaceCut" title="crashproof.explicit.pretension.SurfaceCut"><code class="xref py py-class docutils literal notranslate"><span class="pre">SurfaceCut</span></code></a>: a solid bolt cut by a
+surface given by its nodes; the <em>underlying</em> elements are those given or
+those whose centroid lies on the side opposite to the normal;</p></li>
+<li><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.FastenerCut" title="crashproof.explicit.pretension.FastenerCut"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerCut</span></code></a>: a
+<a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a> connector, whose normal
+force becomes <span class="math notranslate nohighlight">\(k_n (u_3 + \delta)\)</span>.</p></li>
+</ul>
+<p>The section nodes are duplicated for the underlying elements (ghost nodes
+<span class="math notranslate nohighlight">\(x_g = x_m + \delta n\)</span>, <span class="math notranslate nohighlight">\(v_g = v_m + \dot\delta n\)</span>, same
+rotations); the ghost masses and forces go to the masters, so the nodal
+masses are those of the uncut model, and the force carried across the cut is
+<span class="math notranslate nohighlight">\(T = -\sum_g f_g\cdot n\)</span>. The run has two phases:</p>
+<ol class="arabic simple">
+<li><p>load control, <span class="math notranslate nohighlight">\(t &lt; t_{lock}\)</span>: a preload force <span class="math notranslate nohighlight">\(F(t)\)</span> acts on
+<span class="math notranslate nohighlight">\(\delta\)</span>, integrated as a degree of freedom with the mass of the
+section nodes, <span class="math notranslate nohighlight">\(M_\delta \ddot\delta = F - T - \alpha
+M_\delta\dot\delta\)</span>, so that <span class="math notranslate nohighlight">\(T \to F\)</span> (the Abaqus <code class="docutils literal notranslate"><span class="pre">*CLOAD</span></code> on
+the pre-tension node). <code class="docutils literal notranslate"><span class="pre">damping_ratio</span></code> sets <span class="math notranslate nohighlight">\(\alpha\)</span> from the
+stiffness of the cut (<span class="math notranslate nohighlight">\(EA/L\)</span>, spring or connector stiffness, one
+layer of solids). Damp the structure too during this phase
+(<a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a> or
+<a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.DynamicRelaxation" title="crashproof.explicit.damping.DynamicRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a> with <code class="docutils literal notranslate"><span class="pre">tstop</span> <span class="pre">=</span>
+<span class="pre">t_lock</span></code>), so that the preload ends in a static state;</p></li>
+<li><p>lock, <span class="math notranslate nohighlight">\(t \ge t_{lock}\)</span>: <span class="math notranslate nohighlight">\(\dot\delta = 0\)</span> (<code class="docutils literal notranslate"><span class="pre">*BOUNDARY,</span>
+<span class="pre">FIXED</span></code> on the pre-tension node); the bolt is an ordinary deformable part
+and its force changes with the loading of the joint.</p></li>
+</ol>
+<p><code class="docutils literal notranslate"><span class="pre">mode='adjust'</span></code> prescribes <span class="math notranslate nohighlight">\(\delta(t)\)</span> instead (<code class="docutils literal notranslate"><span class="pre">*BOUNDARY</span></code> on the
+pre-tension node) and <code class="docutils literal notranslate"><span class="pre">mode='locked'</span></code> starts locked at <code class="docutils literal notranslate"><span class="pre">delta0</span></code> (the
+hand-over of a state preloaded elsewhere, <a class="reference internal" href="explicit_initial_state.html"><span class="doc">Initial state and imperfections</span></a>).
+The work of the adjustment <span class="math notranslate nohighlight">\(\int T\,d\delta\)</span> enters <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>, so
+<code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">=</span> <span class="pre">ALLWK</span></code> holds through the preload. The run folder gets the
+force across the section, the applied force, the adjustment and its work
+(<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;_force</span></code>, <code class="docutils literal notranslate"><span class="pre">_target</span></code>, <code class="docutils literal notranslate"><span class="pre">_delta</span></code>, <code class="docutils literal notranslate"><span class="pre">_work</span></code>). Sections are attached
+with <a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.add_pretension" title="crashproof.explicit.pretension.add_pretension"><code class="xref py py-func docutils literal notranslate"><span class="pre">add_pretension()</span></code></a> before the solver
+is built; they go in front of the damping objects in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code>.</p>
+<p>As in Abaqus the normal stays that of the initial geometry; the error of a
+bolt that rotates by <span class="math notranslate nohighlight">\(\theta\)</span> is a misfit <span class="math notranslate nohighlight">\(\delta \sin\theta\)</span>
+across the cut (micrometres). Section nodes may not be slaves of rigid
+bodies, RBE2 or ties, nor have prescribed motions; contacts keep the master
+nodes.</p>
+<p>Products and keywords (from the manuals read on hpc12 and the public
+OpenRadioss Reference Guide): <code class="docutils literal notranslate"><span class="pre">*PRE-TENSION</span> <span class="pre">SECTION</span></code> is an Abaqus/Standard
+keyword; Abaqus/Explicit 2023 stops on it (“THE PRE-TENSIONSECTION KEYWORD IS
+NOT AVAILABLE IN Abaqus/Explicit”), so the Abaqus route to a preloaded crash
+run is a Standard preload and an import (<code class="docutils literal notranslate"><span class="pre">*IMPORT</span></code>) or the crashproof
+hand-over, and <a class="reference internal" href="_autosummary/crashproof.explicit.from_abaqus.html#crashproof.explicit.from_abaqus.model_from_abaqus" title="crashproof.explicit.from_abaqus.model_from_abaqus"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a>
+reports the keyword as an error that names both routes. OpenRadioss has
+<code class="docutils literal notranslate"><span class="pre">/PRELOAD</span></code> (a <code class="docutils literal notranslate"><span class="pre">/SECT</span></code> cutting solid elements; force or stress from
+<code class="docutils literal notranslate"><span class="pre">Tstart</span></code>, with the element stiffness reduced at <code class="docutils literal notranslate"><span class="pre">Tstart</span></code> and restored by
+<code class="docutils literal notranslate"><span class="pre">Tstop</span></code>) and <code class="docutils literal notranslate"><span class="pre">/PRELOAD/AXIAL</span></code> (sets of beams <code class="docutils literal notranslate"><span class="pre">/PROP/TYPE3</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code>,
+trusses <code class="docutils literal notranslate"><span class="pre">TYPE2</span></code> and springs <code class="docutils literal notranslate"><span class="pre">TYPE4</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE13</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE23</span></code>; force
+<code class="docutils literal notranslate"><span class="pre">Preload</span> <span class="pre">f(t)</span></code> ramped along <code class="docutils literal notranslate"><span class="pre">f</span></code>, stiffness reduced during the preload and
+reset at its end, <code class="docutils literal notranslate"><span class="pre">Damp</span></code> 0 to 1). Their mapping is in
+<a class="reference internal" href="explicit_radioss_decks.html"><span class="doc">Reading OpenRadioss decks</span></a>.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="constraints.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Rigid bodies, constraints, ties and rigid walls</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="contact.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Penalty contact</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#point-fasteners-spot-welds-and-rivets-with-failure">Point fasteners: spot welds and rivets with failure</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bolt-pretension">Bolt pretension</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/fasteners.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.distributed
+===============================
+
+.. automodule:: crashproof.explicit.distributed
+    :members:
+    :show-inheritance:

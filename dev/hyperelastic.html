@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Hyperelastic and viscoelastic solids &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'hyperelastic';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Foams and honeycombs" href="foams.html" />
+    <link rel="prev" title="Composites: layered shells and ply damage" href="composites.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="metals.html">Metal plasticity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="failure.html">Failure, ductile damage and erosion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="composites.html">Composites: layered shells and ply damage</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Hyperelastic and viscoelastic solids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="foams.html">Foams and honeycombs</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="explicit_materials.html" class="nav-link">Materials of the general solver</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Hyperelastic and viscoelastic solids</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="hyperelastic-and-viscoelastic-solids">
+<h1>Hyperelastic and viscoelastic solids<a class="headerlink" href="#hyperelastic-and-viscoelastic-solids" title="Link to this heading">#</a></h1>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#module-crashproof.explicit.hyperelastic" title="crashproof.explicit.hyperelastic"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.hyperelastic</span></code></a> has the isotropic hyperelastic forms
+of the Abaqus <code class="docutils literal notranslate"><span class="pre">*HYPERELASTIC</span></code> keyword, for elastomer pads and polymer
+absorbers on Hex8R, Tet4, Tet10M and Penta6:
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.PolynomialHyperelastic" title="crashproof.explicit.hyperelastic.PolynomialHyperelastic"><code class="xref py py-class docutils literal notranslate"><span class="pre">PolynomialHyperelastic</span></code></a> (polynomial
+<span class="math notranslate nohighlight">\(N \le 2\)</span>, with <a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.neo_hooke" title="crashproof.explicit.hyperelastic.neo_hooke"><code class="xref py py-func docutils literal notranslate"><span class="pre">neo_hooke()</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.mooney_rivlin" title="crashproof.explicit.hyperelastic.mooney_rivlin"><code class="xref py py-func docutils literal notranslate"><span class="pre">mooney_rivlin()</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.reduced_polynomial" title="crashproof.explicit.hyperelastic.reduced_polynomial"><code class="xref py py-func docutils literal notranslate"><span class="pre">reduced_polynomial()</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.yeoh" title="crashproof.explicit.hyperelastic.yeoh"><code class="xref py py-func docutils literal notranslate"><span class="pre">yeoh()</span></code></a>),
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.OgdenHyperelastic" title="crashproof.explicit.hyperelastic.OgdenHyperelastic"><code class="xref py py-class docutils literal notranslate"><span class="pre">OgdenHyperelastic</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic" title="crashproof.explicit.hyperelastic.ArrudaBoyceHyperelastic"><code class="xref py py-class docutils literal notranslate"><span class="pre">ArrudaBoyceHyperelastic</span></code></a>, all with
+the compressible volumetric term <span class="math notranslate nohighlight">\(\sum_i (J - 1)^{2i}/D_i\)</span> (Arruda-Boyce:
+<span class="math notranslate nohighlight">\(((J^2 - 1)/2 - \ln J)/D\)</span>). <span class="math notranslate nohighlight">\(D_1 = 0\)</span> (incompressible in Abaqus/Standard)
+gives the Abaqus/Explicit default <span class="math notranslate nohighlight">\(K_0 = 20\mu_0\)</span>.</p>
+<p>These materials are total, not incremental: they declare <code class="docutils literal notranslate"><span class="pre">uses_F</span></code> and the
+element passes the deformation gradient at the end of the increment in the
+frame of its stress update (Hex8R its mean gradient <span class="math notranslate nohighlight">\(\sum_I \boldsymbol x_I
+\otimes \boldsymbol b^0_I / V_0\)</span>; the tetrahedra and Penta6 the gradient of
+each point, the <span class="math notranslate nohighlight">\(\bar{\boldsymbol F}\)</span> of de Souza Neto et al. (1996) with the
+mean dilatation). The Cauchy stress is <span class="math notranslate nohighlight">\(\boldsymbol\tau/J\)</span> with the Kirchhoff
+stress of the strain energy, so the response is path-independent and
+objective with both stress updates; the stress work equals the strain energy
+(ALLIE = ALLSE). The compiled solid blocks take them
+(<a class="reference internal" href="compiled_blocks.html#explicit-compiled-solids"><span class="std std-ref">Compiled solid blocks</span></a>).</p>
+<p><em>Time step.</em> <code class="docutils literal notranslate"><span class="pre">wave_modulus</span></code> is <span class="math notranslate nohighlight">\(K_0 + \tfrac43\mu_0\)</span> with the initial
+moduli; each point also keeps the bulk tangent of the volumetric term,
+<span class="math notranslate nohighlight">\(K_t(J) = J\,dp/dJ\)</span> in closed form (<code class="docutils literal notranslate"><span class="pre">bulk_tangent</span></code>: polynomial <span class="math notranslate nohighlight">\(J\sum_i
+2i(2i-1)(J-1)^{2i-2}/D_i\)</span>, Ogden <code class="docutils literal notranslate"><span class="pre">'log'</span></code> <span class="math notranslate nohighlight">\(K/J\)</span>, Arruda-Boyce <span class="math notranslate nohighlight">\((J + 1/J)/D\)</span>),
+and the effective shear modulus of its increment, <span class="math notranslate nohighlight">\(2\hat\mu =
+\Delta\boldsymbol s:\Delta\boldsymbol e/\Delta\boldsymbol e:\Delta
+\boldsymbol e\)</span> (as Abaqus/Explicit estimates the wave speed of nonlinear
+materials), and the element time step on the current geometry uses
+<span class="math notranslate nohighlight">\(\max(K_0 + \tfrac43\mu_0, K_t + \tfrac43\hat\mu)\)</span>, so stiffening in large
+stretch shortens the step and softening never lengthens it beyond the
+initial value. The bulk part used to be the secant of the increment, <span class="math notranslate nohighlight">\(\hat K
+= \Delta\sigma_m/\Delta\varepsilon_v\)</span>; for nearly incompressible rubber
+<span class="math notranslate nohighlight">\(\Delta\varepsilon_v\)</span> is tiny and differs from the change of <span class="math notranslate nohighlight">\(\ln J\)</span> at
+second order, so <span class="math notranslate nohighlight">\(\hat K\)</span> jumped to several <span class="math notranslate nohighlight">\(K_0\)</span> from one increment to the
+next (up to 4.3 <span class="math notranslate nohighlight">\(K_0\)</span> in a <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> block) and the time step followed
+round-off; <span class="math notranslate nohighlight">\(K_t(J)\)</span> is smooth. With Prony terms the tangent is that of the
+instantaneous spring, an upper bound of the viscous branches. <em>Hourglass control.</em> The physical stabilisation of Hex8R uses
+the initial shear modulus <span class="math notranslate nohighlight">\(\mu_0\)</span> and the Poisson ratio of <span class="math notranslate nohighlight">\(K_0, \mu_0\)</span>: in
+the elastomer the hourglass modes are small strains about the current state,
+and a constant <span class="math notranslate nohighlight">\(\mu_0\)</span> keeps the stabilisation elastic (no energy is lost in
+it); the plastic scaling <code class="docutils literal notranslate"><span class="pre">hg_plastic</span></code> sees no dissipation and keeps
+<span class="math notranslate nohighlight">\(\mu_0\)</span>.</p>
+<p><em>Viscoelasticity.</em>
+<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.Viscoelastic" title="crashproof.explicit.hyperelastic.Viscoelastic"><code class="xref py py-class docutils literal notranslate"><span class="pre">Viscoelastic</span></code></a> adds a Prony series
+in shear and bulk (Abaqus <code class="docutils literal notranslate"><span class="pre">*VISCOELASTIC,</span> <span class="pre">TIME=PRONY</span></code>: <span class="math notranslate nohighlight">\(g_i, k_i, \tau_i\)</span>)
+to a hyperelastic material at finite strain (the form of Simo (1987): the
+deviatoric instantaneous Kirchhoff stress pulled back with <span class="math notranslate nohighlight">\(\bar{\boldsymbol
+F} = J^{-1/3}\boldsymbol F\)</span> to an isochoric second Piola-Kirchhoff stress,
+hereditary integrals there, updated exactly for a linear history in the
+increment, pushed forward and made deviatoric; identified as the form of
+Abaqus/Explicit by comparison, a mixed transport differs from it by 19 % in
+cyclic loading),
+or to <a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.ElasticSolid" title="crashproof.explicit.hex8r.ElasticSolid"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElasticSolid</span></code></a> (small-strain Prony
+model on the hypoelastic instantaneous stress, its tensor state variables
+rotated with the stress by the Jaumann update). The moduli of the base
+material are instantaneous or long-term (<code class="docutils literal notranslate"><span class="pre">moduli</span></code>; the Abaqus default is
+<code class="docutils literal notranslate"><span class="pre">LONG</span> <span class="pre">TERM</span></code> for both <code class="docutils literal notranslate"><span class="pre">*HYPERELASTIC</span></code> and <code class="docutils literal notranslate"><span class="pre">*ELASTIC</span></code>, checked against
+Abaqus/Explicit 2023: a deck without <code class="docutils literal notranslate"><span class="pre">MODULI</span></code> differs by 10 % from
+<code class="docutils literal notranslate"><span class="pre">MODULI=INSTANTANEOUS</span></code> and agrees with the long-term reading).
+The dissipated energy goes to <code class="docutils literal notranslate"><span class="pre">ALLCD</span></code>, the energy that Abaqus reports as
+creep dissipation for viscoelastic materials (checked: the linear relaxation
+case agrees to 2e-4), and to the agent output; with the default
+<code class="docutils literal notranslate"><span class="pre">dissipation_form</span> <span class="pre">=</span> <span class="pre">'balance'</span></code> it is the stress work minus the stored
+energy of the long-term spring and the Maxwell branches, so ALLIE - ALLCD is
+the stored energy at any strain (<code class="docutils literal notranslate"><span class="pre">'rate'</span></code>, the branch dissipation rate
+<span class="math notranslate nohighlight">\(g_i\|\boldsymbol\tau^D_0 - \hat{\boldsymbol\zeta}_i\|^2/(2\mu_0\tau_i)\)</span>,
+is the same in small strain and overestimates it at large strain).</p>
+<p><em>Mullins effect.</em> <a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.Mullins" title="crashproof.explicit.hyperelastic.Mullins"><code class="xref py py-class docutils literal notranslate"><span class="pre">Mullins</span></code></a> is the
+pseudo-elastic softening of Ogden and Roxburgh (1999) in the form of the
+Abaqus <code class="docutils literal notranslate"><span class="pre">*MULLINS</span> <span class="pre">EFFECT</span></code> (<code class="docutils literal notranslate"><span class="pre">r,</span> <span class="pre">m,</span> <span class="pre">beta</span></code>): <span class="math notranslate nohighlight">\(U = \eta\tilde U + \phi(\eta)
++ U^{vol}\)</span>, <span class="math notranslate nohighlight">\(\eta = 1 - \operatorname{erf}((U_m - \tilde U)/(m + \beta
+U_m))/r\)</span> with the largest deviatoric energy <span class="math notranslate nohighlight">\(U_m\)</span> of the history, the damage
+function <span class="math notranslate nohighlight">\(\phi\)</span> in closed form; the energy <span class="math notranslate nohighlight">\(\phi\)</span> is reported in
+<code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code>, as Abaqus does (checked to 3e-4). With <span class="math notranslate nohighlight">\(m = 0\)</span> the argument
+of <code class="docutils literal notranslate"><span class="pre">erf</span></code> is <span class="math notranslate nohighlight">\(0/0\)</span> while the point has never been loaded (<span class="math notranslate nohighlight">\(U_m = 0\)</span>); it is
+taken as 0 (<span class="math notranslate nohighlight">\(\eta = 1\)</span>) in torch and in the compiled kernel (before, the
+stress was NaN at <span class="math notranslate nohighlight">\(F = I\)</span>).</p>
+<p><em>Readers.</em> <code class="docutils literal notranslate"><span class="pre">*HYPERELASTIC</span></code> with <code class="docutils literal notranslate"><span class="pre">NEO</span> <span class="pre">HOOKE</span></code>, <code class="docutils literal notranslate"><span class="pre">MOONEY-RIVLIN</span></code>,
+<code class="docutils literal notranslate"><span class="pre">POLYNOMIAL</span></code> (<code class="docutils literal notranslate"><span class="pre">N</span></code> 1, 2), <code class="docutils literal notranslate"><span class="pre">REDUCED</span> <span class="pre">POLYNOMIAL</span></code>, <code class="docutils literal notranslate"><span class="pre">YEOH</span></code>, <code class="docutils literal notranslate"><span class="pre">OGDEN</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ARRUDA-BOYCE</span></code> and the coefficients on the data lines (<code class="docutils literal notranslate"><span class="pre">TEST</span> <span class="pre">DATA</span> <span class="pre">INPUT</span></code>
+and the test-data keywords are errors: no fitting), <code class="docutils literal notranslate"><span class="pre">MODULI</span></code>;
+<code class="docutils literal notranslate"><span class="pre">*MULLINS</span> <span class="pre">EFFECT</span></code> (<code class="docutils literal notranslate"><span class="pre">DEFINITION=CONSTANTS</span></code>) on <code class="docutils literal notranslate"><span class="pre">*HYPERELASTIC</span></code>;
+<code class="docutils literal notranslate"><span class="pre">*VISCOELASTIC,</span> <span class="pre">TIME=PRONY</span></code> with direct coefficients on <code class="docutils literal notranslate"><span class="pre">*HYPERELASTIC</span></code>
+or isotropic <code class="docutils literal notranslate"><span class="pre">*ELASTIC</span></code>. OpenRadioss: <code class="docutils literal notranslate"><span class="pre">/MAT/LAW42</span></code> (<code class="docutils literal notranslate"><span class="pre">OGDEN</span></code>, card layout
+of the public Reference Guide; Radioss writes <span class="math notranslate nohighlight">\(\mu_p/\alpha_p\)</span> where Abaqus
+writes <span class="math notranslate nohighlight">\(2\mu_p/\alpha_p^2\)</span>, converted; <code class="docutils literal notranslate"><span class="pre">Iform</span></code> 1 and 2; its Prony terms are
+mapped as shear Maxwell branches on the long-term Ogden spring and reported
+as an approximation, the finite-strain form being undocumented; checked
+against OpenRadioss single bricks, <code class="docutils literal notranslate"><span class="pre">verif/crash/hyperelastic/or_law42.py</span></code>:
+the starter reads the cards as the reader does, the elastic law agrees to
+1e-5 to 3e-3 in dilatation, uniaxial strain and stress and simple shear, the
+Prony terms to 1.2 % in uniaxial tension and 4.8 % (principal stresses) in
+simple shear to <span class="math notranslate nohighlight">\(\gamma = 0.8\)</span>, 0.4 % at <span class="math notranslate nohighlight">\(\gamma = 0.13\)</span>);
+<code class="docutils literal notranslate"><span class="pre">/MAT/LAW34</span></code> (<code class="docutils literal notranslate"><span class="pre">BOLTZMAN</span></code>, linear viscoelastic shear with one term,
+without the air pressure of the foam form); <code class="docutils literal notranslate"><span class="pre">/MAT/LAW69</span></code> is refused (its
+coefficients are fitted from test curves by the starter).</p>
+<p>Verification: <code class="docutils literal notranslate"><span class="pre">verif/crash/hyperelastic</span></code> (single C3D8R elements of every
+form in uniaxial tension and compression, equibiaxial tension, simple shear
+and hydrostatic compression; Prony relaxation and cyclic tests; a rubber pad
+struck by a rigid plate), see <a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a>.</p>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Ogden, R. W. (1972). Large deformation isotropic elasticity - on the
+correlation of theory and experiment for incompressible rubberlike solids.
+Proceedings of the Royal Society of London A, 326, 565-584.
+<a class="reference external" href="https://doi.org/10.1098/rspa.1972.0026">https://doi.org/10.1098/rspa.1972.0026</a></p></li>
+<li><p>Arruda, E. M. and Boyce, M. C. (1993). A three-dimensional constitutive
+model for the large stretch behavior of rubber elastic materials. Journal
+of the Mechanics and Physics of Solids, 41(2), 389-412.
+<a class="reference external" href="https://doi.org/10.1016/0022-5096(93)90013-6">https://doi.org/10.1016/0022-5096(93)90013-6</a></p></li>
+<li><p>Yeoh, O. H. (1993). Some forms of the strain energy function for rubber.
+Rubber Chemistry and Technology, 66(5), 754-771.</p></li>
+<li><p>Ogden, R. W. and Roxburgh, D. G. (1999). A pseudo-elastic model for the
+Mullins effect in filled rubber. Proceedings of the Royal Society of London
+A, 455, 2861-2877. <a class="reference external" href="https://doi.org/10.1098/rspa.1999.0431">https://doi.org/10.1098/rspa.1999.0431</a></p></li>
+<li><p>Simo, J. C. (1987). On a fully three-dimensional finite-strain
+viscoelastic damage model: formulation and computational aspects. Computer
+Methods in Applied Mechanics and Engineering, 60(2), 153-173.
+<a class="reference external" href="https://doi.org/10.1016/0045-7825(87)90107-1">https://doi.org/10.1016/0045-7825(87)90107-1</a></p></li>
+<li><p>de Souza Neto, E. A., Peric, D., Dutko, M. and Owen, D. R. J. (1996).
+Design of simple low order finite elements for large strain analysis of
+nearly incompressible solids. International Journal of Solids and
+Structures, 33(20-22), 3277-3296. <a class="reference external" href="https://doi.org/10.1016/0020-7683(95)00259-6">https://doi.org/10.1016/0020-7683(95)00259-6</a></p></li>
+<li><p>Dassault Systemes (2023). Abaqus Theory Guide: Hyperelastic material
+behavior; Finite-strain viscoelasticity. Abaqus Analysis User’s Guide: Time
+domain viscoelasticity.</p></li>
+<li><p>Altair Engineering (2023). Radioss Reference Guide: /MAT/LAW42 (OGDEN),
+/MAT/LAW34 (BOLTZMAN), /MAT/LAW69. <a class="reference external" href="https://help.altair.com/hwsolvers/rad/">https://help.altair.com/hwsolvers/rad/</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="composites.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Composites: layered shells and ply damage</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="foams.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Foams and honeycombs</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/hyperelastic.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

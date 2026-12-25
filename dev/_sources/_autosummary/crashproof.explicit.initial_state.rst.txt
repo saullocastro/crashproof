@@ -1,0 +1,6 @@
+﻿crashproof.explicit.initial\_state
+==================================
+
+.. automodule:: crashproof.explicit.initial_state
+    :members:
+    :show-inheritance:

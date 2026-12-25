@@ -1,0 +1,6 @@
+﻿crashproof.explicit.rwall\_shapes
+=================================
+
+.. automodule:: crashproof.explicit.rwall_shapes
+    :members:
+    :show-inheritance:

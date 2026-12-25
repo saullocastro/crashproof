@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.from_abaqus &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.from_abaqus';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.deck" href="crashproof.deck.html" />
+    <link rel="prev" title="crashproof.explicit.from_radioss" href="crashproof.explicit.from_radioss.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.from_abaqus</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.from_abaqus">
+<span id="crashproof-explicit-from-abaqus"></span><h1>crashproof.explicit.from_abaqus<a class="headerlink" href="#module-crashproof.explicit.from_abaqus" title="Link to this heading">#</a></h1>
+<section id="model-of-the-general-explicit-solver-from-an-abaqus-explicit-deck-crashproof-explicit-from-abaqus">
+<h2>Model of the general explicit solver from an Abaqus/Explicit deck (<a class="reference internal" href="#module-crashproof.explicit.from_abaqus" title="crashproof.explicit.from_abaqus"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.from_abaqus</span></code></a>)<a class="headerlink" href="#model-of-the-general-explicit-solver-from-an-abaqus-explicit-deck-crashproof-explicit-from-abaqus" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="crashproof.explicit.from_abaqus.model_from_abaqus"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a> reads an Abaqus/Explicit input deck (<code class="docutils literal notranslate"><span class="pre">.inp</span></code>, written by Abaqus/CAE
+or by hand) with <a class="reference internal" href="crashproof.abaqus.html#crashproof.abaqus.AbaqusInput" title="crashproof.abaqus.AbaqusInput"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.abaqus.AbaqusInput</span></code></a> and builds a
+<a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.model.CrashModel</span></code></a> for <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.solver.CrashSolver</span></code></a>,
+in the units of the deck. Every keyword of the deck ends in the report of the reader
+(<code class="docutils literal notranslate"><span class="pre">model.abaqus.report</span></code>, <a class="reference internal" href="#crashproof.explicit.from_abaqus.AbaqusInfo" title="crashproof.explicit.from_abaqus.AbaqusInfo"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbaqusInfo</span></code></a>) with what was done with it: <code class="docutils literal notranslate"><span class="pre">mapped</span></code>,
+<code class="docutils literal notranslate"><span class="pre">approximated</span></code> (with a warning), <code class="docutils literal notranslate"><span class="pre">ignored</span></code> (with a warning, for keywords without effect on
+the mechanics of the model) or <code class="docutils literal notranslate"><span class="pre">error</span></code> (not reproduced; <code class="xref py py-class docutils literal notranslate"><span class="pre">NotImplementedError</span></code> unless
+<code class="docutils literal notranslate"><span class="pre">strict=False</span></code>). Nothing is dropped silently: a keyword or parameter that no rule handles is
+an error.</p>
+<p>Command line:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="o">-</span><span class="n">m</span> <span class="n">crashproof</span><span class="o">.</span><span class="n">explicit</span><span class="o">.</span><span class="n">from_abaqus</span> <span class="n">deck</span><span class="o">.</span><span class="n">inp</span> <span class="o">--</span><span class="n">check</span> <span class="p">[</span><span class="o">--</span><span class="n">json</span> <span class="n">report</span><span class="o">.</span><span class="n">json</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>prints the report and exits with status 1 if the deck has errors.</p>
+<p>The mapping of each keyword is listed in the Notes of <a class="reference internal" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="crashproof.explicit.from_abaqus.model_from_abaqus"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a> and in
+<code class="docutils literal notranslate"><span class="pre">doc/source/explicit_abaqus_decks.rst</span></code>.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.AbaqusInfo">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">AbaqusInfo</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">input</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">report</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">blocks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">element_block</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rigid_bodies</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_sets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fasteners</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.AbaqusInfo" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>What the model keeps of its Abaqus deck (<code class="docutils literal notranslate"><span class="pre">model.abaqus</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>input</strong><span class="classifier">crashproof.abaqus.AbaqusInput</span></dt><dd><p>The deck as read.</p>
+</dd>
+<dt><strong>report</strong><span class="classifier">list of dict</span></dt><dd><p>One entry per keyword action other than <code class="docutils literal notranslate"><span class="pre">mapped</span></code>: <code class="docutils literal notranslate"><span class="pre">keyword</span></code>, <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">line</span></code>,
+<code class="docutils literal notranslate"><span class="pre">parameters</span></code>, <code class="docutils literal notranslate"><span class="pre">action</span></code> (<code class="docutils literal notranslate"><span class="pre">'approximated'</span></code>, <code class="docutils literal notranslate"><span class="pre">'ignored'</span></code>, <code class="docutils literal notranslate"><span class="pre">'error'</span></code>),
+<code class="docutils literal notranslate"><span class="pre">message</span></code>. <a class="reference internal" href="#crashproof.explicit.from_abaqus.AbaqusInfo.report_all" title="crashproof.explicit.from_abaqus.AbaqusInfo.report_all"><code class="xref py py-meth docutils literal notranslate"><span class="pre">report_all()</span></code></a> also lists the mapped keywords.</p>
+</dd>
+<dt><strong>blocks</strong><span class="classifier">dict</span></dt><dd><p>Section label -&gt; element block.</p>
+</dd>
+<dt><strong>element_block</strong><span class="classifier">dict</span></dt><dd><p>Element index of the deck -&gt; <code class="docutils literal notranslate"><span class="pre">(block,</span> <span class="pre">row)</span></code>.</p>
+</dd>
+<dt><strong>rigid_bodies</strong><span class="classifier">dict</span></dt><dd><p>Reference node index -&gt; <a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a>.</p>
+</dd>
+<dt><strong>output</strong><span class="classifier">dict</span></dt><dd><p>Output requests of the step (<code class="docutils literal notranslate"><span class="pre">hist_dt</span></code>, <code class="docutils literal notranslate"><span class="pre">fields_dt</span></code>, <code class="docutils literal notranslate"><span class="pre">node_history</span></code>: list of
+<code class="docutils literal notranslate"><span class="pre">(nset</span> <span class="pre">name,</span> <span class="pre">node</span> <span class="pre">indices,</span> <span class="pre">variables)</span></code>, <code class="docutils literal notranslate"><span class="pre">energy</span></code>), see
+<a class="reference internal" href="#crashproof.explicit.from_abaqus.agent_output_from_abaqus" title="crashproof.explicit.from_abaqus.agent_output_from_abaqus"><code class="xref py py-func docutils literal notranslate"><span class="pre">agent_output_from_abaqus()</span></code></a>.</p>
+</dd>
+<dt><strong>node_sets</strong><span class="classifier">dict</span></dt><dd><p>Node sets of the deck (name -&gt; indices into <code class="docutils literal notranslate"><span class="pre">model.X0</span></code>).</p>
+</dd>
+<dt><strong>fasteners</strong><span class="classifier">dict</span></dt><dd><p>Interaction name -&gt; <a class="reference internal" href="crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a> block.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.AbaqusInfo.errors">
+<span class="sig-name descname"><span class="pre">errors</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.AbaqusInfo.errors" title="Link to this definition">#</a></dt>
+<dd><p>Report entries with <code class="docutils literal notranslate"><span class="pre">action</span> <span class="pre">==</span> <span class="pre">'error'</span></code></p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.AbaqusInfo.report_all">
+<span class="sig-name descname"><span class="pre">report_all</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.AbaqusInfo.report_all" title="Link to this definition">#</a></dt>
+<dd><p>Every keyword of the deck with every action taken (<code class="docutils literal notranslate"><span class="pre">mapped</span></code> included)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.AbaqusInfo.to_json">
+<span class="sig-name descname"><span class="pre">to_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">all_keywords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.AbaqusInfo.to_json" title="Link to this definition">#</a></dt>
+<dd><p>The report as JSON text (written to <code class="docutils literal notranslate"><span class="pre">path</span></code> if given)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str, optional</span></dt><dd><p>File to write. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: none.</p>
+</dd>
+<dt><strong>all_keywords</strong><span class="classifier">bool</span></dt><dd><p>List the mapped keywords too. Default False.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd><p>The JSON text.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.AbaqusWarning">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">AbaqusWarning</span></span><a class="headerlink" href="#crashproof.explicit.from_abaqus.AbaqusWarning" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
+<p>Warning for keywords or parameters of an Abaqus deck that are approximated or ignored</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.SmoothStepAmplitude">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">SmoothStepAmplitude</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'smooth_table'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">T</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a></p>
+<p><code class="docutils literal notranslate"><span class="pre">*AMPLITUDE,</span> <span class="pre">DEFINITION=SMOOTH</span> <span class="pre">STEP</span></code> through several points</p>
+<p>The first value holds before the first point and the last value after the last point.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>kind</strong><span class="classifier">str</span></dt><dd><p>Kind of the amplitude, as <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a>; the points are
+its <code class="docutils literal notranslate"><span class="pre">t</span></code> (time unit of the model) and <code class="docutils literal notranslate"><span class="pre">f</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Between two points <span class="math notranslate nohighlight">\((t_i, a_i)\)</span> and <span class="math notranslate nohighlight">\((t_{i+1}, a_{i+1})\)</span> the value is
+<span class="math notranslate nohighlight">\(a_i + (a_{i+1} - a_i)\,\xi^3 (10 - 15\xi + 6\xi^2)\)</span>, with <span class="math notranslate nohighlight">\(\xi = (t - t_i)/(t_{i+1} - t_i)\)</span>.</p>
+<p class="rubric">References</p>
+<p>Abaqus Analysis User’s Guide, “Amplitude curves”, smooth step.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.agent_output_from_abaqus">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">agent_output_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.agent_output_from_abaqus" title="Link to this definition">#</a></dt>
+<dd><p>A run folder (<a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a>) with the output
+requests of the deck</p>
+<p>The history interval is the smallest <code class="docutils literal notranslate"><span class="pre">TIME</span> <span class="pre">INTERVAL</span></code> (or step time / <code class="docutils literal notranslate"><span class="pre">NUMBER</span>
+<span class="pre">INTERVAL</span></code>) of the <code class="docutils literal notranslate"><span class="pre">*OUTPUT,</span> <span class="pre">HISTORY</span></code> requests, the field interval that of the <code class="docutils literal notranslate"><span class="pre">*OUTPUT,</span>
+<span class="pre">FIELD</span></code> requests; every <code class="docutils literal notranslate"><span class="pre">*NODE</span> <span class="pre">OUTPUT,</span> <span class="pre">NSET=</span></code> history request gives one probe per variable
+and node set: <code class="docutils literal notranslate"><span class="pre">U1</span></code>-<code class="docutils literal notranslate"><span class="pre">U3</span></code>, <code class="docutils literal notranslate"><span class="pre">V1</span></code>-<code class="docutils literal notranslate"><span class="pre">V3</span></code>, <code class="docutils literal notranslate"><span class="pre">UR1</span></code>-<code class="docutils literal notranslate"><span class="pre">UR3</span></code> of each node (<code class="docutils literal notranslate"><span class="pre">U</span></code>, <code class="docutils literal notranslate"><span class="pre">V</span></code>,
+<code class="docutils literal notranslate"><span class="pre">UR</span></code>: the three components) and <code class="docutils literal notranslate"><span class="pre">RF1</span></code>-<code class="docutils literal notranslate"><span class="pre">RF3</span></code> summed over the set (Abaqus writes them
+per node; the sum is the force of a loaded edge or reference point).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd></dd>
+<dt><strong>run_dir</strong><span class="classifier">str</span></dt><dd></dd>
+<dt><strong>**kw</strong></dt><dd><p>Passed to <a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a> (override the deck).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>AgentOutput</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.check">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">json_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stream</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.check" title="Link to this definition">#</a></dt>
+<dd><p>Read a deck with <code class="docutils literal notranslate"><span class="pre">strict=False</span></code> and print its report</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd><p>The Abaqus input file.</p>
+</dd>
+<dt><strong>json_path</strong><span class="classifier">str, optional</span></dt><dd><p>File for the report in JSON. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: none.</p>
+</dd>
+<dt><strong>stream</strong><span class="classifier">file object, optional</span></dt><dd><p>Destination of the printed report. Default <code class="docutils literal notranslate"><span class="pre">sys.stdout</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(AbaqusInfo, int)</dt><dd><p>The report and the exit status (1 if the deck has errors, 2 if it cannot be read).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.model_from_abaqus">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">model_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell_ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d8</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hex8r'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d10</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'simpson'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="Link to this definition">#</a></dt>
+<dd><p>Build a <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a> from an Abaqus/Explicit deck</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str or os.PathLike</span></dt><dd><p>The <code class="docutils literal notranslate"><span class="pre">.inp</span></code> file.</p>
+</dd>
+<dt><strong>strict</strong><span class="classifier">bool</span></dt><dd><p>Raise <code class="xref py py-class docutils literal notranslate"><span class="pre">NotImplementedError</span></code> if the deck has keywords or parameters that are not
+reproduced (report entries with <code class="docutils literal notranslate"><span class="pre">action</span> <span class="pre">=</span> <span class="pre">'error'</span></code>; default). <code class="docutils literal notranslate"><span class="pre">False</span></code>: build the
+model without them (see <code class="docutils literal notranslate"><span class="pre">model.abaqus.errors()</span></code>).</p>
+</dd>
+<dt><strong>shell_ithick</strong><span class="classifier">bool</span></dt><dd><p>Update the shell thickness from the thickness strain of the points (<code class="docutils literal notranslate"><span class="pre">ithick</span></code> of
+<a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>), as S4R does under <code class="docutils literal notranslate"><span class="pre">NLGEOM</span></code>. Default
+<code class="docutils literal notranslate"><span class="pre">True</span></code> (single S4R in plastic membrane strain: forces within 0.7 % of Abaqus with
+it, 9 % above without it).</p>
+</dd>
+<dt><strong>c3d8</strong><span class="classifier">{‘hex8r’, ‘error’}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">C3D8</span></code> (full integration): <code class="docutils literal notranslate"><span class="pre">'hex8r'</span></code> approximates it by the one-point hexahedron
+with physical hourglass stabilisation (default, reported as approximated);
+<code class="docutils literal notranslate"><span class="pre">'error'</span></code> refuses it (the coupon solver <a class="reference internal" href="crashproof.solver.html#module-crashproof.solver" title="crashproof.solver"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.solver</span></code></a> has the fully
+integrated C3D8 for coupon decks).</p>
+</dd>
+<dt><strong>c3d10</strong><span class="classifier">{‘error’, ‘tet10m’}</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">C3D10</span></code> (plain quadratic tetrahedron): refused (default), or <code class="docutils literal notranslate"><span class="pre">'tet10m'</span></code> runs it as
+the composite tetrahedron <a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> (reported as
+approximated; same connectivity, a different element).</p>
+</dd>
+<dt><strong>thickness_rule</strong><span class="classifier">{‘simpson’, ‘trapezoid’}</span></dt><dd><p>Weights of the points of a homogeneous isotropic shell section with <code class="docutils literal notranslate"><span class="pre">SECTION</span>
+<span class="pre">INTEGRATION=SIMPSON</span></code> (the Abaqus default): <code class="docutils literal notranslate"><span class="pre">'simpson'</span></code> (default, as Abaqus; see
+<a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.thickness_rule" title="crashproof.explicit.shell4.thickness_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">thickness_rule()</span></code></a>) or <code class="docutils literal notranslate"><span class="pre">'trapezoid'</span></code> (the crashproof
+default of the blocks, the rule of this reader before 2026-12-22; approximated).</p>
+</dd>
+<dt><strong>hg_visc_energy</strong><span class="classifier">{‘end’, ‘trapezoid’}</span></dt><dd><p>Booking of the viscous hourglass work of the 4-node shells
+(<a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>): with the viscous forces at the end of the
+increment (default) or with their mean over it, the work they do in the discrete energy
+balance. The motion is the same.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>CrashModel</dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">model.abaqus</span></code> (<a class="reference internal" href="#crashproof.explicit.from_abaqus.AbaqusInfo" title="crashproof.explicit.from_abaqus.AbaqusInfo"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbaqusInfo</span></code></a>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>NotImplementedError</dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">strict</span></code>, listing the errors of the report.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Mesh.</strong> <a class="reference internal" href="crashproof.abaqus.html#crashproof.abaqus.AbaqusInput" title="crashproof.abaqus.AbaqusInput"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.abaqus.AbaqusInput</span></code></a> (flat and part/assembly decks, instance
+translation and rotation, <code class="docutils literal notranslate"><span class="pre">*INCLUDE</span></code>). One block per section and element type:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">S4R</span></code>/<code class="docutils literal notranslate"><span class="pre">S4RS</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>
+(Belytschko-Tsay, <code class="docutils literal notranslate"><span class="pre">drilling</span> <span class="pre">=</span> <span class="pre">1</span></code>: the drill penalty of Abaqus S4R), <code class="docutils literal notranslate"><span class="pre">S4</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> (approximated), <code class="docutils literal notranslate"><span class="pre">S3R</span></code>/<code class="docutils literal notranslate"><span class="pre">S3</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> (approximated). Homogeneous sections:
+<code class="docutils literal notranslate"><span class="pre">N</span></code> (odd, at most 15) equally spaced points with Simpson weights, as Abaqus
+(<code class="docutils literal notranslate"><span class="pre">thickness_rule</span></code>; <code class="docutils literal notranslate"><span class="pre">GAUSS</span></code> integration: equally spaced points, approximated). <code class="docutils literal notranslate"><span class="pre">COMPOSITE</span></code>:
+<a class="reference internal" href="crashproof.explicit.composite.html#crashproof.explicit.composite.LayeredSection" title="crashproof.explicit.composite.LayeredSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">LayeredSection</span></code></a> with one ply per data line
+(thickness, points, material, angle); <span class="math notranslate nohighlight">\(n\)</span> Abaqus points per ply give <span class="math notranslate nohighlight">\((n + 1) // 2\)</span>
+Gauss points (one midpoint for <span class="math notranslate nohighlight">\(n = 1\)</span>); the reference direction of the ply angles is
+the local 1 axis of <code class="docutils literal notranslate"><span class="pre">ORIENTATION</span></code> (default global X, the Abaqus default projection).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">SC8R</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.tshell.html#crashproof.explicit.tshell.TShell8" title="crashproof.explicit.tshell.TShell8"><code class="xref py py-class docutils literal notranslate"><span class="pre">TShell8</span></code></a> with
+<span class="math notranslate nohighlight">\((n + 1) // 2\)</span> Gauss points (homogeneous only).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">*SOLID</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">C3D8R</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>
+(Jaumann stress rate, Abaqus bulk viscosity form; <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS,</span> <span class="pre">HOURGLASS</span></code>
+<code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">'physical'</span></code> (verified, 1e-3), <code class="docutils literal notranslate"><span class="pre">RELAX</span> <span class="pre">STIFFNESS</span></code> (default),
+<code class="docutils literal notranslate"><span class="pre">STIFFNESS</span></code>, <code class="docutils literal notranslate"><span class="pre">COMBINED</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">'stiffness'</span></code> (approximated), <code class="docutils literal notranslate"><span class="pre">VISCOUS</span></code> -&gt;
+<code class="docutils literal notranslate"><span class="pre">'viscous'</span></code>); <code class="docutils literal notranslate"><span class="pre">C3D8</span></code> see <code class="docutils literal notranslate"><span class="pre">c3d8</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">*SOLID</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">C3D4</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> (constant
+strain, as C3D4); <code class="docutils literal notranslate"><span class="pre">C3D10M</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>
+(approximated: the composite tetrahedron of Thoutireddy et al. 2002, not the
+unpublished C3D10M formulation); <code class="docutils literal notranslate"><span class="pre">C3D6</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a> (approximated: six points with mean
+dilatation; Abaqus/Explicit runs C3D6 as the one-point C3D6R); <code class="docutils literal notranslate"><span class="pre">C3D10</span></code> see <code class="docutils literal notranslate"><span class="pre">c3d10</span></code>.
+Element faces <code class="docutils literal notranslate"><span class="pre">S1</span></code>-<code class="docutils literal notranslate"><span class="pre">S4</span></code> (tetrahedra) and <code class="docutils literal notranslate"><span class="pre">S1</span></code>-<code class="docutils literal notranslate"><span class="pre">S5</span></code> (wedges) in surfaces,
+pressures and general contact; a ten-node face gives four flat triangles with the
+stiffness <span class="math notranslate nohighlight">\(K S^2/(V/8)\)</span> of <a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.face_stiffness" title="crashproof.explicit.tetpenta.face_stiffness"><code class="xref py py-func docutils literal notranslate"><span class="pre">face_stiffness()</span></code></a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">SECTION,</span> <span class="pre">RESPONSE=TRACTION</span> <span class="pre">SEPARATION</span></code> on <code class="docutils literal notranslate"><span class="pre">COH3D8</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.cohesive.html#crashproof.explicit.cohesive.Cohesive8" title="crashproof.explicit.cohesive.Cohesive8"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cohesive8</span></code></a> (constitutive thickness <span class="math notranslate nohighlight">\(T_0\)</span>, first
+data field, default 1; penalty stiffness <span class="math notranslate nohighlight">\(E/T_0\)</span>; mass density times <span class="math notranslate nohighlight">\(T_0\)</span> times the
+area).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">B32</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a>;
+<code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">SECTION</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>;
+with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION</span></code> (linear) -&gt; <a class="reference internal" href="crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>; <code class="docutils literal notranslate"><span class="pre">T3D2</span></code> with
+<code class="docutils literal notranslate"><span class="pre">*SOLID</span> <span class="pre">SECTION</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a>
+(<a class="reference internal" href="crashproof.explicit.abaqus_beams.html#crashproof.explicit.abaqus_beams.line_block" title="crashproof.explicit.abaqus_beams.line_block"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.abaqus_beams.line_block()</span></code></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">R3D4</span></code>/<code class="docutils literal notranslate"><span class="pre">R3D3</span></code> with <code class="docutils literal notranslate"><span class="pre">*RIGID</span> <span class="pre">BODY</span></code>: no block (segments for contact). <code class="docutils literal notranslate"><span class="pre">MASS</span></code>
+elements with <code class="docutils literal notranslate"><span class="pre">*MASS</span></code>: concentrated masses; <code class="docutils literal notranslate"><span class="pre">ROTARYI</span></code> with <code class="docutils literal notranslate"><span class="pre">*ROTARY</span> <span class="pre">INERTIA</span></code> on a
+rigid-body reference node: inertia of the body.</p></li>
+</ul>
+<p><strong>Materials.</strong> <code class="docutils literal notranslate"><span class="pre">*DENSITY</span></code>; <code class="docutils literal notranslate"><span class="pre">*ELASTIC</span></code> <code class="docutils literal notranslate"><span class="pre">ISOTROPIC</span></code> (shells:
+<a class="reference internal" href="crashproof.explicit.plane_stress.html#crashproof.explicit.plane_stress.ElasticPlaneStress" title="crashproof.explicit.plane_stress.ElasticPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElasticPlaneStress</span></code></a>, solids:
+<a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.ElasticSolid" title="crashproof.explicit.hex8r.ElasticSolid"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElasticSolid</span></code></a>), <code class="docutils literal notranslate"><span class="pre">LAMINA</span></code> and <code class="docutils literal notranslate"><span class="pre">ENGINEERING</span> <span class="pre">CONSTANTS</span></code>
+on shells (<a class="reference internal" href="crashproof.explicit.composite.html#crashproof.explicit.composite.OrthotropicPlaneStress" title="crashproof.explicit.composite.OrthotropicPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">OrthotropicPlaneStress</span></code></a>), <code class="docutils literal notranslate"><span class="pre">TRACTION</span></code>
+on cohesive elements; <code class="docutils literal notranslate"><span class="pre">*PLASTIC</span></code> isotropic tabular (flat after the last point, as Abaqus;
+a strain-rate column gives one curve per rate) and <code class="docutils literal notranslate"><span class="pre">HARDENING=JOHNSON</span> <span class="pre">COOK</span></code> with
+<code class="docutils literal notranslate"><span class="pre">*RATE</span> <span class="pre">DEPENDENT,</span> <span class="pre">TYPE=JOHNSON</span> <span class="pre">COOK</span></code> (J2 plasticity of
+<a class="reference internal" href="crashproof.explicit.plane_stress.html#module-crashproof.explicit.plane_stress" title="crashproof.explicit.plane_stress"><code class="xref py py-mod docutils literal notranslate"><span class="pre">plane_stress</span></code></a>, <a class="reference internal" href="crashproof.explicit.tabulated.html#module-crashproof.explicit.tabulated" title="crashproof.explicit.tabulated"><code class="xref py py-mod docutils literal notranslate"><span class="pre">tabulated</span></code></a>,
+<a class="reference internal" href="crashproof.explicit.solid_materials.html#module-crashproof.explicit.solid_materials" title="crashproof.explicit.solid_materials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">solid_materials</span></code></a>; hypoelastic pressure for solids);
+<code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">INITIATION,</span> <span class="pre">CRITERION=HASHIN</span></code> + <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">EVOLUTION,</span> <span class="pre">TYPE=ENERGY</span></code> +
+<code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">STABILIZATION</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a> (<code class="docutils literal notranslate"><span class="pre">MAX</span>
+<span class="pre">DEGRADATION</span></code> of the section controls -&gt; <code class="docutils literal notranslate"><span class="pre">dmax</span></code>); <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">INITIATION,</span>
+<span class="pre">CRITERION=QUADS</span></code> + <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">EVOLUTION,</span> <span class="pre">TYPE=ENERGY</span></code> (<code class="docutils literal notranslate"><span class="pre">BK</span></code>, <code class="docutils literal notranslate"><span class="pre">POWER</span> <span class="pre">LAW</span></code>) -&gt;
+<a class="reference internal" href="crashproof.explicit.cohesive.html#crashproof.explicit.cohesive.BilinearTractionSeparation" title="crashproof.explicit.cohesive.BilinearTractionSeparation"><code class="xref py py-class docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code></a>; <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">INITIATION</span></code>
+<code class="docutils literal notranslate"><span class="pre">DUCTILE</span></code>, <code class="docutils literal notranslate"><span class="pre">SHEAR</span></code>, <code class="docutils literal notranslate"><span class="pre">JOHNSON</span> <span class="pre">COOK</span></code> + <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">EVOLUTION</span></code> on metals -&gt;
+<a class="reference internal" href="crashproof.explicit.ductile.html#module-crashproof.explicit.ductile" title="crashproof.explicit.ductile"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.ductile</span></code></a>. Solids: <code class="docutils literal notranslate"><span class="pre">*HYPERELASTIC</span></code> with the coefficients given
+directly, <code class="docutils literal notranslate"><span class="pre">*VISCOELASTIC,</span> <span class="pre">TIME=PRONY</span></code> and <code class="docutils literal notranslate"><span class="pre">*MULLINS</span> <span class="pre">EFFECT</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.hyperelastic.html#module-crashproof.explicit.hyperelastic" title="crashproof.explicit.hyperelastic"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.hyperelastic</span></code></a>.</p>
+<p><strong>Step.</strong> One <code class="docutils literal notranslate"><span class="pre">*STEP</span></code> with <code class="docutils literal notranslate"><span class="pre">*DYNAMIC,</span> <span class="pre">EXPLICIT</span></code>: time period -&gt; <code class="docutils literal notranslate"><span class="pre">T</span></code>; <code class="docutils literal notranslate"><span class="pre">SCALE</span>
+<span class="pre">FACTOR</span></code> times 0.9 -&gt; <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>; <code class="docutils literal notranslate"><span class="pre">DIRECT</span> <span class="pre">USER</span> <span class="pre">CONTROL</span></code> and <code class="docutils literal notranslate"><span class="pre">FIXED</span> <span class="pre">TIME</span>
+<span class="pre">INCREMENTATION</span></code> cap the increment (approximated); <code class="docutils literal notranslate"><span class="pre">*FIXED</span> <span class="pre">MASS</span> <span class="pre">SCALING</span></code> or <code class="docutils literal notranslate"><span class="pre">*VARIABLE</span>
+<span class="pre">MASS</span> <span class="pre">SCALING</span></code> with <code class="docutils literal notranslate"><span class="pre">DT</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE=BELOW</span> <span class="pre">MIN</span></code> (whole model) -&gt; <code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>;
+<code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code> -&gt; the bulk viscosity of the solid and thick-shell blocks.</p>
+<p><strong>Kinematics and loads.</strong> <code class="docutils literal notranslate"><span class="pre">*BOUNDARY</span></code> (model data and step; dofs, <code class="docutils literal notranslate"><span class="pre">ENCASTRE</span></code>,
+<code class="docutils literal notranslate"><span class="pre">PINNED</span></code>, <code class="docutils literal notranslate"><span class="pre">XSYMM</span></code>…, <code class="docutils literal notranslate"><span class="pre">TYPE=DISPLACEMENT</span></code> and <code class="docutils literal notranslate"><span class="pre">VELOCITY</span></code> with <code class="docutils literal notranslate"><span class="pre">AMPLITUDE</span></code>; the
+step’s <code class="docutils literal notranslate"><span class="pre">AMPLITUDE</span></code> parameter for those without one, default <code class="docutils literal notranslate"><span class="pre">STEP</span></code>), <code class="docutils literal notranslate"><span class="pre">*INITIAL</span>
+<span class="pre">CONDITIONS,</span> <span class="pre">TYPE=VELOCITY</span></code> and <code class="docutils literal notranslate"><span class="pre">ROTATING</span> <span class="pre">VELOCITY</span></code>, <code class="docutils literal notranslate"><span class="pre">*CLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">*DSLOAD</span></code>/<code class="docutils literal notranslate"><span class="pre">*DLOAD</span></code>
+<code class="docutils literal notranslate"><span class="pre">P</span></code> (<a class="reference internal" href="crashproof.explicit.pressure.html#crashproof.explicit.pressure.Pressure" title="crashproof.explicit.pressure.Pressure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Pressure</span></code></a>), <code class="docutils literal notranslate"><span class="pre">*AMPLITUDE</span></code> <code class="docutils literal notranslate"><span class="pre">TABULAR</span></code> and
+<code class="docutils literal notranslate"><span class="pre">SMOOTH</span> <span class="pre">STEP</span></code> (<a class="reference internal" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude" title="crashproof.explicit.from_abaqus.SmoothStepAmplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">SmoothStepAmplitude</span></code></a>). <code class="docutils literal notranslate"><span class="pre">*RIGID</span> <span class="pre">BODY,</span> <span class="pre">REF</span> <span class="pre">NODE,</span> <span class="pre">ELSET,</span> <span class="pre">PIN</span> <span class="pre">NSET,</span>
+<span class="pre">TIE</span> <span class="pre">NSET</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a> (inertia as computed, the
+reference node moved to the centre of mass, element masses lumped to the nodes; a point
+mass on the reference node stays there: the contact interfaces give the massless nodes of a
+rigid body a share of its mass, <a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.contact_masses" title="crashproof.explicit.rigid.contact_masses"><code class="xref py py-func docutils literal notranslate"><span class="pre">contact_masses()</span></code></a>);
+<code class="docutils literal notranslate"><span class="pre">*COUPLING</span></code> + <code class="docutils literal notranslate"><span class="pre">*KINEMATIC</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>, + <code class="docutils literal notranslate"><span class="pre">*DISTRIBUTING</span></code>
+-&gt; <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a> (equal weights); <code class="docutils literal notranslate"><span class="pre">*TIE</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>; <code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> -&gt; released ends of the beams
+(<a class="reference internal" href="crashproof.explicit.abaqus_beams.html#crashproof.explicit.abaqus_beams.end_releases" title="crashproof.explicit.abaqus_beams.end_releases"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.abaqus_beams.end_releases()</span></code></a>); <code class="docutils literal notranslate"><span class="pre">*MPC</span></code> <code class="docutils literal notranslate"><span class="pre">BEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">TIE</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>; <code class="docutils literal notranslate"><span class="pre">*FASTENER</span></code> with its connector section and
+behavior -&gt; <a class="reference internal" href="crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a> (<code class="docutils literal notranslate"><span class="pre">model.abaqus.fasteners</span></code>).</p>
+<p><strong>Contact.</strong> <code class="docutils literal notranslate"><span class="pre">*CONTACT</span></code> (general contact) with <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">INCLUSIONS,</span> <span class="pre">ALL</span> <span class="pre">EXTERIOR</span></code>
+-&gt; one self-contact <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> over all shell, rigid and
+exterior brick faces; <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT</span></code> (global) -&gt; friction.
+<code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PAIR</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a> (nodes of the first
+surface on the segments of the second), or with <code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a>. <code class="docutils literal notranslate"><span class="pre">*FRICTION</span></code> (Coulomb
+coefficient; on a contact pair with the incremental stick/slip formulation <code class="docutils literal notranslate"><span class="pre">iform=2</span></code>, as
+the elastic-slip penalty friction of Abaqus, Analysis User’s Guide “Frictional behavior”;
+the viscous <code class="docutils literal notranslate"><span class="pre">iform=1</span></code> cannot hold a static tangential load). Penalty contact replaces the kinematic contact pairs and the Abaqus penalty
+stiffness (approximated).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.solver_from_abaqus">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">solver_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.solver_from_abaqus" title="Link to this definition">#</a></dt>
+<dd><p>A <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> of a model of <a class="reference internal" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="crashproof.explicit.from_abaqus.model_from_abaqus"><code class="xref py py-func docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd></dd>
+<dt><strong>**kw</strong></dt><dd><p>Passed to <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> (<code class="docutils literal notranslate"><span class="pre">device</span></code>, <code class="docutils literal notranslate"><span class="pre">dtype</span></code>).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.from_radioss.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.from_radioss</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.deck.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.deck</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#model-of-the-general-explicit-solver-from-an-abaqus-explicit-deck-crashproof-explicit-from-abaqus">Model of the general explicit solver from an Abaqus/Explicit deck (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.from_abaqus</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.AbaqusInfo"><code class="docutils literal notranslate"><span class="pre">AbaqusInfo</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.AbaqusInfo.errors"><code class="docutils literal notranslate"><span class="pre">AbaqusInfo.errors()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.AbaqusInfo.report_all"><code class="docutils literal notranslate"><span class="pre">AbaqusInfo.report_all()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.AbaqusInfo.to_json"><code class="docutils literal notranslate"><span class="pre">AbaqusInfo.to_json()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.AbaqusWarning"><code class="docutils literal notranslate"><span class="pre">AbaqusWarning</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.SmoothStepAmplitude"><code class="docutils literal notranslate"><span class="pre">SmoothStepAmplitude</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.agent_output_from_abaqus"><code class="docutils literal notranslate"><span class="pre">agent_output_from_abaqus()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.check"><code class="docutils literal notranslate"><span class="pre">check()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.model_from_abaqus"><code class="docutils literal notranslate"><span class="pre">model_from_abaqus()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.from_abaqus.solver_from_abaqus"><code class="docutils literal notranslate"><span class="pre">solver_from_abaqus()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.from_abaqus.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

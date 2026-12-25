@@ -1,0 +1,6 @@
+﻿crashproof.explicit.truss
+=========================
+
+.. automodule:: crashproof.explicit.truss
+    :members:
+    :show-inheritance:

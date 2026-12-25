@@ -1,0 +1,6 @@
+﻿crashproof.hex8
+===============
+
+.. automodule:: crashproof.hex8
+    :members:
+    :show-inheritance:

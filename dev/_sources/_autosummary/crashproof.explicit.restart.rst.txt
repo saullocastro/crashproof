@@ -1,0 +1,6 @@
+﻿crashproof.explicit.restart
+===========================
+
+.. automodule:: crashproof.explicit.restart
+    :members:
+    :show-inheritance:
