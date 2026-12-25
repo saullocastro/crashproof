@@ -7,12 +7,13 @@ rotations and two integration points along its length, the Abaqus ``B32``. The s
 that of :class:`~crashproof.explicit.fibre_beam.FibreBeam`, with the same materials, failure and strain of
 finite twist. The element may be curved in its initial state.
 """
+import copy
 import math
 
 import numpy as np
 import torch
 
-from .beam import _BeamKinematics, _qconj, _qmul, _qrot, _quat, _rotvec
+from .beam import _BeamKinematics, _qconj, _qmul, _qrot, _quat, _rotvec, solve_releases
 from .determinism import index_add
 from .fibre_beam import FibreBeam, beam_probes
 
@@ -23,6 +24,8 @@ _X = 1. / math.sqrt(3.)
 _N = np.array([[0.5 * x * (x - 1.), 1. - x * x, 0.5 * x * (x + 1.)] for x in (-_X, _X)])
 #: their derivatives by the natural coordinate
 _D = np.array([[x - 0.5, -2. * x, x + 0.5] for x in (-_X, _X)])
+#: the same derivatives at the two ends
+_DE = np.array([[x - 0.5, -2. * x, x + 0.5] for x in (-1., 1.)])
 
 
 class QuadraticBeam:
@@ -41,6 +44,9 @@ class QuadraticBeam:
     yaxis : (ne, 3) array, optional
         Vector in the local ``x-y`` plane at both integration points
         (:func:`~crashproof.explicit.beam.beam_y_axis`).
+    release : (2, 3) or (ne, 2, 3) bool array, optional
+        Released rotations about the local ``x, y, z`` axes at the first and the last node, :meth:`set_release`.
+        Default ``None``: none.
     **kw
         ``shear, scf, dm, df, section_poisson, fail_fraction, flow, twist_axial, thermal, failure, fail_points`` of
         :class:`~crashproof.explicit.fibre_beam.FibreBeam`. Default of ``shear``: ``'elastic'``, of ``scf``: 0.
@@ -50,6 +56,10 @@ class QuadraticBeam:
     points : FibreBeam
         The integration points as rows: rows ``2 e`` and ``2 e + 1`` belong to element ``e``. Its ``F``, ``M``,
         ``sigf``, ``svf`` are the section forces and the state of the section points.
+    sigf, svf, alive : (ne, 2, np, ...) tensors
+        The same state by element, integration point and section point.
+    length : (ne, 2) tensor
+        Lengths `\ell` of the integration points (Notes).
     F, M : (ne, 3) tensors
         Mean of the section forces and moments of the two points.
     eint, ehg, edis, edamp : (ne,) tensors
@@ -87,15 +97,17 @@ class QuadraticBeam:
 
     **Masses**: `m = \rho A L_0` in the shares 1/6, 2/3, 1/6 of the nodes, and the inertia `\rho L_0 (I_{yy} + I_{zz})` about all
     axes in the same shares. The shares and the unscaled inertia are those measured in Abaqus/Explicit
-    (``verif/crash/connectors/fibre``, deck ``m32``), which has the inertia of each axis, `\rho L_0 I_{yy}`, `\rho L_0
-    I_{zz}` and their sum; the nodes of the solver have one inertia, here the largest.
+    (``verif/crash/connectors/fibre``, decks ``m32`` and ``dt``), which has the inertia of each axis by default, `\rho L_0 I_{yy}`, `\rho L_0
+    I_{zz}` and their sum. The nodes of the solver have one inertia, here the largest: torsion is exact, and the frequency of a bending mode is
+    lower by a fraction of about `\tfrac12 (I_p - I)\,\overline{\theta^2} / (A\,\overline{w^2})`, `I_p = I_{yy} + I_{zz}`, `\theta` the rotations and `w` the
+    deflections of the mode. The time step of Abaqus is shorter: 0.40 to 0.89 of the one below for a rectangle 10 x 20 and a pipe, 0.09 for a strip
+    2 x 20 (deck ``dt``). With ``ROTARY INERTIA=ISOTROPIC`` Abaqus takes one inertia too, scaled up until the
+    time step is `0.38 L \sqrt{\rho/E}`: the bending inertia of a long element is then hundreds of times that of the section.
 
     **Time step**: `2/\omega_{max}` of the free initial element with its lumped masses, from the eigenvalues of its
     elastic stiffness; on the current length `L` it is multiplied by `\min(\sqrt{L/L_0}, \sqrt{L_0/L})`, because the
     squared frequencies are sums of terms in `1/L` and `L`. With damping, multiplied by `\sqrt{1 + 2 d^2} - \sqrt 2 d`, `d
     = \max(d_m, d_f)`.
-
-    Limits: no released ends, no state hand-over.
 
     References
     ----------
@@ -108,14 +120,44 @@ class QuadraticBeam:
     #: VTK cell and element type of the outputs
     elem_type = 'line3'
 
-    def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, **kw):
+    def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, release=None, **kw):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 3)
         self.ne = ne = len(self.conn)
         self.section, self.E, self.nu, self.rho = section, float(E), float(nu), float(rho)
+        if 'shear_axes' in kw:
+            raise TypeError('shear_axes is an option of the two-node beams')
         kw = {'shear': 'elastic', 'scf': 0., **kw}
         y = None if yaxis is None else np.repeat(np.asarray(yaxis, float).reshape(ne, 3), 2, 0)
         self.points = FibreBeam(np.repeat(self.conn[:, [0, 2]], 2, 0), section, E, nu, rho, hardening, yaxis=y, **kw)
         self.hardening = hardening
+        self.set_release(release)
+
+    def set_release(self, release):
+        r"""Release rotations at the ends of the elements (hinges); call it before the set-up
+
+        Parameters
+        ----------
+        release : (2, 3) or (ne, 2, 3) bool array, optional
+            Released rotations about the local ``x, y, z`` axes at the first and the last node (the middle node has
+            none). ``None``, or no True entry: none.
+
+        Notes
+        -----
+        As for the two-node beams (:meth:`crashproof.explicit.beam.Beam.set_release`): the released rotation `\Delta\rho_a` of an
+        end is an unknown of the element, such that the moment of the end vanishes at the released components. The axes
+        are those of the end: `x` along the tangent `\sum_b N_b'(\pm 1) \boldsymbol{x}_b`, `y` and `z` those of
+        the nearest integration point, turned with the tangent. With `\boldsymbol{C}_{ga}` from the axes of end `a` to those of point `g`, the rotation of the
+        end at the point is `\boldsymbol{r}_a - \boldsymbol{C}_{ga} \Delta\rho_a`, and the condition is
+
+        .. math::
+            \sum_g \ell_g \boldsymbol{B}_g^T (F + F_d, M + M_d)_g = 0
+
+        with `\boldsymbol{B}_g` the deformation increments of point `g` by the six rotations `\Delta\rho`. The solution starts from
+        the elastic one and continues with :func:`~crashproof.explicit.beam.solve_releases`. Only the elements with
+        a release are evaluated for it. The condensed stiffness is not larger than that of the element, so its
+        time step still holds; the nodes keep the full rotary inertia of the element.
+        """
+        _BeamKinematics.set_release(self, release)
 
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
@@ -140,9 +182,17 @@ class QuadraticBeam:
             X = solver.X0[self.c].cpu().numpy()
             y = np.repeat(beam_y_axis(X[:, 0], X[:, 2]), 2, 0)
         p.setup(solver)
-        p.L0, p.Lold = l.reshape(-1), l.reshape(-1).clone()
+        l0 = getattr(self, 'length0', None)              # hand-over: lengths before the preload
+        l0 = l if l0 is None else torch.as_tensor(l0, dtype=self.dtype, device=self.dev)
+        p.L0, p.Lold = l0.reshape(-1), l.reshape(-1).clone()
         p.triad = _BeamKinematics._orthonormal(t.reshape(-1, 3), torch.as_tensor(y, dtype=self.dtype, device=self.dev))
-        self.L0 = l.sum(1)
+        self.L0 = l0.sum(1)
+        if self.release is not None:                     # elements with a release, their points and released rotations
+            on = torch.as_tensor(self.release.reshape(-1, 6))
+            idx = torch.nonzero(on.any(1)).reshape(-1)
+            self._released = (idx.to(self.dev), (2 * idx[:, None] + torch.arange(2)).reshape(-1).to(self.dev),
+                              on[idx].to(self.dev, self.dtype))
+            self._DE = torch.as_tensor(_DE, dtype=self.dtype, device=self.dev)
         z = lambda *k: torch.zeros(self.ne, *k, dtype=self.dtype, device=self.dev)
         self.F, self.M = z(3), z(3)
         self.eint, self.ehg, self.edis, self.edamp = z(), z(), z(), z()
@@ -151,12 +201,35 @@ class QuadraticBeam:
         q = torch.tensor([1. / 6., 2. / 3., 1. / 6.], dtype=self.dtype, device=self.dev) * self.rho * self.L0[:, None]
         self._m, self._I = q * sec.area, q * (sec.Iyy + sec.Izz)
         self._dt0 = self._free_dt()
+        self._by_element()
+
+    def _by_element(self):
+        r"""State of the points by element (views): what the outputs and the copies of a decomposed run read"""
+        p, two = self.points, lambda a: a.reshape(self.ne, 2, *a.shape[1:])
+        self.sigf, self.svf, self.alive, self.length = two(p.sigf), two(p.svf), two(p.alive), two(p.Lold)
+        if hasattr(p, 'temp'):
+            self.temp = two(p.temp)
 
     def _tangents(self, x):
         r"""Unit tangents (ne, 2, 3) and lengths (ne, 2) of the integration points"""
         t = torch.einsum('ga,eaj->egj', self._D, x)
         l = t.norm(dim=2)
         return t / l[:, :, None], l
+
+    def point_lengths(self, X):
+        r"""Lengths that the two integration points stand for (Notes of the class)
+
+        Parameters
+        ----------
+        X : (nn, 3) array
+            Positions of the nodes of the model.
+
+        Returns
+        -------
+        (ne, 2) ndarray
+            In the length unit of the model.
+        """
+        return np.linalg.norm(np.einsum('ga,eaj->egj', _D, np.asarray(X, float)[self.conn]), axis=2)
 
     def _length(self, x):
         x = x[self.c]
@@ -236,20 +309,20 @@ class QuadraticBeam:
         (ne,) tensor
             Dimensionless, tension positive.
         """
-        return torch.log(self.points.Lold.reshape(-1, 2).sum(1) / self.L0)
+        return torch.log(self.length.sum(1) / self.L0)
 
     def peeq(self):
         r"""Largest equivalent plastic strain over the points, (ne,)"""
-        return self.points.peeq().reshape(-1, 2).max(1).values
+        return self.svf[..., 0].amax((1, 2))
 
     def failed_fraction(self):
         r"""Largest failed fraction of the section area of the two points (1 for removed elements), (ne,)"""
-        f = self.points.failed_fraction().reshape(-1, 2).max(1).values
+        f = (((~self.alive).to(self.dtype) @ self.points.Af) / self.section.area).amax(1)
         return torch.where(self.active, f, torch.ones_like(f))
 
     def mises(self):
         r"""Largest von Mises stress over the points, (ne,)"""
-        return self.points.mises().reshape(-1, 2).max(1).values
+        return torch.sqrt(self.sigf[..., 0] ** 2 + 3. * (self.sigf[..., 1:] ** 2).sum(3)).amax((1, 2))
 
     def line_fields(self):
         r"""Element fields of the outputs (:data:`crashproof.explicit.vtk_out.LINE_FIELDS`)"""
@@ -293,6 +366,8 @@ class QuadraticBeam:
         th = (s.w[c] * dt).repeat_interleave(2, 0)
         r = torch.stack([_rotvec(_qmul(_qconj(qs), _quat(th[:, a]))) for a in range(3)], 1)
         rl = torch.einsum('gij,gaj->gai', Q, r)
+        if self.release is not None:
+            rl = self._release_ends(rl, (s.X0 + s.u)[c], e1, _qrot(qs, Q[:, 1]), L, dt)
         w, dw = N.repeat(ne, 1), D.repeat(ne, 1)
         rm, rd = torch.einsum('ga,gai->gi', w, rl), torch.einsum('ga,gai->gi', dw, rl)
         e2 = _qrot(qs, Q[:, 1])
@@ -320,3 +395,65 @@ class QuadraticBeam:
         ma = (dw[:, :, None] * mg[:, None] + w[:, :, None] * q[:, None]).reshape(ne, 2, 3, 3).sum(1)
         index_add(s.fint, c.flatten(), fa.reshape(-1, 3))
         index_add(s.mint, c.flatten(), ma.reshape(-1, 3))
+        self._by_element()
+
+    def _end_axes(self, x, Q):
+        r"""Rotations (n, 2, 2, 3, 3), by point and end, from the axes of the ends to those ``Q`` (2 n, 3, 3) of the points,
+        nodes at ``x`` (n, 3, 3)"""
+        n = len(x)
+        t = torch.einsum('ga,eaj->egj', self._DE, x).reshape(-1, 3)
+        t = t / t.norm(dim=1, keepdim=True)
+        qw = torch.sqrt(0.5 * (1. + (Q[:, 0] * t).sum(1))).clamp_min(1e-150)
+        e2 = _qrot((qw, torch.cross(Q[:, 0], t, dim=1) / (2. * qw)[:, None]), Q[:, 1])
+        ends = torch.stack((t, e2, torch.cross(t, e2, dim=1)), 1).reshape(n, 2, 3, 3)
+        return torch.einsum('egik,eajk->egaij', Q.reshape(n, 2, 3, 3), ends)
+
+    def _release_ends(self, rl, x, e1, e2, L, dt, tol=1e-11, maxit=100):
+        r"""Rotations ``rl`` (2 ne, 3, 3) of the nodes at the points without the released ones (Notes of :meth:`set_release`);
+        ``x`` positions of the nodes, ``e1, e2, L`` new axis, carried second axis and length of the points"""
+        idx, rows, on = self._released
+        b, n = self.points._rows_of(rows), len(idx)
+        r0, l = rl[rows], L[rows]
+        x, e1, e2 = x[idx], e1[rows], e2[rows]
+        e3 = torch.cross(e1, e2, dim=1)
+        w, dw = self._N[:, [0, 2]][None, :, :, None], self._D[:, [0, 2]][None, :, :, None] / l.reshape(n, 2, 1, 1)
+
+        def by_ends(C):                              # deformations (2 n, 6, 6) by the rotations of the ends
+            o = torch.zeros_like(C[..., 0, :])
+            return torch.stack((o, -w * C[..., 2, :], w * C[..., 1, :], *(dw * C[..., i, :] for i in range(3))), 2).reshape(2 * n, 6, 6)
+        C = self._end_axes(x, torch.stack((e1, e2, e3), 1))
+        B = by_ends(C)
+        N, D = self._N.repeat(n, 1), self._D.repeat(n, 1)
+        rm, rd = torch.einsum('ga,gai->gi', N, r0), torch.einsum('ga,gai->gi', D, r0)
+        g0 = torch.cat((((l - b.Lold) / l)[:, None], -rm[:, 2:], rm[:, 1:2], rd / l[:, None]), 1)
+        two = lambda a: a.reshape(n, 2, *a.shape[1:]).sum(1)
+        end = lambda B, T: two(l[:, None] * torch.einsum('gij,gi->gj', B, T))
+        K = b._tangent(l)
+        if dt > 1e-200:
+            K = K + torch.diag_embed(torch.cat(b._damping_coefficients(l), 1) / dt)
+        T = b._carried(l) + torch.einsum('gij,gj->gi', K, g0)
+        P = on[:, :, None] * on[:, None, :]
+        K = two(l[:, None, None] * torch.einsum('gji,gjk,gkl->gil', B, K, B)) * P
+        k = torch.diagonal(K, 0, 1, 2).max(1).values
+        k = torch.where(k > 0., k, torch.ones_like(k))[:, None]
+        K = torch.linalg.inv_ex(K + torch.diag_embed((1. - on) * k + 1e-12 * k))[0] * P
+        start = copy.copy(b)
+
+        def moments(y):
+            g = g0 - torch.einsum('gij,gj->gi', B, y.repeat_interleave(2, 0))
+            al = rm[:, :1] - (w * torch.einsum('egaj,eaj->ega', C[..., 0, :], y.reshape(n, 2, 3))[..., None]).sum(2).reshape(-1, 1)
+            c, z = torch.cos(al), torch.sin(al)      # the forces act on the axes with the twist of the increment
+            now = by_ends(self._end_axes(x, torch.stack((e1, c * e2 + z * e3, c * e3 - z * e2), 1)))
+            for a in b._state:
+                if hasattr(start, a):
+                    setattr(b, a, getattr(start, a))
+            q = g[:, 0], g[:, 1], g[:, 2], g[:, 3:]
+            act = b._section_forces(l, *q, dt).reshape(n, 2).all(1).repeat_interleave(2)
+            Fd, Md = b._damping(l, *q, act, dt)
+            T = torch.cat((b.F + Fd, b.M + Md), 1) * act[:, None]
+            return end(now, T) * on, end(now.abs(), T.abs()).amax(1) + two(l * T[:, 0].abs())
+        y = solve_releases(moments, torch.einsum('eij,ej->ei', K, end(B, T) * on), K, tol, maxit)
+        y = y.reshape(n, 2, 3)
+        r0 = r0.clone()
+        r0[:, [0, 2]] -= torch.einsum('egaij,eaj->egai', C, y).reshape(2 * n, 2, 3)
+        return rl.index_copy(0, rows, r0)

@@ -148,11 +148,11 @@ def test_time_step_stable(L):
 
 
 def test_restart(tmp_path):
-    """A plastic run stopped half way, saved and loaded, equals the run without the stop bit for bit"""
+    """A plastic run with a hinge stopped half way, saved and loaded, equals the run without the stop bit for bit"""
     def mk():
         X, conn = chain(1, 50.)
         b = QuadraticBeam(conn, abaqus_section('PIPE', (10., 2.)), E, NU, RHO, JohnsonCookHardening(0.3, 0.5, 0.5), scf=1e-4,
-                          twist_axial='average')
+                          twist_axial='average', release=[[False] * 3, [False, True, False]])
         v = (0.4, 1.5, -2., 0.02, 0.12, 0.05)
         return CrashSolver(CrashModel(X0=X, rot=np.ones(3, bool), blocks=[b], T=2., prescribed=[Prescribed([0], ALL)] + [
             Prescribed([2], (d,), 'velocity', x, Amplitude('table', [0., .1, 9.], [0., 1., 1.])) for d, x in enumerate(v)]))
@@ -169,3 +169,130 @@ def test_restart(tmp_path):
     x, y = a.model.blocks[0], c.model.blocks[0]
     assert c.t == a.t and torch.equal(c.u, a.u) and torch.equal(c.w, a.w) and torch.equal(x.eint, y.eint)
     assert torch.equal(x.points.sigf, y.points.sigf) and torch.equal(x.F, y.F)
+
+
+# -- released ends --------------------------------------------------------------------------------
+@pytest.mark.parametrize('released', [False, True])
+def test_propped_cantilever(released):
+    r"""Beam of two elements, clamped at one node, the other end held by a clamped node with its bending rotation released or not
+
+    Load `P` at mid-span, applied slowly; reaction and end moment from the force method with the Timoshenko
+    cantilever, as in ``tests/test_beam_release.py``. The released end moment is zero to round-off. Tolerance 0.5 %: the
+    element takes the mean of the linear shear strain (:func:`test_static_cantilever`)."""
+    X, conn = chain(2, 100.)
+    rel = np.zeros((2, 2, 3), bool)
+    rel[1, 1, 1] = released
+    b = QuadraticBeam(conn, abaqus_section('RECT', (6., 10.)), E, NU, RHO, yaxis=[[0., 1., 0.]] * 2, release=rel)
+    P, L, a = 0.02, 100., 50.
+    s = CrashSolver(CrashModel(X0=X, rot=np.ones(5, bool), blocks=[b], T=24., prescribed=[Prescribed([0, 4], ALL)],
+                               loads=[Load([2], 2, P, Amplitude('smooth', T=12.))]))
+    s.run()
+    EI, kGA = E * b.section.Iyy, b.section.kz * G * 60.
+    flex = lambda a, P=1., M=0.: (P * a ** 3 / (3 * EI) + P * a / kGA + M * a * a / (2 * EI), P * a * a / (2 * EI) + M * a / EI)
+    d, th = flex(a)
+    de, fR, fM = d + th * (L - a), flex(L), flex(L, 0., 1.)
+    R, M = (P * de / fR[0], 0.) if released else np.linalg.solve([[fR[0], fM[0]], [fR[1], fM[1]]], [P * de, P * th])
+    w = P * d - (R * (a ** 2 * (3 * L - a) / (6 * EI) + a / kGA) + M * a * a / (2 * EI))
+    assert float(s.u[2, 2]) == pytest.approx(w, rel=5e-3)
+    assert -float(s.fint[4, 2]) == pytest.approx(R, rel=5e-3)
+    end = float(s.mint[4, 1].abs())
+    assert end < 1e-10 * P * L if released else end == pytest.approx(abs(M), rel=5e-3)
+
+
+def _end_axes(b, x, end):
+    r"""Axes (rows) of an end of the single element ``b`` with the nodes at ``x``: tangent of the quadratic curve, the others
+    those of the nearest integration point, turned by the smallest rotation"""
+    t = np.array([-1.5, 2., -0.5] if end == 0 else [0.5, -2., 1.5]) @ x
+    t /= np.linalg.norm(t)
+    Q = b.points.triad[end].numpy()
+    k = np.cross(Q[0], t)
+    n = np.linalg.norm(k)
+    return Q if n < 1e-300 else Rotation.from_rotvec(k / n * math.asin(min(n, 1.))).apply(Q)
+
+
+@pytest.mark.parametrize('curved', [False, True])
+def test_plastic_with_release(curved):
+    r"""One element, straight or curved, driven far beyond yield with hinges at both ends: no moment about the released axes in any
+    increment (1e-8 of the plastic moment; the damping moments included), closed energy balance (0.5 %), at most 8 evaluations of the
+    section per increment on average (measured 6.6, the one of the whole block included)"""
+    X, conn = chain(1, 40.)
+    X[1, 2] = 4. * curved
+    sec = abaqus_section('RECT', (10., 10.))
+    b = QuadraticBeam(conn, sec, E, NU, RHO, JohnsonCookHardening(0.3, 0.5, 0.5), yaxis=[[0., 1., 0.]], df=0.02, scf=1e-4,
+                      twist_axial='average', release=[[False, True, False], [False, False, True]])
+    v = (0.4, 1.5, -2., 0.02, 0.12, 0.05)
+    s = CrashSolver(CrashModel(X0=X, rot=np.ones(3, bool), blocks=[b], T=2., prescribed=[Prescribed([0], ALL)] + [
+        Prescribed([2], (d,), 'velocity', x, Amplitude('table', [0., .1, 9.], [0., 1., 1.])) for d, x in enumerate(v)]))
+    calls, f = [], type(b.points)._section_forces
+    b.points.__class__ = type('Counted', (type(b.points),), dict(
+        _section_forces=lambda o, L, *a: (calls.append(len(L)), f(o, L, *a))[1]))
+    worst = 0.
+    while s.t < 2. * (1 - 1e-9):
+        s.step()
+        x, m = (s.X0 + s.u).numpy(), s.mint.numpy()
+        worst = max(worst, abs(_end_axes(b, x, 0)[1] @ m[0]), abs(_end_axes(b, x, 1)[2] @ m[2]))
+    assert worst < 1e-8 * 0.3 * 1000. / 4
+    assert float(b.peeq()[0]) > 0.02 and float(b.points.M[:, 1:].abs().max()) > 0.2 * 0.3 * 1000. / 4
+    assert len(calls) <= 8 * s.inc
+    e = s.E
+    assert e['ALLIE'] + e['ALLKE'] + float(b.edamp.sum()) == pytest.approx(e['ALLWK'], rel=5e-3)
+
+
+def test_hinge_turns_freely():
+    r"""Bar on a hinge, one and a half turns with constant angular velocity: axial force of the lumped masses, no bending
+
+    The released root carries `N = \omega^2 \sum m_a x_a` on average (1 %); bending stays below `10^{-2} N L`. Without the
+    release the moment would be more than `10^4` times this limit."""
+    L, turns, T = 50., 1.5, 20.
+    om = 2 * math.pi * turns / T
+    X, conn = chain(1, L)
+    sec = abaqus_section('RECT', (10., 10.))
+    b = QuadraticBeam(conn, sec, E, NU, RHO, yaxis=[[0., 1., 0.]], release=[[False, True, False], [False] * 3])
+    v0 = np.c_[np.zeros((3, 2)), -om * X[:, 0]]
+    w0 = np.tile([0., om, 0.], (3, 1)) * (X[:, :1] > 0)
+    s = CrashSolver(CrashModel(X0=X, rot=np.ones(3, bool), blocks=[b], T=T, v0=v0, w0=w0, prescribed=[Prescribed([0], ALL)]))
+    N, top = [], 0.
+    while s.t < T * (1 - 1e-9):
+        s.step()
+        N.append(float((s.fint[0]).norm()))
+        top = max(top, float(b.points.M.abs().max()))
+    M = RHO * 100. * L
+    ref = om ** 2 * M * (4. / 6. * L / 2 + 1. / 6. * L)
+    x = (s.X0 + s.u)[2].numpy()
+    assert np.allclose(x, [L * math.cos(om * s.t), 0., -L * math.sin(om * s.t)], atol=2e-3 * L)
+    assert np.mean(N) == pytest.approx(ref, rel=1e-2)
+    assert top < 1e-2 * ref * L < 1e-4 * E * sec.Iyy * om * s.t / L
+
+
+def test_released_element_among_others():
+    r"""A released element does not change the others of its block (bit for bit when elastic), an all-False release is none, torsion released at both ends leaves no torque at the ends, and the time step of a released element holds"""
+    conn = [[0, 1, 2], [3, 4, 5]]
+    X = np.vstack((chain(1, 40.)[0], chain(1, 40.)[0] + [0., 90., 0.]))
+    sec = abaqus_section('RECT', (10., 10.))
+    assert QuadraticBeam(conn, sec, E, NU, RHO, release=np.zeros((2, 3), bool)).release is None
+    out = []
+    for rel in (None, np.array([np.zeros((2, 3), bool), [[True, False, False], [True, True, False]]])):
+        b = QuadraticBeam(conn, sec, E, NU, RHO, release=rel)
+        b.stable_dt_current = lambda s: b._dt0       # the lengths of the released element would change the time increments
+        s = CrashSolver(CrashModel(X0=X, rot=np.ones(6, bool), blocks=[b], T=0.5, prescribed=[Prescribed([0, 3], ALL)] + [
+            Prescribed([2, 5], (d,), 'velocity', x) for d, x in enumerate((1., .5, -3., .1, .2, 0.))]))
+        s.run()
+        out.append((torch.cat((b.F, 0.1 * b.M), 1), s.mint.clone(), s))
+    (a, _, _), (c, m, s) = out
+    assert torch.equal(a[0], c[0]) and not torch.allclose(a[1], c[1], rtol=1e-2)
+    x = (s.X0 + s.u).numpy()[3:]
+    b = s.model.blocks[0]
+    b.points.triad = b.points.triad[2:]
+    ax = [_end_axes(b, x, e)[0] for e in (0, 1)]
+    assert max(abs(ax[0] @ m[3].numpy()), abs(ax[1] @ m[5].numpy())) < 1e-9 * float(m.abs().max())
+    # stability
+    rng = np.random.default_rng(0)
+    X, conn = chain(1, 15.)
+    b = QuadraticBeam(conn, sec, E, NU, RHO, release=[[False, True, False], [True, True, True]])
+    s = CrashSolver(CrashModel(X0=X, rot=np.ones(3, bool), blocks=[b], v0=1e-4 * rng.normal(size=(3, 3)),
+                               w0=1e-5 * rng.normal(size=(3, 3)), dt_factor=0.98, T=1e9))
+    top = []
+    for _ in range(500):
+        s.step()
+        top.append(float(s.v.abs().max() + 15. * s.w.abs().max()))
+    assert max(top[250:]) < 1.3 * max(top[:250])

@@ -274,7 +274,10 @@ initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
 ``c3d10='tet10m'``), and every keyword not listed above.
 
 ``*RELEASE``, an Abaqus/Standard keyword that Abaqus/Explicit refuses, is read as released ends of
-``B31`` and ``PIPE31`` elements (:doc:`beams_springs`).
+``B31``, ``PIPE31`` and ``B32`` elements (:doc:`beams_springs`).
+
+``ROTARY INERTIA=ISOTROPIC`` of beam sections is approximated by the inertia of the section; the default ``EXACT`` has one
+inertia for each axis in Abaqus and one for all axes here (:doc:`beams_springs`, with the effect on vibrations).
 
 Beams and trusses take no part in the general contact (Abaqus includes their
 edges): reported as an approximation.

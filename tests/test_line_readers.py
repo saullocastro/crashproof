@@ -394,8 +394,23 @@ def test_abaqus_release(tmp_path):
     assert not bad(m) and (m.blocks[0].release == np.array([[[0, 0, 0], [1, 1, 1]]], bool)).all()
     m = abaqus(tmp_path, deck('1, S1, M1', gen))
     assert not bad(m) and (m.blocks[0].release == np.array([[[0, 1, 0], [0, 0, 0]]], bool)).all()
+    m = abaqus(tmp_path, INP % ('B32', ', 3', rect + '\n*RELEASE\n1, S1, M1\n1, S2, M2-T'))
+    assert isinstance(m.blocks[0], QuadraticBeam) and not bad(m)
+    assert (m.blocks[0].release == np.array([[[0, 1, 0], [1, 0, 1]]], bool)).all()
     for rel, s, msg in (('1, S3, M1', rect, 'data line'), ('1, S1, M3', rect, 'data line'), ('7, S1, M1', rect, 'no element')):
         assert any(msg in str(e) for e in abaqus(tmp_path, deck(rel, s)).abaqus.errors())
+
+
+def test_abaqus_rotary_inertia(tmp_path):
+    r"""``ROTARY INERTIA``: ``EXACT`` is the default, ``ISOTROPIC`` an approximation, on both keywords"""
+    rect = '*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT, ROTARY INERTIA=%s\n10., 20.\n0., 0., -1.'
+    gen = ('*BEAM GENERAL SECTION, ELSET=E, SECTION=GENERAL, DENSITY=7.85E-9, ROTARY INERTIA=%s\n200., 5000., 0., 1600., 3000.\n'
+           '0., 0., -1.\n2.1E5, 8.E4')
+    for deck in rect, gen:
+        for value, n in ('EXACT', 0), ('ISOTROPIC', 1):
+            m = abaqus(tmp_path, INP % ('B31', '', deck % value))
+            assert not [e for e in m.abaqus.errors() if 'SECTION' in e['keyword']]
+            assert sum('ROTARY' in e['message'] and e['action'] == 'approximated' for e in m.abaqus.report) == n
 
 
 def test_abaqus_adiabatic(tmp_path):

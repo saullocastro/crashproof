@@ -28,8 +28,8 @@ from crashproof.explicit.tied import TiedType2  # noqa: E402
 NPROCS = (2, 4)
 UNITS = ('t', 'mm', 's')
 #: run folders: time increment on the host with rows by increment, the same with rigid bodies and walls; device-time mode with rows by time;
-#: sensors, one of which stops the run; pretension; device-time mode with compiled contacts, rigid bodies and ties
-OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS),
+#: quadratic beams, whose results lie in a nested block; sensors, one of which stops the run; pretension; device-time mode with compiled contacts, rigid bodies and ties
+OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS), 'quads': dict(hist_every=20, fields_every=100, units=UNITS),
        'hooks': dict(hist_every=20, fields_every=100, units=UNITS),
        'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS),
        'sensors': dict(hist_every=20, fields_every=100, units=UNITS), 'pretension': dict(hist_every=20, fields_every=100, units=UNITS),
@@ -42,7 +42,7 @@ NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused
        'foam:box_f4/fused', 'foam:box_cfail/fused', 'foam:t_c12/fused']
 CASES = cd.CASES + cd.CASES2 + cd.CASES3 + cd.CASES_DEV + NEW
 RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
-           'bars/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
+           'bars/fused', 'quads/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
            'pretension/fused', 'tetnodal/fused', 'contact25/alldev', 'tied25/alldev']
 
 
@@ -58,7 +58,7 @@ def _ping(rank):
 
 
 def _model_out(mode):
-    m = getattr(cd, mode)() if mode in ('hooks', 'sensors', 'pretension', 'tied25') else cd.mixed(loads=mode == 'host')
+    m = getattr(cd, mode)() if mode in ('hooks', 'quads', 'sensors', 'pretension', 'tied25') else cd.mixed(loads=mode == 'host')
     m.T = 1e-4
     if mode == 'sensors':                  # the stop criterion ends the run before m.T
         late = TimeSensor(6e-5)
@@ -295,6 +295,22 @@ def test_bars_are_not_trivial(runs):
         assert all(np.isin(b.conn, d.local(p).nodes).any() for p in range(2))
 
 
+def test_quads_are_not_trivial(runs):
+    r"""The quadratic beams of the case ``quads`` yield and fail, and the partitions cut them.
+
+    Both plastic blocks have plastic strain above 1e-3, some pipes are removed and some of the points of the others have failed; the
+    block of the released ends has elements with and without one."""
+    r, m = runs[1]['quads/fused'], cd.quads()
+    assert all(r['e:%d:svf' % i][..., 0].max() > 1e-3 for i in (2, 3))
+    gone = ~r['e:2:active']
+    assert gone.any() and not gone.all()
+    assert 0. < r['e:2:alive'][~gone].mean() < 1. and np.abs(r['e:4:eint']).max() > 0.
+    assert m.blocks[3].release.any() and not m.blocks[3].release.any((1, 2)).all()
+    d = D.Decomposition(_plates(m), D.partition_elements(_plates(m), 2), 2)
+    for b in m.blocks[2:]:
+        assert all(np.isin(b.conn[:, [0, 2]], d.local(p).nodes).any() for p in range(2))
+
+
 def _plates(m):
     m = copy.copy(m)
     m.blocks = m.blocks[:2]
@@ -459,7 +475,7 @@ def test_not_covered():
     m = cd.mixed()
     assert D.why_not(m) == []
     for mk in (cd.ties, cd.contact7, cd.contact11, cd.contact24, cd.contact25, cd.layers, cd.links, cd.bars,
-               cd.tiesdt):
+               cd.quads, cd.tiesdt):
         assert D.why_not(mk()) == [], mk.__name__
     for mk in (cd.sensors, cd.damped, cd.dampfree, cd.kerel, cd.pressure, cd.pressfree, cd.ams, cd.amspart, cd.pretension,
                cd.tetnodal):

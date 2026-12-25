@@ -15,6 +15,7 @@ from crashproof.explicit.handover import PreloadState, apply_state, read_state, 
 from crashproof.explicit.model import Amplitude, CrashModel, Prescribed
 from crashproof.explicit.plane_stress import JohnsonCookHardening
 from crashproof.explicit.pretension import ElementCut, PretensionSection, add_pretension
+from crashproof.explicit.quadratic_beam import QuadraticBeam
 from crashproof.explicit.solver import CrashSolver
 from crashproof.explicit.truss import Truss
 
@@ -78,8 +79,8 @@ def test_bolt_at_rest(tmp_path, ext, kind, kw):
     assert torch.allclose(b2.F.reshape(NE, -1)[:, 0], f0, rtol=1e-9, atol=0.)
 
 
-@pytest.mark.parametrize('shear', ['integrated', 'elastic'])
-def test_bent_and_twisted_plastic_beam(shear):
+@pytest.mark.parametrize('shear,axes', [('integrated', 'chord'), ('elastic', 'chord'), ('elastic', 'section')])
+def test_bent_and_twisted_plastic_beam(shear, axes):
     r"""Cantilever bent, twisted and stretched into the plastic range: the state of the points passes to a new
     model with the end held there, which stays at rest
 
@@ -94,7 +95,7 @@ def test_bent_and_twisted_plastic_beam(shear):
     T, T2 = 6e-4, 6e-4
 
     def make(pres, T):
-        X, b = _bar('fibre', section=sec, hardening=hard(), shear=shear)
+        X, b = _bar('fibre', section=sec, hardening=hard(), shear=shear, shear_axes=axes)
         m = _model(X, b, [Prescribed(np.array([0]), ALL)] + pres, T)
         add_damping(m, RayleighDamping(alpha=1e5))
         return m, b
@@ -111,6 +112,7 @@ def test_bent_and_twisted_plastic_beam(shear):
     for k in ('svf', 'Fel', 'Mel'):
         x, y = getattr(b2, k), getattr(b, k)
         assert float((x - y).abs().max()) <= 1e-12 * float(y.abs().max()), k
+    assert axes == 'chord' or (float(b.gam.abs().max()) > 1e-4 and torch.allclose(b2.gam, b.gam, rtol=1e-12, atol=1e-16))
     top = float(b.sigf.abs().max())
     assert torch.allclose(b2.sigf, b.sigf, rtol=0., atol=1e-9 * top)
     assert torch.allclose(b2.triad, b.triad, rtol=0., atol=1e-12)
@@ -232,6 +234,110 @@ def test_restart_of_a_plastic_beam_half_way(tmp_path):
     assert s2.E == s.E
 
 
+def _quadratic(pres, T, n=2, **kw):
+    r"""Two quadratic elements along z, slightly curved, clamped at node 0, with mass damping"""
+    X = np.zeros((2 * n + 1, 3))
+    X[:, 2] = np.linspace(0, L, 2 * n + 1)
+    X[:, 0] = 0.3 * np.sin(np.pi * X[:, 2] / L)
+    kw = {**dict(hardening=JohnsonCookHardening(a=300., b=500., n=1.), scf=1e-4), **kw}
+    b = QuadraticBeam([[2 * i, 2 * i + 1, 2 * i + 2] for i in range(n)], abaqus_section('RECT', (3., 5.)), E, NU, RHO, **kw)
+    m = _model(X, b, [Prescribed(np.array([0]), ALL)] + pres, T)
+    add_damping(m, RayleighDamping(alpha=1e5))
+    return m, b
+
+
+@pytest.mark.parametrize('ext, kw', [('.h5', {}), ('.npz', dict(shear='integrated', section_poisson=0.5)),
+                                     ('.h5', dict(twist_axial='average', release=[[False] * 3, [False, False, True]]))])
+def test_plastic_quadratic_beam(tmp_path, ext, kw):
+    r"""A ``QuadraticBeam`` bent, twisted and stretched into the plastic range and handed over: the state of its points passes to the
+    new model, which stays at rest (kinetic energy below 1e-9 of the strain energy)
+
+    The state read from the file is that of the first model bit for bit; lengths before the preload and masses are
+    equal, section forces to 1e-9 (stresses on the yield surface are returned to it once more). Loaded further, both models give the
+    same forces and plastic strains to 1e-7 (the tolerances of ``test_plastic_beam_starts_plastic`` with the return of the
+    points); without the plastic strain in the state they are more than 1 % off."""
+    T, T2, on = 8e-4, 4e-4, 1.5
+    end = np.array([4])
+    ramp = Amplitude('table', t=np.array([0., 2e-4, T + 1e-5, T + T2, 1.]), f=np.array([0., 1., 1., on, on]))
+    m, b = _quadratic([Prescribed(end, ALL, 'displacement', BEND[None], ramp)], T, **kw)
+    s = CrashSolver(m)
+    s.run()
+    assert float(b.peeq().max()) > 0.01 and s.E['ALLKE'] < 1e-9 * s.E['ALLIE']
+    write_state(tmp_path / ('s' + ext), state_from_solver(s))
+    st = read_state(tmp_path / ('s' + ext))
+    d = st.elements['quadratic_beam']
+    assert np.array_equal(d['stress'], b.sigf.numpy()) and np.array_equal(d['epsp'], b.svf[..., 0].numpy())
+    m2, b2 = _quadratic([Prescribed(end, ALL)], 1e-4, **kw)
+    hook = apply_state(m2, st)
+    s2 = CrashSolver(m2)
+    assert hook.report == dict(quadratic_beam=2)
+    assert torch.allclose(b2.L0, b.L0, rtol=1e-14, atol=0.) and torch.allclose(b2._m, b._m, rtol=1e-14, atol=0.)
+    p, q = b2.points, b.points
+    assert torch.equal(p.svf, q.svf) and torch.equal(p.alive, q.alive) and torch.equal(p.triad, q.triad)
+    for k in ('F', 'M'):
+        assert torch.allclose(getattr(p, k), getattr(q, k), rtol=0., atol=1e-9 * float(getattr(q, k).abs().max())), k
+        assert torch.allclose(getattr(b2, k), getattr(b, k), rtol=0., atol=1e-9 * float(getattr(q, k).abs().max())), k
+    e0 = s2.E['ALLIE']
+    s2.run()
+    assert s2.E['ALLKE'] < 1e-9 * e0
+    m.T = T + T2
+    s.run()
+
+    def go_on(st):
+        m3, b3 = _quadratic([Prescribed(end, ALL, 'displacement', (on - 1.) * BEND[None],
+                                        Amplitude('table', t=np.array([0., 1e-5, T2, 1.]), f=np.array([0., 0., 1., 1.])))], T2, **kw)
+        apply_state(m3, st)
+        CrashSolver(m3).run()
+        r = [float((x - y).abs().max() / y.abs().max()) for x, y in
+             ((b3.points.F, q.F), (b3.points.M, q.M), (b3.points.svf[..., 0], q.svf[..., 0]))]
+        return max(r)
+    assert go_on(st) < 1e-7
+    d.pop('epsp')
+    assert go_on(st) > 0.01
+
+
+@pytest.mark.parametrize('shear', ['integrated', 'elastic'])
+def test_resultants_start_a_quadratic_beam(shear):
+    r"""Section forces of the two integration points (``SF``, ``SM`` of an Abaqus B32) start a quadratic beam with these forces (1e-10)"""
+    X = np.zeros((3, 3))
+    X[:, 2] = np.linspace(0, L, 3)
+    F = np.array([[[900., 40., -30.], [900., 40., -30.]]])
+    M = np.array([[[300., -200., 150.], [100., -100., 150.]]])
+    st = PreloadState(dict(id=np.arange(3), u=np.zeros((3, 3))),
+                      dict(quadratic_beam=dict(id=np.array([0]), force_local=F, moment_local=M)))
+    b = QuadraticBeam([[0, 1, 2]], abaqus_section('RECT', (3., 5.)), E, NU, RHO, shear=shear)
+    m = _model(X, b, [Prescribed(np.arange(3), ALL)], 1e-5)
+    apply_state(m, st)
+    s = CrashSolver(m)
+    p = b.points
+    assert p.F.numpy() == pytest.approx(F[0], rel=1e-10) and p.M[:, [1, 2, 0]].numpy() == pytest.approx(M[0], rel=1e-10)
+    assert b.F[0].numpy() == pytest.approx(F[0].mean(0), rel=1e-10) and s.E['ALLIE'] == pytest.approx(float(p.eint.sum()))
+    assert s.E['ALLIE'] > 0.
+
+
+def test_quadratic_beams_with_other_sections(tmp_path):
+    r"""Two blocks of quadratic beams with other numbers of section points share a group of the state file: every block gets its own points"""
+    secs = [abaqus_section('RECT', (3., 5.)), abaqus_section('CIRC', (2.,))]
+
+    def make():
+        X = np.zeros((5, 3))
+        X[:, 0] = np.arange(5) * 10.
+        bl = [QuadraticBeam([[2 * i, 2 * i + 1, 2 * i + 2]], q, E, NU, RHO) for i, q in enumerate(secs)]
+        return CrashModel(X, rot=np.ones(5, bool), blocks=bl, T=2e-5, prescribed=[
+            Prescribed(np.array([0]), ALL), Prescribed(np.array([4]), (0, 2, 4), 'velocity', [[1000., 300., 20.]])]), bl
+    m, a = make()
+    s = CrashSolver(m)
+    s.run()
+    write_state(tmp_path / 's.h5', state_from_solver(s))
+    st = read_state(tmp_path / 's.h5')
+    assert st.elements['quadratic_beam']['npoints'].tolist() == [q.np for q in secs]
+    m, b = make()
+    apply_state(m, st)
+    CrashSolver(m)
+    for x, y in zip(b, a):
+        assert float(y.F.abs().max()) > 0. and torch.allclose(x.points.sigf, y.points.sigf, rtol=1e-12, atol=1e-9)
+
+
 def _stretch(b, st, u, T=1e-4):
     r"""One bar element of length 20 from the state ``st`` (or none) with the end moved by ``u``"""
     X = np.array([[0., 0., 0.], [0., 0., L]])
@@ -293,6 +399,9 @@ def test_resultants_start_a_fibre_beam(section, shear):
     s, b = start(st)
     assert b.F[0].tolist() == pytest.approx(F[0].tolist(), rel=1e-10)
     assert b.M[0, [1, 2, 0]].tolist() == pytest.approx(M[0].tolist(), rel=1e-10)
+    if shear == 'elastic':                       # tilt of the section axes from the elastic shears
+        b = start(st, shear_axes='section')[1]
+        assert (b.gam * torch.stack(b._shear_yz(b.Lold), 1))[0].tolist() == pytest.approx(F[0, 1:].tolist(), rel=1e-12)
     if section[0] != 'L':
         st.elements['beam'].update(force_local=F * [1., 0., 0.], moment_local=M * [1., 1., 0.])
         s, b = start(st)
