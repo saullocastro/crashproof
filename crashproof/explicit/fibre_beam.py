@@ -16,7 +16,7 @@ import math
 import numpy as np
 import torch
 
-from .beam import _BeamKinematics, check_axes, check_failure, point_state
+from .beam import _BeamKinematics, check_axes, check_failure, mode_step, point_state
 from .determinism import index_add
 
 __all__ = ['FibreBeam', 'j2_uniaxial_shear', 'beam_probes']
@@ -509,10 +509,8 @@ class FibreBeam(_BeamKinematics):
 
     def _dt(self, L):
         dt = torch.full_like(L, math.inf)
-        for w2, c in self._modes(L):                     # xi = c omega/2; 2/omega (sqrt(1 + xi^2) - xi)
-            w = torch.sqrt(w2.clamp_min(1e-300))
-            xi = 0.5 * c * w
-            dt = torch.minimum(dt, 2. / (w * (torch.sqrt(1. + xi * xi) + xi)))
+        for w2, c in self._modes(L):
+            dt = torch.minimum(dt, mode_step(w2, c))
         if self.rotary_inertia == 'radioss':             # not above the element time step of OpenRadioss
             d = math.sqrt(2.) * max(self.dm, self.df)
             dt = torch.minimum(dt, (math.sqrt(1. + d * d) - d) * L * math.sqrt(self.rho / self.E))

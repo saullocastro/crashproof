@@ -111,7 +111,9 @@ Rotary inertia
 
 A node of crashproof has one rotary inertia for all axes. ``QuadraticBeam`` gives it the inertia about the axis of the beam,
 `\rho L (I_{yy} + I_{zz})` times the share of the node. ``Beam`` and ``FibreBeam`` have the option ``rotary_inertia``: that of the section, or more,
-such that the rotations do not limit the time step (the default). Abaqus/Explicit has an inertia for each axis (``ROTARY INERTIA=EXACT``, its default):
+such that the rotations do not limit the time step (the default). With ``rotary_inertia='section'`` the time step of the element follows from
+the frequencies of its deformation modes. In short, thick elements the shear mode is the fastest and the step is shorter than that of the
+default (Notes of :class:`~crashproof.explicit.beam.Beam`). Abaqus/Explicit has an inertia for each axis (``ROTARY INERTIA=EXACT``, its default):
 the runs give `\rho L I_{yy}`, `\rho L I_{zz}` and their sum to 0.1 %, in the same shares. In torsion ``QuadraticBeam`` therefore has the inertia
 of ``B32``, and its bending vibrations are slightly slower. The table has the first frequency of cantilevers of 100 mm and 40 mm, 4 ``B32`` or 8 ``B31``, against the
 exact inertia of Abaqus:

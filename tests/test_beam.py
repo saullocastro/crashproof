@@ -17,7 +17,8 @@ rho = 7.85e-6 kg/mm^3, square section b = 10 mm. Checked:
 - finite twist: axial force and torque of the mean strain of the fibres (``twist_axial='average'``), none by default;
 - failure: plastic strain at the removal for a Johnson-Cook failure strain in tension and compression;
 - masses, rotary inertia and element time step equal to those printed or implied by
-  OpenRadioss (latest-20260615) for the same element.
+  OpenRadioss (latest-20260615) for the same element;
+- the time step of ``rotary_inertia='section'`` is the stability limit of a free element.
 
 The history-by-history comparisons with OpenRadioss runs are in
 ``verif/crash/connectors/beam``; these tests need no external program.
@@ -281,6 +282,29 @@ def test_masses_and_time_step_as_openradioss():
     assert float(s.Ir[0]) == pytest.approx(9.648959e-07 / 1e-6, rel=1e-6)
     # element time step printed by the starter (before the factor 0.9)
     assert float(blk.stable_dt()[0]) == pytest.approx(2.9175837674636e-03, rel=1e-12)
+
+
+@pytest.mark.parametrize('sec, kw', [((A, I, I, J), {}), ((A, I, I, J), dict(df=1e-30, ishear=1)), ((A, I, I, J), dict(dm=0.1, df=0.1)),
+                                     ((40., 13., 1333., 53.), dict(df=1e-30)), ((200., 5000., 1600., 9000.), dict(shear_axes='section', scf=0.25, shear_factors=(1., 1.)))],
+                         ids=['square', 'euler', 'damped', 'strip', 'general'])
+@pytest.mark.parametrize('L', [10., 60.])
+def test_time_step_of_the_section_inertia(sec, kw, L):
+    r"""``rotary_inertia='section'``: a free element with small random velocities does not grow at 0.98 of its time step and does at 1.02
+
+    The step is the exact limit of the free element (Notes of ``Beam``), so it is not only safe but also no smaller than
+    needed. Near the limit the leapfrog amplitudes fluctuate, so the largest speeds of two halves of the run are compared."""
+    X, conn = line(1, L)
+    rng = np.random.default_rng(0)
+    v0, w0 = 1e-6 * rng.normal(size=(2, 3)), 1e-7 * rng.normal(size=(2, 3))
+    for f, ok in ((0.98, True), (1.02, False)):
+        b = Beam(conn, *sec, E, NU, RHO, rotary_inertia='section', **kw)
+        s = CrashSolver(CrashModel(X0=X, rot=np.ones(2, bool), blocks=[b], v0=v0, w0=w0, dt_factor=f, T=1e9))
+        top = []
+        for _ in range(600):
+            s.step()
+            top.append(float(s.v.abs().max() + L * s.w.abs().max()))
+        n = len(top) // 2
+        assert max(top[n:]) < 1.3 * max(top[:n]) if ok else max(top) > 1e3 * top[0]
 
 
 def test_beam_y_axis_conventions():
