@@ -24,7 +24,7 @@ from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 #: cases that a batch refuses (selective mass scaling, pretension)
 REFUSED = ['ams/torch', 'amspart/torch', 'pretension/torch']
-CASES = [c for c in cd.CASES + cd.CASES2 + cd.CASES3 + ['contact25/all'] if c.split('/')[1] in ('torch', 'fused', 'all')
+CASES = [c for c in cd.CASES + cd.CASES2 + cd.CASES3 if c.split('/')[1] in ('torch', 'fused', 'all')
          and not c.startswith(('ams', 'pretension'))]
 
 

@@ -547,7 +547,7 @@ class DesignView(CrashSolver):
         Parameters
         ----------
         dt : float, optional
-            Not used.
+            Time increment, in the time unit of the model. Not used.
         """
         self._step_error()
 
@@ -560,7 +560,9 @@ class DesignView(CrashSolver):
 
         Parameters
         ----------
-        T, every, callback : optional
+        T : float, optional
+            End time, in the time unit of the model. Not used.
+        every, callback : optional
             Not used.
         """
         self._step_error()
@@ -631,8 +633,8 @@ class BatchSolver(CrashSolver):
     different increments.
 
     **End of a design.** A design ends before the others when one of its monitors stops it, when its own increment falls below
-    ``dt_stop``, or when it fails: energies that are not finite, or an error in one of its contacts, walls or
-    rigid bodies. Its view then keeps copies of the last state, its nodes are held in place and its time steps no
+    ``dt_stop``, or when it fails: energies that are not finite, or an error in one of its contacts, walls,
+    rigid bodies or monitors. Its view then keeps copies of the last state, its nodes are held in place and its time steps no
     longer count. The rows of a failed design are set to finite values, so that they cannot reach a sum of the
     others. An error raised inside a joined element block cannot be given to one design and ends the batch.
 
@@ -820,10 +822,14 @@ class BatchSolver(CrashSolver):
             if bad and not all(math.isfinite(e) for e in v.E.values()):
                 self._finish(v, 'failed', 'energies not finite at t = %g' % v.t)
                 continue
-            for q in list(v.model.monitors):
-                q.after_step(v)
-                if getattr(q, 'stop', False):
-                    v.stop, v.reason = True, v.reason or getattr(q, 'reason', '') or type(q).__name__
+            try:
+                for q in list(v.model.monitors):
+                    q.after_step(v)
+                    if getattr(q, 'stop', False):
+                        v.stop, v.reason = True, v.reason or getattr(q, 'reason', '') or type(q).__name__
+            except Exception as e:  # noqa: BLE001 - the others go on
+                self._finish(v, 'failed', '%s: %s at t = %g' % (type(e).__name__, e, v.t), e)
+                continue
             if v.stop:
                 self._finish(v, 'stopped', v.reason)
         self._totals()

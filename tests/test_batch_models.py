@@ -106,19 +106,24 @@ class NaNLoad:
 
 
 class Raises:
-    r"""Load that raises after a time"""
+    r"""Load or monitor that raises after a time"""
 
     def add_fext(self, s, t):
         if t > 1e-4:
             raise RuntimeError('capacity of the design exceeded')
 
+    def after_step(self, s):
+        self.add_fext(s, s.t)
 
-@pytest.mark.parametrize('kind', ['nan', 'raises', 'inf_velocity'])
+
+@pytest.mark.parametrize('kind', ['nan', 'raises', 'monitor', 'inf_velocity'])
 def test_failed_design_leaves_the_others(kind):
-    r"""A design that fails half way (force that is not a number, an exception in a load, an infinite velocity) ends with its reason; the other
+    r"""A design that fails half way (force that is not a number, an exception in a load or in a monitor, an infinite velocity) ends with its reason; the other
     two reach the end time and equal their own runs."""
     ms = [strip(1.), strip(1.2), strip(1.4, 30.)]
-    if kind != 'inf_velocity':
+    if kind == 'monitor':
+        ms[1].monitors.append(Raises())
+    elif kind != 'inf_velocity':
         ms[1].loads.append(NaNLoad() if kind == 'nan' else Raises())
     s = Batch(ms)
     if kind == 'inf_velocity':
@@ -129,7 +134,7 @@ def test_failed_design_leaves_the_others(kind):
     a, b, c = s.views
     assert (a.state, b.state, c.state) == ('finished', 'failed', 'finished')
     assert 1e-4 <= b.t < 1.1e-4 and a.t == c.t == pytest.approx(2e-4) and b.reason and b.error is not None
-    if kind == 'raises':
+    if kind in ('raises', 'monitor'):
         assert 'capacity of the design exceeded' in b.reason
     same(a, own(a, strip(1.)))
     same(c, own(c, strip(1.4, 30.)))
