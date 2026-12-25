@@ -1,8 +1,7 @@
 r"""Design checks (strength, quasi-static, natural frequencies) in the other modes of the solver.
 
 A composite and a metal panel in compiled blocks run with the time increment on the device, on CUDA and with CUDA
-graphs. The reference is the default CPU run of the same model. The device-time mode does not support loads, so its models
-start with a velocity field instead.
+graphs, under loads that vary in time. The reference is the default CPU run of the same model.
 """
 import numpy as np
 import pytest
@@ -12,7 +11,7 @@ from crashproof.explicit.agent_output import AgentOutput
 from crashproof.explicit.composite import LayeredSection, Ply
 from crashproof.explicit.failure_index import StrengthAssessment
 from crashproof.explicit.fused_shell import fuse_model
-from crashproof.explicit.model import CrashModel, Load, Prescribed
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 from crashproof.explicit.modes import lowest_modes
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage
@@ -26,28 +25,23 @@ MODES = [pytest.param(dict(device_time=True), id='cpu-device_time'),
          pytest.param(dict(device='cuda', device_time=True, cuda_graph=True), id='cuda-graph', marks=cuda)]
 
 
-def solver(kind, drive, T=1., **kw):
-    r"""Cantilever panel of 6 x 4 shells that damages plies or yields the metal, under a sudden load (``drive='load'``) or
-    from an initial velocity that grows with the distance from the clamp (``'velocity'``)"""
+def solver(kind, T=1., **kw):
+    r"""Cantilever panel of 6 x 4 shells that damages plies or yields the metal, under a load that
+    rises in 5e-6 and then falls, and a sudden load"""
     x, y = np.meshgrid(np.linspace(0., 30., 7), np.linspace(0., 20., 5), indexing='ij')
     X = np.stack([x.ravel(), y.ravel(), 0. * x.ravel()], 1)
     i = np.arange(len(X)).reshape(7, 5)
     c = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
     if kind == 'plies':
         m = PlyDamage(135e3, 9e3, 0.3, 5e3, 1.6e-9, HashinCriterion(2200., 1200., 60., 150., 80., 75.), (12., 10., 0.6, 1.2))
-        b, p, v = ShellQEPH(c, 1., LayeredSection([Ply(0.25, a, m) for a in (0., 90., 90., 0.)])), 6., 1.5e5
+        b, p = ShellQEPH(c, 1., LayeredSection([Ply(0.25, a, m) for a in (0., 90., 90., 0.)])), 12.
     else:
-        b, p, v = Shell4(c, 1., J2JohnsonCookPlaneStress(70e3, 0.3, 2.7e-9, JohnsonCookHardening(200., 300., 0.5, c=0.02, eps_dot0=1.))), 30., 5e4
+        b, p = Shell4(c, 1., J2JohnsonCookPlaneStress(70e3, 0.3, 2.7e-9, JohnsonCookHardening(200., 300., 0.5, c=0.02, eps_dot0=1.))), 30.
     tip = i[-1]
     mod = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b], T=T, prescribed=[Prescribed(i[0], (0, 1, 2, 3, 4, 5))],
-                     loads=[Load(tip, 2, p), Load(tip, 0, 20. * p)] if drive == 'load' else [],
-                     v0=X[:, :1] / 30. * np.array([[v, 0., 0.1 * v]]) if drive == 'velocity' else None)
+                     loads=[Load(tip, 2, p, Amplitude('table', t=[0., 5e-6, 1e-3], f=[0., 1.2, 0.2])), Load(tip, 0, 20. * p)])
     assert fuse_model(mod) == 1
     return CrashSolver(mod, **kw)
-
-
-def drive_of(kw):
-    return 'velocity' if kw['device_time'] else 'load'
 
 
 @pytest.mark.parametrize('kind', ['plies', 'metal'])
@@ -57,7 +51,7 @@ def test_strength_equals_cpu(kind, kw):
     below 100, and all envelope tensors on the device of the solver"""
     out = []
     for q in ({}, kw):
-        s = solver(kind, drive_of(kw), **q)
+        s = solver(kind, **q)
         a = StrengthAssessment(every=10)
         a.setup(s)
         s.model.monitors.append(a)
@@ -78,9 +72,9 @@ def test_strength_equals_cpu(kind, kw):
 def test_modes_leave_the_run_unchanged(kind, kw):
     r"""``lowest_modes`` before the first increment (frequencies of the CPU to 1e-6) and twice during the run: the state is
     bitwise that of a run without it"""
-    a, b = [solver(kind, drive_of(kw), **kw) for _ in range(2)]
+    a, b = [solver(kind, **kw) for _ in range(2)]
     f = lowest_modes(b, 3).frequency
-    assert np.allclose(f, lowest_modes(solver(kind, drive_of(kw)), 3).frequency, rtol=1e-6)
+    assert np.allclose(f, lowest_modes(solver(kind), 3).frequency, rtol=1e-6)
     for _ in range(3):
         for _ in range(60):
             a.step(), b.step()
@@ -102,7 +96,7 @@ def test_run_folder_equals_cpu(tmp_path, kw):
     r"""Run folder with both checks: the same verdict, and the values of the quasi-static criteria to 1e-6"""
     out = []
     for i, q in enumerate(({}, kw)):
-        s = solver('plies', drive_of(kw), T=2e-4, **q)
+        s = solver('plies', T=2e-4, **q)
         a = AgentOutput(s, str(tmp_path / str(i)), hist_every=10, arrays=False, handle_signals=False,
                         strength=StrengthAssessment(every=10, required_rf=1.5), quasi_static=True)
         out.append(a.run())

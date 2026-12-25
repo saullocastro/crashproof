@@ -12,6 +12,8 @@ increment has no branch on the time, no synchronisation and no new state tensor,
 An amplitude class is supported when it describes itself by points
 (:meth:`Amplitude.points <crashproof.explicit.model.Amplitude.points>`).
 """
+from types import SimpleNamespace
+
 import numpy as np
 import torch
 
@@ -48,6 +50,12 @@ def hostprop(name, doc, kind=float):
         else:
             self.__dict__[name] = value
     return property(fget, fset, doc=doc)
+
+
+class Derived(SimpleNamespace):
+    r"""Data of the device-time mode that follow from the model: not written to restart files"""
+
+    restart_state = False
 
 
 def to_device_scalars(obj, names, solver):

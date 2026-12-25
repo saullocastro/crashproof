@@ -25,7 +25,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.contact import segmented_sum
-from crashproof.explicit.device_loads import hostprop, to_device_scalars
+from crashproof.explicit.device_loads import Derived, hostprop, to_device_scalars
 from crashproof.explicit.model import Amplitude
 
 __all__ = ['Pressure', 'ploads_from_deck', 'segment_load_vectors']
@@ -160,7 +160,7 @@ class Pressure:
         self.tri = self.segs[:, 2] == self.segs[:, 3]
         self.value = torch.as_tensor(self.value_np, dtype=dt, device=dev)
         self.f = torch.zeros(self.nn, 3, dtype=dt, device=dev)
-        self.__dict__.update(_work=0., _force=0., _area=0., _els=None)     # numbers also after a run on the device
+        self.__dict__.update(_work=0., _force=0., _area=0., _dev=None)     # numbers also after a run on the device
         self._u_old = solver.u.clone()
         self._f_old = self.f
         self._t_last = None
@@ -173,7 +173,7 @@ class Pressure:
             return torch.ones(ns, dtype=torch.bool, device=self.segs.device)
         nel = torch.zeros(ns, dtype=torch.long, device=self.segs.device)
         ndead = torch.zeros_like(nel)
-        els = self.__dict__.get('_els')                        # with index tensors, in the device-time mode
+        els = self._dev.elements if self._dev is not None else None        # with index tensors, in the device-time mode
         for blk, e, s in els or self.elements:
             act = getattr(blk, 'active', None)
             s = s if els else torch.as_tensor(np.asarray(s), device=self.segs.device)
@@ -247,8 +247,6 @@ class Pressure:
         self.f = self._f_old = self._f_old.clone()
         self._u_old = self._u_old.clone()
         ix = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.long, device=dev)
-        if self.elements:
-            self._els = [(b, ix(e), ix(s)) for b, e, s in self.elements]
         # per node its segment forces in the order of the segments, filled up with a row of zeros (4 ns)
         ns, segs = len(self.segs_np), self.segs_np
         row = np.arange(4 * ns).reshape(ns, 4)
@@ -259,7 +257,7 @@ class Pressure:
         un, first, cnt = np.unique(node[order], return_index=True, return_counts=True)
         G = np.full((len(un), cnt.max() if len(cnt) else 0), 4 * ns)
         G[np.repeat(np.arange(len(un)), cnt), np.arange(len(node)) - np.repeat(first, cnt)] = row[order]
-        self._gnode, self._glist = ix(un), [ix(c) for c in G.T]
+        self._dev = Derived(elements=[(b, ix(e), ix(s)) for b, e, s in self.elements], node=ix(un), rows=[ix(c) for c in G.T])
 
     def add_fext_dev(self, solver, amp):
         r"""As :meth:`add_fext`, with the value of the amplitude as a device scalar and without synchronisation
@@ -280,11 +278,11 @@ class Pressure:
         D['_area'] = torch.where(p != 0, area_seg, torch.zeros_like(area_seg)).sum()
         D['_force'] = (p * area_seg).sum()
         fn = 0.
-        for g in self._glist:
+        for g in self._dev.rows:
             fn = fn + fa.index_select(0, g)
         f = torch.zeros_like(self._f_old)
-        if self._glist:
-            f.index_copy_(0, self._gnode, fn)
+        if self._dev.rows:
+            f.index_copy_(0, self._dev.node, fn)
         D['_work'] = D['_work'] + (0.5 * (self._f_old + f) * (solver.u - self._u_old)).sum()
         self._f_old.copy_(f)                                   # also self.f
         self._u_old.copy_(solver.u)

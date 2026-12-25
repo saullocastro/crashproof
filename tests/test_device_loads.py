@@ -63,15 +63,16 @@ def test_amplitude_table(name, device):
 
 
 #: all amplitudes with the plastic shells, a jump and a smooth step with the others
-TESTED = [c for c in cd.CASES if c.split('/')[0] in ('bt', 'tube', 'impact') or c.split('/')[2] in ('table', 'steps')]
+TESTED = [c for c in cd.CASES if c.split('/')[0] in ('bt', 'tube', 'impact') or c.split('/')[2] in ('table', 'steps')
+          or '/wall/' in c]
 
 
-def _equal(x, y, mode):
-    r"""Bit for bit on the CPU (the loaded area of a pressure to round-off); on CUDA the motion, the reactions and the energies
+def _equal(x, y, mode, moving=False):
+    r"""Bit for bit on the CPU (the loaded area of a pressure to round-off, and a run with a moving wall to 1e-9); on CUDA the motion, the reactions and the energies
     to 1e-6 of their largest value: a yielding shell can amplify a difference of 1e-16 in its load to 1e-8"""
     bad, rel = cd.differ(x, y)
     if mode == 'cpu':
-        assert all(k.endswith('.area') for k in bad) and rel < 1e-14, (rel, bad)
+        assert moving and rel < 1e-9 or all(k.endswith('.area') for k in bad) and rel < 1e-14, (rel, bad)
         return
     for k in ('u', 'v', 'rf', 'ALLWK', 'ALLIE', 'ALLKE'):
         assert np.abs(x[k] - y[k]).max() <= 1e-6 * np.abs(x[k]).max(), k
@@ -87,7 +88,9 @@ def test_equals_default_mode(name, mode):
     s, y = cd.run(cd.build(name), **kw)
     assert s.device_time and not r.device_time and x['inc'] == y['inc'] > 40 and y['t'] == r.model.T
     assert abs(x['ALLWK']) > 0. and np.abs(x['u']).max() > 1e-3
-    _equal(x, y, mode)
+    if '/wall/' in name:
+        assert np.abs(x['w0.IN']).max() > 0. and x['w0.work'] != 0.
+    _equal(x, y, mode, name in cd.MOVING)
     if mode == 'graph':
         assert s._graph.replays > 20
 
@@ -101,13 +104,14 @@ def test_graph_equals_eager_cuda(name):
 
 
 @pytest.mark.parametrize('mode', GRAPH)
-@pytest.mark.parametrize('name', ['bt/mix/table', 'bt/displacement/smooth', 'rigid/velocity/jump', 'hex/mix/steps', 'qeph/pressure/table'])
+@pytest.mark.parametrize('name', ['bt/mix/table', 'bt/displacement/smooth', 'rigid/velocity/jump', 'hex/mix/steps', 'qeph/pressure/table',
+                                  'rigid/wall/filter1', 'bt/wall/moving'])
 def test_restart_inside_an_amplitude(name, mode, tmp_path):
     r"""A run continued from a restart file written halfway, inside the varying part of the amplitude, equals the uninterrupted
     device-time run, continued in the device-time and in the default mode"""
     kw = _mode(mode)
-    a, x = cd.run(cd.build(name), **kw)
-    b = CrashSolver(cd.build(name), **kw)
+    a, x = cd.run(cd.build(name, product=True), **kw)
+    b = CrashSolver(cd.build(name, product=True), **kw)
     for _ in range(a.inc // 2):
         b.step()
     save_restart(b, str(tmp_path / 'r.rst'))
@@ -117,7 +121,7 @@ def test_restart_inside_an_amplitude(name, mode, tmp_path):
         load_restart(c, str(tmp_path / 'r.rst'))
         c.run()
         assert c.inc == a.inc
-        _equal(x, cd.state(c), mode)
+        _equal(x, cd.state(c), mode, name in cd.MOVING)
 
 
 @pytest.mark.parametrize('mode', GRAPH)

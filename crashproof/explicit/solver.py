@@ -370,8 +370,11 @@ class CrashSolver:
         m = self.model
         if m.ams is not None or m.dt_min_target:
             return False, 'mass scaling'
-        if m.walls:
-            return False, 'rigid walls or hooks in model.walls'
+        from crashproof.explicit.rigid import RigidPredictor
+        from crashproof.explicit.rwall import RigidWallPlane
+        for w in m.walls:
+            if type(w) not in (RigidWallPlane, RigidPredictor):
+                return False, 'hook %s in model.walls (only planar rigid walls have an evaluation on the device)' % type(w).__name__
         bad = load_why_not(m)
         if bad:
             return False, bad
@@ -695,6 +698,8 @@ class CrashSolver:
         self._ke_idx = torch.nonzero(self.ke_mask).reshape(-1)
         # loads and prescribed motions, evaluated from the device scalars of the time
         self._devloads = DeviceLoads(self)
+        for w in self.model.walls:
+            w.start_dev(self)
         self._bad = torch.zeros((), dtype=torch.bool, device=self.dev)
         # the nodal state that the device-time phases update in place (fewer tensors for the
         # CUDA graphs to copy back): tensors of their own (the initial ones may share memory
@@ -824,6 +829,8 @@ class CrashSolver:
         own = self._own
         D['_wk'] = D['_wk'] + (own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2)).reshape(-1)[self._pt_idx].sum()
                                + own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2)).reshape(-1)[self._pr_idx].sum())
+        for w in self.model.walls:
+            w.update_velocity_dev(self, dtavg, dt)
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
         du = torch.mul(dt, self.v, out=self._ph_du)
@@ -891,6 +898,8 @@ class CrashSolver:
         Isafe = torch.where(self.Ir > 0, self.Ir, torch.ones_like(self.Ir))
         a = fnet / msafe[:, None]
         wd = mnet / Isafe[:, None] * self.rot[:, None]
+        for w in self.model.walls:
+            w.update_acceleration_dev(self, a, wd)
         for r in self.model.rigid:
             r.update_acceleration(self, a, wd)
         a = torch.where(self.presc[:, :3], acc[:, :3], a)
@@ -913,7 +922,7 @@ class CrashSolver:
         own = self._own
         D['_wk'] = D['_wk'] + (own(0.5 * (self._rf_old + self.rf + self._f_old + self.fext) * du).sum()
                                + own(0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * dth).sum())
-        Et['ALLWK'] = D['_wk'] + 0.
+        Et['ALLWK'] = D['_wk'] + sum((w.work_t() for w in self.model.walls), 0.)
         Et['ALLIE'] = sum(b.eint.sum() for b in self.model.blocks) if self.model.blocks else Et['ALLIE'] * 0.
         Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
             if self.model.blocks else Et['ALLHG'] * 0.

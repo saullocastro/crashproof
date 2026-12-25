@@ -18,6 +18,9 @@ A case is ``structure/drive/amplitude``.
 * Drives: ``force``, ``moment``, ``velocity``, ``displacement``, ``spin`` (angular velocity), ``rotation``, ``mix`` (several at once,
   overlapping), ``pressure`` (follower pressure, also on segments whose elements are deleted), ``gravity``.
 * Amplitudes: ``AMPS``.
+* ``structure/wall/variant``: the structure flies onto an inclined rigid wall, pressed by a load (``WALLS``: sliding, tied,
+  friction with and without filter, moving with a mass, moving with a constant velocity).
+* ``structure/scaled/amplitude``: ``force`` with conventional mass scaling to 1.3 times the time increment.
 """
 import argparse
 import os
@@ -39,7 +42,8 @@ from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  #
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
 from crashproof.explicit.pressure import Pressure  # noqa: E402
-from crashproof.explicit.rigid import RigidBody  # noqa: E402
+from crashproof.explicit.rigid import RigidBody, RigidPredictor  # noqa: E402
+from crashproof.explicit.rwall import RigidWallPlane  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
@@ -157,6 +161,25 @@ def gravity(m, amp):
     m.loads.append(g)
 
 
+#: options of the walls; the last two move
+WALLS = {'slide': dict(), 'tied': dict(slide=1), 'friction': dict(slide=2, fric=0.3), 'filter1': dict(slide=2, fric=0.3, ifq=1, ffac=0.4),
+         'filter2': dict(slide=2, fric=0.3, ifq=2, ffac=20.), 'filter3': dict(slide=2, fric=0.3, ifq=3, ffac=5e5),
+         'moving': dict(slide=2, fric=0.2, mass=2e-5, v0=(0., 0., 1e4)), 'imposed': dict(mass=0., v0=(500., 0., 1e4))}
+
+
+def wall(m, tip, F, variant):
+    r"""An inclined wall 0.3 mm (solids: 0.05 mm) under the structure, whose free end moves to it and along it"""
+    X, n = m.X0, len(m.X0)
+    x = X[:, :1] / X[:, 0].max()
+    m.v0, M, up = x * [[3e3, 1e3, -2e4]], np.array([0., 0., X[:, 2].min() - (0.3 if m.rot.any() else 0.05)]), np.array([0.02, 0.01, 1.])
+    m.loads += [Load(tip, 2, -F), Load(tip, 1, 0.3 * F, AMPS['table'](m.T))]
+    kw = dict(WALLS[variant])
+    if 'v0' in kw:
+        m.X0, m.v0, m.rot = np.vstack((X, M)), np.vstack((m.v0, np.zeros(3))), np.append(m.rot, False)
+        kw['node'] = n
+    m.walls = [RigidPredictor(m.rigid)] * bool(m.rigid) + [RigidWallPlane(M + up, M, nodes=np.arange(n), **kw)]
+
+
 def tube(T=0.02):
     r"""The reduced crash tube of ``tests/test_fused_rigid.py``, pushed by a load on its moving body"""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), 'tests'))
@@ -187,6 +210,11 @@ def build(name, T=2e-4, product=False, **kw):
         pressure(m, kind, a)
     elif how == 'gravity':
         gravity(m, a)
+    elif how == 'wall':
+        wall(m, tip, SIZE[kind][0], amp)
+    elif how == 'scaled':
+        drive(m, tip, SIZE[kind], 'force', a, nd)
+        m.dt_min_target = 1.3 * float(CrashSolver(structure(kind, T=T, **kw)[0]).dt)
     else:
         drive(m, tip, SIZE[kind], how, a, nd)
     assert fuse_model(m) == 1
@@ -199,8 +227,11 @@ CASES = ['%s/%s/%s' % (k, h, a) for k in ('bt', 'qeph', 'hex', 'beam', 'rigid') 
          'displacement', 'spin', 'rotation', 'mix') for a in AMPS if not (k == 'hex' and h in ('moment', 'spin', 'rotation'))]
 CASES += ['tube/%s/%s' % (h, a) for h, a in (('force', 'table'), ('velocity', 'smooth'), ('displacement', 'smooth'))]
 CASES += ['impact/pressure/table', 'impact/pressure/smooth']
+CASES += ['%s/wall/%s' % (k, w) for k in ('bt', 'hex', 'rigid') for w in WALLS] + ['qeph/wall/friction', 'beam/wall/friction']
 CASES += ['%s/pressure/%s' % (k, a) for k in ('bt', 'qeph', 'hex', 'rigid') for a in ('const', 'table', 'smooth')]
 CASES += ['%s/gravity/%s' % (k, a) for k in ('bt', 'hex', 'beam', 'rigid') for a in ('const', 'table')]
+#: the mass in contact is added in another order (:class:`~crashproof.explicit.rwall.RigidWallPlane`)
+MOVING = [c for c in CASES if c.endswith('/wall/moving')]
 ROUND_OFF = [c for c in CASES if c.split('/')[2] in ('smooth', 'steps')]
 
 
@@ -218,6 +249,8 @@ def state(s):
     out = {k: v.detach().cpu().numpy().copy() for k, v in out.items()}
     for i, w in enumerate(x for x in s.model.loads if isinstance(x, Pressure)):
         out.update({'p%d.%s' % (i, k): np.array(v) for k, v in w.history().items()})
+    for i, w in enumerate(x for x in s.model.walls if hasattr(x, 'history')):
+        out.update({'w%d.%s' % (i, k): np.array(v) for k, v in w.history().items()})
     out.update({k: np.array(float(v)) for k, v in s.E.items()}, t=np.array(s.t), dt_prev=np.array(s.dt_prev), inc=np.array(s.inc))
     return out
 

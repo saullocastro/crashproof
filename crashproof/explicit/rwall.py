@@ -20,6 +20,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.admas import grnod_indices, unknown_blocks
+from crashproof.explicit.device_loads import hostprop, to_device_scalars
 from crashproof.explicit.rigid import node_masses
 from crashproof.radioss import _card, _layout
 
@@ -138,12 +139,22 @@ class RigidWallPlane:
     ``tests/test_rwall.py``). The normal of a moving wall stays constant (translation only).
     Nodal thickness is ignored, as in OpenRadioss.
 
+    **Device-time mode.** :meth:`update_velocity_dev` and :meth:`update_acceleration_dev` do the same operations with the time
+    increment, the work and the mass in contact as device scalars. For a plane that does not move the results are the same bit
+    for bit on the CPU. The mass in contact is a sum over all secondary nodes, with zeros at those that do not touch the wall,
+    where the default mode adds the masses of the others only; the order of the additions differs, so the acceleration of a
+    moving wall can differ by round-off.
+
     The penalty formulation of recent OpenRadioss versions (``Iform = 1``) is not implemented.
 
     References
     ----------
     Radioss Reference Guide, ``/RWALL``.
     """
+
+    work = hostprop('_work', 'Cumulative work of the wall on the model')
+    m_contact = hostprop('_m_contact', 'Mass of the secondary nodes in contact in the last increment')
+    ncontact = hostprop('_ncontact', 'Number of secondary nodes in contact in the last increment', int)
 
     def __init__(self, M1, M=(0., 0., 0.), nodes=None, exclude=None, d_search=0., slide=0,
                  fric=0., ifq=0, ffac=0., node=None, mass=0., v0=None, name=''):
@@ -205,8 +216,7 @@ class RigidWallPlane:
         self._fw = z3()                 # force on the wall node in the last increment
         self._feff_old = z3()           # effective reaction on the wall node at time n
         self._uw_old = None
-        self.m_contact, self.ncontact = 0., 0
-        self.work = 0.
+        self.__dict__.update(_m_contact=0., _ncontact=0, _work=0.)          # numbers also after a run on the device
         self._ptf = torch.zeros(len(self.slaves), 3, dtype=dt_, device=dev)   # filtered P_t
 
     @property
@@ -261,12 +271,24 @@ class RigidWallPlane:
             vw = torch.zeros_like(n)
             xw = self.xM
         v = solver.v[idx]
+        m = node_masses(solver, idx)         # body mass at rigid-body masters
+        con, vnew, imp, work = self._impact(solver, v, vw, xw, m, dtavg, dt)
+        self.m_contact = float(m[con].sum())
+        self.ncontact = int(con.sum())
+        self.work -= float(work)
+        solver.v[idx] = vnew
+
+    def _impact(self, solver, v, vw, xw, m, dtavg, dt):
+        r"""Velocities of the secondary nodes after the wall, and its forces and impulses (both modes of the solver)
+
+        Returns the nodes in contact, their new velocities, their impulses on the wall and the work taken from them. ``v`` are
+        the velocities of the secondary nodes, ``m`` their masses, ``vw`` and ``xw`` the velocity and position of the wall."""
+        idx, n = self.slaves, self.n
         x = solver.X0[idx] + solver.u[idx]
         r = v - vw
         rn = r @ n
         d = (x - xw) @ n + rn * dt
         con = (d <= 0.) & (rn <= 0.)
-        m = node_masses(solver, idx)         # body mass at rigid-body masters
         vnew = v - rn[:, None] * n
         Pn = (m * rn)[:, None] * n
         if self.slide == 1:
@@ -298,14 +320,11 @@ class RigidWallPlane:
         self.imp_t = self.imp_t + Pt_sum
         self.fn, self.ft = Pn_sum / dtavg, Pt_sum / dtavg
         self._fw = self.fn + self.ft
-        self.m_contact = float(m[con].sum())
-        self.ncontact = int(con.sum())
         # work of the impulses with the mean of the velocities before the acceleration update
         # (v^{n-1/2}) and after the correction: exact for an impact, zero for a node resting
         # on the wall under a load (whose velocity increment the wall only cancels)
         vold = v - dtavg * solver.a[idx]
-        self.work -= float((0.5 * (vold + vnew) * imp).sum())
-        solver.v[idx] = vnew
+        return con, vnew, imp, (0.5 * (vold + vnew) * imp).sum()
 
     def update_acceleration(self, solver, a, wd):
         r"""Moving wall: add the reaction of the impacted nodes to the wall-node acceleration
@@ -338,6 +357,73 @@ class RigidWallPlane:
             du = solver.u[k] - self._uw_old
             self.work += float(0.5 * (self._feff_old + feff) @ du)
         self._feff_old = feff
+
+    # --- device-time mode -------------------------------------------------------------------
+    def start_dev(self, solver):
+        r"""Prepare the device-time mode: device scalars, and the secondary nodes that are masters of a rigid body
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
+        to_device_scalars(self, ('_work', '_m_contact', '_ncontact'), solver)
+        idx = self.slaves
+        m, body = solver.mass[idx], node_masses(solver, idx)
+        self._mbody = torch.where(m != body, body, torch.zeros_like(body)) if bool((m != body).any()) else None
+        self._massive = self.node is not None and float(solver.mass[self.node]) > 0.
+
+    def update_velocity_dev(self, solver, dtavg, dt):
+        r"""As :meth:`update_velocity`, without synchronisation
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dtavg, dt : 0-d tensors
+            Averaged increment and increment, in the time unit of the model.
+        """
+        idx, D = self.slaves, self.__dict__
+        if self.node is not None:
+            vw = solver.v[self.node].clone()
+            xw = solver.X0[self.node] + solver.u[self.node]
+            self._uw_old = solver.u[self.node].clone()
+        else:
+            vw, xw = torch.zeros_like(self.n), self.xM
+        m = solver.mass[idx]
+        if self._mbody is not None:
+            m = torch.where(self._mbody > 0., self._mbody, m)
+        con, vnew, _, work = self._impact(solver, solver.v[idx], vw, xw, m, dtavg, dt)
+        D['_m_contact'] = torch.where(con, m, torch.zeros_like(m)).sum()
+        D['_ncontact'] = con.sum()
+        D['_work'] = D['_work'] - work
+        solver.v.index_copy_(0, idx, vnew)
+
+    def update_acceleration_dev(self, solver, a, wd):
+        r"""As :meth:`update_acceleration`, without synchronisation
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a : (nn, 3) tensor
+            Accelerations of the nodes, changed in place.
+        wd : (nn, 3) tensor
+            Angular accelerations of the nodes, 1/time^2; not changed.
+        """
+        if self.node is None:
+            return
+        k, D = self.node, self.__dict__
+        Mw = solver.mass[k]
+        a_free = a[k].clone()
+        a[k] = (Mw * a[k] + self._fw) / (Mw + D['_m_contact']) if self._massive else torch.zeros_like(a_free)
+        feff = Mw * (a[k] - a_free)
+        D['_work'] = D['_work'] + 0.5 * (self._feff_old + feff) @ (solver.u[k] - self._uw_old)
+        self._feff_old = feff
+
+    def work_t(self):
+        r"""The work as a device scalar (device-time mode)"""
+        return self.__dict__['_work']
 
     def history(self):
         r"""Wall output of the last increment
