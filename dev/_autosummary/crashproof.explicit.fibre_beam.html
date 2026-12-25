@@ -1055,7 +1055,9 @@ warping stiffness). <span class="math notranslate nohighlight">\(a_y^2 = S_z/(G 
 the elastic shear stiffness that of the exact Timoshenko element, so that one element per member is
 exact in the elastic range and slender elements do not lock (the manual does not say what
 OpenRadioss does; measured in <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>). With <code class="docutils literal notranslate"><span class="pre">scf</span></code>: <span class="math notranslate nohighlight">\(S_z = k_y G A
-/ (1 + s\,A L^2/(12 I_{zz}))\)</span> (Abaqus Analysis User’s Guide, 29.3.3).</p>
+/ (1 + s\,A L^2/(12 I_{zz}))\)</span> (Abaqus Analysis User’s Guide, 29.3.3). The increments have the length <span class="math notranslate nohighlight">\(L\)</span> at mid-increment, the
+section forces that at the end. With it the energy of undamped elastic frames has no trend (Notes of
+<a class="reference internal" href="crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, Energy).</p>
 <p><strong>Stresses</strong>: <a class="reference internal" href="#crashproof.explicit.fibre_beam.j2_uniaxial_shear" title="crashproof.explicit.fibre_beam.j2_uniaxial_shear"><code class="xref py py-func docutils literal notranslate"><span class="pre">j2_uniaxial_shear()</span></code></a>; the lateral stresses are zero.</p>
 <p><strong>Section forces</strong> (the work conjugates): <span class="math notranslate nohighlight">\(N = \sum A_i\sigma_i\)</span>, <span class="math notranslate nohighlight">\(M_y = \sum A_i z_i\sigma_i\)</span>,
 <span class="math notranslate nohighlight">\(M_z = -\sum A_i y_i\sigma_i\)</span>, <span class="math notranslate nohighlight">\(V_y = a_y\sum A_i\tau_{xy,i}\)</span>, <span class="math notranslate nohighlight">\(V_z\)</span> alike, <span class="math notranslate nohighlight">\(M_x = \sum A_i

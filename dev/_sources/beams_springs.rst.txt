@@ -3,7 +3,7 @@ Beams, trusses, springs and joints
 
 Beams, trusses, springs and joints are element blocks like shells and solids, so
 the rigid bodies that own their nodes collect their forces like any other element
-force. They run in torch: there is no compiled version, and in a decomposed run every
+force. Most of them also run compiled (:ref:`explicit-compiled-lines`). In a decomposed run every
 process evaluates all of them (:doc:`explicit_distributed`).
 
 
@@ -104,6 +104,58 @@ The bending moments then agree to 0.8 %, but the torque differs by up to 5 % of 
 Abaqus element are not in balance about its axis: the shear forces act at an angle to the line of the nodes and give the
 torque `L(\gamma_z V_y - \gamma_y V_z)`, which its moments leave out. crashproof keeps it, so that a free element does not
 gain angular momentum. ``QuadraticBeam`` has the axes of its tangent at each integration point.
+
+
+Energy in long runs
+~~~~~~~~~~~~~~~~~~~
+
+An undamped elastic frame keeps its energy, also when its members tumble. This needs two things of the element. The axial strain is
+`\ln(L/L_0)`, summed over the increments as `\ln(L^{n+1}/L^n)`, so the axial force depends on the length alone. The shear and
+curvature increments are taken on the axes in the middle of the increment, turned by half its twist; the notes of
+:class:`~crashproof.explicit.beam.Beam` show why. On the axes at the start, the bending vibration of a member that spins about its
+axis grows exponentially at any time step. crashproof did so until December 2026, and also divided the change of
+length by the length at the end. The table has the sum of kinetic and elastic energy of a clamped lattice of 32 beams that starts with
+random velocities of up to 30 mm/ms, without damping, 3000 increments, at 0.9 of the stable time step: its mean over the first and the last sixth of the run.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Block, ``rotary_inertia``
+      - first sixth
+      - last sixth
+      - last sixth, before
+    * - ``FibreBeam``, ``'scaled'`` (default)
+      - 495.7
+      - 493.7
+      - 637.6
+    * - ``FibreBeam``, ``'scaled'``, ``shear_axes='section'`` (``B31`` decks)
+      - 495.8
+      - 494.6
+      - 682.4
+    * - ``FibreBeam``, ``'section'``
+      - 485.9
+      - 485.8
+      - 499.6
+    * - ``Beam``, ``'radioss'`` (default)
+      - 497.5
+      - 496.1
+      - 563.6
+    * - ``Beam``, ``'section'``
+      - 484.8
+      - 483.6
+      - 495.5
+
+Part of this gain does not show in the energy balance of the solver. The work of a wrong axial force is still counted as work: in the
+lattice of ``Beam`` the sum of ``ALLKE`` and ``ALLIE`` was constant to 0.1 % while the elastic energy of the section forces grew by a quarter.
+
+OpenRadioss has no growth in a spinning beam (``whirl`` in ``verif/crash/connectors/beam``) and agrees with crashproof to 2e-4 in the bending moment there; before, crashproof
+grew it by a factor of 15 in 2300 increments. It does divide by the length at the end. The axial forces of crashproof therefore differ from
+those of OpenRadioss by up to 2e-4 in the single-element cases, and agreed to 3e-7 before. Abaqus/Explicit comparisons are unchanged or
+closer.
+
+In the energy of central differences a fluctuation of a few percent at 0.9 of the stable step is normal; it falls with the square of the step.
+Small damping (``df=0.01``, the default of ``Beam``) removes high-frequency vibrations. It is no longer needed to hold the energy.
 
 
 Rotary inertia
@@ -354,7 +406,7 @@ are in :doc:`explicit_verification` and ``verif/crash/connectors/fibre``.
       - Difference
     * - ``Beam``, rate term, single motions
       - OpenRadioss
-      - 3e-7 to 5e-5; 2 % to 8 % with ``VP = 1``
+      - 4e-7 to 2e-4; 2 % to 8 % with ``VP = 1``
     * - ``FibreBeam``, plastic, single motions: force; moment
       - OpenRadioss
       - 0.4 % to 1.2 %; 0.5 % to 1.7 %
@@ -504,7 +556,8 @@ What is not done
   temperature field, heat conduction and thermal expansion.
 * Softening before failure, and the failure criteria of the shells other than Johnson-Cook.
 * An inertia for each axis at the nodes (`Rotary inertia`_).
-* A compiled version. On several processes or GPUs, beams, fibre beams, quadratic beams and trusses
+* A compiled version of ``QuadraticBeam`` and of most released ends (:ref:`explicit-compiled-lines`).
+* Decomposition. On several processes or GPUs, beams, fibre beams, quadratic beams and trusses
   run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
   not make them faster.
 

@@ -675,7 +675,13 @@ Solid, cohesive and line elements
     * -
       - strain-rate term, 12 single elements in tension, bending, torsion and shear
         (``verif/crash/connectors/fibre``)
-      - 3e-7 to 5e-5 of the largest force (OpenRadioss); 2 % to 8 % with ``VP = 1``
+      - 4e-7 to 2e-4 of the largest force (OpenRadioss, which divides the change of length by the length at the end); 2 % to 8 %
+        with ``VP = 1``
+    * - :class:`~crashproof.explicit.beam.Beam`, :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
+        :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`, long undamped runs
+      - ``tests/test_beam_energy.py``, torch and compiled: bending vibration of an element that spins about its axis; axial force after 2000
+        increments of vibration against `E A \ln(L/L_0)`; kinetic and elastic energy of a tumbling lattice, 3000 increments
+      - constant amplitude (2 %), OpenRadioss 2e-4 (``whirl`` in ``verif/crash/connectors/beam``); round-off; below 1 %
     * -
       - ``ALLPD`` of a plastic element stretched and bent: ``ALLIE`` less the elastic energy of the
         resultants (``tests/test_beam.py``)

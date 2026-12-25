@@ -1011,9 +1011,10 @@ Default <code class="docutils literal notranslate"><span class="pre">None</span>
 interpolated twist. <span class="math notranslate nohighlight">\(\boldsymbol{r}_a\)</span> is the rotation vector of the increment of node <span class="math notranslate nohighlight">\(a\)</span> relative to the
 swing, on the axes of the point. Then</p>
 <div class="math notranslate nohighlight">
-\[\Delta\varepsilon = \frac{\ell^{n+1} - \ell^n}{\ell^{n+1}}, \quad
-\Delta\gamma_y = -\sum_a N_a r_{az}, \quad \Delta\gamma_z = \sum_a N_a r_{ay}, \quad
-\Delta\kappa_i = \frac{1}{\ell^{n+1}} \sum_a N_a' r_{ai} .\]</div>
+\[\Delta\varepsilon = \ln\frac{\ell^{n+1}}{\ell^n}, \quad
+\Delta\gamma_y = -\sum_a N_a r'_{az}, \quad \Delta\gamma_z = \sum_a N_a r'_{ay}, \quad
+\Delta\kappa_i = \frac{2}{\ell^n + \ell^{n+1}} \sum_a N_a' r'_{ai} ,\]</div>
+<p><span class="math notranslate nohighlight">\(r'\)</span> the components on the axes at half the twist increment, for the energy of long runs (Notes of <code class="docutils literal notranslate"><span class="pre">Beam</span></code>, Energy).</p>
 <p>A rigid rotation gives equal <span class="math notranslate nohighlight">\(\boldsymbol{r}_a\)</span> about <span class="math notranslate nohighlight">\(\boldsymbol{e}_1\)</span> and no deformation. With two nodes and one
 point these are the equations of <a class="reference internal" href="crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>. Two points integrate the
 element without shear locking, so the shear stiffness is reduced by <code class="docutils literal notranslate"><span class="pre">scf</span></code> only: Abaqus multiplies the

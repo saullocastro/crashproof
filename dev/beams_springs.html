@@ -843,7 +843,7 @@
 <h1>Beams, trusses, springs and joints<a class="headerlink" href="#beams-trusses-springs-and-joints" title="Link to this heading">#</a></h1>
 <p>Beams, trusses, springs and joints are element blocks like shells and solids, so
 the rigid bodies that own their nodes collect their forces like any other element
-force. They run in torch: there is no compiled version, and in a decomposed run every
+force. Most of them also run compiled (<a class="reference internal" href="compiled_blocks.html#explicit-compiled-lines"><span class="std std-ref">Compiled line blocks</span></a>). In a decomposed run every
 process evaluates all of them (<a class="reference internal" href="explicit_distributed.html"><span class="doc">Several GPUs: domain decomposition</span></a>).</p>
 <section id="beams-and-trusses">
 <h2>Beams and trusses<a class="headerlink" href="#beams-and-trusses" title="Link to this heading">#</a></h2>
@@ -929,6 +929,67 @@ in combined motion (<code class="docutils literal notranslate"><span class="pre"
 Abaqus element are not in balance about its axis: the shear forces act at an angle to the line of the nodes and give the
 torque <span class="math notranslate nohighlight">\(L(\gamma_z V_y - \gamma_y V_z)\)</span>, which its moments leave out. crashproof keeps it, so that a free element does not
 gain angular momentum. <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> has the axes of its tangent at each integration point.</p>
+</section>
+<section id="energy-in-long-runs">
+<h3>Energy in long runs<a class="headerlink" href="#energy-in-long-runs" title="Link to this heading">#</a></h3>
+<p>An undamped elastic frame keeps its energy, also when its members tumble. This needs two things of the element. The axial strain is
+<span class="math notranslate nohighlight">\(\ln(L/L_0)\)</span>, summed over the increments as <span class="math notranslate nohighlight">\(\ln(L^{n+1}/L^n)\)</span>, so the axial force depends on the length alone. The shear and
+curvature increments are taken on the axes in the middle of the increment, turned by half its twist; the notes of
+<a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a> show why. On the axes at the start, the bending vibration of a member that spins about its
+axis grows exponentially at any time step. crashproof did so until December 2026, and also divided the change of
+length by the length at the end. The table has the sum of kinetic and elastic energy of a clamped lattice of 32 beams that starts with
+random velocities of up to 30 mm/ms, without damping, 3000 increments, at 0.9 of the stable time step: its mean over the first and the last sixth of the run.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Block, <code class="docutils literal notranslate"><span class="pre">rotary_inertia</span></code></p></th>
+<th class="head"><p>first sixth</p></th>
+<th class="head"><p>last sixth</p></th>
+<th class="head"><p>last sixth, before</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, <code class="docutils literal notranslate"><span class="pre">'scaled'</span></code> (default)</p></td>
+<td><p>495.7</p></td>
+<td><p>493.7</p></td>
+<td><p>637.6</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, <code class="docutils literal notranslate"><span class="pre">'scaled'</span></code>, <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (<code class="docutils literal notranslate"><span class="pre">B31</span></code> decks)</p></td>
+<td><p>495.8</p></td>
+<td><p>494.6</p></td>
+<td><p>682.4</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, <code class="docutils literal notranslate"><span class="pre">'section'</span></code></p></td>
+<td><p>485.9</p></td>
+<td><p>485.8</p></td>
+<td><p>499.6</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code>, <code class="docutils literal notranslate"><span class="pre">'radioss'</span></code> (default)</p></td>
+<td><p>497.5</p></td>
+<td><p>496.1</p></td>
+<td><p>563.6</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code>, <code class="docutils literal notranslate"><span class="pre">'section'</span></code></p></td>
+<td><p>484.8</p></td>
+<td><p>483.6</p></td>
+<td><p>495.5</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Part of this gain does not show in the energy balance of the solver. The work of a wrong axial force is still counted as work: in the
+lattice of <code class="docutils literal notranslate"><span class="pre">Beam</span></code> the sum of <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> was constant to 0.1 % while the elastic energy of the section forces grew by a quarter.</p>
+<p>OpenRadioss has no growth in a spinning beam (<code class="docutils literal notranslate"><span class="pre">whirl</span></code> in <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/beam</span></code>) and agrees with crashproof to 2e-4 in the bending moment there; before, crashproof
+grew it by a factor of 15 in 2300 increments. It does divide by the length at the end. The axial forces of crashproof therefore differ from
+those of OpenRadioss by up to 2e-4 in the single-element cases, and agreed to 3e-7 before. Abaqus/Explicit comparisons are unchanged or
+closer.</p>
+<p>In the energy of central differences a fluctuation of a few percent at 0.9 of the stable step is normal; it falls with the square of the step.
+Small damping (<code class="docutils literal notranslate"><span class="pre">df=0.01</span></code>, the default of <code class="docutils literal notranslate"><span class="pre">Beam</span></code>) removes high-frequency vibrations. It is no longer needed to hold the energy.</p>
 </section>
 <section id="rotary-inertia">
 <h3>Rotary inertia<a class="headerlink" href="#rotary-inertia" title="Link to this heading">#</a></h3>
@@ -1225,7 +1286,7 @@ are in <a class="reference internal" href="explicit_verification.html"><span cla
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code>, rate term, single motions</p></td>
 <td><p>OpenRadioss</p></td>
-<td><p>3e-7 to 5e-5; 2 % to 8 % with <code class="docutils literal notranslate"><span class="pre">VP</span> <span class="pre">=</span> <span class="pre">1</span></code></p></td>
+<td><p>4e-7 to 2e-4; 2 % to 8 % with <code class="docutils literal notranslate"><span class="pre">VP</span> <span class="pre">=</span> <span class="pre">1</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, plastic, single motions: force; moment</p></td>
 <td><p>OpenRadioss</p></td>
@@ -1402,7 +1463,8 @@ reader refuses it too. Give each element its mean section instead.</p></li>
 temperature field, heat conduction and thermal expansion.</p></li>
 <li><p>Softening before failure, and the failure criteria of the shells other than Johnson-Cook.</p></li>
 <li><p>An inertia for each axis at the nodes (<a class="reference internal" href="#rotary-inertia">Rotary inertia</a>).</p></li>
-<li><p>A compiled version. On several processes or GPUs, beams, fibre beams, quadratic beams and trusses
+<li><p>A compiled version of <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> and of most released ends (<a class="reference internal" href="compiled_blocks.html#explicit-compiled-lines"><span class="std std-ref">Compiled line blocks</span></a>).</p></li>
+<li><p>Decomposition. On several processes or GPUs, beams, fibre beams, quadratic beams and trusses
 run whole on every process (“yes, repeated” in <a class="reference internal" href="features.html"><span class="doc">Features at a glance</span></a>), so more GPUs do
 not make them faster.</p></li>
 </ul>
@@ -1503,6 +1565,7 @@ Engineering Fracture Mechanics, 21(1), 31-48.
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#integrated-beam">Integrated beam</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#quadratic-beam">Quadratic beam</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#axes-of-the-shear-forces">Axes of the shear forces</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#energy-in-long-runs">Energy in long runs</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rotary-inertia">Rotary inertia</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#released-ends-hinges">Released ends (hinges)</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sections">Sections</a></li>

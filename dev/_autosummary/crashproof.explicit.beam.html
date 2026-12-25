@@ -1069,18 +1069,21 @@ OpenRadioss in the cases <code class="docutils literal notranslate"><span class=
 Theory Manual also turns the local axes with the beam in every cycle.</p>
 <p><strong>Deformation increments</strong>:</p>
 <div class="math notranslate nohighlight">
-\[\Delta\varepsilon = \frac{L^{n+1} - L^n}{L^{n+1}}, \qquad
-\Delta\gamma_{y} = -\tfrac12 (r_{1z} + r_{2z}), \qquad
-\Delta\gamma_{z} = \tfrac12 (r_{1y} + r_{2y}), \qquad
-\Delta\kappa_i = (r_{2i} - r_{1i}) / L^{n+1}, \quad i = x, y, z.\]</div>
+\[\Delta\varepsilon = \ln\frac{L^{n+1}}{L^n}, \qquad
+\Delta\gamma_{y} = -\tfrac12 (r'_{1z} + r'_{2z}), \qquad
+\Delta\gamma_{z} = \tfrac12 (r'_{1y} + r'_{2y}), \qquad
+\Delta\kappa_i = (r'_{2i} - r'_{1i}) / L_m, \quad i = x, y, z,\]</div>
+<p>with <span class="math notranslate nohighlight">\(L_m = \tfrac12 (L^n + L^{n+1})\)</span> and <span class="math notranslate nohighlight">\(r'_a\)</span> the components of <span class="math notranslate nohighlight">\(\boldsymbol{r}_a\)</span> on the axes at half the twist increment,
+<span class="math notranslate nohighlight">\(r'_y = r_y\cos\tfrac\alpha2 + r_z\sin\tfrac\alpha2\)</span>, <span class="math notranslate nohighlight">\(r'_z = r_z\cos\tfrac\alpha2 - r_y\sin\tfrac\alpha2\)</span>. The shear stiffness of the increments is that
+of the length <span class="math notranslate nohighlight">\(L_m\)</span> too. Run backwards, an increment then gives the same increments with the opposite sign (see Energy).</p>
 <p>To first order <span class="math notranslate nohighlight">\(\boldsymbol{r}_a = \Delta\boldsymbol\theta_a - \boldsymbol\varphi\)</span> with the
 chord rotation <span class="math notranslate nohighlight">\(\boldsymbol\varphi\)</span>: the shear is the chord rotation minus the mean nodal
 rotation and the curvatures are the differences of the nodal rotations, the velocity
 strains of the Radioss Theory Manual.</p>
-<p>The axial increment equals, to second order in the increment, the velocity strain with the
-quadratic correction for the chord rotation of OpenRadioss, <span class="math notranslate nohighlight">\(\Delta t\, (v_{2x} - v_{1x})/L
-- \tfrac12 \Delta t^2 ((v_{2y} - v_{1y})^2 + (v_{2z} - v_{1z})^2)/L^2\)</span>; it is exact for
-any rigid motion.</p>
+<p>The sum of the axial increments is <span class="math notranslate nohighlight">\(\ln(L/L_0)\)</span> whatever the path, and zero for any rigid motion. OpenRadioss divides the change of
+length by the length at the end: with <span class="math notranslate nohighlight">\((L^{n+1} - L^n)/L^{n+1}\)</span> its axial forces are reproduced to <span class="math notranslate nohighlight">\(3\cdot10^{-7}\)</span>, with the logarithm to
+<span class="math notranslate nohighlight">\(2\cdot10^{-4}\)</span> in a few hundred increments to some percent of strain (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>). That increment
+is smaller by <span class="math notranslate nohighlight">\(\tfrac12(\Delta L/L)^2\)</span> in extension and compression alike, so that a bar that vibrates builds up a compressive force.</p>
 <p><strong>Elastic resultants</strong> (incremental, stored in the corotated axes):</p>
 <div class="math notranslate nohighlight">
 \[F_1 \mathrel{+}= E A \Delta\varepsilon, \quad
@@ -1118,7 +1121,7 @@ The beams of OpenRadioss have no such strain (<code class="docutils literal notr
 F_1^n\Delta\varepsilon + M^n\cdot\Delta\kappa\)</span> (Radioss Theory Manual, beam elements: total strain energy rate over
 the equivalent stress) and the plastic work is divided by the hardening curve without <span class="math notranslate nohighlight">\(q\)</span> for
 <span class="math notranslate nohighlight">\(\Delta\bar\varepsilon_p\)</span>. The state in <span class="math notranslate nohighlight">\(\Delta W\)</span> and the latter are not in the manual; with them the runs of
-OpenRadioss are reproduced to <span class="math notranslate nohighlight">\(3\cdot10^{-7}\)</span> (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>). No filter; <code class="docutils literal notranslate"><span class="pre">VP</span> <span class="pre">=</span> <span class="pre">1</span></code> is not
+OpenRadioss are reproduced to <span class="math notranslate nohighlight">\(4\cdot10^{-7}\)</span> in bending and torsion and <span class="math notranslate nohighlight">\(2\cdot10^{-4}\)</span> in tension (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>). No filter; <code class="docutils literal notranslate"><span class="pre">VP</span> <span class="pre">=</span> <span class="pre">1</span></code> is not
 distinguished.</p>
 <p><strong>Failure</strong> (<code class="docutils literal notranslate"><span class="pre">failure</span></code>): the damage <span class="math notranslate nohighlight">\(D = \sum \Delta\bar\varepsilon_p/\varepsilon_f\)</span> of the section grows with the
 failure strain at the triaxiality <span class="math notranslate nohighlight">\(F_1/(3 A \sigma_{eq})\)</span> and the total strain rate <span class="math notranslate nohighlight">\(\dot\varepsilon\)</span> above; at <span class="math notranslate nohighlight">\(D = 1\)</span> the element is
@@ -1136,7 +1139,21 @@ the forces match the OpenRadioss runs of <code class="docutils literal notransla
 <span class="math notranslate nohighlight">\(\boldsymbol{f}_2 = -\boldsymbol{f}_1 = (F_1, F_2, F_3)\)</span>,
 <span class="math notranslate nohighlight">\(\boldsymbol{m}_1 = (-M_1, -M_2 + \tfrac L2 F_3, -M_3 - \tfrac L2 F_2)\)</span>,
 <span class="math notranslate nohighlight">\(\boldsymbol{m}_2 = (M_1, M_2 + \tfrac L2 F_3, M_3 - \tfrac L2 F_2)\)</span> in local axes. The
-internal energy grows by <span class="math notranslate nohighlight">\(\tfrac L2 (F^n + F^{n+1}) \cdot \Delta\varepsilon + \dots\)</span>.</p>
+internal energy grows by <span class="math notranslate nohighlight">\(\tfrac{L_m}2 (F^n + F^{n+1}) \cdot \Delta\varepsilon + \dots\)</span>.</p>
+<p><strong>Energy.</strong> Central differences keep the energy of an undamped elastic model within a band if the element forces have no preferred
+direction of time. Take a free element that spins about its axis by <span class="math notranslate nohighlight">\(\alpha\)</span> per increment and vibrates in bending with
+the frequency <span class="math notranslate nohighlight">\(\omega\)</span>. Let <span class="math notranslate nohighlight">\(z_n\)</span> be the difference of its end rotations and <span class="math notranslate nohighlight">\(y_n\)</span> its curvature times the length, both transverse to the axis,
+written as complex numbers in fixed axes. The section forces turn by <span class="math notranslate nohighlight">\(\alpha\)</span>, the increment is taken on axes turned by <span class="math notranslate nohighlight">\(\beta\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[y_{n+1} = e^{i\alpha} y_n + e^{i(\alpha - \beta)} (z_{n+1} - z_n), \qquad
+z_{n+1} - 2 z_n + z_{n-1} = -(\omega\Delta t)^2 y_n .\]</div>
+<p>With <span class="math notranslate nohighlight">\(y_n = e^{i\alpha n/2} x_n\)</span> this is <span class="math notranslate nohighlight">\(x_{n+1} + x_{n-1} = [2\cos\tfrac\alpha2 - (\omega\Delta t)^2 e^{i(\alpha/2 - \beta)}]\,x_n\)</span>. For <span class="math notranslate nohighlight">\(\beta =
+\tfrac\alpha2\)</span> the factor is real and the amplitude constant, as long as <span class="math notranslate nohighlight">\((\omega\Delta t)^2 \le 2 + 2\cos\tfrac\alpha2\)</span>: the time step is
+shorter by the fraction <span class="math notranslate nohighlight">\(\alpha^2/32\)</span> only. For <span class="math notranslate nohighlight">\(\beta = 0\)</span>, the axes at the start of the increment, it is complex: one of the two whirling
+directions grows, by the factor <span class="math notranslate nohighlight">\(1 + \omega\Delta t\,\alpha/4\)</span> per increment for small <span class="math notranslate nohighlight">\(\omega\Delta t\)</span>, at every time step. Up to
+December 2026 the increments were taken there, and undamped frames in large rotations gained energy (<code class="docutils literal notranslate"><span class="pre">tests/test_beam_energy.py</span></code>).</p>
+<p>What is left: the stiffnesses act on increments, so forces depend on the path if the length changes much (<span class="math notranslate nohighlight">\(S_z(L)\)</span>, and curvatures per
+current length), and the energy of central differences fluctuates by a few percent near the stable time step.</p>
 <p><strong>Section axes</strong> (<code class="docutils literal notranslate"><span class="pre">shear_axes</span> <span class="pre">=</span> <span class="pre">'section'</span></code>): let <span class="math notranslate nohighlight">\(\boldsymbol t, \boldsymbol n_y, \boldsymbol n_z\)</span> be the axes turned by the mean rotation of
 the ends and <span class="math notranslate nohighlight">\(\gamma_\alpha = \boldsymbol e_1 \cdot \boldsymbol n_\alpha\)</span>, the shear strain of the Abaqus Theory Guide, 3.5.2. The nodal forces and
 moments are</p>
@@ -1149,7 +1166,8 @@ section axes, <span class="math notranslate nohighlight">\(\bar r = \tfrac12(r_1
 direction of <span class="math notranslate nohighlight">\(N\)</span>: Abaqus/Explicit prints the same <span class="math notranslate nohighlight">\(\gamma_\alpha\)</span> and has these forces, and its moments act on the section
 axes too, but without the part <span class="math notranslate nohighlight">\(\tfrac L2(\gamma_z V_y - \gamma_y V_z)\,\boldsymbol t\)</span> of the last term, so that the nodal moments of its element are not
 in equilibrium about <span class="math notranslate nohighlight">\(\boldsymbol t\)</span> (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>, deck <code class="docutils literal notranslate"><span class="pre">comb</span></code>). Here they are. In elements with torsion released at
-both ends this part is left out, because nothing holds it. The stiffnesses are used on the
+both ends this part is left out, because nothing holds it. The increments are taken on the
+section axes at mid-increment, with <span class="math notranslate nohighlight">\(\gamma\)</span> advanced by half an increment from its value at the start. The stiffnesses are used on the
 increments; Abaqus has <span class="math notranslate nohighlight">\(V = S(L)\gamma\)</span> and curvatures per initial length.</p>
 <p><strong>Masses</strong> (<a class="reference internal" href="#crashproof.explicit.beam.Beam.masses" title="crashproof.explicit.beam.Beam.masses"><code class="xref py py-meth docutils literal notranslate"><span class="pre">masses()</span></code></a>): <span class="math notranslate nohighlight">\(m_a = \rho A L_0 / 2\)</span> per node. The rotary inertia of
 OpenRadioss (<code class="docutils literal notranslate"><span class="pre">'radioss'</span></code>; the Radioss Theory Manual has the form without the factors 1.2,

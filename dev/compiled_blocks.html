@@ -925,6 +925,69 @@ another order. On CUDA the default mode divides by the
 time increment as a number, which torch evaluates as a product with the
 reciprocal. The two modes can therefore differ by round-off there with every
 prescribed motion or wall.</p>
+<p><strong>Times</strong> per increment, ms, of a clamped plate of compiled shells (J2, 5 points) on one slice of an A100 (MIG 1g.10gb), default mode /
+device time / CUDA graphs (job 2342674, <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_devloads.py</span></code>; fastest of five blocks of 200 increments, one series):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Load</p></th>
+<th class="head"><p>3,600 shells</p></th>
+<th class="head"><p>14,400 shells</p></th>
+<th class="head"><p>57,600 shells</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>none (start velocity)</p></td>
+<td><p>1.13 / 0.86 / 0.38</p></td>
+<td><p>1.33 / 0.86 / 0.73</p></td>
+<td><p>2.81 / 2.43 / 2.32</p></td>
+</tr>
+<tr class="row-odd"><td><p>nodal forces</p></td>
+<td><p>1.28 / 1.03 / 0.40</p></td>
+<td><p>1.48 / 1.02 / 0.76</p></td>
+<td><p>2.96 / 2.47 / 2.35</p></td>
+</tr>
+<tr class="row-even"><td><p>prescribed displacements</p></td>
+<td><p>1.19 / 1.17 / 0.43</p></td>
+<td><p>1.39 / 1.17 / 0.79</p></td>
+<td><p>2.87 / 2.53 / 2.38</p></td>
+</tr>
+<tr class="row-odd"><td><p>forces, moments and driven motions</p></td>
+<td><p>1.68 / 1.32 / 0.46</p></td>
+<td><p>1.82 / 1.32 / 0.82</p></td>
+<td><p>3.29 / 2.59 / 2.43</p></td>
+</tr>
+<tr class="row-even"><td><p>follower pressure on all shells</p></td>
+<td><p>2.05 / 1.47 / 0.51</p></td>
+<td><p>2.31 / 1.47 / 0.95</p></td>
+<td><p>4.64 / 3.45 / 3.27</p></td>
+</tr>
+<tr class="row-odd"><td><p>wall with friction</p></td>
+<td><p>1.86 / 1.54 / 0.54</p></td>
+<td><p>2.08 / 1.54 / 0.96</p></td>
+<td><p>3.69 / 3.10 / 2.91</p></td>
+</tr>
+<tr class="row-even"><td><p>moving wall</p></td>
+<td><p>2.03 / 1.67 / 0.56</p></td>
+<td><p>2.29 / 1.68 / 0.98</p></td>
+<td><p>3.85 / 3.13 / 2.92</p></td>
+</tr>
+<tr class="row-odd"><td><p>mass scaling, nodal forces</p></td>
+<td><p>1.24 / 0.98 / 0.39</p></td>
+<td><p>1.46 / 0.99 / 0.74</p></td>
+<td><p>2.92 / 2.45 / 2.31</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With CUDA graphs the runs are 2.8 to 4.0 times faster than in the default mode with 3,600 shells, 1.8 to 2.4 times with 14,400 and 1.2 to 1.4
+times with 57,600: what they save, the waiting of the host and the launches of the kernels, hardly grows with the model. A large plate that folds amplifies
+round-off, and the modes were up to 1.5e-4 of the displacements apart; on the CPU a change of the coordinates by <span class="math notranslate nohighlight">\(10^{-15}\)</span> gives 1.2e-4 to 4.1e-4.</p>
 </section>
 <section id="compiled-shell-blocks">
 <h2>Compiled shell blocks<a class="headerlink" href="#compiled-shell-blocks" title="Link to this heading">#</a></h2>
