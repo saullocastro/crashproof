@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.study.driver &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.study.driver';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.study.execute" href="crashproof.study.execute.html" />
+    <link rel="prev" title="crashproof.study.responses" href="crashproof.study.responses.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.html">crashproof.study</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.designs.html">crashproof.study.designs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.deck.html">crashproof.study.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.responses.html">crashproof.study.responses</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.study.driver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.execute.html">crashproof.study.execute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.analysis.html">crashproof.study.analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.cli.html">crashproof.study.cli</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.study.driver</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.study.driver">
+<span id="crashproof-study-driver"></span><h1>crashproof.study.driver<a class="headerlink" href="#module-crashproof.study.driver" title="Link to this heading">#</a></h1>
+<section id="study-driver-crashproof-study-driver">
+<h2>Study driver (<a class="reference internal" href="#module-crashproof.study.driver" title="crashproof.study.driver"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.study.driver</span></code></a>)<a class="headerlink" href="#study-driver-crashproof-study-driver" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="#crashproof.study.driver.Study" title="crashproof.study.driver.Study"><code class="xref py py-class docutils literal notranslate"><span class="pre">Study</span></code></a> runs a model for a set of designs and keeps the results in a folder that a program
+can read cheaply:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">study.json</span></code></p></td>
+<td><p>definition: builder or deck, parameters with their ranges, how the designs were made
+(seed), responses, run options, code version, inputs with sha256</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">status.json</span></code></p></td>
+<td><p>state of the study and number of designs per state, failures with their reasons</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">designs.json</span></code></p></td>
+<td><p>the designs: number, parameters, hash of the inputs, run folder</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">results.json</span></code></p></td>
+<td><p>one row per design: parameters, state, quality checks, responses, wall time</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">study.h5</span></code></p></td>
+<td><p>the same tables as columns (<code class="docutils literal notranslate"><span class="pre">designs/&lt;parameter&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">results/&lt;response&gt;</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">runs/&lt;design&gt;/</span></code></p></td>
+<td><p>run folder of each design (<a class="reference internal" href="crashproof.results.html#module-crashproof.results" title="crashproof.results"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results</span></code></a>) with <code class="docutils literal notranslate"><span class="pre">design.json</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The name of a run folder ends with the hash of all inputs of its design. A study that is started again finds
+the finished designs by this hash and leaves them alone; a design whose inputs changed gets a
+new folder, so results of old and new inputs are never in one table.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.study.driver.Case">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.study.driver.</span></span><span class="sig-name descname"><span class="pre">Case</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Case" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>What a builder returns when the model alone is not enough</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>The model of the design.</p>
+</dd>
+<dt><strong>probes</strong><span class="classifier">list of Probe</span></dt><dd><p>Histories of the run (<a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.node_probe" title="crashproof.explicit.agent_output.node_probe"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.agent_output.node_probe()</span></code></a>).</p>
+</dd>
+<dt><strong>data</strong><span class="classifier">dict</span></dt><dd><p>Numbers of the design that responses may use, e.g. <code class="docutils literal notranslate"><span class="pre">{'mass':</span> <span class="pre">0.3}</span></code> for the mass of the absorber alone.</p>
+</dd>
+<dt><strong>output</strong><span class="classifier">dict</span></dt><dd><p>Arguments of <a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a> for this design; they replace the run options.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.study.driver.</span></span><span class="sig-name descname"><span class="pre">Study</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">builder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameters</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">designs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">deck</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constants</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">responses</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crush</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A parametric model, a set of designs and their responses</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>folder</strong><span class="classifier">str</span></dt><dd><p>Folder of the study, made if needed.</p>
+</dd>
+<dt><strong>builder</strong><span class="classifier">callable or str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">builder(**parameters)</span></code> returns the <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a> of a design, built from new objects, or
+a <a class="reference internal" href="#crashproof.study.driver.Case" title="crashproof.study.driver.Case"><code class="xref py py-class docutils literal notranslate"><span class="pre">Case</span></code></a>. For runs in several processes it must be a function at the top level of a file, or its name
+<code class="docutils literal notranslate"><span class="pre">'file.py:function'</span></code> or <code class="docutils literal notranslate"><span class="pre">'module:function'</span></code>.</p>
+</dd>
+<dt><strong>parameters</strong><span class="classifier">dict</span></dt><dd><p>Range of each parameter, <code class="docutils literal notranslate"><span class="pre">(low,</span> <span class="pre">high)</span></code> or a dict (<a class="reference internal" href="crashproof.study.designs.html#crashproof.study.designs.bounds" title="crashproof.study.designs.bounds"><code class="xref py py-func docutils literal notranslate"><span class="pre">bounds()</span></code></a>); a <code class="docutils literal notranslate"><span class="pre">unit</span></code> may be given.</p>
+</dd>
+<dt><strong>designs</strong><span class="classifier">dict or list of dict</span></dt><dd><p><a class="reference internal" href="crashproof.study.designs.html#crashproof.study.designs.make_designs" title="crashproof.study.designs.make_designs"><code class="xref py py-func docutils literal notranslate"><span class="pre">make_designs()</span></code></a>.</p>
+</dd>
+<dt><strong>deck</strong><span class="classifier">str or list of str, optional</span></dt><dd><p>Instead of <code class="docutils literal notranslate"><span class="pre">builder</span></code>: an Abaqus (<code class="docutils literal notranslate"><span class="pre">.inp</span></code>) or OpenRadioss (<code class="docutils literal notranslate"><span class="pre">_0000.rad</span></code>) deck with placeholders <code class="docutils literal notranslate"><span class="pre">{name}</span></code>
+(<a class="reference internal" href="crashproof.study.deck.html#module-crashproof.study.deck" title="crashproof.study.deck"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.study.deck</span></code></a>), followed by the files that it includes. The engine file next to an OpenRadioss starter
+is found without being listed.</p>
+</dd>
+<dt><strong>constants</strong><span class="classifier">dict, optional</span></dt><dd><p>Further arguments of the builder (or placeholders of the deck), the same for all designs.</p>
+</dd>
+<dt><strong>responses</strong><span class="classifier">dict, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">description}</span></code> (<a class="reference internal" href="crashproof.study.responses.html#module-crashproof.study.responses" title="crashproof.study.responses"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.study.responses</span></code></a>).</p>
+</dd>
+<dt><strong>crush</strong><span class="classifier">dict, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{'force':</span> <span class="pre">history,</span> <span class="pre">'displacement':</span> <span class="pre">history}</span></code> and optionally <code class="docutils literal notranslate"><span class="pre">component</span></code>, <code class="docutils literal notranslate"><span class="pre">d_max</span></code>, <code class="docutils literal notranslate"><span class="pre">mass</span></code>. All results of
+<a class="reference internal" href="crashproof.study.responses.html#crashproof.study.responses.crush_metrics" title="crashproof.study.responses.crush_metrics"><code class="xref py py-func docutils literal notranslate"><span class="pre">crush_metrics()</span></code></a> become responses.</p>
+</dd>
+<dt><strong>run</strong><span class="classifier">dict, optional</span></dt><dd><p>Run options: <code class="docutils literal notranslate"><span class="pre">device</span></code> (<code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>), <code class="docutils literal notranslate"><span class="pre">compiled</span></code> (compiled blocks, contacts and rigid bodies; False), <code class="docutils literal notranslate"><span class="pre">time_limit</span></code> (wall seconds per
+design; a design that needs more has failed), the options <code class="docutils literal notranslate"><span class="pre">hist_dt</span></code>, <code class="docutils literal notranslate"><span class="pre">hist_every</span></code>, <code class="docutils literal notranslate"><span class="pre">fields_dt</span></code>, <code class="docutils literal notranslate"><span class="pre">fields_every</span></code>, <code class="docutils literal notranslate"><span class="pre">fields_at_end</span></code>, <code class="docutils literal notranslate"><span class="pre">units</span></code> (mass, length, time),
+<code class="docutils literal notranslate"><span class="pre">thresholds</span></code> and <code class="docutils literal notranslate"><span class="pre">float32_fields</span></code> of <a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a>; for decks also <code class="docutils literal notranslate"><span class="pre">reader</span></code> (arguments of the
+deck reader) and <code class="docutils literal notranslate"><span class="pre">probes</span></code>: a list of <code class="docutils literal notranslate"><span class="pre">{'name',</span> <span class="pre">'nodes'</span> <span class="pre">or</span> <span class="pre">'nset',</span> <span class="pre">'what',</span> <span class="pre">'comp',</span> <span class="pre">'reduce'}</span></code> as
+<a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.node_probe" title="crashproof.explicit.agent_output.node_probe"><code class="xref py py-func docutils literal notranslate"><span class="pre">node_probe()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">nodes</span></code>: node numbers of the deck), or <code class="docutils literal notranslate"><span class="pre">{'name',</span> <span class="pre">'wall':</span> <span class="pre">i}</span></code> for the force on
+the rigid wall <span class="math notranslate nohighlight">\(i\)</span>.</p>
+</dd>
+<dt><strong>inputs</strong><span class="classifier">list of str, optional</span></dt><dd><p>Further files that the builder reads or imports. Their content enters the hash of the designs.</p>
+</dd>
+<dt><strong>base</strong><span class="classifier">str, optional</span></dt><dd><p>Folder of the relative file names above. Default: the current one.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>For a definition that is not complete or has unknown options.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Hash of the inputs.</strong> SHA-256 over the parameters and constants of the design, the run options (without <code class="docutils literal notranslate"><span class="pre">time_limit</span></code>), the
+name and the source file of the builder or all deck files, and the files of <code class="docutils literal notranslate"><span class="pre">inputs</span></code>. Modules that the builder
+imports are not found by themselves: list them in <code class="docutils literal notranslate"><span class="pre">inputs</span></code>. The version of crashproof is not in the hash; it is kept per
+design, and <code class="docutils literal notranslate"><span class="pre">status</span></code> warns when a table mixes versions. The responses are not in it either: they are computed again
+from the stored histories when their description changes.</p>
+<p><strong>Failures.</strong> A design that raises, or that reaches the time limit, has the state <code class="docutils literal notranslate"><span class="pre">failed</span></code> with its reason, and the
+study goes on. It is not run again unless asked (<code class="docutils literal notranslate"><span class="pre">retry_failed</span></code>). Designs that were killed (walltime of a batch job) are
+run again.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.arrays">
+<span class="sig-name descname"><span class="pre">arrays</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">responses</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.arrays" title="Link to this definition">#</a></dt>
+<dd><p>Parameters and responses of the designs with a result, as arrays</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>*responses</strong><span class="classifier">str</span></dt><dd><p>Names of the responses.</p>
+</dd>
+<dt><strong>checked</strong><span class="classifier">bool</span></dt><dd><p>Leave out designs whose run failed a quality check. Default <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>design</strong><span class="classifier">(n,) int ndarray</span></dt><dd><p>Numbers of the designs.</p>
+</dd>
+<dt><strong>X</strong><span class="classifier">(n, d) ndarray</span></dt><dd><p>The parameters that are numbers and change.</p>
+</dd>
+<dt><strong>Y</strong><span class="classifier">(n, m) ndarray</span></dt><dd><p>The responses.</p>
+</dd>
+<dt><strong>names</strong><span class="classifier">list of str</span></dt><dd><p>Names of the columns of <code class="docutils literal notranslate"><span class="pre">X</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>KeyError</dt><dd><p>For an unknown response.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.best">
+<span class="sig-name descname"><span class="pre">best</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">by</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maximize</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">where</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.best" title="Link to this definition">#</a></dt>
+<dd><p>Best designs under constraints</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>by</strong><span class="classifier">str</span></dt><dd><p>Response (or parameter) to compare.</p>
+</dd>
+<dt><strong>maximize</strong><span class="classifier">bool</span></dt><dd><p>Largest first. Default False: smallest first.</p>
+</dd>
+<dt><strong>where</strong><span class="classifier">sequence of str</span></dt><dd><p>Constraints such as <code class="docutils literal notranslate"><span class="pre">'peak_force</span> <span class="pre">&lt;=</span> <span class="pre">5e4'</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;=</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;=</span></code>, <code class="docutils literal notranslate"><span class="pre">==</span></code>); all must hold.</p>
+</dd>
+<dt><strong>n</strong><span class="classifier">int</span></dt><dd><p>Number of designs. Default 1.</p>
+</dd>
+<dt><strong>checked</strong><span class="classifier">bool</span></dt><dd><p>Leave out designs whose run failed a quality check (energy balance, hourglass energy, …). Default <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p>Rows of <a class="reference internal" href="#crashproof.study.driver.Study.table" title="crashproof.study.driver.Study.table"><code class="xref py py-meth docutils literal notranslate"><span class="pre">table()</span></code></a>; empty when no design fulfils the constraints.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.build">
+<span class="sig-name descname"><span class="pre">build</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">i</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.build" title="Link to this definition">#</a></dt>
+<dd><p>Model of a design</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>i</strong><span class="classifier">int</span></dt><dd><p>Number of the design.</p>
+</dd>
+<dt><strong>folder</strong><span class="classifier">str, optional</span></dt><dd><p>Folder of the decks of the design. Default: <code class="docutils literal notranslate"><span class="pre">input</span></code> in its run folder.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Case</dt><dd><p>The model, its probes and data.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.collect">
+<span class="sig-name descname"><span class="pre">collect</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.collect" title="Link to this definition">#</a></dt>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">results.json</span></code>, <code class="docutils literal notranslate"><span class="pre">study.h5</span></code> and <code class="docutils literal notranslate"><span class="pre">status.json</span></code> from the run folders</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>dict</dt><dd><p>The status: <code class="docutils literal notranslate"><span class="pre">state</span></code> (<code class="docutils literal notranslate"><span class="pre">finished</span></code> when no design is pending or running, else <code class="docutils literal notranslate"><span class="pre">running</span></code> or <code class="docutils literal notranslate"><span class="pre">incomplete</span></code>), <code class="docutils literal notranslate"><span class="pre">counts</span></code> per
+state, <code class="docutils literal notranslate"><span class="pre">failed</span></code> (design, reason), <code class="docutils literal notranslate"><span class="pre">checks_failed</span></code> (designs), <code class="docutils literal notranslate"><span class="pre">response_errors</span></code>, <code class="docutils literal notranslate"><span class="pre">warnings</span></code>, <code class="docutils literal notranslate"><span class="pre">mean_wall_s</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Responses whose description changed since the run are computed again here.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.design_hash">
+<span class="sig-name descname"><span class="pre">design_hash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">i</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.design_hash" title="Link to this definition">#</a></dt>
+<dd><p>Hash of all inputs of a design (hex)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>i</strong><span class="classifier">int</span></dt><dd><p>Number of the design.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.effects">
+<span class="sig-name descname"><span class="pre">effects</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.effects" title="Link to this definition">#</a></dt>
+<dd><p>Main effects of the parameters on a response (<a class="reference internal" href="crashproof.study.analysis.html#crashproof.study.analysis.main_effects" title="crashproof.study.analysis.main_effects"><code class="xref py py-func docutils literal notranslate"><span class="pre">main_effects()</span></code></a>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>response</strong><span class="classifier">str</span></dt><dd><p>Name of the response.</p>
+</dd>
+<dt><strong>checked</strong><span class="classifier">bool</span></dt><dd><p>As <a class="reference internal" href="#crashproof.study.driver.Study.arrays" title="crashproof.study.driver.Study.arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">arrays()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.from_file">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.from_file" title="Link to this definition">#</a></dt>
+<dd><p>Study of a JSON file with the arguments of <a class="reference internal" href="#crashproof.study.driver.Study" title="crashproof.study.driver.Study"><code class="xref py py-class docutils literal notranslate"><span class="pre">Study</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>path</strong><span class="classifier">str</span></dt><dd><p>The file. Relative file names in it start from its folder.</p>
+</dd>
+<dt><strong>folder</strong><span class="classifier">str, optional</span></dt><dd><p>Folder of the study. Default: <code class="docutils literal notranslate"><span class="pre">folder</span></code> of the file, else the name of the file without <code class="docutils literal notranslate"><span class="pre">.json</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Study</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.load">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">load</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.load" title="Link to this definition">#</a></dt>
+<dd><p>Study of an existing study folder (<code class="docutils literal notranslate"><span class="pre">study.json</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>folder</strong><span class="classifier">str</span></dt><dd><p>The folder.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Study</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.p">
+<span class="sig-name descname"><span class="pre">p</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">names</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.p" title="Link to this definition">#</a></dt>
+<dd><p>Path in the study folder</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>*names</strong><span class="classifier">str</span></dt><dd><p>Folder and file names.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.pareto">
+<span class="sig-name descname"><span class="pre">pareto</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">objectives</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.pareto" title="Link to this definition">#</a></dt>
+<dd><p>Designs on the Pareto front (<a class="reference internal" href="crashproof.study.analysis.html#crashproof.study.analysis.pareto_front" title="crashproof.study.analysis.pareto_front"><code class="xref py py-func docutils literal notranslate"><span class="pre">pareto_front()</span></code></a>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>objectives</strong><span class="classifier">dict</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{response:</span> <span class="pre">'min'</span> <span class="pre">or</span> <span class="pre">'max'}</span></code>, two or more.</p>
+</dd>
+<dt><strong>checked</strong><span class="classifier">bool</span></dt><dd><p>As <a class="reference internal" href="#crashproof.study.driver.Study.arrays" title="crashproof.study.driver.Study.arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">arrays()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p>Rows of <a class="reference internal" href="#crashproof.study.driver.Study.table" title="crashproof.study.driver.Study.table"><code class="xref py py-meth docutils literal notranslate"><span class="pre">table()</span></code></a>, sorted by the first response.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.pending">
+<span class="sig-name descname"><span class="pre">pending</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">retry_failed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.pending" title="Link to this definition">#</a></dt>
+<dd><p>Designs without a result, in their order</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>retry_failed</strong><span class="classifier">bool</span></dt><dd><p>Also the failed ones. Default False.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of int</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.run">
+<span class="sig-name descname"><span class="pre">run</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">processes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">threads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retry_failed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">designs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.run" title="Link to this definition">#</a></dt>
+<dd><p>Run all designs that have no result yet</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>processes</strong><span class="classifier">int</span></dt><dd><p>Number of processes on this node. Default 1: in this process.</p>
+</dd>
+<dt><strong>threads</strong><span class="classifier">int, optional</span></dt><dd><p>Threads of each process. Default: as set for this process, or 1 with several processes.</p>
+</dd>
+<dt><strong>batch</strong><span class="classifier">int</span></dt><dd><p>Number of designs that a process solves together (<a class="reference internal" href="#crashproof.study.driver.Study.run_batch" title="crashproof.study.driver.Study.run_batch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">run_batch()</span></code></a>). Default 1.</p>
+</dd>
+<dt><strong>retry_failed</strong><span class="classifier">bool</span></dt><dd><p>Run the failed designs again. Default False.</p>
+</dd>
+<dt><strong>designs</strong><span class="classifier">list of int, optional</span></dt><dd><p>Run only these.</p>
+</dd>
+<dt><strong>progress</strong><span class="classifier">callable, optional</span></dt><dd><p>Called with the <code class="docutils literal notranslate"><span class="pre">design.json</span></code> content of each design that ended.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p>The status (<a class="reference internal" href="#crashproof.study.driver.Study.status" title="crashproof.study.driver.Study.status"><code class="xref py py-meth docutils literal notranslate"><span class="pre">status()</span></code></a>).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.run_batch">
+<span class="sig-name descname"><span class="pre">run_batch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">designs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.run_batch" title="Link to this definition">#</a></dt>
+<dd><p>Run several designs as one batch (<a class="reference internal" href="crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a>) in this process</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>designs</strong><span class="classifier">list of int</span></dt><dd><p>Numbers of the designs. Designs that cannot be in one batch are run one after the other.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p>As <a class="reference internal" href="#crashproof.study.driver.Study.run_design" title="crashproof.study.driver.Study.run_design"><code class="xref py py-meth docutils literal notranslate"><span class="pre">run_design()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.run_design">
+<span class="sig-name descname"><span class="pre">run_design</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">i</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.run_design" title="Link to this definition">#</a></dt>
+<dd><p>Run one design in this process and record its result</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>i</strong><span class="classifier">int</span></dt><dd><p>Number of the design.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict</dt><dd><p>Content of its <code class="docutils literal notranslate"><span class="pre">design.json</span></code>: <code class="docutils literal notranslate"><span class="pre">state</span></code> (<code class="docutils literal notranslate"><span class="pre">finished</span></code>, <code class="docutils literal notranslate"><span class="pre">stopped</span></code>, <code class="docutils literal notranslate"><span class="pre">failed</span></code>), <code class="docutils literal notranslate"><span class="pre">reason</span></code>, <code class="docutils literal notranslate"><span class="pre">responses</span></code>, <code class="docutils literal notranslate"><span class="pre">checks_passed</span></code>,
+<code class="docutils literal notranslate"><span class="pre">wall_s</span></code>, <code class="docutils literal notranslate"><span class="pre">error</span></code>, … An exception of the design is recorded, not raised.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.run_dir">
+<span class="sig-name descname"><span class="pre">run_dir</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">i</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.run_dir" title="Link to this definition">#</a></dt>
+<dd><p>Run folder of a design: an existing one with its hash, whatever its number, or a new name</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>i</strong><span class="classifier">int</span></dt><dd><p>Number of the design.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.save">
+<span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.save" title="Link to this definition">#</a></dt>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">study.json</span></code> and <code class="docutils literal notranslate"><span class="pre">designs.json</span></code></p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.status">
+<span class="sig-name descname"><span class="pre">status</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.status" title="Link to this definition">#</a></dt>
+<dd><p>The present status, see <a class="reference internal" href="#crashproof.study.driver.Study.collect" title="crashproof.study.driver.Study.collect"><code class="xref py py-meth docutils literal notranslate"><span class="pre">collect()</span></code></a></p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.surface">
+<span class="sig-name descname"><span class="pre">surface</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">order</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.surface" title="Link to this definition">#</a></dt>
+<dd><p>Response surface (<a class="reference internal" href="crashproof.study.analysis.html#crashproof.study.analysis.fit_surface" title="crashproof.study.analysis.fit_surface"><code class="xref py py-func docutils literal notranslate"><span class="pre">fit_surface()</span></code></a>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>response</strong><span class="classifier">str</span></dt><dd><p>Name of the response.</p>
+</dd>
+<dt><strong>order</strong><span class="classifier">str</span></dt><dd><p>Terms of the polynomial. Default <code class="docutils literal notranslate"><span class="pre">'auto'</span></code>.</p>
+</dd>
+<dt><strong>checked</strong><span class="classifier">bool</span></dt><dd><p>As <a class="reference internal" href="#crashproof.study.driver.Study.arrays" title="crashproof.study.driver.Study.arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">arrays()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ResponseSurface</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.study.driver.Study.table">
+<span class="sig-name descname"><span class="pre">table</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">done</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.study.driver.Study.table" title="Link to this definition">#</a></dt>
+<dd><p>Rows of the results table</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>done</strong><span class="classifier">bool</span></dt><dd><p>Only the designs with a result. Default False.</p>
+</dd>
+<dt><strong>checked</strong><span class="classifier">bool</span></dt><dd><p>Only those that passed the quality checks of their run. Default False.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">design</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">checks_passed</span></code>, the parameters, the responses, <code class="docutils literal notranslate"><span class="pre">wall_s</span></code>, <code class="docutils literal notranslate"><span class="pre">reason</span></code>, <code class="docutils literal notranslate"><span class="pre">run</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.study.responses.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.study.responses</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.study.execute.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.study.execute</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#study-driver-crashproof-study-driver">Study driver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.study.driver</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Case"><code class="docutils literal notranslate"><span class="pre">Case</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study"><code class="docutils literal notranslate"><span class="pre">Study</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.arrays"><code class="docutils literal notranslate"><span class="pre">Study.arrays()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.best"><code class="docutils literal notranslate"><span class="pre">Study.best()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.build"><code class="docutils literal notranslate"><span class="pre">Study.build()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.collect"><code class="docutils literal notranslate"><span class="pre">Study.collect()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.design_hash"><code class="docutils literal notranslate"><span class="pre">Study.design_hash()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.effects"><code class="docutils literal notranslate"><span class="pre">Study.effects()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.from_file"><code class="docutils literal notranslate"><span class="pre">Study.from_file()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.load"><code class="docutils literal notranslate"><span class="pre">Study.load()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.p"><code class="docutils literal notranslate"><span class="pre">Study.p()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.pareto"><code class="docutils literal notranslate"><span class="pre">Study.pareto()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.pending"><code class="docutils literal notranslate"><span class="pre">Study.pending()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.run"><code class="docutils literal notranslate"><span class="pre">Study.run()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.run_batch"><code class="docutils literal notranslate"><span class="pre">Study.run_batch()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.run_design"><code class="docutils literal notranslate"><span class="pre">Study.run_design()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.run_dir"><code class="docutils literal notranslate"><span class="pre">Study.run_dir()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.save"><code class="docutils literal notranslate"><span class="pre">Study.save()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.status"><code class="docutils literal notranslate"><span class="pre">Study.status()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.surface"><code class="docutils literal notranslate"><span class="pre">Study.surface()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.study.driver.Study.table"><code class="docutils literal notranslate"><span class="pre">Study.table()</span></code></a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.study.driver.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

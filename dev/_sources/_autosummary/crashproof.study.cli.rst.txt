@@ -1,0 +1,6 @@
+﻿crashproof.study.cli
+====================
+
+.. automodule:: crashproof.study.cli
+    :members:
+    :show-inheritance:

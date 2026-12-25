@@ -1,0 +1,6 @@
+﻿crashproof.study
+================
+
+.. automodule:: crashproof.study
+    :members:
+    :show-inheritance:

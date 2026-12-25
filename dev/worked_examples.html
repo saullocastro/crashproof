@@ -287,6 +287,20 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -606,6 +620,20 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -749,10 +777,12 @@
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_cantilever_shell_dynamic.html">Shell cantilever under a suddenly applied tip load</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/ex_design_checks.html">Design checks of a composite cantilever panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/tut_composite_coupon_failure.html">Tutorial: tension failure of a laminated coupon with progressive ply damage</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/tut_cohesive_dcb.html">Tutorial: double cantilever beam with cohesive elements</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/tut_contact_and_ties.html">Tutorial: impact on a plate with contact and a tied doubler</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/tut_gpu_and_compiled.html">Tutorial: torch, compiled CPU and CUDA runs of one model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/tut_design_study.html">Design study of a square aluminium crush tube</a></li>
 </ul>
 </div>
 </nav></div>
@@ -856,22 +886,31 @@ agents and scripts</p></td>
 <td><p>reading an Abaqus/Explicit deck; rigid cap on a steel plate</p></td>
 <td><p>Abaqus/Explicit on the same deck</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_composite_coupon_failure.html"><span class="doc">Tutorial: tension failure of a laminated coupon with progressive ply damage</span></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/ex_design_checks.html"><span class="doc">Design checks of a composite cantilever panel</span></a></p></td>
+<td><p>lowest modes, quasi-static verdict and reserve factors of a composite panel</p></td>
+<td><p>lamination theory</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_composite_coupon_failure.html"><span class="doc">Tutorial: tension failure of a laminated coupon with progressive ply damage</span></a></p></td>
 <td><p>layered shells with progressive ply damage, Hashin and Puck, damage
 maps</p></td>
 <td><p>classical lamination theory: first-ply and fibre failure</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_cohesive_dcb.html"><span class="doc">Tutorial: double cantilever beam with cohesive elements</span></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_cohesive_dcb.html"><span class="doc">Tutorial: double cantilever beam with cohesive elements</span></a></p></td>
 <td><p>cohesive elements in a double cantilever beam</p></td>
 <td><p>linear elastic fracture mechanics; beam on elastic foundation</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_contact_and_ties.html"><span class="doc">Tutorial: impact on a plate with contact and a tied doubler</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_contact_and_ties.html"><span class="doc">Tutorial: impact on a plate with contact and a tied doubler</span></a></p></td>
 <td><p>TYPE7, TYPE24 and a rigid spherical wall; a tied doubler</p></td>
 <td><p>mass on the spring of a clamped plate; energy balance</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_gpu_and_compiled.html"><span class="doc">Tutorial: torch, compiled CPU and CUDA runs of one model</span></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_gpu_and_compiled.html"><span class="doc">Tutorial: torch, compiled CPU and CUDA runs of one model</span></a></p></td>
 <td><p>switching between torch, compiled CPU and CUDA; timings</p></td>
 <td><p>the torch reference</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_design_study.html"><span class="doc">Design study of a square aluminium crush tube</span></a></p></td>
+<td><p>a design study of a square aluminium tube: twelve designs, effects,
+response surface, Pareto front</p></td>
+<td><p>mean crush force of Wierzbicki and Abramowicz (1983)</p></td>
 </tr>
 </tbody>
 </table>

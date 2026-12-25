@@ -289,6 +289,20 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -608,6 +622,20 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -815,9 +843,196 @@
                   
   <section id="batching">
 <h1>Batching<a class="headerlink" href="#batching" title="Link to this heading">#</a></h1>
+<p>Several models can be solved together as one system of disjoint meshes. On a
+GPU this gives each kernel launch more independent work. The general solver
+and the coupon solver have their own implementations. To run many designs
+of a parametric model, start with <a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>, which uses the batches of the general solver
+as one of its ways to run.</p>
+<section id="batches-of-general-models">
+<h2>Batches of general models<a class="headerlink" href="#batches-of-general-models" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a> takes several
+<a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a>, the <em>designs</em>, and advances them with one
+time increment:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.batch_models</span><span class="w"> </span><span class="kn">import</span> <span class="n">BatchSolver</span>
+
+<span class="n">s</span> <span class="o">=</span> <span class="n">BatchSolver</span><span class="p">([</span><span class="n">build</span><span class="p">(</span><span class="n">t</span><span class="o">=</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">)],</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cuda'</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">):</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">output</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="s1">'runs/</span><span class="si">%d</span><span class="s1">'</span> <span class="o">%</span> <span class="n">k</span><span class="p">,</span> <span class="n">hist_dt</span><span class="o">=</span><span class="mf">1e-5</span><span class="p">)</span>      <span class="c1"># a run folder per design</span>
+<span class="n">summaries</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">run_outputs</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>The designs share no node, so their equations of motion are uncoupled. What they
+share is the increment, the smallest one over the designs that still advance,</p>
+<div class="math notranslate nohighlight" id="equation-batch-dt">
+<span class="eqno">(1)<a class="headerlink" href="#equation-batch-dt" title="Link to this equation">#</a></span>\[\Delta t = f \min_k \Delta t_k\]</div>
+<p>with the smallest element, contact and nodal time step <span class="math notranslate nohighlight">\(\Delta t_k\)</span> of design
+<span class="math notranslate nohighlight">\(k\)</span> and the safety factor <span class="math notranslate nohighlight">\(f\)</span>. A design with small elements therefore slows down
+all others; <code class="docutils literal notranslate"><span class="pre">n_governed</span></code> of each design counts the increments that it has set, and <code class="docutils literal notranslate"><span class="pre">dt_stop</span></code>
+ends a design whose own increment collapses.</p>
+<p><strong>What is evaluated together.</strong> The nodal operations, and the shell and solid blocks at the
+same position of the models that have the same class, options and
+material values. Thicknesses and meshes may differ. All other blocks (beams, springs, cohesive elements, …), the
+contacts, walls, rigid bodies, ties and follower loads are evaluated per
+design, in its own node numbers. There is no contact between designs, so they may lie at the same place.</p>
+<p><strong>Agreement.</strong> At the same increments a design moves as in its own run. This was checked for all cases of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/distributed</span></code> (46 combinations of elements, contacts, ties, rigid bodies, walls,
+sensors, damping and pressure, torch and compiled) with
+<code class="docutils literal notranslate"><span class="pre">verif/crash/batch/check_batch.py</span></code>: with compiled blocks every nodal, element and contact array is
+equal bit for bit, and the energies and the sensors that sum over a model agree to 2e-15; with torch blocks the arrays
+agree to 2e-11 or better. With its own, larger increments a design run alone differs by the error of the time
+integration, and where folds touch these differences may grow, as between
+any two runs with different increments.</p>
+<p><strong>Results per design.</strong> <code class="docutils literal notranslate"><span class="pre">s.views[k]</span></code> reads like the solver of design <span class="math notranslate nohighlight">\(k\)</span>
+alone: fields, energies, blocks, contacts. Probes, monitors, stop criteria and
+run folders work on it.</p>
+<p><strong>End of a design.</strong> A design that is stopped by its monitor, or that fails, keeps its last state and no
+longer takes part; the others continue. A failure is an energy that is not
+finite, or an error raised by a contact, wall, rigid body, load or monitor of the
+design. An error raised inside a joined element block ends the batch.</p>
+<p><strong>Refused.</strong> Different end times or safety factors, selective mass scaling, bolt
+pretension, initial states of a deck, section forces, state hand-over, and models
+that share objects. The error names the reason. The device-time mode and CUDA graphs are not
+available in a batch.</p>
+<p><strong>Cost on a CPU.</strong> On the same number of cores, separate processes are faster than a batch. Eight
+designs on eight cores of a Xeon Gold 6130, as eight processes with one thread or as one batch with eight
+threads; time per increment divided by the number of designs
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/batch/time_batch.py</span></code>, double precision):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Design</p></th>
+<th class="head"><p>Blocks</p></th>
+<th class="head"><p>Processes [ms]</p></th>
+<th class="head"><p>Batch [ms]</p></th>
+<th class="head"><p>Batch / processes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Plate, 100 shells</p></td>
+<td><p>compiled</p></td>
+<td><p>0.18</p></td>
+<td><p>0.28</p></td>
+<td><p>1.5</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 900 shells</p></td>
+<td><p>compiled</p></td>
+<td><p>0.62</p></td>
+<td><p>1.26</p></td>
+<td><p>2.0</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate, 10,000 shells</p></td>
+<td><p>compiled</p></td>
+<td><p>4.62</p></td>
+<td><p>6.02</p></td>
+<td><p>1.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube with self-contact, 288 shells</p></td>
+<td><p>compiled</p></td>
+<td><p>0.43</p></td>
+<td><p>0.75</p></td>
+<td><p>1.7</p></td>
+</tr>
+<tr class="row-even"><td><p>Tube with self-contact, 1,152 shells</p></td>
+<td><p>compiled</p></td>
+<td><p>0.94</p></td>
+<td><p>1.65</p></td>
+<td><p>1.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 100 shells</p></td>
+<td><p>torch</p></td>
+<td><p>1.34</p></td>
+<td><p>2.63</p></td>
+<td><p>2.0</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate, 900 shells</p></td>
+<td><p>torch</p></td>
+<td><p>3.22</p></td>
+<td><p>10.4</p></td>
+<td><p>3.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 10,000 shells</p></td>
+<td><p>torch</p></td>
+<td><p>29.2</p></td>
+<td><p>42.5</p></td>
+<td><p>1.5</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A batch does gain on a single core, when the models are small, because it runs the Python code of the increment
+once for all designs. Eight plates of 100 shells take 0.65 ms per increment and design in
+a batch and 1.42 ms alone (torch blocks: 3.0 and 11.8 ms); eight tubes of 288 shells with self-contact 2.1 and 3.0 ms;
+eight plates of 900 shells 4.4 and 5.1 ms. On a CPU, use processes, and a batch only when there are more
+designs than cores and the models have a few hundred elements.</p>
+<p><strong>On a GPU a batch pays off.</strong> One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (job
+2329513, <code class="docutils literal notranslate"><span class="pre">verif/crash/batch/batch_gpu_2329513.txt</span></code>; 300 increments, one series, not repeated):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Design</p></th>
+<th class="head"><p>Alone</p></th>
+<th class="head"><p>4 designs</p></th>
+<th class="head"><p>8 designs</p></th>
+<th class="head"><p>16 designs</p></th>
+<th class="head"><p>Gain</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Plate, 100 shells</p></td>
+<td><p>1.08</p></td>
+<td><p>0.32</p></td>
+<td><p>0.17</p></td>
+<td><p>0.085</p></td>
+<td><p>13</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 900 shells</p></td>
+<td><p>1.08</p></td>
+<td><p>0.34</p></td>
+<td><p>0.19</p></td>
+<td><p>0.12</p></td>
+<td><p>9.3</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate, 10,000 shells</p></td>
+<td><p>1.42</p></td>
+<td><p>0.85</p></td>
+<td><p>0.76</p></td>
+<td><p>0.75</p></td>
+<td><p>1.9</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube with self-contact, 288 shells</p></td>
+<td><p>1.85</p></td>
+<td><p>0.92</p></td>
+<td><p>0.70</p></td>
+<td><p>0.59</p></td>
+<td><p>3.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Tube with self-contact, 1,152 shells</p></td>
+<td><p>1.88</p></td>
+<td><p>0.97</p></td>
+<td><p>0.75</p></td>
+<td><p>–</p></td>
+<td><p>2.5 (8 designs)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Small models gain most, because the launches of the kernels cost more than their work. With contact the gain is smaller: the contact
+kernels are launched per design. The 288-shell tubes are still faster in 8 processes on 8 CPU cores (0.43 ms, table above) than
+in a batch on this slice. The run of 16 tubes of 1,152 shells gave no result within its limit of 300 s. “Alone” is the solver with the time increment on the
+host, the mode of the batch; a design alone can also run with the time increment on the device and CUDA graphs, where its model allows it
+(<a class="reference internal" href="gpu_notes.html"><span class="doc">GPU notes</span></a>).</p>
+<p>In five cases of <code class="docutils literal notranslate"><span class="pre">check_batch.py</span></code> (shells, solids, TYPE25 contact, ties, hooks) all nodal, element and contact arrays on the GPU equal
+those of the own runs bit for bit; the energies agree to 6e-16.</p>
+</section>
+<section id="batches-of-coupons">
+<h2>Batches of coupons<a class="headerlink" href="#batches-of-coupons" title="Link to this heading">#</a></h2>
 <p>Several coupons can be solved together as one model made of disjoint
-meshes, <a class="reference internal" href="_autosummary/crashproof.batch.html#crashproof.batch.concat_models" title="crashproof.batch.concat_models"><code class="xref py py-func docutils literal notranslate"><span class="pre">concat_models()</span></code></a>, which gives the GPU more independent work
-per kernel launch. No data structure of the solver knows about
+meshes, <a class="reference internal" href="_autosummary/crashproof.batch.html#crashproof.batch.concat_models" title="crashproof.batch.concat_models"><code class="xref py py-func docutils literal notranslate"><span class="pre">concat_models()</span></code></a>. No data structure of the coupon solver knows about
 the batch: the elements of different coupons share no node, so their
 equations are uncoupled, and the concatenated model advances each coupon
 exactly as it would alone, with the increment of the batch.</p>
@@ -847,6 +1062,7 @@ of the whole batch; the reactions and displacements are per coupon.</p>
 coupon of 45,780 elements, before damage: see <a class="reference internal" href="performance.html"><span class="doc">Performance</span></a>. With the
 eager torch solver batching gave no gain: 141.6 ms per increment for 8
 coupons against 17.1 ms for one.</p>
+</section>
 </section>
 
 
@@ -887,6 +1103,19 @@ coupons against 17.1 ms for one.</p>
                 <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
                 <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
 
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batches-of-general-models">Batches of general models</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batches-of-coupons">Batches of coupons</a></li>
+</ul>
+  </nav></div>
 
   <div class="sidebar-secondary-item">
 

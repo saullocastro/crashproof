@@ -289,6 +289,20 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
     Torch reference and compiled code
   </a>
@@ -608,6 +622,20 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../implementation.html">
     Torch reference and compiled code
   </a>
@@ -816,6 +844,12 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -834,6 +868,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.html">crashproof.study</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.designs.html">crashproof.study.designs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.deck.html">crashproof.study.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.responses.html">crashproof.study.responses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.driver.html">crashproof.study.driver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.execute.html">crashproof.study.execute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.analysis.html">crashproof.study.analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.cli.html">crashproof.study.cli</a></li>
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
@@ -930,7 +974,7 @@ rows with <code class="docutils literal notranslate"><span class="pre">ALLIE</sp
 </section>
 <dl class="py data">
 <dt class="sig sig-object py" id="crashproof.results.metrics.DEFAULT_CHECKS">
-<span class="sig-prename descclassname"><span class="pre">crashproof.results.metrics.</span></span><span class="sig-name descname"><span class="pre">DEFAULT_CHECKS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'added_mass':</span> <span class="pre">('&lt;=',</span> <span class="pre">5.0,</span> <span class="pre">'warning'),</span> <span class="pre">'completed':</span> <span class="pre">('==',</span> <span class="pre">True,</span> <span class="pre">'error'),</span> <span class="pre">'dt_drop':</span> <span class="pre">('&gt;=',</span> <span class="pre">0.01,</span> <span class="pre">'warning'),</span> <span class="pre">'energy_balance':</span> <span class="pre">('&lt;=',</span> <span class="pre">0.05,</span> <span class="pre">'error'),</span> <span class="pre">'eroded_fraction':</span> <span class="pre">('&lt;=',</span> <span class="pre">None,</span> <span class="pre">'info'),</span> <span class="pre">'finite':</span> <span class="pre">('==',</span> <span class="pre">True,</span> <span class="pre">'error'),</span> <span class="pre">'hourglass_ratio':</span> <span class="pre">('&lt;=',</span> <span class="pre">0.1,</span> <span class="pre">'warning'),</span> <span class="pre">'kinetic_ratio':</span> <span class="pre">('&lt;=',</span> <span class="pre">None,</span> <span class="pre">'info')}</span></span><a class="headerlink" href="#crashproof.results.metrics.DEFAULT_CHECKS" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.results.metrics.</span></span><span class="sig-name descname"><span class="pre">DEFAULT_CHECKS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'added_mass':</span> <span class="pre">('&lt;=',</span> <span class="pre">5.0,</span> <span class="pre">'warning'),</span> <span class="pre">'completed':</span> <span class="pre">('==',</span> <span class="pre">True,</span> <span class="pre">'error'),</span> <span class="pre">'dt_drop':</span> <span class="pre">('&gt;=',</span> <span class="pre">0.01,</span> <span class="pre">'warning'),</span> <span class="pre">'energy_balance':</span> <span class="pre">('&lt;=',</span> <span class="pre">0.05,</span> <span class="pre">'error'),</span> <span class="pre">'eroded_fraction':</span> <span class="pre">('&lt;=',</span> <span class="pre">None,</span> <span class="pre">'info'),</span> <span class="pre">'finite':</span> <span class="pre">('==',</span> <span class="pre">True,</span> <span class="pre">'error'),</span> <span class="pre">'hourglass_ratio':</span> <span class="pre">('&lt;=',</span> <span class="pre">0.1,</span> <span class="pre">'warning'),</span> <span class="pre">'kinetic_ratio':</span> <span class="pre">('&lt;=',</span> <span class="pre">None,</span> <span class="pre">'info'),</span> <span class="pre">'quasi_static':</span> <span class="pre">('==',</span> <span class="pre">True,</span> <span class="pre">'warning'),</span> <span class="pre">'reserve_factor':</span> <span class="pre">('&gt;=',</span> <span class="pre">None,</span> <span class="pre">'error')}</span></span><a class="headerlink" href="#crashproof.results.metrics.DEFAULT_CHECKS" title="Link to this definition">#</a></dt>
 <dd><p>default thresholds of the quality checks: name -&gt; (comparison, threshold, severity)</p>
 </dd></dl>
 
@@ -1073,7 +1117,9 @@ where undefined (no finite row).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>summary</strong><span class="classifier">dict</span></dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">energy_balance</span></code>, <code class="docutils literal notranslate"><span class="pre">ratios</span></code>, <code class="docutils literal notranslate"><span class="pre">mass</span></code>, <code class="docutils literal notranslate"><span class="pre">dt</span></code>, <code class="docutils literal notranslate"><span class="pre">eroded</span></code>.</p>
+<dt><strong>summary</strong><span class="classifier">dict</span></dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">energy_balance</span></code>, <code class="docutils literal notranslate"><span class="pre">ratios</span></code>, <code class="docutils literal notranslate"><span class="pre">mass</span></code>, <code class="docutils literal notranslate"><span class="pre">dt</span></code>, <code class="docutils literal notranslate"><span class="pre">eroded</span></code>, and <code class="docutils literal notranslate"><span class="pre">strength</span></code>,
+<code class="docutils literal notranslate"><span class="pre">quasi_static</span></code> when the run has them: these add the checks <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code> and
+<code class="docutils literal notranslate"><span class="pre">quasi_static</span></code>.</p>
 </dd>
 <dt><strong>histories_finite</strong><span class="classifier">bool</span></dt><dd><p>All history values finite.</p>
 </dd>

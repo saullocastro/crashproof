@@ -1,0 +1,6 @@
+﻿crashproof.study.execute
+========================
+
+.. automodule:: crashproof.study.execute
+    :members:
+    :show-inheritance:

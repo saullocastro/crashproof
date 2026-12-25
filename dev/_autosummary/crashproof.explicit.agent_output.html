@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="crashproof.radioss" href="crashproof.radioss.html" />
+    <link rel="next" title="crashproof.explicit.failure_index" href="crashproof.explicit.failure_index.html" />
     <link rel="prev" title="crashproof.explicit.vtk_out" href="crashproof.explicit.vtk_out.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -284,6 +284,20 @@
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
     Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_studies.html">
+    Design studies
   </a>
 </li>
 
@@ -608,6 +622,20 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../implementation.html">
     Torch reference and compiled code
   </a>
@@ -816,6 +844,12 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.agent_output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -834,6 +868,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.html">crashproof.study</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.designs.html">crashproof.study.designs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.deck.html">crashproof.study.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.responses.html">crashproof.study.responses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.driver.html">crashproof.study.driver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.execute.html">crashproof.study.execute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.analysis.html">crashproof.study.analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.cli.html">crashproof.study.cli</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
@@ -947,7 +991,7 @@ monitors became active), <code class="docutils literal notranslate"><span class=
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.agent_output.AgentOutput">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.agent_output.</span></span><span class="sig-name descname"><span class="pre">AgentOutput</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hist_dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hist_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields_dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields_at_end</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">float32_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('U',</span> <span class="pre">'V',</span> <span class="pre">'ROT')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">element_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attach</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device_check_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capture_warnings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handle_signals</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_error_event</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thresholds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_info</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">history_flush</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.agent_output.AgentOutput" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.agent_output.</span></span><span class="sig-name descname"><span class="pre">AgentOutput</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hist_dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hist_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields_dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields_at_end</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">float32_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('U',</span> <span class="pre">'V',</span> <span class="pre">'ROT')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">element_fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attach</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device_check_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capture_warnings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handle_signals</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_error_event</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thresholds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_info</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">history_flush</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strength</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quasi_static</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.agent_output.AgentOutput" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Run folder of a <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> run (monitor)</p>
 <dl class="field-list simple">
@@ -1000,6 +1044,15 @@ to <a class="reference internal" href="crashproof.explicit.sensors.html#crashpro
 <dt><strong>run_info</strong><span class="classifier">dict, optional</span></dt><dd><p>Extra keys of <code class="docutils literal notranslate"><span class="pre">manifest.json[&quot;run&quot;]</span></code>.</p>
 </dd>
 <dt><strong>history_flush</strong><span class="classifier">float</span></dt><dd><p>Wall seconds between flushes of the history file. Default 30.</p>
+</dd>
+<dt><strong>strength</strong><span class="classifier">StrengthAssessment, optional</span></dt><dd><p>Reserve factors of plies and metals (<a class="reference internal" href="crashproof.explicit.failure_index.html#module-crashproof.explicit.failure_index" title="crashproof.explicit.failure_index"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.failure_index</span></code></a>): element fields <code class="docutils literal notranslate"><span class="pre">RF</span></code>,
+<code class="docutils literal notranslate"><span class="pre">RF_ply</span></code>, <code class="docutils literal notranslate"><span class="pre">RF_point</span></code>, <code class="docutils literal notranslate"><span class="pre">RF_ip</span></code>, <code class="docutils literal notranslate"><span class="pre">RF_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">RF_time</span></code>, the key <code class="docutils literal notranslate"><span class="pre">strength</span></code> of the summary and the
+check <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code>. <code class="docutils literal notranslate"><span class="pre">True</span></code>: the strengths of the materials. Evaluated at the history interval
+unless the object has its own. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: off.</p>
+</dd>
+<dt><strong>quasi_static</strong><span class="classifier">QuasiStatic, optional</span></dt><dd><p>Quasi-static verdict (<a class="reference internal" href="crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a>): histories <code class="docutils literal notranslate"><span class="pre">QS_*</span></code>, the key
+<code class="docutils literal notranslate"><span class="pre">quasi_static</span></code> of the summary and the check of the same name. <code class="docutils literal notranslate"><span class="pre">True</span></code>: the default criteria.
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: off.</p>
 </dd>
 </dl>
 </dd>
@@ -1260,11 +1313,11 @@ paths and threads.</p>
       </div>
     </a>
     <a class="right-next"
-       href="crashproof.radioss.html"
+       href="crashproof.explicit.failure_index.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">crashproof.radioss</p>
+        <p class="prev-next-title">crashproof.explicit.failure_index</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

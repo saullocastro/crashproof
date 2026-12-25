@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Design study of a square aluminium crush tube &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'notebooks/tut_design_study';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Getting started: a nylon block in compression" href="getting_started.html" />
+    <link rel="prev" title="Tutorial: torch, compiled CPU and CUDA runs of one model" href="tut_gpu_and_compiled.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="ex_single_hex_tension.html">One hexahedron in tension: Johnson-Cook plasticity against the closed form</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_taylor_bar.html">Taylor bar: impact of an OFHC copper cylinder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_cantilever_shell_dynamic.html">Shell cantilever under a suddenly applied tip load</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_design_checks.html">Design checks of a composite cantilever panel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_composite_coupon_failure.html">Tutorial: tension failure of a laminated coupon with progressive ply damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_cohesive_dcb.html">Tutorial: double cantilever beam with cohesive elements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_contact_and_ties.html">Tutorial: impact on a plate with contact and a tied doubler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tut_gpu_and_compiled.html">Tutorial: torch, compiled CPU and CUDA runs of one model</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Design study of a square aluminium crush tube</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../worked_examples.html" class="nav-link">Worked examples</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Design study of a square aluminium crush tube</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="design-study-of-a-square-aluminium-crush-tube">
+<h1>Design study of a square aluminium crush tube<a class="headerlink" href="#design-study-of-a-square-aluminium-crush-tube" title="Link to this heading">#</a></h1>
+<p>Twelve tubes with different wall thickness <span class="math notranslate nohighlight">\(t\)</span> and width <span class="math notranslate nohighlight">\(C\)</span> are crushed by a rigid end plate, and compared by
+their mean crush force and specific energy absorption. The <a class="reference internal" href="../design_studies.html"><span class="std std-doc">study driver</span></a> runs the
+designs in several processes, keeps a run folder of each and makes the table; effects, a response surface and the
+Pareto front come from the table.</p>
+<p>The reference is the closed form of Wierzbicki and Abramowicz (1983) for the mean force of the symmetric folding mode of a
+square tube of rigid-perfectly plastic material, crushed slowly,</p>
+<div class="math notranslate nohighlight">
+\[P_m = 38.27\, M_0 \left(\frac{C}{t}\right)^{1/3}, \qquad M_0 = \frac{\sigma_0 t^2}{4},\]</div>
+<p>so <span class="math notranslate nohighlight">\(P_m \propto t^{5/3} C^{1/3}\)</span>. The flow stress <span class="math notranslate nohighlight">\(\sigma_0\)</span> is taken here as the mean of the yield stress and the ultimate
+(engineering) stress.</p>
+<p>The model, in <code class="docutils literal notranslate"><span class="pre">data/tube_study/tube.py</span></code>, is a quarter of the tube with two symmetry planes: ShellQEPH of 5 mm, five points through
+the thickness, <span class="math notranslate nohighlight">\(\sigma = 180 + 130\,\varepsilon_p^{0.4}\)</span> MPa (an assumed extruded alloy), TYPE25 self-contact with friction 0.1.
+The first fold is started by a deviation of <span class="math notranslate nohighlight">\(0.2\,t\)</span> with the wave length of the theory. The tube is 120 mm long and is crushed by 75 mm at
+20 m/s. The mesh is coarse, so that a design takes half a minute.
+Units: mm, tonne, s, N, MPa.</p>
+<p>Run time: about four minutes with 4 processes of one thread (compiled blocks, already built).</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="o">%</span><span class="k">matplotlib</span> inline
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="s1">'..'</span><span class="p">))</span>  <span class="c1"># the repository root</span>
+<span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="s1">'data/tube_study'</span><span class="p">))</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tube</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.results</span><span class="w"> </span><span class="kn">import</span> <span class="n">open_run</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.study</span><span class="w"> </span><span class="kn">import</span> <span class="n">Study</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.study.cli</span><span class="w"> </span><span class="kn">import</span> <span class="n">main</span> <span class="k">as</span> <span class="n">cli</span>
+
+<span class="n">wall0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+<span class="n">tmp</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="s1">'data/tube_study/tube.json'</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'flow stress: (</span><span class="si">%.0f</span><span class="s1"> + </span><span class="si">%.0f</span><span class="s1">)/2 = </span><span class="si">%.0f</span><span class="s1"> MPa'</span> <span class="o">%</span> <span class="p">(</span><span class="n">tube</span><span class="o">.</span><span class="n">A</span><span class="p">,</span> <span class="n">tube</span><span class="o">.</span><span class="n">ultimate_stress</span><span class="p">(),</span> <span class="mf">0.5</span><span class="o">*</span><span class="p">(</span><span class="n">tube</span><span class="o">.</span><span class="n">A</span> <span class="o">+</span> <span class="n">tube</span><span class="o">.</span><span class="n">ultimate_stress</span><span class="p">())))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>{
+  "builder": "tube.py:build",
+  "parameters": {
+    "t": {"low": 1.2, "high": 2.0, "unit": "mm"},
+    "width": {"low": 60.0, "high": 90.0, "unit": "mm"}
+  },
+  "designs": {"kind": "factorial", "levels": {"t": 3, "width": 4}},
+  "constants": {"length": 120.0, "crush": 75.0},
+  "crush": {"force": "force", "displacement": "shortening"},
+  "responses": {
+    "closed_form": {"function": "tube.py:theory"},
+    "contact_energy": {"history": "ALLCT", "stat": "final"}
+  },
+  "run": {"compiled": true, "hist_dt": 2e-05, "units": ["t", "mm", "s"], "time_limit": 900}
+}
+
+flow stress: (180 + 210)/2 = 195 MPa
+</pre></div>
+</div>
+</div>
+</div>
+<section id="running">
+<h2>Running<a class="headerlink" href="#running" title="Link to this heading">#</a></h2>
+<p>The same as <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">crashproof.study</span> <span class="pre">run</span> <span class="pre">data/tube_study/tube.json</span> <span class="pre">--processes</span> <span class="pre">4</span></code>, with the folder of the study elsewhere.
+Running it again would do nothing, since every design has its result.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">study</span> <span class="o">=</span> <span class="n">Study</span><span class="o">.</span><span class="n">from_file</span><span class="p">(</span><span class="s1">'data/tube_study/tube.json'</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="s1">'tubes'</span><span class="p">))</span>
+<span class="n">status</span> <span class="o">=</span> <span class="n">study</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">processes</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">threads</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">status</span><span class="p">[</span><span class="s1">'state'</span><span class="p">],</span> <span class="n">status</span><span class="p">[</span><span class="s1">'counts'</span><span class="p">],</span> <span class="s1">'mean wall time </span><span class="si">%.0f</span><span class="s1"> s'</span> <span class="o">%</span> <span class="n">status</span><span class="p">[</span><span class="s1">'mean_wall_s'</span><span class="p">])</span>
+<span class="n">cli</span><span class="p">([</span><span class="s1">'table'</span><span class="p">,</span> <span class="n">study</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="s1">'--columns'</span><span class="p">,</span> <span class="s1">'t,width,mass,peak_force,mean_force,theory,ratio,checks_passed'</span><span class="p">]);</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>finished {'finished': 12, 'stopped': 0, 'failed': 0, 'running': 0, 'killed': 0, 'pending': 0} mean wall time 23 s
+design  t [mm]  width [mm]    mass [t]  peak_force [N]  mean_force [N]  theory   ratio  checks_passed
+     0     1.2          60  9.3312e-05           58369           16561  9894.2  1.6738           true
+     1     1.2          70  0.00010886           69049           17537   10416  1.6837           true
+     2     1.2          80  0.00012442           80017           18228   10890  1.6738           true
+     3     1.2          90  0.00013997           90784           19265   11326  1.7009           true
+     4     1.6          60  0.00012442           78366           25764   15981  1.6121           true
+     5     1.6          70  0.00014515           92558           27202   16824  1.6169           true
+     6     1.6          80  0.00016589      1.0698e+05           28685   17590  1.6308           true
+     7     1.6          90  0.00018662      1.2121e+05           30732   18294  1.6799           true
+     8       2          60  0.00015552           98515           37250   23181  1.6069           true
+     9       2          70  0.00018144        1.16e+05           39765   24403  1.6295           true
+    10       2          80  0.00020736      1.3379e+05           41469   25514  1.6253           true
+    11       2          90  0.00023328      1.5156e+05           43734   26535  1.6481           true
+</pre></div>
+</div>
+</div>
+</div>
+<p>All designs passed the quality checks of their run folders (energy balance, hourglass energy). The histories of every design are in its folder:</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s1">'font.size'</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s1">'axes.edgecolor'</span><span class="p">:</span> <span class="s1">'#666666'</span><span class="p">,</span> <span class="s1">'axes.labelcolor'</span><span class="p">:</span> <span class="s1">'#666666'</span><span class="p">,</span> <span class="s1">'xtick.color'</span><span class="p">:</span> <span class="s1">'#666666'</span><span class="p">,</span>
+                     <span class="s1">'ytick.color'</span><span class="p">:</span> <span class="s1">'#666666'</span><span class="p">,</span> <span class="s1">'axes.spines.top'</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s1">'axes.spines.right'</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+                     <span class="s1">'axes.grid'</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s1">'grid.color'</span><span class="p">:</span> <span class="s1">'#e7e7e7'</span><span class="p">,</span> <span class="s1">'grid.linewidth'</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s1">'axes.axisbelow'</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
+<span class="n">rows</span> <span class="o">=</span> <span class="n">study</span><span class="o">.</span><span class="n">table</span><span class="p">()</span>
+<span class="n">widths</span><span class="p">,</span> <span class="n">thick</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">r</span><span class="p">[</span><span class="s1">'width'</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">}),</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">r</span><span class="p">[</span><span class="s1">'t'</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">})</span>
+<span class="n">shade</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">widths</span><span class="p">,</span> <span class="p">[</span><span class="s1">'#84b9f3'</span><span class="p">,</span> <span class="s1">'#338ced'</span><span class="p">,</span> <span class="s1">'#1b64be'</span><span class="p">,</span> <span class="s1">'#0e3d7e'</span><span class="p">]))</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">9</span><span class="p">,</span> <span class="mf">2.9</span><span class="p">),</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">layout</span><span class="o">=</span><span class="s1">'constrained'</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">axes</span><span class="p">,</span> <span class="n">thick</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s1">'t'</span><span class="p">]</span> <span class="o">==</span> <span class="n">t</span><span class="p">:</span>
+            <span class="n">run</span> <span class="o">=</span> <span class="n">open_run</span><span class="p">(</span><span class="n">study</span><span class="o">.</span><span class="n">p</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'run'</span><span class="p">]))</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="o">-</span><span class="n">run</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="s1">'shortening'</span><span class="p">),</span> <span class="n">run</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="s1">'force'</span><span class="p">)</span><span class="o">/</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">shade</span><span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s1">'width'</span><span class="p">]],</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.3</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'</span><span class="si">%g</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="n">r</span><span class="p">[</span><span class="s1">'width'</span><span class="p">])</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'t = </span><span class="si">%g</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="n">t</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'#191919'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'shortening [mm]'</span><span class="p">)</span>
+<span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'force [kN]'</span><span class="p">)</span>
+<span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s1">'width'</span><span class="p">,</span> <span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="s1">'#666666'</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/e0f9559fdf4b1e54cf76ba2d06b479290cd01ff23a3b0f84bb24712fe9ceb12f.png" src="../_images/e0f9559fdf4b1e54cf76ba2d06b479290cd01ff23a3b0f84bb24712fe9ceb12f.png" />
+</div>
+</div>
+</section>
+<section id="comparison-with-the-closed-form">
+<h2>Comparison with the closed form<a class="headerlink" href="#comparison-with-the-closed-form" title="Link to this heading">#</a></h2>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">9</span><span class="p">,</span> <span class="mf">2.9</span><span class="p">),</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">layout</span><span class="o">=</span><span class="s1">'constrained'</span><span class="p">)</span>
+<span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">60.</span><span class="p">,</span> <span class="mf">90.</span><span class="p">,</span> <span class="mi">50</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">axes</span><span class="p">,</span> <span class="n">thick</span><span class="p">):</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">tube</span><span class="o">.</span><span class="n">mean_force</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">w</span><span class="p">)</span><span class="o">/</span><span class="mf">1e3</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'#f47230'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'closed form'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="o">*</span><span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="p">[(</span><span class="n">r</span><span class="p">[</span><span class="s1">'width'</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s1">'mean_force'</span><span class="p">]</span><span class="o">/</span><span class="mf">1e3</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s1">'t'</span><span class="p">]</span> <span class="o">==</span> <span class="n">t</span><span class="p">]),</span> <span class="s1">'o'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'#257de0'</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">mec</span><span class="o">=</span><span class="s1">'white'</span><span class="p">,</span> <span class="n">mew</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'computed'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'t = </span><span class="si">%g</span><span class="s1"> mm'</span> <span class="o">%</span> <span class="n">t</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'#191919'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'width [mm]'</span><span class="p">)</span>
+<span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">ylabel</span><span class="o">=</span><span class="s1">'mean crush force [kN]'</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">48</span><span class="p">))</span>
+<span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="s1">'#666666'</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="s1">'upper left'</span><span class="p">)</span>
+
+<span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">1.</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'t'</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'width'</span><span class="p">])]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span>
+<span class="n">fit</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">([</span><span class="n">r</span><span class="p">[</span><span class="s1">'mean_force'</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]),</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">ratio</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">r</span><span class="p">[</span><span class="s1">'ratio'</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'computed / closed form: </span><span class="si">%.2f</span><span class="s1"> to </span><span class="si">%.2f</span><span class="s1">, mean </span><span class="si">%.2f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">ratio</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="n">ratio</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="n">ratio</span><span class="o">.</span><span class="n">mean</span><span class="p">()))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'computed exponents    : t^</span><span class="si">%.2f</span><span class="s1">, C^</span><span class="si">%.2f</span><span class="s1"> (closed form: 1.67, 0.33)'</span> <span class="o">%</span> <span class="p">(</span><span class="n">fit</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">fit</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>computed / closed form: 1.61 to 1.70, mean 1.65
+computed exponents    : t^1.60, C^0.39 (closed form: 1.67, 0.33)
+</pre></div>
+</div>
+<img alt="../_images/33d1e2260660afda9c5fe4b4809674aedba34deb90a990c4405585e115e28c07.png" src="../_images/33d1e2260660afda9c5fe4b4809674aedba34deb90a990c4405585e115e28c07.png" />
+</div>
+</div>
+<p>The trends are those of the closed form, with exponents close to 5/3 and 1/3. The values are not: the computed forces are higher by
+60 to 70 %. The next cell shows how much of it comes from the mesh and from the speed, for one design; <code class="docutils literal notranslate"><span class="pre">size</span></code> and <code class="docutils literal notranslate"><span class="pre">speed</span></code> are arguments of the
+builder, so they can be parameters of a study as well.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">check</span> <span class="o">=</span> <span class="n">Study</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="s1">'mesh'</span><span class="p">),</span> <span class="s1">'data/tube_study/tube.py:build'</span><span class="p">,</span>
+              <span class="n">designs</span><span class="o">=</span><span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mf">5.</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">2e4</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mf">4.</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">2e4</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mf">3.</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">2e4</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">2e4</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mf">5.</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">1e4</span><span class="p">)],</span>
+              <span class="n">constants</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">study</span><span class="o">.</span><span class="n">constants</span><span class="p">,</span> <span class="n">t</span><span class="o">=</span><span class="mf">2.</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mf">60.</span><span class="p">),</span> <span class="n">crush</span><span class="o">=</span><span class="n">study</span><span class="o">.</span><span class="n">crush</span><span class="p">,</span> <span class="n">responses</span><span class="o">=</span><span class="n">study</span><span class="o">.</span><span class="n">responses</span><span class="p">,</span> <span class="n">run</span><span class="o">=</span><span class="n">study</span><span class="o">.</span><span class="n">run_options</span><span class="p">)</span>
+<span class="n">check</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">processes</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">threads</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">cli</span><span class="p">([</span><span class="s1">'table'</span><span class="p">,</span> <span class="n">check</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="s1">'--columns'</span><span class="p">,</span> <span class="s1">'size,speed,peak_force,mean_force,ratio,checks_passed,wall_s'</span><span class="p">]);</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>design  size  speed  peak_force [N]  mean_force [N]   ratio  checks_passed  wall_s
+     0     5  20000           98515           37250  1.6069           true   20.52
+     1     4  20000           98267           34651  1.4948           true  37.809
+     2     3  20000           98054           33407  1.4412           true  71.954
+     3   2.5  20000           97943           32851  1.4172           true  109.93
+     4     5  10000           93388           35620  1.5366           true  44.438
+</pre></div>
+</div>
+</div>
+</div>
+<ul class="simple">
+<li><p><strong>Mesh.</strong> The coarse mesh is too stiff in the folds: 5 mm elements give 13 % more than 2.5 mm. Finer meshes, run separately, still
+lower the ratio a little: 1.40 with 2 mm and 1.38 with 1.5 mm.</p></li>
+<li><p><strong>Speed.</strong> At half the speed the force is 4 % lower. The closed form has no inertia.</p></li>
+<li><p><strong>Closed form.</strong> The rest, 30 to 40 %, is not a matter of the discretisation. The closed form lets every fold flatten over its whole
+length, <span class="math notranslate nohighlight">\(2H\)</span>. Real folds stop earlier, at about 73 % of it for this mode; with this effective crush distance the factor 38.27 becomes 52.22
+(Abramowicz and Jones, 1984), 1.36 times as much, which is about the ratio of the fine meshes. The agreement is partly luck: the
+flow stress is a choice as well. The mean of yield and ultimate stress is used here, 195 MPa, while the stress at a plastic strain of 20 % is
+248 MPa. The computed mean also contains the first peak and covers about two folds only.</p></li>
+</ul>
+<p>So the coarse study ranks the tubes and gives the influence of <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(C\)</span>, but its forces are some 15 % above those of a fine
+mesh. A design that is chosen from it has to be computed again with a finer one.</p>
+</section>
+<section id="effects-response-surface-best-designs">
+<h2>Effects, response surface, best designs<a class="headerlink" href="#effects-response-surface-best-designs" title="Link to this heading">#</a></h2>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">cli</span><span class="p">([</span><span class="s1">'effects'</span><span class="p">,</span> <span class="n">study</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="s1">'--response'</span><span class="p">,</span> <span class="s1">'mean_force'</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">()</span>
+<span class="n">cli</span><span class="p">([</span><span class="s1">'surface'</span><span class="p">,</span> <span class="n">study</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="s1">'--response'</span><span class="p">,</span> <span class="s1">'mean_force'</span><span class="p">,</span> <span class="s1">'--at'</span><span class="p">,</span> <span class="s1">'t=1.8,width=75'</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">()</span>
+<span class="n">cli</span><span class="p">([</span><span class="s1">'best'</span><span class="p">,</span> <span class="n">study</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="s1">'--by'</span><span class="p">,</span> <span class="s1">'specific_energy_absorption'</span><span class="p">,</span> <span class="s1">'--max'</span><span class="p">,</span> <span class="s1">'--where'</span><span class="p">,</span> <span class="s1">'peak_force &lt;= 1e5'</span><span class="p">,</span> <span class="s1">'-n'</span><span class="p">,</span> <span class="s1">'3'</span><span class="p">,</span>
+     <span class="s1">'--columns'</span><span class="p">,</span> <span class="s1">'t,width,peak_force,mean_force,specific_energy_absorption'</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">Pareto front: small peak force, large specific energy absorption'</span><span class="p">)</span>
+<span class="n">cli</span><span class="p">([</span><span class="s1">'pareto'</span><span class="p">,</span> <span class="n">study</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="s1">'--min'</span><span class="p">,</span> <span class="s1">'peak_force'</span><span class="p">,</span> <span class="s1">'--max'</span><span class="p">,</span> <span class="s1">'specific_energy_absorption'</span><span class="p">,</span>
+     <span class="s1">'--columns'</span><span class="p">,</span> <span class="s1">'t,width,peak_force,specific_energy_absorption'</span><span class="p">]);</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mean_force: mean 28849 over 12 designs, linear fit r2 0.993
+  t                +22657 (+78.5 % of the mean) from 1.2 to 2; means 1.2: 17898, 1.6: 28096, 2: 40554
+  width            +4634.7 (+16.1 % of the mean) from 60 to 90; means 60: 26525, 70: 28168, 80: 29460, 90: 31244
+
+mean_force: quadratic polynomial, 6 coefficients, 12 designs
+error at a design left out: rmse 294.6 (1.0 % of the mean), r2 0.999 (fit: rmse 155.1, r2 1.000)
+terms, parameters scaled to -1 ... 1: 1 2.805e+04, t 1.133e+04, width 2317, t*width 926.5, t*t 1130, width*width 78.59
+at t = 1.8, width = 75: 33999
+
+design  t [mm]  width [mm]  peak_force [N]  mean_force [N]  specific_energy_absorption [mJ/t]
+     8       2          60           98515           37250                         1.7964e+10
+     4     1.6          60           78366           25764                         1.5531e+10
+     5     1.6          70           92558           27202                         1.4055e+10
+
+Pareto front: small peak force, large specific energy absorption
+design  t [mm]  width [mm]  peak_force [N]  specific_energy_absorption [mJ/t]
+     0     1.2          60           58369                         1.3311e+10
+     4     1.6          60           78366                         1.5531e+10
+     8       2          60           98515                         1.7964e+10
+</pre></div>
+</div>
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">new</span> <span class="o">=</span> <span class="n">Study</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="s1">'new'</span><span class="p">),</span> <span class="s1">'data/tube_study/tube.py:build'</span><span class="p">,</span> <span class="n">designs</span><span class="o">=</span><span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">t</span><span class="o">=</span><span class="mf">1.8</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mf">75.</span><span class="p">)],</span> <span class="n">constants</span><span class="o">=</span><span class="n">study</span><span class="o">.</span><span class="n">constants</span><span class="p">,</span>
+            <span class="n">crush</span><span class="o">=</span><span class="n">study</span><span class="o">.</span><span class="n">crush</span><span class="p">,</span> <span class="n">run</span><span class="o">=</span><span class="n">study</span><span class="o">.</span><span class="n">run_options</span><span class="p">)</span>
+<span class="n">new</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+<span class="n">P</span><span class="p">,</span> <span class="n">S</span> <span class="o">=</span> <span class="n">new</span><span class="o">.</span><span class="n">table</span><span class="p">()[</span><span class="mi">0</span><span class="p">][</span><span class="s1">'mean_force'</span><span class="p">],</span> <span class="n">study</span><span class="o">.</span><span class="n">surface</span><span class="p">(</span><span class="s1">'mean_force'</span><span class="p">)</span><span class="o">.</span><span class="n">predict</span><span class="p">({</span><span class="s1">'t'</span><span class="p">:</span> <span class="mf">1.8</span><span class="p">,</span> <span class="s1">'width'</span><span class="p">:</span> <span class="mf">75.</span><span class="p">})[</span><span class="mi">0</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'t = 1.8 mm, C = 75 mm: computed </span><span class="si">%.0f</span><span class="s1"> N, response surface </span><span class="si">%.0f</span><span class="s1"> N (</span><span class="si">%+.1f</span><span class="s1"> </span><span class="si">%%</span><span class="s1">)'</span> <span class="o">%</span> <span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="mi">100</span><span class="o">*</span><span class="p">(</span><span class="n">S</span><span class="o">/</span><span class="n">P</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'wall time of the notebook: </span><span class="si">%.0f</span><span class="s1"> s'</span> <span class="o">%</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">wall0</span><span class="p">))</span>
+<span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">tmp</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>t = 1.8 mm, C = 75 mm: computed 33466 N, response surface 33999 N (+1.6 %)
+wall time of the notebook: 222 s
+</pre></div>
+</div>
+</div>
+</div>
+<p>The thickness has five times the effect of the width in these ranges. The response surface, a quadratic polynomial, has a
+cross-validated error of 1 % of the mean force, and a thirteenth design confirms it. The Pareto front holds the narrow tubes only.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<p>Abramowicz, W. and Jones, N., 1984. Dynamic axial crushing of square tubes. International Journal of Impact Engineering 2(2), 179-208.</p>
+<p>Wierzbicki, T. and Abramowicz, W., 1983. On the crushing mechanics of thin-walled structures. Journal of Applied Mechanics 50(4a),
+727-734. <a class="reference external" href="https://doi.org/10.1115/1.3167137">doi:10.1115/1.3167137</a></p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="tut_gpu_and_compiled.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Tutorial: torch, compiled CPU and CUDA runs of one model</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="getting_started.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Getting started: a nylon block in compression</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#running">Running</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#comparison-with-the-closed-form">Comparison with the closed form</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#effects-response-surface-best-designs">Effects, response surface, best designs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/notebooks/tut_design_study.ipynb.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

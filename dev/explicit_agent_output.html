@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Torch reference and compiled code" href="implementation.html" />
+    <link rel="next" title="Design checks: strength, quasi-static runs, natural frequencies" href="design_checks.html" />
     <link rel="prev" title="Output and control of a run" href="explicit_output_control.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -284,6 +284,20 @@
 <li class=" current active">
   <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
     Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
   </a>
 </li>
 
@@ -603,6 +617,20 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="#" aria-current="page">
     Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
   </a>
 </li>
 
@@ -998,6 +1026,17 @@ the <code class="docutils literal notranslate"><span class="pre">th/</span></cod
 <td><p>none</p></td>
 <td><p>info</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code></p></td>
+<td><p>smallest reserve factor; only with <code class="docutils literal notranslate"><span class="pre">strength=</span></code>, see <a class="reference internal" href="design_checks.html"><span class="doc">Design checks: strength, quasi-static runs, natural frequencies</span></a>. Fails also when an element was
+eroded or had a stress that is not finite</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">required_rf</span></code></p></td>
+<td><p>error</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">quasi_static</span></code></p></td>
+<td><p>verdict of the quasi-static assessment; only with <code class="docutils literal notranslate"><span class="pre">quasi_static=</span></code>, see <a class="reference internal" href="design_checks.html"><span class="doc">Design checks: strength, quasi-static runs, natural frequencies</span></a></p></td>
+<td><p>true</p></td>
+<td><p>warning</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -1165,11 +1204,11 @@ written.</p></li>
       </div>
     </a>
     <a class="right-next"
-       href="implementation.html"
+       href="design_checks.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Torch reference and compiled code</p>
+        <p class="prev-next-title">Design checks: strength, quasi-static runs, natural frequencies</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

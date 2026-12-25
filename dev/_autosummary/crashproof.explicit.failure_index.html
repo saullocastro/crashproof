@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>crashproof.explicit.failure_index &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=965fac30"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/crashproof.explicit.failure_index';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="crashproof.explicit.quasi_static" href="crashproof.explicit.quasi_static.html" />
+    <link rel="prev" title="crashproof.explicit.agent_output" href="crashproof.explicit.agent_output.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.model.html">crashproof.explicit.model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.distributed.html">crashproof.explicit.distributed</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4.html">crashproof.explicit.shell4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell3.html">crashproof.explicit.shell3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell4fi.html">crashproof.explicit.shell4fi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tshell.html">crashproof.explicit.tshell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hex8r.html">crashproof.explicit.hex8r</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tetpenta.html">crashproof.explicit.tetpenta</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive.html">crashproof.explicit.cohesive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam.html">crashproof.explicit.beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.beam_sections.html">crashproof.explicit.beam_sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fibre_beam.html">crashproof.explicit.fibre_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quadratic_beam.html">crashproof.explicit.quadratic_beam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.truss.html">crashproof.explicit.truss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.abaqus_beams.html">crashproof.explicit.abaqus_beams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.spring.html">crashproof.explicit.spring</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joints.html">crashproof.explicit.joints</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.plane_stress.html">crashproof.explicit.plane_stress</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solid_materials.html">crashproof.explicit.solid_materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tabulated.html">crashproof.explicit.tabulated</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.anisotropic.html">crashproof.explicit.anisotropic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.hyperelastic.html">crashproof.explicit.hyperelastic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.foam.html">crashproof.explicit.foam</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.composite.html">crashproof.explicit.composite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ply_damage.html">crashproof.explicit.ply_damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure.html">crashproof.explicit.failure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ductile.html">crashproof.explicit.ductile</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rigid.html">crashproof.explicit.rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact.html">crashproof.explicit.contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_extra.html">crashproof.explicit.contact_extra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.cohesive_contact.html">crashproof.explicit.cohesive_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pressure.html">crashproof.explicit.pressure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.damping.html">crashproof.explicit.damping</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+</ul>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.handover.html">crashproof.explicit.handover</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.imperfection.html">crashproof.explicit.imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sections.html">crashproof.explicit.sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.sensors.html">crashproof.explicit.sensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.restart.html">crashproof.explicit.restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.abaqus.html">crashproof.abaqus</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_radioss.html">crashproof.explicit.from_radioss</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.from_abaqus.html">crashproof.explicit.from_abaqus</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.deck.html">crashproof.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.build.html">crashproof.build</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.hex8.html">crashproof.hex8</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.solver.html">crashproof.solver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.fused.html">crashproof.fused</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.batch.html">crashproof.batch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.basic.html">crashproof.materials.basic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d.html">crashproof.materials.ccf3d</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.materials.ccf3d_mat.html">crashproof.materials.ccf3d_mat</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.coupon_output.html">crashproof.coupon_output</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.html">crashproof.study</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.designs.html">crashproof.study.designs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.deck.html">crashproof.study.deck</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.responses.html">crashproof.study.responses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.driver.html">crashproof.study.driver</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.execute.html">crashproof.study.execute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.analysis.html">crashproof.study.analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.study.cli.html">crashproof.study.cli</a></li>
+</ul>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.html">crashproof.results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.writer.html">crashproof.results.writer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.schema.html">crashproof.results.schema</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.metrics.html">crashproof.results.metrics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.units.html">crashproof.results.units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.results.cli.html">crashproof.results.cli</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.ext_build.html">crashproof.ext_build</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">crashproof.explicit.failure_index</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-crashproof.explicit.failure_index">
+<span id="crashproof-explicit-failure-index"></span><h1>crashproof.explicit.failure_index<a class="headerlink" href="#module-crashproof.explicit.failure_index" title="Link to this heading">#</a></h1>
+<section id="strength-assessment-failure-indices-and-reserve-factors-crashproof-explicit-failure-index">
+<h2>Strength assessment: failure indices and reserve factors (<a class="reference internal" href="#module-crashproof.explicit.failure_index" title="crashproof.explicit.failure_index"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.failure_index</span></code></a>)<a class="headerlink" href="#strength-assessment-failure-indices-and-reserve-factors-crashproof-explicit-failure-index" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment" title="crashproof.explicit.failure_index.StrengthAssessment"><code class="xref py py-class docutils literal notranslate"><span class="pre">StrengthAssessment</span></code></a> evaluates strength criteria on the stresses of a
+<a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> during a run and keeps, for every element, the
+smallest reserve factor over the points and over time, with the ply, the point, the mode and the
+time at which it occurs. Plies: <a class="reference internal" href="#crashproof.explicit.failure_index.MaxStress" title="crashproof.explicit.failure_index.MaxStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaxStress</span></code></a>, <a class="reference internal" href="#crashproof.explicit.failure_index.MaxStrain" title="crashproof.explicit.failure_index.MaxStrain"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaxStrain</span></code></a>, <a class="reference internal" href="#crashproof.explicit.failure_index.TsaiWu" title="crashproof.explicit.failure_index.TsaiWu"><code class="xref py py-class docutils literal notranslate"><span class="pre">TsaiWu</span></code></a>, and the
+<a class="reference internal" href="crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.HashinCriterion" title="crashproof.explicit.ply_damage.HashinCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">HashinCriterion</span></code></a> and
+<a class="reference internal" href="crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.PuckCriterion" title="crashproof.explicit.ply_damage.PuckCriterion"><code class="xref py py-class docutils literal notranslate"><span class="pre">PuckCriterion</span></code></a> of the damage model. Metals:
+<a class="reference internal" href="#crashproof.explicit.failure_index.VonMises" title="crashproof.explicit.failure_index.VonMises"><code class="xref py py-class docutils literal notranslate"><span class="pre">VonMises</span></code></a> against the yield and the ultimate stress.</p>
+<p>A criterion is an object with <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">modes</span></code> and <code class="docutils literal notranslate"><span class="pre">exposure(s)</span></code>, which returns the stress
+exposures of the modes, homogeneous of degree one in the stress <code class="docutils literal notranslate"><span class="pre">s</span></code> and equal to 1 on the failure
+surface. The reserve factor is then exactly <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">exposure</span></code> (<a class="reference internal" href="#crashproof.explicit.failure_index.reserve_factor" title="crashproof.explicit.failure_index.reserve_factor"><code class="xref py py-func docutils literal notranslate"><span class="pre">reserve_factor()</span></code></a>).</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.agent_output</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentOutput</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.failure_index</span><span class="w"> </span><span class="kn">import</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">StrengthAssessment</span>
+
+<span class="n">rules</span> <span class="o">=</span> <span class="p">[</span><span class="n">Rule</span><span class="p">(</span><span class="s1">'puck'</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">XT</span><span class="o">=</span><span class="mf">2000.</span><span class="p">,</span> <span class="n">XC</span><span class="o">=</span><span class="mf">1200.</span><span class="p">,</span> <span class="n">YT</span><span class="o">=</span><span class="mf">60.</span><span class="p">,</span> <span class="n">YC</span><span class="o">=</span><span class="mf">200.</span><span class="p">,</span> <span class="n">SL</span><span class="o">=</span><span class="mf">90.</span><span class="p">)),</span>
+         <span class="n">Rule</span><span class="p">(</span><span class="s1">'von_mises'</span><span class="p">,</span> <span class="p">{</span><span class="s1">'yield'</span><span class="p">:</span> <span class="mf">280.</span><span class="p">,</span> <span class="s1">'ultimate'</span><span class="p">:</span> <span class="mf">350.</span><span class="p">},</span> <span class="n">parts</span><span class="o">=</span><span class="p">[</span><span class="mi">3</span><span class="p">])]</span>
+<span class="n">out</span> <span class="o">=</span> <span class="n">AgentOutput</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="s1">'runs/panel'</span><span class="p">,</span> <span class="n">strength</span><span class="o">=</span><span class="n">StrengthAssessment</span><span class="p">(</span><span class="n">rules</span><span class="p">,</span> <span class="n">required_rf</span><span class="o">=</span><span class="mf">1.5</span><span class="p">))</span>
+<span class="n">summary</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>          <span class="c1"># summary['strength'], check 'reserve_factor', fields element/RF</span>
+</pre></div>
+</div>
+<p>The stresses are those of an explicit run: they contain the vibrations of the model, and after
+yielding or damage they are no longer proportional to the load. See the Notes of
+<a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment" title="crashproof.explicit.failure_index.StrengthAssessment"><code class="xref py py-class docutils literal notranslate"><span class="pre">StrengthAssessment</span></code></a>.</p>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.MaxStrain">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">MaxStrain</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">XT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">XC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">SL</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.MaxStrain" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#crashproof.explicit.failure_index.MaxStress" title="crashproof.explicit.failure_index.MaxStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaxStress</span></code></a></p>
+<p>Maximum strain criterion of a ply in plane stress</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>XT, XC, YT, YC, SL</strong><span class="classifier">float</span></dt><dd><p>Allowable strains (dimensionless, positive): longitudinal and transverse in tension and
+compression, engineering shear.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The expressions of <a class="reference internal" href="#crashproof.explicit.failure_index.MaxStress" title="crashproof.explicit.failure_index.MaxStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaxStress</span></code></a> with the ply strains <span class="math notranslate nohighlight">\(\varepsilon_{11}, \varepsilon_{22},
+\gamma_{12}\)</span>. <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment" title="crashproof.explicit.failure_index.StrengthAssessment"><code class="xref py py-class docutils literal notranslate"><span class="pre">StrengthAssessment</span></code></a> takes the mechanical strain: the stored total strain of
+a <a class="reference internal" href="crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a> ply, else the elastic strain
+<span class="math notranslate nohighlight">\(\boldsymbol Q^{-1}\boldsymbol\sigma\)</span> of the stress. The factor assumes that the strains grow in
+proportion to the load.</p>
+<p class="rubric">References</p>
+<ol class="upperalpha simple" start="18">
+<li><ol class="upperalpha simple" start="13">
+<li><p>Jones, Mechanics of Composite Materials, 2nd ed., Taylor &amp; Francis, 1999, chapter 2.</p></li>
+</ol>
+</li>
+</ol>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.MaxStress">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">MaxStress</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">XT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">XC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">SL</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.MaxStress" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Maximum stress criterion of a ply in plane stress</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>XT, XC, YT, YC, SL</strong><span class="classifier">float</span></dt><dd><p>Longitudinal and transverse strengths in tension and compression and in-plane shear strength,
+stress unit of the model, all positive.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(f_{ft} = \sigma_{11}/X_T\)</span>, <span class="math notranslate nohighlight">\(f_{fc} = -\sigma_{11}/X_C\)</span>, <span class="math notranslate nohighlight">\(f_{mt} = \sigma_{22}/Y_T\)</span>, <span class="math notranslate nohighlight">\(f_{mc} =
+-\sigma_{22}/Y_C\)</span>, <span class="math notranslate nohighlight">\(f_s = |\tau_{12}|/S_L\)</span>, negative values set to zero.</p>
+<p class="rubric">References</p>
+<ol class="upperalpha simple" start="18">
+<li><ol class="upperalpha simple" start="13">
+<li><p>Jones, Mechanics of Composite Materials, 2nd ed., Taylor &amp; Francis, 1999, chapter 2.</p></li>
+</ol>
+</li>
+</ol>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.MaxStress.exposure">
+<span class="sig-name descname"><span class="pre">exposure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.MaxStress.exposure" title="Link to this definition">#</a></dt>
+<dd><p>Exposures of the five modes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Stress 11, 22, 12 in the ply axes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n, 5) tensor</span></dt><dd><p>Exposures of ft, fc, mt, mc, s.</p>
+</dd>
+<dt><strong>extra</strong><span class="classifier">None</span></dt><dd><p>No extra output.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.RF_CAP">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">RF_CAP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1000.0</span></span><a class="headerlink" href="#crashproof.explicit.failure_index.RF_CAP" title="Link to this definition">#</a></dt>
+<dd><p>largest reserve factor written to files; an unstressed point has an infinite one</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.Rule">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">Rule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">criterion</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strengths</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">blocks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.Rule" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One strength criterion and the part of the model that it checks</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>criterion</strong><span class="classifier">str or object</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'max_stress'</span></code>, <code class="docutils literal notranslate"><span class="pre">'max_strain'</span></code>, <code class="docutils literal notranslate"><span class="pre">'tsai_wu'</span></code>, <code class="docutils literal notranslate"><span class="pre">'hashin'</span></code>, <code class="docutils literal notranslate"><span class="pre">'puck'</span></code>, <code class="docutils literal notranslate"><span class="pre">'von_mises'</span></code>, or a
+criterion object (<code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">modes</span></code>, <code class="docutils literal notranslate"><span class="pre">exposure(s)</span></code>).</p>
+</dd>
+<dt><strong>strengths</strong><span class="classifier">dict, optional</span></dt><dd><p>Arguments of the criterion: <code class="docutils literal notranslate"><span class="pre">XT</span></code>, <code class="docutils literal notranslate"><span class="pre">XC</span></code>, <code class="docutils literal notranslate"><span class="pre">YT</span></code>, <code class="docutils literal notranslate"><span class="pre">YC</span></code>, <code class="docutils literal notranslate"><span class="pre">SL</span></code> (and e.g. <code class="docutils literal notranslate"><span class="pre">ST</span></code>, <code class="docutils literal notranslate"><span class="pre">f12</span></code>,
+<code class="docutils literal notranslate"><span class="pre">fibre</span></code>); <code class="docutils literal notranslate"><span class="pre">yield</span></code>, <code class="docutils literal notranslate"><span class="pre">ultimate</span></code> for <code class="docutils literal notranslate"><span class="pre">'von_mises'</span></code>; for <code class="docutils literal notranslate"><span class="pre">'max_strain'</span></code> allowable strains.
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: those of each material (<code class="xref py py-func docutils literal notranslate"><span class="pre">material_strengths()</span></code>). Not used with a criterion object.</p>
+</dd>
+<dt><strong>parts</strong><span class="classifier">sequence of int, optional</span></dt><dd><p>Part numbers (<code class="docutils literal notranslate"><span class="pre">part_id</span></code> of the blocks). Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: all.</p>
+</dd>
+<dt><strong>blocks</strong><span class="classifier">sequence of int, optional</span></dt><dd><p>Indices in <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: all.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object, optional</span></dt><dd><p>Only points of this material object, e.g. the face plies of a sandwich. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: all.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A ply criterion applies to plies with two moduli, <code class="docutils literal notranslate"><span class="pre">'von_mises'</span></code> to the other materials that have a
+stress. <code class="docutils literal notranslate"><span class="pre">'max_strain'</span></code> without <code class="docutils literal notranslate"><span class="pre">strengths</span></code> uses the strengths of the material divided by its
+moduli <span class="math notranslate nohighlight">\(E_1\)</span>, <span class="math notranslate nohighlight">\(E_2\)</span>, <span class="math notranslate nohighlight">\(G_{12}\)</span>: linear behaviour up to failure.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.Rule.build">
+<span class="sig-name descname"><span class="pre">build</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">material</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.Rule.build" title="Link to this definition">#</a></dt>
+<dd><p>The criterion object for <code class="docutils literal notranslate"><span class="pre">material</span></code>, <code class="docutils literal notranslate"><span class="pre">None</span></code> when its strengths are not known</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Point material.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>object or None</dt><dd><p>The criterion.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>Strengths were given but are not complete.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.Rule.name">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#crashproof.explicit.failure_index.Rule.name" title="Link to this definition">#</a></dt>
+<dd><p>Name of the criterion</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.Rule.selects">
+<span class="sig-name descname"><span class="pre">selects</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ib</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">block</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.Rule.selects" title="Link to this definition">#</a></dt>
+<dd><p>True when the rule applies to <code class="docutils literal notranslate"><span class="pre">material</span></code> of block number <code class="docutils literal notranslate"><span class="pre">ib</span></code></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>ib</strong><span class="classifier">int</span></dt><dd><p>Index of the block.</p>
+</dd>
+<dt><strong>block</strong><span class="classifier">object</span></dt><dd><p>Element block.</p>
+</dd>
+<dt><strong>material</strong><span class="classifier">object</span></dt><dd><p>Point material of the block or of one of its plies.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p>Selected, and of the kind that the criterion can check.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">StrengthAssessment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rules</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">required_rf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Smallest reserve factor of every element over its points and over time</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>rules</strong><span class="classifier">sequence of Rule, Rule or str, optional</span></dt><dd><p>The checks; a string is the rule of that criterion with the strengths of the materials. Default
+<code class="docutils literal notranslate"><span class="pre">None</span></code>: <code class="xref py py-func docutils literal notranslate"><span class="pre">default_rules()</span></code> of the model.</p>
+</dd>
+<dt><strong>every</strong><span class="classifier">int, optional</span></dt><dd><p>Evaluate every so many increments. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Evaluate at the first increment at or after each multiple of this time (time unit of the model).
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>; when <code class="docutils literal notranslate"><span class="pre">every</span></code> is not given either, the history interval of the
+<a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a>, or every increment without one.</p>
+</dd>
+<dt><strong>required_rf</strong><span class="classifier">float, optional</span></dt><dd><p>Required reserve factor of the check <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code> in the summary. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: the
+smallest reserve factor is reported without a verdict.</p>
+</dd>
+<dt><strong>check_every</strong><span class="classifier">int</span></dt><dd><p>Device-time mode: increments between two looks at the time (a host synchronisation) for <code class="docutils literal notranslate"><span class="pre">dt</span></code>.
+Default 16.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>labels</strong><span class="classifier">list of (str, str)</span></dt><dd><p>Criterion and mode of each number in the field <code class="docutils literal notranslate"><span class="pre">RF_mode</span></code>.</p>
+</dd>
+<dt><strong>not_assessed</strong><span class="classifier">list of dict</span></dt><dd><p>Blocks or plies without a check: <code class="docutils literal notranslate"><span class="pre">block</span></code>, <code class="docutils literal notranslate"><span class="pre">part</span></code>, <code class="docutils literal notranslate"><span class="pre">material</span></code>, <code class="docutils literal notranslate"><span class="pre">n_elements</span></code>, <code class="docutils literal notranslate"><span class="pre">reason</span></code>.</p>
+</dd>
+<dt><strong>notes</strong><span class="classifier">list of str</span></dt><dd><p>Remarks for the reader of the results.</p>
+</dd>
+<dt><strong>n_eval</strong><span class="classifier">int</span></dt><dd><p>Number of evaluations.</p>
+</dd>
+<dt><strong>wall_s</strong><span class="classifier">float</span></dt><dd><p>Wall seconds spent in them.</p>
+</dd>
+<dt><strong>last_increment</strong><span class="classifier">int</span></dt><dd><p>Increment of the last evaluation, -1 before the first one.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Reserve factor.</strong> <span class="math notranslate nohighlight">\(RF = \min 1/f\)</span> over the points, the criteria and the modes, with the exposure
+<span class="math notranslate nohighlight">\(f\)</span> of <a class="reference internal" href="#crashproof.explicit.failure_index.reserve_factor" title="crashproof.explicit.failure_index.reserve_factor"><code class="xref py py-func docutils literal notranslate"><span class="pre">reserve_factor()</span></code></a>: the factor on the load at which the first criterion is met if the
+stresses grow in proportion. The margin of safety is <span class="math notranslate nohighlight">\(MS = RF - 1\)</span>.</p>
+<p><strong>Which stress.</strong> The stress at the integration points (shells: through the thickness, in the
+ply axes for a layered section). It is the stress of an explicit run, with these consequences:</p>
+<ul class="simple">
+<li><p>It contains the vibrations of the model. In a quasi-static analysis check first that they are
+small (<a class="reference internal" href="crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a>).</p></li>
+<li><p>A layered shell has the stress of the middle of a sub-layer and a one-point element that of its
+centre: the stress at the surface of a ply, or at the edge of the element, can be larger.</p></li>
+<li><p>The proportional load factor holds while the response is linear. After yielding, damage,
+buckling or contact it is only a local measure of the stress state.</p></li>
+<li><p>The transverse shear stresses and the stresses between the plies are not checked.</p></li>
+</ul>
+<p><strong>Damaged materials.</strong> The nominal stress of a damaged ply drops, and a criterion on it would
+report a growing reserve. The criteria therefore take the effective (undamaged) stress where the
+material defines it: <span class="math notranslate nohighlight">\(\hat{\boldsymbol\sigma}\)</span> of <a class="reference internal" href="crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a>, and
+the stress before the damage scale for a <a class="reference internal" href="crashproof.explicit.failure.html#crashproof.explicit.failure.FailureMaterial" title="crashproof.explicit.failure.FailureMaterial"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureMaterial</span></code></a> with softening.
+For other damage models the nominal stress is used and <code class="docutils literal notranslate"><span class="pre">notes</span></code> says so.</p>
+<p><strong>Envelope.</strong> The elements are evaluated at the chosen interval only: a peak between two
+evaluations is missed. An eroded element keeps the envelope of the time before its removal and
+counts in <code class="docutils literal notranslate"><span class="pre">n_eroded</span></code>; the check <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code> fails when an element was eroded or had a stress
+that is not finite, whatever the factor. All tensors stay on the device of the solver; the results
+are copied to the host only for <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.fields" title="crashproof.explicit.failure_index.StrengthAssessment.fields"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fields()</span></code></a> and <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.summary" title="crashproof.explicit.failure_index.StrengthAssessment.summary"><code class="xref py py-meth docutils literal notranslate"><span class="pre">summary()</span></code></a>.</p>
+<p>The object only reads the state of the solver, so the run is unchanged. It is not part of a
+restart file: a continued run starts a new envelope.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.FIELDS">
+<span class="sig-name descname"><span class="pre">FIELDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(('RF',</span> <span class="pre">'ratio',</span> <span class="pre">'smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">so</span> <span class="pre">far</span> <span class="pre">(at</span> <span class="pre">most</span> <span class="pre">1000;</span> <span class="pre">nan:</span> <span class="pre">not</span> <span class="pre">checked)'),</span> <span class="pre">('RF_ply',</span> <span class="pre">'none',</span> <span class="pre">'ply</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">(0</span> <span class="pre">at</span> <span class="pre">the</span> <span class="pre">bottom,</span> <span class="pre">-1:</span> <span class="pre">no</span> <span class="pre">plies)'),</span> <span class="pre">('RF_point',</span> <span class="pre">'none',</span> <span class="pre">'point</span> <span class="pre">through</span> <span class="pre">the</span> <span class="pre">thickness</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">(0</span> <span class="pre">at</span> <span class="pre">the</span> <span class="pre">bottom)'),</span> <span class="pre">('RF_ip',</span> <span class="pre">'none',</span> <span class="pre">'in-plane</span> <span class="pre">integration</span> <span class="pre">point</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor'),</span> <span class="pre">('RF_mode',</span> <span class="pre">'none',</span> <span class="pre">'criterion</span> <span class="pre">and</span> <span class="pre">mode</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor:</span> <span class="pre">index</span> <span class="pre">in</span> <span class="pre">summary.json</span> <span class="pre">strength.labels'),</span> <span class="pre">('RF_time',</span> <span class="pre">'time',</span> <span class="pre">'time</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">(nan:</span> <span class="pre">not</span> <span class="pre">checked)'))</span></span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.FIELDS" title="Link to this definition">#</a></dt>
+<dd><p>element fields of the frames: name -&gt; (dimension, description)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.after_step">
+<span class="sig-name descname"><span class="pre">after_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.after_step" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate when the interval has passed (monitor interface)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.envelope">
+<span class="sig-name descname"><span class="pre">envelope</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ib</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.envelope" title="Link to this definition">#</a></dt>
+<dd><p>Envelope of a block as numpy arrays (ne,), <code class="docutils literal notranslate"><span class="pre">None</span></code> for a block that is not checked</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>ib</strong><span class="classifier">int</span></dt><dd><p>Index in <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict or None</dt><dd><p><code class="docutils literal notranslate"><span class="pre">rf</span></code> (<code class="docutils literal notranslate"><span class="pre">inf</span></code> where unstressed), <code class="docutils literal notranslate"><span class="pre">point</span></code> (through the thickness, 0 at the bottom), <code class="docutils literal notranslate"><span class="pre">ip</span></code>
+(in-plane point), <code class="docutils literal notranslate"><span class="pre">ply</span></code> (-1 without plies), <code class="docutils literal notranslate"><span class="pre">label</span></code> (index in <code class="xref py py-attr docutils literal notranslate"><span class="pre">labels</span></code>), <code class="docutils literal notranslate"><span class="pre">time</span></code> (time
+unit of the model), <code class="docutils literal notranslate"><span class="pre">bad</span></code> (a stress was not finite). -1 where nothing was found.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.evaluate">
+<span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.evaluate" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate the criteria on the current state and update the envelope</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver, optional</span></dt><dd><p>The solver. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: that of <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.setup" title="crashproof.explicit.failure_index.StrengthAssessment.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.fields">
+<span class="sig-name descname"><span class="pre">fields</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.fields" title="Link to this definition">#</a></dt>
+<dd><p>Envelope of all the elements in the order of <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>, for a field frame</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>dict</dt><dd><p>Arrays (ne,) by the names of <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.FIELDS" title="crashproof.explicit.failure_index.StrengthAssessment.FIELDS"><code class="xref py py-attr docutils literal notranslate"><span class="pre">FIELDS</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.setup">
+<span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.setup" title="Link to this definition">#</a></dt>
+<dd><p>Assign the rules to the materials of the blocks and make the empty envelope</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, after its set-up.</p>
+</dd>
+<dt><strong>every, dt</strong><span class="classifier">int, float, optional</span></dt><dd><p>Interval to use when the assessment has none of its own: increments, or time in the time unit of the model.
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: every increment.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>A rule applies to nothing, or its strengths are missing.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.summary">
+<span class="sig-name descname"><span class="pre">summary</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.summary" title="Link to this definition">#</a></dt>
+<dd><p>Results for <code class="docutils literal notranslate"><span class="pre">summary.json</span></code>: one row per block, worst first</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">min_rf</span></code>, <code class="docutils literal notranslate"><span class="pre">min_ms</span></code>, <code class="docutils literal notranslate"><span class="pre">required_rf</span></code>, <code class="docutils literal notranslate"><span class="pre">passed</span></code> (<code class="docutils literal notranslate"><span class="pre">None</span></code> without <code class="docutils literal notranslate"><span class="pre">required_rf</span></code>), <code class="docutils literal notranslate"><span class="pre">n_eroded</span></code>,
+<code class="docutils literal notranslate"><span class="pre">n_nonfinite</span></code>, <code class="docutils literal notranslate"><span class="pre">evaluations</span></code>, <code class="docutils literal notranslate"><span class="pre">wall_s</span></code>, <code class="docutils literal notranslate"><span class="pre">ms_per_evaluation</span></code>, <code class="docutils literal notranslate"><span class="pre">labels</span></code>, <code class="docutils literal notranslate"><span class="pre">parts</span></code> (rows with
+<code class="docutils literal notranslate"><span class="pre">part</span></code>, <code class="docutils literal notranslate"><span class="pre">title</span></code>, <code class="docutils literal notranslate"><span class="pre">block</span></code>, <code class="docutils literal notranslate"><span class="pre">n_elements</span></code>, <code class="docutils literal notranslate"><span class="pre">min_rf</span></code>, <code class="docutils literal notranslate"><span class="pre">ms</span></code>, <code class="docutils literal notranslate"><span class="pre">element</span></code> (row in the block),
+<code class="docutils literal notranslate"><span class="pre">element_id</span></code>, <code class="docutils literal notranslate"><span class="pre">ply</span></code>, <code class="docutils literal notranslate"><span class="pre">point</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code>, <code class="docutils literal notranslate"><span class="pre">criterion</span></code>, <code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">n_below</span></code> (elements below
+<code class="docutils literal notranslate"><span class="pre">required_rf</span></code> or 1), <code class="docutils literal notranslate"><span class="pre">n_eroded</span></code>, <code class="docutils literal notranslate"><span class="pre">n_nonfinite</span></code>), <code class="docutils literal notranslate"><span class="pre">not_assessed</span></code> and <code class="docutils literal notranslate"><span class="pre">notes</span></code>. Reserve
+factors above <a class="reference internal" href="#crashproof.explicit.failure_index.RF_CAP" title="crashproof.explicit.failure_index.RF_CAP"><code class="xref py py-data docutils literal notranslate"><span class="pre">RF_CAP</span></code></a> are <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.TsaiWu">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">TsaiWu</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">XT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">XC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YC</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">SL</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f12</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">-0.5</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.TsaiWu" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#crashproof.explicit.failure_index.MaxStress" title="crashproof.explicit.failure_index.MaxStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaxStress</span></code></a></p>
+<p>Tsai-Wu criterion of a ply in plane stress</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>XT, XC, YT, YC, SL</strong><span class="classifier">float</span></dt><dd><p>Strengths, stress unit of the model, positive.</p>
+</dd>
+<dt><strong>f12</strong><span class="classifier">float, optional</span></dt><dd><p>Normalised interaction coefficient <span class="math notranslate nohighlight">\(F_{12}/\sqrt{F_{11}F_{22}}\)</span> (dimensionless), between -1 and
+1. Default -0.5.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(F = F_1\sigma_1 + F_2\sigma_2 + F_{11}\sigma_1^2 + F_{22}\sigma_2^2 + F_{66}\tau_{12}^2 +
+2F_{12}\sigma_1\sigma_2\)</span>, <span class="math notranslate nohighlight">\(F_1 = 1/X_T - 1/X_C\)</span>, <span class="math notranslate nohighlight">\(F_{11} = 1/(X_TX_C)\)</span>, the same with <span class="math notranslate nohighlight">\(Y\)</span> for the
+direction 2, <span class="math notranslate nohighlight">\(F_{66} = 1/S_L^2\)</span>.</p>
+<p>With <span class="math notranslate nohighlight">\(a\)</span> the quadratic and <span class="math notranslate nohighlight">\(b\)</span> the linear part of <span class="math notranslate nohighlight">\(F\)</span> at the stress <span class="math notranslate nohighlight">\(\boldsymbol\sigma\)</span>, the load
+factor solves <span class="math notranslate nohighlight">\(a\lambda^2 + b\lambda - 1 = 0\)</span>, and the exposure is <span class="math notranslate nohighlight">\(f = 1/\lambda = (b + \sqrt{b^2 +
+4a})/2\)</span>, evaluated as <span class="math notranslate nohighlight">\(2a/(\sqrt{b^2 + 4a} - b)\)</span> for <span class="math notranslate nohighlight">\(b &lt; 0\)</span> to avoid cancellation. <span class="math notranslate nohighlight">\(a \ge 0\)</span> because
+<span class="math notranslate nohighlight">\(|f_{12}| &lt; 1\)</span>.</p>
+<p>The criterion does not say which mode fails. The exposure is reported under the mode with the
+largest ratio of a stress component to its strength (<a class="reference internal" href="#crashproof.explicit.failure_index.MaxStress" title="crashproof.explicit.failure_index.MaxStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaxStress</span></code></a>), as an indication.</p>
+<p class="rubric">References</p>
+<p>S. W. Tsai, E. M. Wu, A general theory of strength for anisotropic materials, Journal of
+Composite Materials 5 (1971) 58-80. <a class="reference external" href="https://doi.org/10.1177/002199837100500106">https://doi.org/10.1177/002199837100500106</a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.TsaiWu.exposure">
+<span class="sig-name descname"><span class="pre">exposure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.TsaiWu.exposure" title="Link to this definition">#</a></dt>
+<dd><p>Exposure, in the column of the largest stress ratio (see Notes of the class)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Stress 11, 22, 12 in the ply axes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n, 5) tensor</span></dt><dd><p>The exposure in one of the columns ft, fc, mt, mc, s; zero in the others.</p>
+</dd>
+<dt><strong>extra</strong><span class="classifier">None</span></dt><dd><p>No extra output.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.TsaiWu.index">
+<span class="sig-name descname"><span class="pre">index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.TsaiWu.index" title="Link to this definition">#</a></dt>
+<dd><p>The Tsai-Wu index <span class="math notranslate nohighlight">\(F\)</span> (n,), 1 on the failure surface; not homogeneous in the stress</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) tensor</span></dt><dd><p>Stress 11, 22, 12 in the ply axes.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n,) tensor</dt><dd><p>The index.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.VonMises">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">VonMises</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">yield_stress</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ultimate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.VonMises" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>von Mises stress of a metal against its yield and ultimate stress</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>yield_stress</strong><span class="classifier">float, optional</span></dt><dd><p>Yield stress, stress unit of the model. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: not checked.</p>
+</dd>
+<dt><strong>ultimate</strong><span class="classifier">float, optional</span></dt><dd><p>Ultimate stress, stress unit of the model. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: not checked.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(f_y = \sigma_{vM}/\sigma_y\)</span> and <span class="math notranslate nohighlight">\(f_u = \sigma_{vM}/\sigma_u\)</span>. In a run with plasticity the stress
+stays near the flow stress once a point yields while the load may still grow: from then on <span class="math notranslate nohighlight">\(1/f_u\)</span>
+is a ratio of stresses and not a factor on the load. Judge a yielded part by its plastic strain or
+by the load that it carries.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.VonMises.exposure">
+<span class="sig-name descname"><span class="pre">exposure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.VonMises.exposure" title="Link to this definition">#</a></dt>
+<dd><p>Exposures against the yield and the ultimate stress</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3), (n, 6) or (n, 1) tensor</span></dt><dd><p>Stress in plane stress or in 3D, or the von Mises stress itself (one column).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>f</strong><span class="classifier">(n, 2) tensor</span></dt><dd><p>Exposures of the modes yield and ultimate; zero for one that is not checked.</p>
+</dd>
+<dt><strong>extra</strong><span class="classifier">None</span></dt><dd><p>No extra output.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.VonMises.mises">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mises</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.VonMises.mises" title="Link to this definition">#</a></dt>
+<dd><p>von Mises stress (n,)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">(n, 3) or (n, 6) tensor</span></dt><dd><p>Stress 11, 22, 12 in plane stress, or 11, 22, 33, 12, 23, 13.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n,) tensor</dt><dd><p>The von Mises stress.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.margin_of_safety">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">margin_of_safety</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rf</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.margin_of_safety" title="Link to this definition">#</a></dt>
+<dd><p>Margin of safety: the reserve factor minus one, negative when the criterion is exceeded</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>rf</strong><span class="classifier">float or tensor</span></dt><dd><p>Reserve factor (dimensionless).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float or tensor</dt><dd><p>The margin.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.reserve_factor">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.failure_index.</span></span><span class="sig-name descname"><span class="pre">reserve_factor</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exposure</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.reserve_factor" title="Link to this definition">#</a></dt>
+<dd><p>Reserve factor of a stress exposure: its inverse</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>exposure</strong><span class="classifier">tensor</span></dt><dd><p>Stress exposure <span class="math notranslate nohighlight">\(f\)</span> (dimensionless), homogeneous of degree one in the stress.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tensor</dt><dd><p>The factor; <code class="docutils literal notranslate"><span class="pre">inf</span></code> where the exposure is zero.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(RF\)</span> is the factor on the load at which the criterion is met when all the stresses grow in
+proportion: <span class="math notranslate nohighlight">\(f(RF\,\boldsymbol\sigma) = 1\)</span>. For a criterion written as an index <span class="math notranslate nohighlight">\(F\)</span> with terms of
+different degree, such as Tsai-Wu with its linear and quadratic terms, neither <span class="math notranslate nohighlight">\(1/F\)</span> nor
+<span class="math notranslate nohighlight">\(1/\sqrt F\)</span> is this factor; the exposures of this module are the solution of <span class="math notranslate nohighlight">\(F = 1\)</span> for the
+load factor.</p>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="crashproof.explicit.agent_output.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">crashproof.explicit.agent_output</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="crashproof.explicit.quasi_static.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">crashproof.explicit.quasi_static</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strength-assessment-failure-indices-and-reserve-factors-crashproof-explicit-failure-index">Strength assessment: failure indices and reserve factors (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.failure_index</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.MaxStrain"><code class="docutils literal notranslate"><span class="pre">MaxStrain</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.MaxStress"><code class="docutils literal notranslate"><span class="pre">MaxStress</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.MaxStress.exposure"><code class="docutils literal notranslate"><span class="pre">MaxStress.exposure()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.RF_CAP"><code class="docutils literal notranslate"><span class="pre">RF_CAP</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.Rule"><code class="docutils literal notranslate"><span class="pre">Rule</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.Rule.build"><code class="docutils literal notranslate"><span class="pre">Rule.build()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.Rule.name"><code class="docutils literal notranslate"><span class="pre">Rule.name</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.Rule.selects"><code class="docutils literal notranslate"><span class="pre">Rule.selects()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.FIELDS"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.FIELDS</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.after_step"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.after_step()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.envelope"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.envelope()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.evaluate"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.evaluate()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.fields"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.fields()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.setup"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.summary"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.summary()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.TsaiWu"><code class="docutils literal notranslate"><span class="pre">TsaiWu</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.TsaiWu.exposure"><code class="docutils literal notranslate"><span class="pre">TsaiWu.exposure()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.TsaiWu.index"><code class="docutils literal notranslate"><span class="pre">TsaiWu.index()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.VonMises"><code class="docutils literal notranslate"><span class="pre">VonMises</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.VonMises.exposure"><code class="docutils literal notranslate"><span class="pre">VonMises.exposure()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.VonMises.mises"><code class="docutils literal notranslate"><span class="pre">VonMises.mises()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.margin_of_safety"><code class="docutils literal notranslate"><span class="pre">margin_of_safety()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.reserve_factor"><code class="docutils literal notranslate"><span class="pre">reserve_factor()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/crashproof.explicit.failure_index.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

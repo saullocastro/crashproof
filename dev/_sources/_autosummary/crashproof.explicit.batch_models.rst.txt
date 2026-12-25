@@ -1,0 +1,6 @@
+﻿crashproof.explicit.batch\_models
+=================================
+
+.. automodule:: crashproof.explicit.batch_models
+    :members:
+    :show-inheritance:

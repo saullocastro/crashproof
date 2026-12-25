@@ -1,0 +1,6 @@
+﻿crashproof.study.deck
+=====================
+
+.. automodule:: crashproof.study.deck
+    :members:
+    :show-inheritance:

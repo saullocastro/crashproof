@@ -1,0 +1,6 @@
+﻿crashproof.explicit.failure\_index
+==================================
+
+.. automodule:: crashproof.explicit.failure_index
+    :members:
+    :show-inheritance:

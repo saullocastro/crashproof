@@ -1,0 +1,6 @@
+﻿crashproof.explicit.quasi\_static
+=================================
+
+.. automodule:: crashproof.explicit.quasi_static
+    :members:
+    :show-inheritance:

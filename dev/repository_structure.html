@@ -287,6 +287,20 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -606,6 +620,20 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -815,6 +843,7 @@ the verification scripts and this documentation.</p>
 │   ├── abaqus.py            #   parser of Abaqus input decks
 │   ├── ext_build.py         #   build and cache of the compiled extensions
 │   ├── results/             #   run folders: JSON and HDF5 writer, schema, metrics, command line
+│   ├── study/               #   design studies: designs, execution, tables, evaluation
 │   ├── explicit/            #   general explicit solver
 │   │   ├── model.py         #     CrashModel, prescribed motions, loads
 │   │   ├── solver.py        #     CrashSolver: the increment and its hooks (nodal_dt, ams)
@@ -880,6 +909,8 @@ builder of the model, see <a class="reference internal" href="explicit_radioss_d
 <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>.</p></li>
 <li><p><strong>Output</strong> - <a class="reference internal" href="_autosummary/crashproof.explicit.agent_output.html#module-crashproof.explicit.agent_output" title="crashproof.explicit.agent_output"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.agent_output</span></code></a> and
 <a class="reference internal" href="_autosummary/crashproof.results.html#module-crashproof.results" title="crashproof.results"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.results</span></code></a>, see <a class="reference internal" href="explicit_agent_output.html"><span class="doc">Output for AI agents</span></a>.</p></li>
+<li><p><strong>Many designs</strong> - <a class="reference internal" href="_autosummary/crashproof.study.html#module-crashproof.study" title="crashproof.study"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.study</span></code></a>, see <a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>, and
+<a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#module-crashproof.explicit.batch_models" title="crashproof.explicit.batch_models"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.batch_models</span></code></a>, see <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>.</p></li>
 </ul>
 <p><strong>Coupon solver</strong></p>
 <ul class="simple">

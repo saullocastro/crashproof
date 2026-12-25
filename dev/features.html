@@ -287,6 +287,20 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="implementation.html">
     Torch reference and compiled code
   </a>
@@ -601,6 +615,20 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="explicit_agent_output.html">
     Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
   </a>
 </li>
 
@@ -1465,7 +1493,47 @@ beam, tabulated hardening.</p>
 <td><p>yes, <code class="docutils literal notranslate"><span class="pre">DistributedOutput</span></code></p></td>
 <td><p>Run folders; <code class="docutils literal notranslate"><span class="pre">test_results</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>VTK files</p></td>
+<tr class="row-even"><td><p>Strength assessment, reserve factors</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure_index.html#crashproof.explicit.failure_index.StrengthAssessment" title="crashproof.explicit.failure_index.StrengthAssessment"><code class="xref py py-class docutils literal notranslate"><span class="pre">StrengthAssessment</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>no (refused)</p></td>
+<td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_failure_index</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Quasi-static assessment</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#crashproof.explicit.quasi_static.QuasiStatic" title="crashproof.explicit.quasi_static.QuasiStatic"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuasiStatic</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>no (refused)</p></td>
+<td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_quasi_static</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Natural frequencies of the current state</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#crashproof.explicit.modes.lowest_modes" title="crashproof.explicit.modes.lowest_modes"><code class="xref py py-func docutils literal notranslate"><span class="pre">lowest_modes()</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>no (refused)</p></td>
+<td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_modes</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Design study: designs, execution, tables, effects, surfaces, Pareto front (<a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>)</p></td>
+<td><p>placeholders</p></td>
+<td><p>placeholders</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.study.driver.html#crashproof.study.driver.Study" title="crashproof.study.driver.Study"><code class="xref py py-class docutils literal notranslate"><span class="pre">Study</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>no; one design per process</p></td>
+<td><p>Closed forms; <code class="docutils literal notranslate"><span class="pre">test_study</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Batch of several models with one time increment (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a></p></td>
+<td><p>yes; compiled blocks shared, hooks per design</p></td>
+<td><p>no</p></td>
+<td><p>Own runs; <code class="docutils literal notranslate"><span class="pre">test_batch_models</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>VTK files</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.vtk_out.html#crashproof.explicit.vtk_out.VTKWriter" title="crashproof.explicit.vtk_out.VTKWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">VTKWriter</span></code></a></p></td>

@@ -172,6 +172,15 @@ them):
       - eroded elements / elements
       - none
       - info
+    * - ``reserve_factor``
+      - smallest reserve factor; only with ``strength=``, see :doc:`design_checks`. Fails also when an element was
+        eroded or had a stress that is not finite
+      - ``required_rf``
+      - error
+    * - ``quasi_static``
+      - verdict of the quasi-static assessment; only with ``quasi_static=``, see :doc:`design_checks`
+      - true
+      - warning
 
 Energy balance error, as defined by the OpenRadioss Reference Guide for
 ``/STOP`` (and :class:`~crashproof.explicit.sensors.StopCriteria`):
