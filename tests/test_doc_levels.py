@@ -31,6 +31,7 @@ crashproof/explicit/admas.py
 crashproof/explicit/agent_output.py
 crashproof/explicit/ams.py
 crashproof/explicit/anisotropic.py
+crashproof/explicit/batch_models.py
 crashproof/explicit/beam.py
 crashproof/explicit/beam_sections.py
 crashproof/explicit/cohesive.py
@@ -105,6 +106,15 @@ crashproof/results/schema.py
 crashproof/results/units.py
 crashproof/results/writer.py
 crashproof/solver.py
+crashproof/study/__init__.py
+crashproof/study/__main__.py
+crashproof/study/analysis.py
+crashproof/study/cli.py
+crashproof/study/deck.py
+crashproof/study/designs.py
+crashproof/study/driver.py
+crashproof/study/execute.py
+crashproof/study/responses.py
 """.split()
 
 
