@@ -482,12 +482,13 @@ Solid, cohesive and line elements
       - mean force -0.14 % against linear elastic fracture mechanics
     * - compiled line blocks (:mod:`~crashproof.explicit.fused_line`):
         Truss, Beam, FibreBeam, Spring4, Spring13
-      - lattices of 111 elements with random velocities, 36 option sets (section and shear options, hardening
-        and rate definitions, heating, failure, released ends, spring laws), 200 increments, or 60 where a rate
+      - lattices of 111 elements with random velocities, 43 option sets (section and shear options, both
+        ``shear_axes``, hardening and rate definitions, heating, failure, released ends, spring laws), 200 increments, or 60 where a rate
         term without filter or a change of stiffness amplifies round-off; device-time mode, restart, sections,
-        thread count (``tests/test_fused_line.py``)
+        thread count; an Abaqus deck of 21 ``B31`` in combined motion (``tests/test_fused_line.py``)
       - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
-        the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``)
+        the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``) for 36 of the sets, without
+        ``shear_axes='section'``
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every
@@ -679,6 +680,10 @@ Solid, cohesive and line elements
       - ``ALLPD`` of a plastic element stretched and bent: ``ALLIE`` less the elastic energy of the
         resultants (``tests/test_beam.py``)
       - within 1e-3
+    * -
+      - time step with ``rotary_inertia='section'``: a free element at 0.98 and 1.02 of the step, five sections and two
+        lengths (``tests/test_beam.py``); energy of a frame at ``dt_factor`` 0.9 (``tests/test_fused_line.py``)
+      - no growth at 0.98, unstable at 1.02; energy bounded, elastic and plastic
     * - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
       - closed forms (``tests/test_fibre_beam.py``): exact elastic stiffness of a
         Timoshenko beam, tip load, plastic moments of a rectangle and a pipe, Euler load,

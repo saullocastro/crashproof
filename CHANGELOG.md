@@ -26,6 +26,11 @@ take the section "Unreleased".
   that can be compared, start again from the beginning.
 - **`/FAIL/JOHNSON` removes beams** (`/BEAM` with `LAW2`). It was an error of the reader before.
 
+### Fixed
+
+- `Beam(rotary_inertia='section')`, an option of Python models that no reader uses, was unstable at its own time step. The step now follows
+  from the deformation modes of the element with this inertia, and is smaller. The default inertia and its time step are unchanged.
+
 ### Added
 
 General explicit solver (`crashproof.explicit`)
@@ -65,6 +70,5 @@ Documentation
 
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.
-- `Beam(rotary_inertia='section')`, an option of Python models that no reader uses, is unstable at its own time step; keep the default.
-- Beams of Abaqus decks (`B31`, `PIPE31`) run in torch, also in a compiled model.
+- Released ends of `B31` and `PIPE31` of Abaqus decks (`*RELEASE`) run in torch, also in a compiled model.
 - The torque of open sections at large twist differs from Abaqus; model them with shells where it matters.

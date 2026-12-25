@@ -154,6 +154,36 @@ def point_state(s, eq, dpla, ep, rate, dt):
                       lc=None, mid=None, dt=dt)
 
 
+def mode_step(w2, c):
+    r"""Largest stable increment of a damped mode
+
+    Parameters
+    ----------
+    w2 : (n,) tensor
+        Squared frequency `\omega^2`, per time squared.
+    c : (n,) tensor
+        Damping coefficient over the stiffness of the mode, `2\xi/\omega`, in time units.
+
+    Returns
+    -------
+    (n,) tensor
+        Before the safety factor, in the time unit of the model.
+
+    Notes
+    -----
+    `\Delta t = 2(\sqrt{1 + \xi^2} - \xi)/\omega`, the limit of central differences whose damping force follows from
+    the velocity half an increment earlier (Belytschko et al., 2014, chapter 6).
+
+    References
+    ----------
+    Belytschko, T., Liu, W. K., Moran, B. and Elkhodary, K. I., Nonlinear Finite Elements for Continua and
+    Structures, 2nd ed., Wiley, 2014.
+    """
+    w = torch.sqrt(w2.clamp_min(1e-300))
+    xi = 0.5 * c * w
+    return 2. / (w * (torch.sqrt(1. + xi * xi) + xi))
+
+
 def solve_releases(moments, x, K, tol, maxit):
     r"""Released rotations for which the moments at the released components vanish
 
@@ -780,7 +810,17 @@ class Beam(_BeamKinematics):
     L / (c \sqrt{s})` with `c = \sqrt{E/\rho}`, `\delta = \sqrt2 \max(d_m, d_f)` and
     `s = \max(1, L/(f + 1.2 E/G))` (`f` as above on the current length), the formula of the
     Radioss Theory Manual (beam elements, minimum time step; `s` has the units of a length
-    there too).
+    there too). It assumes the rotary inertia ``'radioss'``. With ``'section'`` the inertia `I_a = \rho L_0 \max(I_{xx}, I_{yy}, I_{zz})/2` is
+    smaller and the rotations can limit the step. Then `\Delta t_e` is the smallest `2(\sqrt{1 + \xi^2} - \xi)/\omega` of the modes of the
+    unsupported element with its lumped masses, whose largest frequency is not below that of the assembly:
+
+    .. math::
+        \omega^2 = \frac{2 E A}{L m_a}, \quad \frac{2 G I_{xx}}{L I_a}, \quad \frac{2 E I_{max}}{L I_a}, \quad
+        \frac{S_y}{L}\Big(\frac{2}{m_a} + \frac{L^2}{2 I_a}\Big), \quad \frac{S_z}{L}\Big(\frac{2}{m_a} + \frac{L^2}{2 I_a}\Big)
+
+    for the axial strain, the torsion, the bending and the two shears; `\xi = \omega c/2`, `c` the damping coefficient of the strain over its
+    stiffness. The modes do not couple, because the strains act on orthogonal patterns of the nodal motions. The stiffness from the stresses and
+    from large twist (``twist_axial``) is left out.
 
     **Plastic work** (``edis``): `L A \sigma_y \Delta\bar\varepsilon_p` per increment, with `\sigma_y` the hardening
     curve without `q`, times the factor ``off`` of the elements that are being removed.
@@ -953,7 +993,21 @@ class Beam(_BeamKinematics):
         index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 2).flatten())
         return m, Ir
 
+    def _modes(self, L):
+        r"""``(omega^2, 2 xi/omega)`` of the deformation modes of the free element of length ``L`` with the inertia of the section"""
+        E, G, A, rho = self.E, self.G, self.A, self.rho
+        h, q = rho * self.L0 / 2., L * math.sqrt(2. * rho)
+        Imax = torch.maximum(self.Iyy, self.Izz)
+        m, J = h * A, h * torch.maximum(self.Ixx, Imax)
+        out = [(2. * E * A / (L * m), self.dm * q / math.sqrt(E)), (2. * G * self.Ixx / (L * J), self.df * q / math.sqrt(G)),
+               (2. * E * Imax / (L * J), self.df * q / math.sqrt(E))]
+        for S in self._shear_stiffness(L):
+            out.append((S * L * (2. / (m * L * L) + 0.5 / J), self.df * A * q * math.sqrt(E) / S.clamp_min(1e-300)))
+        return out
+
     def _dt(self, L):
+        if self.rotary_inertia == 'section':
+            return torch.stack([mode_step(w2, c) for w2, c in self._modes(L)]).min(0).values
         f, cst = self._f_coeffs(L)
         s = torch.clamp(L / (f + cst), min=1.)
         dmp = math.sqrt(2.) * max(self.dm, self.df)

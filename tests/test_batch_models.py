@@ -251,7 +251,7 @@ def test_different_materials_are_not_joined():
 
 
 # ------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize('name', ['t_jc', 'b_pl', 'b_b31', 'f_t18', 's13_pl'])
+@pytest.mark.parametrize('name', ['t_jc', 'b_pl', 'b_b31', 'b_sec_b31', 'f_t18', 'f_sec_b31', 's13_pl'])
 def test_compiled_line_blocks(name):
     r"""Compiled trusses, beams and springs run per design in a batch: every state is bitwise that of the own run"""
     import test_fused_line as tl

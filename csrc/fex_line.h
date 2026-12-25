@@ -4,7 +4,7 @@
 //
 // Contents: the point material of beams and trusses (j2_uniaxial), the two-node truss
 // (truss_element, truss_dt), the corotational kinematics, damping and nodal forces of the two-node
-// beams (beam_rotations, beam_frame, beam_finish), the resultant beam Beam (beam_element, beam_dt),
+// beams (beam_rotations, beam_tilt, beam_frame, beam_finish), the resultant beam Beam (beam_element, beam_dt),
 // the integrated beam FibreBeam (fibre_element, fibre_dt), the springs Spring4 and Spring13
 // (spring_element, spring_dt) and the node gather (gather_line).
 //
@@ -72,13 +72,15 @@ struct BeamArrays {
     double *fe, *dte;
     const double *X0, *u, *w;
     double *fint, *mint;
+    double* gam;     // (ne, 2) shear strains of the section axes (shear_axes 'section'); null: 'chord'
 };
 
 // Beam settings. shear 0 shear factor 5/6, 1 none (Euler-Bernoulli), 2 factors ky, kz in series,
-// 3 slenderness compensation scf; fail 1: Johnson-Cook failure strain, parameters fp (jc_fail)
+// 3 slenderness compensation scf; fail 1: Johnson-Cook failure strain, parameters fp (jc_fail); secin 1:
+// rotary inertia 'section' (time step of the modes)
 struct BeamParams {
     BeamCommon c;
-    int plastic, twist, shear, icc, fail, rel;
+    int plastic, twist, shear, icc, fail, rel, secin;
     double ya, hb, hn, eps_max, sig_max, hc, eps_dot0, ky, kz, scf, cw;
     double fp[9];
 };
@@ -320,14 +322,30 @@ FEX_HD inline double beam_rotations(const BeamArrays& S, int e, double dt, doubl
     return L;
 }
 
+// beam_tilt: axes of the line of the nodes (rows of R) on the section axes, for the shear strains gm = (gy, gz).
+// Notes:
+//   Returns the cosine c between the section normal and the line; c^2 not below 1e-4.
+// References:
+//   beam.py, _BeamKinematics._tilt, _cos (torch reference).
+FEX_HD inline double beam_tilt(const double* gm, double R[3][3]) {
+    const double a = gm[0], b = gm[1], c = sqrt(fexv::dmax(1. - (a * a + b * b), 1e-4)), q = 1. / (1. + c);
+    R[0][0] = c;  R[0][1] = a;               R[0][2] = b;
+    R[1][0] = -a; R[1][1] = 1. - a * a * q;  R[1][2] = -a * b * q;
+    R[2][0] = -b; R[2][1] = -a * b * q;      R[2][2] = 1. - b * b * q;
+    return c;
+}
+
 // beam_frame: new axes of element e, and its deformation increments g = (de, dgy, dgz, dkx, dky, dkz).
+// Parameters:
+//   rl  in/out, rotation increments of the ends (beam_rotations); with gam, out: on the section axes
 // Notes:
 //   The old y axis is carried by the swing, turned about e1 by the mean twist of the two ends and made
-//   orthonormal. Writes triad and Lold.
+//   orthonormal. With gam the shear and curvature increments are those of the section axes at the start of the
+//   increment. Writes triad and Lold.
 // References:
 //   beam.py, _BeamKinematics._kinematics, _increments, _orthonormal (torch reference).
 FEX_HD inline void beam_frame(const BeamArrays& S, int e, double L, const double* e1, const double* qs,
-                              const double rl[2][3], double* g) {
+                              double rl[2][3], double* g) {
     double* Q = S.triad + 9 * e;
     double t[3], c[3], e2[3], e3[3];
     cross(qs + 1, Q + 3, t);
@@ -344,10 +362,40 @@ FEX_HD inline void beam_frame(const BeamArrays& S, int e, double L, const double
     cross(e1, e2, e3);
     for (int i = 0; i < 3; i++) { Q[i] = e1[i]; Q[3 + i] = e2[i]; Q[6 + i] = e3[i]; }
     g[0] = (L - S.Lold[e]) / L;
-    g[1] = -0.5 * (rl[0][2] + rl[1][2]);
-    g[2] = 0.5 * (rl[0][1] + rl[1][1]);
+    if (S.gam) {
+        const double* gm = S.gam + 2 * e;
+        double R[3][3];
+        const double cs = beam_tilt(gm, R);
+        for (int k = 0; k < 2; k++) {
+            const double r[3] = {rl[k][0], rl[k][1], rl[k][2]};
+            for (int j = 0; j < 3; j++) rl[k][j] = R[0][j] * r[0] + R[1][j] * r[1] + R[2][j] * r[2];
+        }
+        const double x = 0.5 * (rl[0][0] + rl[1][0]);
+        g[1] = gm[1] * x - cs * (0.5 * (rl[0][2] + rl[1][2]));
+        g[2] = cs * (0.5 * (rl[0][1] + rl[1][1])) - gm[0] * x;
+    } else {
+        g[1] = -0.5 * (rl[0][2] + rl[1][2]);
+        g[2] = 0.5 * (rl[0][1] + rl[1][1]);
+    }
     for (int i = 0; i < 3; i++) g[3 + i] = (rl[1][i] - rl[0][i]) / L;
     S.Lold[e] = L;
+}
+
+// beam_shear_strain: shear strains gam at the end of the increment, and the work of the shears in the stretch.
+// Parameters:
+//   V0, V1  shear forces (y, z) at the start and the end of the increment;  g  deformation increments (beam_frame)
+// Notes:
+//   Adds L de (V0 + V1) / 2 (gam + dg / 2) to eint of an element that carries forces, then dg to gam.
+// References:
+//   beam.py, _BeamKinematics._advance (torch reference).
+FEX_HD inline void beam_shear_strain(const BeamArrays& S, int e, double L, const double* V0, const double* V1,
+                                     const double* g, bool act) {
+    double *gm = S.gam + 2 * e, w = 0.;
+    for (int i = 0; i < 2; i++) {
+        w = w + (V0[i] + V1[i]) * (gm[i] + 0.5 * g[1 + i]);
+        gm[i] = gm[i] + g[1 + i];
+    }
+    if (act) S.eint[e] = S.eint[e] + 0.5 * L * g[0] * w;
 }
 
 // beam_finish: damping forces, their work, and the nodal forces and moments of element e.
@@ -355,9 +403,10 @@ FEX_HD inline void beam_frame(const BeamArrays& S, int e, double L, const double
 //   g    deformation increments (beam_frame);  act  the element carries forces
 // Notes:
 //   No damping in cycle 0 (dt below 1e-200). Nodal forces: gradient of the internal power, turned to
-//   the global axes with the new triad.
+//   the global axes with the new triad. With gam: normal force along the line of the nodes, shear forces and
+//   moments on the section axes at the end of the increment.
 // References:
-//   beam.py, _BeamKinematics._damping, _damp_and_assemble (torch reference).
+//   beam.py, _BeamKinematics._damping, _damp_and_assemble, _assemble_tilted (torch reference).
 FEX_HD inline void beam_finish(const BeamCommon& C, const BeamArrays& S, int e, double dt, double L, const double* g,
                                bool act) {
     const double* Q = S.triad + 9 * e;
@@ -374,9 +423,26 @@ FEX_HD inline void beam_finish(const BeamCommon& C, const BeamArrays& S, int e, 
     const double h = 0.5 * L;
     double Ft[3], Mt[3];
     for (int i = 0; i < 3; i++) { Ft[i] = act ? F[i] + Fd[i] : 0.; Mt[i] = act ? M[i] + Md[i] : 0.; }
+    double* fe = S.fe + 12 * e;
+    if (S.gam) {
+        const double* gm = S.gam + 2 * e;
+        double R[3][3], A[9];
+        const double cs = beam_tilt(gm, R), hc = h * cs;
+        for (int j = 0; j < 3; j++)
+            for (int k = 0; k < 3; k++) A[3 * j + k] = R[0][j] * Q[k] + R[1][j] * Q[3 + k] + R[2][j] * Q[6 + k];
+        const double f2[3] = {Ft[0] * cs, Ft[0] * gm[0] + Ft[1], Ft[0] * gm[1] + Ft[2]};
+        const double s[3] = {h * (gm[1] * Ft[1] - gm[0] * Ft[2]), hc * Ft[2], -hc * Ft[1]};
+        for (int i = 0; i < 3; i++) {
+            const double f = A[i] * f2[0] + A[3 + i] * f2[1] + A[6 + i] * f2[2];
+            fe[i] = -f;
+            fe[6 + i] = f;
+            fe[3 + i] = A[i] * (s[0] - Mt[0]) + A[3 + i] * (s[1] - Mt[1]) + A[6 + i] * (s[2] - Mt[2]);
+            fe[9 + i] = A[i] * (s[0] + Mt[0]) + A[3 + i] * (s[1] + Mt[1]) + A[6 + i] * (s[2] + Mt[2]);
+        }
+        return;
+    }
     const double m1[3] = {-Mt[0], -Mt[1] + h * Ft[2], -Mt[2] - h * Ft[1]};
     const double m2[3] = {Mt[0], Mt[1] + h * Ft[2], Mt[2] - h * Ft[1]};
-    double* fe = S.fe + 12 * e;
     for (int i = 0; i < 3; i++) {
         const double f = Q[i] * Ft[0] + Q[3 + i] * Ft[1] + Q[6 + i] * Ft[2];
         fe[i] = -f;
@@ -409,12 +475,43 @@ FEX_HD inline void beam_shear(const BeamParams& P, const BeamArrays& S, int e, d
     }
 }
 
+// mode_step: stable increment of a mode with the squared frequency w2 and the damping factor c.
+// Notes:
+//   2 (sqrt(1 + xi^2) - xi) / w with xi = c w / 2, c the damping coefficient over the stiffness of the mode.
+// References:
+//   beam.py, mode_step (torch reference).
+FEX_HD inline double mode_step(double w2, double c) {
+    const double w = sqrt(fexv::dmax(w2, 1e-300)), xi = 0.5 * c * w;
+    return 2. / (w * (sqrt(1. + xi * xi) + xi));
+}
+
+// beam_mode_step: time step of the free Beam of length L with the inertia of the section.
+// Notes: smallest step of the axial, torsion, two bending and two shear modes.
+// References:
+//   beam.py, Beam._modes, _dt (torch reference).
+FEX_HD inline double beam_mode_step(const BeamParams& P, const BeamArrays& S, int e, double L) {
+    const double E = P.c.E, G = P.c.G, A = S.A[e], h = P.c.rho * S.L0[e] / 2., m = h * A, df = P.c.df;
+    const double q = L * sqrt(2. * P.c.rho), Iy = S.Iyy[e], Iz = S.Izz[e];
+    const double J = h * fexv::dmax(S.Ixx[e], fexv::dmax(Iy, Iz));
+    double Sy, Sz;
+    beam_shear(P, S, e, L, Sy, Sz);
+    double dt = mode_step(2. * E * A / (L * m), P.c.dm * q / sqrt(E));
+    dt = fexv::dmin(dt, mode_step(2. * G * S.Ixx[e] / (L * J), df * q / sqrt(G)));
+    dt = fexv::dmin(dt, mode_step(2. * E * fexv::dmax(Iy, Iz) / (L * J), df * q / sqrt(E)));
+    const double V[2] = {Sz, Sy};
+    for (int k = 0; k < 2; k++)
+        dt = fexv::dmin(dt, mode_step(V[k] * L * (2. / (m * L * L) + 0.5 / J),
+                                      df * A * q * sqrt(E) / fexv::dmax(V[k], 1e-300)));
+    return dt;
+}
+
 // beam_step: time step of a Beam of length L.
 // Notes: formula in the Notes of Beam (Time step); infinite for a removed element.
 // References:
 //   beam.py, Beam._dt, stable_dt_current (torch reference).
 FEX_HD inline double beam_step(const BeamParams& P, const BeamArrays& S, int e, double L) {
     if (!S.active[e]) return INFINITY;
+    if (P.secin) return beam_mode_step(P, S, e, L);
     const double Im = fexv::dmax(fexv::dmax(S.Iyy[e], S.Izz[e]), 1e-30);
     const double f = S.A[e] * L * L / (12. * Im), cst = 1.2 * P.c.E / P.c.G;
     const double s = fexv::dmax(L / (f + cst), 1.), dmp = sqrt(2.) * fexv::dmax(P.c.dm, P.c.df);
@@ -544,7 +641,9 @@ FEX_HD inline void beam_element(const BeamParams& P, const BeamArrays& S, const 
     const double L = beam_rotations(S, e, dt, e1, qs, rl);
     if (P.rel) beam_release(P, S, e, dt, L, Z.on + 6 * e, rl);
     beam_frame(S, e, L, e1, qs, rl, g);
+    const double V0[2] = {S.F[3 * e + 1], S.F[3 * e + 2]};
     const bool act = beam_section(P, S, Z, e, dt, L, g);
+    if (S.gam) beam_shear_strain(S, e, L, V0, S.F + 3 * e + 1, g, act);
     beam_finish(P.c, S, e, dt, L, g, act);
     S.dte[e] = beam_step(P, S, e, L);
 }
@@ -580,10 +679,7 @@ FEX_HD inline double fibre_step(const FibreParams& P, const BeamArrays& S, const
         c[3 + k] = df * P.area * L * q * sqrt(E) / fexv::dmax(Sk, 1e-300);
     }
     double dt = INFINITY;
-    for (int k = 0; k < 5; k++) {
-        const double w = sqrt(fexv::dmax(w2[k], 1e-300)), xi = 0.5 * c[k] * w;
-        dt = fexv::dmin(dt, 2. / (w * (sqrt(1. + xi * xi) + xi)));
-    }
+    for (int k = 0; k < 5; k++) dt = fexv::dmin(dt, mode_step(w2[k], c[k]));
     if (P.rad) {
         const double d = sqrt(2.) * fexv::dmax(dm, df);
         dt = fexv::dmin(dt, (sqrt(1. + d * d) - d) * L * sqrt(P.c.rho / E));
@@ -710,7 +806,9 @@ FEX_HD inline void fibre_element(const FibreParams& P, const BeamArrays& S, cons
     double e1[3], qs[4], rl[2][3], g[6];
     const double L = beam_rotations(S, e, dt, e1, qs, rl);
     beam_frame(S, e, L, e1, qs, rl, g);
+    const double V0[2] = {S.F[3 * e + 1], S.F[3 * e + 2]};
     const bool act = fibre_section(P, S, Z, e, dt, alpha, L, g);
+    if (S.gam) beam_shear_strain(S, e, L, V0, S.F + 3 * e + 1, g, act);
     beam_finish(P.c, S, e, dt, L, g, act);
     S.dte[e] = fibre_step(P, S, Z, e, L);
 }
