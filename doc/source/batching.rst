@@ -69,7 +69,10 @@ that share objects. The error names the reason. A batch has no restart files.
 
 .. _batch-device-time:
 
-**Own time increments.** With ``BatchSolver(models, device_time=True)`` the time and the time increment are kept on the device
+Own time increments
+~~~~~~~~~~~~~~~~~~~
+
+With ``BatchSolver(models, device_time=True)`` the time and the time increment are kept on the device
 (:ref:`compiled-device-time`), with one value per design. Design :math:`k` then advances with
 
 .. math::
@@ -141,6 +144,9 @@ tube searched twice; an increment in which 8 of 16 tubes search has 790 launches
 
 The times of the device-time mode and of the graphs on a GPU are not measured yet. ``verif/crash/batch/gpu_fastbatch.slurm`` runs the CUDA tests
 and measures both against the default mode. The tables below are for the default mode.
+
+Measured times
+~~~~~~~~~~~~~~
 
 **Cost on a CPU.** On the same number of cores, separate processes are faster than a batch. Eight
 designs on eight cores of a Xeon Gold 6130, as eight processes with one thread or as one batch with eight
