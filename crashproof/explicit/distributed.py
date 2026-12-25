@@ -2099,7 +2099,9 @@ class DistributedOutput:
         so['distributed'] = dict(processes=s.size, backend=s.backend, elements=[int(n) for n in d.sizes],
                                  interface_nodes=int(d.iface.sum()), interface_corners=int(len(d.ent_node)))
         m = copy.copy(s.global_model)                          # beams and fasteners get their connectivity in the set-up
-        m.blocks = [v if type(b) in REPLICATED else b for b, v in zip(m.blocks, self.view.model.blocks)]
+        m.blocks = [copy.copy(v) if _torch_class(b) in REPLICATED else b for b, v in zip(m.blocks, self.view.model.blocks)]
+        for b, q in zip(s.global_model.blocks, m.blocks):      # the class that runs (compiled or not)
+            q.__class__ = type(b)
         ms = model_summary(m)
         if s.shared is not None:                               # the class that runs (compiled or not); a deck gives its own names
             from .distributed_contact import undivided_type
