@@ -114,16 +114,16 @@ Elements
       - ``/BEAM``, ``/PROP/BEAM``
       - ``B31`` with ``*BEAM GENERAL SECTION``
       - :class:`~crashproof.explicit.beam.Beam`
-      - no
+      - yes; not released ends with plasticity or ``twist_axial``
       - yes, repeated
-      - Solids (line elements); ``test_beam``, ``test_line_readers``
+      - Solids (line elements); ``test_beam``, ``test_line_readers``, ``test_fused_line``
     * - Integrated (fibre) beam
       - ``/BEAM``, ``/PROP/TYPE18``
       - ``B31``, ``PIPE31`` with ``*BEAM SECTION``
       - :class:`~crashproof.explicit.fibre_beam.FibreBeam`
-      - no
+      - yes; not released ends
       - yes, repeated
-      - Solids (line elements); ``test_fibre_beam``, ``test_line_readers``
+      - Solids (line elements); ``test_fibre_beam``, ``test_line_readers``, ``test_fused_line``
     * - Quadratic beam
       - none
       - ``B32``
@@ -135,23 +135,23 @@ Elements
       - ``/TRUSS``, ``/PROP/TRUSS``
       - ``T3D2``
       - :class:`~crashproof.explicit.truss.Truss`
-      - no
+      - yes
       - yes, repeated
-      - Solids (line elements); ``test_truss``, ``test_line_readers``
+      - Solids (line elements); ``test_truss``, ``test_line_readers``, ``test_fused_line``
     * - Axial spring, dashpot
       - ``/SPRING``, ``/PROP/SPRING``
       - ``SPRINGA``, ``DASHPOTA``
       - :class:`~crashproof.explicit.spring.Spring4`
-      - no
+      - with mass
       - yes, repeated
-      - Solids (line elements); ``test_spring``, ``test_spring_massless``
+      - Solids (line elements); ``test_spring``, ``test_spring_massless``, ``test_fused_line``
     * - Beam-type spring, six laws
       - ``/PROP/SPR_BEAM``
       - --
       - :class:`~crashproof.explicit.spring.Spring13`
-      - no
+      - with mass
       - yes, repeated
-      - Solids (line elements); ``test_spring``
+      - Solids (line elements); ``test_spring``, ``test_fused_line``
     * - Penalty joints
       - not mapped (``/PROP/KJOINT2`` by hand)
       - --

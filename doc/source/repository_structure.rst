@@ -29,8 +29,8 @@ Overall layout
     │   │   ├── rigid.py ...     #     constraints and walls (rbe, tied, tied_rupture, fastener,
     │   │   │                    #     pretension, rwall, rwall_shapes)
     │   │   ├── contact.py ...   #     contact and loads (contact_extra, cohesive_contact, pressure)
-    │   │   ├── fused_shell.py ...   # compiled versions (fused_solid, fused_contact, fused_rigid,
-    │   │   │                    #     fused_tied) and CUDA graphs (step_graph)
+    │   │   ├── fused_shell.py ...   # compiled versions (fused_solid, fused_line, fused_contact,
+    │   │   │                    #     fused_rigid, fused_tied) and CUDA graphs (step_graph)
     │   │   ├── distributed.py   #     several GPUs; determinism.py: reproducible sums
     │   │   ├── initial_state.py ... # initial state, control and output (handover, imperfection,
     │   │   │                    #     sections, sensors, damping, restart, vtk_out, agent_output)

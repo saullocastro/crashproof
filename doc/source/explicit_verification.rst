@@ -480,6 +480,14 @@ Solid, cohesive and line elements
     * -
       - double cantilever beam
       - mean force -0.14 % against linear elastic fracture mechanics
+    * - compiled line blocks (:mod:`~crashproof.explicit.fused_line`):
+        Truss, Beam, FibreBeam, Spring4, Spring13
+      - lattices of 111 elements with random velocities, 36 option sets (section and shear options, hardening
+        and rate definitions, heating, failure, released ends, spring laws), 200 increments, or 60 where a rate
+        term without filter or a change of stiffness amplifies round-off; device-time mode, restart, sections,
+        thread count (``tests/test_fused_line.py``)
+      - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
+        CUDA kernels compiled with ``nvcc``, not yet run
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every
