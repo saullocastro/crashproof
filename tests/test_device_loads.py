@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
 from crashproof.explicit import fused_rigid, step_graph  # noqa: E402
+from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
 from crashproof.explicit.model import Amplitude, Load, Prescribed  # noqa: E402
@@ -27,6 +28,7 @@ from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
 from crashproof.explicit.sensors import SensorAmplitude, TimeSensor  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.step_graph import StepGraph  # noqa: E402
+from crashproof.results import Run  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 DEVICES = ['cpu', pytest.param('cuda', marks=cuda)]
@@ -241,6 +243,39 @@ def test_run_in_parts(mode):
         out.append(dict(cd.state(s), t1=np.array(t)))
     assert out[0]['t1'] == pytest.approx(float(out[1]['t1']), rel=1e-12) and out[1]['t1'] < 0.4 * s.model.T
     _equal(*out, mode)
+
+
+@pytest.mark.parametrize('mode', GRAPH)
+@pytest.mark.parametrize('name', ['bt/mix/table', 'qeph/pressure/table', 'hex/force/table', 'bt/wall/friction', 'rigid/wall/moving', 'bt/scaled/steps',
+                                  'impact/pressure/table'])
+def test_history_rows(name, mode, tmp_path):
+    r"""``history.h5`` of the run folder: the same quantities and rows in both modes, all values equal on the CPU (as
+    :func:`_equal`); on CUDA to 1e-6 of the largest value with the same unit"""
+    out = []
+    for kw in (dict(device=_mode(mode)['device'], device_time=False), _mode(mode)):
+        s = CrashSolver(cd.build(name, product=not kw['device_time']), **kw)
+        d = str(tmp_path / str(len(out)))
+        AgentOutput(s, d, hist_every=10, handle_signals=False, quasi_static=True).run()
+        r = Run(d)
+        out.append({k: (v['units'], np.asarray(r.history(k), float)) for k, v in r.quantities().items()})
+        del out[-1]['wall_s']                                     # the clock of the machine
+    x, y = out
+    assert x.keys() == y.keys() and len(x['time'][1]) > 15 and np.abs(x['ALLWK'][1]).max() > 0.
+    assert x['time'][1][-1] == y['time'][1][-1] == cd.build(name).T
+    assert (np.diff(x['time'][1]) > 0.).all()
+    top = {}
+    for u, v in x.values():
+        top[u] = max(top.get(u, 0.), np.nanmax(np.abs(v), initial=0.))
+    bad = {}
+    for k, (u, v) in x.items():
+        w = y[k][1]
+        assert v.shape == w.shape and np.array_equal(np.isnan(v), np.isnan(w)), k
+        assert k == 'energy_error' or np.isfinite(v).all(), k         # 0/0 at the start
+        d = np.nanmax(np.abs(v - w), initial=0.)
+        tol = 1e-6 * top[u] if mode != 'cpu' else 1e-9 * top[u] if name in cd.MOVING else 1e-14 * top[u] if 'area' in k.lower() else 0.
+        if d > tol and (mode == 'cpu' or k != 'energy_error'):         # on CUDA a ratio of round-off in the first rows
+            bad[k] = d
+    assert not bad
 
 
 @pytest.mark.parametrize('mode', GRAPH)
