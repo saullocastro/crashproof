@@ -76,8 +76,11 @@ amplitude needs a method
 **Agreement.** On the CPU the two modes give the same increments, motion,
 reactions, stresses and energies bit for bit, with three exceptions of the
 size of round-off. A smooth amplitude takes `\xi^3` from a product, where the
-host uses the power function; the two can differ in the last bits, and a plate that yields
-amplifies this to at most 1e-8 of the displacements in the test cases. The masses in
+host uses the power function; the two can differ in the last bits. A plate that yields and
+folds amplifies such a difference: to at most 1e-8 of the displacements in the test cases (24
+shells, up to 500 increments), and to 4e-5 in a driven plate of 3,600 shells after 1,100
+increments. A change of the prescribed velocity by one unit in the last place, in the default
+mode alone, gives the same 4e-5. The masses in
 contact with a *moving* wall, and the loaded area reported by a pressure, are added in
 another order. On CUDA the default mode divides by the
 time increment as a number, which torch evaluates as a product with the
