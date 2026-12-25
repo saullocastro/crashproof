@@ -2,7 +2,8 @@ r"""Time per increment of models with loads, driven motions, pressure, walls and
 
 A clamped plate of ``n`` x ``n`` compiled Belytschko-Tsay shells (J2 Johnson-Cook, 5 points) with the drives of
 ``check_devloads.py`` (``CASES``). Every run does ``--warm`` increments and then ``--repeat`` blocks of ``--steps``
-timed increments; printed are the fastest and the median block. The displacements at the end of the modes are compared.
+timed increments; printed are the fastest and the median block. The displacements at the end of the modes are compared;
+a run whose displacements are not finite is reported without times, and the script then ends with an error.
 
     ~/bin/pyfex verif/crash/fused/time_devloads.py [--device cpu|cuda] [--n 60 120] [--steps 100] [--warm 60] [--repeat 5] [case ...]
 
@@ -32,7 +33,8 @@ def model(case, n):
         how, amp = case.split('/')
         a = lambda: cd.AMPS[amp](2e-4)
         if how == 'pressure':
-            cd.pressure(m, 'bt', a)
+            # not cd.pressure: its pressure grows with the number of the segment, too much for a large plate
+            m.loads.append(cd.Pressure(np.asarray(m.blocks[0].conn), 2., a()))
         elif how == 'wall':
             cd.wall(m, tip, cd.SIZE['bt'][0], amp)
         else:
@@ -57,6 +59,7 @@ def main():
     print('torch %s, %s, %d threads' % (torch.__version__, torch.cuda.get_device_name() if a.device != 'cpu' else 'cpu',
                                         torch.get_num_threads()))
     print('%-22s %7s %-8s %10s %10s %10s' % ('case', 'shells', 'mode', 'min ms', 'median ms', 'du'))
+    bad = []
     for n in a.n:
         for c in a.cases or CASES:
             ref = None
@@ -72,9 +75,15 @@ def main():
                         s.step()
                     sync()
                     ms.append(1e3 * (time.perf_counter() - t0) / a.steps)
+                if not bool(torch.isfinite(s.u).all()):
+                    bad.append('%s, %d shells, %s' % (c, n * n, mode))
+                    print(bad[-1] + ': the displacements are not finite, no times', flush=True)
+                    continue
                 ref = s.u.clone() if ref is None else ref
                 print('%-22s %7d %-8s %10.3f %10.3f %10.1e' % (c, n * n, mode, min(ms), np.median(ms), float((s.u - ref).abs().max()
                       / ref.abs().max())), flush=True)
+    if bad:
+        sys.exit('not finite: ' + '; '.join(bad))
 
 
 if __name__ == '__main__':
