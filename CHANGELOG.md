@@ -41,7 +41,8 @@ General explicit solver (`crashproof.explicit`)
   TYPE25, cohesive contact).
 - Start from residual stresses, geometric imperfections or the state of an implicit run.
 - Readers of OpenRadioss and Abaqus/Explicit decks, which refuse what they cannot reproduce and list every approximation.
-- A torch reference and compiled versions for CPU and CUDA of the most used parts, with the same results to round-off.
+- A torch reference and compiled versions for CPU and CUDA of the most used parts, with the same results to round-off. Line elements
+  included; `fuse_model(model, lines=False)` keeps those in torch.
 - Decomposed runs on several processes or GPUs, for models that do not fit in the memory of one.
 - Run folders in JSON and HDF5 with quality checks, and VTK files.
 
@@ -57,4 +58,6 @@ Documentation
 
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.
+- `Beam(rotary_inertia='section')`, an option of Python models that no reader uses, is unstable at its own time step; keep the default.
+- Beams of Abaqus decks (`B31`, `PIPE31`) run in torch, also in a compiled model.
 - The torque of open sections at large twist differs from Abaqus; model them with shells where it matters.

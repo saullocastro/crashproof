@@ -300,6 +300,8 @@ def test_why_not():
     odd.option = 1
     bad = {'released': Beam(c, *sec, release=hinge, **PL), 'twist_axial': Beam(c, *sec, release=hinge, twist_axial='average'),
            'FibreBeam': FibreBeam(c, box(), E, NU, RHO, release=hinge), 'MyBeam': MyBeam(c, *sec),
+           "shear_axes='section'": Beam(c, *sec, shear_axes='section'),
+           'section axes': FibreBeam(c, box(), E, NU, RHO, shear_axes='section'),
            'MyHardening': Truss(c, 1., E, NU, RHO, MyHardening(0.3)), 'option': Truss(c, 1., E, NU, RHO, odd),
            'without mass': Spring4(c, 0., SpringLaw(K=1.)),
            'QuadraticBeam': QuadraticBeam(np.array([[0, 1, 2]]), box(), E, NU, RHO)}

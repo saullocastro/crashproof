@@ -21,7 +21,8 @@ Supported (:func:`why_not` gives the reason when a block is not):
 - ``Spring4`` and ``Spring13`` with a mass, every law of :class:`~crashproof.explicit.spring.SpringLaw`.
 
 Not supported: released ends of plastic beams, of beams with ``twist_axial`` and of ``FibreBeam``, which are
-solved by an iteration over the element; springs without mass, whose time step needs the time steps of the
+solved by an iteration over the element; beams with ``shear_axes='section'``, the ``B31`` and ``PIPE31`` of
+Abaqus decks; springs without mass, whose time step needs the time steps of the
 other blocks; subclasses of the blocks and of their materials; other precisions
 than ``float64``.
 
@@ -119,6 +120,8 @@ def why_not(block):
         return 'tabulated hardening with more than %d curves' % _fs.MAXRATE
     if T is FibreBeam and type(block.section) is not BeamSection:
         return 'section %s has no compiled version' % type(block.section).__name__
+    if getattr(block, 'shear_axes', 'chord') != 'chord':
+        return "shear forces on the section axes (shear_axes='section') have no compiled version"
     if getattr(block, 'release', None) is not None:
         if T is FibreBeam:
             return 'released ends of FibreBeam are iterated in torch'
