@@ -25,6 +25,7 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
   rupture, an RBE2, an RBE3, and a rigid body;
 * ``tiesdt``: ``ties`` with tied plates of ShellQEPH and the nodal time step (``dt_nodal='interface'``);
 * ``bars``: two sheets joined by trusses and integrated beams, with plastic flow and failure;
+* ``quads``: two sheets joined by quadratic beams (failure, released ends, rate term, a curved row);
 * ``contact7``, ``contact11``, ``contact24``, ``contact25``: crossing plates and a solid block that hit each other, with
   friction and element deletion; Type7 has a second interface without friction, Type24 a tied stiffener, Type25 is a
   self-contact with edges and the nodal time step, with a rigid body;
@@ -74,6 +75,7 @@ from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E
 from crashproof.explicit.pressure import Pressure  # noqa: E402
 from crashproof.explicit.pretension import (ElementCut, FastenerCut, PretensionSection, SurfaceCut,  # noqa: E402
                                             add_pretension)
+from crashproof.explicit.quadratic_beam import QuadraticBeam  # noqa: E402
 from crashproof.explicit.rbe import RBE2, RBE3  # noqa: E402
 from crashproof.explicit.rigid import RigidBody, RigidPredictor  # noqa: E402
 from crashproof.explicit.rwall import RigidWallPlane  # noqa: E402
@@ -453,6 +455,31 @@ def bars():
     return m
 
 
+def quads():
+    r"""The sheets of ``bars`` joined by quadratic beams: pipes whose points fail, I sections with the rate term and finite twist, some
+    with released ends, and curved rectangles with damping; the middle nodes are free"""
+    m = bars()
+    A, B = m.blocks[:2]
+    n = len(m.X0)
+    a = n // 2
+    rows = [np.arange(a)[i::9] for i in (1, 5, 7)]
+    k = np.concatenate(rows)
+    mid = 0.5 * (m.X0[k] + m.X0[k + a])
+    mid[len(rows[0]) + len(rows[1]):, 0] += 0.4                # curved
+    c = np.stack((k, n + np.arange(len(k)), k + a), 1)
+    p, i, q = np.split(c, np.cumsum([len(x) for x in rows])[:2])
+    m.X0, m.v0 = np.vstack((m.X0, mid)), np.vstack((m.v0, 0.5 * (m.v0[k] + m.v0[k + a])))
+    m.rot = np.ones(len(m.X0), bool)
+    jc = lambda **q: JohnsonCookHardening(300., 200., 0.5, **q)
+    rel = np.zeros((len(i), 2, 3), bool)
+    rel[::2, 0, 1:] = rel[1::4, 1, 0] = True
+    m.blocks = [A, B, QuadraticBeam(p, abaqus_section('PIPE', (1.2, 0.3)), E, NU, RHO, jc(eps_max=0.06), fail_fraction=0.5),
+                QuadraticBeam(i, abaqus_section('I', (1., 2., 2., 2., 0.3, 0.3, 0.3)), E, NU, RHO, jc(c=0.02, eps_dot0=1., fcut=2e5),
+                              scf=1e-4, twist_axial='average', release=rel),
+                QuadraticBeam(q, abaqus_section('RECT', (1.5, 1.)), E, NU, RHO, dm=0.05, df=0.05)]
+    return m
+
+
 def sensors():
     r"""``contact7`` with every sensor type. The first contact acts from the approach of two nodes on, the second one until the
     internal energy of the first plate is large; the load starts with the impact, the prescribed motion with a combination"""
@@ -566,7 +593,7 @@ def tetnodal():
 
 MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
           'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
-          'bars': (bars, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
+          'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
@@ -576,7 +603,7 @@ CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev'
 #: ties, contacts and connectors
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
-          'links/fused', 'bars/torch', 'bars/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
+          'links/fused', 'bars/torch', 'bars/fused', 'quads/torch', 'quads/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 #: contacts, rigid bodies and ties in the device-time mode
 CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev']
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure

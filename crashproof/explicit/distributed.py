@@ -158,6 +158,7 @@ from .joints import KJoint2
 from .nodal_dt import KinematicNodes
 from .pressure import Pressure
 from .pretension import PretensionSection
+from .quadratic_beam import QuadraticBeam
 from .rbe import RBE2, RBE3, link_ties
 from .rigid import RigidBody, RigidPredictor
 from .rwall import RigidWallPlane
@@ -179,7 +180,7 @@ WALLS = (RigidWallPlane, RigidWallCylinder, RigidWallSphere, RigidWallParallelog
 #: hooks of ``model.rigid`` that are covered
 RIGID = (RigidBody, FusedRigidBody, TiedType2, FusedTiedType2, RBE2, RBE3)
 #: element blocks between few nodes: evaluated in every process (:class:`SharedNodes`)
-REPLICATED = (Spring4, Spring13, Truss, Beam, FibreBeam, KJoint2, Fasteners, Cohesive8, CohesiveContact, TiedType2Rupture)
+REPLICATED = (Spring4, Spring13, Truss, Beam, FibreBeam, QuadraticBeam, KJoint2, Fasteners, Cohesive8, CohesiveContact, TiedType2Rupture)
 #: attributes of a block before its ``setup`` with one row per element
 _PER_ELEMENT = ('conn', 't0', 'elem_id', 'abaqus_elements')
 #: array attributes of a block before its ``setup`` that are not per element
