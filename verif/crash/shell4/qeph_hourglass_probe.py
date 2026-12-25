@@ -19,7 +19,7 @@ these runs:
 
 Result (OpenRadioss latest-20260615; stresses over the yield stress, largest difference over a case):
 ``crit`` 1.3e-3 (92 cases, median 8e-4); ``load`` 1.4e-3 (20 cases); ``flow`` 2e-3 or less except for the
-bending modes in perfect or nearly perfect plasticity, 4e-3 to 7e-3: one or two elastic increments of ours
+bending modes in perfect or nearly perfect plasticity, 4e-3 to 6e-3: one or two elastic increments of ours
 (2.2e-3 each) before the first point yields; ``drill`` 4e-3 or less (69 cases) and 5e-3 to 9e-3 for the
 element of 40 x 10 mm, 0.3 % of its stresses. ``first``: the slope of the first increment is that at a
 plastic strain of 1.02e-7 for three curves and 1.1e-7 for a fourth (the fifth has a factor of 0.99 and does
