@@ -77,17 +77,80 @@ two-node beam at two Gauss points, each with its own axes and
 section points. Two things were measured in Abaqus runs, because the guides do not give them: the nodes
 get 1/6, 2/3 and 1/6 of the mass and of the rotary inertia, and the inertia is that of the
 section, not scaled. crashproof uses the same shares, with one inertia at a node for all
-axes, that of the torsion.
+axes, that of the torsion (`Rotary inertia`_).
 
-The element has no released ends and no state hand-over, and ``*RELEASE`` on it is an error. Its small end masses
+Its ends can be released, a preloaded state can be handed over, and it runs in decomposed models, all as for the
+two-node beams. Its small end masses
 and unscaled inertia give a shorter time step than two ``B31`` of half the length. Two-node elements are the
 better choice for a new model; ``B32`` is there for existing decks.
+
+
+Axes of the shear forces
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+In a sheared beam the section is not normal to the line of the nodes. The option ``shear_axes`` of ``Beam`` and ``FibreBeam``
+says on which axes the shear forces and the moments act:
+
+* ``'chord'``, the default: normal to the line of the nodes, the choice for OpenRadioss decks;
+* ``'section'``: those of the mean rotation of the section, the choice for ``B31`` and ``PIPE31`` in Abaqus decks.
+
+The axial force has the direction of the line of the nodes in both. That Abaqus does the same was measured: its nodal
+forces are `N\boldsymbol e_1 + V_\alpha\boldsymbol n_\alpha`, with the section axes `\boldsymbol n_\alpha`, to all printed digits. The two options differ by
+the product of a force and the shear strain, so a small transverse force beside a large axial force shows it most. In 21 elements
+in combined motion (``verif/crash/connectors/fibre/abqaxes.py``) the forces are within 0.01 % to 1 % of those of Abaqus with ``'section'``, against
+0.9 % to 10 % with ``'chord'``; at the largest motion, with 3 % of axial strain, 2 % against 12 % to 19 %.
+
+The bending moments then agree to 0.8 %, but the torque differs by up to 5 % of the largest moment. The nodal moments of an
+Abaqus element are not in balance about its axis: the shear forces act at an angle to the line of the nodes and give the
+torque `L(\gamma_z V_y - \gamma_y V_z)`, which its moments leave out. crashproof keeps it, so that a free element does not
+gain angular momentum. ``QuadraticBeam`` has the axes of its tangent at each integration point.
+
+
+Rotary inertia
+~~~~~~~~~~~~~~
+
+A node of crashproof has one rotary inertia for all axes. ``QuadraticBeam`` gives it the inertia about the axis of the beam,
+`\rho L (I_{yy} + I_{zz})` times the share of the node. ``Beam`` and ``FibreBeam`` have the option ``rotary_inertia``: that of the section, or more,
+such that the rotations do not limit the time step (the default). Abaqus/Explicit has an inertia for each axis (``ROTARY INERTIA=EXACT``, its default):
+the runs give `\rho L I_{yy}`, `\rho L I_{zz}` and their sum to 0.1 %, in the same shares. In torsion ``QuadraticBeam`` therefore has the inertia
+of ``B32``, and its bending vibrations are slightly slower. The table has the first frequency of cantilevers of 100 mm and 40 mm, 4 ``B32`` or 8 ``B31``, against the
+exact inertia of Abaqus:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 34 22 22 22
+
+    * - Section, bending direction
+      - crashproof, 100 mm
+      - crashproof, 40 mm
+      - Abaqus ``ISOTROPIC``, 40 mm
+    * - 10 x 20, in the depth of 20 mm
+      - 0 % to -0.2 %
+      - 0 % to -0.7 %
+      - 0 % to -0.3 %
+    * - 10 x 20, in the depth of 10 mm
+      - -0.6 % to -0.8 %
+      - -3 % to -4 %
+      - -3 %
+    * - 2 x 20, in the depth of 20 mm
+      - 0 %
+      - 0 %
+      - -9 % to -25 %
+    * - 2 x 20, in the depth of 2 mm
+      - -0.8 %
+      - -4.5 %
+      - -17 % to -34 %
+
+The price of the exact inertia is the time step: for ``B32`` Abaqus takes 0.40 to 0.89 of that of crashproof for the 10 x 20 and a pipe,
+and 0.09 for the strip 2 x 20 (``verif/crash/connectors/fibre/abqinertia.py``). ``ROTARY INERTIA=ISOTROPIC`` goes the other way: one inertia for all axes,
+scaled up until the element allows the time step of a bar, `0.38 L\sqrt{\rho/E}` for ``B32`` and `0.93 L\sqrt{\rho/E}` for ``B31``. The reader
+takes it as the inertia of the section and reports an approximation.
 
 
 Released ends (hinges)
 ~~~~~~~~~~~~~~~~~~~~~~
 
-``Beam`` and ``FibreBeam`` take ``release``, a flag for each rotation about the local
+``Beam``, ``FibreBeam`` and ``QuadraticBeam`` take ``release``, a flag for each rotation about the local
 axes `x, y, z` at each end: a hinge between the element and its node. The nodal
 moment at a released rotation, `-M_y + \tfrac L2 V_z` for the rotation about `y` at
 the first node, is then zero in every increment, also when the section yields and with damping. The
@@ -299,9 +362,9 @@ are in :doc:`explicit_verification` and ``verif/crash/connectors/fibre``.
     * - ``FibreBeam``, plastic tension and bending
       - Abaqus
       - 1.1e-3 to 7e-3
-    * - ``FibreBeam``, combined motions
+    * - ``FibreBeam``, combined motions: forces; moments
       - Abaqus
-      - 3 % to 5 %
+      - 0.3 % to 0.7 %; 0.5 % to 2 % (forces 3 % to 5 % with ``shear_axes='chord'``)
     * - ``FibreBeam``, twist of open sections (I, L) by 0.3 rad in 50 mm: axial force;
         torque; end bending moments
       - Abaqus
@@ -311,7 +374,7 @@ are in :doc:`explicit_verification` and ``verif/crash/connectors/fibre``.
       - 13 %; 3 %
     * - ``Beam`` from a pipe and an asymmetric general section, elastic, combined motions: forces; moments
       - Abaqus
-      - 1.9 %; 2.2 % (3.6 %; 4.2 % before the strain of twist and with the shear on principal axes)
+      - 0.3 %; 1.5 % (1.9 %; 2.2 % with ``shear_axes='chord'``)
     * - ``QuadraticBeam``, plastic, one element: tension; bending; combined (rectangle and pipe)
       - Abaqus
       - 0.05 %; 1 % to 4 %; 1 % to 4 %
@@ -438,11 +501,10 @@ What is not done
 * A temperature in ``Beam``, and in the others temperatures given by ``/HEAT/MAT`` or a
   temperature field, heat conduction and thermal expansion.
 * Softening before failure, and the failure criteria of the shells other than Johnson-Cook.
-* A compiled version. On several processes or GPUs, beams, fibre beams and trusses
+* An inertia for each axis at the nodes (`Rotary inertia`_).
+* A compiled version. On several processes or GPUs, beams, fibre beams, quadratic beams and trusses
   run whole on every process ("yes, repeated" in :doc:`features`), so more GPUs do
   not make them faster.
-* The state hand-over of :mod:`~crashproof.explicit.handover` carries the two-node elements with their length before
-  the preload, not ``QuadraticBeam``. Restart files carry everything.
 
 
 Springs

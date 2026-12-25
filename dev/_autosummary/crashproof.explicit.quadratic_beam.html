@@ -801,6 +801,7 @@
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -913,7 +914,7 @@ finite twist. The element may be curved in its initial state.</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.quadratic_beam.QuadraticBeam">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.quadratic_beam.</span></span><span class="sig-name descname"><span class="pre">QuadraticBeam</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">section</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rho</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hardening</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">yaxis</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.quadratic_beam.</span></span><span class="sig-name descname"><span class="pre">QuadraticBeam</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">section</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rho</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hardening</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">yaxis</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">release</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Block of three-node beams integrated over their cross-section at two points of their length</p>
 <dl class="field-list simple">
@@ -930,6 +931,9 @@ finite twist. The element may be curved in its initial state.</p>
 <dt><strong>yaxis</strong><span class="classifier">(ne, 3) array, optional</span></dt><dd><p>Vector in the local <code class="docutils literal notranslate"><span class="pre">x-y</span></code> plane at both integration points
 (<a class="reference internal" href="crashproof.explicit.beam.html#crashproof.explicit.beam.beam_y_axis" title="crashproof.explicit.beam.beam_y_axis"><code class="xref py py-func docutils literal notranslate"><span class="pre">beam_y_axis()</span></code></a>).</p>
 </dd>
+<dt><strong>release</strong><span class="classifier">(2, 3) or (ne, 2, 3) bool array, optional</span></dt><dd><p>Released rotations about the local <code class="docutils literal notranslate"><span class="pre">x,</span> <span class="pre">y,</span> <span class="pre">z</span></code> axes at the first and the last node, <a class="reference internal" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.set_release" title="crashproof.explicit.quadratic_beam.QuadraticBeam.set_release"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_release()</span></code></a>.
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: none.</p>
+</dd>
 <dt><strong>**kw</strong></dt><dd><p><code class="docutils literal notranslate"><span class="pre">shear,</span> <span class="pre">scf,</span> <span class="pre">dm,</span> <span class="pre">df,</span> <span class="pre">section_poisson,</span> <span class="pre">fail_fraction,</span> <span class="pre">flow,</span> <span class="pre">twist_axial,</span> <span class="pre">thermal,</span> <span class="pre">failure,</span> <span class="pre">fail_points</span></code> of
 <a class="reference internal" href="crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>. Default of <code class="docutils literal notranslate"><span class="pre">shear</span></code>: <code class="docutils literal notranslate"><span class="pre">'elastic'</span></code>, of <code class="docutils literal notranslate"><span class="pre">scf</span></code>: 0.</p>
 </dd>
@@ -939,6 +943,10 @@ finite twist. The element may be curved in its initial state.</p>
 <dd class="field-even"><dl class="simple">
 <dt><strong>points</strong><span class="classifier">FibreBeam</span></dt><dd><p>The integration points as rows: rows <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">e</span></code> and <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">e</span> <span class="pre">+</span> <span class="pre">1</span></code> belong to element <code class="docutils literal notranslate"><span class="pre">e</span></code>. Its <code class="docutils literal notranslate"><span class="pre">F</span></code>, <code class="docutils literal notranslate"><span class="pre">M</span></code>,
 <code class="docutils literal notranslate"><span class="pre">sigf</span></code>, <code class="docutils literal notranslate"><span class="pre">svf</span></code> are the section forces and the state of the section points.</p>
+</dd>
+<dt><strong>sigf, svf, alive</strong><span class="classifier">(ne, 2, np, …) tensors</span></dt><dd><p>The same state by element, integration point and section point.</p>
+</dd>
+<dt><strong>length</strong><span class="classifier">(ne, 2) tensor</span></dt><dd><p>Lengths <span class="math notranslate nohighlight">\(\ell\)</span> of the integration points (Notes).</p>
 </dd>
 <dt><strong>F, M</strong><span class="classifier">(ne, 3) tensors</span></dt><dd><p>Mean of the section forces and moments of the two points.</p>
 </dd>
@@ -972,13 +980,16 @@ slenderness compensation factor by <span class="math notranslate nohighlight">\(
 \boldsymbol{m}_a = \sum_g \left[ N_a' \boldsymbol{M}_g + \ell_g N_a (V_z \boldsymbol{e}_2 - V_y \boldsymbol{e}_3) \right].\]</div>
 <p><strong>Masses</strong>: <span class="math notranslate nohighlight">\(m = \rho A L_0\)</span> in the shares 1/6, 2/3, 1/6 of the nodes, and the inertia <span class="math notranslate nohighlight">\(\rho L_0 (I_{yy} + I_{zz})\)</span> about all
 axes in the same shares. The shares and the unscaled inertia are those measured in Abaqus/Explicit
-(<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>, deck <code class="docutils literal notranslate"><span class="pre">m32</span></code>), which has the inertia of each axis, <span class="math notranslate nohighlight">\(\rho L_0 I_{yy}\)</span>, <span class="math notranslate nohighlight">\(\rho L_0
-I_{zz}\)</span> and their sum; the nodes of the solver have one inertia, here the largest.</p>
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>, decks <code class="docutils literal notranslate"><span class="pre">m32</span></code> and <code class="docutils literal notranslate"><span class="pre">dt</span></code>), which has the inertia of each axis by default, <span class="math notranslate nohighlight">\(\rho L_0 I_{yy}\)</span>, <span class="math notranslate nohighlight">\(\rho L_0
+I_{zz}\)</span> and their sum. The nodes of the solver have one inertia, here the largest: torsion is exact, and the frequency of a bending mode is
+lower by a fraction of about <span class="math notranslate nohighlight">\(\tfrac12 (I_p - I)\,\overline{\theta^2} / (A\,\overline{w^2})\)</span>, <span class="math notranslate nohighlight">\(I_p = I_{yy} + I_{zz}\)</span>, <span class="math notranslate nohighlight">\(\theta\)</span> the rotations and <span class="math notranslate nohighlight">\(w\)</span> the
+deflections of the mode. The time step of Abaqus is shorter: 0.40 to 0.89 of the one below for a rectangle 10 x 20 and a pipe, 0.09 for a strip
+2 x 20 (deck <code class="docutils literal notranslate"><span class="pre">dt</span></code>). With <code class="docutils literal notranslate"><span class="pre">ROTARY</span> <span class="pre">INERTIA=ISOTROPIC</span></code> Abaqus takes one inertia too, scaled up until the
+time step is <span class="math notranslate nohighlight">\(0.38 L \sqrt{\rho/E}\)</span>: the bending inertia of a long element is then hundreds of times that of the section.</p>
 <p><strong>Time step</strong>: <span class="math notranslate nohighlight">\(2/\omega_{max}\)</span> of the free initial element with its lumped masses, from the eigenvalues of its
 elastic stiffness; on the current length <span class="math notranslate nohighlight">\(L\)</span> it is multiplied by <span class="math notranslate nohighlight">\(\min(\sqrt{L/L_0}, \sqrt{L_0/L})\)</span>, because the
 squared frequencies are sums of terms in <span class="math notranslate nohighlight">\(1/L\)</span> and <span class="math notranslate nohighlight">\(L\)</span>. With damping, multiplied by <span class="math notranslate nohighlight">\(\sqrt{1 + 2 d^2} - \sqrt 2 d\)</span>, <span class="math notranslate nohighlight">\(d
 = \max(d_m, d_f)\)</span>.</p>
-<p>Limits: no released ends, no state hand-over.</p>
 <p class="rubric">References</p>
 <ul class="simple">
 <li><p>Belytschko, T., Schwer, L. and Klein, M. J., Large displacement, transient analysis of space
@@ -1095,6 +1106,53 @@ frames, International Journal for Numerical Methods in Engineering, 11(1), 65-84
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.quadratic_beam.QuadraticBeam.point_lengths">
+<span class="sig-name descname"><span class="pre">point_lengths</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.point_lengths" title="Link to this definition">#</a></dt>
+<dd><p>Lengths that the two integration points stand for (Notes of the class)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd><p>Positions of the nodes of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne, 2) ndarray</dt><dd><p>In the length unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.quadratic_beam.QuadraticBeam.set_release">
+<span class="sig-name descname"><span class="pre">set_release</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">release</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.set_release" title="Link to this definition">#</a></dt>
+<dd><p>Release rotations at the ends of the elements (hinges); call it before the set-up</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>release</strong><span class="classifier">(2, 3) or (ne, 2, 3) bool array, optional</span></dt><dd><p>Released rotations about the local <code class="docutils literal notranslate"><span class="pre">x,</span> <span class="pre">y,</span> <span class="pre">z</span></code> axes at the first and the last node (the middle node has
+none). <code class="docutils literal notranslate"><span class="pre">None</span></code>, or no True entry: none.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>As for the two-node beams (<code class="xref py py-meth docutils literal notranslate"><span class="pre">crashproof.explicit.beam.Beam.set_release()</span></code>): the released rotation <span class="math notranslate nohighlight">\(\Delta\rho_a\)</span> of an
+end is an unknown of the element, such that the moment of the end vanishes at the released components. The axes
+are those of the end: <span class="math notranslate nohighlight">\(x\)</span> along the tangent <span class="math notranslate nohighlight">\(\sum_b N_b'(\pm 1) \boldsymbol{x}_b\)</span>, <span class="math notranslate nohighlight">\(y\)</span> and <span class="math notranslate nohighlight">\(z\)</span> those of
+the nearest integration point, turned with the tangent. With <span class="math notranslate nohighlight">\(\boldsymbol{C}_{ga}\)</span> from the axes of end <span class="math notranslate nohighlight">\(a\)</span> to those of point <span class="math notranslate nohighlight">\(g\)</span>, the rotation of the
+end at the point is <span class="math notranslate nohighlight">\(\boldsymbol{r}_a - \boldsymbol{C}_{ga} \Delta\rho_a\)</span>, and the condition is</p>
+<div class="math notranslate nohighlight">
+\[\sum_g \ell_g \boldsymbol{B}_g^T (F + F_d, M + M_d)_g = 0\]</div>
+<p>with <span class="math notranslate nohighlight">\(\boldsymbol{B}_g\)</span> the deformation increments of point <span class="math notranslate nohighlight">\(g\)</span> by the six rotations <span class="math notranslate nohighlight">\(\Delta\rho\)</span>. The solution starts from
+the elastic one and continues with <code class="xref py py-func docutils literal notranslate"><span class="pre">solve_releases()</span></code>. Only the elements with
+a release are evaluated for it. The condensed stiffness is not larger than that of the element, so its
+time step still holds; the nodes keep the full rotary inertia of the element.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.quadratic_beam.QuadraticBeam.setup">
 <span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.setup" title="Link to this definition">#</a></dt>
 <dd><p>State tensors on the device of <code class="docutils literal notranslate"><span class="pre">solver</span></code>, initial frames, inertias and time step</p>
@@ -1196,6 +1254,8 @@ frames, International Journal for Numerical Methods in Engineering, 11(1), 65-84
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.masses"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.masses()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.mises"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.mises()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.peeq"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.peeq()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.point_lengths"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.point_lengths()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.set_release"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.set_release()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.setup"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.stable_dt"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.stable_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.stable_dt_current()</span></code></a></li>

@@ -848,7 +848,8 @@ module takes 44 s instead of 455 s (job <code class="docutils literal notranslat
 <p>The shell, contact and rigid modules are split in the same way: bindings
 <code class="docutils literal notranslate"><span class="pre">fex_shell_cuda.cpp</span></code>, <code class="docutils literal notranslate"><span class="pre">fex_contact_cuda.cpp</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_rigid_cuda.cpp</span></code>;
 kernels <code class="docutils literal notranslate"><span class="pre">fex_shell_k0.cu</span></code> to <code class="docutils literal notranslate"><span class="pre">fex_shell_k3.cu</span></code> (one per section kind,
-from <code class="docutils literal notranslate"><span class="pre">fex_shell_k.cuh</span></code>), <code class="docutils literal notranslate"><span class="pre">fex_contact_k.cu</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_rigid_k.cu</span></code>;
+from <code class="docutils literal notranslate"><span class="pre">fex_shell_k.cuh</span></code>), <code class="docutils literal notranslate"><span class="pre">fex_contact_k.cu</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_rigid_k.cu</span></code>
+(the line elements, added later, have <code class="docutils literal notranslate"><span class="pre">fex_line_cuda.cpp</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_line_k.cu</span></code>);
 launch functions in <code class="docutils literal notranslate"><span class="pre">fex_*_launch.h</span></code>. Built from scratch on two CPU cores of
 the same DelftBlue GPU node, in one job (<code class="docutils literal notranslate"><span class="pre">bs_gpu_2208781</span></code>; the old modules
 were built last, with the torch headers partly in the file cache):</p>

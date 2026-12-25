@@ -931,49 +931,49 @@ tests in <code class="docutils literal notranslate"><span class="pre">tests/</sp
 <td><p><code class="docutils literal notranslate"><span class="pre">/BEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">/PROP/BEAM</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a></p></td>
-<td><p>no</p></td>
+<td><p>yes; not released ends with plasticity or <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>, nor the section axes of <code class="docutils literal notranslate"><span class="pre">B31</span></code></p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code></p></td>
+<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Integrated (fibre) beam</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/BEAM</span></code>, <code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">SECTION</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a></p></td>
-<td><p>no</p></td>
+<td><p>yes; not released ends, nor the section axes of <code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code></p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_fibre_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code></p></td>
+<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_fibre_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Quadratic beam</p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B32</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a></p></td>
 <td><p>no</p></td>
-<td><p>no</p></td>
+<td><p>yes, repeated</p></td>
 <td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_quadratic_beam</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Truss</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/TRUSS</span></code>, <code class="docutils literal notranslate"><span class="pre">/PROP/TRUSS</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">T3D2</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a></p></td>
-<td><p>no</p></td>
+<td><p>yes</p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_truss</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code></p></td>
+<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_truss</span></code>, <code class="docutils literal notranslate"><span class="pre">test_line_readers</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Axial spring, dashpot</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/SPRING</span></code>, <code class="docutils literal notranslate"><span class="pre">/PROP/SPRING</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">SPRINGA</span></code>, <code class="docutils literal notranslate"><span class="pre">DASHPOTA</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring4" title="crashproof.explicit.spring.Spring4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring4</span></code></a></p></td>
-<td><p>no</p></td>
+<td><p>with mass</p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_spring</span></code>, <code class="docutils literal notranslate"><span class="pre">test_spring_massless</span></code></p></td>
+<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_spring</span></code>, <code class="docutils literal notranslate"><span class="pre">test_spring_massless</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Beam-type spring, six laws</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/PROP/SPR_BEAM</span></code></p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a></p></td>
-<td><p>no</p></td>
+<td><p>with mass</p></td>
 <td><p>yes, repeated</p></td>
-<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_spring</span></code></p></td>
+<td><p>Solids (line elements); <code class="docutils literal notranslate"><span class="pre">test_spring</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_line</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Penalty joints</p></td>
 <td><p>not mapped (<code class="docutils literal notranslate"><span class="pre">/PROP/KJOINT2</span></code> by hand)</p></td>

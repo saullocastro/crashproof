@@ -807,6 +807,7 @@ the verification scripts and this documentation.</p>
 <h2>Overall layout<a class="headerlink" href="#overall-layout" title="Link to this heading">#</a></h2>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>crashproof/
 ├── README.md
+├── CHANGELOG.md             # changes that matter to users, by release
 ├── requirements_doc.txt     # packages of this documentation, with their versions
 ├── .github/workflows/       # auto_doc.yml: build of this documentation on GitHub
 ├── crashproof/              # Python package
@@ -825,8 +826,8 @@ the verification scripts and this documentation.</p>
 │   │   ├── rigid.py ...     #     constraints and walls (rbe, tied, tied_rupture, fastener,
 │   │   │                    #     pretension, rwall, rwall_shapes)
 │   │   ├── contact.py ...   #     contact and loads (contact_extra, cohesive_contact, pressure)
-│   │   ├── fused_shell.py ...   # compiled versions (fused_solid, fused_contact, fused_rigid,
-│   │   │                    #     fused_tied) and CUDA graphs (step_graph)
+│   │   ├── fused_shell.py ...   # compiled versions (fused_solid, fused_line, fused_contact,
+│   │   │                    #     fused_rigid, fused_tied) and CUDA graphs (step_graph)
 │   │   ├── distributed.py   #     several GPUs; determinism.py: reproducible sums
 │   │   ├── initial_state.py ... # initial state, control and output (handover, imperfection,
 │   │   │                    #     sections, sensors, damping, restart, vtk_out, agent_output)
@@ -908,6 +909,8 @@ outputs, through the symbolic link <code class="docutils literal notranslate"><s
 push to <code class="docutils literal notranslate"><span class="pre">main</span></code> (folder <code class="docutils literal notranslate"><span class="pre">dev/</span></code>) and on every release tag (folder <code class="docutils literal notranslate"><span class="pre">X.Y.Z/</span></code>) into the
 <code class="docutils literal notranslate"><span class="pre">gh-pages</span></code> branch, which keeps every version, and publishes it on GitHub Pages;
 <code class="docutils literal notranslate"><span class="pre">tools/docs_versions.py</span></code> writes the version switcher list and the start page.</p></li>
+<li><p><strong>Changelog</strong> - <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> lists what changed for users;
+before a release its section “Unreleased” gets the version and the date.</p></li>
 <li><p><strong>Documentation audit</strong> - <code class="docutils literal notranslate"><span class="pre">tools/doc_audit.py</span></code> compares the docstrings and the
 comments of <code class="docutils literal notranslate"><span class="pre">csrc/</span></code> with the rules of <a class="reference internal" href="documentation_levels.html"><span class="doc">How the documentation is organised</span></a>;
 <code class="docutils literal notranslate"><span class="pre">tests/test_doc_levels.py</span></code> applies its hard rules.</p></li>

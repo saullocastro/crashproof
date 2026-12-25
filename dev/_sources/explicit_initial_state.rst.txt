@@ -50,8 +50,8 @@ with the same dataset paths for writers without h5py such as ``abaqus
 python``): node identifiers and displacements (velocities optional), solid
 stresses in global axes, shell stresses at the section points (global axes,
 or the Abaqus default shell axes), beam resultants in the beam axes, the points
-of the fibre beams, force and area of the trusses, plastic strains, and the adjustment and force of each pretension section. The format
-table is in the module documentation; it is the format an implicit code such
+of the fibre beams and of the quadratic beams (at both integration points), force and area of the trusses, plastic strains, and the
+adjustment and force of each pretension section. The format table is in the module documentation; it is the format an implicit code such
 as ``structfea`` writes for crashproof.
 
 :func:`~crashproof.explicit.handover.apply_state` makes the deformed

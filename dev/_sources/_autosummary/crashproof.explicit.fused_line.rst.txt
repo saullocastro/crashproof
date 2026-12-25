@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_line
+===============================
+
+.. automodule:: crashproof.explicit.fused_line
+    :members:
+    :show-inheritance:

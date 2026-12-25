@@ -1104,7 +1104,9 @@ friction, damping, stops, derived components, <code class="docutils literal notr
 initiation, tabular softening), BEAM-MPC fasteners, <code class="docutils literal notranslate"><span class="pre">C3D10</span></code> (unless
 <code class="docutils literal notranslate"><span class="pre">c3d10='tet10m'</span></code>), and every keyword not listed above.</p>
 <p><code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code>, an Abaqus/Standard keyword that Abaqus/Explicit refuses, is read as released ends of
-<code class="docutils literal notranslate"><span class="pre">B31</span></code> and <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> elements (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> and <code class="docutils literal notranslate"><span class="pre">B32</span></code> elements (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">ROTARY</span> <span class="pre">INERTIA=ISOTROPIC</span></code> of beam sections is approximated by the inertia of the section; the default <code class="docutils literal notranslate"><span class="pre">EXACT</span></code> has one
+inertia for each axis in Abaqus and one for all axes here (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>, with the effect on vibrations).</p>
 <p>Beams and trusses take no part in the general contact (Abaqus includes their
 edges): reported as an approximation.</p>
 <p>Contact on tetrahedra and wedges: general contact (<code class="docutils literal notranslate"><span class="pre">ALL</span> <span class="pre">EXTERIOR</span></code>) takes

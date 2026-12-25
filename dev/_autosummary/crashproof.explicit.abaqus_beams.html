@@ -801,6 +801,7 @@
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -973,6 +974,9 @@ first and second section axis and the beam axis, local <code class="docutils lit
 <a class="reference internal" href="crashproof.explicit.beam_sections.html#crashproof.explicit.beam_sections.abaqus_section" title="crashproof.explicit.beam_sections.abaqus_section"><code class="xref py py-func docutils literal notranslate"><span class="pre">abaqus_section()</span></code></a>, elastic transverse shear with the
 slenderness compensation factor (0.25 or <code class="docutils literal notranslate"><span class="pre">*TRANSVERSE</span> <span class="pre">SHEAR</span> <span class="pre">STIFFNESS</span></code>), <code class="docutils literal notranslate"><span class="pre">POISSON</span></code>, and the
 second-order axial strain of twist averaged over the section (Theory Guide, 3.5.2).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ROTARY</span> <span class="pre">INERTIA=EXACT</span></code>, the default: Abaqus has one inertia for each axis, the nodes of crashproof one for all axes
+(Notes of <a class="reference internal" href="crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a>); <code class="docutils literal notranslate"><span class="pre">ISOTROPIC</span></code> is approximated by the same inertia.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">B31</span></code> and <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code>, both keywords: shear forces and moments on the section axes (<code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> of the blocks).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION</span></code> (linear): <code class="docutils literal notranslate"><span class="pre">SECTION=GENERAL</span></code> and the library shapes symmetric
 about the line of the nodes -&gt; <a class="reference internal" href="crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>; the others and those with <span class="math notranslate nohighlight">\(I_{12}\)</span> -&gt;
 an elastic <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>. Its shear stiffnesses stay on the 1- and 2-direction, as in Abaqus: on principal axes

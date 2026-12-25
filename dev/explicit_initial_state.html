@@ -847,8 +847,8 @@ with the same dataset paths for writers without h5py such as <code class="docuti
 <span class="pre">python</span></code>): node identifiers and displacements (velocities optional), solid
 stresses in global axes, shell stresses at the section points (global axes,
 or the Abaqus default shell axes), beam resultants in the beam axes, the points
-of the fibre beams, force and area of the trusses, plastic strains, and the adjustment and force of each pretension section. The format
-table is in the module documentation; it is the format an implicit code such
+of the fibre beams and of the quadratic beams (at both integration points), force and area of the trusses, plastic strains, and the
+adjustment and force of each pretension section. The format table is in the module documentation; it is the format an implicit code such
 as <code class="docutils literal notranslate"><span class="pre">structfea</span></code> writes for crashproof.</p>
 <p><a class="reference internal" href="_autosummary/crashproof.explicit.handover.html#crashproof.explicit.handover.apply_state" title="crashproof.explicit.handover.apply_state"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_state()</span></code></a> makes the deformed
 configuration of the state the reference of the explicit model (as Abaqus

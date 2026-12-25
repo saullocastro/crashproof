@@ -481,8 +481,8 @@ The compiled versions (C++ on the CPU, CUDA on the GPU: one source, the same
 coverage) of the blocks of the crash solver. A block is switched as a whole by
 :func:`~crashproof.explicit.fused_shell.fuse_model`; what it cannot take
 stays in torch, with the reason in the report of ``fuse_model`` and from
-``why_not`` of :mod:`~crashproof.explicit.fused_shell` and
-:mod:`~crashproof.explicit.fused_solid`.
+``why_not`` of :mod:`~crashproof.explicit.fused_shell`,
+:mod:`~crashproof.explicit.fused_solid` and :mod:`~crashproof.explicit.fused_line`.
 
 .. list-table:: Element blocks
     :header-rows: 1
@@ -496,6 +496,11 @@ stays in torch, with the reason in the report of ``fuse_model`` and from
       - subclasses of them
     * - ``Cohesive8``
       - traction-separation laws other than ``BilinearTractionSeparation``
+    * - ``Truss``, ``Beam``, ``FibreBeam``
+      - ``QuadraticBeam``; released ends of a plastic ``Beam``, of one with ``twist_axial`` and of
+        ``FibreBeam``
+    * - ``Spring4``, ``Spring13`` with mass
+      - springs without mass; ``KJoint2``
 
 .. list-table:: Materials and failure
     :header-rows: 1

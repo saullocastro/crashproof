@@ -878,14 +878,84 @@ two-node beam at two Gauss points, each with its own axes and
 section points. Two things were measured in Abaqus runs, because the guides do not give them: the nodes
 get 1/6, 2/3 and 1/6 of the mass and of the rotary inertia, and the inertia is that of the
 section, not scaled. crashproof uses the same shares, with one inertia at a node for all
-axes, that of the torsion.</p>
-<p>The element has no released ends and no state hand-over, and <code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> on it is an error. Its small end masses
+axes, that of the torsion (<a class="reference internal" href="#rotary-inertia">Rotary inertia</a>).</p>
+<p>Its ends can be released, a preloaded state can be handed over, and it runs in decomposed models, all as for the
+two-node beams. Its small end masses
 and unscaled inertia give a shorter time step than two <code class="docutils literal notranslate"><span class="pre">B31</span></code> of half the length. Two-node elements are the
 better choice for a new model; <code class="docutils literal notranslate"><span class="pre">B32</span></code> is there for existing decks.</p>
 </section>
+<section id="axes-of-the-shear-forces">
+<h3>Axes of the shear forces<a class="headerlink" href="#axes-of-the-shear-forces" title="Link to this heading">#</a></h3>
+<p>In a sheared beam the section is not normal to the line of the nodes. The option <code class="docutils literal notranslate"><span class="pre">shear_axes</span></code> of <code class="docutils literal notranslate"><span class="pre">Beam</span></code> and <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>
+says on which axes the shear forces and the moments act:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">'chord'</span></code>, the default: normal to the line of the nodes, the choice for OpenRadioss decks;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'section'</span></code>: those of the mean rotation of the section, the choice for <code class="docutils literal notranslate"><span class="pre">B31</span></code> and <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> in Abaqus decks.</p></li>
+</ul>
+<p>The axial force has the direction of the line of the nodes in both. That Abaqus does the same was measured: its nodal
+forces are <span class="math notranslate nohighlight">\(N\boldsymbol e_1 + V_\alpha\boldsymbol n_\alpha\)</span>, with the section axes <span class="math notranslate nohighlight">\(\boldsymbol n_\alpha\)</span>, to all printed digits. The two options differ by
+the product of a force and the shear strain, so a small transverse force beside a large axial force shows it most. In 21 elements
+in combined motion (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre/abqaxes.py</span></code>) the forces are within 0.01 % to 1 % of those of Abaqus with <code class="docutils literal notranslate"><span class="pre">'section'</span></code>, against
+0.9 % to 10 % with <code class="docutils literal notranslate"><span class="pre">'chord'</span></code>; at the largest motion, with 3 % of axial strain, 2 % against 12 % to 19 %.</p>
+<p>The bending moments then agree to 0.8 %, but the torque differs by up to 5 % of the largest moment. The nodal moments of an
+Abaqus element are not in balance about its axis: the shear forces act at an angle to the line of the nodes and give the
+torque <span class="math notranslate nohighlight">\(L(\gamma_z V_y - \gamma_y V_z)\)</span>, which its moments leave out. crashproof keeps it, so that a free element does not
+gain angular momentum. <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> has the axes of its tangent at each integration point.</p>
+</section>
+<section id="rotary-inertia">
+<h3>Rotary inertia<a class="headerlink" href="#rotary-inertia" title="Link to this heading">#</a></h3>
+<p>A node of crashproof has one rotary inertia for all axes. <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> gives it the inertia about the axis of the beam,
+<span class="math notranslate nohighlight">\(\rho L (I_{yy} + I_{zz})\)</span> times the share of the node. <code class="docutils literal notranslate"><span class="pre">Beam</span></code> and <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> have the option <code class="docutils literal notranslate"><span class="pre">rotary_inertia</span></code>: that of the section, or more,
+such that the rotations do not limit the time step (the default). Abaqus/Explicit has an inertia for each axis (<code class="docutils literal notranslate"><span class="pre">ROTARY</span> <span class="pre">INERTIA=EXACT</span></code>, its default):
+the runs give <span class="math notranslate nohighlight">\(\rho L I_{yy}\)</span>, <span class="math notranslate nohighlight">\(\rho L I_{zz}\)</span> and their sum to 0.1 %, in the same shares. In torsion <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> therefore has the inertia
+of <code class="docutils literal notranslate"><span class="pre">B32</span></code>, and its bending vibrations are slightly slower. The table has the first frequency of cantilevers of 100 mm and 40 mm, 4 <code class="docutils literal notranslate"><span class="pre">B32</span></code> or 8 <code class="docutils literal notranslate"><span class="pre">B31</span></code>, against the
+exact inertia of Abaqus:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Section, bending direction</p></th>
+<th class="head"><p>crashproof, 100 mm</p></th>
+<th class="head"><p>crashproof, 40 mm</p></th>
+<th class="head"><p>Abaqus <code class="docutils literal notranslate"><span class="pre">ISOTROPIC</span></code>, 40 mm</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>10 x 20, in the depth of 20 mm</p></td>
+<td><p>0 % to -0.2 %</p></td>
+<td><p>0 % to -0.7 %</p></td>
+<td><p>0 % to -0.3 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>10 x 20, in the depth of 10 mm</p></td>
+<td><p>-0.6 % to -0.8 %</p></td>
+<td><p>-3 % to -4 %</p></td>
+<td><p>-3 %</p></td>
+</tr>
+<tr class="row-even"><td><p>2 x 20, in the depth of 20 mm</p></td>
+<td><p>0 %</p></td>
+<td><p>0 %</p></td>
+<td><p>-9 % to -25 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>2 x 20, in the depth of 2 mm</p></td>
+<td><p>-0.8 %</p></td>
+<td><p>-4.5 %</p></td>
+<td><p>-17 % to -34 %</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The price of the exact inertia is the time step: for <code class="docutils literal notranslate"><span class="pre">B32</span></code> Abaqus takes 0.40 to 0.89 of that of crashproof for the 10 x 20 and a pipe,
+and 0.09 for the strip 2 x 20 (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre/abqinertia.py</span></code>). <code class="docutils literal notranslate"><span class="pre">ROTARY</span> <span class="pre">INERTIA=ISOTROPIC</span></code> goes the other way: one inertia for all axes,
+scaled up until the element allows the time step of a bar, <span class="math notranslate nohighlight">\(0.38 L\sqrt{\rho/E}\)</span> for <code class="docutils literal notranslate"><span class="pre">B32</span></code> and <span class="math notranslate nohighlight">\(0.93 L\sqrt{\rho/E}\)</span> for <code class="docutils literal notranslate"><span class="pre">B31</span></code>. The reader
+takes it as the inertia of the section and reports an approximation.</p>
+</section>
 <section id="released-ends-hinges">
 <h3>Released ends (hinges)<a class="headerlink" href="#released-ends-hinges" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">Beam</span></code> and <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> take <code class="docutils literal notranslate"><span class="pre">release</span></code>, a flag for each rotation about the local
+<p><code class="docutils literal notranslate"><span class="pre">Beam</span></code>, <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> and <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> take <code class="docutils literal notranslate"><span class="pre">release</span></code>, a flag for each rotation about the local
 axes <span class="math notranslate nohighlight">\(x, y, z\)</span> at each end: a hinge between the element and its node. The nodal
 moment at a released rotation, <span class="math notranslate nohighlight">\(-M_y + \tfrac L2 V_z\)</span> for the rotation about <span class="math notranslate nohighlight">\(y\)</span> at
 the first node, is then zero in every increment, also when the section yields and with damping. The
@@ -1139,9 +1209,9 @@ are in <a class="reference internal" href="explicit_verification.html"><span cla
 <td><p>Abaqus</p></td>
 <td><p>1.1e-3 to 7e-3</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, combined motions</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, combined motions: forces; moments</p></td>
 <td><p>Abaqus</p></td>
-<td><p>3 % to 5 %</p></td>
+<td><p>0.3 % to 0.7 %; 0.5 % to 2 % (forces 3 % to 5 % with <code class="docutils literal notranslate"><span class="pre">shear_axes='chord'</span></code>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, twist of open sections (I, L) by 0.3 rad in 50 mm: axial force;
 torque; end bending moments</p></td>
@@ -1154,7 +1224,7 @@ torque; end bending moments</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Beam</span></code> from a pipe and an asymmetric general section, elastic, combined motions: forces; moments</p></td>
 <td><p>Abaqus</p></td>
-<td><p>1.9 %; 2.2 % (3.6 %; 4.2 % before the strain of twist and with the shear on principal axes)</p></td>
+<td><p>0.3 %; 1.5 % (1.9 %; 2.2 % with <code class="docutils literal notranslate"><span class="pre">shear_axes='chord'</span></code>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>, plastic, one element: tension; bending; combined (rectangle and pipe)</p></td>
 <td><p>Abaqus</p></td>
@@ -1301,11 +1371,10 @@ reader refuses it too. Give each element its mean section instead.</p></li>
 <li><p>A temperature in <code class="docutils literal notranslate"><span class="pre">Beam</span></code>, and in the others temperatures given by <code class="docutils literal notranslate"><span class="pre">/HEAT/MAT</span></code> or a
 temperature field, heat conduction and thermal expansion.</p></li>
 <li><p>Softening before failure, and the failure criteria of the shells other than Johnson-Cook.</p></li>
-<li><p>A compiled version. On several processes or GPUs, beams, fibre beams and trusses
+<li><p>An inertia for each axis at the nodes (<a class="reference internal" href="#rotary-inertia">Rotary inertia</a>).</p></li>
+<li><p>A compiled version. On several processes or GPUs, beams, fibre beams, quadratic beams and trusses
 run whole on every process (“yes, repeated” in <a class="reference internal" href="features.html"><span class="doc">Features at a glance</span></a>), so more GPUs do
 not make them faster.</p></li>
-<li><p>The state hand-over of <a class="reference internal" href="_autosummary/crashproof.explicit.handover.html#module-crashproof.explicit.handover" title="crashproof.explicit.handover"><code class="xref py py-mod docutils literal notranslate"><span class="pre">handover</span></code></a> carries the two-node elements with their length before
-the preload, not <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>. Restart files carry everything.</p></li>
 </ul>
 </section>
 </section>
@@ -1403,6 +1472,8 @@ Engineering Fracture Mechanics, 21(1), 31-48.
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#beams-and-trusses">Beams and trusses</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#integrated-beam">Integrated beam</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#quadratic-beam">Quadratic beam</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#axes-of-the-shear-forces">Axes of the shear forces</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rotary-inertia">Rotary inertia</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#released-ends-hinges">Released ends (hinges)</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sections">Sections</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#materials-and-failure">Materials and failure</a></li>

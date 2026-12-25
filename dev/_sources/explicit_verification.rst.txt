@@ -480,6 +480,14 @@ Solid, cohesive and line elements
     * -
       - double cantilever beam
       - mean force -0.14 % against linear elastic fracture mechanics
+    * - compiled line blocks (:mod:`~crashproof.explicit.fused_line`):
+        Truss, Beam, FibreBeam, Spring4, Spring13
+      - lattices of 111 elements with random velocities, 36 option sets (section and shear options, hardening
+        and rate definitions, heating, failure, released ends, spring laws), 200 increments, or 60 where a rate
+        term without filter or a change of stiffness amplifies round-off; device-time mode, restart, sections,
+        thread count (``tests/test_fused_line.py``)
+      - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
+        the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``)
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every
@@ -692,7 +700,14 @@ Solid, cohesive and line elements
     * - :class:`~crashproof.explicit.beam.Beam`, finite twist and general sections
       - closed form of a twisted bar (``tests/test_beam.py``); ``*BEAM GENERAL SECTION`` in combined motion, and with a
         product of inertia bent about one axis (Abaqus/Explicit 2023)
-      - 1e-5; forces 1.9 %, moments 2.2 %; 6e-4
+      - 1e-5; forces 0.3 %, moments 1.5 %; 6e-4
+    * - :class:`~crashproof.explicit.beam.Beam`, :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
+        ``shear_axes='section'``
+      - ``B31`` in seven combined motions, general sections and a plastic rectangle (Abaqus/Explicit 2023,
+        ``verif/crash/connectors/fibre/abqaxes.py``); balance of forces and moments, energy, rigid rotation
+        (``tests/test_beam_section_axes.py``)
+      - forces 0.01 % to 1 %, 2.4 % at 3 % of axial strain (0.9 % to 19 % with ``'chord'``); bending moments 0.8 %;
+        torque 5 %, because Abaqus leaves out the torque of the shears (:doc:`beams_springs`); balance 1e-12
     * - :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`
       - closed forms (``tests/test_quadratic_beam.py``): tip load, quarter-circle arch of three curved elements, rigid
         rotation, plastic moment, time-step limit, restart
@@ -703,6 +718,14 @@ Solid, cohesive and line elements
       - 5e-5 to 8e-3; rectangle and pipe 0.05 % (tension) to 4 % (bending, combined), axial force of the twisted
         rectangle 13 %; L: as ``B31`` in torsion, and in bending until it buckles sideways in Abaqus; internal
         energy of the structures 0.03 %, plastic work 0.07 %
+    * -
+      - rotary inertia of ``B32`` about each axis, time step and vibration of cantilevers (Abaqus/Explicit 2023,
+        ``verif/crash/connectors/fibre/abqinertia.py``)
+      - torsion exact; first bending frequency 0 % to -0.8 % (100 mm), 0 % to -4.5 % (40 mm)
+    * -
+      - released ends and hand-over (``tests/test_quadratic_beam.py``, ``tests/test_handover_line.py``): propped cantilever with
+        the end released and fixed; bar turning on a hinge; plastic elements; plastic state in a new model
+      - deflections and reactions 0.5 %; moment at the hinge zero to the tolerance of the solver; at rest as the two-node beams
     * - :class:`~crashproof.explicit.beam.Beam`, :class:`~crashproof.explicit.fibre_beam.FibreBeam`,
         :class:`~crashproof.explicit.quadratic_beam.QuadraticBeam`, failure
       - ``/FAIL/JOHNSON`` on ``TYPE3`` and ``TYPE18`` (OpenRadioss), 48 elements in six motions
