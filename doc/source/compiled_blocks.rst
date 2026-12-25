@@ -87,6 +87,54 @@ time increment as a number, which torch evaluates as a product with the
 reciprocal. The two modes can therefore differ by round-off there with every
 prescribed motion or wall.
 
+**Times** per increment, ms, of a clamped plate of compiled shells (J2, 5 points) on one slice of an A100 (MIG 1g.10gb), default mode /
+device time / CUDA graphs (job 2342674, ``verif/crash/fused/time_devloads.py``; fastest of five blocks of 200 increments, one series):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 34 22 22 22
+
+    * - Load
+      - 3,600 shells
+      - 14,400 shells
+      - 57,600 shells
+    * - none (start velocity)
+      - 1.13 / 0.86 / 0.38
+      - 1.33 / 0.86 / 0.73
+      - 2.81 / 2.43 / 2.32
+    * - nodal forces
+      - 1.28 / 1.03 / 0.40
+      - 1.48 / 1.02 / 0.76
+      - 2.96 / 2.47 / 2.35
+    * - prescribed displacements
+      - 1.19 / 1.17 / 0.43
+      - 1.39 / 1.17 / 0.79
+      - 2.87 / 2.53 / 2.38
+    * - forces, moments and driven motions
+      - 1.68 / 1.32 / 0.46
+      - 1.82 / 1.32 / 0.82
+      - 3.29 / 2.59 / 2.43
+    * - follower pressure on all shells
+      - 2.05 / 1.47 / 0.51
+      - 2.31 / 1.47 / 0.95
+      - 4.64 / 3.45 / 3.27
+    * - wall with friction
+      - 1.86 / 1.54 / 0.54
+      - 2.08 / 1.54 / 0.96
+      - 3.69 / 3.10 / 2.91
+    * - moving wall
+      - 2.03 / 1.67 / 0.56
+      - 2.29 / 1.68 / 0.98
+      - 3.85 / 3.13 / 2.92
+    * - mass scaling, nodal forces
+      - 1.24 / 0.98 / 0.39
+      - 1.46 / 0.99 / 0.74
+      - 2.92 / 2.45 / 2.31
+
+With CUDA graphs the runs are 2.8 to 4.0 times faster than in the default mode with 3,600 shells, 1.8 to 2.4 times with 14,400 and 1.2 to 1.4
+times with 57,600: what they save, the waiting of the host and the launches of the kernels, hardly grows with the model. A large plate that folds amplifies
+round-off, and the modes were up to 1.5e-4 of the displacements apart; on the CPU a change of the coordinates by `10^{-15}` gives 1.2e-4 to 4.1e-4.
+
 
 Compiled shell blocks
 ---------------------

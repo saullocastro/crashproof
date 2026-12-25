@@ -1,0 +1,63 @@
+#RADIOSS STARTER
+/BEGIN
+WHIRL
+      2024         0
+                  kg                  mm                  ms
+                  kg                  mm                  ms
+/TITLE
+WHIRL
+/NODE
+         1                   0                   0                   0
+         2                  50                   0                   0
+/MAT/LAW1/1
+elastic
+            7.85e-06
+                 210                 0.3
+/PROP/BEAM/1
+beam
+                   4
+                   0               1e-12
+                  25       52.0833333333       52.0833333333              88.125
+   000 000         0
+/PART/1
+part
+         1         1         0
+/BEAM/1
+         1         1         2         0                   0                   0                   0
+/GRNOD/NODE/101
+group
+         1
+/INIVEL/ROT/1
+iv
+                   5                0.01                   0       101         0
+/GRNOD/NODE/102
+group
+         2
+/INIVEL/ROT/2
+iv
+                   5               -0.01                   0       102         0
+/TH/BEAM/1
+g0
+F1        F2        F3        M1        M2        M3        
+         1
+/TH/NODE/2
+g1
+DX        DY        DZ        
+         2
+/TH/NODE/3
+g2
+VX        VY        VZ        
+         2
+/TH/NODE/4
+g3
+VRX       VRY       VRZ       
+         2
+/TH/NODE/5
+g4
+REACX     REACY     REACZ     
+         2
+/TH/NODE/6
+g5
+REACXX    REACYY    REACZZ    
+         2
+/END

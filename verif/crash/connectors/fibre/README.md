@@ -31,5 +31,6 @@ Reading `results/openradioss_*.txt` (largest difference over the history / large
   (0.4 to 0.7 in the moments): OpenRadioss adds the shear strain of twist and of transverse shear with opposite signs. With the
   sign flipped here, all combined cases agree to 1 % to 2.5 %. Torsion of rectangles (3, 7): 17 %, plastic torque.
 - RATE, RAT2: `TYPE18` elements (1-9; 1-16) with a rate term do not follow the material law in OpenRadioss; the
-  `TYPE3` elements agree to 1e-7 to 1e-3, with `VP = 1` to 2 % to 8 % (13-15; 21-24), combined failure and saturation cases apart.
+  `TYPE3` elements agree to 1e-7 to 1.5e-3, axial force 2e-5 to 2e-4 (OpenRadioss divides the change of length by the length at the
+  end of the increment, crashproof takes the logarithm), with `VP = 1` to 2 % to 8 % (13-15; 21-24), combined failure and saturation cases apart.
 - TRU 4, 5 and CUR 11-16: failure. OpenRadioss fades the force over some tens of cycles, crashproof removes it at once.

@@ -1,0 +1,95 @@
+a521670 Timing of device-time loads: bounded values on large plates
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-20a5b0ce-2b71-2131-4995-9a672472eab2)
+  MIG 1g.10gb     Device  0: (UUID: MIG-0916cd2d-ef8b-53f0-aa66-3e7f87455d77)
+Fri Dec 25 23:04:41 CET 2026
+shell_cuda         2.4 s  built or current
+line_cuda          1.2 s  built or current
+16 of 16 modules in 7.7 s on 2 cores
+........................                                                 [100%]
+24 passed, 255 deselected in 171.50s (0:02:51)
+== time Fri Dec 25 23:10:55 CET 2026
+torch 2.4.0+cu121, NVIDIA A100 80GB PCIe MIG 1g.10gb, 2 threads
+case                    shells mode         min ms  median ms         du
+none                      3600 default       1.127      1.128    0.0e+00
+none                      3600 device        0.860      0.861    0.0e+00
+none                      3600 graph         0.378      0.378    0.0e+00
+force/table               3600 default       1.285      1.289    0.0e+00
+force/table               3600 device        1.028      1.029    0.0e+00
+force/table               3600 graph         0.398      0.400    0.0e+00
+velocity/smooth           3600 default       1.232      1.234    0.0e+00
+velocity/smooth           3600 device        1.136      1.142    1.2e-04
+velocity/smooth           3600 graph         0.466      0.476    1.2e-04
+displacement/smooth       3600 default       1.193      1.200    0.0e+00
+displacement/smooth       3600 device        1.174      1.175    3.0e-14
+displacement/smooth       3600 graph         0.432      0.433    3.0e-14
+mix/table                 3600 default       1.676      1.681    0.0e+00
+mix/table                 3600 device        1.324      1.325    3.3e-15
+mix/table                 3600 graph         0.464      0.477    3.3e-15
+pressure/table            3600 default       2.047      2.051    0.0e+00
+pressure/table            3600 device        1.472      1.475    0.0e+00
+pressure/table            3600 graph         0.509      0.511    0.0e+00
+wall/friction             3600 default       1.858      1.861    0.0e+00
+wall/friction             3600 device        1.545      1.547    0.0e+00
+wall/friction             3600 graph         0.538      0.541    0.0e+00
+wall/moving               3600 default       2.034      2.039    0.0e+00
+wall/moving               3600 device        1.673      1.677    7.5e-16
+wall/moving               3600 graph         0.562      0.563    7.5e-16
+scaled/table              3600 default       1.235      1.240    0.0e+00
+scaled/table              3600 device        0.977      0.978    0.0e+00
+scaled/table              3600 graph         0.391      0.392    0.0e+00
+none                     14400 default       1.329      1.333    0.0e+00
+none                     14400 device        0.862      0.863    0.0e+00
+none                     14400 graph         0.730      0.730    0.0e+00
+force/table              14400 default       1.483      1.486    0.0e+00
+force/table              14400 device        1.017      1.020    0.0e+00
+force/table              14400 graph         0.757      0.757    0.0e+00
+velocity/smooth          14400 default       1.448      1.497    0.0e+00
+velocity/smooth          14400 device        1.130      1.131    1.5e-04
+velocity/smooth          14400 graph         0.834      0.883    1.5e-04
+displacement/smooth      14400 default       1.387      1.390    0.0e+00
+displacement/smooth      14400 device        1.174      1.176    6.4e-14
+displacement/smooth      14400 graph         0.786      0.787    6.4e-14
+mix/table                14400 default       1.819      1.823    0.0e+00
+mix/table                14400 device        1.324      1.327    3.9e-15
+mix/table                14400 graph         0.822      0.832    3.9e-15
+pressure/table           14400 default       2.309      2.357    0.0e+00
+pressure/table           14400 device        1.473      1.476    0.0e+00
+pressure/table           14400 graph         0.948      0.995    0.0e+00
+wall/friction            14400 default       2.075      2.083    0.0e+00
+wall/friction            14400 device        1.542      1.544    0.0e+00
+wall/friction            14400 graph         0.964      0.969    0.0e+00
+wall/moving              14400 default       2.290      2.295    0.0e+00
+wall/moving              14400 device        1.678      1.681    3.6e-13
+wall/moving              14400 graph         0.982      0.986    3.6e-13
+scaled/table             14400 default       1.459      1.461    0.0e+00
+scaled/table             14400 device        0.986      0.988    0.0e+00
+scaled/table             14400 graph         0.741      0.741    0.0e+00
+none                     57600 default       2.812      2.816    0.0e+00
+none                     57600 device        2.426      2.426    0.0e+00
+none                     57600 graph         2.324      2.325    0.0e+00
+force/table              57600 default       2.963      2.965    0.0e+00
+force/table              57600 device        2.473      2.474    0.0e+00
+force/table              57600 graph         2.353      2.354    0.0e+00
+velocity/smooth          57600 default       2.911      3.186    0.0e+00
+velocity/smooth          57600 device        2.564      2.841    1.4e-04
+velocity/smooth          57600 graph         2.414      2.695    1.4e-04
+displacement/smooth      57600 default       2.870      2.874    0.0e+00
+displacement/smooth      57600 device        2.527      2.528    5.7e-14
+displacement/smooth      57600 graph         2.384      2.386    5.7e-14
+mix/table                57600 default       3.285      3.296    0.0e+00
+mix/table                57600 device        2.592      2.604    2.3e-15
+mix/table                57600 graph         2.426      2.438    2.3e-15
+pressure/table           57600 default       4.639      4.816    0.0e+00
+pressure/table           57600 device        3.446      3.624    0.0e+00
+pressure/table           57600 graph         3.265      3.442    0.0e+00
+wall/friction            57600 default       3.687      3.697    0.0e+00
+wall/friction            57600 device        3.101      3.105    0.0e+00
+wall/friction            57600 graph         2.907      2.912    0.0e+00
+wall/moving              57600 default       3.848      3.857    0.0e+00
+wall/moving              57600 device        3.126      3.133    9.9e-05
+wall/moving              57600 graph         2.922      2.931    9.9e-05
+scaled/table             57600 default       2.919      2.921    0.0e+00
+scaled/table             57600 device        2.447      2.447    0.0e+00
+scaled/table             57600 graph         2.311      2.314    0.0e+00
+Fri Dec 25 23:16:21 CET 2026
+DEVLOADS DONE

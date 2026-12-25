@@ -129,6 +129,9 @@ CASES = {**TRUSS, **BEAM, **FIBRE, **SPRING}
 #: rate terms without a filter, and springs that change stiffness at zero, amplify round-off (two torch runs that start 1e-14 apart are 5e-4 apart in ``v``
 #: after 300 increments of t_rate``), so these cases are compared after 60 increments
 SHORT = ('t_rate', 't_heat', 'b_rate', 'f_rate', 'f_heat', 's4_h0', 's4_h2')
+#: largest difference from the torch block; two torch runs whose start velocities differ in the last bit are up to 3.5e-8 (``f_rate``)
+#: and 7e-9 (``f_heat``) apart after these 60 increments
+TOL = dict(f_rate=1e-7, f_heat=1e-7)
 #: cases that lose elements or section points in the increments compared
 REMOVED = ('t_jc', 't_rate', 'b_pl', 'b_fail', 'f_t18', 'f_rate', 'f_fail', 'f_open', 'b_sec_fail',
            'f_sec_open', 's4_lin', 's13_pl')
@@ -200,12 +203,12 @@ def close(a, b, tol):
 @pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=cuda)])
 @pytest.mark.parametrize('name', CASES)
 def test_run_equals_torch(name, device):
-    r"""Every state of the solver and of the block equals that of the torch block: 1e-8 of the largest entry after
+    r"""Every state of the solver and of the block equals that of the torch block: 1e-8 (``TOL``: 1e-7) of the largest entry after
     200 increments, or 60 (``SHORT``). The cases are not trivial: plastic strain with a hardening, removal in
     ``REMOVED``."""
     n = 60 if name in SHORT else N
     s = run(name, True, n, device)
-    close(state(run(name, False, n, device)), state(s), 1e-8)
+    close(state(run(name, False, n, device)), state(s), TOL.get(name, 1e-8))
     b = s.model.blocks[0]
     if getattr(b, 'hardening', None) is not None or getattr(b, 'plastic', False):
         assert float(b.peeq().max()) > 0.02
@@ -283,22 +286,22 @@ def test_threads(name):
                                            pytest.param('cuda', True, marks=cuda)])
 @pytest.mark.parametrize('name', CASES)
 def test_device_time(name, device, graph):
-    r"""Time increment kept on the device, and replayed CUDA graphs: the states of the default mode to 1e-8"""
+    r"""Time increment kept on the device, and replayed CUDA graphs: the states of the default mode to 1e-8 (``TOL``: 1e-7)"""
     n = 60 if name in SHORT else 100
     s = run(name, True, n, device, device_time=True, cuda_graph=graph)
     assert s.device_time and (not graph or s._graph.replays > 0)
-    close(state(run(name, True, n, device, device_time=False)), state(s), 1e-8)
+    close(state(run(name, True, n, device, device_time=False)), state(s), TOL.get(name, 1e-8))
 
 
 @pytest.mark.parametrize('name', ['t_heat', 'b_fail', 'b_b31_pl', 'b_rel', 'b_sec_b31', 'f_heat', 'f_t18', 'f_sec_b31', 's4_h1',
                                   's13_pl'])
 def test_restart(name, tmp_path):
     r"""A run continued from a restart file equals the uninterrupted run bit for bit; the file of a torch run
-    continues with compiled blocks (1e-8 of the largest entry)"""
+    continues with compiled blocks (1e-8 of the largest entry, ``TOL``: 1e-7)"""
     path = str(tmp_path / 'a.rst')
     n = 60 if name in SHORT else 100
     ref = state(run(name, True, n))
-    for fused, tol in ((True, 0.), (False, 1e-8)):
+    for fused, tol in ((True, 0.), (False, TOL.get(name, 1e-8))):
         save_restart(run(name, fused, 40), path)
         s = run(name, True, 0)
         load_restart(s, path)

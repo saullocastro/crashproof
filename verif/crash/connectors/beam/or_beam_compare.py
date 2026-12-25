@@ -14,6 +14,8 @@ Cases (steel, E = 210 GPa, square section b = 10 mm unless stated):
   in-plane dofs, node 1 pinned): resultants stay at the level of the centrifugal force;
 - ``spin``: free beam spinning about Z at 0.5 rad/ms (/INIVEL TRA per node and ROT): large
   rotation with the centrifugal axial force;
+- ``whirl``: free beam of 50 mm, b = 5 mm, no damping, spinning about its own axis at 5 rad/ms with a small bending
+  vibration: the bending moment keeps its amplitude;
 - ``hinge``: cantilever of /MAT/PLAS_JOHNS (a = 0.3 GPa, perfectly plastic), tip rotation
   imposed: root moment limited to the resultant yield moment ``a b^3 / 6``.
 
@@ -75,6 +77,11 @@ def cases():
     C['hinge'] = dict(X=X, conn=conn, mat=dict(rho=RHO, E=E, nu=NU, jc=(0.3, 0., 1., 1e30, 1e30)), prop=SEC,
                       bcs=[('111 111', [0])], funct=[(1, [0., 1., 100.], [0., 1., 1.])],
                       impvel=[(1, 'YY', [4], 0.05)], th_nodes=[4], th_beams=[0, 3], T=3., dt_his=0.01)
+    X, conn = line_mesh(1, 50.)
+    b = 5.
+    C['whirl'] = dict(X=X, conn=conn, mat=dict(rho=RHO, E=E, nu=NU), th_nodes=[1], th_beams=[0], T=20., dt_his=0.05,
+                      prop=dict(A=b * b, Iyy=b ** 4 / 12, Izz=b ** 4 / 12, Ixx=0.141 * b ** 4, df=1e-12),
+                      inivel=[('ROT', (5., 0.01, 0.), [0]), ('ROT', (5., -0.01, 0.), [1])])
     return C
 
 

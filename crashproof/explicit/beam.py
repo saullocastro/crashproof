@@ -261,7 +261,8 @@ class _BeamKinematics:
         components. `B` gives the deformation increments of the rotations and `F_d, M_d` are the
         damping forces. `K = L\,B^T D B` is the stiffness of the released components with the elastic section stiffness and
         the damping, `D`, and `K^+` its inverse. The solution starts from the elastic one, `\Delta\rho = K^+ m` with the
-        forces `F^n + D (\Delta\varepsilon, \Delta\gamma, \Delta\kappa)` carried over from the last increment. A linear ``Beam`` ends there, without an
+        forces `F^n + D (\Delta\varepsilon, \Delta\gamma, \Delta\kappa)` carried over from the last increment. The released twist comes first: it gives the
+        axes at half the twist, on which the bending rotations are released. A linear ``Beam`` ends there, without an
         evaluation of the section forces. Otherwise `K^+` is corrected after each evaluation from the
         last two moments (Broyden's first method), up to 100 times. In single beams that takes 1 evaluation per
         increment when elastic and 4 to 5 in plastic flow. Only the elements with a release are evaluated again, so they
@@ -320,8 +321,9 @@ class _BeamKinematics:
             raise ValueError('beam nodes must have rotational degrees of freedom (model.rot)')
 
     def _kinematics(self, s, dt):
-        r"""Advance the triads; returns ``Q, L, de, dgy, dgz, dk, act``: axes, length, axial, shear and curvature
-        increments, and the result of ``_section_forces`` if the released ends needed it, else None"""
+        r"""Advance the triads; returns ``Q, L, Lm, de, dgy, dgz, dk, act``: axes, length at the end and at the middle of
+        the increment, axial, shear and curvature increments, and the result of ``_section_forces`` if the released
+        ends needed it, else None"""
         c = self.c
         x = (s.X0 + s.u)[c]
         d = x[:, 1] - x[:, 0]
@@ -339,15 +341,16 @@ class _BeamKinematics:
         r = torch.stack([_rotvec(_qmul(_qconj(qs), _quat(th[:, i]))) for i in (0, 1)], 1)
         rl = torch.einsum('eij,eaj->eai', Q, r)                  # components in the old axes
         act = None                                  # section forces not evaluated yet
+        Lm = self._mean_length(L)
         P = None
         if self.gam is not None:                    # components on the section axes
-            P = self._tilt()
+            P, r0 = self._tilt(), rl
             rl = torch.einsum('eij,eai->eaj', P, rl)
         if self.release is not None:
-            rl, act = self._release_ends(rl, L, dt)
+            rl, act = self._release_ends(rl, L, Lm, dt)
         rs = rl
         if P is not None:
-            rl = torch.einsum('eij,eaj->eai', P, rs)
+            rl = r0 if self.release is None else torch.einsum('eij,eaj->eai', P, rs)
         # new axes: swing, then the mean twist about e1
         rot = lambda v: _qrot(qs, v)
         e2 = rot(Q[:, 1])
@@ -357,35 +360,67 @@ class _BeamKinematics:
         Q = self._orthonormal(e1, e2)
         self.triad = Q
         # deformation increments
-        de = (L - self.Lold) / L
-        dgy, dgz, dk = self._increments(rs, L)
+        de = self._stretch(L)
+        dgy, dgz, dk = self._increments(rs, Lm, rl)
         self.Lold = L
-        return Q, L, de, dgy, dgz, dk, act
+        return Q, L, Lm, de, dgy, dgz, dk, act
 
     #: attributes that ``_section_forces`` changes (all are replaced, none is written in place)
     _state = ()
     #: element constants that ``_section_forces`` and ``_tangent`` read
     _constants = ('A', 'Iyy', 'Izz', 'Ixx', 'L0', 'Lold', 'gam', '_spin')
 
-    def _tilt(self):
-        r"""Axes of the line of the nodes (rows) on the section axes, (ne, 3, 3)"""
-        a, b, c = self.gam[:, 0], self.gam[:, 1], self._cos(self.gam)
+    def _mean_length(self, L):
+        r"""Length at the middle of the increment that ends with the length ``L``"""
+        return 0.5 * (L + self.Lold)
+
+    def _stretch(self, L):
+        r"""Axial strain increment `\ln(L^{n+1}/L^n)` of the increment that ends with the length ``L``"""
+        return torch.log1p((L - self.Lold) / self.Lold)
+
+    @staticmethod
+    def _tilt_of(g):
+        r"""Axes of the line of the nodes (rows) on the section axes with the shear strains ``g``, (ne, 3, 3)"""
+        a, b, c = g[:, 0], g[:, 1], _BeamKinematics._cos(g)
         q = 1. / (1. + c)
         return torch.stack((c, a, b, -a, 1. - a * a * q, -a * b * q, -b, -a * b * q, 1. - b * b * q), 1).reshape(-1, 3, 3)
+
+    def _tilt(self):
+        r"""Axes of the line of the nodes (rows) on the section axes, (ne, 3, 3)"""
+        return self._tilt_of(self.gam)
 
     @staticmethod
     def _cos(g):
         r"""Cosine between the section normal and the line of the nodes for the shear strains ``g``"""
         return torch.sqrt((1. - (g * g).sum(1)).clamp_min(1e-4))
 
-    def _increments(self, rl, L):
-        r"""Shear and curvature increments ``dgy, dgz, dk`` of the end rotations ``rl`` (ne, 2, 3)"""
-        if self.gam is not None:
-            m, g, c = 0.5 * (rl[:, 0] + rl[:, 1]), self.gam, self._cos(self.gam)
-            x = self._spin * m[:, 0]
-            return g[:, 1] * x - c * m[:, 2], c * m[:, 1] - g[:, 0] * x, (rl[:, 1] - rl[:, 0]) / L[:, None]
-        return (-0.5 * (rl[:, 0, 2] + rl[:, 1, 2]), 0.5 * (rl[:, 0, 1] + rl[:, 1, 1]),
-                (rl[:, 1] - rl[:, 0]) / L[:, None])
+    @staticmethod
+    def _turned(y, z, a):
+        r"""Components ``y, z`` of a vector on the axes turned by the angle ``a`` about ``x``"""
+        c, s = torch.cos(a), torch.sin(a)
+        return c * y + s * z, c * z - s * y
+
+    def _increments(self, rl, Lm, line=None):
+        r"""Shear and curvature increments ``dgy, dgz, dk`` of the end rotations ``rl`` (ne, 2, 3), on the axes at the middle
+        of the increment; ``Lm`` length there, ``line`` the rotations on the axes of the line of the nodes, if known"""
+        m, d = 0.5 * (rl[:, 0] + rl[:, 1]), rl[:, 1] - rl[:, 0]
+        if self.gam is None:
+            h = 0.5 * m[:, 0]
+            return *self._turned(-m[:, 2], m[:, 1], h), torch.stack((d[:, 0], *self._turned(d[:, 1], d[:, 2], h)), 1) / Lm[:, None]
+        g = self.gam
+
+        def shear(m, g):
+            x, c = self._spin * m[:, 0], self._cos(g)
+            return g[:, 1] * x - c * m[:, 2], c * m[:, 1] - g[:, 0] * x
+        if line is None:
+            line = torch.einsum('eij,eaj->eai', self._tilt(), rl)
+        m1, d1 = 0.5 * (line[:, 0] + line[:, 1]), line[:, 1] - line[:, 0]
+        h = 0.5 * m1[:, 0]                           # axes of the line turned by half the twist
+        m1, d1 = (torch.stack((v[:, 0], *self._turned(v[:, 1], v[:, 2], h)), 1) for v in (m1, d1))
+        g = g + 0.5 * torch.stack(shear(m, g), 1)    # tilt at the middle of the increment
+        P = self._tilt_of(g)
+        m, d = (torch.einsum('eij,ei->ej', P, v) for v in (m1, d1))
+        return *shear(m, g), d / Lm[:, None]
 
     def _rows_of(self, idx):
         r"""Copy of the block with the elements ``idx`` only (None: all), for trial evaluations of the section"""
@@ -402,18 +437,22 @@ class _BeamKinematics:
         r"""True if the section forces are linear in the deformation increments, with a diagonal stiffness"""
         return False
 
+    def _increment_tangent(self, L, Lm):
+        r"""Elastic stiffness (ne, 6, 6) from the deformation increments to the section forces at the end of the increment"""
+        return self._tangent(Lm)
+
     def _carried(self, L):
         r"""Section forces (ne, 6) of the state at the start of the increment, for elements of length ``L``"""
         return torch.cat((self.F, self.M), 1)
 
-    def _release_ends(self, rl, L, dt, tol=1e-11, maxit=100):
+    def _release_ends(self, rl, L, Lm, dt, tol=1e-11, maxit=100):
         r"""End rotations without the released ones and, if every element of the block has a release, the result
         of ``_section_forces``, else None (Notes of :meth:`set_release`)"""
         idx, on = self._released
         b = self._rows_of(idx)
-        r0, l = (rl, L) if idx is None else (rl[idx], L[idx])
-        de = (l - b.Lold) / l
-        new, act = b._solve_releases(r0, l, de, on, dt, tol, maxit)
+        r0, l, lm = (rl, L, Lm) if idx is None else (rl[idx], L[idx], Lm[idx])
+        de = b._stretch(l)
+        new, act = b._solve_releases(r0, l, lm, de, on, dt, tol, maxit)
         if idx is not None:
             return rl.index_copy(0, idx, new), None
         if act is not None:
@@ -422,29 +461,39 @@ class _BeamKinematics:
                     setattr(self, k, getattr(b, k))
         return new, act
 
-    def _solve_releases(self, r0, L, de, on, dt, tol, maxit):
+    def _solve_releases(self, r0, L, Lm, de, on, dt, tol, maxit):
         r"""Rotations of :meth:`_release_ends` of a copy of the block, which takes the state of the last evaluation;
         the elements active, or None if the state was not evaluated"""
-        D = self._tangent(L)
+        D = self._increment_tangent(L, Lm)
         if dt > 1e-200:
             D = D + torch.diag_embed(torch.cat(self._damping_coefficients(L), 1) / dt)
         shape, linear = r0.shape, self._linear()
-        K = self._plane_inverse(D, L, on) if linear else self._released_inverse(D, L, on)
-        g = torch.cat([v.reshape(self.ne, -1) for v in (de,) + self._increments(r0, L)], 1)
-        T = self._carried(L) + torch.einsum('eij,ej->ei', D, g)
-        x = torch.einsum('eij,ej->ei', K, self._end_moments(T, L) * on)         # elastic increment
-        if linear:
-            return r0 - x.reshape(shape), None
+        K = self._plane_inverse(D, L, Lm, on) if linear else self._released_inverse(D, L, Lm, on)
+
+        def elastic(r):                              # released rotations of an elastic increment
+            g = torch.cat([v.reshape(self.ne, -1) for v in (de,) + self._increments(r, Lm)], 1)
+            T = self._carried(L) + torch.einsum('eij,ej->ei', D, g)
+            return torch.einsum('eij,ej->ei', K, self._end_moments(T, L) * on)
+        x = elastic(r0)
+        if self.gam is None:                         # the twist first: it gives the axes of the bending rotations
+            r = r0.clone()
+            r[:, :, 0] -= x.reshape(shape)[:, :, 0]
+            y = elastic(r).reshape(shape)
+            h = -0.25 * (r[:, 0, 0] + r[:, 1, 0])
+            r[:, :, 1:] -= torch.stack(self._turned(y[:, :, 1], y[:, :, 2], h[:, None]), 2)
+            if linear:
+                return r, None
+            x = (r0 - r).reshape(-1, 6)
         g0 = self.gam
         start, out = copy.copy(self), {}
 
         def moments(x):
             r = r0 - x.reshape(shape)
-            dgy, dgz, dk = self._increments(r, L)
+            dgy, dgz, dk = self._increments(r, Lm)
             for k in self._state:
                 if hasattr(start, k):
                     setattr(self, k, getattr(start, k))
-            act = self._section_forces(L, de, dgy, dgz, dk, dt)
+            act = self._section_forces(L, Lm, de, dgy, dgz, dk, dt)
             Fd, Md = self._damping(L, de, dgy, dgz, dk, act, dt)
             T = torch.cat((self.F + Fd, self.M + Md), 1) * act[:, None]
             out.update(r=r, act=act)
@@ -471,11 +520,11 @@ class _BeamKinematics:
         return torch.cat((s - T[:, 3:], s + T[:, 3:]), 1)
 
     @staticmethod
-    def _plane_inverse(D, L, on):
+    def _plane_inverse(D, L, Lm, on):
         r"""Pseudo-inverse of the released stiffness (ne, 6, 6) for a diagonal ``D``, in closed form"""
         d = torch.diagonal(D, 0, 1, 2)
         S = 0.25 * L[:, None] * torch.stack((torch.zeros_like(L), d[:, 2], d[:, 1]), 1)
-        C = (d[:, 3:] / L[:, None])
+        C = d[:, 3:] / Lm[:, None]
         one, two = on[:, :3], on[:, 3:]
         both = one * two
         inv = lambda v: torch.where(v > 0., 1. / v.clamp_min(1e-300), torch.zeros_like(v))
@@ -484,8 +533,9 @@ class _BeamKinematics:
         return torch.cat((torch.cat((torch.diag_embed(a + (one - both) * q), torch.diag_embed(b)), 2),
                           torch.cat((torch.diag_embed(b), torch.diag_embed(a + (two - both) * q)), 2)), 1)
 
-    def _released_inverse(self, D, L, on):
-        r"""Inverse of the released stiffness `L B^T D B` (ne, 6, 6), zero at the other rotations"""
+    def _released_inverse(self, D, L, Lm, on):
+        r"""Inverse of the released stiffness `L B^T D B` (ne, 6, 6), zero at the other rotations; the length is ``L`` in
+        the moments and ``Lm`` in the curvature increments"""
         n = len(L)
         B = torch.zeros(n, 6, 6, dtype=D.dtype, device=D.device)
         B[:, 1, 2] = B[:, 1, 5] = -0.5
@@ -498,7 +548,8 @@ class _BeamKinematics:
         for i in range(3):
             B[:, 3 + i, i], B[:, 3 + i, 3 + i] = -1. / L, 1. / L
         P = on[:, :, None] * on[:, None, :]
-        K = torch.einsum('eji,ejk,ekl->eil', B, D, B) * L[:, None, None] * P
+        Bm = torch.cat((B[:, :3], B[:, 3:] * (L / Lm)[:, None, None]), 1)
+        K = torch.einsum('eji,ejk,ekl->eil', B, D, Bm) * L[:, None, None] * P
         k = torch.diagonal(K, 0, 1, 2).max(1).values
         k = torch.where(k > 0., k, torch.ones_like(k))
         # equal twist of both ends has no stiffness and no moment: any stiffness gives the zero of the pseudo-inverse
@@ -563,12 +614,12 @@ class _BeamKinematics:
     def _advance(self, s, dt):
         r"""Kinematics, section forces and nodal forces of an increment"""
         F0 = self.F
-        Q, L, de, dgy, dgz, dk, act = self._kinematics(s, dt)
+        Q, L, Lm, de, dgy, dgz, dk, act = self._kinematics(s, dt)
         if act is None:
-            act = self._section_forces(L, de, dgy, dgz, dk, dt)
+            act = self._section_forces(L, Lm, de, dgy, dgz, dk, dt)
         if self.gam is not None:
             dg = torch.stack((dgy, dgz), 1)          # with the work of the shears in the change of length
-            self.eint = self.eint + 0.5 * L * de * ((F0 + self.F)[:, 1:] * (self.gam + 0.5 * dg)).sum(1) * act
+            self.eint = self.eint + 0.5 * Lm * de * ((F0 + self.F)[:, 1:] * (self.gam + 0.5 * dg)).sum(1) * act
             self.gam = self.gam + dg
         self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
 
@@ -700,20 +751,24 @@ class Beam(_BeamKinematics):
     **Deformation increments**:
 
     .. math::
-        \Delta\varepsilon = \frac{L^{n+1} - L^n}{L^{n+1}}, \qquad
-        \Delta\gamma_{y} = -\tfrac12 (r_{1z} + r_{2z}), \qquad
-        \Delta\gamma_{z} = \tfrac12 (r_{1y} + r_{2y}), \qquad
-        \Delta\kappa_i = (r_{2i} - r_{1i}) / L^{n+1}, \quad i = x, y, z.
+        \Delta\varepsilon = \ln\frac{L^{n+1}}{L^n}, \qquad
+        \Delta\gamma_{y} = -\tfrac12 (r'_{1z} + r'_{2z}), \qquad
+        \Delta\gamma_{z} = \tfrac12 (r'_{1y} + r'_{2y}), \qquad
+        \Delta\kappa_i = (r'_{2i} - r'_{1i}) / L_m, \quad i = x, y, z,
+
+    with `L_m = \tfrac12 (L^n + L^{n+1})` and `r'_a` the components of `\boldsymbol{r}_a` on the axes at half the twist increment,
+    `r'_y = r_y\cos\tfrac\alpha2 + r_z\sin\tfrac\alpha2`, `r'_z = r_z\cos\tfrac\alpha2 - r_y\sin\tfrac\alpha2`. The shear stiffness of the increments is that
+    of the length `L_m` too. Run backwards, an increment then gives the same increments with the opposite sign (see Energy).
 
     To first order `\boldsymbol{r}_a = \Delta\boldsymbol\theta_a - \boldsymbol\varphi` with the
     chord rotation `\boldsymbol\varphi`: the shear is the chord rotation minus the mean nodal
     rotation and the curvatures are the differences of the nodal rotations, the velocity
     strains of the Radioss Theory Manual.
 
-    The axial increment equals, to second order in the increment, the velocity strain with the
-    quadratic correction for the chord rotation of OpenRadioss, `\Delta t\, (v_{2x} - v_{1x})/L
-    - \tfrac12 \Delta t^2 ((v_{2y} - v_{1y})^2 + (v_{2z} - v_{1z})^2)/L^2`; it is exact for
-    any rigid motion.
+    The sum of the axial increments is `\ln(L/L_0)` whatever the path, and zero for any rigid motion. OpenRadioss divides the change of
+    length by the length at the end: with `(L^{n+1} - L^n)/L^{n+1}` its axial forces are reproduced to `3\cdot10^{-7}`, with the logarithm to
+    `2\cdot10^{-4}` in a few hundred increments to some percent of strain (``verif/crash/connectors/fibre``). That increment
+    is smaller by `\tfrac12(\Delta L/L)^2` in extension and compression alike, so that a bar that vibrates builds up a compressive force.
 
     **Elastic resultants** (incremental, stored in the corotated axes):
 
@@ -757,7 +812,7 @@ class Beam(_BeamKinematics):
     F_1^n\Delta\varepsilon + M^n\cdot\Delta\kappa` (Radioss Theory Manual, beam elements: total strain energy rate over
     the equivalent stress) and the plastic work is divided by the hardening curve without `q` for
     `\Delta\bar\varepsilon_p`. The state in `\Delta W` and the latter are not in the manual; with them the runs of
-    OpenRadioss are reproduced to `3\cdot10^{-7}` (``verif/crash/connectors/fibre``). No filter; ``VP = 1`` is not
+    OpenRadioss are reproduced to `4\cdot10^{-7}` in bending and torsion and `2\cdot10^{-4}` in tension (``verif/crash/connectors/fibre``). No filter; ``VP = 1`` is not
     distinguished.
 
     **Failure** (``failure``): the damage `D = \sum \Delta\bar\varepsilon_p/\varepsilon_f` of the section grows with the
@@ -778,7 +833,25 @@ class Beam(_BeamKinematics):
     `\boldsymbol{f}_2 = -\boldsymbol{f}_1 = (F_1, F_2, F_3)`,
     `\boldsymbol{m}_1 = (-M_1, -M_2 + \tfrac L2 F_3, -M_3 - \tfrac L2 F_2)`,
     `\boldsymbol{m}_2 = (M_1, M_2 + \tfrac L2 F_3, M_3 - \tfrac L2 F_2)` in local axes. The
-    internal energy grows by `\tfrac L2 (F^n + F^{n+1}) \cdot \Delta\varepsilon + \dots`.
+    internal energy grows by `\tfrac{L_m}2 (F^n + F^{n+1}) \cdot \Delta\varepsilon + \dots`.
+
+    **Energy.** Central differences keep the energy of an undamped elastic model within a band if the element forces have no preferred
+    direction of time. Take a free element that spins about its axis by `\alpha` per increment and vibrates in bending with
+    the frequency `\omega`. Let `z_n` be the difference of its end rotations and `y_n` its curvature times the length, both transverse to the axis,
+    written as complex numbers in fixed axes. The section forces turn by `\alpha`, the increment is taken on axes turned by `\beta`:
+
+    .. math::
+        y_{n+1} = e^{i\alpha} y_n + e^{i(\alpha - \beta)} (z_{n+1} - z_n), \qquad
+        z_{n+1} - 2 z_n + z_{n-1} = -(\omega\Delta t)^2 y_n .
+
+    With `y_n = e^{i\alpha n/2} x_n` this is `x_{n+1} + x_{n-1} = [2\cos\tfrac\alpha2 - (\omega\Delta t)^2 e^{i(\alpha/2 - \beta)}]\,x_n`. For `\beta =
+    \tfrac\alpha2` the factor is real and the amplitude constant, as long as `(\omega\Delta t)^2 \le 2 + 2\cos\tfrac\alpha2`: the time step is
+    shorter by the fraction `\alpha^2/32` only. For `\beta = 0`, the axes at the start of the increment, it is complex: one of the two whirling
+    directions grows, by the factor `1 + \omega\Delta t\,\alpha/4` per increment for small `\omega\Delta t`, at every time step. Up to
+    December 2026 the increments were taken there, and undamped frames in large rotations gained energy (``tests/test_beam_energy.py``).
+
+    What is left: the stiffnesses act on increments, so forces depend on the path if the length changes much (`S_z(L)`, and curvatures per
+    current length), and the energy of central differences fluctuates by a few percent near the stable time step.
 
     **Section axes** (``shear_axes = 'section'``): let `\boldsymbol t, \boldsymbol n_y, \boldsymbol n_z` be the axes turned by the mean rotation of
     the ends and `\gamma_\alpha = \boldsymbol e_1 \cdot \boldsymbol n_\alpha`, the shear strain of the Abaqus Theory Guide, 3.5.2. The nodal forces and
@@ -794,7 +867,8 @@ class Beam(_BeamKinematics):
     direction of `N`: Abaqus/Explicit prints the same `\gamma_\alpha` and has these forces, and its moments act on the section
     axes too, but without the part `\tfrac L2(\gamma_z V_y - \gamma_y V_z)\,\boldsymbol t` of the last term, so that the nodal moments of its element are not
     in equilibrium about `\boldsymbol t` (``verif/crash/connectors/fibre``, deck ``comb``). Here they are. In elements with torsion released at
-    both ends this part is left out, because nothing holds it. The stiffnesses are used on the
+    both ends this part is left out, because nothing holds it. The increments are taken on the
+    section axes at mid-increment, with `\gamma` advanced by half an increment from its value at the start. The stiffnesses are used on the
     increments; Abaqus has `V = S(L)\gamma` and curvatures per initial length.
 
     **Masses** (:meth:`masses`): `m_a = \rho A L_0 / 2` per node. The rotary inertia of
@@ -1112,13 +1186,13 @@ class Beam(_BeamKinematics):
         r"""``M`` with the torque of the shear stresses only: without that of the tension of the twisted fibres"""
         return torch.cat(((M[:, 0] - self._r2() * self.twist * F[:, 0])[:, None], M[:, 1:]), 1)
 
-    def _section_forces(self, L, de, dgy, dgz, dk, dt):
-        r"""Forces and moments, plastic strain, removal and energies of the deformation increments; returns the
-        elements active before the increment"""
+    def _section_forces(self, L, Lm, de, dgy, dgz, dk, dt):
+        r"""Forces and moments, plastic strain, removal and energies of the deformation increments, for elements of length
+        ``L`` at the end and ``Lm`` in the middle of the increment; returns the elements active before the increment"""
         act = self.active
         # elastic predictor
         E, G, A = self.E, self.G, self.A
-        Sy, Sz = self._shear_stiffness(L)
+        Sy, Sz = self._shear_stiffness(Lm)
         dF = torch.stack((E * A * de, Sz * dgy, Sy * dgz), 1)
         dM = torch.stack((G * self.Ixx * dk[:, 0], E * self.Iyy * dk[:, 1], E * self.Izz * dk[:, 2]), 1)
         F0, M0 = self.F, self.M
@@ -1163,12 +1237,12 @@ class Beam(_BeamKinematics):
             off = torch.where((off == 1.) & dead & act, torch.full_like(off, 0.8), off)
             self.off = off
             self.active = act & (off > 0)
-            self.edis = self.edis + L * A * sy0 * depsp * act * off
+            self.edis = self.edis + Lm * A * sy0 * depsp * act * off
         if self.twist_axial:
             M = torch.cat(((M[:, 0] + r2 * self.twist * F[:, 0])[:, None], M[:, 1:]), 1)
         F = F * self.off[:, None]
         M = M * self.off[:, None]
-        self.eint = self.eint + 0.5 * L * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1)
+        self.eint = self.eint + 0.5 * Lm * (((F0 + F) * torch.stack((de, dgy, dgz), 1)).sum(1)
                                            + ((M0 + M) * dk).sum(1)) * act
         self.F, self.M = F, M
         return act
