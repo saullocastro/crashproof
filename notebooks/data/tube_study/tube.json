@@ -1,0 +1,15 @@
+{
+  "builder": "tube.py:build",
+  "parameters": {
+    "t": {"low": 1.2, "high": 2.0, "unit": "mm"},
+    "width": {"low": 60.0, "high": 90.0, "unit": "mm"}
+  },
+  "designs": {"kind": "factorial", "levels": {"t": 3, "width": 4}},
+  "constants": {"length": 120.0, "crush": 75.0},
+  "crush": {"force": "force", "displacement": "shortening"},
+  "responses": {
+    "closed_form": {"function": "tube.py:theory"},
+    "contact_energy": {"history": "ALLCT", "stat": "final"}
+  },
+  "run": {"compiled": true, "hist_dt": 2e-05, "units": ["t", "mm", "s"], "time_limit": 900}
+}

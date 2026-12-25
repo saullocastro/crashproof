@@ -73,6 +73,7 @@ Analyses and solvers
     explicit_initial_state.rst
     explicit_output_control.rst
     explicit_agent_output.rst
+    design_studies.rst
     implementation.rst
     compiled_blocks.rst
     explicit_distributed.rst

@@ -18,6 +18,7 @@ Overall layout
     │   ├── abaqus.py            #   parser of Abaqus input decks
     │   ├── ext_build.py         #   build and cache of the compiled extensions
     │   ├── results/             #   run folders: JSON and HDF5 writer, schema, metrics, command line
+    │   ├── study/               #   design studies: designs, execution, tables, evaluation
     │   ├── explicit/            #   general explicit solver
     │   │   ├── model.py         #     CrashModel, prescribed motions, loads
     │   │   ├── solver.py        #     CrashSolver: the increment and its hooks (nodal_dt, ams)
@@ -82,6 +83,8 @@ Key components
   :doc:`compiled_blocks`.
 * **Output** - :mod:`crashproof.explicit.agent_output` and
   :mod:`crashproof.results`, see :doc:`explicit_agent_output`.
+* **Many designs** - :mod:`crashproof.study`, see :doc:`design_studies`, and
+  :mod:`crashproof.explicit.batch_models`, see :doc:`batching`.
 
 **Coupon solver**
 

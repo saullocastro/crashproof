@@ -114,6 +114,14 @@ Initial state, control and output
     crashproof.explicit.vtk_out
     crashproof.explicit.agent_output
 
+Batches of models
+~~~~~~~~~~~~~~~~~
+
+.. autosummary::
+    :toctree: _autosummary
+
+    crashproof.explicit.batch_models
+
 Deck readers
 ~~~~~~~~~~~~
 
@@ -142,6 +150,24 @@ Coupon solver
     crashproof.materials.ccf3d
     crashproof.materials.ccf3d_mat
     crashproof.coupon_output
+
+
+Design studies
+--------------
+
+Parametric models, sets of designs and their evaluation (:doc:`design_studies`):
+
+.. autosummary::
+    :toctree: _autosummary
+
+    crashproof.study
+    crashproof.study.designs
+    crashproof.study.deck
+    crashproof.study.responses
+    crashproof.study.driver
+    crashproof.study.execute
+    crashproof.study.analysis
+    crashproof.study.cli
 
 
 Run folders and build
