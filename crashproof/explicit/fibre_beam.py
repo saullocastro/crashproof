@@ -16,7 +16,7 @@ import math
 import numpy as np
 import torch
 
-from .beam import _BeamKinematics
+from .beam import _BeamKinematics, check_failure, point_state
 from .determinism import index_add
 
 __all__ = ['FibreBeam', 'j2_uniaxial_shear', 'beam_probes']
@@ -133,14 +133,11 @@ def _check_thermal(hardening, thermal):
 
 
 def beam_probes(b, index, Probe, name):
-    r"""History datasets of a two-node element block for the run folder: ``<name><index>_force`` (axial
-    force and shears, or the axial force of trusses), ``_moment`` (torque, bending), ``_strain``
-    (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``,
-    with a temperature also ``_temperature`` (largest over the points)
+    r"""History datasets of a block of line elements for the run folder
 
     Parameters
     ----------
-    b : Beam, FibreBeam or Truss
+    b : Beam, FibreBeam, QuadraticBeam or Truss
         The block, after its set-up when the probes are read.
     index : int
         Index of the block, part of the names.
@@ -152,7 +149,9 @@ def beam_probes(b, index, Probe, name):
     Returns
     -------
     list of Probe
-        Forces, moments and strains in the units of the model.
+        ``<name><index>_force`` (axial force and shears, or the axial force of trusses), ``_moment`` (torque, bending),
+        ``_strain`` (axial, logarithmic), ``_peeq`` (largest over the points), ``_failed`` and ``_failed_count``, with a
+        temperature also ``_temperature`` (largest over the points), in the units of the model.
     """
     n = lambda a: a.detach().cpu().numpy().copy()
     p = '%s%d_' % (name, index)
@@ -223,6 +222,13 @@ class FibreBeam(_BeamKinematics):
     release : (2, 3) or (ne, 2, 3) bool array, optional
         Released rotations about the local ``x, y, z`` axes at the two nodes (``Omega DOF`` of
         ``/PROP/TYPE18``), :meth:`set_release`. Default ``None``: none.
+    failure : JohnsonCookFailure, optional
+        Failure strain of the points that depends on the triaxiality and the strain rate
+        (:class:`~crashproof.explicit.failure.JohnsonCookFailure`, ``/FAIL/JOHNSON``); needs ``hardening``.
+        Default ``None``: only the ``eps_max`` of the hardening.
+    fail_points : int, optional
+        Number of failed points at which the element is removed, besides ``fail_fraction`` (``FAILIP`` of ``/FAIL``).
+        Default ``None``: not used.
 
     Attributes
     ----------
@@ -284,7 +290,9 @@ class FibreBeam(_BeamKinematics):
 
     **Failure**: a point whose plastic strain reaches ``eps_max`` loses its stresses for good
     (the elastic section forces scale with the area left); the element is removed when
-    ``fail_fraction`` of the area has failed.
+    ``fail_fraction`` of the area has failed. With ``failure`` a point also fails when its damage `D = \sum
+    \Delta\bar\varepsilon_p/\varepsilon_f(\eta, \dot\varepsilon)` reaches 1, with the triaxiality `\eta = \sigma/(3\sigma_{eq})`
+    at the end of the increment and the total strain rate above, not filtered.
 
     **Masses**: `m = \rho A L_0/2` per node. Rotary inertia ``'section'``: `\rho L_0 \max(I_{yy}, I_{zz}, I_{yy}
     + I_{zz})/2`; ``'scaled'``: at least the flexural value and large enough for bending,
@@ -320,7 +328,7 @@ class FibreBeam(_BeamKinematics):
 
     def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, shear='integrated', scf=None, dm=0., df=0.,
                  rotary_inertia='scaled', section_poisson=0., fail_fraction=1., flow='associated', twist_axial=False,
-                 thermal=None, release=None):
+                 thermal=None, release=None, failure=None, fail_points=None):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 2)
         self.ne = ne = len(self.conn)
         self.section = section
@@ -343,6 +351,10 @@ class FibreBeam(_BeamKinematics):
         if twist_axial not in (False, True, 'average'):
             raise ValueError(twist_axial)
         self.flow, self.twist_axial = flow, twist_axial
+        self.failure = check_failure(failure, hardening is not None)
+        if fail_points is not None and fail_points < 1:
+            raise ValueError('fail_points must be at least 1')
+        self.fail_points = fail_points
         self.set_release(release)
 
     # -----------------------------------------------------------------------------------------
@@ -373,6 +385,8 @@ class FibreBeam(_BeamKinematics):
         if self.thermal is not None:
             self.temp = torch.full((ne, sec.np), self.thermal.t0, dtype=dt, device=dev)
         self.alive = torch.ones(ne, sec.np, dtype=torch.bool, device=dev)
+        if self.failure is not None:
+            self.damage = z(sec.np)
         self.eint, self.ehg, self.edis, self.edamp = z(), z(), z(), z()
         self.off = torch.ones(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
@@ -576,11 +590,12 @@ class FibreBeam(_BeamKinematics):
         dt : float
             Increment, in the time unit of the model.
         """
-        Q, L, de, dgy, dgz, dk = self._kinematics(s, dt)
-        act = self._section_forces(L, de, dgy, dgz, dk, dt)
+        Q, L, de, dgy, dgz, dk, act = self._kinematics(s, dt)
+        if act is None:
+            act = self._section_forces(L, de, dgy, dgz, dk, dt)
         self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
 
-    _state = ('F', 'M', 'Fel', 'Mel', 'twist', 'sigf', 'svf', 'temp', 'alive', 'eint', 'edis', 'off', 'active')
+    _state = ('F', 'M', 'Fel', 'Mel', 'twist', 'sigf', 'svf', 'temp', 'alive', 'eint', 'edis', 'off', 'active', 'damage')
 
     def _points(self, L):
         r"""Coordinates, twist shears, areas and squared radii of the twist strain of the points at length ``L``"""
@@ -598,6 +613,8 @@ class FibreBeam(_BeamKinematics):
     def _tangent(self, L):
         r"""Elastic stiffness (ne, 6, 6) of the section for the strains, shears, twist and curvatures"""
         E, G, sec = self.E, self.G, self.section
+        if not (self.section_poisson or self.twist_axial) and bool(self.alive.all()):
+            return self._tangent_intact(L)
         y, z, ty, tz, A, rr = self._points(L)
         w = self.alive.to(self.dtype) * A
         left = (self.alive.to(self.dtype) @ self.Af) / sec.area
@@ -625,6 +642,36 @@ class FibreBeam(_BeamKinematics):
         if rr is not None:                               # tension of the fibres off the axis
             D[:, 3, 3] += (w * rr * self.sigf[:, :, 0]).sum(1).clamp_min(0.)
         return D
+
+    def _tangent_intact(self, L):
+        r""":meth:`_tangent` from the section constants: no failed point, constant section, no strain of finite twist"""
+        E, G, sec = self.E, self.G, self.section
+        A, y, z, ty, tz = sec.A, sec.y, sec.z, sec.ty, sec.tz
+        D = np.zeros((6, 6))
+        D[0, 0], D[4, 4], D[5, 5] = E * A.sum(), E * (A @ z ** 2), E * (A @ y ** 2)
+        D[0, 4], D[0, 5], D[4, 5] = E * (A @ z), -E * (A @ y), -E * (A @ (y * z))
+        D[3, 3] = G * (A @ (ty ** 2 + tz ** 2) + sec.J_elastic)
+        D = torch.as_tensor(np.triu(D) + np.triu(D, 1).T, dtype=self.dtype, device=self.dev).repeat(self.ne, 1, 1)
+        Sz, Sy = self._shear_stiffness(L)
+        if self.shear == 'integrated':
+            a = float(A.sum()) / sec.area
+            D[:, 1, 1], D[:, 2, 2] = Sz * a, Sy * a
+            D[:, 1, 3] = D[:, 3, 1] = torch.sqrt(Sz * G / sec.area) * float(A @ ty)
+            D[:, 2, 3] = D[:, 3, 2] = torch.sqrt(Sy * G / sec.area) * float(A @ tz)
+        else:
+            ys, zs = self._shear_centre()
+            D[:, 1, 1], D[:, 2, 2] = Sz, Sy
+            D[:, 3, 3] += Sz * zs * zs + Sy * ys * ys
+            D[:, 1, 3] = D[:, 3, 1] = -Sz * zs
+            D[:, 2, 3] = D[:, 3, 2] = Sy * ys
+        return D
+
+    def _carried(self, L):
+        T = torch.cat((self.F, self.M), 1)
+        if self.shear == 'integrated':                  # the shear factors a_y, a_z change with the length
+            q = [torch.sqrt(a / b) for a, b in zip(self._shear_stiffness(L), self._shear_stiffness(self.Lold))]
+            T = torch.cat((T[:, :1], T[:, 1:3] * torch.stack(q, 1), T[:, 3:]), 1)
+        return T
 
     def _section_forces(self, L, de, dgy, dgz, dk, dt):
         r"""Stresses of the points, section forces, failure and energies of the deformation increments; returns the
@@ -666,11 +713,20 @@ class FibreBeam(_BeamKinematics):
             self.edis = self.edis + L * (sy * dp * A).sum(1)
             if self.thermal is not None:
                 self.temp = self.temp + self.thermal.heating(self.rho) * sy * dp
-            if math.isfinite(h.eps_max):
+            if self.failure is not None:
+                eq = torch.sqrt(sg[:, :, 0] ** 2 + 3. * (sg[:, :, 1] ** 2 + sg[:, :, 2] ** 2)).clamp_min(1e-300)
+                tot = torch.sqrt(dep ** 2 + (g1 ** 2 + g2 ** 2) / 3.) / dt if not cyc0 else torch.zeros_like(ep)
+                v = [a.reshape(-1) for a in (sg[:, :, 0], eq, dp, ep, tot)]
+                D, _, _ = self.failure.evaluate(point_state(*v, dt), self.damage.reshape(-1, 1), live.reshape(-1))
+                self.damage = D.reshape(ep.shape)
+                self.alive = self.alive & (self.damage < 1.)
+            if math.isfinite(h.eps_max) or self.failure is not None:
                 self.alive = self.alive & (ep < h.eps_max)
                 live = self.alive & act[:, None]
                 dead = ((~self.alive).to(self.dtype) @ self.Af) / sec.area
                 self.active = act & (dead < self.fail_fraction * (1. - 1e-12))
+                if self.fail_points is not None:
+                    self.active = self.active & ((~self.alive).sum(1) < self.fail_points)
         sg = sg * live[:, :, None]
         self.sigf = sg
         w = sg * (A[..., None] if A.dim() == 2 else A[None, :, None])

@@ -14,6 +14,8 @@ rho = 7.85e-6 kg/mm^3, square section b = 10 mm. Checked:
 - free spin: kinetic + internal energy and angular momentum conserved;
 - plastic hinge: the root moment of a cantilever under an imposed tip rotation is limited to
   the resultant yield moment ``a b^3 / 6`` and the energy balance holds;
+- finite twist: axial force and torque of the mean strain of the fibres (``twist_axial='average'``), none by default;
+- failure: plastic strain at the removal for a Johnson-Cook failure strain in tension and compression;
 - masses, rotary inertia and element time step equal to those printed or implied by
   OpenRadioss (latest-20260615) for the same element.
 
@@ -31,6 +33,7 @@ from scipy.spatial.transform import Rotation
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from crashproof.explicit.beam import Beam, beam_y_axis  # noqa: E402
+from crashproof.explicit.failure import JohnsonCookFailure  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
@@ -292,3 +295,51 @@ def test_beam_y_axis_conventions():
     assert np.allclose(y, [[0, 1, 0], [0, 0, 1], [0, 1, 0]])
     y = beam_y_axis(X1, X2, X3=np.array([[0., 0., 5.], [np.nan] * 3, [np.nan] * 3]), vec=[[0, 0, 0], [1, 0, 0], [0, 0, 0]])
     assert np.allclose(y, [[0, 0, 5], [1, 0, 0], [0, 1, 0]])
+
+
+def _driven(b, X, v, T=1.):
+    """First node clamped, velocities ``v`` of the last node after a short ramp (None: free)"""
+    amp = Amplitude('table', [0., .02, 1e3], [0., 1., 1.])
+    return CrashSolver(CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b], T=T, prescribed=[Prescribed([0], (0, 1, 2, 3, 4, 5))] + [
+        Prescribed([len(X) - 1], (d,), 'velocity', x, amp) for d, x in enumerate(v) if x is not None]))
+
+
+def test_finite_twist():
+    r"""Bar twisted by 0.4 rad with its ends held: `F_1 = E A \bar r^2\kappa^2/2`, `M_1 = G J \kappa + \bar r^2 \kappa F_1`,
+    `\bar r^2 = (I_{yy} + I_{zz})/A`. Without the option no axial force, as in OpenRadioss. The energy is the work of the
+    supports."""
+    X, conn = line(1, 50., (1., 2., -1.))
+    d = X[1] / 50.
+    for opt in False, 'average':
+        b = beam(conn, twist_axial=opt, df=1e-30)
+        s = _driven(b, X, (0., 0., 0., *(.4 * d)), T=1.01)
+        s.run()
+        k = .4 / 50.
+        r2 = 2. * I / A
+        F = E * A * r2 * k * k / 2. if opt else 0.
+        assert float(b.F[0, 0]) == pytest.approx(F, rel=1e-5, abs=1e-12)
+        assert float(b.M[0, 0]) == pytest.approx(G * J * k + r2 * k * F, rel=1e-5)
+        assert s.E['ALLIE'] + s.E['ALLKE'] == pytest.approx(s.E['ALLWK'], rel=1e-3)
+        assert float(b.eint[0]) == pytest.approx(50. * (G * J * k * k / 2. + E * A * (r2 * k * k / 2.) ** 2 / 2.) if opt else
+                                                 50. * G * J * k * k / 2., rel=1e-3)
+    with pytest.raises(ValueError):
+        beam(conn, twist_axial=True)
+
+
+@pytest.mark.parametrize('v', [2., -2.])
+def test_johnson_cook_failure(v):
+    r"""Plastic strain at the removal in tension and compression: `D_1 + D_2 \exp(\pm D_3/3)`, within the plastic strain of
+    one increment; the damage reaches 1 and the force fades afterwards"""
+    X, conn = line(1, 50.)
+    b = beam(conn, yield_a=.3, hard_b=.2, failure=JohnsonCookFailure(.01, .02, -1.5))
+    s = _driven(b, X, (v, 0., 0., 0., 0., 0.), T=9.)
+    ef, last = .01 + .02 * math.exp(-.5 if v > 0 else .5), 0.
+    while float(b.damage[0] if 'damage' in b.__dict__ else 0.) < 1.:
+        last = float(b.epsp[0]) if 'epsp' in b.__dict__ else 0.
+        s.step()
+    assert last < ef <= float(b.epsp[0]) * (1. + 1e-9)
+    for _ in range(40):
+        s.step()
+    assert not bool(b.active[0]) and float(b.F.abs().max()) == 0.
+    with pytest.raises(ValueError, match='plastic'):
+        beam(conn, failure=JohnsonCookFailure(.01))
