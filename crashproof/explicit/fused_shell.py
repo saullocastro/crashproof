@@ -787,9 +787,10 @@ class FusedShell3(_FusedShellMixin, Shell3):
                 self.reference_ratio() if opt else 1., 0., self.wave_speed, 0.]
 
 
-def fuse_model(model, strict=False, solids=True, report=None):
+def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     r"""Switch the shell blocks of a model to their compiled versions, in place, and (with
-    ``solids``) the solid blocks (:func:`crashproof.explicit.fused_solid.fuse_solids`)
+    ``solids``) the solid blocks (:func:`crashproof.explicit.fused_solid.fuse_solids`) and (with
+    ``lines``) the trusses, beams and springs (:func:`crashproof.explicit.fused_line.fuse_lines`)
 
     Parameters
     ----------
@@ -797,13 +798,17 @@ def fuse_model(model, strict=False, solids=True, report=None):
         Model, before the solver is created.
     strict : bool, optional
         Raise for a :class:`Shell4`, :class:`ShellQEPH` or :class:`Shell3` block (and, with
-        ``solids``, a block of the types of :func:`~crashproof.explicit.fused_solid.fuse_solids`)
-        without a compiled version. Default ``False``: such blocks stay in torch.
+        ``solids``, a block of the types of :func:`~crashproof.explicit.fused_solid.fuse_solids`; with
+        ``lines``, a truss, beam or spring of :func:`~crashproof.explicit.fused_line.fuse_lines`) without a
+        compiled version. Default ``False``: such blocks stay in torch.
     solids : bool, optional
         Also switch the solid and cohesive blocks
         (:func:`~crashproof.explicit.fused_solid.fuse_solids`). Default ``True``.
     report : list, optional
         When given, receives one ``(index, class name, reason)`` per block that stays in torch.
+    lines : bool, optional
+        Also switch the trusses, beams and springs (:func:`~crashproof.explicit.fused_line.fuse_lines`). Default
+        ``True``.
 
     Returns
     -------
@@ -821,6 +826,15 @@ def fuse_model(model, strict=False, solids=True, report=None):
                 raise NotImplementedError('block %d: %s' % (i, why_not(b)))
             else:
                 kept[i] = (i, type(b).__name__, why_not(b))
+    if lines:
+        from .fused_line import fuse_lines
+        nl, kl = fuse_lines(model, strict=strict)
+        n += nl
+        kept.update((k[0], k) for k in kl)
+    else:
+        from .fused_line import _FUSED
+        kept.update((i, (i, type(b).__name__, 'not compiled (lines=False)'))
+                    for i, b in enumerate(model.blocks) if type(b) in _FUSED)
     if solids:
         from .fused_solid import fuse_solids
         ns, ks = fuse_solids(model, strict=strict)

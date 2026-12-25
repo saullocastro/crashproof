@@ -1,0 +1,115 @@
+// =======================================================================================
+// fex_line_cuda.cpp: CUDA build of the line blocks of fex_line.h, torch binding.
+//
+// A torch C++/CUDA extension (module fex_line_cuda) built by crashproof/ext_build.py from this file (host
+// C++) and the kernels fex_line_k.cu (no torch headers); cached in $FEX_BUILD_DIR/line_cuda. Python classes
+// TrussBlock, BeamBlock, FibreBlock and SpringBlock as in fex_line_cpu.cpp; the launches go to the current torch
+// stream (no synchronisation).
+// =======================================================================================
+#define FEX_TORCH_LIGHT
+#include "fex_line_bind.h"
+#include "fex_line_launch.h"
+#include <c10/cuda/CUDAException.h>
+#include <c10/cuda/CUDAStream.h>
+
+using torch::Tensor;
+
+namespace {
+// stream: current CUDA stream of torch, on which all the kernels are launched.
+// Notes: no synchronisation.
+// References: none (binding).
+cudaStream_t stream() { return c10::cuda::getCurrentCUDAStream().stream(); }
+// values: device pointer to the two values [dt, alpha] of dtv.
+// Notes: CUDA tensor, float64.
+// References: none (binding).
+const double* values(const Tensor& dtv) {
+    TORCH_CHECK(dtv.numel() >= 2 && dtv.is_contiguous() && dtv.is_cuda(), "fex_line: dtv");
+    return dtv.data_ptr<double>();
+}
+}  // namespace
+
+struct TrussBlock : fexl::TrussBase {
+    using fexl::TrussBase::TrussBase;
+    void forces(Tensor X0, Tensor u, Tensor fint, double dt, double alpha) {
+        fexl::launch_truss(P, with_nodes(X0, u, fint), dt, alpha, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor fint, Tensor dtv) {
+        fexl::launch_truss(P, with_nodes(X0, u, fint), 0., 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor X0, Tensor u) {
+        fexl::launch_truss_dt(P, with_nodes(X0, u, X0), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
+struct BeamBlock : fexl::BeamBase {
+    using fexl::BeamBase::BeamBase;
+    void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double) {
+        fexl::launch_beam(P, with_nodes(X0, u, w, fint, mint), Z, dt, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        fexl::launch_beam(P, with_nodes(X0, u, w, fint, mint), Z, 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor X0, Tensor u) {
+        fexl::launch_beam_dt(P, with_nodes(X0, u, u, X0, X0), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
+struct FibreBlock : fexl::FibreBase {
+    using fexl::FibreBase::FibreBase;
+    void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double alpha) {
+        fexl::launch_fibre(P, with_nodes(X0, u, w, fint, mint), Z, dt, alpha, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        fexl::launch_fibre(P, with_nodes(X0, u, w, fint, mint), Z, 0., 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor X0, Tensor u) {
+        fexl::launch_fibre_dt(P, with_nodes(X0, u, u, X0, X0), Z, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
+struct SpringBlock : fexl::SpringBase {
+    using fexl::SpringBase::SpringBase;
+    void forces(Tensor X0, Tensor u, Tensor v, Tensor w, Tensor fint, Tensor mint, double dt, double) {
+        fexl::launch_spring(P, with_nodes(X0, u, v, w, fint, mint), dt, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor v, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        fexl::launch_spring(P, with_nodes(X0, u, v, w, fint, mint), 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor X0, Tensor u) {
+        fexl::launch_spring_dt(P, with_nodes(X0, u, u, u, X0, X0), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
+// def_block: Python class of the block type B.
+// Notes: module_local, so the CPU and CUDA modules can both be loaded in one process.
+// References: none (binding).
+template <class B>
+void def_block(pybind11::module_& m, const char* name) {
+    pybind11::class_<B>(m, name, pybind11::module_local())
+        .def(pybind11::init<std::vector<Tensor>, std::vector<double>>())
+        .def("forces", &B::forces)
+        .def("forces_dev", &B::forces_dev)
+        .def("dt", &B::dt);
+}
+
+// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock and SpringBlock of the module.
+// Notes: see def_block.
+// References: none (binding).
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    def_block<TrussBlock>(m, "TrussBlock");
+    def_block<BeamBlock>(m, "BeamBlock");
+    def_block<FibreBlock>(m, "FibreBlock");
+    def_block<SpringBlock>(m, "SpringBlock");
+}
