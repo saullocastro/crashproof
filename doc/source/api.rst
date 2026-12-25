@@ -21,6 +21,7 @@ Model, increment and time step
 
     crashproof.explicit.model
     crashproof.explicit.solver
+    crashproof.explicit.device_loads
     crashproof.explicit.nodal_dt
     crashproof.explicit.ams
     crashproof.explicit.admas

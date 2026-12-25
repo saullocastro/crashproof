@@ -15,7 +15,9 @@ How to read the columns:
 * *Compiled*: there is a compiled CPU and CUDA version of the object, or, for
   objects that only read or prescribe nodal quantities, it works beside
   compiled blocks. "No" means that it runs in torch, also in a model with
-  compiled blocks. The limits are in :doc:`compiled_blocks`.
+  compiled blocks. The limits are in :doc:`compiled_blocks`. A "no" also keeps a
+  model out of the device-time mode and of CUDA graphs, except for pressure loads
+  and planar rigid walls (:ref:`compiled-device-time`).
 * *Several GPUs*: accepted by the domain decomposition
   (:doc:`explicit_distributed`). "Yes" alone means that the work is divided
   among the processes. "Yes, repeated" means that every process evaluates the
@@ -388,7 +390,7 @@ Constraints, walls and contact
       - :class:`~crashproof.explicit.rwall.RigidWallPlane`, :class:`~crashproof.explicit.rwall_shapes.RigidWallCylinder`, :class:`~crashproof.explicit.rwall_shapes.RigidWallSphere`, :class:`~crashproof.explicit.rwall_shapes.RigidWallParallelogram`
       - no
       - yes, repeated
-      - Constraints; ``test_rwall``, ``test_rwall_shapes``
+      - Constraints; ``test_rwall``, ``test_rwall_shapes``, ``test_device_loads``
     * - Penalty contact, node to surface and self-contact
       - ``/INTER/TYPE7``
       - ``*CONTACT PAIR``
@@ -446,21 +448,21 @@ Loads, mass scaling, state and output
       - :class:`~crashproof.explicit.model.Prescribed`
       - yes
       - yes
-      - ``test_explicit_framework``
+      - ``test_explicit_framework``, ``test_device_loads``
     * - Nodal loads
       - ``/CLOAD``, ``/GRAV``
       - ``*CLOAD``
       - :class:`~crashproof.explicit.model.Load`
       - yes
       - yes
-      - ``test_explicit_framework``
+      - ``test_explicit_framework``, ``test_device_loads``
     * - Follower pressure
       - ``/PLOAD``
       - ``*DSLOAD``, ``*DLOAD``
       - :class:`~crashproof.explicit.pressure.Pressure`
       - no
       - yes, repeated
-      - Constraints; ``test_pressure``
+      - Constraints; ``test_pressure``, ``test_device_loads``
     * - Added nodal mass
       - ``/ADMAS``
       - ``*MASS``

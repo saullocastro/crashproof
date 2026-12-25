@@ -1,7 +1,7 @@
-r"""Time per increment of models with loads and driven motions: default mode, device-time mode, CUDA graphs.
+r"""Time per increment of models with loads, driven motions, pressure, walls and mass scaling: default mode, device-time mode, CUDA graphs.
 
 A clamped plate of ``n`` x ``n`` compiled Belytschko-Tsay shells (J2 Johnson-Cook, 5 points) with the drives of
-``check_devloads.py`` at its free end (``CASES``). Every run does ``--warm`` increments and then ``--repeat`` blocks of ``--steps``
+``check_devloads.py`` (``CASES``). Every run does ``--warm`` increments and then ``--repeat`` blocks of ``--steps``
 timed increments; printed are the fastest and the median block. The displacements at the end of the modes are compared.
 
     ~/bin/pyfex verif/crash/fused/time_devloads.py [--device cpu|cuda] [--n 60 120] [--steps 100] [--warm 60] [--repeat 5] [case ...]
@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_devloads as cd  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
-CASES = ['none', 'force/table', 'velocity/smooth', 'displacement/smooth', 'mix/table']
+CASES = ['none', 'force/table', 'velocity/smooth', 'displacement/smooth', 'mix/table', 'pressure/table', 'wall/friction', 'wall/moving', 'scaled/table']
 MODES = {'default': dict(device_time=False), 'device': dict(device_time=True), 'graph': dict(device_time=True, cuda_graph=True)}
 
 
@@ -30,7 +30,15 @@ def model(case, n):
         m.v0 = m.X0[:, :1] / m.X0[:, 0].max() * np.array([[1e4, 0., 2e3]])
     else:
         how, amp = case.split('/')
-        cd.drive(m, tip, cd.SIZE['bt'], how, lambda: cd.AMPS[amp](2e-4))
+        a = lambda: cd.AMPS[amp](2e-4)
+        if how == 'pressure':
+            cd.pressure(m, 'bt', a)
+        elif how == 'wall':
+            cd.wall(m, tip, cd.SIZE['bt'][0], amp)
+        else:
+            cd.drive(m, tip, cd.SIZE['bt'], 'force' if how == 'scaled' else how, a)
+        if how == 'scaled':
+            m.dt_min_target = 1.3 * float(CrashSolver(cd.structure('bt', n, n, T=1.)[0]).dt)
     assert cd.fuse_model(m) == 1
     return m
 

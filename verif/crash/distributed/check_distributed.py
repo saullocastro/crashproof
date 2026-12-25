@@ -625,9 +625,9 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
 #: contacts, rigid bodies and ties in the device-time mode
 CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
              'planes/alldev']
-#: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude and a moving wall agree with the time
-#: on the host to round-off only
-ONE_DEV = ('planes',)
+#: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude, a moving wall and the loaded area
+#: of a pressure agree with the time on the host to round-off only
+ONE_DEV = ('planes', 'press25')
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
 CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',

@@ -48,8 +48,9 @@ increment and the energies stay on the GPU, and the host only queues work. It is
 on by default on CUDA when the model supports it, and off on the CPU;
 :meth:`~crashproof.explicit.solver.CrashSolver.device_time_support` returns
 whether it does, and why not. The model must have all its blocks, contacts, rigid
-bodies and ties compiled, only fixed supports, and no mass scaling, walls, loads
-or prescribed motions.
+bodies and ties compiled. Loads, prescribed motions, pressure loads, gravity,
+planar rigid walls and conventional mass scaling are evaluated on the device.
+:ref:`compiled-device-time` lists what is covered and what is not.
 
 With ``cuda_graph=True`` the phases of the device-time increment are captured
 once as CUDA graphs and replayed (:mod:`crashproof.explicit.step_graph`). This

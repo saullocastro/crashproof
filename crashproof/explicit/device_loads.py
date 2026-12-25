@@ -71,8 +71,8 @@ def to_device_scalars(obj, names, solver):
         Gives the device and the floating-point type.
     """
     for k in names:
-        v = obj.__dict__[k]
-        obj.__dict__[k] = torch.as_tensor(v, dtype=None if isinstance(v, int) else solver.dtype, device=solver.dev).clone()
+        v = torch.as_tensor(obj.__dict__[k], device=solver.dev)
+        obj.__dict__[k] = v.to(solver.dtype if v.is_floating_point() else torch.int64, copy=True)
 
 
 def _definer(cls, name):
@@ -260,8 +260,6 @@ class DeviceLoads:
         The amplitudes.
     acc : (nn, 6) tensor
         Prescribed accelerations of :meth:`accelerations`, zero at all other degrees of freedom.
-    driven : bool
-        ``True`` with a prescribed velocity or displacement.
 
     Notes
     -----
@@ -291,7 +289,6 @@ class DeviceLoads:
         self._presc(s)
         self._loads(s)
         kinds = {p[2] for p in s._presc}
-        self.driven = bool(kinds - {'fixed'})
         # only the columns that the model needs
         need = {'velocity': (self.MID, self.MID_P, self.MID_M), 'displacement': (self.END, self.END_P, self.END_M)}
         cols = sorted({c for k in kinds for c in need.get(k, ())} | ({self.END} if s.model.loads else set()))

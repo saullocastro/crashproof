@@ -23,8 +23,8 @@ capture a rebound slot whose tensor is shared with another slot gets its own cop
 of the capture of a phase, every rebound slot is copied back into the tensor it held before
 (inside the graph; one multi-tensor copy per dtype) and rebound to it, so every replay reads
 and writes the same tensors. The copies cost memory bandwidth: the device-time phases of the
-solver update the large nodal state (``v``, ``w``, ``u``, ``th``) in place and keep a constant
-zero tensor of prescribed accelerations, so that they are not rebound (84,400-element mixed
+solver update the large nodal state (``v``, ``w``, ``u``, ``th``) in place and keep one
+tensor of prescribed accelerations, so that they are not rebound (84,400-element mixed
 model on an A100 MIG slice: 82 copy nodes, 44 MB per increment before, see
 ``verif/crash/fused/profile_graph.py``). The compiled TYPE25 contact likewise updates its nodal
 arrays (``f_prev``, ``u_prev``, ``stifn``) in place; its scalars are still rebound. A slot

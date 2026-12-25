@@ -8,21 +8,25 @@ its reciprocal, so the two modes agree to round-off only; a replay from CUDA gra
 import math
 import os
 import sys
+from unittest import mock
 
 import numpy as np
 import pytest
 import torch
+from torch.utils._python_dispatch import TorchDispatchMode
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
+from crashproof.explicit import step_graph  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
 from crashproof.explicit.model import Amplitude, Load, Prescribed  # noqa: E402
 from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
 from crashproof.explicit.sensors import SensorAmplitude, TimeSensor  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.step_graph import StepGraph  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 DEVICES = ['cpu', pytest.param('cuda', marks=cuda)]
@@ -96,8 +100,73 @@ def test_equals_default_mode(name, mode):
         assert s._graph.replays > 20
 
 
+class _Recorder(TorchDispatchMode):
+    r"""Records the tensor operations; a read of a tensor by the host is an error"""
+
+    def __init__(self):
+        super().__init__()
+        self.ops = []
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        name = func._schema.name
+        assert name not in ('aten::_local_scalar_dense', 'aten::nonzero', 'aten::equal', 'aten::masked_select'), 'host read: ' + name
+        out = func(*args, **(kwargs or {}))
+        self.ops.append((func, args, kwargs or {}, out))
+        return out
+
+
+class _Graph:
+    r"""Stand-in on the CPU for ``torch.cuda.CUDAGraph``: the recorded operations, repeated on the same tensors"""
+
+    def __init__(self, ops):
+        self.ops = ops
+
+    def replay(self):
+        for func, args, kw, out in self.ops:
+            new = func(*args, **kw)
+            if func.is_view or func._schema.name.startswith('aten::empty'):
+                continue
+            for a, b in zip(out if isinstance(out, (tuple, list)) else [out], new if isinstance(new, (tuple, list)) else [new]):
+                if a is not b and isinstance(a, torch.Tensor):
+                    a.copy_(b)
+
+
+class _CpuGraph(StepGraph):
+    r"""The step graph with recorded operations in place of CUDA graphs; the element forces (compiled) run without recording.
+    A CUDA capture does not execute, so the state is put back after the recording."""
+
+    def _capture(self, phase, pool):
+        if phase == 'a2':
+            g = _Graph([])
+            g.replay = lambda: self.eager(self.s._dev_a2)
+            return g
+        old = [(t, t.clone()) for t in {id(x[3]): x[3] for x in step_graph._slots(self.s).values()}.values()]
+        rec = _Recorder()
+        with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec):
+            super()._capture(phase, pool)
+        for t, v in old:
+            t.copy_(v)
+        return _Graph(rec.ops)
+
+
+@pytest.mark.parametrize('name', [c for c in cd.CASES if c.startswith('bt/')] + ['hex/wall/moving', 'qeph/pressure/table', 'beam/mix/steps'])
+def test_increment_can_be_replayed(name):
+    r"""The increment recorded once and repeated to the end of the step equals the default run bit for bit, on the CPU
+
+    The recording fails when the host reads a tensor. The repetition is right only when no value of the recorded increment, such as
+    the time or an amplitude, is a number in the operations."""
+    r, x = cd.run(cd.build(name, product=True), device_time=False)
+    s = CrashSolver(cd.build(name), device_time=True)
+    s._to_device_time()
+    s._graph = g = _CpuGraph(s)
+    with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
+        s.run()
+    assert g.captures == 1 and g.replays > 0.8 * s.inc
+    _equal(x, cd.state(s), 'cpu', name in cd.MOVING)
+
+
 @cuda
-@pytest.mark.parametrize('name', [c for c in cd.CASES if c.split('/')[2] in ('table', 'smooth')])
+@pytest.mark.parametrize('name', [c for c in cd.CASES if c.split('/')[2] in ('table', 'smooth') or '/wall/' in c])
 def test_graph_equals_eager_cuda(name):
     r"""A run replayed from CUDA graphs is bitwise the device-time run without graphs"""
     out = [cd.run(cd.build(name), device='cuda', device_time=True, cuda_graph=g)[1] for g in (False, True)]

@@ -1012,6 +1012,12 @@ Constraints, walls, loads and contact
         (``tests/test_fused_graph.py``)
       - device time against the default increment 1e-9 (CPU); on CUDA (A100 slice) captured once and replayed,
         equal to the eager increment in every bit of the solver and block states
+    * - loads, driven motions, pressure, gravity, planar walls and mass scaling with the time on the device
+      - 221 models of shells, solids, beams, rigid bodies, a crash tube and an impact with contact and deletion; constant,
+        table, jump and smooth amplitudes; restart inside an amplitude; decomposed runs
+        (``tests/test_device_loads.py``, ``verif/crash/fused/check_devloads.py``, ``tests/test_distributed.py``)
+      - every state, reaction and energy equal to the default mode in every bit on the CPU, with the cube of the smooth
+        step evaluated in the same way; an increment recorded once and repeated to the end gives the same run
     * - round-off with Johnson-Cook rate hardening
       - strip with a hole, 3,920 shells, velocities perturbed by 1e-15, over `C`, filter and increment
         (``verif/crash/rate_stability/perturbed_strip.py``, :doc:`metals`)

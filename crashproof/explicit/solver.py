@@ -23,7 +23,9 @@ The device-time mode (``CrashSolver(device_time=True)``, on by default on CUDA w
 uses in addition ``block.forces_dev(solver, dt)`` (``dt`` a device scalar), the contact phases
 ``contact.pre_dev(solver)``, ``need_rebuild_dev(flag)``, ``rebuild_dev(solver, dt)``,
 ``post_dev(solver, dt)`` and ``stable_dt_t()``, ``energy_t()`` (device scalars), and
-``rigid.kinetic_energy_t()``; compiled implementations: :mod:`crashproof.explicit.fused_shell`,
+``rigid.kinetic_energy_t()``, for follower loads ``start_dev(solver)`` and ``add_fext_dev(solver, amp)``, and for the hooks of
+``model.walls`` ``start_dev(solver)``, ``update_velocity_dev``, ``update_acceleration_dev`` and ``work_t()``
+(:mod:`crashproof.explicit.device_loads`); compiled implementations: :mod:`crashproof.explicit.fused_shell`,
 :mod:`crashproof.explicit.fused_contact`, :mod:`crashproof.explicit.fused_rigid`,
 :mod:`crashproof.explicit.fused_tied`. CUDA graphs of
 the increment: :mod:`crashproof.explicit.step_graph`.

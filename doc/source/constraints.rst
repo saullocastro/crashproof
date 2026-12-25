@@ -168,6 +168,9 @@ bodies, as in OpenRadioss, and their work enters the external work.
   ``/RWALL/PARAL``). The finite plane also moves a node that it catches
   behind its surface back onto it.
 
+The plane also works in the device-time mode of the solver and in CUDA graphs
+(:ref:`compiled-device-time`); a model with one of the other shapes runs in the default mode.
+
 A rigid wall is the cheapest and most robust contact with a rigid
 obstacle: it adds no stiffness and so does not limit the time step.
 
