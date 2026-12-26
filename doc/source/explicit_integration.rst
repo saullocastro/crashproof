@@ -187,6 +187,9 @@ can be done (:mod:`crashproof.explicit.short_increment`; ``solver.short_incremen
     * - Tube of 3-node shells, ``crashtriangles`` (QA)
       - 1543
       - 1.00
+    * - Tube of 35k 4-node shells (``ShellQEPH``), axial crash
+      - 15597
+      - 0.52
 
 The usual causes:
 
