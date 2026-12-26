@@ -39,6 +39,7 @@ from crashproof.explicit.sensors import (AndSensor, ArrestSensor, DistanceSensor
 from crashproof.explicit.shell4 import Shell4  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.spring import Spring4, SpringLaw  # noqa: E402
 
 #: end time of a structure
 T = {'bt': 2e-4, 'hex': 2e-4, 'rigid': 2e-4, 'tube': 0.02, 'tied': 1.2e-4, 'joint': 3e-4}
@@ -64,8 +65,9 @@ DAMPING = {
 OPTIONS = ('slide', 'tied', 'friction', 'moving', 'imposed')
 SHAPES = ('cylinder', 'sphere', 'parallelogram')
 WALLS = ['%s-%s' % (k, o) for k in SHAPES for o in OPTIONS]
-#: pretension: ``kind``-``mode`` (bolts of ``joint``, or one strip of the structure itself cut in the middle)
-PRETENSION = ['force', 'adjust', 'locked', 'free', 'damped', 'kerel']
+#: pretension of the bolt and the beams of ``joint``: load control, adjustment, locked, without lock, with damping, with relaxation; and of a
+#: spring, or of the lower plate cut along a line of nodes, too
+PRETENSION = ['force', 'adjust', 'locked', 'free', 'damped', 'kerel', 'spring', 'shell']
 HOOKS = list(DAMPING) + WALLS + PRETENSION
 
 
@@ -173,6 +175,15 @@ def pretension(m, nodes, beam, mode, t):
     q = (lambda F, d: dict(adjust=d, **kw)) if mode == 'adjust' else (lambda F, d: dict(force=F, **kw))
     add_pretension(m, PretensionSection(SurfaceCut(nodes, (0., 0., 1.)), amplitude=amp(0.3 * t), damping_ratio=0.2 * (mode != 'adjust'), **q(4e3, 0.03)),
                    PretensionSection(ElementCut(beam, [0, 1]), amplitude=amp(0.25 * t), damping_ratio=0.1, **q((900., 600.), (0.02, 0.01))))
+    if mode == 'spring':
+        k = len(m.blocks[0].conn) and int(m.blocks[1].conn.min())             # nodes of a plate
+        s = Spring4(np.array([[13, 13 + k], [47, 47 + k]]), 1e-6, SpringLaw(K=3e3, C=0.01))
+        m.blocks.append(s)
+        add_pretension(m, PretensionSection(ElementCut(s, [1]), amplitude=amp(0.3 * t), alpha=2e4, **q(300., 0.)))
+    if mode == 'shell':
+        X = np.asarray(m.X0)
+        cut = np.nonzero((np.abs(X[:, 0] - 35.) < 0.1) & (np.abs(X[:, 2]) < 0.1))[0]
+        add_pretension(m, PretensionSection(SurfaceCut(cut, (1., 0., 0.)), amplitude=amp(0.3 * t), alpha=2e4, **q(800., 0.)))
     if mode == 'damped':
         add_damping(m, RayleighDamping(alpha=8. / t, tstop=0.4 * t))
     if mode == 'kerel':

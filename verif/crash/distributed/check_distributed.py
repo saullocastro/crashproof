@@ -653,6 +653,8 @@ CASES_DEV = ['contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/
 #: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude, a moving wall and the loaded area
 #: of a pressure agree with the time on the host to round-off only
 ONE_DEV = ('planes', 'hooks', 'press25')
+#: the same on CUDA, where a division by the time increment as a number is rounded in another way
+ONE_DEV_CUDA = ('damped25', 'kerel25', 'bolted')
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
 CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',
@@ -777,7 +779,7 @@ def one(case, device='cpu'):
     name, kind = case.split('/')
     mk, n = model(name)
     m = mk() if kind == 'torch' else _fuse(mk(), kind in HOOKS)
-    s = CrashSolver(m, device=device, device_time=kind == 'dev' or name in ONE_DEV)
+    s = CrashSolver(m, device=device, device_time=kind == 'dev' or name in ONE_DEV + ONE_DEV_CUDA * (device != 'cpu'))
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 

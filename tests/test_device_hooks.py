@@ -37,8 +37,8 @@ cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 MODES = ['cpu', pytest.param('cuda', marks=cuda), pytest.param('graph', marks=cuda)]
 #: one case of each kind and combination: contact, ties, rigid bodies, nodal time step, element deletion
 SOME = ['bt/both', 'rigid/window', 'hex/kerel', 'tube/damped', 'tied/damped', 'bt/cylinder-friction', 'rigid/sphere-moving',
-        'hex/parallelogram-tied', 'joint/force', 'joint/adjust', 'joint/damped', 'bt/velocity', 'hex/logic', 'bt/logic+motion', 'tied/gatewin',
-        'tied/gateoff', 'tied/gateboth']
+        'hex/parallelogram-tied', 'joint/force', 'joint/adjust', 'joint/damped', 'joint/spring', 'joint/shell', 'bt/velocity', 'hex/logic',
+        'bt/logic+motion', 'tied/gatewin', 'tied/gateoff', 'tied/gateboth']
 
 
 @pytest.fixture(autouse=True)

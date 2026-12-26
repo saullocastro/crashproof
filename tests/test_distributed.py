@@ -43,7 +43,8 @@ NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused
 CASES = cd.CASES + cd.CASES2 + cd.CASES3 + cd.CASES_DEV + NEW
 RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
            'bars/fused', 'quads/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
-           'pretension/fused', 'tetnodal/fused', 'contact7/all', 'contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/alldev', 'mixed/dev', 'press25/alldev', 'planes/alldev']
+           'pretension/fused', 'tetnodal/fused', 'contact7/all', 'contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/alldev', 'mixed/dev', 'press25/alldev', 'planes/alldev', 'hooks/alldev', 'damped25/alldev',
+           'kerel25/alldev', 'bolted/alldev']
 
 
 def _probe(nn):
@@ -106,6 +107,13 @@ def _other_partition(rank, path):
             load_restart(CrashSolver(cd._fuse(cd.mixed(False))), path)
     with pytest.raises(ValueError, match='nccl'):              # gloo exchanges through the host
         D.DistributedSolver(cd.mixed(False), fuse=True, device_time=True, cuda_graph=True)
+    for change, why in ((lambda m: None, 'a load or prescribed motion is switched by a sensor'),
+                        (lambda m: (m.loads.clear(), m.prescribed.__delitem__(slice(1, None))), 'a contact is switched by a sensor')):
+        m = cd.sensors()                                       # evaluated by the host after every increment
+        change(m)
+        assert why.startswith('a load') or not any(hasattr(p.amplitude, 'sensor') for p in m.prescribed)
+        with pytest.raises(ValueError, match=why):
+            D.DistributedSolver(m, fuse='all', device_time=True)
     torch.distributed.barrier()
 
 
@@ -188,7 +196,7 @@ def _equal(ref, path, case):
 
 @pytest.mark.skipif(not (torch.cuda.is_available() and torch.distributed.is_nccl_available()), reason='needs a GPU and nccl')
 @pytest.mark.parametrize('restart', [False, True])
-@pytest.mark.parametrize('name', ['tied25', 'press25', 'planes'])
+@pytest.mark.parametrize('name', ['tied25', 'press25', 'planes', 'hooks', 'damped25', 'kerel25', 'bolted'])
 def test_cuda_graphs(tmp_path, name, restart):
     r"""The decomposed solver with CUDA graphs (``nccl``, two processes if there are two GPUs, else one) gives the
     result of :class:`CrashSolver` (``tied25``: with the time increment on the host), also after a restart half way."""

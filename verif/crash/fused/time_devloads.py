@@ -5,6 +5,9 @@ A clamped plate of ``n`` x ``n`` compiled Belytschko-Tsay shells (J2 Johnson-Coo
 timed increments; printed are the fastest and the median block. The displacements at the end of the modes are compared;
 a run whose displacements are not finite is reported without times, and the script then ends with an error.
 
+The cases ``hook/...`` (``HOOKS``, not in the default list) are the plate with nodal forces and in addition Rayleigh damping, kinetic
+relaxation, a sphere with friction, a load switched by a sensor, or a stop criterion with limits of the energy error and the increment.
+
     ~/bin/pyfex verif/crash/fused/time_devloads.py [--device cpu|cuda] [--n 60 120] [--steps 100] [--warm 60] [--repeat 5] [case ...]
 
 On CUDA the modes are ``default`` (the host waits for the time increment), ``device`` and ``graph``; on the CPU the first two.
@@ -22,12 +25,35 @@ import check_devloads as cd  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 CASES = ['none', 'force/table', 'velocity/smooth', 'displacement/smooth', 'mix/table', 'pressure/table', 'wall/friction', 'wall/moving', 'scaled/table']
+HOOKS = ['hook/none', 'hook/damping', 'hook/relaxation', 'hook/sphere', 'hook/sensor', 'hook/limits']
 MODES = {'default': dict(device_time=False), 'device': dict(device_time=True), 'graph': dict(device_time=True, cuda_graph=True)}
+
+
+def hook(m, name, tip):
+    r"""The plate with nodal forces and one of the hooks of ``check_devhooks.py``"""
+    import check_devhooks as ch
+    from crashproof.explicit.damping import add_damping
+    from crashproof.explicit.sensors import SensorAmplitude, StopCriteria, VelocitySensor
+    amp = lambda: cd.AMPS['table'](2e-4)
+    if name == 'sensor':
+        x = VelocitySensor(int(tip[-1]), 1., tdelay=2e-5)
+        m.monitors.append(x)
+        amp = lambda: SensorAmplitude(cd.AMPS['table'](2e-4), x)
+    cd.drive(m, tip, cd.SIZE['bt'], 'force', amp, grow=1. / len(tip))
+    m.v0 = m.X0[:, :1] / m.X0[:, 0].max() * np.array([[0., 0., -1e4]])
+    if name in ('damping', 'relaxation'):
+        add_damping(m, *ch.DAMPING['both' if name == 'damping' else 'kerel'](m, 2e-2))
+    elif name == 'sphere':
+        ch.wall(m, 'sphere-friction')
+    elif name == 'limits':
+        m.monitors.append(StopCriteria(emax=1e6, dt_min=1e-12))
 
 
 def model(case, n):
     m, _, tip, _ = cd.structure('bt', n, n, T=1.)
-    if case == 'none':
+    if case.startswith('hook/'):
+        hook(m, case[5:], tip)
+    elif case == 'none':
         m.v0 = m.X0[:, :1] / m.X0[:, 0].max() * np.array([[1e4, 0., 2e3]])
     else:
         how, amp = case.split('/')
