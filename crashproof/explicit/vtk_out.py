@@ -240,7 +240,7 @@ def cell_data(solver):
         nanv = np.full(ne, np.nan)
         cd['block'].append(np.full(ne, ib, np.int64))
         cd['element'].append(np.arange(ne, dtype=np.int64))
-        cd['active'].append(_np(b.active).astype(np.int64) if hasattr(b, 'active') else np.ones(ne, np.int64))
+        cd['active'].append(_np(b.active).astype(np.int64) if ne and hasattr(b, 'active') else np.ones(ne, np.int64))
         cd['thickness'].append(_np(b.thk).astype(float).reshape(ne) if hasattr(b, 'thk') else nanv)
         sig = _np(b.sig) if isinstance(getattr(b, 'sig', None), torch.Tensor) else None
         s6 = np.full((ne, 6), np.nan)
